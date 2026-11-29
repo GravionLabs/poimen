@@ -65,6 +65,11 @@ impl Env {
 
     /// A server on the socket in `run`, always with the same state file.
     fn start_in(&self, run: &str) -> Client {
+        self.serve_in(run).0
+    }
+
+    /// As `start_in`, with a message when that server finished its shutdown.
+    fn serve_in(&self, run: &str) -> (Client, Receiver<()>) {
         let config = Config {
             socket: self.dir.join(run).join("server.sock"),
             state_file: self.dir.join("state").join("server.json"),
@@ -78,8 +83,12 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
+        let (tx, down) = mpsc::channel();
+        server.on_shutdown(move || {
+            let _ = tx.send(());
+        });
         thread::spawn(move || server.serve());
-        Client::new(&config.socket)
+        (Client::new(&config.socket), down)
     }
 }
 
@@ -528,7 +537,7 @@ fn setup_policy_wait_leaves_the_root_pane_at_its_prompt_when_setup_fails() {
 #[test]
 fn the_linked_issue_is_kept_with_the_space_and_survives_a_restart() {
     let env = Env::new("issue");
-    let client = env.start();
+    let (client, down) = env.serve_in("run");
     let rx = events(&client);
     let repo = env.repo("repo");
     let issue = SpaceIssue {
@@ -572,12 +581,10 @@ fn the_linked_issue_is_kept_with_the_space_and_survives_a_restart() {
     assert!(refused.is_err());
 
     client.shutdown().unwrap();
-    // The next server reads the same state file.
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while client.ping().is_ok() {
-        assert!(Instant::now() < deadline, "the server did not stop");
-        thread::yield_now();
-    }
+    down.recv_timeout(Duration::from_secs(15))
+        .expect("the server did not stop");
+    // The next server reads the same state file (another socket: Windows keeps the first pipe a
+    // while).
     let client = env.start_in("run2");
     let spaces = client.list_spaces().unwrap();
     let kept: Vec<_> = spaces
