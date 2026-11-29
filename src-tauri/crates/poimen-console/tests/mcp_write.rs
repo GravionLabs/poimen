@@ -16,6 +16,9 @@ use poimen_console::mcp::{self, Env};
 use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
+#[path = "mcp_write/group.rs"]
+mod group;
+
 struct Fixture {
     dir: PathBuf,
     client: Client,

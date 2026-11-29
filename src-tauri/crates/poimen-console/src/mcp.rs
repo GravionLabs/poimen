@@ -11,6 +11,7 @@
 //! name the agent supplies.
 
 mod grant;
+mod group;
 mod lead;
 mod prompt;
 mod report;
@@ -267,11 +268,12 @@ fn tools() -> Value {
         lead::read_tool(),
         {
             "name": "prompt_agent",
-            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s).",
+            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
             "inputSchema": {"type": "object", "properties": {
-                "terminal": {"type": "string", "description": "Terminal id."},
+                "terminal": {"type": "string", "description": "Terminal id. Give this or `to`."},
+                "to": {"type": "string", "description": "A group in your own space: `@all`, `@idle` or `@<agent kind>`."},
                 "text": {"type": "string", "description": "The prompt."}
-            }, "required": ["terminal", "text"]},
+            }, "required": ["text"]},
         },
         {
             "name": "wait_agent",
@@ -373,6 +375,9 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
         "read_run" => lead::read_run(client, env, args),
         "stop_terminal" => stop::stop_terminal(client, env, args),
         "write_terminal" => write::write_terminal(client, env, args),
+        "prompt_agent" if args.get("to").is_some_and(|to| !to.is_null()) => {
+            group::prompt_group(client, env, args)
+        }
         "prompt_agent" => prompt::prompt_agent(client, env, args),
         "wait_agent" => prompt::wait_agent(client, args).map(|v| report::with_report(client, v)),
         "wait_any" => wait_any::wait_any(client, env, args),
