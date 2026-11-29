@@ -14,51 +14,12 @@ export interface SettingsGroup {
 }
 
 /**
- * The Backend and General pages of the settings view: a new one is an entry here plus a `@case` in the
- * view template; settings-pages.ts registers it with helix. The Workspace pages are registered by
- * workspace-settings.ts. The Appearance page (group "Appearance & Behavior") is helix's, with poimen's
- * sections from appearance-settings.ts.
+ * The General pages of the settings view: a new one is an entry here plus a `@case` in the view
+ * template; settings-pages.ts registers it with helix. The Workspace pages are registered by
+ * workspace-settings.ts, the Backend pages by backend-settings.ts. The Appearance page (group
+ * "Appearance & Behavior") is helix's, with poimen's sections from appearance-settings.ts.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  {
-    id: "backend",
-    title: "Backend",
-    pages: [
-      {
-        id: "server",
-        title: "Server",
-        labels: [
-          "Terminal history",
-          "Keep terminal history",
-          "Limit per terminal",
-          "Limit in total",
-          "Agent hooks and MCP",
-          "Install hooks",
-        ],
-      },
-      {
-        id: "notifications",
-        title: "Notifications",
-        labels: ["Blocked", "Done", "Test", "Command"],
-      },
-      {
-        id: "machines",
-        title: "Machines",
-        labels: ["Remote machines", "Check machine"],
-      },
-      {
-        id: "agents",
-        title: "Agents",
-        labels: [
-          "Harnesses",
-          "Models",
-          "Agent actions",
-          "Claude Code: classic renderer",
-          "Keep the machine awake",
-        ],
-      },
-    ],
-  },
   {
     id: "general",
     title: "General",

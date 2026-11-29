@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import type { Type } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTheme } from "@gravionlabs/helix-ui";
@@ -8,18 +7,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { tauri } from "../core/tauri.mock";
 import { UiState, UI_STORAGE } from "../core/ui-state";
-import { LayoutTabsEditor } from "./layout-tabs-editor";
-import { LayoutsEditor } from "./layouts-editor";
-import { SettingsImportPanel } from "./settings-import-panel";
 import { SettingsView } from "./settings-view";
-import { WorkspaceSettings } from "./workspace-settings";
-import { AppearanceSettings } from "./appearance-settings";
-import { ShortcutsEditor } from "./shortcuts-editor";
-import { PaletteEditor } from "./palette-editor";
-import { SchedulesEditor } from "./schedules-editor";
-import { NotificationsPage } from "./notifications-page";
-import { SnippetsEditor } from "./snippets-editor";
-import { SpaceTemplatesEditor } from "./space-templates-editor";
+import { itemOf, overrideEditors, toggleOf } from "./settings-editors.mock";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -44,30 +33,14 @@ function serverPage() {
       { provide: UI_STORAGE, useValue: null },
     ],
   });
-  const templates: [Type<unknown>, string][] = [
-    [SettingsView, "settings-view"],
-    [AppearanceSettings, "appearance-settings"],
-    [WorkspaceSettings, "workspace-settings"],
-    [LayoutTabsEditor, "layout-tabs-editor"],
-    [LayoutsEditor, "layouts-editor"],
-    [SettingsImportPanel, "settings-import-panel"],
-    [SpaceTemplatesEditor, "space-templates-editor"],
-    [SnippetsEditor, "snippets-editor"],
-    [NotificationsPage, "notifications-page"],
-    [PaletteEditor, "palette-editor"],
-    [SchedulesEditor, "schedules-editor"],
-    [ShortcutsEditor, "shortcuts-editor"],
-  ];
-  for (const [component, name] of templates) {
-    TestBed.overrideComponent(component, {
-      set: {
-        templateUrl: undefined,
-        styleUrl: undefined,
-        styleUrls: undefined,
-        template: readFileSync(`src/app/settings-view/${name}.html`, "utf8"),
-      },
-    });
-  }
+  TestBed.overrideComponent(SettingsView, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
+    },
+  });
+  overrideEditors();
   TestBed.inject(UiState).selectSettingsPage("server");
   TestBed.inject(SettingsStore)["_settings"].set({ ...DEFAULT_SETTINGS });
   const fixture = TestBed.createComponent(SettingsView);
@@ -75,43 +48,86 @@ function serverPage() {
   return { fixture, host: fixture.nativeElement as HTMLElement };
 }
 
-describe("SettingsView terminal history", () => {
+const KEEP = "Keep terminal history on disk";
+const limit = (host: HTMLElement, label: string) =>
+  itemOf(host, label).querySelector<HTMLInputElement>('input[type="number"]')!;
+const perTerminal = (host: HTMLElement) => limit(host, "Limit per terminal (MiB)");
+const total = (host: HTMLElement) => limit(host, "Limit in total (MiB)");
+
+function change(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event("change"));
+}
+
+describe("Server page terminal history", () => {
   it("shows the defaults and the privacy note", () => {
     const { host } = serverPage();
-    const section = host.querySelector('section[aria-label="Server"]')!;
-    expect(section.textContent).toContain("stored in files");
-    expect(section.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
-    expect(section.querySelector<HTMLInputElement>(".history-per-terminal")!.value).toBe("8");
-    expect(section.querySelector<HTMLInputElement>(".history-total")!.value).toBe("256");
+    expect(itemOf(host, KEEP).textContent).toContain("stored in files");
+    expect(toggleOf(host, KEEP).checked).toBe(true);
+    expect(perTerminal(host).value).toBe("8");
+    expect(total(host).value).toBe("256");
+    expect(perTerminal(host).labels![0].textContent!.trim()).toBe("Limit per terminal (MiB)");
+    expect([perTerminal(host).min, perTerminal(host).step]).toEqual(["1", "1"]);
   });
 
   it("writes the setting when the switch and a limit change", () => {
     const { fixture, host } = serverPage();
     tauri.answer("set_terminal_history", () => null);
-    const box = host.querySelector<HTMLInputElement>(
-      'section[aria-label="Server"] input[role="switch"]',
-    )!;
+    const box = toggleOf(host, KEEP);
     box.checked = false;
     box.dispatchEvent(new Event("change"));
     fixture.detectChanges();
-    const total = host.querySelector<HTMLInputElement>(".history-total")!;
-    total.value = "64";
-    total.dispatchEvent(new Event("change"));
+    // The limits stay usable while history is off.
+    expect(total(host).disabled).toBe(false);
+    change(total(host), "64");
+    fixture.detectChanges();
+    change(perTerminal(host), "4");
     fixture.detectChanges();
     expect(tauri.calls("set_terminal_history")).toEqual([
       { enabled: false, perTerminalMib: 8, totalMib: 256 },
       { enabled: false, perTerminalMib: 8, totalMib: 64 },
+      { enabled: false, perTerminalMib: 4, totalMib: 64 },
     ]);
   });
 
-  it("refuses a limit that is not a whole number from 1 and restores the field", async () => {
+  it("writes nothing while a limit is typed, only on change", () => {
     const { fixture, host } = serverPage();
     tauri.answer("set_terminal_history", () => null);
-    const per = host.querySelector<HTMLInputElement>(".history-per-terminal")!;
-    per.value = "0";
-    per.dispatchEvent(new Event("change"));
-    await fixture.whenStable();
+    const input = total(host);
+    for (const typed of ["1", "12", "128"]) {
+      input.value = typed;
+      input.dispatchEvent(new Event("input"));
+      fixture.detectChanges();
+    }
     expect(tauri.calls("set_terminal_history")).toEqual([]);
-    expect(per.value).toBe("8");
+  });
+
+  it.each(["0", "-3", "1.5", ""])(
+    "refuses the limit %j, shows why and restores the field",
+    async (value) => {
+      const { fixture, host } = serverPage();
+      tauri.answer("set_terminal_history", () => null);
+      change(perTerminal(host), value);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(tauri.calls("set_terminal_history")).toEqual([]);
+      expect(perTerminal(host).value).toBe("8");
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("at least 1");
+    },
+  );
+
+  it("restores the field and the switch when the backend refuses the write", async () => {
+    const { fixture, host } = serverPage();
+    tauri.answer("set_terminal_history", () => Promise.reject(new Error("read-only")));
+    change(total(host), "64");
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("read-only");
+    });
+    expect(total(host).value).toBe("256");
+    const box = toggleOf(host, KEEP);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(toggleOf(host, KEEP).checked).toBe(true));
   });
 });
