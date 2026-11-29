@@ -16,6 +16,29 @@ pub struct Hibernated {
     pub since: u64,
 }
 
+/// A child record of a terminal: what a program reported with OSC 7501 and an `id` (a
+/// `/`-separated path such as `run/issue-12`, #684). Everything but `id` and `status` is optional.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChildRecord {
+    pub id: String,
+    pub status: AgentStatus,
+    /// The reporting program; the nearest ancestor's when the record names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
 /// Most status changes a terminal keeps.
 pub const MAX_STATUS_HISTORY: usize = 20;
 

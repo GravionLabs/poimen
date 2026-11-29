@@ -120,4 +120,39 @@ fn the_agent_report_is_optional_and_round_trips() {
     let p: TerminalReportDone =
         serde_json::from_str(r#"{"terminal_id":"t1","outcome":"failed","summary":"x"}"#).unwrap();
     assert!(p.files.is_empty());
+    assert_eq!(p.dispatch, None);
+}
+
+#[test]
+fn the_dispatch_shapes_parse_and_are_optional() {
+    use poimen_protocol::report::{DispatchResult, TerminalDispatch, TerminalReportDone};
+    let p: TerminalDispatch = serde_json::from_str(r#"{"terminal_id":"t1"}"#).unwrap();
+    assert_eq!(p.terminal_id, "t1");
+    let r: DispatchResult = serde_json::from_str(r#"{"dispatch":"d5-1"}"#).unwrap();
+    assert_eq!(r.dispatch, "d5-1");
+    let p: TerminalReportDone = serde_json::from_str(
+        r#"{"terminal_id":"t1","outcome":"failed","summary":"x","dispatch":"d5-1"}"#,
+    )
+    .unwrap();
+    assert_eq!(p.dispatch.as_deref(), Some("d5-1"));
+    assert_eq!(serde_json::to_value(&p).unwrap()["dispatch"], "d5-1");
+    let t: Terminal = serde_json::from_value(serde_json::json!({
+        "id":"t2","space_id":"s1","name":"n","cwd":"/","cols":80,"rows":24,"status":"running",
+        "dispatch":"d5-1",
+        "report":{"outcome":"succeeded","summary":"Done.","at":5,"dispatch":"d5-1"}
+    }))
+    .unwrap();
+    assert_eq!(t.dispatch.as_deref(), Some("d5-1"));
+    assert_eq!(t.report.as_ref().unwrap().dispatch.as_deref(), Some("d5-1"));
+    assert_eq!(serde_json::to_value(&t).unwrap()["dispatch"], "d5-1");
+    let bare: Terminal = serde_json::from_value(serde_json::json!({
+        "id":"t2","space_id":"s1","name":"n","cwd":"/","cols":80,"rows":24,"status":"running"
+    }))
+    .unwrap();
+    assert!(
+        serde_json::to_value(&bare)
+            .unwrap()
+            .get("dispatch")
+            .is_none()
+    );
 }

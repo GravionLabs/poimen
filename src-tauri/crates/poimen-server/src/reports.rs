@@ -1,4 +1,6 @@
-//! `terminal.report_done` (#980): the agent of a terminal reports its result once at its end. The
+//! `terminal.report_done` (#980): the agent of a terminal reports its result once at its end. Each
+//! assignment of a terminal has a dispatch id (`terminal.dispatch`, #1347); only a report on the
+//! latest one is accepted, once. The
 //! server stores it on the terminal (`Terminal.report`, kept in `server.json`) and tells the agent
 //! that started the terminal (`Terminal.started_by`) with one line typed into it. The line names
 //! the reporting terminal and the outcome, never the summary (the starter reads that with
@@ -6,10 +8,11 @@
 //! sweeper types it once the starter is idle or done. A starter that is gone or has no agent is
 //! not told.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use poimen_protocol::report::{AgentReport, TerminalReportDone};
+use poimen_protocol::report::{AgentReport, DispatchResult, TerminalDispatch, TerminalReportDone};
 use poimen_protocol::{AgentStatus, TerminalStatus};
 use serde_json::json;
 
@@ -22,6 +25,21 @@ const OUTCOMES: [&str; 3] = ["succeeded", "failed", "cancelled"];
 const MAX_SUMMARY: usize = 4000;
 const MAX_FILES: usize = 100;
 const MAX_FILE: usize = 500;
+
+/// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
+/// apart from the ids of an earlier server run, the counter from those of the same millisecond.
+pub(crate) fn terminal_dispatch(shared: &Shared, p: TerminalDispatch) -> ApiResult {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let mut inner = lock(&shared.inner);
+    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+    if entry.info.status == TerminalStatus::Exited {
+        return Err(invalid("the terminal has ended"));
+    }
+    let dispatch = format!("d{}-{}", now_millis(), NEXT.fetch_add(1, Ordering::Relaxed));
+    entry.info.dispatch = Some(dispatch.clone());
+    shared.persist(&inner);
+    Ok(json!(DispatchResult { dispatch }))
+}
 
 pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> ApiResult {
     if !OUTCOMES.contains(&p.outcome.as_str()) {
@@ -44,7 +62,23 @@ pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> Ap
         if entry.info.status == TerminalStatus::Exited {
             return Err(invalid("the terminal has ended"));
         }
-        if entry.info.report.is_some() {
+        let latest = entry.info.dispatch.clone();
+        if let Some(given) = &p.dispatch
+            && latest.as_ref() != Some(given)
+        {
+            let current = latest.as_deref().unwrap_or("none");
+            return Err(invalid(format!(
+                "stale dispatch {}; the current dispatch of this terminal is {current}",
+                plain(given)
+            )));
+        }
+        // Without `dispatch` (one more release) the report counts for the latest one.
+        if entry
+            .info
+            .report
+            .as_ref()
+            .is_some_and(|r| r.dispatch == latest)
+        {
             return Err(invalid("the terminal has already reported; report once"));
         }
         let report = AgentReport {
@@ -54,6 +88,7 @@ pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> Ap
             at: now_millis(),
             // Nobody started this terminal: nobody to tell.
             notified: entry.info.started_by.is_none(),
+            dispatch: latest,
         };
         entry.info.report = Some(report.clone());
         shared.persist(&inner);

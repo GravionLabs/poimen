@@ -127,6 +127,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
             run: t.run.clone(),
             task: t.task.clone(),
             report: t.report.clone(),
+            dispatch: t.dispatch.clone(),
             // Kept, so a program's status is not taken for a hook agent's (#1314).
             agent_source: (t.osc && agent_kept).then(|| "osc7501".to_string()),
             hook_agent: None,
@@ -234,13 +235,14 @@ fn adopted(
             tokens: visible,
             survives_restart: true,
             host_version: Some(handle.version().to_string()),
-            host_bundled_version: Some(host_bundled_version()),
+            host_bundled_version: Some(host::bundled_version()),
             records: view,
             hibernated: t.hibernated,
             started_by: t.started_by,
             run: t.run,
             task: t.task,
             report: t.report,
+            dispatch: t.dispatch,
             agent_source: t.agent.as_ref().map(|a| {
                 if t.osc {
                     "osc7501".to_string()

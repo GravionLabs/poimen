@@ -25,6 +25,7 @@ fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
         run: None,
         task: None,
         report: None,
+        dispatch: None,
         agent_source: None,
         hook_agent: None,
         status_history: Vec::new(),

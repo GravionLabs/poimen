@@ -5,28 +5,45 @@
 
 use std::path::Path;
 
-use poimen_client::Client;
 use poimen_client::protocol::Terminal;
+use poimen_client::protocol::report::TerminalReportDone;
+use poimen_client::{Client, ClientError};
 use poimen_core::agent_events::{self, RepoRef};
 use poimen_protocol::files::{now_secs, utc};
 use serde_json::{Value, json};
 
 use super::{Env, Fail, run_files, run_writer, server_error, text_arg};
 
-/// Appended to the prompt `start_agent` gives an agent, so it knows how to end.
-pub(super) const PREAMBLE: &str = "When you are finished, call the poimen MCP tool `report_done` once, with `outcome` (succeeded, failed or cancelled), a `summary` of at most three sentences and the `files` you changed. Report once and do not call it again.";
-
-/// The prompt with the preamble below it.
-pub(super) fn with_preamble(prompt: &str) -> String {
-    format!("{}\n\n{PREAMBLE}", prompt.trim_end())
+/// Appended to every prompt of `start_agent` and `prompt_agent`, so the agent knows how to end
+/// and which assignment it reports on (#1347). One line: a typed newline could submit early.
+fn preamble(dispatch: &str) -> String {
+    format!(
+        "(poimen dispatch {dispatch}: when you are finished with this prompt, call the poimen MCP tool `report_done` once, with `dispatch` \"{dispatch}\", `outcome` (succeeded, failed or cancelled), a `summary` of at most three sentences and the `files` you changed.)"
+    )
 }
+
+/// A new dispatch of the terminal and the prompt that carries it.
+pub(super) fn dispatched(
+    client: &Client,
+    terminal: &str,
+    prompt: &str,
+    separator: &str,
+) -> Result<(String, String), ClientError> {
+    let answer = client.request("terminal.dispatch", json!({"terminal_id": terminal}))?;
+    let dispatch = answer["dispatch"].as_str().unwrap_or_default().to_owned();
+    let text = format!("{}{separator}{}", prompt.trim_end(), preamble(&dispatch));
+    Ok((dispatch, text))
+}
+
+/// Said in the result of a report without `dispatch`, which works for one more release.
+const DEPRECATION: &str = "deprecated: `report_done` without `dispatch` will be refused after one release; pass the `dispatch` your prompt names";
 
 const OUTCOMES: [&str; 3] = ["succeeded", "failed", "cancelled"];
 
 /// The longest `reason` written to the run (the summary is kept whole on the terminal).
 const REASON_CHARS: usize = 600;
 
-/// `report_done {outcome, summary, files?}`.
+/// `report_done {dispatch?, outcome, summary, files?}`.
 pub(super) fn report_done(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
     let caller = env.terminal_id.filter(|i| !i.is_empty()).ok_or_else(|| {
         Fail::Tool(
@@ -53,45 +70,70 @@ pub(super) fn report_done(client: &Client, env: &Env, args: &Value) -> Result<Va
         .iter()
         .find(|t| t.id == caller)
         .ok_or_else(|| Fail::Tool(format!("terminal {caller} is not known to the server")))?;
-    if own.report.is_some() {
-        return Err(Fail::Tool(
-            "refused: this agent has already reported; report once".into(),
-        ));
-    }
+    let dispatch = match args.get("dispatch") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(d)) if !d.trim().is_empty() => Some(d.trim().to_owned()),
+        Some(_) => {
+            return Err(Fail::Tool(
+                "`dispatch` is the dispatch id your prompt names".into(),
+            ));
+        }
+    };
+    let deprecated = dispatch.is_none();
+    // The server refuses a stale dispatch and a second report on the same one.
     let stored = client
         .request(
             "terminal.report_done",
-            json!({"terminal_id": caller, "outcome": outcome, "summary": summary, "files": files}),
+            json!(TerminalReportDone {
+                terminal_id: caller.to_owned(),
+                outcome: outcome.to_owned(),
+                summary: summary.to_owned(),
+                files,
+                dispatch,
+            }),
         )
         .map_err(server_error)?;
     let run = env.events_dir.as_deref().map_or(Value::Null, |shared| {
-        write_run_finished(shared, own, outcome, &stored["summary"], &stored["files"])
+        write_run_finished(shared, own, outcome, &stored)
     });
     // A lead's grant ends with its run (ADR 0018); for any other agent there is none to revoke.
     let _ = client.revoke_agent_grant(&poimen_protocol::AgentGrantRevoke {
         id: None,
         caller_terminal_id: Some(caller.to_owned()),
     });
-    Ok(json!({
+    let mut answer = json!({
         "terminal": caller,
         "reported": true,
         "outcome": outcome,
+        "dispatch": stored["dispatch"],
         "starter": own.started_by,
         "run": run,
-    }))
+    });
+    if deprecated {
+        answer["deprecation"] = json!(DEPRECATION);
+    }
+    Ok(answer)
 }
 
-/// `wait_agent`'s answer with the stored report of the terminal when there is one.
+/// The answer of a wait with the stored report of the terminal when it is on the dispatch the
+/// answer names (`wait_agent`), else on the terminal's latest: a report on an earlier prompt is
+/// not the result of this one.
 pub(super) fn with_report(client: &Client, answer: Value) -> Value {
     let mut answer = answer;
     let Some(id) = answer.get("terminal").and_then(Value::as_str) else {
         return answer;
     };
+    let waited = answer
+        .get("dispatch")
+        .map(|d| d.as_str().map(str::to_owned));
     let report = client
         .list_terminals(None)
         .ok()
         .and_then(|ts| ts.into_iter().find(|t| t.id == id))
-        .and_then(|t| t.report);
+        .and_then(|t| {
+            let dispatch = waited.unwrap_or(t.dispatch);
+            t.report.filter(|r| r.dispatch == dispatch)
+        });
     if let (Some(report), Some(o)) = (report, answer.as_object_mut()) {
         o.insert("report".into(), json!(report));
     }
@@ -101,13 +143,8 @@ pub(super) fn with_report(client: &Client, answer: Value) -> Value {
 /// The `run.finished` for the run of the terminal: appended to its running run, else a new run
 /// file with `run.started` and `run.finished`, in the shared directory. The run id, or `null` when
 /// it could not be written.
-fn write_run_finished(
-    shared: &Path,
-    t: &Terminal,
-    outcome: &str,
-    summary: &Value,
-    files: &Value,
-) -> Value {
+fn write_run_finished(shared: &Path, t: &Terminal, outcome: &str, report: &Value) -> Value {
+    let (summary, files) = (&report["summary"], &report["files"]);
     let repo = RepoRef::of(&t.cwd);
     let origin = run_writer::origin(&t.cwd, repo.as_ref());
     let tone = match outcome {
@@ -122,10 +159,14 @@ fn write_run_finished(
         .take(REASON_CHARS)
         .collect();
     let finished = |run: &str, seq: i64| {
-        json!({
+        let mut event = json!({
             "v": 1, "seq": seq, "ts": utc(now_secs()), "run": run, "type": "run.finished",
             "tone": tone, "outcome": outcome, "reason": reason, "files": files,
-        })
+        });
+        if let Some(dispatch) = report["dispatch"].as_str() {
+            event["dispatch"] = json!(dispatch);
+        }
+        event
     };
     if let Some(r) = running_run_of(shared, repo.as_ref(), t) {
         let end = finished(&r.run, r.last_seq + 1);

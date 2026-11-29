@@ -243,6 +243,7 @@ impl TerminalEntry {
             run: self.info.run.clone(),
             task: self.info.task.clone(),
             report: self.info.report.clone(),
+            dispatch: self.info.dispatch.clone(),
             last_agent: self.last_agent.clone(),
             tokens,
         })
@@ -1124,6 +1125,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "server.set_colors" => server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
+        "terminal.dispatch" => reports::terminal_dispatch(shared, parsed(request)?),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
         m if input::METHODS.contains(&m) => input::dispatch(m, shared, request, ctx),
@@ -1893,13 +1895,14 @@ fn spawn_terminal(
         tokens: Default::default(),
         survives_restart: true,
         host_version: Some(spawned.version().to_string()),
-        host_bundled_version: Some(host_bundled_version()),
+        host_bundled_version: Some(host::bundled_version()),
         records: Vec::new(),
         hibernated: None,
         started_by: p.started_by.clone(),
         run: p.run.clone(),
         task: p.task.clone(),
         report: None,
+        dispatch: None,
         agent_source: None,
         hook_agent: None,
         status_history: Vec::new(),
@@ -1925,12 +1928,6 @@ fn spawn_terminal(
         terminal: info.clone(),
     });
     Ok(info)
-}
-
-/// The version of the host this server ships with. While the server and the host ship together
-/// it is the version of this crate.
-fn host_bundled_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
 }
 
 fn terminal_mut<'a>(

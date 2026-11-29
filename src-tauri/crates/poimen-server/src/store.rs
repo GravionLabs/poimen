@@ -116,6 +116,9 @@ pub(crate) struct StoredTerminal {
     /// The agent's `report_done` (#980); survives a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) report: Option<poimen_protocol::report::AgentReport>,
+    /// The latest dispatch (#1347); survives a restart, so a stale report stays stale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) dispatch: Option<String>,
     /// The last agent session seen in the terminal (#1232); kept after `/clear` or `gone`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_agent: Option<LastAgent>,
@@ -607,6 +610,7 @@ mod tests {
             run: Some("M001".into()),
             task: Some("744".into()),
             report: None,
+            dispatch: Some("d1".into()),
             last_agent: Some(LastAgent {
                 agent: "claude".into(),
                 session_id: "abc".into(),
