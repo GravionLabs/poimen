@@ -573,6 +573,16 @@
     inset 7px 0 0 var(--h-primary-color);
 }
 
+/* The repository of the space (#1433): a bar, so it is not read as a status dot. */
+.repo-mark {
+  flex: none;
+  align-self: center;
+  width: 4px;
+  height: 14px;
+  margin-right: calc(var(--h-space-1) * 1.5);
+  border-radius: 2px;
+}
+
 /* The space name reads like the group label of its tabs (`tab-bar.css` `.group`). */
 .title .name {
   text-transform: uppercase;

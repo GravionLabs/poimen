@@ -259,4 +259,16 @@ mod tests {
         let err = set_shortcut_text(&taken, "closeTab", None).unwrap_err();
         assert!(err.contains("newTerminal"), "{err}");
     }
+
+    #[test]
+    fn shortcut_overrides_apply_and_can_unbind() {
+        let s = super::super::resolve(
+            Some(r#"{"shortcuts":{"toggleSidebar":"ctrl+alt+b","refresh":""}}"#),
+            || None,
+        );
+        assert_eq!(s.shortcuts["toggleSidebar"], "Ctrl+Alt+B");
+        assert_eq!(s.shortcuts["refresh"], "");
+        assert_eq!(s.shortcuts["closeTab"], "CmdOrCtrl+W");
+        assert!(s.warnings.is_empty());
+    }
 }

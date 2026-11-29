@@ -73,9 +73,12 @@ impl Serialize for SoundSetting {
 
 #[path = "settings_palette.rs"]
 mod palette_setting;
+#[path = "settings_repo_colors.rs"]
+mod repo_colors;
 #[path = "settings_usage.rs"]
 mod usage_setting;
 pub use palette_setting::set_text as set_palette_text;
+pub use repo_colors::set_text as set_repo_colors_text;
 pub use usage_setting::Usage;
 use usage_setting::resolve_usage;
 
@@ -220,6 +223,8 @@ pub struct Settings {
     pub usage: Usage,
     /// Detected palette sources and hidden entries (`palette`, #1218).
     pub palette: palette_setting::Palette,
+    /// `repoColors`: git common dir to the chosen color mark (#1433).
+    pub repo_colors: BTreeMap<String, String>,
     /// `agents.claude.classicRenderer`: new poimen terminals set
     /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (default false).
     pub claude_classic_renderer: bool,
@@ -276,6 +281,7 @@ impl Default for Settings {
             sounds: Sounds::default(),
             usage: Usage::default(),
             palette: Default::default(),
+            repo_colors: BTreeMap::new(),
             claude_classic_renderer: false,
             keep_awake: false,
             terminal_history: Default::default(),
@@ -516,6 +522,9 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     }
     if let Some(value) = root.get("palette") {
         s.palette = palette_setting::resolve(value, &mut s.warnings);
+    }
+    if let Some(value) = root.get("repoColors") {
+        s.repo_colors = repo_colors::resolve(value, &mut s.warnings);
     }
     if let Some(value) = root.get("usage") {
         s.usage = resolve_usage(value, &mut s.warnings);
@@ -2280,18 +2289,6 @@ mod tests {
         assert_eq!(s.shortcuts["find"], "CmdOrCtrl+Shift+F");
         assert_eq!(s.shortcuts["jump"], "CmdOrCtrl+K");
         assert_eq!(s.shortcuts["toggleOutput"], "CmdOrCtrl+J");
-    }
-
-    #[test]
-    fn shortcut_overrides_apply_and_can_unbind() {
-        let s = resolve(
-            Some(r#"{"shortcuts":{"toggleSidebar":"ctrl+alt+b","refresh":""}}"#),
-            none,
-        );
-        assert_eq!(s.shortcuts["toggleSidebar"], "Ctrl+Alt+B");
-        assert_eq!(s.shortcuts["refresh"], "");
-        assert_eq!(s.shortcuts["closeTab"], "CmdOrCtrl+W");
-        assert!(s.warnings.is_empty());
     }
 
     #[test]

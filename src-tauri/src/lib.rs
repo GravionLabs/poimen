@@ -1844,13 +1844,6 @@ fn set_color_schema(schema: serde_json::Value) -> Result<(), String> {
     settings::save_color_schema(&home, &schema)
 }
 
-/// Writes only `sidebar.sort` (`manual`, `name`, `attention` or `recent`); the settings watcher emits the change.
-#[tauri::command]
-fn set_sidebar_sort(sort: String) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_sidebar_sort(&home, &sort)
-}
-
 /// Writes only `explorer.roots` (paths under the home directory as `~/…`); the watcher emits it.
 #[tauri::command]
 fn set_explorer_roots(roots: Vec<String>) -> Result<(), String> {
@@ -2682,7 +2675,7 @@ pub fn run() {
             get_color_schemes,
             set_theme,
             set_color_schema,
-            set_sidebar_sort,
+            settings_write::set_sidebar_sort,
             set_explorer_roots,
             set_explorer_show_hidden,
             agent_settings::set_claude_classic_renderer,
@@ -2720,6 +2713,7 @@ pub fn run() {
             project::detected_entries,
             project::repo_root,
             settings_write::set_palette,
+            settings_write::set_repo_colors,
             schedules::schedules_list,
             schedules::schedules_alerts,
             schedules::schedules_ack_alerts,

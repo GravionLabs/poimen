@@ -145,6 +145,16 @@
     (closed)="sortMenuAt.set(null)"
   />
 }
+@if (colorMenuAt(); as at) {
+  <app-context-menu
+    cssClass="color-menu"
+    label="Repository color"
+    [at]="at"
+    [groups]="colorGroups(at.repo)"
+    (picked)="chooseColor(at.repo, $event.id)"
+    (closed)="colorMenuAt.set(null)"
+  />
+}
 @if (menuAt(); as at) {
   <app-context-menu
     [at]="at"
