@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHORTCUTS,
+  ariaShortcut,
   formatShortcut,
   shortcutKeys,
   matchShortcut,
@@ -134,5 +135,19 @@ describe("shortcutKeys", () => {
   it("joins to the formatted text and is empty for an unbound action", () => {
     expect(shortcutKeys("CmdOrCtrl+B", false).join("+")).toBe(formatShortcut("CmdOrCtrl+B", false));
     expect(shortcutKeys("", false)).toEqual([]);
+  });
+});
+
+describe("ariaShortcut (#1444)", () => {
+  it.each([
+    ["CmdOrCtrl+Shift+P", false, "Control+Shift+P"],
+    ["CmdOrCtrl+Shift+P", true, "Meta+Shift+P"],
+    ["CmdOrCtrl+Alt+Right", false, "Control+Alt+ArrowRight"],
+    ["Ctrl+Tab", true, "Control+Tab"],
+    ["Ctrl+Space", false, "Control+Space"],
+    ["Ctrl+Plus", false, "Control+Plus"],
+    ["", false, ""],
+  ])("names %s (mac: %s) as %s", (accelerator, onMac, expected) => {
+    expect(ariaShortcut(accelerator, onMac)).toBe(expected);
   });
 });

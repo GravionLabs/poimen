@@ -26,7 +26,13 @@ function setup(pickDirectory: () => Promise<string | null> = async () => "/work/
       { provide: TaskStarter, useValue: tasks },
       { provide: CommandPalette, useValue: palette },
       { provide: EditorTabs, useValue: editor },
-      { provide: Keymap, useValue: { label: () => keys() } },
+      {
+        provide: Keymap,
+        useValue: {
+          keys: () => (keys() ? keys().split("+") : []),
+          aria: () => keys().replace("Ctrl", "Control"),
+        },
+      },
     ],
   });
   TestBed.overrideComponent(StartPage, {
@@ -83,13 +89,56 @@ describe("StartPage (#1444)", () => {
     expect(spaces.fail).not.toHaveBeenCalled();
   });
 
-  it("says why the directory picker failed", async () => {
+  it("says in plain words that the directory picker failed", async () => {
     const { tasks, spaces, click } = setup(async () => {
       throw new Error("no dialog");
     });
     await click("start-task");
-    expect(spaces.fail).toHaveBeenCalledWith("Start task: Error: no dialog");
+    expect(spaces.fail).toHaveBeenCalledWith(
+      "Start task: the folder picker did not open. Try again.",
+    );
     expect(tasks.start).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["add-repository", "start-task"],
+    ["start-task", "add-repository"],
+  ])("blocks both folder actions while %s runs", async (started, other) => {
+    let end!: (dir: string | null) => void;
+    const pick = vi.fn(() => new Promise<string | null>((resolve) => (end = resolve)));
+    const { root, fixture } = setup(pick);
+    const button = (name: string) => root.querySelector<HTMLButtonElement>(`button.${name}`)!;
+    button(started).click();
+    fixture.detectChanges();
+    expect(button(started).getAttribute("aria-busy")).toBe("true");
+    expect(button(other).disabled).toBe(true);
+    button(started).click();
+    button(other).click();
+    expect(pick).toHaveBeenCalledOnce();
+    end(null);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(button(started).getAttribute("aria-busy")).toBeNull();
+    });
+    expect(button(other).disabled).toBe(false);
+  });
+
+  it("stays blocked until the task has started", async () => {
+    const { tasks, root, fixture } = setup();
+    let end!: (started: boolean) => void;
+    tasks.start.mockImplementation(() => new Promise<boolean>((resolve) => (end = resolve)));
+    const button = root.querySelector<HTMLButtonElement>("button.start-task")!;
+    button.click();
+    await vi.waitFor(() => expect(tasks.start).toHaveBeenCalled());
+    fixture.detectChanges();
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    button.click();
+    expect(tasks.start).toHaveBeenCalledOnce();
+    end(true);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(button.getAttribute("aria-busy")).toBeNull();
+    });
   });
 
   it("opens the Server settings for the agent setup and the command palette", async () => {
@@ -102,9 +151,13 @@ describe("StartPage (#1444)", () => {
 
   it("shows the shortcut of the palette, and none when it is unbound", () => {
     const { root, keys, fixture } = setup();
-    expect(root.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+P");
+    const palette = root.querySelector("button.palette")!;
+    const caps = () => [...palette.querySelectorAll("hx-kbd kbd")].map((k) => k.textContent);
+    expect(caps()).toEqual(["Ctrl", "Shift", "P"]);
+    expect(palette.getAttribute("aria-keyshortcuts")).toBe("Control+Shift+P");
     keys.set("");
     fixture.detectChanges();
-    expect(root.querySelector("kbd")).toBeNull();
+    expect(root.querySelector("hx-kbd")).toBeNull();
+    expect(palette.hasAttribute("aria-keyshortcuts")).toBe(false);
   });
 });

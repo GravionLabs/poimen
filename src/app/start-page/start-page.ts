@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { HxButton, HxKbd } from "@gravionlabs/helix-ui";
 import { CommandPalette } from "../core/command-palette";
 import { EditorTabs } from "../core/editor-tabs";
 import { Keymap } from "../core/keymap";
@@ -10,7 +10,7 @@ import { TauriBridge } from "../core/tauri";
 /** The editor area while there are no spaces: the ways to get the first one (#1444). */
 @Component({
   selector: "app-start-page",
-  imports: [HxButton],
+  imports: [HxButton, HxKbd],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./start-page.html",
   styleUrl: "./start-page.css",
@@ -23,13 +23,19 @@ export class StartPage {
   private readonly editor = inject(EditorTabs);
   private readonly keymap = inject(Keymap);
 
-  /** Shortcut of the command palette; empty when unbound. */
-  protected readonly paletteKeys = computed(() => this.keymap.label("commandPalette"));
+  /** Keys of the command palette shortcut; empty when unbound. */
+  protected readonly paletteKeys = computed(() => this.keymap.keys("commandPalette"));
+  protected readonly paletteAria = computed(() => this.keymap.aria("commandPalette"));
+
+  /** The started action that has not ended yet; both folder actions are blocked meanwhile. */
+  protected readonly running = signal<"add" | "task" | null>(null);
 
   /** Picks a directory and opens the space dialog on it (label, template and trust as usual). */
   protected async addRepository(): Promise<void> {
-    const dir = await this.pick("Add repository");
-    if (dir) this.spaces.ask(dir);
+    await this.once("add", async () => {
+      const dir = await this.pick("Add repository");
+      if (dir) this.spaces.ask(dir);
+    });
   }
 
   protected newSpace(): void {
@@ -38,8 +44,10 @@ export class StartPage {
 
   /** Without a space there is no active repository: pick one, then the issue picker. */
   protected async startTask(): Promise<void> {
-    const dir = await this.pick("Start task");
-    if (dir) await this.tasks.start(dir);
+    await this.once("task", async () => {
+      const dir = await this.pick("Start task");
+      if (dir) await this.tasks.start(dir);
+    });
   }
 
   /** The agent hooks and the MCP server, set up on the Server settings page. */
@@ -51,12 +59,23 @@ export class StartPage {
     this.palette.open();
   }
 
-  /** The native folder dialog; `null` when cancelled or when it fails (a toast says why). */
+  /** Runs `work` unless a folder action is still running. */
+  private async once(action: "add" | "task", work: () => Promise<void>): Promise<void> {
+    if (this.running()) return;
+    this.running.set(action);
+    try {
+      await work();
+    } finally {
+      this.running.set(null);
+    }
+  }
+
+  /** The native folder dialog; `null` when cancelled or when it fails (a toast says so). */
   private async pick(action: string): Promise<string | null> {
     try {
       return await this.bridge.pickDirectory();
-    } catch (err) {
-      this.spaces.fail(`${action}: ${String(err)}`);
+    } catch {
+      this.spaces.fail(`${action}: the folder picker did not open. Try again.`);
       return null;
     }
   }

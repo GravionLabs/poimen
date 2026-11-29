@@ -174,6 +174,27 @@ export function shortcutKeys(accelerator: string, mac: boolean): string[] {
   ].filter((k): k is string => k !== false);
 }
 
+/** The `aria-keyshortcuts` value of an accelerator; empty when it does not parse. */
+export function ariaShortcut(accelerator: string, mac: boolean): string {
+  const chord = parseChord(accelerator, mac);
+  if (!chord) return "";
+  const named: Record<string, string> = { " ": "Space", "+": "Plus" };
+  const key =
+    named[chord.key] ??
+    chord.key.replace(/^(arrow)?(.)/, (_, arrow: string | undefined, first: string) =>
+      arrow ? `Arrow${first.toUpperCase()}` : first.toUpperCase(),
+    );
+  return [
+    chord.meta && "Meta",
+    chord.ctrl && "Control",
+    chord.alt && "Alt",
+    chord.shift && "Shift",
+    key,
+  ]
+    .filter((k): k is string => k !== false)
+    .join("+");
+}
+
 /** Actions a focused terminal yields although they have no Cmd (the program has no use for them). */
 const TERMINAL_KEYS: readonly ShortcutAction[] = ["recentTab", "recentTabBack"];
 

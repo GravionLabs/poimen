@@ -8,9 +8,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--h-space-3);
   margin: auto;
-  padding: 16px;
+  padding: var(--h-space-4);
   text-align: center;
 }
 
@@ -29,10 +29,9 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: var(--h-space-2);
 }
 
-kbd {
-  margin-left: 6px;
-  color: var(--h-text-muted-color);
+hx-kbd {
+  margin-left: var(--h-space-2);
 }
