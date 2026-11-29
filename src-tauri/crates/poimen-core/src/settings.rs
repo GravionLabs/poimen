@@ -1,6 +1,7 @@
 //! The parts of the user settings (`~/.config/poimen/config.json`) the project-side modules need:
 //! the `tasks` and `spaceTemplates` parsers, trusted projects, and the in-place key editor.
 
+pub use crate::row_tokens::ROW_TOKENS;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -70,24 +71,6 @@ pub struct SidebarRows {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal: Option<Vec<Vec<RowToken>>>,
 }
-
-/// Built-in row tokens; `$<name>` shows the herdr token `<name>`.
-pub const ROW_TOKENS: &[&str] = &[
-    "state_icon",
-    "name",
-    "state_text",
-    "agent",
-    "title",
-    "branch",
-    "dirty",
-    "sync",
-    "pr",
-    "notification",
-    "dir",
-    "tab",
-    "started_by",
-    "memory",
-];
 
 fn parse_row_token(value: &Value) -> Result<RowToken, String> {
     let (name, bold, dim) = match value {

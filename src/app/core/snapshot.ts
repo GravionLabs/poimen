@@ -5,11 +5,14 @@ import type { SessionLink } from "./session-link";
 import type { BranchPull } from "./branch-pull";
 import type { ChildRecord } from "./child-record";
 import type { SidebarSort } from "./settings";
+import type { SpaceIssue } from "./space-issue";
 import { naturalCompare } from "./natural-compare";
+import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
 
 export { naturalCompare, plainText };
+export { stateText, type StateDetails };
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error" | "unknown";
 
@@ -43,28 +46,6 @@ export function validProgress(value: number | undefined): number | undefined {
     : undefined;
 }
 
-/** What a status label adds to the plain state (#682). */
-export interface StateDetails {
-  kind?: string;
-  progress?: number;
-  tone?: string;
-}
-
-/**
- * The state word with what OSC 7501 adds: `waiting: permission` for a block of a known kind,
- * `working 40%` with progress, else the status itself; `undefined` for `unknown`.
- */
-export function stateText(status: AgentStatus, details: StateDetails = {}): string | undefined {
-  if (status === "unknown") return undefined;
-  const kind = plainText(details.kind);
-  const progress = validProgress(details.progress);
-  let text: string = status;
-  if (status === "blocked" && kind) text = `waiting: ${kind}`;
-  if (isWarning(status, details.tone)) text = "done: warning";
-  if (progress !== undefined && status !== "done" && status !== "idle") text += ` ${progress}%`;
-  return text;
-}
-
 export interface Space {
   space_id: string;
   label: string;
@@ -72,6 +53,8 @@ export interface Space {
   agent_status: AgentStatus;
   /** The space's own directory; the poimen server keeps it across its restarts. */
   cwd?: string;
+  /** The linked issue (#1478), set by a task start. */
+  issue?: SpaceIssue;
   /** The machine the space lives on (remote spaces only, #280); its ids are qualified. */
   machine?: string;
 }

@@ -216,7 +216,7 @@ const line = (...tokens: string[]): TokenSpec[] => tokens.map((token) => ({ toke
 export const DEFAULT_SIDEBAR_ROWS: SidebarRows = {
   workspace: [
     line("state_icon", "name", "state_text"),
-    line("branch", "dir", "dirty", "sync", "pr", "memory"),
+    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory"),
   ],
   agent: [
     line("state_icon", "name", "state_text"),
@@ -238,6 +238,7 @@ export const ROW_TOKENS = [
   "branch",
   "dirty",
   "sync",
+  "issue",
   "pr",
   "notification",
   "dir",
@@ -267,6 +268,8 @@ export interface Segment {
   tip?: string;
   /** `pr` token: icon, check tint and accessible name of the chip. */
   pull?: PrChip;
+  /** `issue` token: the accessible name of the chip. */
+  issue?: IssueChip;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;
 }
@@ -358,6 +361,21 @@ export function renderRow(
         const base = { status, warning, bold: bold === true, dim: dim === true };
         if (token === "state_icon") {
           out.push({ ...base, kind: "dot", text: "", sep: false });
+          continue;
+        }
+        if (token === "issue") {
+          const issue = space?.workspace.issue;
+          if (!issue) continue;
+          out.push({
+            ...base,
+            kind: "text",
+            text: issueText(issue),
+            token,
+            sep: out.at(-1)?.kind === "text",
+            url: issue.url,
+            tip: issueTooltip(issue),
+            issue: issueChip(issue),
+          });
           continue;
         }
         if (token === "pr") {
@@ -471,3 +489,4 @@ export function filterValues(
     ...texts(renderRow("workspace", rows.workspace, space, ctx)),
   ];
 }
+import { issueChip, issueText, issueTooltip, type IssueChip } from "./issue-chip";

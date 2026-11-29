@@ -574,3 +574,39 @@ fn space_apply_layout_result_is_the_trust_question_or_the_new_tabs() {
     assert_eq!(applied.tabs.len(), 1);
     assert_eq!(applied.tabs[0].root, Node::terminal("t5"));
 }
+
+#[test]
+fn the_linked_issue_of_a_space_is_optional_and_round_trips() {
+    use serde_json::json;
+    let old: Space = serde_json::from_value(json!({"id":"s1","name":"a","cwd":"/x"})).unwrap();
+    assert_eq!(old.issue, None);
+    assert_eq!(serde_json::to_value(&old).unwrap().get("issue"), None);
+    let issue = json!({"number":12,"url":"https://github.com/o/r/issues/12"});
+    let wire = json!({"id":"s1","name":"a","cwd":"/x","tabs":[],"issue":issue});
+    let space: Space = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(space.issue.as_ref().map(|i| i.number), Some(12));
+    assert_eq!(serde_json::to_value(&space).unwrap(), wire);
+
+    let old: SpaceCreate = serde_json::from_value(json!({"name":"a","cwd":"/x"})).unwrap();
+    assert_eq!(old.issue, None);
+    assert_eq!(serde_json::to_value(&old).unwrap().get("issue"), None);
+    let with: SpaceCreate =
+        serde_json::from_value(json!({"name":"a","cwd":"/x","issue":issue})).unwrap();
+    assert!(with.issue.as_ref().is_some_and(SpaceIssue::is_valid));
+    assert_eq!(serde_json::to_value(&with).unwrap()["issue"], issue);
+}
+
+#[test]
+fn a_linked_issue_needs_a_number_and_a_web_url() {
+    let valid = |number, url: &str| {
+        SpaceIssue {
+            number,
+            url: url.into(),
+        }
+        .is_valid()
+    };
+    assert!(valid(1, "http://ghe.example/o/r/issues/1"));
+    assert!(!valid(0, "https://github.com/o/r/issues/0"));
+    assert!(!valid(1, ""));
+    assert!(!valid(1, "file:///etc/passwd"));
+}
