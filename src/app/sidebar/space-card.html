@@ -10,6 +10,8 @@
             [attr.aria-label]="stateTip()"
             [title]="stateTip()"
           ></span>
+        } @else if (seg.status === "working") {
+          <app-icon class="spinner" name="loader" [size]="12" />
         } @else {
           <span
             class="dot status-{{ seg.status }}"
