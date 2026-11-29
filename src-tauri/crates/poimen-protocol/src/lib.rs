@@ -31,10 +31,10 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use schedule::*;
-pub use status::{AgentInfo, Hibernated, MAX_STATUS_HISTORY, StatusChange};
+pub use status::{AgentInfo, ChildRecord, Hibernated, MAX_STATUS_HISTORY, StatusChange};
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
-pub const PROTOCOL_VERSION: u32 = 11;
+pub const PROTOCOL_VERSION: u32 = 12;
 
 /// Environment variable that overrides the socket path (and is set in every terminal).
 pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
@@ -535,6 +535,9 @@ pub struct Terminal {
     /// What the agent in the terminal reported with `report_done` (#980); the last one wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<report::AgentReport>,
+    /// The latest assignment of the terminal's agent (`terminal.dispatch`, #1347).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<String>,
     /// Where `agent` comes from: `osc7501` or the hook kind (#1153).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_source: Option<String>,
@@ -569,29 +572,6 @@ pub enum AgentStatus {
     /// The program failed (OSC 7501 `state=error`, #682). Older clients do not know it.
     Error,
     Gone,
-}
-
-/// A child record of a terminal: what a program reported with OSC 7501 and an `id` (a
-/// `/`-separated path such as `run/issue-12`, #684). Everything but `id` and `status` is optional.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChildRecord {
-    pub id: String,
-    pub status: AgentStatus,
-    /// The reporting program; the nearest ancestor's when the record names none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_at: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tone: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
 }
 
 /// Most child records a terminal keeps; the least recently updated one goes first.

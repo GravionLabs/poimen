@@ -142,6 +142,10 @@ fn idle_prompts_the_free_agents_of_the_own_space_and_lists_the_busy_ones() {
         sorted(&[(&copilot, "working"), (&gemini, "blocked")]),
         "{r}"
     );
+    // Each prompted agent got an assignment of its own (#1347).
+    let dispatches = column(&r, "results", "dispatch");
+    assert!(dispatches.iter().all(|(_, d)| d.is_string()), "{r}");
+    assert_ne!(dispatches[0].1, dispatches[1].1, "{r}");
     // Each write is announced for its terminal, and nobody was asked.
     let mut written = Vec::new();
     while written.len() < 2 {

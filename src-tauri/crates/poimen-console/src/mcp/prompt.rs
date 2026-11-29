@@ -1,0 +1,128 @@
+//! `prompt_agent` (#615) and `wait_agent` (#979): give an agent an assignment and wait for it.
+//! Each assignment has a dispatch id (#1347) that both answers name.
+
+use std::time::{Duration, Instant};
+
+use poimen_client::Client;
+use poimen_client::agent::{self, PromptResult};
+use poimen_client::protocol::AgentWriteAction;
+use serde_json::{Value, json};
+
+use super::{
+    Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, is_final, report,
+    server_error, text_arg,
+};
+
+/// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused while
+/// that agent is working or blocked (the rules of `agent.prompt`).
+pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+    let terminal = text_arg(args, "terminal")
+        .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
+    let text =
+        text_arg(args, "text").ok_or_else(|| Fail::Tool("missing argument `text`".into()))?;
+    let terminals = client.list_terminals(None).map_err(server_error)?;
+    let target = terminals
+        .iter()
+        .find(|t| t.id == terminal)
+        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
+    let space_id = target.space_id.clone();
+    let confirmed = authorize(
+        client,
+        env,
+        &space_id,
+        AgentWriteAction::PromptAgent,
+        Some(terminal),
+        text,
+        false,
+    )?;
+    // The dispatch is made only once the agent can take the prompt: a refused prompt leaves the
+    // running assignment current. A slash command is typed as it is and is no assignment.
+    let mut dispatch = None;
+    let result = client
+        .prompt_agent_with(terminal, crate::commands::PROMPT_WAIT, || {
+            if text.trim_start().starts_with('/') {
+                return Ok(text.to_owned());
+            }
+            let (id, typed) = report::dispatched(client, terminal, text, " ")?;
+            dispatch = Some(id);
+            Ok(typed)
+        })
+        .map_err(agent_error)?;
+    match result {
+        PromptResult::Started(status) => {
+            announce(
+                client,
+                env,
+                &space_id,
+                AgentWriteAction::PromptAgent,
+                Some(terminal),
+                text,
+                confirmed,
+            );
+            Ok(json!({"terminal": terminal, "sent": true, "status": status, "dispatch": dispatch}))
+        }
+        PromptResult::Stalled => {
+            announce(
+                client,
+                env,
+                &space_id,
+                AgentWriteAction::PromptAgent,
+                Some(terminal),
+                text,
+                confirmed,
+            );
+            Ok(json!({"terminal": terminal, "sent": true, "status": null, "dispatch": dispatch}))
+        }
+        PromptResult::Working => Err(Fail::Tool(
+            "refused: the agent is working; prompt it when it is idle".into(),
+        )),
+        PromptResult::Blocked => Err(Fail::Tool(
+            "refused: the agent is blocked at a dialog; the user must answer it".into(),
+        )),
+        PromptResult::NoAgent => Err(Fail::Tool(
+            "refused: no agent reported in that terminal".into(),
+        )),
+    }
+}
+
+fn wait_result(terminal: &str, status: &str, message: Option<&str>, timed_out: bool) -> Value {
+    let mut v = json!({"terminal": terminal, "status": status, "timed_out": timed_out});
+    if let (Some(m), Some(o)) = (message, v.as_object_mut()) {
+        o.insert("message".into(), json!(m));
+    }
+    v
+}
+
+/// `wait_agent {terminal, timeout_s?}`: returns when the agent is done, blocked, in error or gone
+/// (also: the terminal is closed or its process ended), or at the timeout. It subscribes to the
+/// server's events before it reads the status, so no change is missed, and never polls.
+pub(super) fn wait_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
+    let terminal = text_arg(args, "terminal")
+        .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
+    let seconds = args
+        .get("timeout_s")
+        .and_then(Value::as_f64)
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .unwrap_or(WAIT_DEFAULT_S)
+        .min(WAIT_MAX_S);
+    let deadline = Instant::now() + Duration::from_secs_f64(seconds);
+    // The assignment current when the wait starts is the one waited for (#1347).
+    let dispatch = client
+        .list_terminals(None)
+        .map_err(server_error)?
+        .into_iter()
+        .find(|t| t.id == terminal)
+        .and_then(|t| t.dispatch);
+    let watched = agent::watch_agent(client, terminal, Some(deadline), is_final, |_| {})
+        .map_err(server_error)?
+        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
+    let status = serde_json::to_value(watched.status).unwrap_or_default();
+    let mut answer = wait_result(
+        terminal,
+        status.as_str().unwrap_or("idle"),
+        watched.message.as_deref(),
+        watched.timed_out,
+    );
+    answer["dispatch"] = json!(dispatch);
+    Ok(answer)
+}

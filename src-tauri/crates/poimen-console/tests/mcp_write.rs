@@ -156,10 +156,14 @@ fn answer_next(
 
 /// After a moment the prompted agent reports `working`, which ends the wait of `prompt_agent`.
 fn work_soon(client: &Client, terminal: &str) {
+    work_soon_at(client, terminal, 2);
+}
+
+fn work_soon_at(client: &Client, terminal: &str, seq: u64) {
     let (client, terminal) = (client.clone(), terminal.to_owned());
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(400));
-        report(&client, &terminal, 2, AgentStatus::Working);
+        report(&client, &terminal, seq, AgentStatus::Working);
     });
 }
 
@@ -607,4 +611,133 @@ fn a_declined_worktree_start_creates_no_worktree_and_bad_arguments_are_refused()
         assert_eq!(r["isError"], true, "{bad}: {r}");
         assert!(text(&r).contains("worktree"), "{}", text(&r));
     }
+}
+
+/// Prompts the sibling, which then works and is idle again; the dispatch of the answer.
+fn assign(f: &Fixture, seq: u64, text_: &str) -> String {
+    work_soon_at(&f.client, &f.sibling, seq);
+    let r = call(
+        &f.client,
+        &env(Some(&f.caller), None, WAIT),
+        "prompt_agent",
+        json!({"terminal": f.sibling, "text": text_}),
+    );
+    assert_eq!(r["structuredContent"]["sent"], true, "{r}");
+    report(&f.client, &f.sibling, seq + 1, AgentStatus::Idle);
+    r["structuredContent"]["dispatch"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a dispatch: {r}"))
+        .to_owned()
+}
+
+fn report_done(f: &Fixture, events: &std::path::Path, dispatch: Option<&str>) -> Value {
+    let env = Env {
+        events_dir: Some(events.to_path_buf()),
+        ..env(Some(&f.sibling), None, WAIT)
+    };
+    let mut args = json!({"outcome": "succeeded", "summary": "Done."});
+    if let Some(d) = dispatch {
+        args["dispatch"] = json!(d);
+    }
+    call(&f.client, &env, "report_done", args)
+}
+
+fn sibling_of(f: &Fixture) -> poimen_client::protocol::Terminal {
+    f.client
+        .list_terminals(None)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == f.sibling)
+        .unwrap()
+}
+
+fn waited(f: &Fixture) -> Value {
+    call(
+        &f.client,
+        &env(Some(&f.caller), None, WAIT),
+        "wait_agent",
+        json!({"terminal": f.sibling, "timeout_s": 0}),
+    )["structuredContent"]
+        .clone()
+}
+
+#[test]
+fn a_stale_report_is_refused_and_the_current_one_accepted() {
+    let f = fixture("dispatch");
+    let events = f.dir.join("events");
+    let first = assign(&f, 2, "first");
+    let second = assign(&f, 4, "second");
+    assert_ne!(first, second);
+
+    let stale = report_done(&f, &events, Some(&first));
+    assert_eq!(stale["isError"], true, "{stale}");
+    assert!(text(&stale).contains(&second), "names the current: {stale}");
+    assert_eq!(sibling_of(&f).report, None);
+
+    let current = report_done(&f, &events, Some(&second));
+    assert_eq!(current["isError"], Value::Null, "{current}");
+    let answer = &current["structuredContent"];
+    assert_eq!(answer["dispatch"], second.as_str());
+    assert_eq!(answer.get("deprecation"), None, "{current}");
+    let run = answer["run"].as_str().unwrap();
+    let written = std::fs::read_to_string(events.join(format!("{run}.jsonl"))).unwrap();
+    let last: Value = serde_json::from_str(written.lines().last().unwrap()).unwrap();
+    assert_eq!(last["type"], "run.finished");
+    assert_eq!(last["dispatch"], second.as_str());
+    let twice = report_done(&f, &events, Some(&second));
+    assert_eq!(twice["isError"], true, "{twice}");
+
+    let w = waited(&f);
+    assert_eq!(w["dispatch"], second.as_str(), "{w}");
+    assert_eq!(w["report"]["dispatch"], second.as_str(), "{w}");
+
+    // A new assignment: the stored report is not its result, and it can be reported on again.
+    let third = assign(&f, 6, "third");
+    let w = waited(&f);
+    assert_eq!(w["dispatch"], third.as_str(), "{w}");
+    assert_eq!(w.get("report"), None, "{w}");
+    let again = report_done(&f, &events, Some(&third));
+    assert_eq!(again["isError"], Value::Null, "{again}");
+}
+
+#[test]
+fn a_report_without_a_dispatch_still_works_with_a_deprecation_note() {
+    let f = fixture("nodispatch");
+    let events = f.dir.join("events");
+    let dispatch = assign(&f, 2, "do it");
+    let r = report_done(&f, &events, None);
+    assert_eq!(r["isError"], Value::Null, "{r}");
+    let answer = &r["structuredContent"];
+    assert_eq!(answer["dispatch"], dispatch.as_str());
+    assert!(
+        answer["deprecation"].as_str().unwrap().contains("dispatch"),
+        "{r}"
+    );
+}
+
+#[test]
+fn a_refused_prompt_and_a_slash_command_keep_the_dispatch() {
+    let f = fixture("keep");
+    let dispatch = assign(&f, 2, "do it");
+    report(&f.client, &f.sibling, 4, AgentStatus::Working);
+    let refused = call(
+        &f.client,
+        &env(Some(&f.caller), None, WAIT),
+        "prompt_agent",
+        json!({"terminal": f.sibling, "text": "more"}),
+    );
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert_eq!(sibling_of(&f).dispatch.as_deref(), Some(dispatch.as_str()));
+
+    report(&f.client, &f.sibling, 5, AgentStatus::Idle);
+    work_soon_at(&f.client, &f.sibling, 6);
+    let slash = call(
+        &f.client,
+        &env(Some(&f.caller), None, WAIT),
+        "prompt_agent",
+        json!({"terminal": f.sibling, "text": "/clear"}),
+    );
+    assert_eq!(slash["structuredContent"]["sent"], true, "{slash}");
+    assert_eq!(slash["structuredContent"]["dispatch"], Value::Null);
+    assert_eq!(sibling_of(&f).dispatch.as_deref(), Some(dispatch.as_str()));
 }

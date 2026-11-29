@@ -6,7 +6,8 @@ use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Terminal, TerminalStatus};
 use serde_json::{Value, json};
 
-use super::{Env, Fail, prompt_agent, server_error, text_arg};
+use super::prompt::prompt_agent;
+use super::{Env, Fail, server_error, text_arg};
 
 /// Who of the other agents in the caller's space a `to` address names.
 #[derive(Debug, PartialEq, Eq)]

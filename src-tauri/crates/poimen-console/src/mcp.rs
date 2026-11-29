@@ -13,6 +13,7 @@
 mod grant;
 mod group;
 mod lead;
+mod prompt;
 mod report;
 mod run_files;
 mod run_writer;
@@ -28,13 +29,13 @@ mod write;
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use terminal::{terminal_detail, terminal_json};
 use worktree::{WorktreeSpec, make_worktree_space, reuse_is_covered};
 
 use poimen_client::Client;
 use poimen_client::agent::{
-    self, AgentError, Authorized, PromptResult, WriteAsk, WriteError, authorize_write_as,
+    self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_as,
 };
 use poimen_client::protocol::{
     AgentGrantAddWorktreeSpace, AgentStatus, AgentWriteAction, AgentWriteNotice, TerminalCreate,
@@ -230,7 +231,7 @@ fn tools() -> Value {
         },
         {
             "name": "start_agent",
-            "description": "Starts an agent in a new terminal of a space. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open).",
+            "description": "Starts an agent in a new terminal of a space. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open).",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; your own space when absent."},
                 "harness": {"type": "string", "description": "A harness id of the user's config, e.g. claude or copilot."},
@@ -267,7 +268,7 @@ fn tools() -> Value {
         lead::read_tool(),
         {
             "name": "prompt_agent",
-            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. In another space than your own the user must confirm in the poimen app (waits up to 60 s). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results` and lists the ones left out (e.g. working or blocked) in `skipped`.",
+            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id. Give this or `to`."},
                 "to": {"type": "string", "description": "A group in your own space: `@all`, `@idle` or `@<agent kind>`."},
@@ -276,7 +277,7 @@ fn tools() -> Value {
         },
         {
             "name": "wait_agent",
-            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. Returns the status, when blocked the notification text, and the agent's `report_done` report when there is one. A read tool: any space, no confirmation. Uses the server's events, no polling.",
+            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. Returns the status, the `dispatch` it waited for (the latest when the wait started), when blocked the notification text, and the agent's `report_done` report on that dispatch when there is one. A read tool: any space, no confirmation. Uses the server's events, no polling.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."},
                 "timeout_s": {"type": "number", "description": "Seconds to wait (default 300, at most 3600). On timeout the current status is returned with timed_out true."}
@@ -285,8 +286,9 @@ fn tools() -> Value {
         wait_any::tool(),
         {
             "name": "report_done",
-            "description": "Call once at the very end of your work when another agent started you: reports the result to the agent that started you (poimen types a line into it when it is idle) and closes your run in the Runs view. Report once, with a summary of at most three sentences.",
+            "description": "Call once at the very end of your work when another agent started you: reports the result to the agent that started you (poimen types a line into it when it is idle) and closes your run in the Runs view. Report once per dispatch, with the `dispatch` your prompt names and a summary of at most three sentences. A stale dispatch is refused with the current one: then you were prompted again, report on that prompt.",
             "inputSchema": {"type": "object", "properties": {
+                "dispatch": {"type": "string", "description": "The dispatch id your prompt names. Without it the report still works for one release (deprecated)."},
                 "outcome": {"type": "string", "enum": ["succeeded", "failed", "cancelled"]},
                 "summary": {"type": "string", "description": "What came out, at most three sentences."},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "The files you changed."}
@@ -376,8 +378,8 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
         "prompt_agent" if args.get("to").is_some_and(|to| !to.is_null()) => {
             group::prompt_group(client, env, args)
         }
-        "prompt_agent" => prompt_agent(client, env, args),
-        "wait_agent" => wait_agent(client, args).map(|v| report::with_report(client, v)),
+        "prompt_agent" => prompt::prompt_agent(client, env, args),
+        "wait_agent" => prompt::wait_agent(client, args).map(|v| report::with_report(client, v)),
         "wait_any" => wait_any::wait_any(client, env, args),
         "report_done" => report::report_done(client, env, args),
         "read_agent" => read_agent(client, args),
@@ -488,11 +490,12 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             known.join(", ")
         ))
     })?;
-    let prompt = text_arg(args, "prompt").map(report::with_preamble);
-    let argv = harness::build_argv(found, text_arg(args, "model"), prompt.as_deref());
-    let (program, rest) = argv
-        .split_first()
-        .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
+    let prompt = text_arg(args, "prompt");
+    // What the user is asked about: the dispatch exists only once there is a terminal.
+    let argv = harness::build_argv(found, text_arg(args, "model"), prompt);
+    if argv.is_empty() {
+        return Err(Fail::Tool(format!("harness `{id}` has no command")));
+    }
     let worktree = WorktreeSpec::parse(args.get("worktree"))?;
     let spaces = client.list_spaces().map_err(server_error)?;
     let space_id = match text_arg(args, "space") {
@@ -582,8 +585,23 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             drop_new_space();
             server_error(e)
         })?;
-    match client.start_agent(&terminal.id, program, rest, START_WAIT) {
-        Ok(agent) => {
+    let started = prompt
+        .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
+        .transpose()
+        .map_err(server_error)
+        .and_then(|dispatched| {
+            let (dispatch, prompt) = dispatched.unzip();
+            let argv = harness::build_argv(found, text_arg(args, "model"), prompt.as_deref());
+            let (program, rest) = argv
+                .split_first()
+                .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
+            client
+                .start_agent(&terminal.id, program, rest, START_WAIT)
+                .map(|agent| (agent, dispatch))
+                .map_err(agent_error)
+        });
+    match started {
+        Ok((agent, dispatch)) => {
             announce(
                 client,
                 env,
@@ -598,6 +616,7 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
                 "space": space_id,
                 "agent": agent.agent,
                 "status": agent.status,
+                "dispatch": dispatch,
             });
             if let Some(made) = &new_space {
                 answer["worktree"] = json!({
@@ -612,7 +631,7 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             // The agent never started: the empty terminal is not left behind.
             let _ = client.close_terminal(&terminal.id);
             drop_new_space();
-            Err(agent_error(e))
+            Err(e)
         }
     }
 }
@@ -641,107 +660,12 @@ fn join_grant(
     })
 }
 
-/// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused while
-/// that agent is working or blocked (the rules of `agent.prompt`).
-fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
-    let terminal = text_arg(args, "terminal")
-        .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
-    let text =
-        text_arg(args, "text").ok_or_else(|| Fail::Tool("missing argument `text`".into()))?;
-    let terminals = client.list_terminals(None).map_err(server_error)?;
-    let target = terminals
-        .iter()
-        .find(|t| t.id == terminal)
-        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
-    let space_id = target.space_id.clone();
-    let confirmed = authorize(
-        client,
-        env,
-        &space_id,
-        AgentWriteAction::PromptAgent,
-        Some(terminal),
-        text,
-        false,
-    )?;
-    match client
-        .prompt_agent(terminal, text, crate::commands::PROMPT_WAIT)
-        .map_err(agent_error)?
-    {
-        PromptResult::Started(status) => {
-            announce(
-                client,
-                env,
-                &space_id,
-                AgentWriteAction::PromptAgent,
-                Some(terminal),
-                text,
-                confirmed,
-            );
-            Ok(json!({"terminal": terminal, "sent": true, "status": status}))
-        }
-        PromptResult::Stalled => {
-            announce(
-                client,
-                env,
-                &space_id,
-                AgentWriteAction::PromptAgent,
-                Some(terminal),
-                text,
-                confirmed,
-            );
-            Ok(json!({"terminal": terminal, "sent": true, "status": null}))
-        }
-        PromptResult::Working => Err(Fail::Tool(
-            "refused: the agent is working; prompt it when it is idle".into(),
-        )),
-        PromptResult::Blocked => Err(Fail::Tool(
-            "refused: the agent is blocked at a dialog; the user must answer it".into(),
-        )),
-        PromptResult::NoAgent => Err(Fail::Tool(
-            "refused: no agent reported in that terminal".into(),
-        )),
-    }
-}
-
 /// The agent status a wait ends on: the agent finished a turn, needs the user, failed or ended.
 fn is_final(status: AgentStatus) -> bool {
     matches!(
         status,
         AgentStatus::Done | AgentStatus::Blocked | AgentStatus::Error | AgentStatus::Gone
     )
-}
-
-fn wait_result(terminal: &str, status: &str, message: Option<&str>, timed_out: bool) -> Value {
-    let mut v = json!({"terminal": terminal, "status": status, "timed_out": timed_out});
-    if let (Some(m), Some(o)) = (message, v.as_object_mut()) {
-        o.insert("message".into(), json!(m));
-    }
-    v
-}
-
-/// `wait_agent {terminal, timeout_s?}`: returns when the agent is done, blocked, in error or gone
-/// (also: the terminal is closed or its process ended), or at the timeout. It subscribes to the
-/// server's events before it reads the status, so no change is missed, and never polls.
-fn wait_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
-    let terminal = text_arg(args, "terminal")
-        .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
-    let seconds = args
-        .get("timeout_s")
-        .and_then(Value::as_f64)
-        .filter(|s| s.is_finite() && *s >= 0.0)
-        .unwrap_or(WAIT_DEFAULT_S)
-        .min(WAIT_MAX_S);
-    let deadline = Instant::now() + Duration::from_secs_f64(seconds);
-    let watched = agent::watch_agent(client, terminal, Some(deadline), is_final, |_| {})
-        .map_err(server_error)?
-        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
-    let status = serde_json::to_value(watched.status).unwrap_or_default();
-    Ok(wait_result(
-        terminal,
-        status.as_str().unwrap_or("idle"),
-        watched.message.as_deref(),
-        watched.timed_out,
-    ))
 }
 
 /// `read_agent {terminal}`: the last assistant message of the agent's transcript, read by the
