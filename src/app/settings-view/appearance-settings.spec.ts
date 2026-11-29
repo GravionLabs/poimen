@@ -8,7 +8,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { followAppearance } from "../core/appearance-sync";
 import { bundled } from "../core/color-scheme";
 import { ColorSchemeService } from "../core/color-scheme-service";
-import { DEFAULT_SETTINGS, SettingsStore, type Settings } from "../core/settings";
+import {
+  DEFAULT_SETTINGS,
+  defaultTerminalFontSize,
+  SettingsStore,
+  type Settings,
+} from "../core/settings";
 import { tauri } from "../core/tauri.mock";
 import { UiState, UI_STORAGE } from "../core/ui-state";
 import {
@@ -64,9 +69,18 @@ describe("scheme helpers", () => {
   });
 
   it("builds a pair that keeps a single scheme on its side", () => {
-    expect(pairOf("dracula", "dark")).toEqual({ light: "poimen-light", dark: "dracula" });
-    expect(pairOf("one-light", "light")).toEqual({ light: "one-light", dark: "poimen-dark" });
-    expect(pairOf(null, "dark")).toEqual({ light: "poimen-light", dark: "poimen-dark" });
+    expect(pairOf("dracula", "dark")).toEqual({
+      light: "poimen-light",
+      dark: "dracula",
+    });
+    expect(pairOf("one-light", "light")).toEqual({
+      light: "one-light",
+      dark: "poimen-dark",
+    });
+    expect(pairOf(null, "dark")).toEqual({
+      light: "poimen-light",
+      dark: "poimen-dark",
+    });
   });
 
   it("changes one side of a pair and replaces a single scheme", () => {
@@ -105,7 +119,11 @@ function configure(settings: Partial<Settings> = {}) {
   overrideEditors();
   const store = TestBed.inject(SettingsStore);
   store["_settings"].set({ ...DEFAULT_SETTINGS, ...settings });
-  return { store, theme: TestBed.inject(HxTheme), schemes: TestBed.inject(ColorSchemeService) };
+  return {
+    store,
+    theme: TestBed.inject(HxTheme),
+    schemes: TestBed.inject(ColorSchemeService),
+  };
 }
 
 /** The settings view on `page`, rendered with the app's providers. */
@@ -119,24 +137,39 @@ function render(colorSchema: ColorSchema = "dracula", page = "appearance") {
   const host = fixture.nativeElement as HTMLElement;
   const option = (name: string) =>
     host.querySelector<HTMLElement>(`[role="option"][data-name="${name}"]`)!;
-  /** The control of the helix item labelled `label`. */
+  /** The input of the field labelled `label`. */
   const control = (label: string) =>
-    [...host.querySelectorAll<HTMLElement>(".hx-settings-item")]
-      .find((item) => item.querySelector("label")?.textContent?.trim() === label)!
+    [...host.querySelectorAll<HTMLElement>(".hx-settings-item hx-field")]
+      .find((field) => field.querySelector("label")?.textContent?.trim() === label)!
       .querySelector("input")!;
   const radio = (text: string) =>
     [...host.querySelectorAll<HTMLElement>("hx-select-button button[aria-pressed]")].find(
       (b) => b.textContent?.trim() === text,
     )!;
   const sectionTitles = () => [...host.querySelectorAll("h2")].map((h) => h.textContent!.trim());
-  return { fixture, host, store, theme, schemes, setDark, option, control, radio, sectionTitles };
+  return {
+    fixture,
+    host,
+    store,
+    theme,
+    schemes,
+    setDark,
+    option,
+    control,
+    radio,
+    sectionTitles,
+  };
 }
 
 const bg = () => document.documentElement.style.getPropertyValue("--term-bg");
 
 describe("appearanceStore", () => {
   it("reads and writes the theme and the UI font of config.json", async () => {
-    const { store } = configure({ theme: "dark", uiFontFamily: "Inter", uiFontSize: 14 });
+    const { store } = configure({
+      theme: "dark",
+      uiFontFamily: "Inter",
+      uiFontSize: 14,
+    });
     const bridge = appearanceStore(() => store);
     expect([bridge.mode(), bridge.uiFontFamily(), bridge.uiFontSize()]).toEqual([
       "dark",
@@ -187,15 +220,7 @@ describe("the Appearance page", () => {
     ]);
     const items = sections.flatMap((s) => s.items.map((i: HxSettingItem) => i.id));
     expect(items).not.toContain("density");
-    expect(items).toEqual([
-      "theme",
-      "ui-font-family",
-      "ui-font-size",
-      "schemes",
-      "terminal-font-family",
-      "terminal-font-size",
-      "sounds",
-    ]);
+    expect(items).toEqual(["theme", "ui-font", "schemes", "terminal-font", "sounds"]);
   });
 
   it("keeps the theme and the UI font in config.json, not in HxTheme", async () => {
@@ -229,7 +254,8 @@ describe("the Appearance page", () => {
 
   it("renders the sections in order and shows the hint of a scheme that fixes light or dark", () => {
     const { fixture, host, store, sectionTitles } = render("dracula");
-    expect(sectionTitles()).toEqual(["Theme", "Fonts", "Color scheme", "Terminal font", "Sounds"]);
+    // The theme control has no heading, as on the former page.
+    expect(sectionTitles()).toEqual(["Fonts", "Color scheme", "Terminal font", "Sounds"]);
     expect(host.textContent).toContain(APPEARANCE_FIXED_HINT);
     store["_settings"].set({
       ...store.settings(),
@@ -262,7 +288,10 @@ describe("following the theme and the color scheme", () => {
   }
 
   it("lets a single scheme fix light or dark without changing the stored theme", () => {
-    const { theme, store, set } = follow({ theme: "light", colorSchema: "dracula" });
+    const { theme, store, set } = follow({
+      theme: "light",
+      colorSchema: "dracula",
+    });
     expect(theme.dark()).toBe(true);
     set({ theme: "system" });
     expect(theme.dark()).toBe(true);
@@ -338,7 +367,10 @@ describe("the Color scheme section", () => {
     const { schemes, option } = render();
     const revert = vi.spyOn(schemes, "revert");
     option("dracula").dispatchEvent(
-      new FocusEvent("focusout", { bubbles: true, relatedTarget: option("catppuccin") }),
+      new FocusEvent("focusout", {
+        bubbles: true,
+        relatedTarget: option("catppuccin"),
+      }),
     );
     expect(revert).not.toHaveBeenCalled();
   });
@@ -447,8 +479,8 @@ describe("the font items", () => {
     const { control } = render();
     type(control("Terminal font family"), "Fira Code", "change");
     type(control("UI font family"), "Inter", "change");
-    type(control("Terminal font size"), "15", "input");
-    type(control("UI font size"), "14", "input");
+    type(control("Terminal font size"), "15", "change");
+    type(control("UI font size"), "14", "change");
     await vi.waitFor(() => {
       expect(tauri.calls("set_terminal_font_family")).toEqual([{ family: "Fira Code" }]);
       expect(tauri.calls("set_ui_font_family")).toEqual([{ family: "Inter" }]);
@@ -457,23 +489,87 @@ describe("the font items", () => {
     });
   });
 
-  it("shows the validation message and writes nothing for a bad size", async () => {
-    const { fixture, host, control } = render();
-    type(control("UI font size"), "22", "input");
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(host.querySelector(".error")?.textContent).toContain("from 10 to 20");
-    });
+  it("writes nothing while a size is typed", () => {
+    const { control } = render();
+    type(control("Terminal font size"), "1", "input");
+    type(control("UI font size"), "1", "input");
+    expect(tauri.calls("set_terminal_font_size")).toEqual([]);
     expect(tauri.calls("set_ui_font_size")).toEqual([]);
-    expect(TestBed.inject(SettingsStore).settings().uiFontSize).toBe(13);
   });
 
-  it("gives the terminal font items the size range and the default family as placeholder", () => {
+  it.each([
+    ["UI font size", "5", "from 10 to 20"],
+    ["UI font size", "100", "from 10 to 20"],
+    ["UI font size", "22", "from 10 to 20"],
+    ["Terminal font size", "5", "from 6 to 72"],
+    ["Terminal font size", "100", "from 6 to 72"],
+  ])("shows the message and writes nothing for %s %s", async (label, value, message) => {
+    const { fixture, host, control } = render();
+    const input = control(label);
+    type(input, value, "change");
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector(".error")?.textContent).toContain(message);
+    });
+    expect(tauri.calls("set_ui_font_size")).toEqual([]);
+    expect(tauri.calls("set_terminal_font_size")).toEqual([]);
+    const settings = TestBed.inject(SettingsStore).settings();
+    expect([settings.uiFontSize, settings.fontSize]).toEqual([
+      DEFAULT_SETTINGS.uiFontSize,
+      DEFAULT_SETTINGS.fontSize,
+    ]);
+    await vi.waitFor(() =>
+      expect(input.value).toBe(
+        String(label.startsWith("UI") ? settings.uiFontSize : settings.fontSize),
+      ),
+    );
+  });
+
+  it("clears the terminal font size to the platform default", async () => {
+    const { control } = render();
+    type(control("Terminal font size"), " ", "change");
+    await vi.waitFor(() => expect(tauri.calls("clear_terminal_font_size")).toEqual([{}]));
+    expect(tauri.calls("set_terminal_font_size")).toEqual([]);
+  });
+
+  it("offers the font lists and shows the default terminal font and size as placeholders", () => {
+    const { host, control } = render();
+    const family = control("Terminal font family");
+    expect(family.getAttribute("list")).toBe("mono-fonts");
+    expect(control("UI font family").getAttribute("list")).toBe("ui-fonts");
+    expect(host.querySelectorAll("#mono-fonts option").length).toBeGreaterThan(0);
+    expect(host.querySelectorAll("#ui-fonts option").length).toBeGreaterThan(0);
+    expect(family.placeholder).not.toBe("");
+    const size = control("Terminal font size");
+    expect([size.min, size.max, size.placeholder]).toEqual([
+      "6",
+      "72",
+      String(defaultTerminalFontSize()),
+    ]);
+  });
+
+  it("shows each font family and size side by side, as on the former page", () => {
+    const { host } = render();
+    const rows = [...host.querySelectorAll(".fields.aligned")];
+    expect(
+      rows.map((row) => [...row.querySelectorAll("label")].map((l) => l.textContent!.trim())),
+    ).toEqual([
+      ["UI font family", "UI font size"],
+      ["Terminal font family", "Terminal font size"],
+    ]);
+    expect(host.querySelector("hx-input-number")).toBeNull();
+  });
+
+  it("keeps the font items searchable", () => {
     render();
-    const page = appearancePage();
-    const [family, size] = page.sections().find((s) => s.id === "terminal-font")!.items;
-    expect(family).toMatchObject({ kind: "text", label: "Terminal font family" });
-    expect(size).toMatchObject({ kind: "number", min: 6, max: 72 });
+    const sections = appearancePage().sections();
+    const words = (id: string) =>
+      sections.find((s) => s.id === id)!.items.flatMap((i) => i.keywords ?? []);
+    expect(words("fonts")).toEqual(expect.arrayContaining(["UI font family", "UI font size"]));
+    expect(words("terminal-font")).toEqual(
+      expect.arrayContaining(["Terminal font family", "Terminal font size"]),
+    );
+    expect(words("theme")).toEqual(expect.arrayContaining(["Theme", "Light", "Dark", "System"]));
   });
 });
 

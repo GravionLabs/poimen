@@ -13,8 +13,10 @@ import {
   ViewChild,
 } from "@angular/core";
 import {
+  HX_SETTINGS_PAGE_APPEARANCE,
   type HxAppearanceStore,
   type HxSettingsSection,
+  HxSettingsRegistry,
   provideHxSettings,
 } from "@gravionlabs/helix-desktop";
 import {
@@ -35,18 +37,36 @@ import {
 import { ColorSchemeService } from "../core/color-scheme-service";
 import {
   defaultTerminalFontFamily,
+  defaultTerminalFontSize,
   type ColorSchemeSetting,
   SettingsStore,
   type SoundKind,
+  type ThemeSetting,
 } from "../core/settings";
 import { Sounds } from "../core/sounds";
-import { MAX_TERMINAL_FONT_SIZE, MIN_TERMINAL_FONT_SIZE } from "../core/ui-font";
+import {
+  COMMON_MONO_FONTS,
+  COMMON_UI_FONTS,
+  MAX_TERMINAL_FONT_SIZE,
+  MAX_UI_FONT_SIZE,
+  MIN_TERMINAL_FONT_SIZE,
+  MIN_UI_FONT_SIZE,
+} from "../core/ui-font";
 import { UserSchemes } from "../core/user-schemes";
 
 export type SchemeMode = "single" | "pair";
 
 /** The scheme used for a side of a pair that has none yet. */
-const DEFAULT_SIDE: Record<Appearance, string> = { light: "poimen-light", dark: "poimen-dark" };
+const DEFAULT_SIDE: Record<Appearance, string> = {
+  light: "poimen-light",
+  dark: "poimen-dark",
+};
+
+export const THEME_CHOICES: readonly { value: ThemeSetting; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+];
 
 /** The hint of the Color scheme section while a single scheme fixes light or dark. */
 export const APPEARANCE_FIXED_HINT =
@@ -111,19 +131,31 @@ export function appearanceStore(store: () => SettingsStore): HxAppearanceStore {
   };
 }
 
-/** poimen's sections of the Appearance page, set by `AppearanceSettings` while it has its templates. */
+/** What `AppearanceSettings` puts on helix's Appearance page while it has its templates. */
+export interface AppearanceSource {
+  /** poimen's sections after helix's Theme and Fonts. */
+  extra(): readonly HxSettingsSection[];
+  /** A section of helix as poimen shows it. */
+  adapt(section: HxSettingsSection): HxSettingsSection;
+}
+
+/** poimen's part of the Appearance page, set by `AppearanceSettings` while it has its templates. */
 @Injectable({ providedIn: "root" })
 export class AppearanceSections {
-  private readonly source = signal<(() => readonly HxSettingsSection[]) | null>(null);
+  private readonly source = signal<AppearanceSource | null>(null);
 
   /** Read by helix whenever the page is shown or searched. */
-  readonly sections = (): readonly HxSettingsSection[] => this.source()?.() ?? [];
+  readonly sections = (): readonly HxSettingsSection[] => this.source()?.extra() ?? [];
 
-  /** Shows `sections` on the page; returns a function that removes them again. */
-  provide(sections: () => readonly HxSettingsSection[]): () => void {
-    this.source.set(sections);
+  /** A section of helix as shown; unchanged while no source is set. */
+  readonly adapt = (section: HxSettingsSection): HxSettingsSection =>
+    this.source()?.adapt(section) ?? section;
+
+  /** Shows `source` on the page; returns a function that removes it again. */
+  provide(source: AppearanceSource): () => void {
+    this.source.set(source);
     return () => {
-      if (this.source() === sections) this.source.set(null);
+      if (this.source() === source) this.source.set(null);
     };
   }
 }
@@ -131,6 +163,8 @@ export class AppearanceSections {
 /**
  * helix's settings with its Appearance page (#1413): theme and UI font kept in config.json, no density
  * item (poimen has no compact layout), and poimen's sections Color scheme, Terminal font and Sounds.
+ * helix's page is registered again with its sections passed through `AppearanceSections.adapt`: helix's
+ * size control clamps and saves while typing, so the font rows keep poimen's fields (see the component).
  */
 export function provideAppearanceSettings(): EnvironmentProviders {
   const ref: { store?: SettingsStore; sections?: AppearanceSections } = {};
@@ -150,6 +184,19 @@ export function provideAppearanceSettings(): EnvironmentProviders {
         density: false,
         extraSections: () => ref.sections?.sections() ?? [],
       },
+    }),
+    // Runs after helix's initializer, which registered the page.
+    provideEnvironmentInitializer(() => {
+      const registry = inject(HxSettingsRegistry);
+      const helix = registry.resolve(HX_SETTINGS_PAGE_APPEARANCE);
+      if (helix?.id !== HX_SETTINGS_PAGE_APPEARANCE) return;
+      const sections = inject(AppearanceSections);
+      inject(DestroyRef).onDestroy(
+        registry.registerPage({
+          ...helix,
+          sections: () => helix.sections().map((section) => sections.adapt(section)),
+        }),
+      );
     }),
   ]);
 }
@@ -173,8 +220,16 @@ export class AppearanceSettings {
   private readonly theme = inject(HxTheme);
 
   /** Static queries: helix reads the templates in the first change detection. */
-  @ViewChild("schemeList", { static: true }) private schemeList!: TemplateRef<unknown>;
-  @ViewChild("soundRows", { static: true }) private soundRows!: TemplateRef<unknown>;
+  @ViewChild("schemeList", { static: true })
+  private schemeList!: TemplateRef<unknown>;
+  @ViewChild("soundRows", { static: true })
+  private soundRows!: TemplateRef<unknown>;
+  @ViewChild("themeChoice", { static: true })
+  private themeChoice!: TemplateRef<unknown>;
+  @ViewChild("uiFontRow", { static: true })
+  private uiFontRow!: TemplateRef<unknown>;
+  @ViewChild("terminalFontRow", { static: true })
+  private terminalFontRow!: TemplateRef<unknown>;
   @ViewChild("writeErrorMessage", { static: true })
   private writeErrorMessage!: TemplateRef<unknown>;
 
@@ -190,18 +245,71 @@ export class AppearanceSettings {
     () => this.mode() === "single" && this.settings().colorSchema !== null,
   );
 
-  /** The effective default terminal font, shown as placeholder. */
-  private readonly defaultTerminalFont = defaultTerminalFontFamily(
+  protected readonly themeChoices = THEME_CHOICES;
+  protected readonly monoFonts = COMMON_MONO_FONTS;
+  protected readonly uiFonts = COMMON_UI_FONTS;
+  protected readonly uiSizeRange = [MIN_UI_FONT_SIZE, MAX_UI_FONT_SIZE] as const;
+  protected readonly terminalSizeRange = [MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE] as const;
+  /** The effective default terminal font and size, shown as placeholders. */
+  protected readonly defaultTerminalFont = defaultTerminalFontFamily(
     getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(),
   );
+  protected readonly defaultTerminalSize = defaultTerminalFontSize();
 
   constructor() {
     const destroy = inject(DestroyRef);
-    destroy.onDestroy(inject(AppearanceSections).provide(() => this.sections()));
+    destroy.onDestroy(
+      inject(AppearanceSections).provide({
+        extra: () => this.sections(),
+        adapt: (section) => this.adapt(section),
+      }),
+    );
     // A preview whose list goes away without a blur would otherwise stay.
     destroy.onDestroy(() => {
       if (this.schemes.previewing()) this.schemes.revert();
     });
+  }
+
+  /**
+   * helix's Theme and Fonts as the former page showed them: the theme control without a heading or label,
+   * and the UI font family and size side by side. The size is a plain number field that saves on change, so
+   * a size out of range shows the message and writes nothing (helix's control clamps and saves per key).
+   */
+  private adapt(section: HxSettingsSection): HxSettingsSection {
+    const keywords = section.items.flatMap((item) => [item.label, ...(item.keywords ?? [])]);
+    if (section.id === "theme") {
+      const theme = section.items.find((item) => item.id === "theme");
+      if (!theme) return section;
+      const rest = section.items.filter((item) => item !== theme);
+      return {
+        id: section.id,
+        items: [
+          {
+            id: "theme",
+            kind: "custom",
+            label: "",
+            keywords: [section.title ?? "", ...keywords, "Light", "Dark", "System"],
+            template: this.themeChoice,
+          },
+          ...rest,
+        ],
+      };
+    }
+    if (section.id === "fonts") {
+      return {
+        ...section,
+        items: [
+          {
+            id: "ui-font",
+            kind: "custom",
+            label: "",
+            keywords: ["UI font family", "UI font size", ...keywords],
+            template: this.uiFontRow,
+          },
+        ],
+      };
+    }
+    return section;
   }
 
   /** The sections after helix's Theme and Fonts; read whenever helix shows or searches the page. */
@@ -248,21 +356,11 @@ export class AppearanceSettings {
         title: "Terminal font",
         items: [
           {
-            id: "terminal-font-family",
-            kind: "text",
-            label: "Terminal font family",
-            placeholder: this.defaultTerminalFont,
-            get: () => this.settings().fontFamily ?? "",
-            set: async (family) => void (await this.store.setTerminalFontFamily(family)),
-          },
-          {
-            id: "terminal-font-size",
-            kind: "number",
-            label: "Terminal font size",
-            min: MIN_TERMINAL_FONT_SIZE,
-            max: MAX_TERMINAL_FONT_SIZE,
-            get: () => this.settings().fontSize,
-            set: async (size) => void (await this.store.setTerminalFontSize(size)),
+            id: "terminal-font",
+            kind: "custom",
+            label: "",
+            keywords: ["Terminal font family", "Terminal font size", "monospace"],
+            template: this.terminalFontRow,
           },
         ],
       },
@@ -285,6 +383,35 @@ export class AppearanceSettings {
     return sections;
   }
 
+  protected setTheme(theme: ThemeSetting): void {
+    void this.store.setTheme(theme);
+  }
+
+  protected setFont(which: "terminal" | "ui", event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    void (which === "terminal"
+      ? this.store.setTerminalFontFamily(value)
+      : this.store.setUiFontFamily(value));
+  }
+
+  /** Saves on change; a size out of range is not written, shows the message and the field gets the saved size back. */
+  protected setFontSize(which: "terminal" | "ui", event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const empty = input.value.trim() === "";
+    const size = empty ? Number.NaN : Number(input.value);
+    // An empty terminal size removes the key: the platform default applies again.
+    const write =
+      which === "terminal"
+        ? empty
+          ? this.store.clearTerminalFontSize()
+          : this.store.setTerminalFontSize(size)
+        : this.store.setUiFontSize(size);
+    void write.then((ok) => {
+      if (!ok)
+        input.value = String(this.settings()[which === "terminal" ? "fontSize" : "uiFontSize"]);
+    });
+  }
+
   protected selected(side: Appearance): string | null {
     return selectedIn(this.settings().colorSchema, side, this.user.registry());
   }
@@ -297,7 +424,10 @@ export class AppearanceSettings {
       : index === 0;
   }
 
-  protected readonly modeChoices: readonly { value: SchemeMode; label: string }[] = [
+  protected readonly modeChoices: readonly {
+    value: SchemeMode;
+    label: string;
+  }[] = [
     { value: "single", label: "Single scheme" },
     { value: "pair", label: "Light/dark pair" },
   ];

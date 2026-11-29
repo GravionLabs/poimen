@@ -100,3 +100,89 @@
     }
   </div>
 </ng-template>
+
+<!-- helix's theme item without its heading and label, as on the former page. -->
+<ng-template #themeChoice>
+  <div class="page-content">
+    <hx-select-button
+      class="radios"
+      aria-label="Theme"
+      size="small"
+      [options]="themeChoices"
+      optionLabel="label"
+      optionValue="value"
+      [allowEmpty]="false"
+      [value]="settings().theme"
+      (valueChange)="setTheme($any($event))"
+    />
+  </div>
+</ng-template>
+
+<ng-template #uiFontRow>
+  <div class="page-content font-row">
+    <div class="fields aligned">
+      <hx-field class="field grow" label="UI font family">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          list="ui-fonts"
+          placeholder="Default"
+          [value]="settings().uiFontFamily ?? ''"
+          (change)="setFont('ui', $event)"
+        />
+      </hx-field>
+      <hx-field class="field ratio" label="UI font size">
+        <input
+          hx-input
+          size="small"
+          type="number"
+          [attr.min]="uiSizeRange[0]"
+          [attr.max]="uiSizeRange[1]"
+          [value]="settings().uiFontSize"
+          (change)="setFontSize('ui', $event)"
+        />
+      </hx-field>
+    </div>
+    <datalist id="ui-fonts">
+      @for (font of uiFonts; track font) {
+        <option [value]="font"></option>
+      }
+    </datalist>
+  </div>
+</ng-template>
+
+<ng-template #terminalFontRow>
+  <div class="page-content font-row">
+    <div class="fields aligned">
+      <hx-field class="field grow" label="Terminal font family">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          list="mono-fonts"
+          [placeholder]="defaultTerminalFont"
+          [value]="settings().fontFamily ?? ''"
+          (change)="setFont('terminal', $event)"
+        />
+      </hx-field>
+      <hx-field class="field ratio" label="Terminal font size">
+        <input
+          hx-input
+          size="small"
+          type="number"
+          [attr.min]="terminalSizeRange[0]"
+          [attr.max]="terminalSizeRange[1]"
+          [placeholder]="defaultTerminalSize"
+          [value]="settings().fontSize"
+          (change)="setFontSize('terminal', $event)"
+        />
+      </hx-field>
+    </div>
+    <datalist id="mono-fonts">
+      @for (font of monoFonts; track font) {
+        <option [value]="font"></option>
+      }
+    </datalist>
+  </div>
+</ng-template>

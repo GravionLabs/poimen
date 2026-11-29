@@ -312,6 +312,11 @@ h3 {
   margin-top: 0;
 }
 
+/* A font row is the only item of its helix section, which spaces it from the heading and the next section. */
+.font-row > .fields.aligned {
+  margin: 0;
+}
+
 .fields.sound-row .check {
   height: var(--control-height);
   margin: 0;
