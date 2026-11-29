@@ -5,10 +5,33 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.41.0] — 2026-11-29
+
+### Bug Fixes
+- **server**: Refuse grant changes once the shutdown wrote the state file (#1453)
+- **mcp**: A covered worktree start asks when it reuses a worktree that is not the grant's (#1452)
+- **mcp**: Keep own-space writes free under a lost grant (#1454)
+- **mcp**: A group prompt targets only hook agents, by their hook kind (#1348)
+
+
+### Features
+- **grant**: A grant can cover worktree starts and the grant dialog shows it (#1451) (#1459)
+- **server**: Grants survive a poimen-server restart within their duration (#1453) (#1461)
+- **server**: Grants survive a poimen-server restart within their duration (#1453)
+- **mcp**: Start_agent with worktree inside a grant needs no dialog and its space joins the grant (#1452) (#1462)
+- **mcp**: Start_agent with worktree inside a grant needs no dialog and its space joins the grant (#1452)
+- **mcp**: A lost grant refuses with grant_lost and raises an attention on the lead run (#1454) (#1463)
+- **mcp**: A lost grant refuses with grant_lost and raises an attention on the lead run (#1454)
+- **mcp**: Prompt_agent to a group: `@idle`, `@<kind>`, `@all` in the caller's space (#1348) (#1473)
+- **mcp**: Prompt_agent to a group: @idle, @<kind>, @all in the caller's space (#1348)
+- **mcp**: A dispatch id per assignment, report_done refuses a stale one (#1347) (#1472)
+
+
 ## [0.40.1] — 2026-11-28
 
 ### Documentation
 - **mcp**: Neutral run wording in list_runs, wait_any, record_run and their docs (#1457)
+- Update CHANGELOG.md for v0.40.1 [skip ci]
 
 
 ## [0.40.0] — 2026-11-27
