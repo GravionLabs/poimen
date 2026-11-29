@@ -1,0 +1,47 @@
+<div class="start">
+  <h1>No spaces yet</h1>
+  <p class="intro">A space is a directory with its terminals and agents.</p>
+  <div class="actions">
+    <button type="button" hx-button class="add-repository" (click)="addRepository()">
+      Add repository…
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      class="new-space"
+      (click)="newSpace()"
+    >
+      New space…
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      class="start-task"
+      (click)="startTask()"
+    >
+      Start task from issue…
+    </button>
+  </div>
+  <div class="more">
+    <button type="button" hx-button variant="text" size="small" class="setup" (click)="openSetup()">
+      Set up agents
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      size="small"
+      class="palette"
+      (click)="openPalette()"
+    >
+      Command palette
+      @if (paletteKeys(); as keys) {
+        <kbd>{{ keys }}</kbd>
+      }
+    </button>
+  </div>
+</div>

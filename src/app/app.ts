@@ -132,6 +132,7 @@ import { ProjectEntries, type PaletteEntry } from "./core/project-entries";
 import { AgentPicker as AgentPickerView } from "./agent-picker/agent-picker";
 import { TaskCleanup } from "./core/task-cleanup";
 import { StatusBar } from "./status-bar/status-bar";
+import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
 import { SplitPane } from "./ui/helix-candidates/split-pane/split-pane";
 import {
@@ -163,6 +164,7 @@ const ZOOM_STEP = 1;
     TabBar,
     SplitPane,
     StatusBar,
+    StartPage,
     Toolbar,
     BottomPanel,
     FlowTab,
@@ -522,12 +524,8 @@ export class App {
       this.openSettings();
       return;
     }
-    if (id === "addMachine") {
-      this.machines.openForm();
-      this.editor.openSettings("machines");
-      return;
-    }
-    if (id === "openMachines") {
+    if (id === "addMachine" || id === "openMachines") {
+      if (id === "addMachine") this.machines.openForm();
       this.editor.openSettings("machines");
       return;
     }
