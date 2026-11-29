@@ -1,4 +1,4 @@
-//! `terminal.report_done` (#980).
+//! `terminal.report_done` (#980) and `terminal.dispatch` (#1347).
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,9 @@ pub struct AgentReport {
     /// The server typed the line about it into the starting agent (or there is none to tell).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notified: bool,
+    /// The assignment it reports on (#1347); absent for a terminal that never got a dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<String>,
 }
 
 /// Params of `terminal.report_done`: the agent of the terminal reports its result; the answer is
@@ -26,4 +29,21 @@ pub struct TerminalReportDone {
     pub summary: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// The dispatch of the prompt it answers (#1347); a report with another one than the
+    /// terminal's latest is refused. Optional for one release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<String>,
+}
+
+/// Params of `terminal.dispatch` (#1347): a new assignment of the terminal. The id becomes the
+/// terminal's latest (`Terminal.dispatch`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalDispatch {
+    pub terminal_id: String,
+}
+
+/// The answer of `terminal.dispatch`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DispatchResult {
+    pub dispatch: String,
 }

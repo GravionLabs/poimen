@@ -243,6 +243,7 @@ impl TerminalEntry {
             run: self.info.run.clone(),
             task: self.info.task.clone(),
             report: self.info.report.clone(),
+            dispatch: self.info.dispatch.clone(),
             last_agent: self.last_agent.clone(),
             tokens,
         })
@@ -536,9 +537,8 @@ impl Shared {
         format!("{}-{:016x}", self.new_id(prefix), h.finish())
     }
 
-    /// Writes spaces, tabs, the id counter and the running terminals. Called on every change of
-    /// them (the `seq` read from each host goes along, it is not a change of its own).
-    /// Writes `server.json`; `false` when it was not written.
+    /// Writes `server.json` (spaces, tabs, id counter, running terminals, grants) on every change
+    /// of them (each host's `seq` goes along, not a change of its own); `false`: not written.
     fn persist(&self, inner: &Inner) -> bool {
         if self.stopped.load(Ordering::SeqCst) {
             return false;
@@ -550,8 +550,8 @@ impl Shared {
             .iter()
             .filter_map(|t| t.stored(now, now_ms))
             .collect();
-        let (file, schedules) = (&self.state_file, inner.schedules.stored());
-        let saved = store::save(file, &inner.layout, next_id, terminals, schedules);
+        let (file, schedules, grants) = (&self.state_file, inner.schedules.stored(), self.grants());
+        let saved = store::save(file, &inner.layout, next_id, terminals, schedules, &grants);
         if let Err(e) = &saved {
             self.log("store", &format!("could not save {}: {e}", file.display()));
         }
@@ -661,6 +661,7 @@ impl Server {
             next_id,
             terminals,
             schedules,
+            grants,
         } = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {
             Entry::Missing => {}
@@ -742,8 +743,7 @@ impl Server {
             let mut guard = lock(&shared.inner);
             let inner = &mut *guard;
             adopt::adopt_terminals(&shared, inner, terminals);
-            // The leaves of terminals that did not come back, the splits they leave behind and
-            // the empty tabs go (#510).
+            // The leaves of terminals that did not come back, their splits and empty tabs go (#510).
             let live: Vec<tabs::Live<'_>> = inner
                 .terminals
                 .iter()
@@ -756,6 +756,7 @@ impl Server {
             inner
                 .layout
                 .reconcile(&live, &mut |prefix| shared.new_id(prefix));
+            shared.restore_grants(inner, grants, now_millis());
             shared.persist(inner);
         }
         Ok(Self { listener, shared })
@@ -1124,6 +1125,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "server.set_colors" => server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
+        "terminal.dispatch" => reports::terminal_dispatch(shared, parsed(request)?),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
         m if input::METHODS.contains(&m) => input::dispatch(m, shared, request, ctx),
@@ -1893,13 +1895,14 @@ fn spawn_terminal(
         tokens: Default::default(),
         survives_restart: true,
         host_version: Some(spawned.version().to_string()),
-        host_bundled_version: Some(host_bundled_version()),
+        host_bundled_version: Some(host::bundled_version()),
         records: Vec::new(),
         hibernated: None,
         started_by: p.started_by.clone(),
         run: p.run.clone(),
         task: p.task.clone(),
         report: None,
+        dispatch: None,
         agent_source: None,
         hook_agent: None,
         status_history: Vec::new(),
@@ -1925,12 +1928,6 @@ fn spawn_terminal(
         terminal: info.clone(),
     });
     Ok(info)
-}
-
-/// The version of the host this server ships with. While the server and the host ship together
-/// it is the version of this crate.
-fn host_bundled_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
 }
 
 fn terminal_mut<'a>(

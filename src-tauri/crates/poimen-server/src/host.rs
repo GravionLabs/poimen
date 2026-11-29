@@ -49,6 +49,12 @@ const QUEUE_POLL: Duration = Duration::from_millis(2);
 /// Reconnects in a row that bring no new record before the host counts as gone.
 const MAX_IDLE_RECONNECTS: u32 = 3;
 
+/// The version of the host this server ships with. While the server and the host ship together
+/// it is the version of this crate.
+pub(crate) fn bundled_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
 /// Starts a host for a [`HostStart`] in this process (tests); `Ok` once its endpoint is bound.
 pub type Launch = Arc<dyn Fn(&HostStart) -> Result<(), String> + Send + Sync>;
 

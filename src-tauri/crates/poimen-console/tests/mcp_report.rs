@@ -362,6 +362,11 @@ fn start_agent_appends_the_preamble_to_the_prompt() {
     let prompt = std::fs::read_to_string(&out).unwrap();
     assert!(prompt.starts_with("Do the thing."), "{prompt}");
     assert!(prompt.contains("report_done"), "{prompt}");
+    let dispatch = r["structuredContent"]["dispatch"]
+        .as_str()
+        .expect("a dispatch");
+    assert!(prompt.contains(dispatch), "{prompt}");
+    assert_eq!(kid.dispatch.as_deref(), Some(dispatch));
     assert_eq!(kid.started_by.as_deref(), Some(lead.as_str()));
 }
 

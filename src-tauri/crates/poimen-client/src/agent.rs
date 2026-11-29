@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
 
 pub use session::{
-    CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent, SessionRequest,
-    Watched, WriteAsk, WriteError, authorize_write, harnesses_of, run_session, watch_agent,
+    Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
+    SessionRequest, Watched, WriteAsk, WriteError, authorize_write, authorize_write_as,
+    harnesses_of, run_session, watch_agent,
 };
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};
@@ -233,13 +234,24 @@ impl Client {
         text: &str,
         wait: Duration,
     ) -> Result<PromptResult, AgentError> {
+        self.prompt_agent_with(terminal_id, wait, || Ok(text.to_owned()))
+    }
+
+    /// [`Client::prompt_agent`] with a text that is made only when it is going to be typed: a
+    /// refused prompt never calls `text`.
+    pub fn prompt_agent_with(
+        &self,
+        terminal_id: &str,
+        wait: Duration,
+        text: impl FnOnce() -> Result<String, ClientError>,
+    ) -> Result<PromptResult, AgentError> {
         match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
             None | Some(AgentStatus::Gone) => return Ok(PromptResult::NoAgent),
             Some(AgentStatus::Working) => return Ok(PromptResult::Working),
             Some(AgentStatus::Blocked) => return Ok(PromptResult::Blocked),
             Some(AgentStatus::Idle | AgentStatus::Done | AgentStatus::Error) => {}
         }
-        self.input(terminal_id, &format!("{text}\r"))?;
+        self.input(terminal_id, &format!("{}\r", text()?))?;
         let deadline = Instant::now() + wait;
         loop {
             match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
