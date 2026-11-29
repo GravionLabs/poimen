@@ -77,6 +77,9 @@ pub struct Space {
     /// has one); herdr workspaces have none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// The linked issue (#1478).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<poimen_protocol::SpaceIssue>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

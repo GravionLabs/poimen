@@ -8,6 +8,7 @@ import { UI_STORAGE } from "../core/ui-state";
 import { prChip, prText, prTooltip } from "./pr-chip";
 import type { SpaceData } from "./space-nodes";
 import { SpaceCard } from "./space-card";
+import { issueChip, issueText, issueTooltip } from "./issue-chip";
 import type { Segment } from "./spaces";
 
 const seg = (over: Partial<Segment> & Pick<Segment, "kind" | "text">): Segment => ({
@@ -82,6 +83,23 @@ function pullNode(): HxTreeNode<SpaceData> {
   return base;
 }
 
+/** A card of a space with a linked issue. */
+function issueNode(): HxTreeNode<SpaceData> {
+  const base = node("#1478 Linked issue", "idle", "feat/1478-space-linked-issue");
+  const issue = { number: 1478, url: "https://github.com/o/r/issues/1478" };
+  base.data!.lines[1].push(
+    seg({
+      kind: "text",
+      text: issueText(issue),
+      token: "issue",
+      url: issue.url,
+      tip: issueTooltip(issue),
+      issue: issueChip(issue),
+    }),
+  );
+  return base;
+}
+
 /** The services of the card, without a backend: no machines, no other spaces, nothing stored. */
 const PROVIDERS = [
   { provide: Machines, useValue: { machines: signal([]) } },
@@ -116,6 +134,14 @@ export const SPACE_CARD_FIXTURES: Fixture[] = [
     title: "Space card with branch and directory",
     component: SpaceCard,
     inputs: { node: node("api", "idle", "feat/1430-app-icon-state-icons") },
+    providers: PROVIDERS,
+    viewport: VIEWPORT,
+  },
+  {
+    id: "space-card/linked-issue",
+    title: "Space card with a linked issue chip",
+    component: SpaceCard,
+    inputs: { node: issueNode() },
     providers: PROVIDERS,
     viewport: VIEWPORT,
   },

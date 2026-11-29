@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{
-    Event, Node, SpaceCreate, SpaceCreateResult, SpaceCreated, SplitDirection, TrustAnswer,
-    TrustRequired,
+    Event, Node, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceIssue, SplitDirection,
+    TrustAnswer, TrustRequired,
 };
 use poimen_core::settings;
 use poimen_server::{Config, PtyHost, Server};
@@ -62,8 +62,18 @@ impl Env {
     }
 
     fn start(&self) -> Client {
+        self.start_in("run")
+    }
+
+    /// A server on the socket in `run`, always with the same state file.
+    fn start_in(&self, run: &str) -> Client {
+        self.serve_in(run).0
+    }
+
+    /// As `start_in`, with a message when that server finished its shutdown.
+    fn serve_in(&self, run: &str) -> (Client, Receiver<()>) {
         let config = Config {
-            socket: self.dir.join("run").join("server.sock"),
+            socket: self.dir.join(run).join("server.sock"),
             state_file: self.dir.join("state").join("server.json"),
             history_dir: self
                 .dir
@@ -75,8 +85,12 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
+        let (tx, down) = mpsc::channel();
+        server.on_shutdown(move || {
+            let _ = tx.send(());
+        });
         self.dir.serve(server);
-        Client::new(&config.socket)
+        (Client::new(&config.socket), down)
     }
 }
 
@@ -514,4 +528,71 @@ fn setup_policy_wait_leaves_the_root_pane_at_its_prompt_when_setup_fails() {
         wait_until_gone(&marker.path());
     }
     assert!(!Path::new(&repo).join("dev-ran").exists());
+}
+
+#[test]
+fn the_linked_issue_is_kept_with_the_space_and_survives_a_restart() {
+    let env = Env::new("issue");
+    let (client, down) = env.serve_in("run");
+    let rx = events(&client);
+    let repo = env.repo("repo");
+    let issue = SpaceIssue {
+        number: 12,
+        url: "https://github.com/o/r/issues/12".into(),
+    };
+
+    let linked = created(
+        client
+            .create_space_with(&SpaceCreate {
+                issue: Some(issue.clone()),
+                ..SpaceCreate::with_layout("#12 x", &repo)
+            })
+            .unwrap(),
+    );
+    assert_eq!(linked.space.issue, Some(issue.clone()));
+    // A space without a layout keeps it too (the answer is `{space}` only).
+    client
+        .create_space_with(&SpaceCreate {
+            issue: Some(issue.clone()),
+            ..SpaceCreate::empty("empty", &repo)
+        })
+        .unwrap();
+    client.create_space("plain", &repo).unwrap();
+    // Every `space.created` event carries it.
+    let mut seen = Vec::new();
+    while let Ok(event) = rx.recv_timeout(Duration::from_millis(300)) {
+        if let Event::SpaceCreated { space } = event {
+            seen.push(space.issue);
+        }
+    }
+    assert_eq!(seen, [Some(issue.clone()), Some(issue.clone()), None]);
+
+    let refused = client.create_space_with(&SpaceCreate {
+        issue: Some(SpaceIssue {
+            number: 12,
+            url: "file:///etc/passwd".into(),
+        }),
+        ..SpaceCreate::empty("bad", &repo)
+    });
+    assert!(refused.is_err());
+
+    client.shutdown().unwrap();
+    down.recv_timeout(Duration::from_secs(15))
+        .expect("the server did not stop");
+    // The next server reads the same state file (another socket: Windows keeps the first pipe a
+    // while).
+    let client = env.start_in("run2");
+    let spaces = client.list_spaces().unwrap();
+    let kept: Vec<_> = spaces
+        .iter()
+        .map(|s| (s.name.as_str(), s.issue.clone()))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            ("#12 x", Some(issue.clone())),
+            ("empty", Some(issue)),
+            ("plain", None)
+        ]
+    );
 }

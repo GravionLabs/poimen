@@ -42,6 +42,7 @@ mod settings;
 mod settings_transfer;
 mod settings_write;
 mod snippets;
+mod space_create;
 mod spaces;
 mod stream_commands;
 mod task_start;
@@ -62,6 +63,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
+use space_create::{create_space_with, remote_create_space};
 
 /// The backend the commands talk to (poimen-server).
 type Shared = std::sync::Arc<dyn Backend>;
@@ -803,6 +805,7 @@ async fn create_space(
     decision: Option<trust::Decision>,
     command: Option<String>,
     env: Option<std::collections::BTreeMap<String, String>>,
+    issue: Option<poimen_client::protocol::SpaceIssue>,
 ) -> Result<spaces::SpaceOutcome, String> {
     on_backend(backend.inner(), move |b| {
         create_space_with(
@@ -812,70 +815,10 @@ async fn create_space(
             label.as_deref(),
             decision,
             command.as_deref(),
-            env.as_ref(),
+            spaces::NewSpace::of(&env, &issue),
         )
     })
     .await
-}
-
-/// The body of `create_space`, against any backend. `root_command` replaces the command of the
-/// layout's root pane in a new space (a task's command); an existing space runs nothing.
-/// poimen-server resolves and builds the layout itself and answers the trust question.
-fn create_space_with(
-    backend: &dyn Backend,
-    home: Option<&std::path::Path>,
-    cwd: &str,
-    label: Option<&str>,
-    decision: Option<trust::Decision>,
-    root_command: Option<&str>,
-    env: Option<&std::collections::BTreeMap<String, String>>,
-) -> Result<spaces::SpaceOutcome, String> {
-    let dir = spaces::resolve_dir(cwd, home)?;
-    let snapshot = backend.snapshot()?;
-    if let Some(space_id) = spaces::find_space(&dir, &snapshot) {
-        backend.focus_space(&space_id)?;
-        return Ok(spaces::SpaceOutcome {
-            space_id,
-            created: false,
-            warnings: Vec::new(),
-            setup_started: false,
-            trust: None,
-        });
-    }
-    let label = spaces::space_label(&dir, label.unwrap_or_default(), home, &snapshot.spaces);
-    let request = backend::LayoutRequest {
-        cwd: &dir,
-        label: &label,
-        decision: decision.as_ref(),
-        command: root_command,
-        env,
-    };
-    if let Some(result) = backend.create_space_with_layout(request) {
-        return match result? {
-            backend::LaidOut::Trust(request) => Ok(spaces::SpaceOutcome {
-                space_id: String::new(),
-                created: false,
-                warnings: Vec::new(),
-                setup_started: false,
-                trust: Some(request),
-            }),
-            backend::LaidOut::Created {
-                space_id,
-                warnings,
-                setup_started,
-            } => {
-                backend.focus_space(&space_id)?;
-                Ok(spaces::SpaceOutcome {
-                    space_id,
-                    created: true,
-                    warnings,
-                    setup_started,
-                    trust: None,
-                })
-            }
-        };
-    }
-    Err("this backend cannot build a layout".into())
 }
 
 /// The template's agent command and the user layout (ADR 0011: the template's inline layout or the
@@ -1319,6 +1262,7 @@ async fn machine_create_space(
     label: Option<String>,
     command: Option<String>,
     env: Option<std::collections::BTreeMap<String, String>>,
+    issue: Option<poimen_client::protocol::SpaceIssue>,
 ) -> Result<spaces::SpaceOutcome, String> {
     let backend: Shared = machines.backend(&name)?;
     on_backend(&backend, move |b| {
@@ -1327,7 +1271,7 @@ async fn machine_create_space(
             &cwd,
             label.as_deref().unwrap_or_default(),
             command.as_deref(),
-            env.as_ref(),
+            spaces::NewSpace::of(&env, &issue),
         )
     })
     .await
@@ -1430,56 +1374,6 @@ fn remote_cleanup_report(
             })
             .collect(),
         teardown_untrusted: result.teardown_untrusted,
-    }
-}
-
-/// The body of `machine_create_space`, against the backend of a machine. `cwd` is a path on that
-/// machine, so it is not checked here: an existing space for it is focused and nothing is created;
-/// else the server builds the layout. A project file that needs trust is an error (the dialog
-/// shows the local file only).
-fn remote_create_space(
-    backend: &dyn Backend,
-    cwd: &str,
-    label: &str,
-    command: Option<&str>,
-    env: Option<&std::collections::BTreeMap<String, String>>,
-) -> Result<spaces::SpaceOutcome, String> {
-    let snapshot = backend.snapshot()?;
-    let outcome = |space_id: String, created: bool, warnings, setup_started| spaces::SpaceOutcome {
-        space_id,
-        created,
-        warnings,
-        setup_started,
-        trust: None,
-    };
-    if let Some(id) = spaces::find_space(cwd, &snapshot) {
-        backend.focus_space(&id)?;
-        return Ok(outcome(id, false, Vec::new(), false));
-    }
-    let request = backend::LayoutRequest {
-        cwd,
-        label,
-        decision: None,
-        command,
-        env,
-    };
-    match backend.create_space_with_layout(request) {
-        None => Err("the machine's server cannot build a layout".into()),
-        Some(result) => match result? {
-            backend::LaidOut::Trust(_) => Err(
-                "the project file of this repository is not trusted on the machine; \
-                 open the repository there once to trust it"
-                    .into(),
-            ),
-            backend::LaidOut::Created {
-                space_id,
-                warnings,
-                setup_started,
-            } => {
-                backend.focus_space(&space_id)?;
-                Ok(outcome(space_id, true, warnings, setup_started))
-            }
-        },
     }
 }
 
@@ -2780,8 +2674,16 @@ mod build_layout_tests {
             "spaces": [{ "space_id": "w2", "label": "demo", "number": 1 }],
             "terminals": [{ "terminal_id": "w2:p1", "space_id": "w2", "cwd": dir }],
         }));
-        let outcome =
-            create_space_with(&fake, None, &dir, None, None, Some("claude 'x'"), None).unwrap();
+        let outcome = create_space_with(
+            &fake,
+            None,
+            &dir,
+            None,
+            None,
+            Some("claude 'x'"),
+            Default::default(),
+        )
+        .unwrap();
         assert!(!outcome.created);
         assert_eq!(outcome.space_id, "w2");
         // Focused only: no layout, no command.
@@ -2812,7 +2714,7 @@ mod build_layout_tests {
             Some("#12 Add picker"),
             None,
             Some("c"),
-            None,
+            Default::default(),
         )
         .unwrap();
         assert!(!outcome.created);
@@ -2869,7 +2771,16 @@ mod build_layout_tests {
     #[test]
     fn a_backend_that_cannot_build_layouts_is_refused_and_creates_nothing() {
         let fake = FakeBackend::default();
-        let err = create_space_with(&fake, None, &tmp_dir(), None, None, None, None).unwrap_err();
+        let err = create_space_with(
+            &fake,
+            None,
+            &tmp_dir(),
+            None,
+            None,
+            None,
+            Default::default(),
+        )
+        .unwrap_err();
         assert_eq!(err, "this backend cannot build a layout");
         assert_eq!(fake.calls(), ["snapshot"]);
     }
@@ -2878,7 +2789,16 @@ mod build_layout_tests {
     fn create_space_rejects_a_missing_directory_before_calling_the_backend() {
         let fake = FakeBackend::default();
         assert!(
-            create_space_with(&fake, None, "/no/such/dir/at/all", None, None, None, None).is_err()
+            create_space_with(
+                &fake,
+                None,
+                "/no/such/dir/at/all",
+                None,
+                None,
+                None,
+                Default::default()
+            )
+            .is_err()
         );
         assert!(fake.calls().is_empty());
     }
@@ -2930,8 +2850,14 @@ mod build_layout_tests {
     #[test]
     fn remote_create_space_builds_the_layout_without_checking_the_local_disk() {
         let fake = layout_backend(built("s1"));
-        let out =
-            remote_create_space(&fake, "/srv/wt/app-12", "#12 x", Some("claude"), None).unwrap();
+        let out = remote_create_space(
+            &fake,
+            "/srv/wt/app-12",
+            "#12 x",
+            Some("claude"),
+            Default::default(),
+        )
+        .unwrap();
         assert!(out.created);
         assert_eq!(out.space_id, "s1");
         let calls = fake.calls();
@@ -2948,7 +2874,8 @@ mod build_layout_tests {
             "spaces": [{"space_id": "s7", "label": "x", "cwd": "/srv/wt/app-12"}],
             "terminals": [],
         }));
-        let out = remote_create_space(&fake, "/srv/wt/app-12", "x", None, None).unwrap();
+        let out =
+            remote_create_space(&fake, "/srv/wt/app-12", "x", None, Default::default()).unwrap();
         assert!(!out.created);
         assert_eq!(out.space_id, "s7");
         assert!(!fake.calls().iter().any(|c| c.starts_with("create_space")));
@@ -2962,12 +2889,13 @@ mod build_layout_tests {
             hash: "h".into(),
             commands: Vec::new(),
         });
-        let err = remote_create_space(&layout_backend(ask), "/r", "l", None, None).unwrap_err();
+        let err = remote_create_space(&layout_backend(ask), "/r", "l", None, Default::default())
+            .unwrap_err();
         assert!(err.contains("not trusted"), "{err}");
         let fake = layout_backend(built("s1"));
         fake.fail_on("create_space_with_layout");
         assert_eq!(
-            remote_create_space(&fake, "/r", "l", None, None),
+            remote_create_space(&fake, "/r", "l", None, Default::default()),
             Err("boom".into())
         );
     }
@@ -3001,7 +2929,16 @@ mod build_layout_tests {
     fn a_layout_backend_builds_the_new_space_and_the_app_only_focuses_it() {
         let fake = layout_backend(built("s9"));
         let dir = tmp_dir();
-        let outcome = create_space_with(&fake, None, &dir, Some("demo"), None, None, None).unwrap();
+        let outcome = create_space_with(
+            &fake,
+            None,
+            &dir,
+            Some("demo"),
+            None,
+            None,
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(
             outcome,
             spaces::SpaceOutcome {
@@ -3035,7 +2972,7 @@ mod build_layout_tests {
             Some("#12 x"),
             Some(decision),
             Some("claude 'x'"),
-            None,
+            Default::default(),
         )
         .unwrap();
         assert_eq!(
@@ -3050,7 +2987,7 @@ mod build_layout_tests {
             None,
             Some(trust::Decision::Without),
             None,
-            None,
+            Default::default(),
         )
         .unwrap();
         assert!(
@@ -3073,7 +3010,8 @@ mod build_layout_tests {
         };
         let fake = layout_backend(backend::LaidOut::Trust(request.clone()));
         let dir = tmp_dir();
-        let outcome = create_space_with(&fake, None, &dir, None, None, None, None).unwrap();
+        let outcome =
+            create_space_with(&fake, None, &dir, None, None, None, Default::default()).unwrap();
         assert!(!outcome.created);
         assert_eq!(outcome.space_id, "");
         assert_eq!(outcome.trust, Some(request));
@@ -3085,7 +3023,8 @@ mod build_layout_tests {
         // The server asks for trust; the app creates the space as it is.
         let (_guard, dir) = untrusted_project();
         let fake = layout_backend(built("s9"));
-        let outcome = create_space_with(&fake, None, &dir, None, None, None, None).unwrap();
+        let outcome =
+            create_space_with(&fake, None, &dir, None, None, None, Default::default()).unwrap();
         assert!(outcome.created && outcome.trust.is_none());
     }
 
@@ -3097,7 +3036,9 @@ mod build_layout_tests {
             "spaces": [{ "space_id": "s2", "label": "demo", "number": 1 }],
             "terminals": [{ "terminal_id": "t1", "space_id": "s2", "cwd": dir }],
         }));
-        let outcome = create_space_with(&fake, None, &dir, None, None, Some("c"), None).unwrap();
+        let outcome =
+            create_space_with(&fake, None, &dir, None, None, Some("c"), Default::default())
+                .unwrap();
         assert!(!outcome.created);
         assert_eq!(fake.calls(), ["snapshot", "focus s2"]);
     }
@@ -3106,7 +3047,16 @@ mod build_layout_tests {
     fn a_failing_layout_create_is_an_error_and_focuses_nothing() {
         let fake = layout_backend(built("s9"));
         fake.fail_on("create_space_with_layout");
-        let err = create_space_with(&fake, None, &tmp_dir(), None, None, None, None).unwrap_err();
+        let err = create_space_with(
+            &fake,
+            None,
+            &tmp_dir(),
+            None,
+            None,
+            None,
+            Default::default(),
+        )
+        .unwrap_err();
         assert_eq!(err, "boom");
         assert_eq!(fake.calls(), ["snapshot"]);
     }
