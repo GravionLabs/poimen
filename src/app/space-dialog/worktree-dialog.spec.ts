@@ -5,7 +5,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewSpaces, type SpaceRepo } from "../core/new-space";
-import { press } from "../ui/dialog-shell/dialog-contract";
+import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { WorktreeDialog } from "./worktree-dialog";
 
 const worktree = signal<SpaceRepo | null>(null);
@@ -86,15 +86,20 @@ describe("WorktreeDialog", () => {
     expect(root.textContent).toContain("bad name");
   });
 
-  it("cancels on Escape", async () => {
+  it("the branch field takes the focus, Escape cancels, the focus goes back", async () => {
+    const opener = focusOpener();
     const { root, settle, field } = await setup();
     document.body.appendChild(root);
     worktree.set({ dir: "/a", branch: "main" });
     await settle();
-    field("branch").focus();
+    expectFocusInside(root);
+    expect(document.activeElement).toBe(field("branch"));
     press("Escape");
     await settle();
     expect(create.cancel).toHaveBeenCalled();
     expect(root.querySelector("form")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+    root.remove();
   });
 });
