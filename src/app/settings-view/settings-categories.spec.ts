@@ -1,23 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  allPages,
-  DEFAULT_SETTINGS_PAGE,
-  filterGroups,
-  findPage,
-  matches,
-} from "./settings-categories";
+import { allPages, filterGroups, findPage, matches } from "./settings-categories";
 
 describe("settings categories", () => {
   it("has every label of the category list in its page template", () => {
-    // Option labels such as the theme's Light/Dark/System live in the component's option lists.
-    // The install button names its action in hooks-offer.ts; the scheme list headings are
-    // composed in the template ("Dark" or "Light", then " schemes").
+    // The install button names its action in hooks-offer.ts.
     const html =
       readFileSync("src/app/settings-view/settings-view.html", "utf8") +
       readFileSync("src/app/settings-view/settings-view.ts", "utf8") +
       readFileSync("src/app/core/hooks-offer.ts", "utf8");
-    const composed = new Set(["Dark schemes", "Light schemes"]);
     const layouts =
       readFileSync("src/app/settings-view/layouts-editor.html", "utf8") +
       readFileSync("src/app/settings-view/layout-tabs-editor.html", "utf8");
@@ -35,7 +26,7 @@ describe("settings categories", () => {
     };
     for (const page of allPages()) {
       const source = sources[page.id] ?? html;
-      for (const label of page.labels.filter((l) => !composed.has(l))) {
+      for (const label of page.labels) {
         expect(source.toLowerCase(), `${page.id}: ${label}`).toContain(label.toLowerCase());
       }
     }
@@ -46,7 +37,6 @@ describe("settings categories", () => {
       filterGroups("").map((g) => [g.title, g.pages.map((p) => p.title)]),
     );
     expect(tree).toEqual({
-      "Appearance & Behavior": ["Appearance"],
       Workspace: [
         "Explorer",
         "Templates",
@@ -66,17 +56,8 @@ describe("settings categories", () => {
     expect(findPage("server")?.group.title).toBe("Backend");
     expect(findPage("nope")).toBeNull();
     expect(findPage(null)).toBeNull();
-    expect(findPage(DEFAULT_SETTINGS_PAGE)?.page.title).toBe("Appearance");
-    expect(allPages()).toHaveLength(14);
-  });
-
-  it("finds the scheme settings on the appearance page", () => {
-    expect(filterGroups("single scheme").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
-      "appearance",
-    ]);
-    expect(filterGroups("dark schemes").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
-      "appearance",
-    ]);
+    expect(findPage("appearance")).toBeNull();
+    expect(allPages()).toHaveLength(13);
   });
 
   it("finds the spaces page by template, space and agent", () => {
@@ -114,6 +95,6 @@ describe("settings categories", () => {
 
   it("hides groups without a match and returns all for a blank query", () => {
     expect(filterGroups("zzz")).toEqual([]);
-    expect(filterGroups("   ")).toHaveLength(4);
+    expect(filterGroups("   ")).toHaveLength(3);
   });
 });

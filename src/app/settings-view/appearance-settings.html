@@ -1,0 +1,102 @@
+<!-- Templates of the custom items of poimen's Appearance sections (appearance-settings.ts). -->
+<ng-template #writeErrorMessage>
+  @if (writeError(); as reason) {
+    <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+  }
+</ng-template>
+
+<ng-template #schemeList>
+  <div class="page-content scheme-picker">
+    <hx-select-button
+      class="radios"
+      aria-label="Scheme mode"
+      size="small"
+      [options]="modeChoices"
+      optionLabel="label"
+      optionValue="value"
+      [allowEmpty]="false"
+      [value]="mode()"
+      (valueChange)="setMode($any($event))"
+    />
+    <p class="hint">Hover or focus a scheme to preview it; click or press Enter to save it.</p>
+
+    @for (side of sides; track side) {
+      <h3 [id]="'list-' + side">
+        {{ side === "dark" ? "Dark" : "Light" }}{{ mode() === "pair" ? " scheme" : " schemes" }}
+      </h3>
+      <div
+        class="list"
+        role="listbox"
+        [attr.aria-labelledby]="'list-' + side"
+        (mouseleave)="leave($event)"
+        (focusout)="blur($event)"
+      >
+        @for (scheme of groups()[side]; track scheme.name; let i = $index) {
+          <div
+            class="option"
+            role="option"
+            [attr.data-name]="scheme.name"
+            [attr.aria-selected]="selected(side) === scheme.name"
+            [class.on]="selected(side) === scheme.name"
+            [attr.tabindex]="tabStop(side, scheme.name, i) ? 0 : -1"
+            (mouseenter)="preview(scheme.name)"
+            (focus)="preview(scheme.name)"
+            (click)="save(side, scheme.name)"
+            (keydown)="key($event, side, scheme.name, i)"
+          >
+            <span class="label">{{ scheme.label }}</span>
+            <span class="swatches" aria-hidden="true">
+              <span class="sw big" [style.background]="scheme.background"></span>
+              <span class="sw big" [style.background]="scheme.foreground"></span>
+              @for (color of scheme.ansi; track $index) {
+                <span class="sw" [style.background]="color"></span>
+              }
+              <span class="sw big" [style.background]="scheme.ansi[5]"></span>
+            </span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</ng-template>
+
+<ng-template #soundRows>
+  <div class="page-content">
+    @for (kind of soundKinds; track kind.id) {
+      <div class="fields sound-row">
+        <label class="check">
+          <input
+            hx-switch
+            type="checkbox"
+            [checked]="soundOn(kind.id)"
+            (change)="setSoundOn(kind.id, $event)"
+          />
+          {{ kind.label }}
+        </label>
+        <hx-field class="field grow" [label]="kind.label + ' file'">
+          <input
+            hx-input
+            size="small"
+            type="text"
+            placeholder="Built-in tone"
+            [value]="soundFile(kind.id)"
+            (change)="setSoundFile(kind.id, $event)"
+          />
+        </hx-field>
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="test"
+          (click)="testSound(kind.id)"
+        >
+          Test
+        </button>
+      </div>
+    }
+    @if (soundProblem(); as problem) {
+      <hx-message class="error" severity="error" size="small">{{ problem }}</hx-message>
+    }
+  </div>
+</ng-template>

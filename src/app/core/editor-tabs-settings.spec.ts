@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxTheme } from "@gravionlabs/helix-ui";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { overrideEditors } from "../settings-view/settings-editors.mock";
 import { SettingsView } from "../settings-view/settings-view";
+import { provideAppearanceSettings } from "../settings-view/appearance-settings";
 import { EditorTabs, GITHUB_TAB, SETTINGS_TAB, parseEditor, tabKind } from "./editor-tabs";
 import { tauri } from "./tauri.mock";
 import { UI_STORAGE, UI_STATE_KEY, UiState } from "./ui-state";
@@ -89,7 +89,7 @@ describe("settings tab deep links through the settings view", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: HxTheme, useValue: { setDark: () => undefined } },
+        provideAppearanceSettings(),
         {
           provide: UI_STORAGE,
           useValue: {

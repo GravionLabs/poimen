@@ -41,6 +41,12 @@ describe("ColorSchemeService", () => {
     expect(setDark).toHaveBeenLastCalledWith(false);
   });
 
+  it("leaves light or dark to the theme for a side of a pair", () => {
+    expect(service().sync("dracula", false)).toBe(true);
+    expect(root().getPropertyValue("--term-bg")).toBe("#282a36");
+    expect(setDark).not.toHaveBeenCalled();
+  });
+
   it("changes scheme without a restart", () => {
     const s = service();
     s.sync("dracula");

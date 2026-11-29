@@ -35,8 +35,8 @@ export const RETIRED_SETTINGS_PAGES: readonly (readonly [string, string])[] = [
 /**
  * The current pages as helix pages: one section with one `custom` item each, whose id is the page id
  * and whose keywords are the former `labels[]` (the search cannot read the template). `content` renders
- * the page and gets the item as `$implicit`. Pages keep the order of `SETTINGS_GROUPS`; "appearance"
- * replaces helix's own Appearance page until #1413.
+ * the page and gets the item as `$implicit`. Pages keep the order of `SETTINGS_GROUPS`; the Appearance
+ * page is helix's (`provideAppearanceSettings`).
  */
 export function settingsPages(content: () => TemplateRef<unknown>): HxSettingsPage[] {
   return SETTINGS_GROUPS.flatMap((group) =>

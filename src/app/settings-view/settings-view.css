@@ -307,6 +307,11 @@ h3 {
   gap: var(--h-space-2) var(--h-space-3);
 }
 
+/* helix's section description already spaces the first row from the hint. */
+.fields.sound-row:first-child {
+  margin-top: 0;
+}
+
 .fields.sound-row .check {
   height: var(--control-height);
   margin: 0;

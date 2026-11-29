@@ -163,6 +163,14 @@ body {
   margin: 0;
 }
 
+/*
+ * helix puts the UI font size on the root (the rem base) from the appearance store; poimen's UI font
+ * size is the size of the body text (--font-size-ui), so the rem base stays the browser's (#1413).
+ */
+html {
+  font-size: initial !important;
+}
+
 body {
   background: var(--app-ground);
   color: var(--h-text-color);

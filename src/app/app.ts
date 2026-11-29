@@ -15,7 +15,6 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Title } from "@angular/platform-browser";
 import { applyUiFont } from "./core/ui-font";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-desktop";
-import { HxTheme } from "@gravionlabs/helix-ui";
 import {
   flowSession,
   olderHost,
@@ -32,8 +31,7 @@ import {
 } from "./core/snapshot";
 import { windowTitle, type Mode } from "./core/backend";
 import { paneKindIcon, paneKindLabel } from "./core/pane-kind";
-import { fixedSchemeName, pickSchemeName } from "./core/color-scheme";
-import { ColorSchemeService } from "./core/color-scheme-service";
+import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
 import { Attention, canMarkUnread, warningIds } from "./core/attention";
@@ -57,7 +55,7 @@ import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, tabOf } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState, type GithubPage } from "./core/ui-state";
-import { followSystemTheme } from "./core/system-theme";
+import { followAppearance } from "./core/appearance-sync";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
 import { Sidebar } from "./sidebar/sidebar";
@@ -196,8 +194,6 @@ export class App {
   protected readonly serverRestart = inject(ServerRestart);
   private readonly agentConfirm = inject(AgentConfirm);
   private readonly bridge = inject(TauriBridge);
-  private readonly theme = inject(HxTheme);
-  private readonly schemes = inject(ColorSchemeService);
   private readonly userSchemes = inject(UserSchemes);
   private readonly machines = inject(Machines);
   private readonly terminalColors = inject(TerminalColorSync);
@@ -419,13 +415,7 @@ export class App {
         .filter((d): d is string => !!d);
       untracked(() => void this.deliver.watch(dirs));
     });
-    effect(() => {
-      const { theme: setting, colorSchema } = this.prefs.settings();
-      const systemDark = this.systemDark();
-      this.schemes.restored();
-      if (this.schemes.sync(pickSchemeName(colorSchema, setting, systemDark))) return;
-      this.theme.setDark(setting === "system" ? systemDark : setting === "dark");
-    });
+    followAppearance();
     // poimen-server answers color queries while no app is attached, with the colors shown here.
     // The tokens land on <html> after the effect above, so they are read when they change.
     const tokens = new MutationObserver(() =>
@@ -441,7 +431,6 @@ export class App {
       const { uiFontFamily, uiFontSize } = this.prefs.settings();
       applyUiFont(document.documentElement, uiFontFamily, uiFontSize);
     });
-    destroyRef.onDestroy(followSystemTheme((dark) => this.systemDark.set(dark)));
     // The output panel follows the active tab's agent (Claude Code, Copilot CLI); nothing is watched while it is hidden.
     effect(() => {
       const target = this.subagentTarget();
@@ -1002,7 +991,4 @@ export class App {
   protected pane(id: string): Terminal | undefined {
     return this.store.panes().get(id) ?? this.known.get(id);
   }
-
-  /** The OS appearance; light when it cannot be read. */
-  private readonly systemDark = signal(false);
 }

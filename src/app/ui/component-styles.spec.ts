@@ -66,7 +66,9 @@ describe("component styles", () => {
     const shared = ["src/styles.css", withoutComments(readFileSync("src/styles.css", "utf8"))];
     const bad = [...sheets, ...themes, shared as [string, string]].flatMap(([file, text]) =>
       sizes(text)
-        .filter((size) => size !== "inherit" && !size.includes("var(--h-font-size-"))
+        // `initial` resets the root (the rem base, #1413), as the helix-lint preset allows.
+        .filter((size) => !/^(inherit|initial)( !important)?$/.test(size))
+        .filter((size) => !size.includes("var(--h-font-size-"))
         .map((size) => `${file}: ${size}`),
     );
     expect(bad).toEqual([]);

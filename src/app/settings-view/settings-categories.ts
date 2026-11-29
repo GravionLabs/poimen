@@ -14,36 +14,11 @@ export interface SettingsGroup {
 }
 
 /**
- * The category tree of the settings view, the one place that defines it: a new page is an entry
- * here plus a `@case` in the view template; settings-pages.ts registers it with helix.
+ * poimen's pages of the settings view, the one place that defines them: a new page is an entry here
+ * plus a `@case` in the view template; settings-pages.ts registers it with helix. The Appearance page
+ * (group "Appearance & Behavior") is helix's, with poimen's sections from appearance-settings.ts.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  {
-    id: "appearance-behavior",
-    title: "Appearance & Behavior",
-    pages: [
-      {
-        id: "appearance",
-        title: "Appearance",
-        labels: [
-          "Light",
-          "Dark",
-          "System",
-          "Single scheme",
-          "Light/dark pair",
-          "Dark schemes",
-          "Light schemes",
-          "Terminal font family",
-          "Terminal font size",
-          "UI font family",
-          "UI font size",
-          "Sounds",
-          "Sound when blocked",
-          "Sound when done",
-        ],
-      },
-    ],
-  },
   {
     id: "workspace",
     title: "Workspace",
@@ -159,8 +134,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     ],
   },
 ];
-
-export const DEFAULT_SETTINGS_PAGE = SETTINGS_GROUPS[0].pages[0].id;
 
 export function allPages(groups: readonly SettingsGroup[] = SETTINGS_GROUPS): SettingsPage[] {
   return groups.flatMap((g) => g.pages);
