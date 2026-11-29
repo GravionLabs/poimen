@@ -1,5 +1,5 @@
 // The pull request chip of the sidebar (#1431): the icon of the state, the number and the check
-// result as its tint.
+// result as an icon and a tint.
 import type { BranchPull } from "../core/snapshot";
 import { checksText } from "../github/pulls";
 import type { IconName } from "../ui/icon/icon";
@@ -14,11 +14,20 @@ const ICONS: Record<PrState, IconName> = {
   closed: "pullRequestClosed",
 };
 
-/** What the chip draws next to its number. */
+/** The shape of each check result: the status is not color alone. */
+const CHECK_ICONS: Record<BranchPull["checks"]["state"], IconName | null> = {
+  passing: "checkPassed",
+  failing: "checkFailed",
+  pending: "checkPending",
+  none: null,
+};
+
+/** What the chip draws around its number. */
 export interface PrChip {
   state: PrState;
   icon: IconName;
   checks: BranchPull["checks"]["state"];
+  checksIcon: IconName | null;
   /** The accessible name: what icon and tint say, in words. */
   label: string;
 }
@@ -41,6 +50,7 @@ export function prChip(pr: BranchPull): PrChip {
     state,
     icon: ICONS[state],
     checks,
+    checksIcon: CHECK_ICONS[checks],
     label: `Open pull request: ${words.filter(Boolean).join(", ")}`,
   };
 }

@@ -105,6 +105,9 @@
               <app-icon [name]="pull.icon" [size]="11" />
             }
             {{ seg.text }}
+            @if (seg.pull?.checksIcon; as checksIcon) {
+              <app-icon class="check-icon" [name]="checksIcon" [size]="11" />
+            }
           </button>
         } @else {
           <span

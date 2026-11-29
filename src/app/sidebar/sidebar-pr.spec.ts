@@ -29,7 +29,12 @@ const space = (pr: BranchPull): SpaceNode => ({
   workspace: { space_id: "w1", label: "One", number: 1, agent_status: "idle" },
   rows: [
     {
-      pane: { terminal_id: "w1:p1", tab_id: "w1:t1", space_id: "w1", agent_status: "idle" },
+      pane: {
+        terminal_id: "w1:p1",
+        tab_id: "w1:t1",
+        space_id: "w1",
+        agent_status: "idle",
+      },
       tab: "t",
       name: "shell",
       worktree: false,
@@ -59,7 +64,10 @@ async function setup(pr: BranchPull) {
           ensureBackend: vi.fn(),
         },
       },
-      { provide: SettingsStore, useValue: { settings, writeError: signal(null) } },
+      {
+        provide: SettingsStore,
+        useValue: { settings, writeError: signal(null) },
+      },
       { provide: TauriBridge, useValue: { openUrl } },
       { provide: UI_STORAGE, useValue: null },
     ],
@@ -95,7 +103,8 @@ describe("Sidebar pr token", () => {
     const { root } = await setup(pull());
     const link = root.querySelector<HTMLButtonElement>("button.pr-link")!;
     expect(link.textContent?.trim()).toBe("#123");
-    expect(link.querySelector("app-icon")).not.toBeNull();
+    expect(link.querySelector("app-icon:not(.check-icon)")).not.toBeNull();
+    expect(link.querySelector(".check-icon path")?.getAttribute("d")).toBe("M18 6 6 18");
     expect(link.title).toBe("#123 Add the thing (open)\nChecks: failing (3 passed, 1 failed)");
     expect(link.getAttribute("aria-label")).toBe("Open pull request: #123, open, checks failing");
     expect(link.getAttribute("data-checks")).toBe("failing");
@@ -106,7 +115,9 @@ describe("Sidebar pr token", () => {
       const link = (await setup(pull(over))).root.querySelector(".pr-link")!;
       return [
         link.getAttribute("data-state"),
-        [...link.querySelectorAll("app-icon path")].map((p) => p.getAttribute("d")).join(" "),
+        [...link.querySelectorAll("app-icon:not(.check-icon) path")]
+          .map((p) => p.getAttribute("d"))
+          .join(" "),
       ];
     };
     const merged = await drawn({ state: "merged" });

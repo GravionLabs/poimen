@@ -215,11 +215,27 @@
 .pr-link {
   gap: calc(var(--h-space-1) * 0.75);
   max-width: 100%;
-  padding: 0;
   font-style: normal;
 }
 
-/* The check result tints the chip (#1431), the tones of the GitHub check icons. The color is mixed toward the text color, so the number stays readable; without checks the chip is neutral. */
+/*
+ * The check result of a pull request chip (#1431): an icon, tinted like the ring of the chip. The chip is
+ * opaque, so the number keeps AA in every scheme and on every ground (details band, active row); the
+ * tone is mixed toward the text color for 3:1. Without checks the ring is neutral.
+ */
+.card .pr-link {
+  --check-ring: color-mix(in srgb, var(--h-text-muted-color) 45%, transparent);
+  padding-inline: calc(var(--h-space-1) * 1.25);
+  border-radius: 8px;
+  background: var(--h-content-background);
+  box-shadow: inset 0 0 0 1px var(--check-ring);
+  color: var(--h-text-color);
+}
+
+.card .pr-link:hover {
+  text-decoration: underline;
+}
+
 .pr-link[data-checks="passing"] {
   --check-tone: var(--term-ansi-2);
 }
@@ -233,11 +249,11 @@
 }
 
 .card .pr-link:not([data-checks="none"]) {
-  color: color-mix(in srgb, var(--check-tone) 50%, var(--h-text-color));
+  --check-ring: color-mix(in srgb, var(--check-tone) 50%, var(--h-text-color));
 }
 
-.chips .pr-link:not([data-checks="none"]) {
-  background: color-mix(in srgb, var(--check-tone) 18%, transparent);
+.pr-link .check-icon {
+  color: var(--check-ring);
 }
 
 .state {

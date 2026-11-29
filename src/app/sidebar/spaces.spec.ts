@@ -377,18 +377,26 @@ describe("renderRow", () => {
       expect(seg.pull).toMatchObject({ state, icon });
     });
 
-    it.each(["passing", "failing", "pending"] as const)(
-      "carries %s checks as the tint and in the accessible name",
-      (state) => {
+    it.each([
+      ["passing", "checkPassed"],
+      ["failing", "checkFailed"],
+      ["pending", "checkPending"],
+    ] as const)(
+      "carries %s checks as icon, tint and in the accessible name",
+      (state, checksIcon) => {
         expect(chip(checks(state))).toMatchObject({
           checks: state,
+          checksIcon,
           label: `Open pull request: #123, open, checks ${state}`,
         });
       },
     );
 
     it("names no checks without any", () => {
-      expect(chip(checks("none"))?.label).toBe("Open pull request: #123, open");
+      expect(chip(checks("none"))).toMatchObject({
+        checksIcon: null,
+        label: "Open pull request: #123, open",
+      });
     });
 
     it("carries the url and a tooltip with title, state and checks", () => {
