@@ -95,10 +95,16 @@
             [class.dim]="seg.dim"
             [title]="seg.tip"
             [attr.tabindex]="nav && nav === stopSignal() ? 0 : -1"
-            [attr.aria-label]="'Open pull request: ' + seg.text"
+            [attr.aria-label]="seg.pull?.label"
+            [attr.data-state]="seg.pull?.state"
+            [attr.data-checks]="seg.pull?.checks"
             (click)="openPull(url, $event)"
           >
-            {{ (seg.sep && !chip ? "· " : "") + seg.text }}
+            {{ seg.sep && !chip ? "· " : "" }}
+            @if (seg.pull; as pull) {
+              <app-icon [name]="pull.icon" [size]="11" />
+            }
+            {{ seg.text }}
           </button>
         } @else {
           <span

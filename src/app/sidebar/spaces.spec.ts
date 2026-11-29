@@ -6,10 +6,8 @@ import {
   paneLine2,
   paneMarks,
   paneMeta,
-  prText,
   recordRows,
   recordsSummary,
-  prTooltip,
   renderRow,
   DEFAULT_SIDEBAR_ROWS,
   spaceContext,
@@ -17,6 +15,7 @@ import {
   stateLabel,
   subline,
 } from "./spaces";
+import { prTooltip } from "./pr-chip";
 
 const row = (
   over: Omit<Partial<PaneRow>, "pane"> & { pane?: Partial<Terminal> } = {},
@@ -363,27 +362,48 @@ describe("renderRow", () => {
     const checks = (state: BranchPull["checks"]["state"]) =>
       pull({ checks: { state, passed: 1, failed: 1, pending: 1 } });
 
-    it("shows the number with a symbol for passed, failed and pending checks", () => {
-      expect(prText(checks("passing"))).toBe("#123 ✓");
-      expect(prText(checks("failing"))).toBe("#123 ✗");
-      expect(prText(checks("pending"))).toBe("#123 …");
-      expect(prText(checks("none"))).toBe("#123");
+    const chip = (pr: BranchPull) => ws(row({ pr }))[0][0].pull;
+
+    it.each([
+      ["open", {}, "pullRequest"],
+      ["draft", { isDraft: true }, "pullRequestDraft"],
+      ["merged", { state: "merged" }, "merge"],
+      ["merged", { state: "merged", isDraft: true }, "merge"],
+      ["closed", { state: "closed" }, "pullRequestClosed"],
+      ["closed", { state: "closed", isDraft: true }, "pullRequestClosed"],
+    ] as const)("maps a %s pull request to its icon (#1431)", (state, over, icon) => {
+      const [[seg]] = ws(row({ pr: pull(over) }));
+      expect(seg.text).toBe("#123");
+      expect(seg.pull).toMatchObject({ state, icon });
     });
 
-    it("shows merged for a merged pull request", () => {
-      expect(prText(pull({ state: "merged" }))).toBe("merged");
+    it.each(["passing", "failing", "pending"] as const)(
+      "carries %s checks as the tint and in the accessible name",
+      (state) => {
+        expect(chip(checks(state))).toMatchObject({
+          checks: state,
+          label: `Open pull request: #123, open, checks ${state}`,
+        });
+      },
+    );
+
+    it("names no checks without any", () => {
+      expect(chip(checks("none"))?.label).toBe("Open pull request: #123, open");
     });
 
-    it("carries the url and a tooltip with title and check counts", () => {
+    it("carries the url and a tooltip with title, state and checks", () => {
       const [[seg]] = ws(
         row({ pr: pull({ checks: { state: "failing", passed: 3, failed: 1, pending: 2 } }) }),
       );
-      expect(seg.text).toBe("#123 ✗");
       expect(seg.url).toBe("https://github.com/o/r/pull/123");
-      expect(seg.tip).toBe("#123 Add the thing (open)\nChecks: 3 passed, 1 failed, 2 pending");
-      expect(prTooltip(pull({ checks: { state: "none", passed: 0, failed: 0, pending: 0 } }))).toBe(
-        "#123 Add the thing (open)",
+      expect(seg.tip).toBe(
+        "#123 Add the thing (open)\nChecks: failing (3 passed, 1 failed, 2 pending)",
       );
+      expect(
+        prTooltip(
+          pull({ state: "closed", checks: { state: "none", passed: 0, failed: 0, pending: 0 } }),
+        ),
+      ).toBe("#123 Add the thing (closed)");
     });
 
     it("dims a draft and leaves others alone", () => {
@@ -400,7 +420,7 @@ describe("renderRow", () => {
       const b = row({ pr: pull({ number: 9, url: "https://github.com/o/r/pull/9" }) });
       const mixed = spaceContext(space([a, b]));
       expect(mixed.pr).toBeUndefined();
-      expect(renderRow("terminal", lines, b, mixed)[0].map((s) => s.text)).toEqual(["#9 ✓"]);
+      expect(renderRow("terminal", lines, b, mixed)[0].map((s) => s.text)).toEqual(["#9"]);
       const same = spaceContext(space([a, a]));
       expect(renderRow("terminal", lines, a, same)).toEqual([]);
     });

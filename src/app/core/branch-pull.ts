@@ -5,7 +5,7 @@ export interface BranchPull {
   number: number;
   title: string;
   url: string;
-  state: "open" | "merged";
+  state: "open" | "merged" | "closed";
   isDraft: boolean;
   checks: Checks;
   /** The head commit the checks belong to (#995). */

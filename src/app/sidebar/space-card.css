@@ -213,9 +213,31 @@
 }
 
 .pr-link {
+  gap: calc(var(--h-space-1) * 0.75);
   max-width: 100%;
   padding: 0;
   font-style: normal;
+}
+
+/* The check result tints the chip (#1431), the tones of the GitHub check icons. The color is mixed toward the text color, so the number stays readable; without checks the chip is neutral. */
+.pr-link[data-checks="passing"] {
+  --check-tone: var(--term-ansi-2);
+}
+
+.pr-link[data-checks="failing"] {
+  --check-tone: var(--term-ansi-1);
+}
+
+.pr-link[data-checks="pending"] {
+  --check-tone: var(--term-ansi-3);
+}
+
+.card .pr-link:not([data-checks="none"]) {
+  color: color-mix(in srgb, var(--check-tone) 50%, var(--h-text-color));
+}
+
+.chips .pr-link:not([data-checks="none"]) {
+  background: color-mix(in srgb, var(--check-tone) 18%, transparent);
 }
 
 .state {
