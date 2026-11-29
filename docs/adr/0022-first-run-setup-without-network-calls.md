@@ -30,13 +30,13 @@ poimen has a first-run setup: one dialog (`app-dialog-shell`) with five steps fo
 
 ### Steps and what each writes
 
-| Step (id)        | What the user does                                                                 | Writes                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `tools`          | Sees `git`, `gh`, the `gh` login, `claude` and `copilot` with the command to fix a gap; "Check again" | Nothing                                                                                             |
-| `agent`          | Picks the default agent among the installed ones                                   | `config.json`: `agent` of the default template in `spaceTemplates[]` (`set_space_templates`)        |
-| `appearance`     | Picks the theme and the color scheme                                               | `config.json`: `theme` (`set_theme`), `colorSchema` (`set_color_schema`)                            |
-| `integrations`   | Installs hooks and the MCP entry, one action per installed agent                   | The agent's own files (below), through `hooks_install`; UI state `hooksSeen`, `hooksOfferDismissed` |
-| `space`          | Finishes setup, with or without opening the "New space" dialog (local directory)                       | No setting; the server stores the space the dialog creates                                          |
+| Step (id)      | What the user does                                                                                    | Writes                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools`        | Sees `git`, `gh`, the `gh` login, `claude` and `copilot` with the command to fix a gap; "Check again" | Nothing                                                                                                                                                        |
+| `agent`        | Picks the default agent among the installed ones of `claude` and `copilot`                            | `config.json`: `agent` of the default template in `spaceTemplates[]` (`set_space_templates`); `spaces.layout` while it is the seeded one (`set_spaces_layout`) |
+| `appearance`   | Picks the theme and the color scheme                                                                  | `config.json`: `theme` (`set_theme`), `colorSchema` (`set_color_schema`)                                                                                       |
+| `integrations` | Installs hooks and the MCP entry, one action per installed agent, or says "Not now"                   | The agent's own files (below), through `hooks_install`; UI state `hooksSeen`, and `hooksOfferDismissed` on "Not now"                                           |
+| `space`        | Finishes setup, with or without opening the "New space" dialog (local directory)                      | No setting; the server stores the space the dialog creates                                                                                                     |
 
 What `integrations` writes, exactly as `poimen integration install <agent>` does today (rc channel: the `-rc` names):
 
@@ -48,8 +48,10 @@ What `integrations` writes, exactly as `poimen integration install <agent>` does
 
 The MCP entry is skipped when the `poimen` binary is not found, and an entry of that name that is not poimen's is left untouched.
 
-- Every step can be skipped. A step writes only on an explicit user action, at once, and only the keys above; opening or passing a step writes none of them. Closing setup reverts nothing.
-- The `agent` step changes only the template without `match`. When the user's config has none, it adds one with a name no other template uses. Other templates, `spaces.layout` and `layouts[]` stay.
+- Every step can be skipped. A step writes only on an explicit user action, at once, and only the keys above; opening or passing a step writes none of them. Closing setup reverts nothing. The hooks check of `HooksOffer` keeps recording `hooksSeen` whenever it runs, as at every start today; that is not a write of a step.
+- The `agent` step changes only the template without `match`. When the user's config has none, it adds one with a name no other template uses. When the agent changes, it removes that template's `model`, which belongs to the previous harness. Other templates and `layouts[]` stay.
+- How the choice takes effect: the template's agent fills only a root pane without a command of its own (`space_layout::plan`), and the seeded `spaces.layout` gives its root pane the first installed agent. So when the default template's layout is `spaces.layout` and that is a seeded one (equal to what `templates::seeded` writes for any set of the agents `claude` and `copilot`), the step also writes it again, seeded for the installed agents with the chosen one first: a new space starts the chosen agent in the root pane, and the other installed agent still starts in its own pane.
+- Any other layout (an edited `spaces.layout`, `layouts[]` `default`, a layout of the default template) is the user's and stays. When its root pane has a command, that command decides what starts there; the step says so, and the choice applies where a root pane has none.
 - The finishing action of `space` closes setup first. "New space" is then the normal dialog: creating the space applies its template and layout, which may start agent panes. That is outside setup and its rule.
 - The `tools` step uses the checks of `machine.check` of the local server; its hook results are shown in `integrations`. A failed or unavailable check is shown in the step and blocks nothing.
 
@@ -78,11 +80,12 @@ A command palette entry "Open Setup" and a button in the settings view open setu
 ### Relation to the existing first-run code
 
 - **`seed_space_defaults`: kept, unchanged.** It stays silent, runs at start whether or not setup is shown, and so a user who dismisses setup still has a working layout and template. The `agent` step edits what it wrote and does not call it.
-- **`core/hooks-offer.ts`: service kept, first-run offer absorbed.** The `integrations` step uses `HooksOffer` (states, install, errors); there is no second installer. In a run in which setup opened by itself, `hooks-dialog` is not shown. Leaving the `integrations` step while an offered agent still lacks hooks or the MCP entry counts as "Not now" (`HooksOffer.dismiss`). Setup closed before that step records no "Not now", so the dialog offers as today from the next start. Existing installations, the return of the offer for vanished hooks and Settings › Backend › Server are unchanged.
+- **`core/hooks-offer.ts`: service kept, first-run offer absorbed.** The `integrations` step uses `HooksOffer` (states, install, errors); there is no second installer. In a run in which setup opened by itself, `hooks-dialog` is not shown. The step has a "Not now" action (`HooksOffer.dismiss`), the only way setup declines the offer. Leaving the step or closing setup without it records nothing, so the dialog offers what is still missing from the next start, as today. Existing installations, the return of the offer for vanished hooks and Settings › Backend › Server are unchanged.
 
 ## Consequences
 
-- A new user sees missing tools, chooses the agent and appearance and installs the integration in one place, with one consent surface instead of a dialog over an unknown app.
+- A new user sees missing tools, chooses the agent and appearance and installs the integration in one place instead of in a dialog over an unknown app. A user who passes the step without installing or "Not now" sees that dialog at the next start.
+- Writing the seeded `spaces.layout` again also moves the root agent for templates with `match` and no layout of their own; their `agent` is ignored under a seeded layout today.
 - Setup works offline; only the `gh` login result depends on `gh` reaching its host.
 - The app needs a local `machine.check` call: the `machine_check` command serves connected remote machines only.
 - The UI state gains one key. A user whose UI state is lost sees setup again.
@@ -92,6 +95,9 @@ A command palette entry "Open Setup" and a button in the settings view open setu
 
 - **No setup flow (today).** No new surface, but gaps show up only as failures and the hooks dialog comes without context. This is the outcome if the owner rejects this ADR.
 - **A feature tour.** Explains the app instead of configuring it; excluded on 2026-11-19 and still excluded.
+- **Write only the template's `agent`.** The seeded layout's root command overrides it, so the choice would have no effect on a new space.
+- **Remove the root command from `spaces.layout`.** The template's agent would then start, but the pane keeps the other agent's name and the chosen agent starts twice when both are installed.
+- **Count leaving the `integrations` step as "Not now".** Passing a step would write UI state without an action of the user.
 - **Replace `seed_space_defaults` with the `agent` step.** A dismissed setup would leave no default layout or template.
 - **Remove `HooksOffer` and keep only the step.** Existing installations and vanished hooks would lose the offer.
 - **Check the login with `gh auth token`.** Reads the stored login without network, but prints the secret into poimen and does not tell whether it is valid.
