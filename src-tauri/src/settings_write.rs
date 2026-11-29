@@ -42,6 +42,23 @@ pub fn set_palette(palette: serde_json::Value) -> Result<(), String> {
     })
 }
 
+/// Writes only `repoColors` (the color mark per repository, #1433) after validating it.
+#[tauri::command]
+pub fn set_repo_colors(colors: serde_json::Value) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::set_repo_colors_text(text, &colors)
+    })
+}
+
+/// Writes only `sidebar.sort` (`manual`, `name`, `attention` or `recent`); the settings watcher
+/// emits the change.
+#[tauri::command]
+pub fn set_sidebar_sort(sort: String) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    crate::settings::save_sidebar_sort(&home, &sort)
+}
+
 /// Exports the user settings (without `trustedProjects`) to `path`, a file chosen in the save
 /// dialog; `template` exports only that space template.
 #[tauri::command]

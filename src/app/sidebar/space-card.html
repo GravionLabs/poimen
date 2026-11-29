@@ -258,6 +258,16 @@
         </svg>
       }
     }
+    @if (repoMark(); as mark) {
+      <span
+        class="repo-mark"
+        role="img"
+        [attr.data-repo-color]="mark.color"
+        [attr.aria-label]="mark.label"
+        [style.background]="mark.background"
+        [hx-tooltip]="mark.tip"
+      ></span>
+    }
     <span
       class="title"
       role="treeitem"

@@ -5,11 +5,13 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Machines, type MachineStatus } from "../core/machines";
+import { derivedRepoColor, repoColorLabel, repoColorToken } from "../core/repo-color";
 import { SpacesStore } from "../core/spaces-store";
 import { UI_STORAGE } from "../core/ui-state";
 import type { SpaceData } from "./sidebar";
 import { SpaceCard, originColor } from "./space-card";
 import { inlineSpaceCard } from "./space-card.mock";
+import { spaceNodes } from "./space-nodes";
 
 beforeAll(() => {
   try {
@@ -155,5 +157,48 @@ describe("space card details icons (#1430)", () => {
       el.querySelector(`${selector} app-icon path`)?.getAttribute("d");
     expect(first(".branch")).toBe("M6 3v12");
     expect(first(".dir")).toMatch(/^M20 20a2 2/);
+  });
+});
+
+describe("space card repository mark (#1433)", () => {
+  const spaces = (commonDir?: string) =>
+    spaceNodes([
+      {
+        workspace: { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
+        rows: [],
+        ...(commonDir ? { repo: { branch: "main", worktree: false, common_dir: commonDir } } : {}),
+      },
+    ])[0];
+  const mark = (space: HxTreeNode<SpaceData>) =>
+    setup("s1", [], null, space).el.querySelector(".repo-mark");
+
+  it("marks the card of a repository with its color, named for assistive tech", () => {
+    const el = mark(spaces("/src/api/.git"));
+    const color = derivedRepoColor("/src/api/.git");
+    expect(el?.getAttribute("data-repo-color")).toBe(color);
+    expect(el?.getAttribute("role")).toBe("img");
+    expect(el?.getAttribute("aria-label")).toBe(`Repository color: ${repoColorLabel(color)}`);
+    expect((el as HTMLElement).style.background).toBe(repoColorToken(color));
+    expect(el?.closest("button")).toBeNull();
+  });
+
+  it("shows the chosen color of the repository", () => {
+    const space = spaceNodes(
+      [
+        {
+          workspace: { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
+          rows: [],
+          repo: { branch: "main", worktree: false, common_dir: "/r/.git" },
+        },
+      ],
+      undefined,
+      false,
+      { "/r/.git": "amber" },
+    )[0];
+    expect(mark(space)?.getAttribute("data-repo-color")).toBe("amber");
+  });
+
+  it("gives a space outside git no mark", () => {
+    expect(mark(spaces())).toBeNull();
   });
 });

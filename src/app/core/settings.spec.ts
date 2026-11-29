@@ -190,6 +190,7 @@ describe("parseSettings", () => {
       snippets: [],
       sounds: { blocked: false, done: false },
       usage: { claude: true },
+      repoColors: {},
       home: "/Users/x",
       warnings: ["w"],
     });

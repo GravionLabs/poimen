@@ -41,6 +41,8 @@ const one = mk("w1", "One", [
 ]);
 const two = mk("w2", "Two", [["w2:p1", "shell-b", false]]);
 
+const setRepoColors = vi.fn(async () => true);
+
 async function setup(stored?: string) {
   TestBed.resetTestingModule();
   const settings = signal({ ...DEFAULT_SETTINGS });
@@ -64,7 +66,7 @@ async function setup(stored?: string) {
       { provide: SpaceRebuild, useValue: { marks, rebuild } },
       {
         provide: SettingsStore,
-        useValue: { settings, writeError: signal(null) },
+        useValue: { settings, writeError: signal(null), setRepoColors },
       },
       {
         provide: UI_STORAGE,
@@ -126,6 +128,25 @@ async function setup(stored?: string) {
 describe("Sidebar cards (#934, #1111)", () => {
   beforeAll(() => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  it("Change color… of the space menu stores the repository color (#1433)", async () => {
+    const s = await setup();
+    const repo = { branch: "main", worktree: false, common_dir: "/r/.git" };
+    s.spaces.set([{ ...one, repo }, two]);
+    await s.settle();
+    const pick = async (label: string) => {
+      [...s.root.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')]
+        .find((e) => e.textContent?.trim() === label)!
+        .click();
+      await s.settle();
+    };
+    s.cards()[0].querySelector(".head")!.dispatchEvent(new MouseEvent("contextmenu"));
+    await s.settle();
+    await pick("Change color…");
+    await pick("Teal");
+    expect(setRepoColors).toHaveBeenCalledWith({ "/r/.git": "teal" });
+    expect(s.root.querySelector(".color-menu")).toBeNull();
   });
 
   it("renders one card per space and no tree", async () => {
