@@ -29,10 +29,10 @@ impl<'a> Group<'a> {
 
     /// Whether the agent is addressed. `@idle` addresses every agent and prompts only the free
     /// ones, so the busy ones show as skipped.
-    fn names(&self, kind: Option<&str>) -> bool {
+    fn names(&self, kind: &str) -> bool {
         match self {
             Group::All | Group::Idle => true,
-            Group::Kind(wanted) => kind == Some(*wanted),
+            Group::Kind(wanted) => kind == *wanted,
         }
     }
 
@@ -92,15 +92,16 @@ pub(super) fn prompt_group(client: &Client, env: &Env, args: &Value) -> Result<V
         .iter()
         .filter(|t| t.space_id == space && t.id != caller && t.status != TerminalStatus::Exited)
     {
-        let Some(agent) = &t.agent else { continue };
         let hibernated = t.hibernated.is_some();
+        // Only hook agents are targets: in a terminal whose only status is a program's own report
+        // (OSC 7501) the text would run in the shell.
+        let Some(kind) = kind_of(t) else { continue };
+        let status = t.agent.as_ref().map_or(AgentStatus::Gone, |a| a.status);
         // An agent that ended is no agent any more; a hibernated one is listed.
-        if (agent.status == AgentStatus::Gone && !hibernated)
-            || !group.names(agent.agent.as_deref())
-        {
+        if (status == AgentStatus::Gone && !hibernated) || !group.names(kind) {
             continue;
         }
-        match group.skip(agent.status, hibernated) {
+        match group.skip(status, hibernated) {
             Some(reason) => {
                 let mut entry = entry(t);
                 entry["reason"] = json!(reason);
@@ -112,13 +113,21 @@ pub(super) fn prompt_group(client: &Client, env: &Env, args: &Value) -> Result<V
     Ok(json!({"to": to, "space": space, "results": results, "skipped": skipped}))
 }
 
+/// The kind of the agent a group can address in the terminal, also of a hibernated one whose
+/// process is stopped. The visible `agent` may be a program's report and name something else.
+fn kind_of(t: &Terminal) -> Option<&str> {
+    match &t.hibernated {
+        Some(h) => Some(&h.agent),
+        None => t.hook_agent_kind(),
+    }
+}
+
 fn entry(t: &Terminal) -> Value {
-    let agent = t.agent.as_ref();
     json!({
         "terminal": t.id,
         "name": t.name,
-        "agent": agent.and_then(|a| a.agent.as_deref()),
-        "status": agent.map(|a| a.status),
+        "agent": kind_of(t),
+        "status": t.agent.as_ref().map(|a| a.status),
     })
 }
 

@@ -81,7 +81,7 @@ Terminal output can hold secrets: `read_terminal` shows what the terminal shows,
 | `@idle` | every other agent that is `done` or `idle` |
 | `@<kind>`, e.g. `@codex` | the agents of that kind that are not working or blocked |
 
-The answer has one entry per prompted terminal in `results` (`sent`, `status`, or `error` when that prompt failed) and the matching agents that were left out in `skipped`, with the `reason` (`working`, `blocked`, `error` for `@idle`, `hibernated`). Terminals without an agent are not listed. A `space` argument naming another space is refused: prompt a terminal there by its id.
+The answer has one entry per prompted terminal in `results` (`sent`, `status`, or `error` when that prompt failed) and the matching agents that were left out in `skipped`, with the `reason` (`working`, `blocked`, `error` for `@idle`, `hibernated`). Terminals without an agent are not listed, also one whose only status is a program's own report (OSC 7501). A `space` argument naming another space is refused: prompt a terminal there by its id.
 
 ### Confirmation
 

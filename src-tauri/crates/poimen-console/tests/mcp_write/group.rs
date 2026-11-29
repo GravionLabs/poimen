@@ -25,6 +25,43 @@ fn agent_of(f: &Fixture, space: &str, kind: &str, status: AgentStatus) -> String
     id
 }
 
+/// A terminal of the own space whose program reports `done` as `app` (OSC 7501) and `working`
+/// once a line was typed; with `hook`, an idle agent of that kind runs behind the report.
+fn program_of(f: &Fixture, rx: &Receiver<Event>, app: &str, hook: Option<&str>) -> String {
+    let script = format!(
+        r"printf '\033]7501;state=done:app={app}\007'; read line; printf '\033]7501;state=working:app={app}\007'; sleep 60"
+    );
+    let id = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.own_space.clone(),
+            name: Some(app.into()),
+            command: Some(vec!["sh".into(), "-c".into(), script]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    if let Some(kind) = hook {
+        f.client
+            .request(
+                "terminal.report_agent",
+                json!({"terminal_id": id, "seq": 1, "status": "idle", "agent": kind}),
+            )
+            .unwrap();
+    }
+    let reported = || {
+        f.client.list_terminals(None).unwrap().iter().any(|t| {
+            t.id == id
+                && t.agent_source.as_deref() == Some("osc7501")
+                && t.hook_agent_kind() == hook
+        })
+    };
+    while !reported() {
+        next_matching(rx, |e| matches!(e, Event::AgentStatusChanged { .. }));
+    }
+    id
+}
+
 /// The agent reports `working` once `typed` shows in its terminal's output, so a prompt of a
 /// group is not answered before it was sent, however many go first.
 fn work_when_typed(client: &Client, terminal: &str, kind: &str, typed: &str) {
@@ -158,6 +195,35 @@ fn a_kind_prompts_only_that_kind_and_all_reaches_every_free_agent() {
         sorted(&[(&codex, "working"), (&busy, "working")]),
         "{r}"
     );
+}
+
+#[test]
+fn a_program_status_is_no_agent_and_a_hook_agent_behind_one_keeps_its_kind() {
+    let f = fixture("groupprogram");
+    let rx = app(&f.client);
+    // A shell whose program calls itself `codex`, and a real codex agent behind another name.
+    program_of(&f, &rx, "codex", None);
+    let codex = program_of(&f, &rx, "deliver", Some("codex"));
+    let r = prompt_group(&f, json!({"to": "@codex", "text": "only agents"}));
+    assert_eq!(
+        column(&r, "results", "agent"),
+        sorted(&[(&codex, "codex")]),
+        "{r}"
+    );
+    assert_eq!(r["structuredContent"]["skipped"], json!([]), "{r}");
+    // `codex` works now; neither group reaches the shell.
+    work_when_typed(&f.client, &f.sibling, "claude", "everyone");
+    for to in ["@all", "@idle"] {
+        let r = prompt_group(&f, json!({"to": to, "text": "everyone"}));
+        let mut listed = column(&r, "results", "agent");
+        listed.extend(column(&r, "skipped", "agent"));
+        listed.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            listed,
+            sorted(&[(&f.sibling, "claude"), (&codex, "codex")]),
+            "{r}"
+        );
+    }
 }
 
 #[test]
