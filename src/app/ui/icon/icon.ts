@@ -106,6 +106,10 @@ const STROKES = {
   pullRequestDraft: [BOTTOM_NODE, TOP_NODE, "M18 6V5", "M18 11v-1", "M6 9v12"],
   merge: [BOTTOM_NODE, TOP_NODE, "M6 21V9a9 9 0 0 0 9 9"],
   pullRequestClosed: [TOP_NODE, "M6 9v12", "m21 3-6 6", "m21 9-6-6", "M18 11.5V15", BOTTOM_NODE],
+  // Lucide "check", "x" and "clock": the check result of a pull request (#1431).
+  checkPassed: ["M20 6 9 17l-5-5"],
+  checkFailed: ["M18 6 6 18", "m6 6 12 12"],
+  checkPending: [circle(12, 12, 10), "M12 6v6l4 2"],
   // Lucide "circle-dot": an issue.
   issue: [circle(12, 12, 10), circle(12, 12, 1)],
   // Lucide "git-branch".
