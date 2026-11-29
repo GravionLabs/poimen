@@ -41,14 +41,18 @@ class IconStates {
     "branch",
     "folder",
     "loader",
+    "agentClaude",
+    "agentCopilot",
+    "agentOpencode",
+    "agentCodex",
   ];
 }
 
 export const ICON_FIXTURES: readonly Fixture[] = [
   {
     id: "icon/states",
-    title: "Icons: pull request, issue and activity states",
+    title: "Icons: pull request, issue and activity states, agents",
     component: IconStates,
-    viewport: { width: 520, height: 240 },
+    viewport: { width: 520, height: 360 },
   },
 ];

@@ -83,6 +83,38 @@ function pullNode(): HxTreeNode<SpaceData> {
   return base;
 }
 
+/** A card with a pane row per known agent, one working, and one unknown agent (#1432). */
+function agentsNode(): HxTreeNode<SpaceData> {
+  const base = node("api", "working", "feat/1432-agent-glyphs");
+  const agents = [
+    ["claude", "working"],
+    ["copilot", "blocked"],
+    ["opencode", "done"],
+    ["codex", "idle"],
+    ["aider", "idle"],
+  ] as const;
+  base.children = agents.map(([kind, status]) => ({
+    key: kind,
+    label: kind,
+    data: {
+      kind: "pane",
+      row: {
+        pane: { terminal_id: kind, agent: kind, hook_agent: kind, agent_status: status },
+        name: kind,
+        worktree: false,
+      },
+      lines: [
+        [
+          seg({ kind: "dot", text: "", status }),
+          seg({ kind: "name", text: kind }),
+          seg({ kind: "state", text: status, status }),
+        ],
+      ],
+    },
+  })) as unknown as HxTreeNode<SpaceData>[];
+  return base;
+}
+
 /** A card of a space with a linked issue. */
 function issueNode(): HxTreeNode<SpaceData> {
   const base = node("#1478 Linked issue", "idle", "feat/1478-space-linked-issue");
@@ -136,6 +168,14 @@ export const SPACE_CARD_FIXTURES: Fixture[] = [
     inputs: { node: node("api", "idle", "feat/1430-app-icon-state-icons") },
     providers: PROVIDERS,
     viewport: VIEWPORT,
+  },
+  {
+    id: "space-card/agents",
+    title: "Space card with agent pane rows",
+    component: SpaceCard,
+    inputs: { node: agentsNode() },
+    providers: PROVIDERS,
+    viewport: { width: 360, height: 320 },
   },
   {
     id: "space-card/linked-issue",

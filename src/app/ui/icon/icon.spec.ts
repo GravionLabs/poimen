@@ -31,6 +31,10 @@ const KINDS: IconName[] = [
   "branch",
   "folder",
   "loader",
+  "agentClaude",
+  "agentCopilot",
+  "agentOpencode",
+  "agentCodex",
 ];
 
 function render(template: string): HTMLElement {
