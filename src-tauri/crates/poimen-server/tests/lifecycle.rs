@@ -3,7 +3,10 @@
 //! The shell is `sh` on Unix and `cmd.exe` on Windows. Unix-only on purpose: the directory mode
 //! and symlink checks (Windows has no modes; the pipe's DACL protects the server there).
 
-use std::path::{Path, PathBuf};
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,13 +16,12 @@ use poimen_client::{Client, ClientError};
 use poimen_server::{Config, PtyHost, Server, StartError};
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-it-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-it-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -51,15 +53,9 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn start(config: &Config) -> Client {
+fn start(dir: &ServerDir, config: &Config) -> Client {
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     Client::new(&config.socket)
 }
 
@@ -125,7 +121,7 @@ fn shutdown_ends_the_terminals_removes_the_socket_and_runs_the_hook() {
     let (done_tx, done_rx) = mpsc::channel();
     // The hook stands in for the process exit of the binary; the test process must live on.
     server.on_shutdown(move || done_tx.send(()).unwrap());
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&config.socket);
 
     let space = client.create_space("s", &env.work()).unwrap();
@@ -147,7 +143,7 @@ fn shutdown_ends_the_terminals_removes_the_socket_and_runs_the_hook() {
 #[test]
 fn ping_reports_the_protocol_version() {
     let env = Env::new("ping");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let ping = client.ping().unwrap();
     assert_eq!(ping.protocol, 12);
     assert_eq!(ping.pid, std::process::id());
@@ -157,7 +153,7 @@ fn ping_reports_the_protocol_version() {
 fn a_second_server_on_the_same_socket_is_refused() {
     let env = Env::new("single");
     let config = env.config();
-    start(&config);
+    start(&env.dir, &config);
     assert!(matches!(
         Server::bind(config),
         Err(StartError::AlreadyRunning(_))
@@ -173,7 +169,7 @@ fn an_existing_open_socket_directory_is_tightened_to_0700() {
     let run = config.socket.parent().unwrap();
     std::fs::create_dir_all(run).unwrap();
     std::fs::set_permissions(run, std::fs::Permissions::from_mode(0o777)).unwrap();
-    start(&config).ping().unwrap();
+    start(&env.dir, &config).ping().unwrap();
     let mode = std::fs::metadata(run).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o700);
 }
@@ -210,7 +206,7 @@ fn a_stale_socket_file_is_replaced() {
     // A socket entry nobody listens on, as left by a killed server (Unix: the socket file;
     // Windows: the marker file).
     drop(poimen_client::transport::Listener::bind(&config.socket).unwrap());
-    start(&config).ping().unwrap();
+    start(&env.dir, &config).ping().unwrap();
 }
 
 #[test]
@@ -220,7 +216,7 @@ fn spaces_persist_across_restarts_and_ended_terminals_do_not_come_back() {
     let server = Server::bind(first.clone()).unwrap();
     let (done_tx, done_rx) = mpsc::channel();
     server.on_shutdown(move || done_tx.send(()).unwrap());
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&first.socket);
     let space = client.create_space("api", &env.work()).unwrap();
     client.create_space("docs", &env.work()).unwrap();
@@ -235,7 +231,7 @@ fn spaces_persist_across_restarts_and_ended_terminals_do_not_come_back() {
         socket: env.dir.join("run2").join("server.sock"),
         ..first
     };
-    let client = start(&second);
+    let client = start(&env.dir, &second);
     let spaces = client.list_spaces().unwrap();
     let names: Vec<_> = spaces.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["api v2", "docs"]);
@@ -250,7 +246,7 @@ fn spaces_persist_across_restarts_and_ended_terminals_do_not_come_back() {
 #[test]
 fn a_real_shell_gets_its_environment_input_and_resize() {
     let env = Env::new("shell");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let rx = events(&client);
     let space = client.create_space("work", &env.work()).unwrap();
     let terminal = client.create_terminal(&sh(&space.id)).unwrap();
@@ -292,7 +288,7 @@ fn a_real_shell_gets_its_environment_input_and_resize() {
 #[test]
 fn a_terminal_gets_the_requested_env_but_cannot_override_poimens_variables() {
     let env = Env::new("extra-env");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("work", &env.work()).unwrap();
     let terminal = client
         .create_terminal(&TerminalCreate {
@@ -319,7 +315,7 @@ fn a_terminal_gets_the_requested_env_but_cannot_override_poimens_variables() {
 #[test]
 fn a_real_cmd_gets_its_environment_input_and_resize() {
     let env = Env::new("cmd");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("work", &env.work()).unwrap();
     let terminal = client.create_terminal(&sh(&space.id)).unwrap();
     assert_eq!(terminal.name, "cmd");
@@ -351,7 +347,7 @@ fn a_real_cmd_gets_its_environment_input_and_resize() {
 #[test]
 fn a_terminal_keeps_the_arguments_it_was_created_with() {
     let env = Env::new("args");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("work", &env.work()).unwrap();
     let shell = if cfg!(windows) { "cmd.exe" } else { "sh" };
     let with_args = TerminalCreate {
@@ -370,7 +366,7 @@ fn a_terminal_keeps_the_arguments_it_was_created_with() {
 #[test]
 fn exit_close_and_rename_are_reported() {
     let env = Env::new("exit");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let rx = events(&client);
     let space = client.create_space("work", &env.work()).unwrap();
     let terminal = client.create_terminal(&sh(&space.id)).unwrap();
@@ -406,7 +402,7 @@ fn exit_close_and_rename_are_reported() {
 #[test]
 fn closing_a_terminal_kills_its_shell_and_closing_a_space_closes_its_terminals() {
     let env = Env::new("close");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let rx = events(&client);
     let space = client.create_space("work", &env.work()).unwrap();
     let other = client.create_space("other", &env.work()).unwrap();
@@ -433,7 +429,7 @@ fn code<T>(r: Result<T, ClientError>) -> ErrorCode {
 #[test]
 fn errors_are_typed() {
     let env = Env::new("errors");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("work", &env.work()).unwrap();
 
     assert_eq!(code(client.close_space("nope")), ErrorCode::NotFound);
@@ -475,7 +471,7 @@ fn a_bad_line_gets_an_error_and_the_connection_survives() {
     use std::io::{BufRead, BufReader, Write};
     let env = Env::new("raw");
     let config = env.config();
-    start(&config);
+    start(&env.dir, &config);
     let mut stream = poimen_client::transport::Conn::connect(&config.socket).unwrap();
     stream
         .write_all(b"garbage\n{\"id\":\"9\",\"method\":\"ping\"}\n")
@@ -499,7 +495,7 @@ fn report(id: &str, seq: u64, status: AgentStatus, session: Option<&str>) -> ser
 #[test]
 fn agent_reports_update_the_terminal_emit_an_event_and_stale_ones_are_dropped() {
     let env = Env::new("agent");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("api", &env.work()).unwrap();
     let term = client.create_terminal(&sh(&space.id)).unwrap();
     let rx = events(&client);
@@ -557,7 +553,7 @@ fn agent_reports_update_the_terminal_emit_an_event_and_stale_ones_are_dropped() 
 #[test]
 fn the_notification_text_is_kept_until_the_agent_works_again() {
     let env = Env::new("agent-message");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let space = client.create_space("api", &env.work()).unwrap();
     let term = client.create_terminal(&sh(&space.id)).unwrap();
     let rx = events(&client);
@@ -598,7 +594,7 @@ fn the_notification_text_is_kept_until_the_agent_works_again() {
 #[test]
 fn reporting_an_unknown_terminal_is_not_found() {
     let env = Env::new("agent-missing");
-    let client = start(&env.config());
+    let client = start(&env.dir, &env.config());
     let err = client
         .request(
             "terminal.report_agent",
@@ -624,7 +620,7 @@ fn a_damaged_state_file_leaves_a_line_in_server_log() {
     let config = env.config();
     std::fs::create_dir_all(config.state_file.parent().unwrap()).unwrap();
     std::fs::write(&config.state_file, "{ not json").unwrap();
-    let client = start(&config);
+    let client = start(&env.dir, &config);
     client.ping().unwrap();
     let log = server_log(&config);
     assert!(
@@ -641,7 +637,7 @@ fn start_and_shutdown_are_logged() {
     let server = Server::bind(config.clone()).unwrap();
     let (done_tx, done_rx) = mpsc::channel();
     server.on_shutdown(move || done_tx.send(()).unwrap());
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&config.socket);
     client.ping().unwrap();
     let log = server_log(&config);

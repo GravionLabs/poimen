@@ -437,8 +437,8 @@ pub(crate) struct Shared {
     colors: Arc<RwLock<Colors>>,
     /// Run once the terminals are ended after `server.shutdown`; the binary exits the process.
     on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// Set by `server.shutdown` with `keep_terminals` once the terminal list is written: this
-    /// server let its hosts go to the next one and never writes `server.json` again.
+    /// Set by `server.shutdown` once the terminal list is written: this server ended its
+    /// terminals or let their hosts go to the next one, and never writes `server.json` again.
     stopped: AtomicBool,
     /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
     /// only one to judge the socket entry stale.
@@ -1133,10 +1133,8 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
     }
 }
 
-/// Answers, then (after the answer had time to leave) ends every terminal, or with
-/// `keep_terminals` writes the terminal list and lets the hosts run on for the next server to
-/// adopt (ADR 0009); then removes the socket and runs the hook of [`Server::on_shutdown`]. The
-/// app asks only after the user confirmed.
+/// Answers, then ends every terminal, or with `keep_terminals` lets the hosts run on for the next
+/// server (ADR 0009); flushes the history, removes the socket, runs [`Server::on_shutdown`].
 fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiResult {
     let shared = Arc::clone(shared);
     thread::spawn(move || {
@@ -1175,8 +1173,10 @@ fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiResult {
                     events.extend(inner.layout.remove_terminal(&id));
                 }
                 shared.apply(&inner, events);
+                shared.stopped.store(true, Ordering::SeqCst);
             }
         }
+        shared.history.flush(); // Nothing is written once the lock is free.
         // Not on Windows: a named pipe has no file, and it goes with the process.
         if cfg!(unix) {
             let _ = std::fs::remove_file(&shared.socket);

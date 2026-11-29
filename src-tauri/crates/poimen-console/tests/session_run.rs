@@ -4,6 +4,9 @@
 //! argument. Unix-only (signals, a FIFO, `sh`).
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -22,7 +25,7 @@ const WAIT: Duration = Duration::from_secs(30);
 const NASTY_PROMPT: &str = "fix it's \"bug\" $(touch pwned); echo `x`\nsecond line; done";
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     space: String,
     other_space: String,
@@ -30,12 +33,6 @@ struct Fixture {
     fifo: PathBuf,
     started: PathBuf,
     exited: PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 fn report(client: &Client, terminal: &str, seq: u64, status: AgentStatus) {
@@ -48,8 +45,7 @@ fn report(client: &Client, terminal: &str, seq: u64, status: AgentStatus) {
 }
 
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-srun-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-srun-{name}-"));
     std::fs::create_dir_all(&dir).unwrap();
     let work = dir.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -62,7 +58,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let cwd = work.display().to_string();
     let space = client.create_space("work", &cwd).unwrap().id;

@@ -2,6 +2,9 @@
 //! `poimen-server stdio` bridge instead of ssh (an in-process server on a temp socket).
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -70,8 +73,7 @@ impl Connector for Bridge {
 
 #[test]
 fn commands_run_over_a_stdio_bridge_like_over_ssh() {
-    let dir = std::env::temp_dir().join(format!("poimen-machine-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new("poimen-machine-");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -82,7 +84,7 @@ fn commands_run_over_a_stdio_bridge_like_over_ssh() {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let work = dir.join("work").canonicalize().unwrap();
     Client::new(&config.socket)
         .create_space("remote-work", &work.display().to_string())
@@ -108,7 +110,6 @@ fn commands_run_over_a_stdio_bridge_like_over_ssh() {
     .unwrap();
     let text = String::from_utf8(out).unwrap();
     assert!(text.contains("remote-work"), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

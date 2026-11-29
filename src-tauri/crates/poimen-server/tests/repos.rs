@@ -3,10 +3,12 @@
 //! and points the clone's `origin` at the GitHub URL (with an `insteadOf` back to the bare one),
 //! so no test needs the network. Never the user's server, home or config.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::{io, thread};
 
 use poimen_client::protocol::{ErrorCode, MergedPull, TaskIssue, WorktreeCleanup};
 use poimen_client::{Client, ClientError};
@@ -14,8 +16,6 @@ use poimen_core::github::Output;
 use poimen_core::repos::Gh;
 use poimen_core::settings;
 use poimen_server::{Config, PtyHost, Server};
-
-static N: AtomicU32 = AtomicU32::new(0);
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = poimen_core::gui_path::command("git")
@@ -62,6 +62,8 @@ impl Gh for FakeGh {
 }
 
 struct Env {
+    /// Ends the server and removes the directory.
+    guard: ServerDir,
     dir: PathBuf,
     origin: PathBuf,
     seed: PathBuf,
@@ -71,16 +73,11 @@ struct Env {
 impl Env {
     /// A bare `origin.git` with one commit on `main` (`a.txt`) and a `seed` clone that pushes.
     fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "poimen-repos-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::SeqCst)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let guard = ServerDir::new("poimen-repos-");
         // Windows canonicalizes to `\\?\C:\...`, which git reads as a host name.
         let dir = PathBuf::from(
-            dir.canonicalize()
+            guard
+                .canonicalize()
                 .unwrap()
                 .to_string_lossy()
                 .trim_start_matches(r"\\?\"),
@@ -114,6 +111,7 @@ impl Env {
             calls: Mutex::new(Vec::new()),
         });
         Self {
+            guard,
             dir,
             origin,
             seed,
@@ -127,7 +125,7 @@ impl Env {
 
     fn start(&self) -> Client {
         let config = Config {
-            socket: self.dir.join("run").join("server.sock"),
+            socket: self.guard.join("run").join("server.sock"),
             state_file: self.dir.join("state").join("server.json"),
             history_dir: self
                 .dir
@@ -140,7 +138,7 @@ impl Env {
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_gh(self.gh.clone());
-        thread::spawn(move || server.serve());
+        self.guard.serve(server);
         Client::new(&config.socket)
     }
 
@@ -155,12 +153,6 @@ impl Env {
         git(&self.seed, &["commit", "-m", file]);
         git(&self.seed, &["push", "origin", "main"]);
         git(&self.seed, &["rev-parse", "HEAD"])
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

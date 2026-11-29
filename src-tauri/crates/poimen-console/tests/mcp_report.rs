@@ -3,6 +3,9 @@
 //! works), `wait_agent` returning the report and the preamble of `start_agent`. Unix-only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::thread;
@@ -15,16 +18,10 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     repo: PathBuf,
     space: String,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 fn agent_status(client: &Client, terminal: &str, seq: u64, status: AgentStatus) {
@@ -37,8 +34,7 @@ fn agent_status(client: &Client, terminal: &str, seq: u64, status: AgentStatus) 
 }
 
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-mcpr-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-mcpr-{name}-"));
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     let ok = poimen_core::gui_path::command("git")
@@ -63,7 +59,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client
         .create_space("work", &repo.display().to_string())

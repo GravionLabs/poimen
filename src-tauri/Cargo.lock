@@ -3378,6 +3378,7 @@ dependencies = [
  "poimen-server",
  "portable-pty",
  "serde_json",
+ "tempfile",
  "winapi",
 ]
 

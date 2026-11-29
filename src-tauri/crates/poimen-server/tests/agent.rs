@@ -6,7 +6,9 @@
 //! `copilot.rs` (and the manual check of #417).
 #![cfg(unix)]
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,13 +18,12 @@ use poimen_client::protocol::{AgentStatus, TerminalCreate};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-agent-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-agent-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -41,7 +42,7 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        self.dir.serve(server);
         Client::new(&config.socket)
     }
 
@@ -94,12 +95,6 @@ impl Env {
             })
             .unwrap()
             .id
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

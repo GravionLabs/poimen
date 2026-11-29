@@ -1,6 +1,9 @@
 //! The server as a client of its PTY hosts (ADR 0009), against a scripted fake host: an
 //! in-process endpoint that speaks the host protocol, so no child process runs. Platform free.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -20,48 +23,19 @@ use poimen_server::{Config, PtyHost, Server};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// The test directory and the server in it. Dropping stops the server first (its threads write
-/// into the directory), then the guard removes the directory.
-struct Env {
-    dir: PathBuf,
-    socket: PathBuf,
-    stopped: Receiver<()>,
-    _guard: tempfile::TempDir,
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        if Client::new(&self.socket).shutdown().is_ok() {
-            let _ = self.stopped.recv_timeout(WAIT);
-        }
-    }
-}
-
 struct Fixture {
-    env: Env,
+    dir: ServerDir,
     client: Client,
     space: String,
     events: Receiver<Event>,
 }
 
 fn fixture(name: &str, pty_host: PtyHost) -> Fixture {
-    let guard = tempfile::Builder::new()
-        .prefix(&format!("poimen-ph-{name}-"))
-        .tempdir()
-        .unwrap();
-    let dir = guard.path().to_path_buf();
-    let (stop_tx, stopped) = mpsc::channel();
-    let env = Env {
-        socket: dir.join("run").join("server.sock"),
-        dir,
-        stopped,
-        _guard: guard,
-    };
+    let dir = ServerDir::new(&format!("poimen-ph-{name}-"));
     let config = Config {
-        socket: env.socket.clone(),
-        state_file: env.dir.join("state").join("server.json"),
-        history_dir: env
-            .dir
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir
             .join("state")
             .join("server.json")
             .with_file_name("history"),
@@ -70,13 +44,10 @@ fn fixture(name: &str, pty_host: PtyHost) -> Fixture {
         pty_host,
     };
     let server = Server::bind(config.clone()).unwrap();
-    server.on_shutdown(move || {
-        let _ = stop_tx.send(());
-    });
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client
-        .create_space("work", &env.dir.display().to_string())
+        .create_space("work", &dir.display().to_string())
         .unwrap()
         .id;
     let stream = client.subscribe().unwrap();
@@ -89,7 +60,7 @@ fn fixture(name: &str, pty_host: PtyHost) -> Fixture {
         }
     });
     Fixture {
-        env,
+        dir,
         client,
         space,
         events,
@@ -99,11 +70,7 @@ fn fixture(name: &str, pty_host: PtyHost) -> Fixture {
 impl Fixture {
     /// The `hosts/<terminal id>.log` of a terminal.
     fn host_log(&self, id: &str) -> PathBuf {
-        self.env
-            .dir
-            .join("run")
-            .join("hosts")
-            .join(format!("{id}.log"))
+        self.dir.join("run").join("hosts").join(format!("{id}.log"))
     }
 
     fn create(&self) -> Result<String, ClientError> {
@@ -600,7 +567,7 @@ fn the_host_log_stays_when_the_host_vanished() {
     let id = f.create().unwrap();
     f.wait_for(|e| matches!(e, Event::TerminalExited { .. }));
     assert!(f.host_log(&id).is_file());
-    let server_log = std::fs::read_to_string(f.env.dir.join("state").join("server.log")).unwrap();
+    let server_log = std::fs::read_to_string(f.dir.join("state").join("server.log")).unwrap();
     assert!(
         server_log.contains(&format!("terminal {id} ended")),
         "{server_log}"

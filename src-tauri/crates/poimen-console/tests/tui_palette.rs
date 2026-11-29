@@ -4,6 +4,9 @@
 
 mod common;
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Sender};
@@ -27,21 +30,16 @@ struct Fixture {
     dir: PathBuf,
     home: PathBuf,
     client: Client,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    /// Ends the server and removes the directory.
+    _guard: ServerDir,
 }
 
 /// A server with a space `work` (no terminals) and a home with `config` as user config.
 fn fixture(name: &str, config: &str) -> Fixture {
     // Short: a socket path is limited to about 100 bytes.
-    let dir = PathBuf::from("/tmp").join(format!("pl-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("work")).unwrap();
-    let dir = dir.canonicalize().unwrap();
+    let guard = ServerDir::new_in(Path::new("/tmp"), &format!("pl-{name}-"));
+    std::fs::create_dir_all(guard.join("work")).unwrap();
+    let dir = guard.canonicalize().unwrap();
     let home = dir.join("home");
     let config_file = poimen_core::settings::config_path(&home);
     std::fs::create_dir_all(config_file.parent().unwrap()).unwrap();
@@ -58,12 +56,17 @@ fn fixture(name: &str, config: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(server_config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&server_config.socket);
     client
         .create_space("work", &dir.join("work").display().to_string())
         .unwrap();
-    Fixture { dir, home, client }
+    Fixture {
+        dir,
+        home,
+        client,
+        _guard: guard,
+    }
 }
 
 impl Fixture {

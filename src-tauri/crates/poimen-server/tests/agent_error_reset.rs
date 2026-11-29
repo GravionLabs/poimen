@@ -1,7 +1,8 @@
 //! A failed turn (`error`) is reset by input with Enter, owned by the server (#1110).
 
-use std::path::PathBuf;
-use std::thread;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
@@ -9,16 +10,15 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::json;
 
 struct Env {
-    dir: PathBuf,
+    /// Ends the server and removes the directory.
+    _dir: ServerDir,
     client: Client,
     terminal: String,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("poimen-errreset-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-errreset-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let config = Config {
             socket: dir.join("run").join("server.sock"),
@@ -32,7 +32,7 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
@@ -47,7 +47,7 @@ impl Env {
             .unwrap()
             .id;
         Self {
-            dir,
+            _dir: dir,
             client,
             terminal,
         }
@@ -79,12 +79,6 @@ impl Env {
             .agent
             .expect("agent")
             .status
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

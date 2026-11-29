@@ -11,6 +11,9 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -74,12 +77,11 @@ impl Previous {
     }
 }
 
-struct Dir(PathBuf);
+struct Dir(ServerDir);
 
 impl Dir {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-prev-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-prev-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self(dir)
     }
@@ -91,12 +93,6 @@ impl Dir {
             .unwrap()
             .display()
             .to_string()
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -144,13 +140,13 @@ fn config(dir: &Dir, n: u32, pty_host: PtyHost) -> Config {
     }
 }
 
-fn start(config: &Config) -> (Client, mpsc::Receiver<()>) {
+fn start(dir: &Dir, config: &Config) -> (Client, mpsc::Receiver<()>) {
     let server = Server::bind(config.clone()).unwrap();
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());
     });
-    thread::spawn(move || server.serve());
+    dir.0.serve(server);
     (Client::new(&config.socket), rx)
 }
 
@@ -165,7 +161,7 @@ fn the_server_of_this_tree_adopts_a_pty_host_of_the_last_release() {
     );
     let dir = Dir::new("adopt");
     let host = PtyHost::Binary(prev.binary("poimen-pty-host"));
-    let (a, a_down) = start(&config(&dir, 1, host));
+    let (a, a_down) = start(&dir, &config(&dir, 1, host));
     let space = a.create_space("work", &dir.work()).unwrap().id;
     // The shell keeps a variable: the same process must come back, not a new one.
     let id = terminal(&a, &space, "printf 'before-%s\\n' 42; exec cat");
@@ -176,7 +172,7 @@ fn the_server_of_this_tree_adopts_a_pty_host_of_the_last_release() {
     a_down.recv_timeout(WAIT).unwrap();
 
     let no_new_host = PtyHost::launch(|_: &HostStart| Err("no host starts on adoption".into()));
-    let (b, _) = start(&config(&dir, 2, no_new_host));
+    let (b, _) = start(&dir, &config(&dir, 2, no_new_host));
     let terminals = b.list_terminals(None).unwrap();
     assert!(
         terminals.len() == 1 && terminals[0].id == id,
@@ -208,10 +204,12 @@ impl Drop for OldServer {
 #[allow(clippy::disallowed_methods)]
 fn old_server(prev: &Previous, dir: Dir) -> (OldServer, Client) {
     let socket: &Path = &dir.0.join("run").join("server.sock");
+    // Its hosts outlive it: the guard ends them.
+    dir.0.watch(socket);
     let mut child = Command::new(prev.binary("poimen-server"))
         .env("POIMEN_SOCKET", socket)
         .env("POIMEN_STATE_DIR", dir.0.join("state"))
-        .env("HOME", &dir.0)
+        .env("HOME", dir.0.as_os_str())
         .env_remove("XDG_STATE_HOME")
         .env_remove("XDG_RUNTIME_DIR")
         .stdin(Stdio::null())

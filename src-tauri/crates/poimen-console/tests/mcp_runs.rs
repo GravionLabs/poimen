@@ -17,23 +17,20 @@ use serde_json::{Value, json};
 /// A temporary directory with two repositories (`example/a`, `example/b`) and the shared event
 /// directory. No server: the run tools read files only.
 struct Dirs {
+    /// Removes the directory when the test ends.
+    _guard: tempfile::TempDir,
     root: PathBuf,
     a: PathBuf,
     b: PathBuf,
     shared: PathBuf,
 }
 
-impl Drop for Dirs {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
-    }
-}
-
 fn dirs(name: &str) -> Dirs {
-    let root = std::env::temp_dir().join(format!("poimen-mcpd-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let root = root.canonicalize().unwrap();
+    let guard = tempfile::Builder::new()
+        .prefix(&format!("poimen-mcpd-{name}-"))
+        .tempdir()
+        .unwrap();
+    let root = guard.path().canonicalize().unwrap();
     let repo = |name: &str| {
         let dir = root.join(name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -52,7 +49,13 @@ fn dirs(name: &str) -> Dirs {
     let (a, b) = (repo("a"), repo("b"));
     let shared = root.join("shared");
     std::fs::create_dir_all(&shared).unwrap();
-    Dirs { root, a, b, shared }
+    Dirs {
+        _guard: guard,
+        root,
+        a,
+        b,
+        shared,
+    }
 }
 
 fn request(name: &str, args: &Value) -> String {

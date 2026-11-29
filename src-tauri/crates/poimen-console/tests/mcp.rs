@@ -2,6 +2,9 @@
 //! server). Unix-only: the terminals run POSIX shell scripts.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +18,7 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     space: String,
     terminal: String,
@@ -28,15 +31,8 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-mcp-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-mcp-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -50,7 +46,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client
@@ -93,13 +89,12 @@ fn session(client: &Client, terminal: Option<&str>, messages: &[Value]) -> Vec<V
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut out = Vec::new();
     // Never the user's event directory.
+    let events = tempfile::tempdir().unwrap();
     let env = mcp::Env {
         terminal_id: terminal,
         home: None,
         confirm_wait: mcp::CONFIRM_WAIT,
-        events_dir: Some(
-            std::env::temp_dir().join(format!("poimen-mcp-{}-events", std::process::id())),
-        ),
+        events_dir: Some(events.path().to_path_buf()),
     };
     mcp::serve_with(client, &env, Cursor::new(input), &mut out).unwrap();
     String::from_utf8(out)
@@ -116,7 +111,8 @@ fn call(client: &Client, terminal: Option<&str>, name: &str, args: Value) -> Val
 }
 
 fn offline_client() -> Client {
-    Client::new(std::env::temp_dir().join(format!("poimen-mcp-none-{}.sock", std::process::id())))
+    // A relative path that nothing creates.
+    Client::new("poimen-mcp-none/x.sock")
 }
 
 #[test]

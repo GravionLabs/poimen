@@ -3,6 +3,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,8 +16,7 @@ use poimen_server::{Config, PtyHost, Server};
 
 #[test]
 fn the_output_of_a_terminal_lands_in_its_history_log() {
-    let dir = std::env::temp_dir().join(format!("poimen-history-it-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new("poimen-history-it-");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -25,7 +27,7 @@ fn the_output_of_a_terminal_lands_in_its_history_log() {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client
@@ -70,12 +72,10 @@ fn the_output_of_a_terminal_lands_in_its_history_log() {
         thread::yield_now();
     };
     assert!(text.contains("history-marker"), "{text:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn setup(name: &str, home_config: Option<&str>) -> (Config, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("poimen-history-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn setup(name: &str, home_config: Option<&str>) -> (Config, ServerDir) {
+    let dir = ServerDir::new(&format!("poimen-history-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let home = dir.join("home");
     if let Some(text) = home_config {
@@ -135,21 +135,20 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 fn closing_a_terminal_removes_its_log() {
     let (config, dir) = setup("close", None);
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let id = run_marker(&client, &dir);
     let path = config.history_dir.join(&id);
     wait_for("the log exists", || path.exists());
     client.close_terminal(&id).unwrap();
     wait_for("the log is removed", || !path.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn with_the_setting_off_nothing_is_written() {
     let (config, dir) = setup("off", Some(r#"{"terminalHistory":{"enabled":false}}"#));
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let id = run_marker(&client, &dir);
     // Let the writer see everything queued: a second terminal's exit comes after the first's.
@@ -162,7 +161,6 @@ fn with_the_setting_off_nothing_is_written() {
                 .next()
                 .is_none()
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -172,7 +170,6 @@ fn a_log_without_a_terminal_is_removed_at_start() {
     let orphan = config.history_dir.join("t999");
     std::fs::write(&orphan, b"PMNHIST1").unwrap();
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     assert!(!orphan.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }

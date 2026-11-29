@@ -3,6 +3,9 @@
 //! not cover a worktree start is a test of its own. Unix-only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -19,6 +22,8 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
+    /// Ends the server and removes the directory.
+    _guard: ServerDir,
     dir: PathBuf,
     client: Client,
     home: PathBuf,
@@ -28,12 +33,6 @@ struct Fixture {
     /// The main checkout of `repo` (branches `w1`..`w4`, `x`) and of another repository.
     repo: String,
     other: String,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -54,12 +53,11 @@ const HARNESS: &str = r#"{"harnesses": {"worker": {"command": ["sh", "-c",
     "printf '\\033]7501;state=idle:app=w\\007'; read l; printf '\\033]7501;state=working:app=w\\007'; sleep 60"]}}}"#;
 
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-mcpgw-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let guard = ServerDir::new(&format!("poimen-mcpgw-{name}-"));
     for d in ["work", "repo", "other"] {
-        std::fs::create_dir_all(dir.join(d)).unwrap();
+        std::fs::create_dir_all(guard.join(d)).unwrap();
     }
-    let dir = dir.canonicalize().unwrap();
+    let dir = guard.canonicalize().unwrap();
     for repo in ["repo", "other"] {
         let repo = dir.join(repo);
         git(&repo, &["init", "-q", "-b", "main"]);
@@ -81,12 +79,13 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&config.socket);
     let space = |name: &str| space_on(&client, &dir.join(name));
     let (own, repo, other) = (space("work"), space("repo"), space("other"));
     let lead = sleeper(&client, &own, "lead");
     Fixture {
+        _guard: guard,
         dir,
         client,
         home,

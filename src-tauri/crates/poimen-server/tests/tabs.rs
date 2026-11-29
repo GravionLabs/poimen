@@ -1,7 +1,9 @@
 //! Tabs and split trees (`tab.*`, protocol 4) end to end: a real server on a temp socket with
 //! real shells in a temp dir, the real client. Never the user's server.
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,13 +17,12 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::Value;
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-tabs-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-tabs-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -51,15 +52,9 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn start(config: &Config) -> Client {
+fn start(dir: &ServerDir, config: &Config) -> Client {
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     Client::new(&config.socket)
 }
 
@@ -216,7 +211,7 @@ fn assert_consistent(client: &Client) {
 #[test]
 fn a_terminal_created_without_a_tab_gets_one_and_the_space_lists_it() {
     let env = Env::new("create");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let space = client.create_space("work", &env.work()).unwrap();
     assert!(space.tabs.is_empty());
     let rx = events(&client);
@@ -244,7 +239,7 @@ fn a_terminal_created_without_a_tab_gets_one_and_the_space_lists_it() {
 #[test]
 fn split_resize_by_split_id_and_errors() {
     let env = Env::new("split");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (_, first, tab) = space_with_terminal(&client, &env);
     let rx = events(&client);
 
@@ -316,7 +311,7 @@ fn split_resize_by_split_id_and_errors() {
 #[test]
 fn closing_a_terminal_collapses_its_split_and_the_last_one_closes_the_tab() {
     let env = Env::new("close");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (space, first, tab) = space_with_terminal(&client, &env);
     let (_, second) = client
         .split(&split_of(&first.id, SplitDirection::Right, None))
@@ -345,7 +340,7 @@ fn closing_a_terminal_collapses_its_split_and_the_last_one_closes_the_tab() {
 #[test]
 fn an_exited_terminal_leaves_the_tree_but_stays_listed() {
     let env = Env::new("exit");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (_, first, tab) = space_with_terminal(&client, &env);
     let (_, second) = client
         .split(&split_of(&first.id, SplitDirection::Down, None))
@@ -383,7 +378,7 @@ fn an_exited_terminal_leaves_the_tree_but_stays_listed() {
 #[test]
 fn tab_create_with_a_new_or_an_existing_terminal_rename_and_close() {
     let env = Env::new("tabs");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (space, first, first_tab) = space_with_terminal(&client, &env);
     let (_, second) = client
         .split(&split_of(&first.id, SplitDirection::Right, None))
@@ -489,7 +484,7 @@ fn tab_create_with_a_new_or_an_existing_terminal_rename_and_close() {
 #[test]
 fn move_and_focus_are_shared_and_reported() {
     let env = Env::new("move");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (space, first, a) = space_with_terminal(&client, &env);
     let b = client
         .create_tab(&TabCreate {
@@ -554,7 +549,7 @@ fn move_and_focus_are_shared_and_reported() {
 #[test]
 fn closing_a_space_closes_its_tabs() {
     let env = Env::new("space");
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let (space, _, tab) = space_with_terminal(&client, &env);
     let rx = events(&client);
     client.close_space(&space.id).unwrap();
@@ -573,7 +568,7 @@ fn tabs_and_trees_are_persisted_and_kept_with_their_adopted_terminals_after_a_re
     let server = Server::bind(config.clone()).unwrap();
     let (down_tx, down_rx) = mpsc::channel();
     server.on_shutdown(move || down_tx.send(()).unwrap());
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&config.socket);
     let (space, first, tab) = space_with_terminal(&client, &env);
     let (after, second) = client
@@ -596,7 +591,7 @@ fn tabs_and_trees_are_persisted_and_kept_with_their_adopted_terminals_after_a_re
     // not come back are dropped, see tests/adopt.rs).
     client.shutdown_keeping_terminals().unwrap();
     down_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    let client = start(&env.config("run2"));
+    let client = start(&env.dir, &env.config("run2"));
     let layout = client.list_layout().unwrap();
     assert_eq!(layout.spaces.len(), 1);
     assert_eq!(layout.spaces[0].id, space.id);
@@ -634,7 +629,7 @@ fn a_protocol_3_state_file_loads_and_new_terminals_get_tabs() {
         ),
     )
     .unwrap();
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let layout = client.list_layout().unwrap();
     assert_eq!(layout.spaces[0].id, "s7");
     assert!(layout.spaces[0].tabs.is_empty());

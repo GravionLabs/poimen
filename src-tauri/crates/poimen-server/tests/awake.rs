@@ -6,6 +6,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -19,7 +22,7 @@ const LONG: Duration = Duration::from_secs(10);
 const SECOND_MS: u64 = 1000;
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
     sweep: Box<dyn Fn(u64) + Send + Sync>,
     client: Client,
     config_path: PathBuf,
@@ -37,8 +40,7 @@ fn now_ms() -> u64 {
 
 impl Env {
     fn new(name: &str, config: Option<&str>) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-awake-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-awake-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let home = dir.join("home");
         let config_path = poimen_core::settings::config_path(&home);
@@ -68,7 +70,7 @@ impl Env {
             ),
         ]);
         let sweep = Box::new(server.awake_sweeper());
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         Self {
             dir,
@@ -147,12 +149,6 @@ impl Env {
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success())
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
