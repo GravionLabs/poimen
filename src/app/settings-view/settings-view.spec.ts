@@ -46,6 +46,7 @@ function setup(
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
     },
   });
@@ -506,6 +507,7 @@ describe("SettingsView categories", () => {
   });
 
   it.each([
+    ["color-scheme", "Appearance & Behavior › Appearance"],
     ["herdr", "Backend › Server"],
     ["space-layout", "Workspace › Layouts"],
   ])("opens the retired page %s as its replacement and keeps the stored id", (id, shown) => {

@@ -10,53 +10,5 @@
 <app-workspace-settings />
 <!-- Registers the Backend pages and holds their templates; renders nothing itself. -->
 <app-backend-settings />
-
-<!-- The General page as a custom item of settings-pages.ts; the item id is the page id. -->
-<ng-template #content let-item>
-  <div class="page-content">
-    @if (writeError(); as reason) {
-      <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
-    }
-    @switch (item.id) {
-      @case ("transfer") {
-        <section aria-label="Export and import">
-          <p class="hint">
-            Settings of <code>config.json</code> as a JSON file, for another machine or a backup.
-            Trusted projects are per machine and never exported or imported.
-          </p>
-          <div class="actions">
-            <button
-              hx-button
-              size="small"
-              variant="outlined"
-              severity="secondary"
-              type="button"
-              [disabled]="transfer.busy()"
-              (click)="exportSettings()"
-            >
-              Export settings…
-            </button>
-            <button
-              hx-button
-              size="small"
-              variant="outlined"
-              severity="secondary"
-              type="button"
-              [disabled]="transfer.busy()"
-              (click)="importSettings()"
-            >
-              Import settings…
-            </button>
-          </div>
-          @if (transfer.error(); as message) {
-            <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
-          }
-          @if (transfer.message(); as message) {
-            <p class="hint" role="status">{{ message }}</p>
-          }
-          <app-settings-import-panel scope="all" />
-        </section>
-      }
-    }
-  </div>
-</ng-template>
+<!-- Registers the General pages and holds their templates; renders nothing itself. -->
+<app-general-settings />

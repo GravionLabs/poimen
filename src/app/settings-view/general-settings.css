@@ -1,0 +1,18 @@
+/* The custom item of the Export & import page. */
+
+/* A page fills the row of its custom item: helix's field control aligns its content to the start. */
+.page-content {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.error {
+  margin: 0 0 var(--h-space-3);
+}
+
+.hint {
+  max-width: 80ch;
+  margin: var(--h-space-2) 0;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}

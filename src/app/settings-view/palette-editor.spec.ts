@@ -28,6 +28,7 @@ function setup(hidden: Record<string, { source: string; name: string }[]> = {}) 
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/palette-editor.html", "utf8"),
     },
   });

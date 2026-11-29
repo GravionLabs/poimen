@@ -3,6 +3,7 @@ import type { Type } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackendSettings } from "./backend-settings";
+import { GeneralSettings } from "./general-settings";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -19,6 +20,7 @@ export const EDITORS: [Type<unknown>, string][] = [
   [AppearanceSettings, "appearance-settings"],
   [WorkspaceSettings, "workspace-settings"],
   [BackendSettings, "backend-settings"],
+  [GeneralSettings, "general-settings"],
   [LayoutTabsEditor, "layout-tabs-editor"],
   [LayoutsEditor, "layouts-editor"],
   [SettingsImportPanel, "settings-import-panel"],

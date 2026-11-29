@@ -19,7 +19,7 @@ const EMPTY: Snippet = { label: "", text: "", enter: true, target: "terminal" };
   selector: "app-snippets-editor",
   imports: [HxButton, HxCheckbox, HxInput, HxField, HxSelect, HxMessage],
   templateUrl: "./snippets-editor.html",
-  styleUrls: ["./settings-view.css", "./snippets-editor.css"],
+  styleUrls: ["./editor-base.css", "./snippets-editor.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SnippetsEditor {

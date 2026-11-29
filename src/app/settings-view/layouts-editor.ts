@@ -40,7 +40,7 @@ function value(event: Event): string {
   selector: "app-layouts-editor",
   imports: [LayoutTabsEditor, HxButton, HxInput, HxField, HxMessage],
   templateUrl: "./layouts-editor.html",
-  styleUrls: ["./settings-view.css", "./layouts-editor.css"],
+  styleUrls: ["./editor-base.css", "./layouts-editor.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LayoutsEditor {

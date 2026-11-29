@@ -1,6 +1,6 @@
 # Settings
 
-Settings are optional. They live in `~/.config/poimen/config.json` (comments are allowed) and apply without a restart. The gear at the bottom of the activity bar opens the **settings view** with a category tree and a search field (`Cmd/Ctrl+F`). Poimen writes only the entries you change there and keeps the rest of the file and its comments. UI state such as the sidebar width and the open tabs is kept by the app, not in this file.
+Settings are optional. They live in `~/.config/poimen/config.json` (comments are allowed) and apply without a restart. The gear at the bottom of the activity bar opens the **settings view** with a category tree (Appearance & Behavior, Workspace, Backend, General) and a search field (`Cmd/Ctrl+F`) that also finds single settings. Poimen writes only the entries you change there and keeps the rest of the file and its comments. UI state such as the sidebar width and the open tabs is kept by the app, not in this file.
 
 ## Appearance
 
@@ -39,6 +39,8 @@ Settings are optional. They live in `~/.config/poimen/config.json` (comments are
 - `machines`: see [Remote machines](/guide/remote-machines).
 - `trustedProjects`: managed by the trust dialog and **Settings > Workspace > Trusted projects**, never imported.
 - `console.prefix` and `console.keys`: the TUI keys, see [Console](/guide/console#configuration).
+
+<Screenshot src="settings-transfer-dark.png" light="settings-transfer-light.png" alt="Settings, General, Export and import: the buttons Export settings and Import settings below a note that trusted projects are never exported" caption="Settings > General > Export & import (demo data)." />
 
 **Settings > General > Export & import** moves your settings to another machine as a JSON file. Import shows what it would add, change and remove before it writes anything.
 

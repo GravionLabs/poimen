@@ -1,4 +1,4 @@
-/* Only what the templates of backend-settings.html use: settings-view.css would be bundled again. */
+/* Only what the templates of backend-settings.html use: editor-base.css would be bundled again. */
 
 /* A page fills the row of its custom item: helix's field control aligns its content to the start. */
 .page-content {

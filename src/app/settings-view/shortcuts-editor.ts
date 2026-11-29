@@ -30,7 +30,7 @@ interface Recording {
   selector: "app-shortcuts-editor",
   imports: [HxButton, HxMessage],
   templateUrl: "./shortcuts-editor.html",
-  styleUrls: ["./settings-view.css", "./shortcuts-editor.css"],
+  styleUrls: ["./editor-base.css", "./shortcuts-editor.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShortcutsEditor {
