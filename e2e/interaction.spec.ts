@@ -1,7 +1,7 @@
 // Interaction tests on the fake variant (#1156): the backend answers what the test set up and logs every call,
 // so a test asserts what an action called. Focus and keys are those of `ui/dialog-shell/dialog-contract.ts`.
 import { expect, test } from "@playwright/test";
-import { startup } from "./fake-base";
+import { EMPTY_SNAPSHOT, startup } from "./fake-base";
 import { calls, clearCalls, expectNoFailures, openFake, openPane } from "./support";
 
 test.describe("fake backend", () => {
@@ -45,6 +45,32 @@ test.describe("fake backend", () => {
     await expect
       .poll(async () => (await calls(page)).filter((c) => c.command === "close_terminal"))
       .toEqual([{ command: "close_terminal", args: { id: nextId } }]);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
+  test("without spaces the start page leads to the space dialog and the palette", async ({
+    page,
+  }) => {
+    const errors = await openFake(page, {
+      ...startup(EMPTY_SNAPSHOT),
+      list_dirs: [],
+      resolve_space_template: null,
+    });
+    await expect(page.getByRole("heading", { name: "No spaces yet" })).toBeVisible();
+    await expect(page.locator("app-sidebar").getByText("No spaces yet")).toBeVisible();
+    await expect(page.getByText("No matching spaces")).toHaveCount(0);
+
+    const opener = page.getByRole("button", { name: "New space…" });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: /space/i });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+
+    await page.getByRole("button", { name: /^Command palette/ }).click();
+    await expect(page.locator("app-command-palette").getByRole("combobox")).toBeVisible();
     await expectNoFailures(page);
     expect(errors()).toEqual([]);
   });
