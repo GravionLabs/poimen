@@ -28,6 +28,12 @@ describe("app shell (#930)", () => {
     );
   });
 
+  it("shows the start page when the loaded snapshot has no spaces and no tab is open (#1444)", () => {
+    expect(html).toMatch(
+      /@if \(editor\.openIds\(\)\.size\) \{[\s\S]*?\} @else if \(store\.loaded\(\) && !store\.all\(\)\.spaces\.length\) \{\s*<app-start-page \/>/,
+    );
+  });
+
   it("has no own resizer", () => {
     expect(html).not.toContain("resizer");
     expect(ts).not.toMatch(/dragStart|dragMove|dragEnd|resizeKey/);
