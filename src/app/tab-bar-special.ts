@@ -4,7 +4,7 @@ import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 /**
- * The tab bar item of a tab that is no terminal (settings, GitHub, Runs, space overview, changes,
+ * The tab bar item of a tab that is no terminal (settings, GitHub, Runs, Scripts, space overview, changes,
  * file preview); `null` for a pane or a flow tab.
  */
 export function specialTabItem(id: string, spaces: readonly Space[]): TabBarItem | null {
@@ -14,6 +14,7 @@ export function specialTabItem(id: string, spaces: readonly Space[]): TabBarItem
     return { id, label: "Pull requests", group: "GitHub", title: "GitHub pull requests" };
   }
   if (kind === "deliver") return { id, label: "Runs", title: "Agent runs" };
+  if (kind === "scripts") return { id, label: "Scripts", title: "Agent scripts" };
   const spaceOf = spaceOfTab(id);
   if (spaceOf !== null) {
     const name = spaces.find((w) => w.space_id === spaceOf)?.label ?? spaceOf;

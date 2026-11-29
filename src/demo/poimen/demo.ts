@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import {
+  scriptList,
   CHANGED_FILE,
   CHANGES,
   CLOSED_ISSUES,
@@ -81,10 +82,13 @@ export function createPoimenDemo(): DemoBackend {
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     worktree_branches: [],
+    scripts_watch: null,
+    scripts_unwatch: null,
     changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     repo_root: (args) => text(args, "dir"),

@@ -24,6 +24,17 @@ describe("activityItems", () => {
     });
   });
 
+  it("offers Scripts as an action that opens the scripts tab, after Runs", () => {
+    const ids = items.map((i) => i.id);
+    expect(ids.indexOf("scripts")).toBe(ids.indexOf("deliver") + 1);
+    expect(items.find((i) => i.id === "scripts")).toMatchObject({
+      label: "Scripts",
+      kind: "action",
+      position: "top",
+    });
+    expect(tabOf("scripts")).toBe("scripts");
+  });
+
   it("puts Settings at the bottom as an action", () => {
     expect(items.at(-1)).toMatchObject({ id: "settings", kind: "action", position: "bottom" });
   });
