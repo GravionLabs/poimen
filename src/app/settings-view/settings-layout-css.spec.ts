@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
+import { settingsPages } from "./settings-pages";
 
 const css = (path: string): string => readFileSync(path, "utf8");
 
@@ -15,12 +18,28 @@ describe("settings page styles", () => {
     expect(text).toMatch(/:host\(\.settings-root\)\s*\{[^}]*display:\s*flex/);
   });
 
-  it("caps the page width with one shared rule, wider for opted-in pages", () => {
-    const text = css("src/app/settings-view/settings-view.css");
-    const page = /\n\.page\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-    expect(page).toMatch(/max-width:\s*800px/);
-    const wide = /\n\.page\.wide\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-    expect(wide).toMatch(/max-width:\s*1200px/);
+  it("leaves the page width to the helix page container: 800px, 1200px for wide pages", () => {
+    const own = css("src/app/settings-view/settings-view.css");
+    expect(own).not.toMatch(/max-width:\s*(800|1200)px/);
+    const helix = css(
+      fileURLToPath(import.meta.resolve("@gravionlabs/helix-desktop")).replace(/[^/\\]+$/, "") +
+        "gravionlabs-helix-desktop.mjs",
+    );
+    expect(helix).toMatch(/\.hx-settings-page\{[^}]*max-width:800px/);
+    expect(helix).toMatch(/\.hx-settings-page-wide\{[^}]*max-width:1200px/);
+  });
+
+  it("marks the pages with tables or editors as wide", () => {
+    const pages = settingsPages(() => ({}) as TemplateRef<unknown>);
+    expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([
+      "spaces",
+      "layouts",
+      "snippets",
+      "palette",
+      "schedules",
+      "keyboard",
+      "machines",
+    ]);
   });
 });
 

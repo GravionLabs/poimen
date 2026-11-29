@@ -28,7 +28,7 @@ const space: SpaceNode = {
 
 async function render(
   workspace: SidebarRows["workspace"],
-  opts: { onBase?: boolean; showBase?: boolean } = {},
+  opts: { onBase?: boolean; showBase?: boolean; none?: boolean; loaded?: boolean } = {},
 ): Promise<HTMLElement> {
   const node: SpaceNode = {
     ...space,
@@ -40,7 +40,8 @@ async function render(
       {
         provide: SpacesStore,
         useValue: {
-          spaces: signal([node]),
+          spaces: signal(opts.none ? [] : [node]),
+          loaded: signal(opts.loaded ?? true),
           disconnected: signal<string | null>(null),
           ensureBackend: vi.fn(),
         },
@@ -76,11 +77,11 @@ async function render(
   return fixture.nativeElement as HTMLElement;
 }
 
-describe("Sidebar card lines", () => {
-  beforeAll(() => {
-    getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  });
+beforeAll(() => {
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
 
+describe("Sidebar card lines", () => {
   it("shows the header and the details line of a card by default", async () => {
     const root = await render(DEFAULT_SIDEBAR_ROWS.workspace);
     expect(root.querySelector("header")!.textContent).toContain("One");
@@ -97,5 +98,28 @@ describe("Sidebar card lines", () => {
     expect(hidden.textContent).not.toContain("feat/x");
     const shown = await render(DEFAULT_SIDEBAR_ROWS.workspace, { onBase: true, showBase: true });
     expect(shown.textContent).toContain("feat/x");
+  });
+});
+
+describe("Sidebar empty state (#1444)", () => {
+  const empty = (root: HTMLElement) => root.querySelector(".cards-empty")?.textContent?.trim();
+
+  it("says that there are no spaces yet", async () => {
+    expect(empty(await render(DEFAULT_SIDEBAR_ROWS.workspace, { none: true }))).toBe(
+      "No spaces yet",
+    );
+  });
+
+  it("says nothing before the first snapshot", async () => {
+    const root = await render(DEFAULT_SIDEBAR_ROWS.workspace, { none: true, loaded: false });
+    expect(empty(root)).toBeUndefined();
+  });
+
+  it("says that the filter matches nothing when there are spaces", async () => {
+    const root = await render(DEFAULT_SIDEBAR_ROWS.workspace);
+    const filter = root.querySelector<HTMLInputElement>("input.filter")!;
+    filter.value = "zzz";
+    filter.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(empty(root)).toBe("No matching spaces"));
   });
 });

@@ -1,19 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  allPages,
-  DEFAULT_SETTINGS_PAGE,
-  filterGroups,
-  findPage,
-  matches,
-} from "./settings-categories";
+import { allPages, filterGroups, findPage, matches } from "./settings-categories";
 
 describe("settings categories", () => {
   it("has every label of the category list in its page template", () => {
-    // Option labels such as the theme's Light/Dark/System live in the component's option lists.
+    // The install button names its action in hooks-offer.ts.
     const html =
       readFileSync("src/app/settings-view/settings-view.html", "utf8") +
-      readFileSync("src/app/settings-view/settings-view.ts", "utf8");
+      readFileSync("src/app/settings-view/settings-view.ts", "utf8") +
+      readFileSync("src/app/core/hooks-offer.ts", "utf8");
     const layouts =
       readFileSync("src/app/settings-view/layouts-editor.html", "utf8") +
       readFileSync("src/app/settings-view/layout-tabs-editor.html", "utf8");
@@ -42,7 +37,6 @@ describe("settings categories", () => {
       filterGroups("").map((g) => [g.title, g.pages.map((p) => p.title)]),
     );
     expect(tree).toEqual({
-      "Appearance & Behavior": ["Appearance"],
       Workspace: [
         "Explorer",
         "Templates",
@@ -60,30 +54,10 @@ describe("settings categories", () => {
 
   it("finds a page with its group, or null", () => {
     expect(findPage("server")?.group.title).toBe("Backend");
-    // The page of the former herdr backend keeps its stored selection.
-    expect(findPage("herdr")?.page.id).toBe("server");
-    // The page "New space layout" is the layout default of the Layouts page (#855).
-    expect(findPage("space-layout")?.page.id).toBe("layouts");
     expect(findPage("nope")).toBeNull();
     expect(findPage(null)).toBeNull();
-    expect(findPage(DEFAULT_SETTINGS_PAGE)?.page.title).toBe("Appearance");
-    expect(allPages()).toHaveLength(14);
-  });
-
-  it("resolves the retired color-scheme page to appearance", () => {
-    expect(findPage("color-scheme")?.page.id).toBe("appearance");
-    expect(findPage("color-scheme")?.group.id).toBe("appearance-behavior");
-    expect(findPage("color-scheme")).toEqual(findPage("appearance"));
-    expect(findPage("color-scheme", [])).toBeNull();
-  });
-
-  it("finds the scheme settings on the appearance page", () => {
-    expect(filterGroups("single scheme").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
-      "appearance",
-    ]);
-    expect(filterGroups("dark schemes").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
-      "appearance",
-    ]);
+    expect(findPage("appearance")).toBeNull();
+    expect(allPages()).toHaveLength(13);
   });
 
   it("finds the spaces page by template, space and agent", () => {
@@ -121,6 +95,6 @@ describe("settings categories", () => {
 
   it("hides groups without a match and returns all for a blank query", () => {
     expect(filterGroups("zzz")).toEqual([]);
-    expect(filterGroups("   ")).toHaveLength(4);
+    expect(filterGroups("   ")).toHaveLength(3);
   });
 });

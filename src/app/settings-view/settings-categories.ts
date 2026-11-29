@@ -14,36 +14,11 @@ export interface SettingsGroup {
 }
 
 /**
- * The category tree of the settings view, the one place that defines it: a new page is an entry
- * here plus a `@case` in the view template.
+ * poimen's pages of the settings view, the one place that defines them: a new page is an entry here
+ * plus a `@case` in the view template; settings-pages.ts registers it with helix. The Appearance page
+ * (group "Appearance & Behavior") is helix's, with poimen's sections from appearance-settings.ts.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  {
-    id: "appearance-behavior",
-    title: "Appearance & Behavior",
-    pages: [
-      {
-        id: "appearance",
-        title: "Appearance",
-        labels: [
-          "Light",
-          "Dark",
-          "System",
-          "Single scheme",
-          "Light/dark pair",
-          "Dark schemes",
-          "Light schemes",
-          "Terminal font family",
-          "Terminal font size",
-          "UI font family",
-          "UI font size",
-          "Sounds",
-          "Sound when blocked",
-          "Sound when done",
-        ],
-      },
-    ],
-  },
   {
     id: "workspace",
     title: "Workspace",
@@ -160,29 +135,17 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   },
 ];
 
-export const DEFAULT_SETTINGS_PAGE = SETTINGS_GROUPS[0].pages[0].id;
-
-/** Retired page ids, mapped to the page that now holds their settings (persisted selections, deep links). */
-const RETIRED_PAGES: ReadonlyMap<string, string> = new Map([
-  ["color-scheme", "appearance"],
-  // The page was named after herdr, the former backend (#174).
-  ["herdr", "server"],
-  // "New space layout" is the layout `default` of the Layouts page (#855).
-  ["space-layout", "layouts"],
-]);
-
 export function allPages(groups: readonly SettingsGroup[] = SETTINGS_GROUPS): SettingsPage[] {
   return groups.flatMap((g) => g.pages);
 }
 
-/** The page with `id` (a retired id resolves to its replacement) and its group, or `null`. */
+/** The page with `id` and its group, or `null`; retired ids are `RETIRED_SETTINGS_PAGES` of settings-pages.ts. */
 export function findPage(
   id: string | null,
   groups: readonly SettingsGroup[] = SETTINGS_GROUPS,
 ): { group: SettingsGroup; page: SettingsPage } | null {
-  const target = id === null ? null : (RETIRED_PAGES.get(id) ?? id);
   for (const group of groups) {
-    const page = group.pages.find((p) => p.id === target);
+    const page = group.pages.find((p) => p.id === id);
     if (page) return { group, page };
   }
   return null;

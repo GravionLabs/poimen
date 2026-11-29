@@ -107,6 +107,25 @@ const STROKES = {
     "M15 13v2",
     "M9 13v2",
   ],
+  // The neutral glyphs of the known agents in the sidebar pane rows (#1432), no vendor mark:
+  // Lucide "feather" (Claude Code), "compass" (Copilot), "braces" (OpenCode), "book-open" (Codex).
+  agentClaude: [
+    "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z",
+    "M16 8 2 22",
+    "M17.5 15H9",
+  ],
+  agentCopilot: [
+    circle(12, 12, 10),
+    "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z",
+  ],
+  agentOpencode: [
+    "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1",
+    "M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
+  ],
+  agentCodex: [
+    "M12 7v14",
+    "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ],
   // Lucide "git-pull-request", "git-pull-request-draft", "git-merge" and "git-pull-request-closed":
   // the state of a pull request (#1430). Lucide's circles and lines are drawn as paths.
   pullRequest: [BOTTOM_NODE, TOP_NODE, "M13 6h3a2 2 0 0 1 2 2v7", "M6 9v12"],

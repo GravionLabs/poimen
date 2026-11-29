@@ -38,6 +38,9 @@ export const SNAPSHOT = {
   ],
 };
 
+/** A server without spaces (the first start). */
+export const EMPTY_SNAPSHOT = { spaces: [], tabs: [], terminals: [] };
+
 /** What the app calls at startup, answered with nothing to show. */
 export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
   return {

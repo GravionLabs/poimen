@@ -1,6 +1,7 @@
 import { Injectable, computed, inject } from "@angular/core";
 import { SettingsStore } from "./settings";
 import {
+  ariaShortcut,
   formatShortcut,
   shortcutKeys,
   isMac,
@@ -27,5 +28,10 @@ export class Keymap {
   /** The keys of an action's shortcut for `hxTooltipShortcut`; empty when unbound. */
   keys(action: ShortcutAction): string[] {
     return shortcutKeys(this.shortcuts()[action], this.mac);
+  }
+
+  /** The `aria-keyshortcuts` value of an action's shortcut; empty when unbound. */
+  aria(action: ShortcutAction): string {
+    return ariaShortcut(this.shortcuts()[action], this.mac);
   }
 }

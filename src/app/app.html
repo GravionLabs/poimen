@@ -51,6 +51,8 @@
           [ngTemplateOutlet]="nodeTpl"
           [ngTemplateOutletContext]="{ $implicit: rootNode() }"
         />
+      } @else if (store.loaded() && !store.all().spaces.length) {
+        <app-start-page />
       } @else {
         <div class="empty">
           <p>Pick a pane on the left.</p>
