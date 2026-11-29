@@ -199,11 +199,17 @@ export class SpaceActions {
     this._warning.set(`Opened the existing space "${label}".`);
   }
 
-  ask(): void {
+  private readonly _request = signal<{ dir: string }>({ dir: "" });
+  /** The directory the dialog was last asked for; a new object per request, so it prefills again. */
+  readonly request = this._request.asReadonly();
+
+  ask(dir = ""): void {
     this._template.set(null);
     this._error.set(null);
     this._dirs.set([]);
+    this._request.set({ dir });
     this._open.set(true);
+    if (dir) void this.lookupTemplate(dir);
   }
 
   cancel(): void {

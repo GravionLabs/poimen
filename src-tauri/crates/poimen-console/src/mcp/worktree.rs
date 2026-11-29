@@ -97,14 +97,7 @@ pub(super) fn make_worktree_space(
             let dir = poimen_core::tasks::for_dir(env.home.as_deref(), repo_dir)
                 .modes
                 .worktree_dir;
-            // `{nr}` has no meaning for a bare branch: name the directory after the branch.
-            let dir = dir.replace("{nr}", "{title}");
-            let issue = poimen_core::worktree::Issue {
-                nr: 0,
-                title: branch.replace('/', "-"),
-                url: String::new(),
-            };
-            let wt = poimen_core::worktree::ensure(repo_dir, &issue, branch, &dir)
+            let wt = poimen_core::branch_worktree::for_branch(repo_dir, branch, None, &dir)
                 .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
             (wt.path, wt.branch, wt.created)
         }

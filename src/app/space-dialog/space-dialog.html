@@ -1,3 +1,4 @@
+<app-worktree-dialog />
 @if (actions.open()) {
   <app-dialog-shell size="md" heading="New space" (cancelled)="cancel()">
     <form (submit)="$event.preventDefault(); submit()">

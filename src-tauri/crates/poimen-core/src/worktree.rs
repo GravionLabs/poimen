@@ -25,7 +25,7 @@ pub struct Worktree {
     pub created: bool,
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = crate::gui_path::command("git")
         .arg("-C")
         .arg(dir)
@@ -40,7 +40,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn git_ok(dir: &Path, args: &[&str]) -> bool {
+pub(crate) fn git_ok(dir: &Path, args: &[&str]) -> bool {
     crate::gui_path::command("git")
         .arg("-C")
         .arg(dir)
@@ -72,7 +72,7 @@ pub fn main_worktree(dir: &Path) -> Result<PathBuf, String> {
 }
 
 /// `path` without `.` and `..` components (lexically; the path need not exist).
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
@@ -90,7 +90,7 @@ fn normalize(path: &Path) -> PathBuf {
 
 /// A path of `git worktree list` as this platform writes it: git lists `/` on Windows too, so
 /// it is normalized like a created path and both calls for the same issue return the same string.
-fn listed_path(path: &str) -> String {
+pub(crate) fn listed_path(path: &str) -> String {
     normalize(Path::new(path)).to_string_lossy().into_owned()
 }
 
@@ -138,40 +138,7 @@ pub fn ensure(
     } else {
         root.join(dir)
     });
-    let path_str = path.to_string_lossy().into_owned();
-
-    let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
-    if let Some((existing, _)) = listed
-        .iter()
-        .find(|(_, b)| b.as_deref() == Some(branch.as_str()))
-    {
-        return Ok(Worktree {
-            path: listed_path(existing),
-            branch,
-            created: false,
-        });
-    }
-    if path.exists() {
-        return Err(format!(
-            "{path_str} already exists and is not a worktree of branch {branch}"
-        ));
-    }
-
-    let local = format!("refs/heads/{branch}");
-    if git_ok(&root, &["show-ref", "--verify", "--quiet", &local]) {
-        git(&root, &["worktree", "add", &path_str, &branch])?;
-    } else {
-        git(&root, &["fetch", "origin"])?;
-        let base = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
-            "origin has no release/next and no default branch (refs/remotes/origin/HEAD)".to_owned()
-        })?;
-        git(&root, &["worktree", "add", "-b", &branch, &path_str, &base])?;
-    }
-    Ok(Worktree {
-        path: path_str,
-        branch,
-        created: true,
-    })
+    crate::branch_worktree::add(&root, branch, &path, None)
 }
 
 /// Why [`task_worktree`] made no worktree.

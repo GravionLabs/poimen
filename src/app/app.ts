@@ -125,6 +125,8 @@ import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
 import { GithubPulls } from "./github/pulls";
 import { TaskStarter } from "./core/task-start";
+import { NewSpaces } from "./core/new-space";
+import { SpaceCommands } from "./core/space-commands";
 import { ProjectTeardown } from "./core/project-teardown";
 import { ProjectEntries, type PaletteEntry } from "./core/project-entries";
 import { AgentPicker as AgentPickerView } from "./agent-picker/agent-picker";
@@ -213,6 +215,8 @@ export class App {
   protected readonly shortcutsOverview = inject(ShortcutsOverview);
   private readonly subagents = inject(Subagents);
   private readonly tasks = inject(TaskStarter);
+  private readonly newSpaces = inject(NewSpaces);
+  private readonly spaceCommands = inject(SpaceCommands);
   protected readonly issueTasks = inject(IssueTasks);
   private readonly cleanup = inject(TaskCleanup);
   private readonly teardown = inject(ProjectTeardown);
@@ -586,38 +590,7 @@ export class App {
     if (id === "cleanupTasks") return this.cleanupInActiveRepo();
     if (id === "quitAndStopServer") return this.serverRestart.askQuit();
     if (id === "projectTeardown") return this.teardown.runIn(this.activeDir());
-    if (id === "renameSpace") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.askRename(spaceId);
-      return;
-    }
-    if (id === "pinSpace" || id === "unpinSpace") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.setPinned(spaceId, id === "pinSpace");
-      return;
-    }
-    if (id === "moveSpaceUp" || id === "moveSpaceDown") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.shift(spaceId, id === "moveSpaceUp" ? -1 : 1);
-      return;
-    }
-    const sorts = {
-      sortSpacesManual: "manual",
-      sortSpacesByName: "name",
-      sortSpacesByAttention: "attention",
-      sortSpacesRecent: "recent",
-    } as const;
-    if (id in sorts) {
-      void this.prefs.setSidebarSort(sorts[id as keyof typeof sorts]);
-      return;
-    }
-    if (id === "sortSpacesNow") {
-      this.spaceActions.sortNow();
-      return;
-    }
+    if (this.spaceCommands.run(id, this.focusedSpace())) return;
     if (id === "closeSpace") {
       const paneId = this.activePaneId();
       this.closeSpace(paneId ? this.pane(paneId)?.space_id : undefined);
@@ -760,6 +733,8 @@ export class App {
     else if (event.action === "pin-space" || event.action === "unpin-space")
       this.spaceActions.setPinned(event.id, event.action === "pin-space");
     else if (event.action === "rename-space") this.spaceActions.askRename(event.id);
+    else if (event.action === "new-space") this.newSpaces.askSpace(event.id);
+    else if (event.action === "new-worktree-space") this.newSpaces.askWorktree(event.id);
     else if (event.action === "open-in-editor") this.externalEditor.openSpace(event.id);
     else if (event.action === "show-changes") {
       const dir = spaceRepoDir(this.store.spaces(), event.id);

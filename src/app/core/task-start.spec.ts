@@ -387,6 +387,97 @@ describe("TaskStarter", () => {
   });
 });
 
+describe("TaskStarter without an issue", () => {
+  let starter: TaskStarter;
+  let spaces: SpaceActions;
+  let injector: Injector;
+
+  beforeEach(() => {
+    tauri.reset();
+    tauri.answer("snapshot", () => ({ spaces: [], tabs: [], terminals: [] }));
+    tauri.answer("branch_worktree", () => ({
+      path: "/work/app-feat-x",
+      branch: "feat/x",
+      created: true,
+    }));
+    tauri.answer("create_space", () => ({ space_id: "w2", created: true }));
+    injector = Injector.create({
+      providers: [
+        testMessages(),
+        TauriBridge,
+        SpacesStore,
+        Machines,
+        { provide: RemoteSpaces, useFactory: () => fakeRemote },
+        { provide: UI_STORAGE, useValue: null },
+        UiState,
+        SpaceActions,
+        TaskPicker,
+        TaskStarter,
+      ],
+    });
+    starter = injector.get(TaskStarter);
+    spaces = injector.get(SpaceActions);
+  });
+
+  it("creates the worktree from the base, then the space on its path", async () => {
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBeNull();
+    expect(tauri.calls("branch_worktree")).toEqual([
+      { repoDir: "/work/app", branch: "feat/x", base: "main" },
+    ]);
+    expect(tauri.calls("create_space")).toEqual([
+      {
+        cwd: "/work/app-feat-x",
+        label: null,
+        decision: null,
+        command: null,
+        env: { POIMEN_BRANCH: "feat/x" },
+      },
+    ]);
+    expect(tauri.calls("task_plan")).toEqual([]);
+    expect(starter.steps()).toBeNull();
+  });
+
+  it("sends no base for an empty one", async () => {
+    await starter.fromBranch("/work/app", "feat/x", "");
+    expect(tauri.calls("branch_worktree")[0]?.["base"]).toBeNull();
+  });
+
+  it("a failed worktree names the step and creates no space", async () => {
+    tauri.answer("branch_worktree", () => {
+      throw "not a valid branch name";
+    });
+    expect(await starter.fromBranch("/work/app", "a b", "main")).toBe(
+      "New worktree space: git worktree failed: not a valid branch name",
+    );
+    expect(tauri.calls("create_space")).toEqual([]);
+    expect(starter.steps()).toBeNull();
+  });
+
+  it("a failed space names the step", async () => {
+    tauri.answer("create_space", () => {
+      throw "boom";
+    });
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBe(
+      "New worktree space: space failed: boom",
+    );
+  });
+
+  it("an untrusted project holds the space until the trust answer", async () => {
+    const request = { root: "/work/app-feat-x", files: ["f"], hash: "h1", commands: [] };
+    tauri.answer("create_space", (args) =>
+      args?.["decision"]
+        ? { space_id: "w2", created: true }
+        : { space_id: "", created: false, trust: request },
+    );
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBeNull();
+    await spaces.answerTrust("trust");
+    expect(tauri.calls("create_space")[1]).toMatchObject({
+      cwd: "/work/app-feat-x",
+      env: { POIMEN_BRANCH: "feat/x" },
+    });
+  });
+});
+
 describe("remoteStepFailure", () => {
   it("names the machine in front of the step", () => {
     expect(remoteStepFailure("dev", "clone", "no")).toBe("Start task on dev: clone failed: no");

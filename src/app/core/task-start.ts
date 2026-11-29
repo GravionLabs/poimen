@@ -78,6 +78,38 @@ export class TaskStarter {
     return choice ? this.run(dir, choice) : false;
   }
 
+  /**
+   * A space on the worktree of `branch` without an issue ("New worktree space…"): the worktree
+   * (new from `base`, empty for the default base), then the space as for a task. Resolves to
+   * `null`, or to the message naming the failed step; nothing is created after it.
+   */
+  async fromBranch(dir: string, branch: string, base: string): Promise<string | null> {
+    const failure = (step: TaskStep, reason: unknown) =>
+      stepFailure(step, reason).replace("Start task:", "New worktree space:");
+    this._steps.set(stepsAt("worktree"));
+    try {
+      let worktree: TaskWorktree;
+      try {
+        worktree = await this.bridge.invoke<TaskWorktree>("branch_worktree", {
+          repoDir: dir,
+          branch,
+          base: base || null,
+        });
+      } catch (err) {
+        return failure("worktree", err);
+      }
+      this._steps.set(stepsAt("setup"));
+      const outcome = await this.spaces.create(worktree.path, "", null, null, undefined, {
+        POIMEN_BRANCH: worktree.branch,
+      });
+      // Held for the trust question: the answer creates the space.
+      if (outcome || this.spaces.trust()) return null;
+      return failure("space", this.spaces.error() ?? "the space was not created");
+    } finally {
+      this._steps.set(null);
+    }
+  }
+
   /** Runs the steps for a choice already made. */
   async run(dir: string, choice: TaskChoice): Promise<boolean> {
     const issue = {

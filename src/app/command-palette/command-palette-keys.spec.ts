@@ -79,6 +79,20 @@ function makeHost() {
 }
 
 describe("command palette template", () => {
+  it("marks a disabled entry for assistive technology and leaves the others alone", () => {
+    TestBed.resetTestingModule();
+    const Host = makeHost();
+    b.disabled = "not here";
+    try {
+      const fixture = TestBed.createComponent(Host);
+      fixture.detectChanges();
+      const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="option"]')];
+      expect(rows.map((r) => r.getAttribute("aria-disabled"))).toEqual([null, "true", null]);
+    } finally {
+      delete b.disabled;
+    }
+  });
+
   it("renders headings outside the options and marks the matched characters", () => {
     TestBed.resetTestingModule();
     const fixture = TestBed.createComponent(makeHost());
