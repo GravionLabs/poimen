@@ -23,6 +23,14 @@ const KINDS: IconName[] = [
   "settings",
   "readOnly",
   "terminal",
+  "pullRequest",
+  "pullRequestDraft",
+  "merge",
+  "pullRequestClosed",
+  "issue",
+  "branch",
+  "folder",
+  "loader",
 ];
 
 function render(template: string): HTMLElement {
@@ -57,6 +65,26 @@ describe("Icon", () => {
 
   it("draws the lock", () => {
     expect(render(`<app-icon name="lock" />`).querySelectorAll("svg path").length).toBe(2);
+  });
+
+  it("spins only the loader", () => {
+    const spinning = (name: IconName) =>
+      render(`<app-icon name="${name}" />`).querySelector("svg")!.classList.contains("spin");
+    expect(spinning("loader")).toBe(true);
+    TestBed.resetTestingModule();
+    expect(spinning("pullRequest")).toBe(false);
+  });
+
+  it("stops the loader for a user who prefers reduced motion (#1430)", () => {
+    render(`<app-icon name="loader" />`);
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    // The duration follows the theme token (Motion rule of the UI style guide).
+    expect(css).toMatch(
+      /\.spin[^{}]*{[^{}]*animation:[^;}]*calc\(var\(--h-transition-duration[^;}]*\* 5\) linear infinite/,
+    );
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*{\s*\.spin[^{}]*{\s*animation:\s*none/,
+    );
   });
 
   it("is hidden from assistive technology without a label", () => {
