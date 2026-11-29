@@ -12,6 +12,7 @@ import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { SettingsImportPanel } from "./settings-import-panel";
 import { SettingsView } from "./settings-view";
+import { WorkspaceSettings } from "./workspace-settings";
 import { AppearanceSettings } from "./appearance-settings";
 import { ShortcutsEditor } from "./shortcuts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -46,6 +47,7 @@ function agentsPage(keepAwake: boolean) {
   const templates: [Type<unknown>, string][] = [
     [SettingsView, "settings-view"],
     [AppearanceSettings, "appearance-settings"],
+    [WorkspaceSettings, "workspace-settings"],
     [LayoutTabsEditor, "layout-tabs-editor"],
     [LayoutsEditor, "layouts-editor"],
     [SettingsImportPanel, "settings-import-panel"],
@@ -67,7 +69,10 @@ function agentsPage(keepAwake: boolean) {
     });
   }
   TestBed.inject(UiState).selectSettingsPage("agents");
-  TestBed.inject(SettingsStore)["_settings"].set({ ...DEFAULT_SETTINGS, keepAwake });
+  TestBed.inject(SettingsStore)["_settings"].set({
+    ...DEFAULT_SETTINGS,
+    keepAwake,
+  });
   const fixture = TestBed.createComponent(SettingsView);
   fixture.detectChanges();
   return { fixture, host: fixture.nativeElement as HTMLElement };

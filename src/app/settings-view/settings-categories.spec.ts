@@ -9,19 +9,9 @@ describe("settings categories", () => {
       readFileSync("src/app/settings-view/settings-view.html", "utf8") +
       readFileSync("src/app/settings-view/settings-view.ts", "utf8") +
       readFileSync("src/app/core/hooks-offer.ts", "utf8");
-    const layouts =
-      readFileSync("src/app/settings-view/layouts-editor.html", "utf8") +
-      readFileSync("src/app/settings-view/layout-tabs-editor.html", "utf8");
-    const machinesPage = readFileSync("src/app/machines-page/machines-page.ts", "utf8");
     const read = (name: string) => readFileSync(`src/app/settings-view/${name}.html`, "utf8");
     const sources: Record<string, string> = {
-      layouts,
-      spaces: read("space-templates-editor"),
-      machines: machinesPage,
-      snippets: read("snippets-editor"),
-      palette: read("palette-editor"),
-      schedules: read("schedules-editor"),
-      keyboard: read("shortcuts-editor"),
+      machines: readFileSync("src/app/machines-page/machines-page.ts", "utf8"),
       notifications: read("notifications-page"),
     };
     for (const page of allPages()) {
@@ -37,16 +27,6 @@ describe("settings categories", () => {
       filterGroups("").map((g) => [g.title, g.pages.map((p) => p.title)]),
     );
     expect(tree).toEqual({
-      Workspace: [
-        "Explorer",
-        "Templates",
-        "Layouts",
-        "Snippets",
-        "Palette",
-        "Schedules",
-        "Keyboard",
-        "Trusted projects",
-      ],
       Backend: ["Server", "Notifications", "Machines", "Agents"],
       General: ["Export & import"],
     });
@@ -57,16 +37,7 @@ describe("settings categories", () => {
     expect(findPage("nope")).toBeNull();
     expect(findPage(null)).toBeNull();
     expect(findPage("appearance")).toBeNull();
-    expect(allPages()).toHaveLength(13);
-  });
-
-  it("finds the spaces page by template, space and agent", () => {
-    for (const query of ["template", "space", "agent"]) {
-      expect(
-        filterGroups(query).flatMap((g) => g.pages.map((p) => p.id)),
-        query,
-      ).toContain("spaces");
-    }
+    expect(allPages()).toHaveLength(5);
   });
 
   it("matches ignoring case and surrounding blanks; an empty query matches nothing", () => {
@@ -76,8 +47,8 @@ describe("settings categories", () => {
   });
 
   it("filters by page title, keeping the group", () => {
-    expect(filterGroups("trusted").map((g) => [g.title, g.pages.map((p) => p.id)])).toEqual([
-      ["Workspace", ["trusted-projects"]],
+    expect(filterGroups("notif").map((g) => [g.title, g.pages.map((p) => p.id)])).toEqual([
+      ["Backend", ["notifications"]],
     ]);
   });
 
@@ -88,13 +59,13 @@ describe("settings categories", () => {
   });
 
   it("filters by the label of a setting", () => {
-    expect(filterGroups("hidden folders").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
-      "explorer",
+    expect(filterGroups("limit in total").flatMap((g) => g.pages.map((p) => p.id))).toEqual([
+      "server",
     ]);
   });
 
   it("hides groups without a match and returns all for a blank query", () => {
     expect(filterGroups("zzz")).toEqual([]);
-    expect(filterGroups("   ")).toHaveLength(3);
+    expect(filterGroups("   ")).toHaveLength(2);
   });
 });

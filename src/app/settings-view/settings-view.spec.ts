@@ -10,7 +10,7 @@ import { HooksOffer } from "../core/hooks-offer";
 import { ServerRestart } from "../core/server-restart";
 import { TauriBridge } from "../core/tauri";
 import { UiState, UI_STORAGE, UI_STATE_KEY, type UiStorage } from "../core/ui-state";
-import { moved, SettingsView, withRoot } from "./settings-view";
+import { SettingsView } from "./settings-view";
 import { provideAppearanceSettings } from "./appearance-settings";
 import { overrideEditors } from "./settings-editors.mock";
 
@@ -20,36 +20,6 @@ vi.mock("@tauri-apps/api/core", async () => ({
 vi.mock("@tauri-apps/api/event", async () => ({
   listen: (await import("../core/tauri.mock")).tauri.listen,
 }));
-
-describe("explorer root helpers", () => {
-  it("moves an item and clamps at the ends", () => {
-    expect(moved(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
-    expect(moved(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
-    expect(moved(["a", "b"], 0, -1)).toEqual(["a", "b"]);
-  });
-
-  it("appends a new root once", () => {
-    expect(withRoot(["~"], "/srv")).toEqual(["~", "/srv"]);
-    expect(withRoot(["~", "/srv"], "/srv")).toEqual(["~", "/srv"]);
-  });
-
-  it("treats the absolute and the ~ spelling of a root as the same", () => {
-    const home = "/Users/x";
-    expect(withRoot(["~/Source"], "/Users/x/Source", home)).toEqual(["~/Source"]);
-    expect(withRoot(["~"], "/Users/x", home)).toEqual(["~"]);
-    expect(withRoot(["~"], "/Users/x/", home)).toEqual(["~"]);
-    expect(withRoot(["/Users/x/Source"], "/Users/x/Source/", home)).toEqual(["/Users/x/Source"]);
-    expect(withRoot(["~"], "/Users/xy", home)).toEqual(["~", "/Users/xy"]);
-  });
-
-  it("matches Windows spellings of a root below the home directory", () => {
-    const home = "C:\\Users\\x";
-    expect(withRoot(["~/Source"], "C:\\Users\\x\\Source", home)).toEqual(["~/Source"]);
-    expect(withRoot(["~"], "c:\\users\\X\\", home)).toEqual(["~"]);
-    expect(withRoot(["~"], "C:\\Users\\xy", home)).toEqual(["~", "C:\\Users\\xy"]);
-    expect(withRoot(["~"], "D:\\src", home)).toEqual(["~", "D:\\src"]);
-  });
-});
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -93,73 +63,26 @@ function setup(
   return { fixture, host, store, schemes, option };
 }
 
-describe("SettingsView explorer section", () => {
-  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
-
-  const button = (host: HTMLElement, label: string) =>
-    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-
-  it("lists the roots and keeps the last one", () => {
-    const { host } = setup(null, ["~"], "explorer");
-    expect(host.querySelector(".path")!.textContent).toBe("~");
-    expect(button(host, "Remove ~").disabled).toBe(true);
-    expect(button(host, "Move ~ up").disabled).toBe(true);
-  });
-
-  it("removes and reorders roots", () => {
-    const { host } = setup(null, ["~", "/srv"], "explorer");
-    button(host, "Move /srv up").click();
-    expect(tauri.calls("set_explorer_roots")).toEqual([{ roots: ["/srv", "~"] }]);
-  });
-
-  it("removes a root", () => {
-    const { host } = setup(null, ["~", "/srv"], "explorer");
-    button(host, "Remove ~").click();
-    expect(tauri.calls("set_explorer_roots")).toEqual([{ roots: ["/srv"] }]);
-  });
-
-  it("adds a folder from the picker and ignores a cancel", async () => {
-    const { host } = setup(null, ["~"], "explorer");
-    const pick = vi.spyOn(TestBed.inject(TauriBridge), "pickDirectory");
-    pick.mockResolvedValueOnce(null).mockResolvedValueOnce("/srv/projects");
-    const add = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-      b.textContent?.includes("Add folder"),
-    )!;
-    add.click();
-    await Promise.resolve();
-    expect(tauri.calls("set_explorer_roots")).toEqual([]);
-    add.click();
-    await vi.waitFor(() =>
-      expect(tauri.calls("set_explorer_roots")).toEqual([{ roots: ["~", "/srv/projects"] }]),
-    );
-  });
-
-  it("saves the hidden folders option and shows a write error", async () => {
-    tauri.reset();
-    const { fixture, host } = setup(null, ["~"], "explorer");
-    tauri.answer("set_explorer_show_hidden", () => {
-      throw new Error("read-only");
-    });
-    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    box.checked = true;
-    box.dispatchEvent(new Event("change"));
-    await vi.waitFor(() =>
-      expect(tauri.calls("set_explorer_show_hidden")).toEqual([{ show: true }]),
-    );
-    await Promise.resolve();
-    fixture.detectChanges();
-    expect(host.querySelector(".error")?.textContent).toContain("read-only");
-  });
-});
-
 describe("SettingsView agents section", () => {
   beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
 
   it("lists the harnesses with their availability", async () => {
     const { fixture, host, store } = setup(undefined, undefined, "agents");
     tauri.answer("get_harnesses", () => [
-      { id: "claude", command: ["claude"], models: ["opus"], defaultModel: null, available: true },
-      { id: "copilot", command: ["copilot"], models: [], defaultModel: null, available: false },
+      {
+        id: "claude",
+        command: ["claude"],
+        models: ["opus"],
+        defaultModel: null,
+        available: true,
+      },
+      {
+        id: "copilot",
+        command: ["copilot"],
+        models: [],
+        defaultModel: null,
+        available: false,
+      },
     ]);
     // A settings change (config.json edited) reads the harnesses again.
     store["_settings"].set({ ...DEFAULT_SETTINGS, warnings: ["x"] });
@@ -203,8 +126,20 @@ describe("SettingsView agent actions", () => {
     const { fixture, host, store } = setup(undefined, undefined, "agents");
     tauri.answer("get_agent_actions", () => ({
       actions: [
-        { id: "plan", label: "Plan", on: "issue", prompt: "Plan {nr}", source: "default" },
-        { id: "refine", label: "Refine", on: "issue", prompt: "/x {nr}", source: "user" },
+        {
+          id: "plan",
+          label: "Plan",
+          on: "issue",
+          prompt: "Plan {nr}",
+          source: "default",
+        },
+        {
+          id: "refine",
+          label: "Refine",
+          on: "issue",
+          prompt: "/x {nr}",
+          source: "user",
+        },
       ],
       note: null,
     }));
@@ -218,50 +153,6 @@ describe("SettingsView agent actions", () => {
     expect(rows[0]).toContain("default");
     expect(rows[1]).toContain("user");
     expect(tauri.calls("get_agent_actions")[0]).toEqual({ root: null });
-  });
-});
-
-describe("SettingsView trusted projects section", () => {
-  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
-
-  const revokeButtons = (host: HTMLElement) => [
-    ...host.querySelectorAll<HTMLButtonElement>('ul[aria-label="Trusted projects"] button'),
-  ];
-
-  it("says so when no project is trusted", () => {
-    const { host } = setup(undefined, undefined, "trusted-projects");
-    expect(revokeButtons(host)).toHaveLength(0);
-    expect(host.textContent).toContain("No project is trusted.");
-  });
-
-  it("lists the roots and revokes one", async () => {
-    const { fixture, host, store } = setup(undefined, undefined, "trusted-projects");
-    tauri.answer("revoke_project", () => undefined);
-    store["_settings"].set({
-      ...DEFAULT_SETTINGS,
-      trustedProjects: { "/work/b": "h2", "/work/a": "h1" },
-    });
-    fixture.detectChanges();
-    const rows = [...host.querySelectorAll('ul[aria-label="Trusted projects"] .path')];
-    expect(rows.map((r) => r.textContent)).toEqual(["/work/a", "/work/b"]);
-    revokeButtons(host)[0].click();
-    await new Promise((resolve) => setTimeout(resolve));
-    fixture.detectChanges();
-    expect(tauri.calls("revoke_project")).toEqual([{ root: "/work/a" }]);
-    expect(store.settings().trustedProjects).toEqual({ "/work/b": "h2" });
-    expect(revokeButtons(host)).toHaveLength(1);
-  });
-
-  it("keeps the root and reports the error when the revoke fails", async () => {
-    const { fixture, store } = setup(undefined, undefined, "trusted-projects");
-    tauri.answer("revoke_project", () => {
-      throw "disk full";
-    });
-    store["_settings"].set({ ...DEFAULT_SETTINGS, trustedProjects: { "/work/a": "h1" } });
-    await store.revokeProject("/work/a");
-    fixture.detectChanges();
-    expect(store.settings().trustedProjects).toEqual({ "/work/a": "h1" });
-    expect(store.writeError()).toContain("disk full");
   });
 });
 
@@ -412,7 +303,10 @@ describe("SettingsView categories", () => {
     async function server(
       statuses: unknown[],
       available = ["claude", "copilot", "gemini"],
-    ): Promise<{ fixture: ReturnType<typeof setup>["fixture"]; host: HTMLElement }> {
+    ): Promise<{
+      fixture: ReturnType<typeof setup>["fixture"];
+      host: HTMLElement;
+    }> {
       const { fixture, host } = setup(undefined, undefined, "server");
       tauri.answer("hooks_status", () => statuses);
       tauri.answer("get_harnesses", () => harnesses(available));
@@ -563,7 +457,10 @@ describe("SettingsView categories", () => {
 
   it("restores the collapsed groups from the stored state", () => {
     storage = memoryStorage({
-      [UI_STATE_KEY]: JSON.stringify({ settingsPage: "agents", settingsCollapsed: ["backend"] }),
+      [UI_STATE_KEY]: JSON.stringify({
+        settingsPage: "agents",
+        settingsCollapsed: ["backend"],
+      }),
     });
     const { host } = setup(undefined, undefined, "agents");
     expect(item(host, "g:backend")!.parentElement!.getAttribute("aria-expanded")).toBe("false");
@@ -573,7 +470,9 @@ describe("SettingsView categories", () => {
 
   it("persists a group opened again", () => {
     const mem = memoryStorage({
-      [UI_STATE_KEY]: JSON.stringify({ settingsCollapsed: ["backend", "workspace"] }),
+      [UI_STATE_KEY]: JSON.stringify({
+        settingsCollapsed: ["backend", "workspace"],
+      }),
     });
     storage = mem;
     const { fixture, host } = setup();
@@ -630,7 +529,12 @@ describe("SettingsView categories", () => {
       added: [],
       changed: [{ path: "theme", before: "dark", after: "light" }],
       removed: args?.["mode"] === "replace" ? [{ path: "sidebar.layout", before: "split" }] : [],
-      invalid: [{ path: "terminal.fontSize", reason: "terminal.fontSize 1 must be a number" }],
+      invalid: [
+        {
+          path: "terminal.fontSize",
+          reason: "terminal.fontSize 1 must be a number",
+        },
+      ],
       skipped: [{ path: "trustedProjects", reason: "per machine, never imported" }],
     }));
     tauri.answer("settings_import_apply", () => ({

@@ -6,6 +6,8 @@
 />
 <!-- Holds the templates of poimen's sections on helix's Appearance page; renders nothing itself. -->
 <app-appearance-settings />
+<!-- Registers the Workspace pages and holds their templates; renders nothing itself. -->
+<app-workspace-settings />
 
 <!-- The current pages as custom items of settings-pages.ts; the item id is the page id. -->
 <ng-template #content let-item>
@@ -14,117 +16,6 @@
       <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
     }
     @switch (item.id) {
-      @case ("explorer") {
-        <section aria-label="Explorer">
-          <p class="hint">
-            The folders the Explorer view starts from; folders under your home are saved as ~/….
-          </p>
-          <ul class="rows" aria-label="Explorer folders">
-            @for (
-              root of settings().explorerRoots;
-              track root;
-              let i = $index, first = $first, last = $last
-            ) {
-              <li class="row-item">
-                <span class="path" [title]="root">{{ root }}</span>
-                <span class="actions">
-                  <button
-                    hx-button
-                    size="small"
-                    variant="text"
-                    severity="secondary"
-                    type="button"
-                    [attr.aria-label]="'Move ' + root + ' up'"
-                    title="Move up"
-                    [disabled]="first"
-                    (click)="moveRoot(i, -1)"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    hx-button
-                    size="small"
-                    variant="text"
-                    severity="secondary"
-                    type="button"
-                    [attr.aria-label]="'Move ' + root + ' down'"
-                    title="Move down"
-                    [disabled]="last"
-                    (click)="moveRoot(i, 1)"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    hx-button
-                    size="small"
-                    variant="text"
-                    severity="danger"
-                    type="button"
-                    [attr.aria-label]="'Remove ' + root"
-                    title="Remove"
-                    [disabled]="first && last"
-                    (click)="removeRoot(i)"
-                  >
-                    ×
-                  </button>
-                </span>
-              </li>
-            }
-          </ul>
-          <div class="toolbar-row">
-            <button
-              hx-button
-              size="small"
-              variant="outlined"
-              severity="secondary"
-              type="button"
-              (click)="addRoot()"
-            >
-              Add folder…
-            </button>
-            <label class="check">
-              <input
-                hx-checkbox
-                type="checkbox"
-                [checked]="settings().explorerShowHidden"
-                (change)="setShowHidden($event)"
-              />
-              Show hidden folders
-            </label>
-          </div>
-        </section>
-      }
-      @case ("trusted-projects") {
-        <section aria-label="Trusted projects">
-          <p class="hint">
-            Repositories whose project file (<code>.poimen/config.json</code>) may run its commands.
-            The trust ends when the file changes.
-          </p>
-          @if (trustedRoots().length === 0) {
-            <p class="hint">No project is trusted.</p>
-          } @else {
-            <ul class="rows" aria-label="Trusted projects">
-              @for (root of trustedRoots(); track root) {
-                <li class="row-item">
-                  <span class="path" [title]="root">{{ root }}</span>
-                  <span class="actions">
-                    <button
-                      hx-button
-                      size="small"
-                      variant="outlined"
-                      severity="danger"
-                      type="button"
-                      (click)="revokeProject(root)"
-                    >
-                      Revoke
-                    </button>
-                  </span>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-      }
       @case ("server") {
         <section aria-label="Server">
           <h3>Server</h3>
@@ -402,30 +293,6 @@
       }
       @case ("machines") {
         <app-machines-page />
-      }
-      @case ("spaces") {
-        <app-space-templates-editor />
-      }
-      @case ("keyboard") {
-        @defer {
-          <app-shortcuts-editor />
-        }
-      }
-      @case ("snippets") {
-        <app-snippets-editor />
-      }
-      @case ("palette") {
-        <app-palette-editor />
-      }
-      @case ("schedules") {
-        @defer {
-          <app-schedules-editor />
-        }
-      }
-      @case ("layouts") {
-        @defer {
-          <app-layouts-editor />
-        }
       }
       @case ("transfer") {
         <section aria-label="Export and import">

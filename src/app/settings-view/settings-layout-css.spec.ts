@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
 import { settingsPages } from "./settings-pages";
+import { workspacePages, type WorkspaceToggles } from "./workspace-settings";
 
 const css = (path: string): string => readFileSync(path, "utf8");
 
@@ -30,7 +31,18 @@ describe("settings page styles", () => {
   });
 
   it("marks the pages with tables or editors as wide", () => {
-    const pages = settingsPages(() => ({}) as TemplateRef<unknown>);
+    const toggle = { get: () => false, set: () => Promise.resolve() };
+    const toggles: WorkspaceToggles = {
+      showHidden: toggle,
+      paletteSource: () => toggle,
+      schedulesPaused: toggle,
+    };
+    const pages = [
+      ...workspacePages(() => {
+        throw new Error("no template is read");
+      }, toggles),
+      ...settingsPages(() => ({}) as TemplateRef<unknown>),
+    ];
     expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([
       "spaces",
       "layouts",

@@ -28,7 +28,6 @@ const LEGACY: Record<string, number> = {
   "src/app/notifications/notifications.html": 1,
   "src/app/settings-view/layout-tabs-editor.html": 9,
   "src/app/settings-view/layouts-editor.html": 3,
-  "src/app/settings-view/settings-view.html": 5,
   "src/app/settings-view/space-templates-editor.html": 6,
   "src/app/sidebar/machines-section/machines-section.html": 2,
   "src/app/sidebar/space-card.html": 18,
