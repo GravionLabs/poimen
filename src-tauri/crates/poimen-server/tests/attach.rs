@@ -3,6 +3,9 @@
 //! Most tests drive POSIX shell scripts (`sh -c`, `printf`, `stty`, `head`) and are Unix-only on
 //! purpose; Windows runs the platform-free ones, `terminal.detach` and a `cmd.exe` smoke test.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -17,21 +20,14 @@ use poimen_client::{Attachment, Client, ClientError};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-at-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-at-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -57,7 +53,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&config.socket);
     let work = env.dir.join("work").canonicalize().unwrap();
     let space = client

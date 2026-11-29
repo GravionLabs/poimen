@@ -6,6 +6,9 @@
 //! platform; the real `poimen-pty-host` (in-process) with a real shell on Unix. Every server and
 //! host lives in a temp directory: no test touches the user's server.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -27,13 +30,12 @@ use serde_json::{Value, json};
 const WAIT: Duration = Duration::from_secs(10);
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-adopt-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-adopt-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -69,21 +71,15 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 /// Binds and serves a server; the receiver gets a value once a `server.shutdown` is done.
-fn start(config: &Config) -> (Client, Receiver<()>) {
+fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
     let server = Server::bind(config.clone()).unwrap();
     let (tx, rx) = mpsc::channel();
     // Stands in for the process exit of the binary; the test process lives on.
     server.on_shutdown(move || {
         let _ = tx.send(());
     });
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     (Client::new(&config.socket), rx)
 }
 
@@ -208,7 +204,7 @@ fn a_second_server_adopts_the_host_with_its_id_screen_status_and_tokens() {
         let _ = tx.send(format!("second: {:?}", second.read()));
         while second.read().is_some() {}
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -258,7 +254,7 @@ fn a_second_server_adopts_the_host_with_its_id_screen_status_and_tokens() {
             .ends_with(PathBuf::from("hosts").join(&id))
     );
 
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(said(&rx), "second: Some(Attach { since: 0 })");
     let terminals = b.list_terminals(None).unwrap();
     assert_eq!(terminals.len(), 1);
@@ -340,7 +336,7 @@ fn a_gap_of_the_ring_is_one_marker_line_in_the_adopted_grid() {
         second.output(40, "$ ready");
         while second.read().is_some() {}
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -354,7 +350,7 @@ fn a_gap_of_the_ring_is_one_marker_line_in_the_adopted_grid() {
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
 
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(said(&rx), "Some(Attach { since: 0 })");
     let s = wait_for_screen(&b, &id, "ready");
     let lines: Vec<&str> = s
@@ -397,7 +393,7 @@ fn restart_with_gap(
         second.output(4, "ready");
         while second.read().is_some() {}
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -413,7 +409,7 @@ fn restart_with_gap(
     let log = env.state_file().with_file_name("history").join(&id);
     damage(&log);
 
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(said(&rx), "Some(Attach { since: 0 })");
     let s = wait_for_screen(&b, &id, "ready");
     // The server is alive and answers.
@@ -524,7 +520,7 @@ fn a_host_that_does_not_answer_is_dropped_and_its_leaf_leaves_the_tree() {
     let env = Env::new("dropped");
     let (endpoint, rx) = standing_host(&env, 3);
     write_state(&env, &endpoint, 3);
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(said(&rx), "Some(Attach { since: 0 })");
     let terminals = b.list_terminals(None).unwrap();
     let ids: Vec<&str> = terminals.iter().map(|t| t.id.as_str()).collect();
@@ -557,7 +553,7 @@ fn the_terminals_of_a_backup_are_adopted_when_the_main_file_is_damaged() {
     bak.push(".bak");
     std::fs::rename(&state, &bak).unwrap();
     std::fs::write(&state, "{ torn").unwrap();
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(said(&rx), "Some(Attach { since: 0 })");
     let ids: Vec<String> = b
         .list_terminals(None)
@@ -584,7 +580,7 @@ fn a_host_behind_the_seq_read_from_it_is_another_one_and_is_not_adopted() {
     let (endpoint, _rx) = standing_host(&env, 3);
     // The previous server read up to record 10 from t1: a host at 3 is not that host.
     write_state(&env, &endpoint, 10);
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert!(b.list_terminals(None).unwrap().is_empty());
     assert!(b.list_layout().unwrap().tabs.is_empty());
 }
@@ -599,7 +595,7 @@ fn a_shutdown_without_keep_terminals_still_ends_them_and_leaves_no_list() {
         let mut killer = Peer::accept(&listener, 0, &start.endpoint);
         let _ = tx.send(format!("{:?} {:?}", killer.read(), killer.read()));
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     a.create_terminal(&TerminalCreate {
         space_id: space,
@@ -618,7 +614,7 @@ fn a_shutdown_without_keep_terminals_still_ends_them_and_leaves_no_list() {
 fn a_real_shell_keeps_running_across_a_server_restart() {
     let env = Env::new("real");
     let host = || PtyHost::launch(poimen_pty_host::spawn_in_thread);
-    let (a, a_down) = start(&env.config(1, host()));
+    let (a, a_down) = start(&env.dir, &env.config(1, host()));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -634,7 +630,7 @@ fn a_real_shell_keeps_running_across_a_server_restart() {
     a.shutdown_keeping_terminals().unwrap();
     a_down.recv_timeout(WAIT).unwrap();
 
-    let (b, _) = start(&env.config(2, host()));
+    let (b, _) = start(&env.dir, &env.config(2, host()));
     let terminals = b.list_terminals(None).unwrap();
     assert_eq!(terminals.len(), 1);
     assert_eq!(terminals[0].id, id);
@@ -662,7 +658,7 @@ fn host_gone_after_a_shutdown(name: &str) -> (Env, String, PathBuf) {
         while peer.read().is_some() {}
         // The listener goes with the script: nobody answers at the endpoint any more.
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -692,7 +688,7 @@ fn listed(env: &Env) -> Vec<Value> {
 #[test]
 fn a_terminal_whose_host_is_gone_but_whose_log_exists_is_kept_as_read_only_history() {
     let (env, id, _) = host_gone_after_a_shutdown("ended");
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     let terminals = b.list_terminals(None).unwrap();
     assert_eq!(terminals.len(), 1);
     let t = &terminals[0];
@@ -733,11 +729,11 @@ fn a_terminal_whose_host_is_gone_but_whose_log_exists_is_kept_as_read_only_histo
 #[test]
 fn an_ended_terminal_survives_a_second_restart() {
     let (env, id, _) = host_gone_after_a_shutdown("ended-twice");
-    let (b, b_down) = start(&env.config(2, no_new_host()));
+    let (b, b_down) = start(&env.dir, &env.config(2, no_new_host()));
     assert_eq!(b.list_terminals(None).unwrap().len(), 1);
     b.shutdown_keeping_terminals().unwrap();
     b_down.recv_timeout(WAIT).unwrap();
-    let (c, _) = start(&env.config(3, no_new_host()));
+    let (c, _) = start(&env.dir, &env.config(3, no_new_host()));
     let s = screen(&c, &id);
     assert!(s.contains("early") && s.contains("middle"), "{s:?}");
 }
@@ -746,7 +742,7 @@ fn an_ended_terminal_survives_a_second_restart() {
 fn a_terminal_whose_host_is_gone_without_a_usable_log_is_dropped() {
     let (env, _, log) = host_gone_after_a_shutdown("no-log");
     std::fs::remove_file(log).unwrap();
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     assert!(b.list_terminals(None).unwrap().is_empty());
     assert!(listed(&env).is_empty());
 }

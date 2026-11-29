@@ -2,7 +2,10 @@
 //! temporary socket and a temporary home (never the user's server or config). Unix-only.
 #![cfg(unix)]
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -19,22 +22,16 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 
 struct Fixture {
-    dir: PathBuf,
     home: PathBuf,
     client: Client,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    /// Ends the server and removes the directory.
+    _guard: ServerDir,
 }
 
 fn fixture(name: &str, config: &str) -> Fixture {
-    let dir = PathBuf::from("/tmp").join(format!("pr-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("work")).unwrap();
-    let dir = dir.canonicalize().unwrap();
+    let guard = ServerDir::new_in(Path::new("/tmp"), &format!("pr-{name}-"));
+    std::fs::create_dir_all(guard.join("work")).unwrap();
+    let dir = guard.canonicalize().unwrap();
     let home = dir.join("home");
     let file = poimen_core::settings::config_path(&home);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -48,12 +45,16 @@ fn fixture(name: &str, config: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(server_config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&server_config.socket);
     client
         .create_space("work", &dir.join("work").display().to_string())
         .unwrap();
-    Fixture { dir, home, client }
+    Fixture {
+        home,
+        client,
+        _guard: guard,
+    }
 }
 
 impl Fixture {

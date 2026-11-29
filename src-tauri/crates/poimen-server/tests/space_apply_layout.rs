@@ -3,6 +3,9 @@
 //! server, home or config. The panes run the default shell, and the commands the layout types
 //! write marker files in the temp repository.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -23,13 +26,12 @@ fn marker(name: &str) -> String {
 }
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-apply-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-apply-{name}-"));
         for sub in ["repo/.poimen", "other/.poimen"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
         }
@@ -72,14 +74,8 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        self.dir.serve(server);
         Client::new(&config.socket)
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

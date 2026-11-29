@@ -2,7 +2,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
-use std::thread;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
@@ -10,8 +12,7 @@ use poimen_server::{Config, PtyHost, Server};
 
 #[test]
 fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
-    let dir = std::env::temp_dir().join(format!("poimen-memory-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new("poimen-memory-");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -25,7 +26,7 @@ fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client
@@ -58,5 +59,4 @@ fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
     let (r, e) = (find(&running), find(&exited));
     assert!(r.memory_bytes.is_some_and(|b| b > 0), "{r:?}");
     assert_eq!(e.memory_bytes, None);
-    let _ = std::fs::remove_dir_all(&dir);
 }

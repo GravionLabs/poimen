@@ -1,5 +1,8 @@
 //! Client kinds on `events.subscribe`: a real server on a temp socket, the real client.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -8,10 +11,8 @@ use poimen_client::protocol::{ClientInfo, ClientKind, Event};
 use poimen_client::{Client, EventStream};
 use poimen_server::{Config, PtyHost, Server};
 
-fn start(name: &str) -> (Client, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("poimen-clients-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+fn start(name: &str) -> (Client, ServerDir) {
+    let dir = ServerDir::new(&format!("poimen-clients-{name}-"));
     let config = Config {
         socket: dir.join("run").join("server.sock"),
         state_file: dir.join("state").join("server.json"),
@@ -24,7 +25,7 @@ fn start(name: &str) -> (Client, std::path::PathBuf) {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     (Client::new(&config.socket), dir)
 }
 
@@ -60,7 +61,7 @@ fn info(kind: ClientKind) -> Option<ClientInfo> {
 
 #[test]
 fn ping_lists_connected_kinds_and_events_follow_connect_and_disconnect() {
-    let (client, dir) = start("kinds");
+    let (client, _dir) = start("kinds");
     assert!(client.ping().unwrap().clients.is_empty());
 
     let watcher = listen(client.subscribe_as(info(ClientKind::Tui)).unwrap());
@@ -91,12 +92,11 @@ fn ping_lists_connected_kinds_and_events_follow_connect_and_disconnect() {
     drop(old);
     assert_eq!(next_clients(&watcher), vec![ClientKind::Tui]);
     assert_eq!(client.ping().unwrap().clients, vec![ClientKind::Tui]);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn undeclared_subscribers_get_no_clients_changed() {
-    let (client, dir) = start("undeclared");
+    let (client, _dir) = start("undeclared");
     // An old client: no `client`. It must stay connected and never see the new event.
     let old = listen(client.subscribe().unwrap());
     let declared = listen(client.subscribe_as(info(ClientKind::Tui)).unwrap());
@@ -118,5 +118,4 @@ fn undeclared_subscribers_get_no_clients_changed() {
         client.ping().unwrap().clients,
         vec![ClientKind::Tui, ClientKind::Unknown]
     );
-    let _ = std::fs::remove_dir_all(dir);
 }

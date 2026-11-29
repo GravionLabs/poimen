@@ -6,8 +6,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
-use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -18,12 +19,9 @@ use poimen_server::{Config, PtyHost, Server};
 const LONG: Duration = Duration::from_secs(10);
 const MINUTE_MS: u64 = 60_000;
 
-/// The test directory and the server in it. Dropping stops the server first (its threads write
-/// into the directory), then the guard removes the directory.
+/// The test directory and the server in it.
 struct Env {
-    dir: PathBuf,
-    stopped: Receiver<()>,
-    _guard: tempfile::TempDir,
+    dir: ServerDir,
     sweep: Box<dyn Fn(u64) + Send + Sync>,
     client: Client,
 }
@@ -46,11 +44,7 @@ impl Env {
 
     /// As [`Env::new`]; `{dir}` in the config is the test directory, `{agent}` the fake agent.
     fn with_resume_timeout(name: &str, config: Option<&str>, resume: Duration) -> Self {
-        let guard = tempfile::Builder::new()
-            .prefix(&format!("poimen-hib-{name}-"))
-            .tempdir()
-            .unwrap();
-        let dir = guard.path().to_path_buf();
+        let dir = ServerDir::new(&format!("poimen-hib-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let home = dir.join("home");
         if let Some(text) = config {
@@ -75,19 +69,9 @@ impl Env {
         let server = Server::bind(config.clone()).unwrap();
         server.set_resume_timeout(resume);
         let sweep = Box::new(server.hibernate_sweeper());
-        let (stop_tx, stopped) = mpsc::channel();
-        server.on_shutdown(move || {
-            let _ = stop_tx.send(());
-        });
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
-        Self {
-            dir,
-            stopped,
-            _guard: guard,
-            sweep,
-            client,
-        }
+        Self { dir, sweep, client }
     }
 
     /// The fake agent: reports `SessionStart`, `UserPromptSubmit` and `Stop` for each prompt line;
@@ -166,14 +150,6 @@ impl Env {
 
     fn state_text(&self) -> String {
         std::fs::read_to_string(self.dir.join("state").join("server.json")).unwrap()
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        if self.client.shutdown().is_ok() {
-            let _ = self.stopped.recv_timeout(LONG);
-        }
     }
 }
 
@@ -324,7 +300,7 @@ fn hibernated_survives_a_server_restart() {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let terminals = Client::new(&config.socket).list_terminals(None).unwrap();
     let t = terminals.iter().find(|t| t.id == id).expect("adopted");
     assert_eq!(t.hibernated.as_ref(), Some(&before));

@@ -3,6 +3,9 @@
 //! sleeps); the agent's hook reports are sent by the test. Unix-only; never a real agent.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -19,7 +22,7 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::json;
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     own_space: String,
     other_space: String,
@@ -27,17 +30,10 @@ struct Fixture {
     home: PathBuf,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 /// `harnesses` makes the JSON of the `harnesses` map of the config from the directory `rec`, in
 /// which the fake harness writes to the named pipes `started`, `prompted`, `arg1`, `env` and `typed`.
 fn fixture(name: &str, harnesses: impl FnOnce(&Path) -> String) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-session-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-session-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     std::fs::create_dir_all(dir.join("other")).unwrap();
     let rec = dir.join("rec");
@@ -65,7 +61,7 @@ fn fixture(name: &str, harnesses: impl FnOnce(&Path) -> String) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let space = |name: &str| {
         let path = dir.join(name).canonicalize().unwrap();

@@ -4,6 +4,9 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,17 +17,8 @@ use poimen_server::{Config, PtyHost, Server};
 
 const WAIT: Duration = Duration::from_secs(20);
 
-struct Env(PathBuf);
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn server(name: &str) -> (Env, Client, String) {
-    let dir = std::env::temp_dir().join(format!("ph-s-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn server(name: &str) -> (ServerDir, Client, String) {
+    let dir = ServerDir::new(&format!("ph-s-{name}-"));
     std::fs::create_dir_all(&dir).unwrap();
     let config = Config {
         socket: dir.join("run").join("s.sock"),
@@ -35,13 +29,13 @@ fn server(name: &str) -> (Env, Client, String) {
         pty_host: PtyHost::Binary(PathBuf::from(env!("CARGO_BIN_EXE_poimen-pty-host"))),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let space = client
         .create_space("work", &dir.display().to_string())
         .unwrap()
         .id;
-    (Env(dir), client, space)
+    (dir, client, space)
 }
 
 fn sh(space: &str, script: &str) -> TerminalCreate {
@@ -63,7 +57,7 @@ fn a_terminal_runs_in_a_host_process_and_ends_with_its_child() {
         .unwrap()
         .id;
     // The host's endpoint is next to the server's socket.
-    assert!(env.0.join("run").join("hosts").join(&id).exists());
+    assert!(env.join("run").join("hosts").join(&id).exists());
     let mut a = client.attach(&id, AttachMode::Observe, false).unwrap();
     let mut out = String::from_utf8_lossy(&decode_bytes(&a.info.snapshot).unwrap()).into_owned();
     loop {
@@ -85,7 +79,7 @@ fn a_terminal_runs_in_a_host_process_and_ends_with_its_child() {
 fn closing_a_terminal_kills_its_host() {
     let (env, client, space) = server("close");
     let id = client.create_terminal(&sh(&space, "sleep 60")).unwrap().id;
-    let endpoint = env.0.join("run").join("hosts").join(&id);
+    let endpoint = env.join("run").join("hosts").join(&id);
     assert!(endpoint.exists());
     client.close_terminal(&id).unwrap();
     // The host ends after the kill and removes its endpoint.
@@ -103,7 +97,7 @@ fn closing_a_terminal_whose_child_reads_no_input_still_kills_its_host() {
         .create_terminal(&sh(&space, "stty raw -echo; sleep 60"))
         .unwrap()
         .id;
-    let endpoint = env.0.join("run").join("hosts").join(&id);
+    let endpoint = env.join("run").join("hosts").join(&id);
     // Far more than the PTY and the host connection hold: the host blocks on the PTY and stops
     // reading its connection.
     let chunk = "x".repeat(32 * 1024);

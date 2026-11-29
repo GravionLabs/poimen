@@ -71,7 +71,10 @@ export function testPatterns(root, files = tracked(root)) {
 // directory behind, and `/tmp` (a tmpfs on many Linux systems) runs out of inodes and the desktop with it.
 const TEMP_ROOT = /\benv::temp_dir\(\)/;
 const TEMP_CREATES = /\bcreate_dir(_all)?\(|\bfs::write\(|\bFile::create\(|\bOpenOptions\b/;
-const TEMP_GUARD = /\bTempDir\b|\bTestDir\b|\btempdir\(|\btempfile::/;
+const TEMP_GUARD = /\bTempDir\b|\bTestDir\b|\bServerDir\b|\btempdir\(|\btempfile::/;
+const INTEGRATION_TEST = /(^|\/)tests\/.*\.rs$/;
+// A path of the test's own under the temp directory (`/tmp` too): nothing removes it by itself.
+const TEMP_OWN_PATH = /(\benv::temp_dir\(\)|"\/tmp"\))\s*\.join\(/;
 const REMOVE = /\bremove_dir_all\(/g;
 
 /**
@@ -86,8 +89,13 @@ function removalsAfterUse(text) {
   return n;
 }
 
-/** True when the text creates files under `temp_dir()` and nothing removes them (a guard or a removal after use). */
-export function leaksTempDirs(text) {
+/**
+ * True when the text creates files under `temp_dir()` and nothing removes them (a guard or a removal after use).
+ * An integration test (`file` under `tests/`) may not name a path of its own there at all: a removal does not run
+ * when an assertion fails, and a server still running writes the directory back.
+ */
+export function leaksTempDirs(text, file = "") {
+  if (INTEGRATION_TEST.test(file) && TEMP_OWN_PATH.test(text)) return true;
   // Only the test module: production code may name `temp_dir()` and create files without leaking anything.
   const at = text.indexOf("#[cfg(test)]");
   text = at === -1 ? text : text.slice(at);
@@ -104,7 +112,7 @@ export function tempDirLeaks(root, files = tracked(root)) {
   for (const file of files) {
     if (!file.endsWith(".rs")) continue;
     const text = read(root, file);
-    if (isTestFile(file, text) && leaksTempDirs(text)) map.set(file, 1);
+    if (isTestFile(file, text) && leaksTempDirs(text, file)) map.set(file, 1);
   }
   return map;
 }
@@ -200,7 +208,7 @@ export const RATCHETS = [
     name: "test-temp-dirs",
     measure: tempDirLeaks,
     fixed: true,
-    fix: "create the directory with tempfile::TempDir and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
+    fix: "create the directory with tempfile::TempDir (ServerDir when a server runs in it) and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
   },
   { name: "doc-paths", measure: docPaths, fix: "correct the path in AGENTS.md or docs/agents/" },
   {

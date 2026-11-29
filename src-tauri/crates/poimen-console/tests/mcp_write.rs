@@ -2,6 +2,9 @@
 //! socket, with a stand-in for the app that answers the confirmations. Unix-only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -20,7 +23,7 @@ use serde_json::{Value, json};
 mod group;
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     /// The caller's space and terminal.
     own_space: String,
@@ -30,12 +33,6 @@ struct Fixture {
     /// A terminal of another space, idle.
     other_space: String,
     other: String,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 fn report(client: &Client, terminal: &str, seq: u64, status: AgentStatus) {
@@ -48,8 +45,7 @@ fn report(client: &Client, terminal: &str, seq: u64, status: AgentStatus) {
 }
 
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-mcpw-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-mcpw-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     std::fs::create_dir_all(dir.join("other")).unwrap();
     let config = Config {
@@ -64,7 +60,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let make_space = |name: &str| {
         let path = dir.join(name).canonicalize().unwrap();

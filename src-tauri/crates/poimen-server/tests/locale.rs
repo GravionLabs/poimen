@@ -7,6 +7,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
@@ -41,8 +44,7 @@ fn a_terminal_without_a_server_locale_reports_utf8() {
         "the child must start without a locale"
     );
 
-    let dir = std::env::temp_dir().join(format!("poimen-locale-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new("poimen-locale-");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -56,7 +58,7 @@ fn a_terminal_without_a_server_locale_reports_utf8() {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
 
     let work = dir.join("work").canonicalize().unwrap();
@@ -79,7 +81,6 @@ fn a_terminal_without_a_server_locale_reports_utf8() {
 
     let charmap = wait_for_file(&out);
     assert_eq!(charmap.trim(), "UTF-8");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn wait_for_file(path: &PathBuf) -> String {
