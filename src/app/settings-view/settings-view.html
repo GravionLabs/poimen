@@ -1,757 +1,646 @@
-<div class="shell">
-  <nav class="nav" aria-label="Settings categories">
-    <hx-field
-      ><input
-        hx-input
-        size="small"
-        #search
-        type="search"
-        class="search"
-        placeholder="Search settings"
-        aria-label="Search settings"
-        [value]="query()"
-        (input)="setQuery($event)"
-        (keydown)="searchKey($event)"
-    /></hx-field>
-    <ul class="tree" role="tree" aria-label="Settings">
-      @for (group of visibleGroups(); track group.id) {
-        <li role="none">
-          <div
-            class="node group"
-            role="treeitem"
-            [attr.data-node]="'g:' + group.id"
-            [attr.aria-expanded]="expanded(group.id)"
-            aria-selected="false"
-            [attr.tabindex]="tabStopNode() === 'g:' + group.id ? 0 : -1"
-            (click)="toggleGroup(group.id)"
-            (keydown)="treeKey($event, 'g:' + group.id)"
-          >
-            <span class="chev" aria-hidden="true">{{ expanded(group.id) ? "▾" : "▸" }}</span>
-            {{ group.title }}
-          </div>
-          @if (expanded(group.id)) {
-            <ul role="group" class="pages">
-              @for (page of group.pages; track page.id) {
-                <li role="none">
-                  <div
-                    class="node page-node"
-                    role="treeitem"
-                    [attr.data-node]="'p:' + page.id"
-                    [attr.aria-selected]="current().page.id === page.id"
-                    [class.on]="current().page.id === page.id"
-                    [attr.tabindex]="tabStopNode() === 'p:' + page.id ? 0 : -1"
-                    (click)="selectPage(page.id)"
-                    (keydown)="treeKey($event, 'p:' + page.id)"
-                  >
-                    {{ page.title }}
-                  </div>
-                </li>
-              }
-            </ul>
-          }
-        </li>
-      } @empty {
-        <li class="hint empty" role="none">No settings match.</li>
-      }
-    </ul>
-  </nav>
+<hx-settings-view
+  [page]="page()"
+  (pageChange)="selectPage($event)"
+  [collapsed]="collapsed()"
+  (collapsedChange)="setCollapsed($event)"
+/>
 
-  <main class="page-pane">
-    <header class="crumb">
-      <h1>
-        <span class="crumb-group">{{ current().group.title }}</span>
-        <span aria-hidden="true"> › </span>
-        <span class="crumb-page">{{ current().page.title }}</span>
-      </h1>
-    </header>
-    <div class="scroll">
-      <div class="page" [class.wide]="isWide()">
-        @if (writeError(); as reason) {
-          <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+<!-- The current pages as custom items of settings-pages.ts; the item id is the page id. -->
+<ng-template #content let-item>
+  @if (writeError(); as reason) {
+    <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+  }
+  @switch (item.id) {
+    @case ("appearance") {
+      <section aria-label="Appearance">
+        <hx-select-button
+          class="radios"
+          aria-label="Appearance"
+          size="small"
+          [options]="themeChoices"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+          [value]="settings().theme"
+          (valueChange)="setTheme($any($event))"
+        />
+        @if (appearanceFixed()) {
+          <p class="hint">
+            The color scheme fixes light or dark; use a light/dark pair to follow the appearance.
+          </p>
         }
-        @switch (current().page.id) {
-          @case ("appearance") {
-            <section aria-label="Appearance">
-              <hx-select-button
-                class="radios"
-                aria-label="Appearance"
-                size="small"
-                [options]="themeChoices"
-                optionLabel="label"
-                optionValue="value"
-                [allowEmpty]="false"
-                [value]="settings().theme"
-                [class.hit]="hit('Appearance')"
-                (valueChange)="setTheme($any($event))"
-              />
-              @if (appearanceFixed()) {
-                <p class="hint">
-                  The color scheme fixes light or dark; use a light/dark pair to follow the
-                  appearance.
-                </p>
-              }
-              <section aria-label="Color scheme">
-                <h2>Color scheme</h2>
-                <hx-select-button
-                  class="radios"
-                  aria-label="Scheme mode"
-                  size="small"
-                  [options]="modeChoices"
-                  optionLabel="label"
-                  optionValue="value"
-                  [allowEmpty]="false"
-                  [value]="mode()"
-                  [class.hit]="hit('Single scheme') || hit('Light/dark pair')"
-                  (valueChange)="setMode($any($event))"
-                />
-                <p class="hint">
-                  Hover or focus a scheme to preview it; click or press Enter to save it.
-                </p>
+        <section aria-label="Color scheme">
+          <h2>Color scheme</h2>
+          <hx-select-button
+            class="radios"
+            aria-label="Scheme mode"
+            size="small"
+            [options]="modeChoices"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+            [value]="mode()"
+            (valueChange)="setMode($any($event))"
+          />
+          <p class="hint">
+            Hover or focus a scheme to preview it; click or press Enter to save it.
+          </p>
 
-                @for (side of sides; track side) {
-                  <h3
-                    [id]="'list-' + side"
-                    [class.hit]="hit(side === 'dark' ? 'Dark schemes' : 'Light schemes')"
-                  >
-                    {{ side === "dark" ? "Dark" : "Light"
-                    }}{{ mode() === "pair" ? " scheme" : " schemes" }}
-                  </h3>
-                  <div
-                    class="list"
-                    role="listbox"
-                    [attr.aria-labelledby]="'list-' + side"
-                    (mouseleave)="leave($event)"
-                    (focusout)="blur($event)"
-                  >
-                    @for (scheme of groups()[side]; track scheme.name; let i = $index) {
-                      <div
-                        class="option"
-                        role="option"
-                        [attr.data-name]="scheme.name"
-                        [attr.aria-selected]="selected(side) === scheme.name"
-                        [class.on]="selected(side) === scheme.name"
-                        [attr.tabindex]="tabStop(side, scheme.name, i) ? 0 : -1"
-                        (mouseenter)="preview(scheme.name)"
-                        (focus)="preview(scheme.name)"
-                        (click)="save(side, scheme.name)"
-                        (keydown)="key($event, side, scheme.name, i)"
-                      >
-                        <span class="label">{{ scheme.label }}</span>
-                        <span class="swatches" aria-hidden="true">
-                          <span class="sw big" [style.background]="scheme.background"></span>
-                          <span class="sw big" [style.background]="scheme.foreground"></span>
-                          @for (color of scheme.ansi; track $index) {
-                            <span class="sw" [style.background]="color"></span>
-                          }
-                          <span class="sw big" [style.background]="scheme.ansi[5]"></span>
-                        </span>
-                      </div>
-                    }
-                  </div>
-                }
-              </section>
-              <section aria-label="Fonts">
-                <h2>Fonts</h2>
-                <div class="fields aligned">
-                  <hx-field
-                    class="field grow"
-                    [class.hit]="hit('Terminal font family')"
-                    label="Terminal font family"
-                  >
-                    <input
-                      hx-input
-                      size="small"
-                      type="text"
-                      list="mono-fonts"
-                      [placeholder]="defaultTerminalFont"
-                      [value]="settings().fontFamily ?? ''"
-                      (change)="setFont('terminal', $event)"
-                    />
-                  </hx-field>
-                  <hx-field
-                    class="field ratio"
-                    [class.hit]="hit('Terminal font size')"
-                    label="Terminal font size"
-                  >
-                    <input
-                      hx-input
-                      size="small"
-                      type="number"
-                      [attr.min]="terminalSizeRange[0]"
-                      [attr.max]="terminalSizeRange[1]"
-                      [placeholder]="defaultTerminalSize"
-                      [value]="settings().fontSize"
-                      (change)="setFontSize('terminal', $event)"
-                    />
-                  </hx-field>
-                </div>
-                <div class="fields aligned">
-                  <hx-field
-                    class="field grow"
-                    [class.hit]="hit('UI font family')"
-                    label="UI font family"
-                  >
-                    <input
-                      hx-input
-                      size="small"
-                      type="text"
-                      list="ui-fonts"
-                      placeholder="Default"
-                      [value]="settings().uiFontFamily ?? ''"
-                      (change)="setFont('ui', $event)"
-                    />
-                  </hx-field>
-                  <hx-field
-                    class="field ratio"
-                    [class.hit]="hit('UI font size')"
-                    label="UI font size"
-                  >
-                    <input
-                      hx-input
-                      size="small"
-                      type="number"
-                      [attr.min]="uiSizeRange[0]"
-                      [attr.max]="uiSizeRange[1]"
-                      [value]="settings().uiFontSize"
-                      (change)="setFontSize('ui', $event)"
-                    />
-                  </hx-field>
-                </div>
-                <datalist id="mono-fonts">
-                  @for (font of monoFonts; track font) {
-                    <option [value]="font"></option>
-                  }
-                </datalist>
-                <datalist id="ui-fonts">
-                  @for (font of uiFonts; track font) {
-                    <option [value]="font"></option>
-                  }
-                </datalist>
-              </section>
-              <section aria-label="Sounds">
-                <h2 [class.hit]="hit('Sounds')">Sounds</h2>
-                <p class="hint">
-                  Play a sound when an agent you are not looking at is blocked or done. The file is
-                  optional (up to 1 MiB); without one, a built-in tone plays.
-                </p>
-                @for (kind of soundKinds; track kind.id) {
-                  <div class="fields sound-row">
-                    <label class="check" [class.hit]="hit(kind.label)">
-                      <input
-                        hx-switch
-                        type="checkbox"
-                        [checked]="soundOn(kind.id)"
-                        (change)="setSoundOn(kind.id, $event)"
-                      />
-                      {{ kind.label }}
-                    </label>
-                    <hx-field
-                      class="field grow"
-                      [class.hit]="hit(kind.label)"
-                      [label]="kind.label + ' file'"
-                    >
-                      <input
-                        hx-input
-                        size="small"
-                        type="text"
-                        placeholder="Built-in tone"
-                        [value]="soundFile(kind.id)"
-                        (change)="setSoundFile(kind.id, $event)"
-                      />
-                    </hx-field>
-                    <button
-                      type="button"
-                      hx-button
-                      variant="outlined"
-                      severity="secondary"
-                      class="test"
-                      (click)="testSound(kind.id)"
-                    >
-                      Test
-                    </button>
-                  </div>
-                }
-                @if (soundProblem(); as problem) {
-                  <hx-message class="error" severity="error" size="small">{{ problem }}</hx-message>
-                }
-              </section>
-            </section>
-          }
-          @case ("explorer") {
-            <section aria-label="Explorer">
-              <p class="hint">
-                The folders the Explorer view starts from; folders under your home are saved as ~/….
-              </p>
-              <ul class="rows" aria-label="Explorer folders" [class.hit]="hit('Explorer folders')">
-                @for (
-                  root of settings().explorerRoots;
-                  track root;
-                  let i = $index, first = $first, last = $last
-                ) {
-                  <li class="row-item">
-                    <span class="path" [title]="root">{{ root }}</span>
-                    <span class="actions">
-                      <button
-                        hx-button
-                        size="small"
-                        variant="text"
-                        severity="secondary"
-                        type="button"
-                        [attr.aria-label]="'Move ' + root + ' up'"
-                        title="Move up"
-                        [disabled]="first"
-                        (click)="moveRoot(i, -1)"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        hx-button
-                        size="small"
-                        variant="text"
-                        severity="secondary"
-                        type="button"
-                        [attr.aria-label]="'Move ' + root + ' down'"
-                        title="Move down"
-                        [disabled]="last"
-                        (click)="moveRoot(i, 1)"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        hx-button
-                        size="small"
-                        variant="text"
-                        severity="danger"
-                        type="button"
-                        [attr.aria-label]="'Remove ' + root"
-                        title="Remove"
-                        [disabled]="first && last"
-                        (click)="removeRoot(i)"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  </li>
-                }
-              </ul>
-              <div class="toolbar-row">
-                <button
-                  hx-button
-                  size="small"
-                  variant="outlined"
-                  severity="secondary"
-                  type="button"
-                  [class.hit]="hit('Add folder')"
-                  (click)="addRoot()"
+          @for (side of sides; track side) {
+            <h3 [id]="'list-' + side">
+              {{ side === "dark" ? "Dark" : "Light"
+              }}{{ mode() === "pair" ? " scheme" : " schemes" }}
+            </h3>
+            <div
+              class="list"
+              role="listbox"
+              [attr.aria-labelledby]="'list-' + side"
+              (mouseleave)="leave($event)"
+              (focusout)="blur($event)"
+            >
+              @for (scheme of groups()[side]; track scheme.name; let i = $index) {
+                <div
+                  class="option"
+                  role="option"
+                  [attr.data-name]="scheme.name"
+                  [attr.aria-selected]="selected(side) === scheme.name"
+                  [class.on]="selected(side) === scheme.name"
+                  [attr.tabindex]="tabStop(side, scheme.name, i) ? 0 : -1"
+                  (mouseenter)="preview(scheme.name)"
+                  (focus)="preview(scheme.name)"
+                  (click)="save(side, scheme.name)"
+                  (keydown)="key($event, side, scheme.name, i)"
                 >
-                  Add folder…
-                </button>
-                <label class="check" [class.hit]="hit('Show hidden folders')">
-                  <input
-                    hx-checkbox
-                    type="checkbox"
-                    [checked]="settings().explorerShowHidden"
-                    (change)="setShowHidden($event)"
-                  />
-                  Show hidden folders
-                </label>
-              </div>
-            </section>
-          }
-          @case ("trusted-projects") {
-            <section aria-label="Trusted projects">
-              <p class="hint">
-                Repositories whose project file (<code>.poimen/config.json</code>) may run its
-                commands. The trust ends when the file changes.
-              </p>
-              @if (trustedRoots().length === 0) {
-                <p class="hint">No project is trusted.</p>
-              } @else {
-                <ul class="rows" aria-label="Trusted projects">
-                  @for (root of trustedRoots(); track root) {
-                    <li class="row-item">
-                      <span class="path" [title]="root">{{ root }}</span>
-                      <span class="actions">
-                        <button
-                          hx-button
-                          size="small"
-                          variant="outlined"
-                          severity="danger"
-                          type="button"
-                          [class.hit]="hit('Revoke')"
-                          (click)="revokeProject(root)"
-                        >
-                          Revoke
-                        </button>
-                      </span>
-                    </li>
-                  }
-                </ul>
+                  <span class="label">{{ scheme.label }}</span>
+                  <span class="swatches" aria-hidden="true">
+                    <span class="sw big" [style.background]="scheme.background"></span>
+                    <span class="sw big" [style.background]="scheme.foreground"></span>
+                    @for (color of scheme.ansi; track $index) {
+                      <span class="sw" [style.background]="color"></span>
+                    }
+                    <span class="sw big" [style.background]="scheme.ansi[5]"></span>
+                  </span>
+                </div>
               }
-            </section>
+            </div>
           }
-          @case ("server") {
-            <section aria-label="Server">
-              <h3>Server</h3>
-              <dl class="server-info" aria-label="poimen-server">
-                <dt>Version</dt>
-                <dd class="server-version">{{ serverInfo()?.version ?? "unknown" }}</dd>
-                <dt>State</dt>
-                <dd class="server-state">{{ serverState()?.state ?? "unknown" }}</dd>
-                <dt>Socket</dt>
-                <dd>
-                  <code class="server-socket">{{ socketPath() || "unknown" }}</code>
-                </dd>
-                <dt>Log</dt>
-                <dd>
-                  <code class="server-log">{{ logPath() || "unknown" }}</code>
-                </dd>
-              </dl>
-              <button
-                hx-button
-                type="button"
+        </section>
+        <section aria-label="Fonts">
+          <h2>Fonts</h2>
+          <div class="fields aligned">
+            <hx-field class="field grow" label="Terminal font family">
+              <input
+                hx-input
                 size="small"
+                type="text"
+                list="mono-fonts"
+                [placeholder]="defaultTerminalFont"
+                [value]="settings().fontFamily ?? ''"
+                (change)="setFont('terminal', $event)"
+              />
+            </hx-field>
+            <hx-field class="field ratio" label="Terminal font size">
+              <input
+                hx-input
+                size="small"
+                type="number"
+                [attr.min]="terminalSizeRange[0]"
+                [attr.max]="terminalSizeRange[1]"
+                [placeholder]="defaultTerminalSize"
+                [value]="settings().fontSize"
+                (change)="setFontSize('terminal', $event)"
+              />
+            </hx-field>
+          </div>
+          <div class="fields aligned">
+            <hx-field class="field grow" label="UI font family">
+              <input
+                hx-input
+                size="small"
+                type="text"
+                list="ui-fonts"
+                placeholder="Default"
+                [value]="settings().uiFontFamily ?? ''"
+                (change)="setFont('ui', $event)"
+              />
+            </hx-field>
+            <hx-field class="field ratio" label="UI font size">
+              <input
+                hx-input
+                size="small"
+                type="number"
+                [attr.min]="uiSizeRange[0]"
+                [attr.max]="uiSizeRange[1]"
+                [value]="settings().uiFontSize"
+                (change)="setFontSize('ui', $event)"
+              />
+            </hx-field>
+          </div>
+          <datalist id="mono-fonts">
+            @for (font of monoFonts; track font) {
+              <option [value]="font"></option>
+            }
+          </datalist>
+          <datalist id="ui-fonts">
+            @for (font of uiFonts; track font) {
+              <option [value]="font"></option>
+            }
+          </datalist>
+        </section>
+        <section aria-label="Sounds">
+          <h2>Sounds</h2>
+          <p class="hint">
+            Play a sound when an agent you are not looking at is blocked or done. The file is
+            optional (up to 1 MiB); without one, a built-in tone plays.
+          </p>
+          @for (kind of soundKinds; track kind.id) {
+            <div class="fields sound-row">
+              <label class="check">
+                <input
+                  hx-switch
+                  type="checkbox"
+                  [checked]="soundOn(kind.id)"
+                  (change)="setSoundOn(kind.id, $event)"
+                />
+                {{ kind.label }}
+              </label>
+              <hx-field class="field grow" [label]="kind.label + ' file'">
+                <input
+                  hx-input
+                  size="small"
+                  type="text"
+                  placeholder="Built-in tone"
+                  [value]="soundFile(kind.id)"
+                  (change)="setSoundFile(kind.id, $event)"
+                />
+              </hx-field>
+              <button
+                type="button"
+                hx-button
                 variant="outlined"
                 severity="secondary"
-                class="restart-server"
-                (click)="serverRestart.askRestart()"
+                class="test"
+                (click)="testSound(kind.id)"
               >
-                Restart server…
+                Test
               </button>
-              <h3 [class.hit]="hit('Terminal history')">Terminal history</h3>
-              <label class="check" [class.hit]="hit('Keep terminal history')">
-                <input
-                  hx-switch
-                  type="checkbox"
-                  [checked]="settings().terminalHistory.enabled"
-                  (change)="setHistory('enabled', $event)"
-                />
-                Keep terminal history on disk
-              </label>
-              <p class="hint">
-                Privacy: with this on, everything a terminal prints (including anything secret that
-                appears on screen) is stored in files in the server's state directory, readable only
-                by you, so a terminal can show its output again after a reboot. Turning it off stops
-                writing; the logs that exist stay until their terminal is closed. Closing a terminal
-                removes its log.
-              </p>
-              <div class="fields aligned">
-                <hx-field
-                  class="field ratio"
-                  [class.hit]="hit('Limit per terminal')"
-                  label="Limit per terminal (MiB)"
-                >
-                  <input
-                    hx-input
-                    size="small"
-                    type="number"
-                    min="1"
-                    step="1"
-                    class="history-per-terminal"
-                    [value]="settings().terminalHistory.perTerminalMib"
-                    (change)="setHistory('perTerminalMib', $event)"
-                  />
-                </hx-field>
-                <hx-field
-                  class="field ratio"
-                  [class.hit]="hit('Limit in total')"
-                  label="Limit in total (MiB)"
-                >
-                  <input
-                    hx-input
-                    size="small"
-                    type="number"
-                    min="1"
-                    step="1"
-                    class="history-total"
-                    [value]="settings().terminalHistory.totalMib"
-                    (change)="setHistory('totalMib', $event)"
-                  />
-                </hx-field>
-              </div>
-              <h3 [class.hit]="hit('Agent hooks')">Agent hooks and MCP</h3>
-              <table class="integrations" aria-label="Agent hooks and MCP">
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th>
-                    <th scope="col">CLI</th>
-                    <th scope="col">Hooks</th>
-                    <th scope="col">MCP</th>
-                    <th scope="col">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (h of hooks.statuses(); track h.agent) {
-                    <tr [attr.data-agent]="h.agent">
-                      <th scope="row">{{ agentName(h.agent) }}</th>
-                      @if (hooks.cli().has(h.agent)) {
-                        <td>
-                          <hx-tag severity="success">✓ found</hx-tag>
-                        </td>
-                        <td>
-                          @if (stateTag(h.state); as tag) {
-                            <hx-tag [severity]="tag.severity"
-                              >{{ tag.icon }} {{ tag.label }}</hx-tag
-                            >
-                          }
-                        </td>
-                        <td>
-                          @if (stateTag(h.mcp); as tag) {
-                            <hx-tag [severity]="tag.severity"
-                              >{{ tag.icon }} {{ tag.label }}</hx-tag
-                            >
-                          } @else {
-                            <span class="hint">none</span>
-                          }
-                        </td>
-                        <td>
-                          @if (hooks.installing() === h.agent) {
-                            <span class="progress" role="status">Installing…</span>
-                          } @else if (installAction(h); as label) {
-                            <button
-                              hx-button
-                              type="button"
-                              size="small"
-                              variant="outlined"
-                              severity="secondary"
-                              [class.hit]="hit('Install hooks')"
-                              [disabled]="hooks.busy()"
-                              (click)="hooks.installAgent(h.agent)"
-                            >
-                              {{ label }}
-                            </button>
-                          }
-                          @if (hooks.errors()[h.agent]; as err) {
-                            <hx-message class="error" severity="error" size="small">{{
-                              err
-                            }}</hx-message>
-                          }
-                        </td>
-                      } @else {
-                        <td><hx-tag severity="secondary">? CLI not found</hx-tag></td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                      }
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <button
-                hx-button
-                type="button"
-                size="small"
-                variant="text"
-                class="refresh-hooks"
-                [disabled]="hooks.busy()"
-                (click)="hooks.refresh()"
-              >
-                Refresh
-              </button>
-            </section>
+            </div>
           }
-          @case ("agents") {
-            <section aria-label="Agents">
-              <table class="grid harnesses" aria-label="Harnesses" [class.hit]="hit('Harnesses')">
-                <thead>
-                  <tr>
-                    <th scope="col">Harness</th>
-                    <th scope="col">Command</th>
-                    <th scope="col">Availability</th>
-                    <th scope="col" [class.hit]="hit('Models')">Models</th>
-                    <th scope="col">Exit input</th>
-                    <th scope="col">Resume arguments</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (h of harnesses(); track h.id) {
-                    <tr>
-                      <td>
-                        <strong>{{ h.id }}</strong>
-                      </td>
-                      <td>
-                        <code>{{ h.command.join(" ") }}</code>
-                      </td>
-                      <td>
-                        <hx-tag [severity]="h.available ? 'success' : 'warn'">{{
-                          h.available ? "available" : "not found"
-                        }}</hx-tag>
-                      </td>
-                      <td>{{ h.models.join(", ") }}</td>
-                      <td>
-                        @if (h.exitInput) {
-                          <code>{{ h.exitInput }}</code>
-                        }
-                      </td>
-                      <td>
-                        @if (h.resumeArgs.length) {
-                          <code>{{ h.resumeArgs.join(" ") }}</code>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <p class="hint">Edit the <code>harnesses</code> key in config.json to change them.</p>
-              <label class="check" [class.hit]="hit('Claude Code: classic renderer')">
-                <input
-                  hx-switch
-                  type="checkbox"
-                  [checked]="settings().claudeClassicRenderer"
-                  (change)="setClassicRenderer($event)"
-                />
-                Claude Code: classic renderer (scrollbar in poimen; no focus view)
-              </label>
-              <p class="hint">
-                Sets <code>CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1</code> in terminals created
-                afterwards; running terminals keep their environment. Inside Claude Code,
-                <code>/tui default</code> is the alternative.
-              </p>
-              <label class="check" [class.hit]="hit('Keep the machine awake')">
-                <input
-                  hx-switch
-                  type="checkbox"
-                  [checked]="settings().keepAwake"
-                  (change)="setKeepAwake($event)"
-                />
-                Keep the machine awake while agents work
-              </label>
-              <p class="hint">
-                The server holds a sleep inhibitor while an agent is working or a run is running,
-                and lets go a minute after the last one stopped. It works with the app closed.
-              </p>
-              <h3>Supported agents</h3>
-              <table class="grid agent-kinds" aria-label="Supported agents">
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th>
-                    <th scope="col">Support</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (k of agentKinds; track k) {
-                    <tr>
-                      <td>
-                        <strong>{{ agentName(k) }}</strong>
-                      </td>
-                      <td>{{ agentSupport(k) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <p class="hint">
-                Other harnesses can be started and prompted, but show no status (no hooks).
-              </p>
-              <h3>Agent actions</h3>
-              <table
-                class="grid agent-actions"
-                aria-label="Agent actions"
-                [class.hit]="hit('Agent actions')"
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Action</th>
-                    <th scope="col">On</th>
-                    <th scope="col">Prompt</th>
-                    <th scope="col">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (a of agentActions(); track a.id) {
-                    <tr>
-                      <td>
-                        <strong>{{ a.label }}</strong>
-                      </td>
-                      <td>{{ a.on }}</td>
-                      <td>
-                        <code>{{ a.prompt }}</code>
-                      </td>
-                      <td class="source">{{ a.source }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-              <p class="hint">
-                Edit <code>github.agentActions</code> in config.json (or in
-                <code>.poimen/config.json</code> per repository) to change them.
-              </p>
-            </section>
+          @if (soundProblem(); as problem) {
+            <hx-message class="error" severity="error" size="small">{{ problem }}</hx-message>
           }
-          @case ("notifications") {
-            @defer {
-              <app-notifications-page />
-            }
-          }
-          @case ("machines") {
-            <app-machines-page />
-          }
-          @case ("spaces") {
-            <app-space-templates-editor />
-          }
-          @case ("keyboard") {
-            @defer {
-              <app-shortcuts-editor />
-            }
-          }
-          @case ("snippets") {
-            <app-snippets-editor />
-          }
-          @case ("palette") {
-            <app-palette-editor />
-          }
-          @case ("schedules") {
-            @defer {
-              <app-schedules-editor />
-            }
-          }
-          @case ("layouts") {
-            @defer {
-              <app-layouts-editor />
-            }
-          }
-          @case ("transfer") {
-            <section aria-label="Export and import">
-              <p class="hint">
-                Settings of <code>config.json</code> as a JSON file, for another machine or a
-                backup. Trusted projects are per machine and never exported or imported.
-              </p>
-              <div class="actions">
+        </section>
+      </section>
+    }
+    @case ("explorer") {
+      <section aria-label="Explorer">
+        <p class="hint">
+          The folders the Explorer view starts from; folders under your home are saved as ~/….
+        </p>
+        <ul class="rows" aria-label="Explorer folders">
+          @for (
+            root of settings().explorerRoots;
+            track root;
+            let i = $index, first = $first, last = $last
+          ) {
+            <li class="row-item">
+              <span class="path" [title]="root">{{ root }}</span>
+              <span class="actions">
                 <button
                   hx-button
                   size="small"
-                  variant="outlined"
+                  variant="text"
                   severity="secondary"
                   type="button"
-                  [class.hit]="hit('Export settings')"
-                  [disabled]="transfer.busy()"
-                  (click)="exportSettings()"
+                  [attr.aria-label]="'Move ' + root + ' up'"
+                  title="Move up"
+                  [disabled]="first"
+                  (click)="moveRoot(i, -1)"
                 >
-                  Export settings…
+                  ↑
                 </button>
                 <button
                   hx-button
                   size="small"
-                  variant="outlined"
+                  variant="text"
                   severity="secondary"
                   type="button"
-                  [class.hit]="hit('Import settings')"
-                  [disabled]="transfer.busy()"
-                  (click)="importSettings()"
+                  [attr.aria-label]="'Move ' + root + ' down'"
+                  title="Move down"
+                  [disabled]="last"
+                  (click)="moveRoot(i, 1)"
                 >
-                  Import settings…
+                  ↓
                 </button>
-              </div>
-              @if (transfer.error(); as message) {
-                <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
-              }
-              @if (transfer.message(); as message) {
-                <p class="hint" role="status">{{ message }}</p>
-              }
-              <app-settings-import-panel scope="all" />
-            </section>
+                <button
+                  hx-button
+                  size="small"
+                  variant="text"
+                  severity="danger"
+                  type="button"
+                  [attr.aria-label]="'Remove ' + root"
+                  title="Remove"
+                  [disabled]="first && last"
+                  (click)="removeRoot(i)"
+                >
+                  ×
+                </button>
+              </span>
+            </li>
           }
+        </ul>
+        <div class="toolbar-row">
+          <button
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            type="button"
+            (click)="addRoot()"
+          >
+            Add folder…
+          </button>
+          <label class="check">
+            <input
+              hx-checkbox
+              type="checkbox"
+              [checked]="settings().explorerShowHidden"
+              (change)="setShowHidden($event)"
+            />
+            Show hidden folders
+          </label>
+        </div>
+      </section>
+    }
+    @case ("trusted-projects") {
+      <section aria-label="Trusted projects">
+        <p class="hint">
+          Repositories whose project file (<code>.poimen/config.json</code>) may run its commands.
+          The trust ends when the file changes.
+        </p>
+        @if (trustedRoots().length === 0) {
+          <p class="hint">No project is trusted.</p>
+        } @else {
+          <ul class="rows" aria-label="Trusted projects">
+            @for (root of trustedRoots(); track root) {
+              <li class="row-item">
+                <span class="path" [title]="root">{{ root }}</span>
+                <span class="actions">
+                  <button
+                    hx-button
+                    size="small"
+                    variant="outlined"
+                    severity="danger"
+                    type="button"
+                    (click)="revokeProject(root)"
+                  >
+                    Revoke
+                  </button>
+                </span>
+              </li>
+            }
+          </ul>
         }
-      </div>
-    </div>
-  </main>
-</div>
+      </section>
+    }
+    @case ("server") {
+      <section aria-label="Server">
+        <h3>Server</h3>
+        <dl class="server-info" aria-label="poimen-server">
+          <dt>Version</dt>
+          <dd class="server-version">{{ serverInfo()?.version ?? "unknown" }}</dd>
+          <dt>State</dt>
+          <dd class="server-state">{{ serverState()?.state ?? "unknown" }}</dd>
+          <dt>Socket</dt>
+          <dd>
+            <code class="server-socket">{{ socketPath() || "unknown" }}</code>
+          </dd>
+          <dt>Log</dt>
+          <dd>
+            <code class="server-log">{{ logPath() || "unknown" }}</code>
+          </dd>
+        </dl>
+        <button
+          hx-button
+          type="button"
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          class="restart-server"
+          (click)="serverRestart.askRestart()"
+        >
+          Restart server…
+        </button>
+        <h3>Terminal history</h3>
+        <label class="check">
+          <input
+            hx-switch
+            type="checkbox"
+            [checked]="settings().terminalHistory.enabled"
+            (change)="setHistory('enabled', $event)"
+          />
+          Keep terminal history on disk
+        </label>
+        <p class="hint">
+          Privacy: with this on, everything a terminal prints (including anything secret that
+          appears on screen) is stored in files in the server's state directory, readable only by
+          you, so a terminal can show its output again after a reboot. Turning it off stops writing;
+          the logs that exist stay until their terminal is closed. Closing a terminal removes its
+          log.
+        </p>
+        <div class="fields aligned">
+          <hx-field class="field ratio" label="Limit per terminal (MiB)">
+            <input
+              hx-input
+              size="small"
+              type="number"
+              min="1"
+              step="1"
+              class="history-per-terminal"
+              [value]="settings().terminalHistory.perTerminalMib"
+              (change)="setHistory('perTerminalMib', $event)"
+            />
+          </hx-field>
+          <hx-field class="field ratio" label="Limit in total (MiB)">
+            <input
+              hx-input
+              size="small"
+              type="number"
+              min="1"
+              step="1"
+              class="history-total"
+              [value]="settings().terminalHistory.totalMib"
+              (change)="setHistory('totalMib', $event)"
+            />
+          </hx-field>
+        </div>
+        <h3>Agent hooks and MCP</h3>
+        <table class="integrations" aria-label="Agent hooks and MCP">
+          <thead>
+            <tr>
+              <th scope="col">Agent</th>
+              <th scope="col">CLI</th>
+              <th scope="col">Hooks</th>
+              <th scope="col">MCP</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (h of hooks.statuses(); track h.agent) {
+              <tr [attr.data-agent]="h.agent">
+                <th scope="row">{{ agentName(h.agent) }}</th>
+                @if (hooks.cli().has(h.agent)) {
+                  <td>
+                    <hx-tag severity="success">✓ found</hx-tag>
+                  </td>
+                  <td>
+                    @if (stateTag(h.state); as tag) {
+                      <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
+                    }
+                  </td>
+                  <td>
+                    @if (stateTag(h.mcp); as tag) {
+                      <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
+                    } @else {
+                      <span class="hint">none</span>
+                    }
+                  </td>
+                  <td>
+                    @if (hooks.installing() === h.agent) {
+                      <span class="progress" role="status">Installing…</span>
+                    } @else if (installAction(h); as label) {
+                      <button
+                        hx-button
+                        type="button"
+                        size="small"
+                        variant="outlined"
+                        severity="secondary"
+                        [disabled]="hooks.busy()"
+                        (click)="hooks.installAgent(h.agent)"
+                      >
+                        {{ label }}
+                      </button>
+                    }
+                    @if (hooks.errors()[h.agent]; as err) {
+                      <hx-message class="error" severity="error" size="small">{{ err }}</hx-message>
+                    }
+                  </td>
+                } @else {
+                  <td><hx-tag severity="secondary">? CLI not found</hx-tag></td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+        <button
+          hx-button
+          type="button"
+          size="small"
+          variant="text"
+          class="refresh-hooks"
+          [disabled]="hooks.busy()"
+          (click)="hooks.refresh()"
+        >
+          Refresh
+        </button>
+      </section>
+    }
+    @case ("agents") {
+      <section aria-label="Agents">
+        <table class="grid harnesses" aria-label="Harnesses">
+          <thead>
+            <tr>
+              <th scope="col">Harness</th>
+              <th scope="col">Command</th>
+              <th scope="col">Availability</th>
+              <th scope="col">Models</th>
+              <th scope="col">Exit input</th>
+              <th scope="col">Resume arguments</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (h of harnesses(); track h.id) {
+              <tr>
+                <td>
+                  <strong>{{ h.id }}</strong>
+                </td>
+                <td>
+                  <code>{{ h.command.join(" ") }}</code>
+                </td>
+                <td>
+                  <hx-tag [severity]="h.available ? 'success' : 'warn'">{{
+                    h.available ? "available" : "not found"
+                  }}</hx-tag>
+                </td>
+                <td>{{ h.models.join(", ") }}</td>
+                <td>
+                  @if (h.exitInput) {
+                    <code>{{ h.exitInput }}</code>
+                  }
+                </td>
+                <td>
+                  @if (h.resumeArgs.length) {
+                    <code>{{ h.resumeArgs.join(" ") }}</code>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="hint">Edit the <code>harnesses</code> key in config.json to change them.</p>
+        <label class="check">
+          <input
+            hx-switch
+            type="checkbox"
+            [checked]="settings().claudeClassicRenderer"
+            (change)="setClassicRenderer($event)"
+          />
+          Claude Code: classic renderer (scrollbar in poimen; no focus view)
+        </label>
+        <p class="hint">
+          Sets <code>CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1</code> in terminals created afterwards;
+          running terminals keep their environment. Inside Claude Code, <code>/tui default</code> is
+          the alternative.
+        </p>
+        <label class="check">
+          <input
+            hx-switch
+            type="checkbox"
+            [checked]="settings().keepAwake"
+            (change)="setKeepAwake($event)"
+          />
+          Keep the machine awake while agents work
+        </label>
+        <p class="hint">
+          The server holds a sleep inhibitor while an agent is working or a run is running, and lets
+          go a minute after the last one stopped. It works with the app closed.
+        </p>
+        <h3>Supported agents</h3>
+        <table class="grid agent-kinds" aria-label="Supported agents">
+          <thead>
+            <tr>
+              <th scope="col">Agent</th>
+              <th scope="col">Support</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (k of agentKinds; track k) {
+              <tr>
+                <td>
+                  <strong>{{ agentName(k) }}</strong>
+                </td>
+                <td>{{ agentSupport(k) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="hint">
+          Other harnesses can be started and prompted, but show no status (no hooks).
+        </p>
+        <h3>Agent actions</h3>
+        <table class="grid agent-actions" aria-label="Agent actions">
+          <thead>
+            <tr>
+              <th scope="col">Action</th>
+              <th scope="col">On</th>
+              <th scope="col">Prompt</th>
+              <th scope="col">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of agentActions(); track a.id) {
+              <tr>
+                <td>
+                  <strong>{{ a.label }}</strong>
+                </td>
+                <td>{{ a.on }}</td>
+                <td>
+                  <code>{{ a.prompt }}</code>
+                </td>
+                <td class="source">{{ a.source }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="hint">
+          Edit <code>github.agentActions</code> in config.json (or in
+          <code>.poimen/config.json</code> per repository) to change them.
+        </p>
+      </section>
+    }
+    @case ("notifications") {
+      @defer {
+        <app-notifications-page />
+      }
+    }
+    @case ("machines") {
+      <app-machines-page />
+    }
+    @case ("spaces") {
+      <app-space-templates-editor />
+    }
+    @case ("keyboard") {
+      @defer {
+        <app-shortcuts-editor />
+      }
+    }
+    @case ("snippets") {
+      <app-snippets-editor />
+    }
+    @case ("palette") {
+      <app-palette-editor />
+    }
+    @case ("schedules") {
+      @defer {
+        <app-schedules-editor />
+      }
+    }
+    @case ("layouts") {
+      @defer {
+        <app-layouts-editor />
+      }
+    }
+    @case ("transfer") {
+      <section aria-label="Export and import">
+        <p class="hint">
+          Settings of <code>config.json</code> as a JSON file, for another machine or a backup.
+          Trusted projects are per machine and never exported or imported.
+        </p>
+        <div class="actions">
+          <button
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            type="button"
+            [disabled]="transfer.busy()"
+            (click)="exportSettings()"
+          >
+            Export settings…
+          </button>
+          <button
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            type="button"
+            [disabled]="transfer.busy()"
+            (click)="importSettings()"
+          >
+            Import settings…
+          </button>
+        </div>
+        @if (transfer.error(); as message) {
+          <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
+        }
+        @if (transfer.message(); as message) {
+          <p class="hint" role="status">{{ message }}</p>
+        }
+        <app-settings-import-panel scope="all" />
+      </section>
+    }
+  }
+</ng-template>

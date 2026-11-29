@@ -1,9 +1,21 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { HxTheme } from "@gravionlabs/helix-ui";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { overrideEditors } from "../settings-view/settings-editors.mock";
+import { SettingsView } from "../settings-view/settings-view";
 import { EditorTabs, GITHUB_TAB, SETTINGS_TAB, parseEditor, tabKind } from "./editor-tabs";
+import { tauri } from "./tauri.mock";
 import { UI_STORAGE, UI_STATE_KEY, UiState } from "./ui-state";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("./tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("./tauri.mock")).tauri.listen,
+}));
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -63,6 +75,77 @@ describe("settings tab", () => {
     expect(tabs.openIds().size).toBe(0);
     tabs.openSettings();
     expect(tabs.activeId()).toBe(SETTINGS_TAB);
+  });
+});
+
+describe("settings tab deep links through the settings view", () => {
+  const data = new Map<string, string>();
+
+  /** The settings view as the tab shows it, with `stored` as the persisted UI state. */
+  function render(stored: object = {}) {
+    tauri.reset();
+    data.clear();
+    data.set(UI_STATE_KEY, JSON.stringify(stored));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HxTheme, useValue: { setDark: () => undefined } },
+        {
+          provide: UI_STORAGE,
+          useValue: {
+            getItem: (k: string) => data.get(k) ?? null,
+            setItem: (k: string, v: string) => void data.set(k, v),
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(SettingsView, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
+      },
+    });
+    overrideEditors();
+    const tabs = TestBed.inject(EditorTabs);
+    const fixture = TestBed.createComponent(SettingsView);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const open = (page?: string) => {
+      tabs.openSettings(page);
+      fixture.detectChanges();
+      return host.querySelector("h1")!.textContent!.replace(/\s+/g, " ").trim();
+    };
+    return { fixture, host, tabs, open };
+  }
+
+  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
+
+  it("opens the tab on the page of the deep link", () => {
+    const { tabs, open } = render();
+    expect(open("machines")).toBe("Backend › Machines");
+    expect(tabs.activeId()).toBe(SETTINGS_TAB);
+    expect(open("schedules")).toBe("Workspace › Schedules");
+    expect(open()).toBe("Workspace › Schedules");
+  });
+
+  it("opens a retired page id on its replacement", () => {
+    const { open } = render();
+    expect(open("color-scheme")).toBe("Appearance & Behavior › Appearance");
+    expect(open("herdr")).toBe("Backend › Server");
+    expect(open("space-layout")).toBe("Workspace › Layouts");
+  });
+
+  it("applies the persisted collapsed groups and persists a change", () => {
+    const { fixture, host } = render({ settingsCollapsed: ["workspace"] });
+    const node = (key: string) =>
+      host.querySelector<HTMLElement>(`[role="treeitem"][data-key="${key}"]`);
+    expect(node("g:workspace")!.getAttribute("aria-expanded")).toBe("false");
+    expect(node("p:explorer")).toBeNull();
+    node("g:backend")!.querySelector<HTMLElement>(".hx-tree-node-content")!.click();
+    fixture.detectChanges();
+    expect(node("p:server")).toBeNull();
+    expect(JSON.parse(data.get(UI_STATE_KEY)!).settingsCollapsed).toEqual(["workspace", "backend"]);
   });
 });
 

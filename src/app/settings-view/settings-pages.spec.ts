@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import type { TemplateRef } from "@angular/core";
+import { TestBed, getTestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import {
+  HX_SETTINGS_PAGE_APPEARANCE,
+  HxSettingsRegistry,
+  hxFilterSettings,
+  type HxCustomSettingItem,
+} from "@gravionlabs/helix-desktop";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { allPages } from "./settings-categories";
+import { registerSettingsPages } from "./settings-pages";
+
+beforeAll(() => {
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+describe("registerSettingsPages", () => {
+  const template = {} as TemplateRef<unknown>;
+  let registry: HxSettingsRegistry;
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    registry = TestBed.inject(HxSettingsRegistry);
+  });
+
+  it("lists poimen's groups between helix's, with the pages in today's order", () => {
+    registerSettingsPages(registry, () => template);
+    const tree = registry.groups().map((g) => [g.title, g.pages.map((p) => p.id)]);
+    expect(tree).toEqual([
+      ["Appearance & Behavior", ["appearance"]],
+      [
+        "Workspace",
+        [
+          "explorer",
+          "spaces",
+          "layouts",
+          "snippets",
+          "palette",
+          "schedules",
+          "keyboard",
+          "trusted-projects",
+        ],
+      ],
+      ["Backend", ["server", "notifications", "machines", "agents"]],
+      ["General", ["transfer"]],
+    ]);
+  });
+
+  it("gives every page one custom item with the page id and the former labels as keywords", () => {
+    registerSettingsPages(registry, () => template);
+    for (const page of allPages()) {
+      const sections = registry.resolve(page.id)!.sections();
+      expect(sections).toHaveLength(1);
+      const [item] = sections[0].items as HxCustomSettingItem[];
+      expect(sections[0].items).toHaveLength(1);
+      expect(item).toMatchObject({ id: page.id, kind: "custom", keywords: page.labels });
+      expect(item.template).toBe(template);
+    }
+  });
+
+  it("finds a page by a former label", () => {
+    registerSettingsPages(registry, () => template);
+    const found = hxFilterSettings(registry.groups(), "Keep terminal history");
+    expect(found.flatMap((g) => g.pages.map((p) => p.id))).toEqual(["server"]);
+  });
+
+  it("replaces helix's Appearance page with poimen's", () => {
+    registry.registerPage({
+      id: HX_SETTINGS_PAGE_APPEARANCE,
+      group: "appearance-behavior",
+      title: "Appearance",
+      sections: () => [],
+    });
+    registerSettingsPages(registry, () => template);
+    const appearance = registry.groups()[0].pages;
+    expect(appearance).toHaveLength(1);
+    expect(appearance[0].sections()[0].items[0].id).toBe("appearance");
+  });
+
+  it("resolves the retired page ids", () => {
+    registerSettingsPages(registry, () => template);
+    expect(registry.resolve("color-scheme")?.id).toBe("appearance");
+    expect(registry.resolve("herdr")?.id).toBe("server");
+    expect(registry.resolve("space-layout")?.id).toBe("layouts");
+  });
+
+  it("removes its groups and pages again", () => {
+    const remove = registerSettingsPages(registry, () => template);
+    remove();
+    expect(registry.groups().flatMap((g) => g.pages)).toEqual([]);
+    expect(registry.groups().map((g) => g.id)).toEqual(["appearance-behavior", "general"]);
+  });
+});

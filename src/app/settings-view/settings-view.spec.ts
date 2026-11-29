@@ -568,16 +568,13 @@ describe("SettingsView categories", () => {
     storage = null;
   });
 
+  /** A node of the helix tree: `g:<group>` or `p:<page>`; a click goes to its row. */
   const item = (host: HTMLElement, node: string) =>
-    host.querySelector<HTMLElement>(`[role="treeitem"][data-node="${node}"]`)!;
+    host.querySelector<HTMLElement>(
+      `[role="treeitem"][data-key="${node}"] > .hx-tree-node-content`,
+    );
   const titles = (host: HTMLElement) =>
-    [...host.querySelectorAll('[role="treeitem"]')].map((e) =>
-      e.textContent!.replace(/[▾▸]/, "").trim(),
-    );
-  const press = (el: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
-    el.dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
-    );
+    [...host.querySelectorAll(".hx-tree-node-label")].map((e) => e.textContent!.trim());
   const search = (host: HTMLElement) =>
     host.querySelector<HTMLInputElement>('input[type="search"]')!;
   const type = (fixture: { detectChanges(): void }, host: HTMLElement, text: string) => {
@@ -612,7 +609,16 @@ describe("SettingsView categories", () => {
       "Export & import",
     ]);
     expect(crumb(host)).toBe("Workspace › Explorer");
-    expect(item(host, "p:explorer").getAttribute("aria-selected")).toBe("true");
+    expect(item(host, "p:explorer")!.parentElement!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the shared page width and widens the pages with tables or editors", () => {
+    const { fixture, host } = setup(undefined, undefined, "explorer");
+    const page = () => host.querySelector(".hx-settings-page")!;
+    expect(page().classList).not.toContain("hx-settings-page-wide");
+    TestBed.inject(UiState).selectSettingsPage("machines");
+    fixture.detectChanges();
+    expect(page().classList).toContain("hx-settings-page-wide");
   });
 
   it("falls back to the first page when the stored one no longer exists", () => {
@@ -624,8 +630,9 @@ describe("SettingsView categories", () => {
     const mem = memoryStorage();
     storage = mem;
     const { fixture, host } = setup(undefined, undefined, "appearance");
-    item(host, "p:server").click();
-    item(host, "g:workspace").click();
+    item(host, "p:server")!.click();
+    fixture.detectChanges();
+    item(host, "g:workspace")!.click();
     fixture.detectChanges();
     expect(crumb(host)).toBe("Backend › Server");
     expect(host.textContent).toContain("Agent hooks");
@@ -769,9 +776,9 @@ describe("SettingsView categories", () => {
       const { fixture, host } = setup(undefined, undefined, "server");
       tauri.answer("server_socket_path", () => "/run/user/1/poimen.sock");
       tauri.answer("server_log_path", () => "/run/user/1/server.log");
-      item(host, "p:appearance").click();
+      item(host, "p:appearance")!.click();
       fixture.detectChanges();
-      item(host, "p:server").click();
+      item(host, "p:server")!.click();
       fixture.detectChanges();
       await vi.waitFor(() => {
         fixture.detectChanges();
@@ -801,9 +808,21 @@ describe("SettingsView categories", () => {
       [UI_STATE_KEY]: JSON.stringify({ settingsPage: "agents", settingsCollapsed: ["backend"] }),
     });
     const { host } = setup(undefined, undefined, "agents");
-    expect(item(host, "g:backend").getAttribute("aria-expanded")).toBe("false");
+    expect(item(host, "g:backend")!.parentElement!.getAttribute("aria-expanded")).toBe("false");
     expect(item(host, "p:agents")).toBeNull();
     expect(crumb(host)).toBe("Backend › Agents");
+  });
+
+  it("persists a group opened again", () => {
+    const mem = memoryStorage({
+      [UI_STATE_KEY]: JSON.stringify({ settingsCollapsed: ["backend", "workspace"] }),
+    });
+    storage = mem;
+    const { fixture, host } = setup();
+    item(host, "g:backend")!.click();
+    fixture.detectChanges();
+    expect(item(host, "p:server")).not.toBeNull();
+    expect(JSON.parse(mem.data.get(UI_STATE_KEY)!).settingsCollapsed).toEqual(["workspace"]);
   });
 
   it("filters the tree by page title and by setting label, keeping the group", () => {
@@ -812,6 +831,9 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual(["Workspace", "Trusted projects"]);
     type(fixture, host, "hidden folders");
     expect(titles(host)).toEqual(["Workspace", "Explorer"]);
+    // A former label of the page is a keyword of its item.
+    type(fixture, host, "Keep terminal history");
+    expect(titles(host)).toEqual(["Backend", "Server"]);
     type(fixture, host, "zzz");
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
@@ -827,7 +849,7 @@ describe("SettingsView categories", () => {
   it("opens a retired color-scheme page as Appearance, with the scheme picker", () => {
     const { host } = setup(undefined, undefined, "color-scheme");
     expect(crumb(host)).toBe("Appearance & Behavior › Appearance");
-    expect(item(host, "p:appearance").getAttribute("aria-selected")).toBe("true");
+    expect(item(host, "p:appearance")!.parentElement!.getAttribute("aria-selected")).toBe("true");
     expect(
       host.querySelector('section[aria-label="Color scheme"] [role="listbox"]'),
     ).not.toBeNull();
@@ -841,6 +863,15 @@ describe("SettingsView categories", () => {
     expect(host.querySelector('[role="listbox"]')).not.toBeNull();
   });
 
+  it.each([
+    ["herdr", "Backend › Server"],
+    ["space-layout", "Workspace › Layouts"],
+  ])("opens the retired page %s as its replacement and keeps the stored id", (id, shown) => {
+    const { host } = setup(undefined, undefined, id);
+    expect(crumb(host)).toBe(shown);
+    expect(TestBed.inject(UiState).settingsPage()).toBe(id);
+  });
+
   it("expands collapsed groups while searching", () => {
     storage = memoryStorage({
       [UI_STATE_KEY]: JSON.stringify({ settingsCollapsed: ["workspace"] }),
@@ -849,14 +880,6 @@ describe("SettingsView categories", () => {
     expect(item(host, "p:explorer")).toBeNull();
     type(fixture, host, "explorer");
     expect(item(host, "p:explorer")).not.toBeNull();
-  });
-
-  it("highlights the setting whose label matches", () => {
-    const { fixture, host } = setup(undefined, undefined, "explorer");
-    expect(host.querySelector(".hit")).toBeNull();
-    type(fixture, host, "hidden");
-    const hits = [...host.querySelectorAll(".hit")].map((e) => e.textContent!.trim());
-    expect(hits).toEqual(["Show hidden folders"]);
   });
 
   it("writes the sound switches and files on the Appearance page", () => {
@@ -935,7 +958,7 @@ describe("SettingsView categories", () => {
       { path: "/tmp/in.json", mode: "replace", scope: "all" },
     ]);
     expect(host.querySelector('[aria-label="Import preview"]')).toBeNull();
-    expect(host.querySelector('[role="status"]')!.textContent).toContain(
+    expect(host.querySelector('p[role="status"]')!.textContent).toContain(
       "0 added, 1 changed, 1 removed",
     );
   });
@@ -950,68 +973,6 @@ describe("SettingsView categories", () => {
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve));
     expect(tauri.calls("settings_export")).toEqual([{ path: "/tmp/out.json", template: null }]);
-  });
-
-  it("moves with the arrow keys, expands and collapses with Left and Right", () => {
-    const { fixture, host } = setup(undefined, undefined, "appearance");
-    document.body.append(host);
-    const node = (n: string) => item(host, n);
-    press(node("p:appearance"), "ArrowDown");
-    expect(document.activeElement).toBe(node("g:workspace"));
-    press(node("g:workspace"), "ArrowUp");
-    press(node("p:appearance"), "ArrowLeft");
-    expect(document.activeElement).toBe(node("g:appearance-behavior"));
-    press(node("g:appearance-behavior"), "ArrowLeft");
-    fixture.detectChanges();
-    expect(node("g:appearance-behavior").getAttribute("aria-expanded")).toBe("false");
-    expect(node("p:appearance")).toBeNull();
-    press(node("g:appearance-behavior"), "ArrowDown");
-    expect(document.activeElement).toBe(node("g:workspace"));
-    press(node("g:appearance-behavior"), "ArrowRight");
-    fixture.detectChanges();
-    expect(node("g:appearance-behavior").getAttribute("aria-expanded")).toBe("true");
-    press(node("g:appearance-behavior"), "ArrowRight");
-    expect(document.activeElement).toBe(node("p:appearance"));
-    press(node("p:appearance"), "End");
-    expect(document.activeElement).toBe(node("p:transfer"));
-    press(node("p:transfer"), "Home");
-    expect(document.activeElement).toBe(node("g:appearance-behavior"));
-    host.remove();
-  });
-
-  it("opens a page with Enter or Space and keeps one tab stop", () => {
-    const { fixture, host } = setup(undefined, undefined, "appearance");
-    press(item(host, "p:server"), "Enter");
-    fixture.detectChanges();
-    expect(crumb(host)).toBe("Backend › Server");
-    press(item(host, "p:agents"), " ");
-    fixture.detectChanges();
-    expect(crumb(host)).toBe("Backend › Agents");
-    const stops = [...host.querySelectorAll('[role="treeitem"][tabindex="0"]')];
-    expect(stops).toHaveLength(1);
-    expect(stops[0].getAttribute("data-node")).toBe("p:agents");
-  });
-
-  it("focuses the search field with Cmd/Ctrl+F and clears it with Escape", () => {
-    const { fixture, host } = setup();
-    document.body.append(host);
-    press(item(host, "p:appearance"), "f", { ctrlKey: true });
-    expect(document.activeElement).toBe(search(host));
-    type(fixture, host, "x");
-    press(search(host), "Escape");
-    fixture.detectChanges();
-    expect(search(host).value).toBe("");
-    host.remove();
-  });
-
-  it("leaves Ctrl+Shift+F to the terminal search shortcut", () => {
-    const { host } = setup();
-    document.body.append(host);
-    const target = item(host, "p:appearance");
-    target.focus();
-    press(target, "f", { ctrlKey: true, shiftKey: true });
-    expect(document.activeElement).not.toBe(search(host));
-    host.remove();
   });
 
   it("follows a deep link made while the view is open", () => {
