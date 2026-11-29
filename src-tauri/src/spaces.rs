@@ -6,6 +6,27 @@ use std::path::{Path, PathBuf};
 use poimen_core::snapshot::{Snapshot, Space, Terminal};
 use serde::Serialize;
 
+/// What a new space gets besides its layout: the environment of its terminals and its linked
+/// issue (a task start, #1478).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NewSpace<'a> {
+    pub env: Option<&'a std::collections::BTreeMap<String, String>>,
+    pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
+}
+
+impl<'a> NewSpace<'a> {
+    /// Borrowed from the arguments of a command.
+    pub fn of(
+        env: &'a Option<std::collections::BTreeMap<String, String>>,
+        issue: &'a Option<poimen_client::protocol::SpaceIssue>,
+    ) -> Self {
+        Self {
+            env: env.as_ref(),
+            issue: issue.as_ref(),
+        }
+    }
+}
+
 /// What `create_space` did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SpaceOutcome {

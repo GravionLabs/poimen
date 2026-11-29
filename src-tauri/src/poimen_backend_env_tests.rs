@@ -27,6 +27,7 @@ pub(super) fn layout_request<'a>(
     command: Option<&'a str>,
 ) -> LayoutRequest<'a> {
     LayoutRequest {
+        issue: None,
         cwd,
         label: "api",
         decision,

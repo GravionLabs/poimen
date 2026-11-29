@@ -229,6 +229,7 @@ fn a_missing_host_binary_fails_terminal_create_with_a_clear_error() {
     let err = f
         .client
         .create_space_with(&poimen_client::protocol::SpaceCreate {
+            issue: None,
             name: "x".into(),
             cwd: std::env::temp_dir().display().to_string(),
             layout: true,

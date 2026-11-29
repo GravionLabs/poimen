@@ -5,6 +5,7 @@ use poimen_core::settings::{RowToken, SidebarRows, SidebarSort};
 
 fn repo_space(id: &str, name: &str, cwd: &str) -> Space {
     Space {
+        issue: None,
         id: id.into(),
         name: name.into(),
         cwd: cwd.into(),

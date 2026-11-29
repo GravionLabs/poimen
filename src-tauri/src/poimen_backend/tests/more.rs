@@ -119,3 +119,18 @@ fn a_held_controller_is_reported_as_a_closed_record_not_an_error() {
         }
     ));
 }
+
+#[test]
+fn the_linked_issue_of_a_space_reaches_the_snapshot() {
+    let mut linked = space("s1", "api");
+    linked.issue = Some(poimen_client::protocol::SpaceIssue {
+        number: 12,
+        url: "https://github.com/o/r/issues/12".into(),
+    });
+    let snapshot = snap(&[linked, space("s2", "web")], &[]);
+    assert_eq!(
+        snapshot["spaces"][0]["issue"],
+        json!({"number": 12, "url": "https://github.com/o/r/issues/12"})
+    );
+    assert!(snapshot["spaces"][1].get("issue").is_none());
+}

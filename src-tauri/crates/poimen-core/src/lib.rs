@@ -25,6 +25,7 @@ pub mod project_env;
 pub mod project_runner;
 pub mod remote;
 pub mod repos;
+pub mod row_tokens;
 pub mod schedules;
 pub mod schemes;
 pub mod settings;

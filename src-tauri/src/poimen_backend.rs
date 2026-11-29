@@ -14,8 +14,7 @@ use std::time::Duration;
 use poimen_client::agent::{self, PromptResult};
 use poimen_client::protocol::{
     self as wire, AgentStatus, AttachMode, DetachReason, ErrorCode, Event, Node, PROTOCOL_VERSION,
-    Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceCreate, SpaceCreateResult, SpaceCreated,
-    SpaceList, Tab, TabSplit, Terminal, TerminalCreate, TrustAnswer, TrustRequired,
+    Space, SpaceApplyLayout, SpaceCreate, SpaceList, Tab, TabSplit, Terminal, TerminalCreate,
 };
 use poimen_client::{Client, ClientError};
 use serde_json::{Value, json};
@@ -26,11 +25,14 @@ use crate::backend::{
     OnRecord, OpenedStream, Outcome, Snapshot, SplitDirection, StartError, StreamRecord,
     StreamRequest,
 };
+use answers::{applied, laid_out, trust_answer};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
+mod answers;
 mod stream_closed;
 mod streams;
 use crate::poimen_server;
+#[cfg(test)]
 use crate::trust;
 use poimen_core::snapshot as snap;
 
@@ -185,6 +187,7 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
             agent_status: most_urgent(own.iter().copied()),
             // The space's own directory, so a space without terminals is still found by it.
             cwd: Some(space.cwd.clone()).filter(|c| !c.is_empty()),
+            issue: space.issue.clone(),
         });
         let mut placed = HashSet::new();
         let mut count = 0;
@@ -377,53 +380,6 @@ fn default_name(cwd: &str) -> String {
 }
 
 /// The trust question of the server, for the dialog.
-fn trust_request(t: TrustRequired) -> LaidOut {
-    LaidOut::Trust(trust::TrustRequest {
-        root: t.root,
-        files: t.files,
-        hash: t.hash,
-        commands: t
-            .commands
-            .into_iter()
-            .map(|c| trust::ListedCommand {
-                what: c.what,
-                command: c.command,
-            })
-            .collect(),
-    })
-}
-
-fn built(created: SpaceCreated) -> LaidOut {
-    LaidOut::Created {
-        space_id: created.space.id,
-        warnings: created.warnings,
-        setup_started: created.setup_started,
-    }
-}
-
-/// The neutral answer of `space.create`: the space, or the trust question for the dialog.
-fn laid_out(result: SpaceCreateResult) -> LaidOut {
-    match result {
-        SpaceCreateResult::TrustRequired { trust_required } => trust_request(trust_required),
-        SpaceCreateResult::Created(created) => built(created),
-    }
-}
-
-/// The neutral answer of `space.apply_layout`: the space it built into, or the trust question.
-fn applied(result: SpaceApplyLayoutResult) -> LaidOut {
-    match result {
-        SpaceApplyLayoutResult::TrustRequired { trust_required } => trust_request(trust_required),
-        SpaceApplyLayoutResult::Applied(created) => built(created),
-    }
-}
-
-fn trust_answer(decision: &trust::Decision) -> TrustAnswer {
-    match decision {
-        trust::Decision::Trust { hash } => TrustAnswer::Trust { hash: hash.clone() },
-        trust::Decision::Without => TrustAnswer::Without,
-    }
-}
-
 /// A stream record for an event of an attached connection; `None` for events that are not
 /// stream records. `Closed` is always the last one.
 pub fn map_event(event: Event) -> Option<StreamRecord> {
@@ -505,6 +461,7 @@ impl Backend for PoimenBackend {
             trust: request.decision.map(trust_answer),
             command: request.command.map(str::to_owned),
             env,
+            issue: request.issue.cloned(),
             ..SpaceCreate::with_layout(request.label, request.cwd)
         };
         Some(
