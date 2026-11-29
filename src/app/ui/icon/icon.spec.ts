@@ -78,7 +78,10 @@ describe("Icon", () => {
   it("stops the loader for a user who prefers reduced motion (#1430)", () => {
     render(`<app-icon name="loader" />`);
     const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
-    expect(css).toMatch(/\.spin[^{}]*{\s*animation:[^;}]*1s linear infinite/);
+    // The duration follows the theme token (Motion rule of the UI style guide).
+    expect(css).toMatch(
+      /\.spin[^{}]*{[^{}]*animation:[^;}]*calc\(var\(--h-transition-duration[^;}]*\* 5\) linear infinite/,
+    );
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: reduce\)\s*{\s*\.spin[^{}]*{\s*animation:\s*none/,
     );

@@ -153,7 +153,8 @@ export function agentBadge(monogram: string): AgentBadgeName {
       height: 100%;
     }
     .spin {
-      animation: spin 1s linear infinite;
+      /* One turn is five transition durations of the theme: 1 s. */
+      animation: spin calc(var(--h-transition-duration, 0.2s) * 5) linear infinite;
     }
     @keyframes spin {
       to {
