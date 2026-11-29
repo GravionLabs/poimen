@@ -2,13 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
-  ElementRef,
-  HostListener,
   inject,
   signal,
+  type TemplateRef,
   untracked,
+  ViewChild,
 } from "@angular/core";
+import { HxSettingsRegistry, HxSettingsView } from "@gravionlabs/helix-desktop";
 import {
   appearance,
   pickSchemeName,
@@ -46,14 +48,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { UserSchemes } from "../core/user-schemes";
-import {
-  allPages,
-  DEFAULT_SETTINGS_PAGE,
-  filterGroups,
-  findPage,
-  matches,
-  SETTINGS_GROUPS,
-} from "./settings-categories";
+import { registerSettingsPages } from "./settings-pages";
 import {
   COMMON_MONO_FONTS,
   COMMON_UI_FONTS,
@@ -167,10 +162,14 @@ export function withRoot(
   return seen.includes(tilded(dir, home)) ? [...roots] : [...roots, dir];
 }
 
-/** The settings view (an editor tab): appearance and the color scheme picker with live preview. */
+/**
+ * The settings view (an editor tab): hosts `hx-settings-view` (search, tree, breadcrumb) on the page and
+ * the collapsed groups of `UiState`, and renders the current pages as custom items (settings-pages.ts).
+ */
 @Component({
   selector: "app-settings-view",
   imports: [
+    HxSettingsView,
     HxButton,
     HxSelectButton,
     HxTag,
@@ -215,138 +214,33 @@ export class SettingsView {
   protected readonly agentSupport = agentSupport;
   protected readonly agentKinds = HOOK_AGENT_KINDS;
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The search text; filters the category tree and highlights the labels on the page. */
-  protected readonly query = signal("");
-  protected readonly visibleGroups = computed(() => filterGroups(this.query()));
-  /** The selected page; the first one when the stored id no longer exists. */
-  protected readonly current = computed(
-    () =>
-      findPage(this.ui.settingsPage()) ??
-      findPage(DEFAULT_SETTINGS_PAGE) ??
-      findPage(allPages()[0].id)!,
-  );
-  /** The tree node with the tab stop (`g:<group>` or `p:<page>`); the selected page by default. */
-  private readonly focusedNode = signal<string | null>(null);
-  protected readonly tabStopNode = computed(() => {
-    const focused = this.focusedNode();
-    const nodes = this.nodes();
-    return focused !== null && nodes.includes(focused) ? focused : `p:${this.current().page.id}`;
-  });
-
-  /** The visible tree nodes in order; a search expands every group that has a match. */
-  private readonly nodes = computed(() =>
-    this.visibleGroups().flatMap((g) => [
-      `g:${g.id}`,
-      ...(this.expanded(g.id) ? g.pages.map((p) => `p:${p.id}`) : []),
-    ]),
-  );
-
-  protected expanded(groupId: string): boolean {
-    return this.query().trim() !== "" || !this.ui.settingsCollapsed().has(groupId);
-  }
+  private readonly registry = inject(HxSettingsRegistry);
+  /**
+   * Renders a page; the item it gets has the page id. A static query: `hx-settings-view` reads it in the
+   * first change detection, before a signal query has a value.
+   */
+  @ViewChild("content", { static: true }) private content!: TemplateRef<unknown>;
+  /** The page id for `hx-settings-view`: retired and unknown ids are resolved there, and kept. */
+  protected readonly page = computed(() => this.ui.settingsPage() ?? "");
+  protected readonly collapsed = computed(() => [...this.ui.settingsCollapsed()]);
+  /** The id of the page shown. */
+  private readonly currentId = computed(() => this.registry.resolve(this.page())?.id);
 
   protected selectPage(id: string): void {
     this.ui.selectSettingsPage(id);
   }
 
-  protected toggleGroup(id: string): void {
-    this.ui.setSettingsGroupCollapsed(id, this.expanded(id) && this.query().trim() === "");
-  }
-
-  protected setQuery(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
-  }
-
-  /** Whether `label` matches the search, so the page highlights it. */
-  protected hit(label: string): boolean {
-    return matches(label, this.query());
-  }
-
-  /** Cmd/Ctrl+F in the tab moves to the search field. */
-  @HostListener("keydown", ["$event"])
-  protected onViewKey(event: KeyboardEvent): void {
-    const search = this.host.nativeElement.querySelector<HTMLInputElement>("input.search");
-    if (
-      search &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "f"
-    ) {
-      event.preventDefault();
-      search.focus();
-      search.select();
-    }
-  }
-
-  /** Escape in the search field clears it. */
-  protected searchKey(event: KeyboardEvent): void {
-    if (event.key === "Escape" && this.query() !== "") {
-      event.stopPropagation();
-      this.query.set("");
-      (event.target as HTMLInputElement).value = "";
-    }
-  }
-
-  /** Arrow keys, Home/End, Left/Right and Enter/Space on the tree. */
-  protected treeKey(event: KeyboardEvent, node: string): void {
-    const nodes = this.nodes();
-    const at = nodes.indexOf(node);
-    const [kind, id] = [node.slice(0, 1), node.slice(2)];
-    const focus = (target: string | undefined) => {
-      if (!target) return;
-      event.preventDefault();
-      this.focusedNode.set(target);
-      (event.currentTarget as HTMLElement)
-        .closest('[role="tree"]')
-        ?.querySelector<HTMLElement>(`[data-node="${target}"]`)
-        ?.focus();
-    };
-    switch (event.key) {
-      case "ArrowDown":
-        return focus(nodes[Math.min(at + 1, nodes.length - 1)]);
-      case "ArrowUp":
-        return focus(nodes[Math.max(at - 1, 0)]);
-      case "Home":
-        return focus(nodes[0]);
-      case "End":
-        return focus(nodes[nodes.length - 1]);
-      case "ArrowRight":
-        if (kind !== "g") return;
-        if (!this.expanded(id)) {
-          event.preventDefault();
-          this.toggleGroup(id);
-        } else {
-          focus(nodes[at + 1]?.startsWith("p:") ? nodes[at + 1] : undefined);
-        }
-        return;
-      case "ArrowLeft":
-        if (kind === "g") {
-          if (this.expanded(id) && this.query().trim() === "") {
-            event.preventDefault();
-            this.toggleGroup(id);
-          }
-        } else {
-          const group = SETTINGS_GROUPS.find((g) => g.pages.some((p) => p.id === id));
-          if (group) focus(`g:${group.id}`);
-        }
-        return;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        if (kind === "p") this.selectPage(id);
-        else this.toggleGroup(id);
-        return;
-    }
+  protected setCollapsed(ids: readonly string[]): void {
+    this.ui.setSettingsCollapsed(ids);
   }
 
   protected readonly harnesses = signal<HarnessInfo[]>([]);
   protected readonly agentActions = signal<AgentAction[]>([]);
 
   constructor() {
+    inject(DestroyRef).onDestroy(registerSettingsPages(this.registry, () => this.content));
     effect(() => {
-      if (this.current().page.id === "server") {
+      if (this.currentId() === "server") {
         untracked(() => {
           void this.hooks.refresh();
           this.bridge
@@ -377,21 +271,6 @@ export class SettingsView {
   protected readonly themeChoices = THEME_CHOICES;
   protected readonly settings = this.store.settings;
   protected readonly groups = computed(() => groupSchemes(this.user.registry()));
-  /** Pages with tables or editors that need more than the shared page width. */
-  private static readonly wideIds: readonly string[] = [
-    "machines",
-    "spaces",
-    "keyboard",
-    "snippets",
-    "palette",
-    "schedules",
-    "layouts",
-  ];
-
-  protected isWide(): boolean {
-    return SettingsView.wideIds.includes(this.current().page.id);
-  }
-
   protected readonly sides: readonly Appearance[] = ["dark", "light"];
   protected readonly mode = computed<SchemeMode>(() =>
     typeof this.settings().colorSchema === "object" ? "pair" : "single",

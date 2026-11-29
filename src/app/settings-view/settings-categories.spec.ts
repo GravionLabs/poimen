@@ -11,9 +11,13 @@ import {
 describe("settings categories", () => {
   it("has every label of the category list in its page template", () => {
     // Option labels such as the theme's Light/Dark/System live in the component's option lists.
+    // The install button names its action in hooks-offer.ts; the scheme list headings are
+    // composed in the template ("Dark" or "Light", then " schemes").
     const html =
       readFileSync("src/app/settings-view/settings-view.html", "utf8") +
-      readFileSync("src/app/settings-view/settings-view.ts", "utf8");
+      readFileSync("src/app/settings-view/settings-view.ts", "utf8") +
+      readFileSync("src/app/core/hooks-offer.ts", "utf8");
+    const composed = new Set(["Dark schemes", "Light schemes"]);
     const layouts =
       readFileSync("src/app/settings-view/layouts-editor.html", "utf8") +
       readFileSync("src/app/settings-view/layout-tabs-editor.html", "utf8");
@@ -31,7 +35,7 @@ describe("settings categories", () => {
     };
     for (const page of allPages()) {
       const source = sources[page.id] ?? html;
-      for (const label of page.labels) {
+      for (const label of page.labels.filter((l) => !composed.has(l))) {
         expect(source.toLowerCase(), `${page.id}: ${label}`).toContain(label.toLowerCase());
       }
     }
@@ -60,21 +64,10 @@ describe("settings categories", () => {
 
   it("finds a page with its group, or null", () => {
     expect(findPage("server")?.group.title).toBe("Backend");
-    // The page of the former herdr backend keeps its stored selection.
-    expect(findPage("herdr")?.page.id).toBe("server");
-    // The page "New space layout" is the layout default of the Layouts page (#855).
-    expect(findPage("space-layout")?.page.id).toBe("layouts");
     expect(findPage("nope")).toBeNull();
     expect(findPage(null)).toBeNull();
     expect(findPage(DEFAULT_SETTINGS_PAGE)?.page.title).toBe("Appearance");
     expect(allPages()).toHaveLength(14);
-  });
-
-  it("resolves the retired color-scheme page to appearance", () => {
-    expect(findPage("color-scheme")?.page.id).toBe("appearance");
-    expect(findPage("color-scheme")?.group.id).toBe("appearance-behavior");
-    expect(findPage("color-scheme")).toEqual(findPage("appearance"));
-    expect(findPage("color-scheme", [])).toBeNull();
   });
 
   it("finds the scheme settings on the appearance page", () => {
