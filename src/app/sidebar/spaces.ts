@@ -12,6 +12,7 @@ import {
   type StateDetails,
   type Terminal,
 } from "../core/snapshot";
+import { issueChip, issueText, issueTooltip, type IssueChip } from "./issue-chip";
 import { prChip, prText, prTooltip, type PrChip } from "./pr-chip";
 
 /** State word shown next to the name; `undefined` while herdr reports no known state. */
@@ -489,4 +490,3 @@ export function filterValues(
     ...texts(renderRow("workspace", rows.workspace, space, ctx)),
   ];
 }
-import { issueChip, issueText, issueTooltip, type IssueChip } from "./issue-chip";
