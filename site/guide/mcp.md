@@ -63,13 +63,25 @@ Terminal output can hold secrets: `read_terminal` shows what the terminal shows,
 | `create_space` | `directory`, `name?` | Makes a space for an existing directory, for example a checkout from `list_repositories`, so that `start_agent` and `start_shell` can use it (`space`). A space that already has the directory is returned unchanged (`created: false`) and nothing is asked. A project file with commands you have not trusted yet is refused and nothing is made: trust it in the app first. |
 | `stop_terminal` | `terminal`, `mode?`, `force?` | Ends what a terminal runs, for example a scripted run you started with `start_shell`. `mode` `interrupt` (default) sends Ctrl-C to the foreground process and waits a few seconds; `close` closes the pane and ends its processes. `close` of a terminal with a running agent is refused unless `force` is true. The answer's `outcome` is `ended`, `running` (it ignored Ctrl-C; try `close`) or `gone` (it had exited already). `get_terminal` shows the state afterwards. |
 | `write_terminal` | `terminal`, `text`, `enter?` | Types text into an existing terminal that runs no agent, for example the `shell` pane of a space; `enter` (default false) sends Enter after the text. **The text runs in your shell, with your rights**, so prefer `start_shell` for new work. Control characters other than newline and tab are refused (no signals, no escape sequences; `stop_terminal` interrupts). A terminal with a running agent is refused: use `prompt_agent`. |
-| `prompt_agent` | `terminal`, `text` | Types a prompt into another agent. Refused while that agent is working or blocked. |
+| `prompt_agent` | `terminal` or `to`, `text` | Types a prompt into another agent. Refused while that agent is working or blocked. `to` addresses a [group](#prompting-a-group) in your own space. |
 | `request_grant` | `plan`, `spaces`, `tools`, `max_agents`, `worktrees?`, `duration_hours?` | Asks you once to let the agent coordinate a plan over several spaces without a dialog per write. You see the plan, spaces, tools and limit, and can deny or narrow it; with `worktrees` it also asks to start agents in new worktrees of those repositories, shown as its own line you can uncheck; with it, worktree starts from the granted spaces need no dialog and their new spaces join the grant. Waits up to 2 minutes. |
 | `revoke_grant` | — | Ends the grant of the calling terminal when the plan is done. Stops no agent. |
 | `record_run` | `event`, `repository?`, `run?`, … | Records the state of the agent's lead run (`start`, `plan`, `member`, `member_done`, `dependency`, `grant`, `decision`, `attention`, `resolved`, `note`, `resume`, `finish`) in an agent-events run `lead-<uuid>` that the [Runs](/guide/runs) view shows, so a new session can resume it with `read_run`. Never put a secret in it. poimen reads the recorded `grant`: if the poimen server no longer knows it (its state was lost, for example after a restart that could not keep it), the next write fails at once with `grant_lost` instead of waiting on a dialog, and the run shows an attention in the Runs view until the lead requests a new grant. |
 | `report_done` | `outcome`, `summary`, `files?` | Called once by an agent that another agent started: `outcome` is `succeeded`, `failed` or `cancelled`, `summary` at most three sentences. poimen types one line with it into the starting agent as soon as that one is idle, hands it to its `wait_agent`, and closes the run in the [Runs](/guide/runs) view. |
 
 `start_agent` adds a short instruction to the prompt that tells the new agent to call `report_done` at the end.
+
+#### Prompting a group
+
+`prompt_agent` with `to` instead of `terminal` sends one text to several agents of your own space, never to yourself and never to another space:
+
+| `to` | Prompts |
+| :-- | :-- |
+| `@all` | every other agent that is not working or blocked |
+| `@idle` | every other agent that is `done` or `idle` |
+| `@<kind>`, e.g. `@codex` | the agents of that kind that are not working or blocked |
+
+The answer has one entry per prompted terminal in `results` (`sent`, `status`, or `error` when that prompt failed) and the matching agents that were left out in `skipped`, with the `reason` (`working`, `blocked`, `error` for `@idle`, `hibernated`). Terminals without an agent are not listed, also one whose only status is a program's own report (OSC 7501). A `space` argument naming another space is refused: prompt a terminal there by its id.
 
 ### Confirmation
 
