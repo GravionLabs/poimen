@@ -302,7 +302,7 @@
 
 /* A working agent in a pane row (#1432): the loader, in the room of the 8px dot. */
 .spinner {
-  margin: 0 -2px;
+  margin: 0 calc(var(--h-space-1) * -0.5);
   color: var(--status-working);
 }
 
