@@ -75,4 +75,12 @@ export const SPACE_CARD_FIXTURES: Fixture[] = [
     providers: PROVIDERS,
     viewport: VIEWPORT,
   },
+  {
+    id: "space-card/details",
+    title: "Space card with branch and directory",
+    component: SpaceCard,
+    inputs: { node: node("api", "idle", "feat/1430-app-icon-state-icons") },
+    providers: PROVIDERS,
+    viewport: VIEWPORT,
+  },
 ];

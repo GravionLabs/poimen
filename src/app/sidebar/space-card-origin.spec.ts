@@ -49,7 +49,12 @@ function node(id: string): HxTreeNode<SpaceData> {
   } as unknown as HxTreeNode<SpaceData>;
 }
 
-function setup(id: string, machines: MachineStatus[], blocked: string | null = null) {
+function setup(
+  id: string,
+  machines: MachineStatus[],
+  blocked: string | null = null,
+  space = node(id),
+) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -70,7 +75,7 @@ function setup(id: string, machines: MachineStatus[], blocked: string | null = n
   });
   inlineSpaceCard();
   const fixture = TestBed.createComponent(SpaceCard);
-  fixture.componentInstance.node = node(id);
+  fixture.componentInstance.node = space;
   fixture.componentInstance.blocked = blocked;
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -85,7 +90,8 @@ describe("space card origin (#1074)", () => {
   it("shows the computer symbol on a local card, without a stripe", () => {
     const { card, mark } = setup("s1", [status("box")]);
     expect(mark?.getAttribute("aria-label")).toBe("This computer");
-    expect(mark?.querySelector("title")?.textContent).toBe("This computer");
+    expect(mark?.getAttribute("title")).toBe("This computer");
+    expect(mark?.getAttribute("role")).toBe("img");
     expect(card.getAttribute("aria-label")).toBe("api, This computer");
     expect(card.hasAttribute("data-origin")).toBe(false);
   });
@@ -93,6 +99,9 @@ describe("space card origin (#1074)", () => {
   it("shows the directory symbol also while no machine is configured, without naming the computer", () => {
     const { card, mark } = setup("s1", []);
     expect(mark?.getAttribute("aria-label")).toBe("This computer");
+    // The shared folder icon (#1430).
+    expect(mark?.matches("app-icon")).toBe(true);
+    expect(mark?.querySelector("path")?.getAttribute("d")).toMatch(/^M20 20a2 2/);
     expect(card.getAttribute("aria-label")).toBe("api");
   });
 
@@ -131,5 +140,20 @@ describe("space card origin (#1074)", () => {
     expect(renamed.card.getAttribute("data-origin")).toBe(String(originColor("lab")));
     expect(originColor("lab")).toBe(originColor("lab"));
     expect(old.mark?.getAttribute("aria-label")).toBe("Machine box");
+  });
+});
+
+describe("space card details icons (#1430)", () => {
+  it("draws the branch and the directory with the shared icons", () => {
+    const space = node("s1");
+    space.data!.lines.push([
+      { kind: "text", text: "main", token: "branch" },
+      { kind: "text", text: "~/src/other", token: "dir", tip: "~/src/other" },
+    ] as SpaceData["lines"][number]);
+    const { el } = setup("s1", [], null, space);
+    const first = (selector: string) =>
+      el.querySelector(`${selector} app-icon path`)?.getAttribute("d");
+    expect(first(".branch")).toBe("M6 3v12");
+    expect(first(".dir")).toMatch(/^M20 20a2 2/);
   });
 });

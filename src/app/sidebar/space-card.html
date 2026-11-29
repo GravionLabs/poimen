@@ -237,27 +237,26 @@
     (contextmenu)="askMenu($event, 'workspace', id())"
   >
     @if (origin(); as o) {
-      <svg
-        class="origin-mark"
-        [class.machine]="o.kind === 'machine'"
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.4"
-        role="img"
-        [attr.aria-label]="o.label"
-      >
-        <title>{{ o.tip }}</title>
-        @if (o.kind === "directory") {
-          <path d="M1.5 4.5v8h13v-7H7.5l-1.5-2h-4.5z" stroke-linejoin="round" />
-        } @else {
+      @if (o.kind === "directory") {
+        <app-icon class="origin-mark" name="folder" [label]="o.label" [size]="13" />
+      } @else {
+        <svg
+          class="origin-mark machine"
+          viewBox="0 0 16 16"
+          width="13"
+          height="13"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          role="img"
+          [attr.aria-label]="o.label"
+        >
+          <title>{{ o.tip }}</title>
           <rect x="2" y="2" width="12" height="5" rx="1" />
           <rect x="2" y="9" width="12" height="5" rx="1" />
           <path d="M4.5 4.5h.01M4.5 11.5h.01" stroke-linecap="round" />
-        }
-      </svg>
+        </svg>
+      }
     }
     <span
       class="title"
@@ -438,21 +437,7 @@
             <div class="details-main" role="none">
               @if (d.branch; as b) {
                 <span class="branch" [title]="b.text">
-                  <svg
-                    class="branch-icon"
-                    viewBox="0 0 16 16"
-                    width="11"
-                    height="11"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.4"
-                    aria-hidden="true"
-                  >
-                    <circle cx="4.5" cy="3.5" r="1.5" />
-                    <circle cx="4.5" cy="12.5" r="1.5" />
-                    <circle cx="11.5" cy="5.5" r="1.5" />
-                    <path d="M4.5 5v6M11.5 7c0 2.5-3 2-7 4" />
-                  </svg>
+                  <app-icon name="branch" [size]="11" />
                   <span class="cut">
                     <span class="head-part">{{ parts(b.text).head }}</span
                     ><span class="tail-part">{{ parts(b.text).tail }}</span>
@@ -468,19 +453,7 @@
             </div>
             @if (d.dir; as dir) {
               <span class="dir" [title]="dir.tip ?? dir.text">
-                <svg
-                  class="dir-icon"
-                  viewBox="0 0 16 16"
-                  width="11"
-                  height="11"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M1.5 4.5v8h13v-7H7.5l-1.5-2h-4.5z" />
-                </svg>
+                <app-icon name="folder" [size]="11" />
                 <span class="cut">
                   <span class="head-part">{{ parts(dir.text).head }}</span
                   ><span class="tail-part">{{ parts(dir.text).tail }}</span>

@@ -131,11 +131,6 @@
   min-width: 0;
 }
 
-.branch-icon,
-.dir-icon {
-  flex: none;
-}
-
 .head-part {
   min-width: 0;
   overflow: hidden;
