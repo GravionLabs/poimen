@@ -41,30 +41,15 @@ function setup(hidden: Record<string, { source: string; name: string }[]> = {}) 
 }
 
 describe("PaletteEditor", () => {
-  it("lists the sources on and the hidden entries per repository", () => {
+  it("lists the hidden entries per repository", () => {
     const host = setup({ "/repo": [{ source: "npm", name: "build" }] })
       .nativeElement as HTMLElement;
-    const checks = host.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
-    expect([...checks].map((c) => c.checked)).toEqual([true, true]);
     expect(host.querySelector(".repo-root")?.textContent).toBe("/repo");
     expect(host.querySelector(".row-item")?.textContent).toContain("build");
   });
 
   it("says when nothing is hidden", () => {
     expect((setup().nativeElement as HTMLElement).textContent).toContain("No entry is hidden");
-  });
-
-  it("turns a source off by writing only palette", async () => {
-    const fixture = setup();
-    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-      "[name=palette-source-skills]",
-    )!;
-    box.checked = false;
-    box.dispatchEvent(new Event("change"));
-    await fixture.whenStable();
-    expect(tauri.calls("set_palette")).toEqual([
-      { palette: { sources: { scripts: true, skills: false }, hidden: {} } },
-    ]);
   });
 
   it("shows a hidden entry again", async () => {

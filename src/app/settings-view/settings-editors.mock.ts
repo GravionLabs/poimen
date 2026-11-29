@@ -11,10 +11,12 @@ import { ShortcutsEditor } from "./shortcuts-editor";
 import { NotificationsPage } from "./notifications-page";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
+import { WorkspaceSettings } from "./workspace-settings";
 
 /** The child pages of the settings view with their template file, for specs that render them. */
 export const EDITORS: [Type<unknown>, string][] = [
   [AppearanceSettings, "appearance-settings"],
+  [WorkspaceSettings, "workspace-settings"],
   [LayoutTabsEditor, "layout-tabs-editor"],
   [LayoutsEditor, "layouts-editor"],
   [SettingsImportPanel, "settings-import-panel"],

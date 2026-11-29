@@ -14,75 +14,12 @@ export interface SettingsGroup {
 }
 
 /**
- * poimen's pages of the settings view, the one place that defines them: a new page is an entry here
- * plus a `@case` in the view template; settings-pages.ts registers it with helix. The Appearance page
- * (group "Appearance & Behavior") is helix's, with poimen's sections from appearance-settings.ts.
+ * The Backend and General pages of the settings view: a new one is an entry here plus a `@case` in the
+ * view template; settings-pages.ts registers it with helix. The Workspace pages are registered by
+ * workspace-settings.ts. The Appearance page (group "Appearance & Behavior") is helix's, with poimen's
+ * sections from appearance-settings.ts.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  {
-    id: "workspace",
-    title: "Workspace",
-    pages: [
-      {
-        id: "explorer",
-        title: "Explorer",
-        labels: ["Explorer folders", "Add folder", "Show hidden folders"],
-      },
-      {
-        id: "spaces",
-        title: "Templates",
-        labels: [
-          "Space templates",
-          "Template",
-          "Add template",
-          "Name",
-          "Directory",
-          "Remote",
-          "Agent",
-          "Model",
-          "Layout",
-        ],
-      },
-      {
-        id: "layouts",
-        title: "Layouts",
-        labels: [
-          "Named layouts",
-          "New layout",
-          "Duplicate",
-          "Tabs",
-          "Add tab",
-          "Indent",
-          "Outdent",
-          "Terminal",
-          "Split tree",
-          "Place",
-          "Preview",
-        ],
-      },
-      {
-        id: "snippets",
-        title: "Snippets",
-        labels: ["Add snippet", "Label", "Text", "Send to", "Press Enter"],
-      },
-      {
-        id: "palette",
-        title: "Palette",
-        labels: ["Detected sources", "Hidden entries", "Scripts", "Skills"],
-      },
-      {
-        id: "schedules",
-        title: "Schedules",
-        labels: ["Pause all schedules", "Next", "Last", "Cron"],
-      },
-      {
-        id: "keyboard",
-        title: "Keyboard",
-        labels: ["Record", "Reset", "Clear", "Unbound"],
-      },
-      { id: "trusted-projects", title: "Trusted projects", labels: ["Revoke"] },
-    ],
-  },
   {
     id: "backend",
     title: "Backend",

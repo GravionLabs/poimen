@@ -5,7 +5,8 @@ import { lastResultText, nextRunText } from "../core/schedules-model";
 
 /**
  * Settings page "Schedules" (#1000): the schedules of the user config with their next run and
- * last result, a switch per schedule and the global pause.
+ * last result and a switch per schedule. The global pause is a toggle item of the page
+ * (workspace-settings.ts).
  */
 @Component({
   selector: "app-schedules-editor",
@@ -17,7 +18,6 @@ import { lastResultText, nextRunText } from "../core/schedules-model";
 export class SchedulesEditor {
   private readonly schedules = inject(Schedules);
 
-  protected readonly paused = computed(() => this.schedules.list().paused);
   protected readonly rows = computed(() => {
     const { paused, schedules } = this.schedules.list();
     return schedules.map((s) => ({
@@ -32,18 +32,10 @@ export class SchedulesEditor {
     this.schedules.watch(inject(DestroyRef));
   }
 
-  protected toggle(key: string, event: Event): Promise<void> {
-    return this.write(event, (checked) => this.schedules.setEnabled(key, checked));
-  }
-
-  protected pause(event: Event): Promise<void> {
-    return this.write(event, (checked) => this.schedules.setPaused(checked));
-  }
-
   /** Writes a checkbox; one that was not written goes back to what the config says. */
-  private async write(event: Event, set: (checked: boolean) => Promise<boolean>): Promise<void> {
+  protected async toggle(key: string, event: Event): Promise<void> {
     const box = event.target as HTMLInputElement;
     const checked = box.checked;
-    if (!(await set(checked))) box.checked = !checked;
+    if (!(await this.schedules.setEnabled(key, checked))) box.checked = !checked;
   }
 }

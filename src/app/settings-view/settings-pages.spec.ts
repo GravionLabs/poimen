@@ -25,24 +25,11 @@ describe("registerSettingsPages", () => {
     registry = TestBed.inject(HxSettingsRegistry);
   });
 
-  it("lists poimen's groups between helix's, with the pages in today's order", () => {
+  it("lists the Backend group between helix's, with the pages in their order", () => {
     registerSettingsPages(registry, () => template);
     const tree = registry.groups().map((g) => [g.title, g.pages.map((p) => p.id)]);
     expect(tree).toEqual([
       ["Appearance & Behavior", []],
-      [
-        "Workspace",
-        [
-          "explorer",
-          "spaces",
-          "layouts",
-          "snippets",
-          "palette",
-          "schedules",
-          "keyboard",
-          "trusted-projects",
-        ],
-      ],
       ["Backend", ["server", "notifications", "machines", "agents"]],
       ["General", ["transfer"]],
     ]);
@@ -55,7 +42,11 @@ describe("registerSettingsPages", () => {
       expect(sections).toHaveLength(1);
       const [item] = sections[0].items as HxCustomSettingItem[];
       expect(sections[0].items).toHaveLength(1);
-      expect(item).toMatchObject({ id: page.id, kind: "custom", keywords: page.labels });
+      expect(item).toMatchObject({
+        id: page.id,
+        kind: "custom",
+        keywords: page.labels,
+      });
       expect(item.template).toBe(template);
     }
   });
@@ -86,6 +77,13 @@ describe("registerSettingsPages", () => {
       sections: () => [],
     });
     registerSettingsPages(registry, () => template);
+    registry.registerGroup({ id: "workspace", title: "Workspace", order: 100 });
+    registry.registerPage({
+      id: "layouts",
+      group: "workspace",
+      title: "Layouts",
+      sections: () => [],
+    });
     expect(registry.resolve("color-scheme")?.id).toBe("appearance");
     expect(registry.resolve("herdr")?.id).toBe("server");
     expect(registry.resolve("space-layout")?.id).toBe("layouts");

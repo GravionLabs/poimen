@@ -6,22 +6,16 @@ import {
 } from "@gravionlabs/helix-desktop";
 import { SETTINGS_GROUPS } from "./settings-categories";
 
-/** poimen's own groups; "Appearance & Behavior" and "General" are helix's (listed first and last). */
+/**
+ * The groups registered here; "Workspace" is registered by workspace-settings.ts, "Appearance &
+ * Behavior" and "General" are helix's (listed first and last).
+ */
 export const POIMEN_SETTINGS_GROUPS: readonly HxSettingsGroup[] = [
-  { id: "workspace", title: "Workspace", order: 100 },
   { id: "backend", title: "Backend", order: 200 },
 ];
 
-/** Pages with tables or editors that need more than the shared page width (1200px instead of 800px). */
-export const WIDE_SETTINGS_PAGES: ReadonlySet<string> = new Set([
-  "machines",
-  "spaces",
-  "keyboard",
-  "snippets",
-  "palette",
-  "schedules",
-  "layouts",
-]);
+/** Pages with tables that need more than the shared page width (1200px instead of 800px). */
+export const WIDE_SETTINGS_PAGES: ReadonlySet<string> = new Set(["machines"]);
 
 /** Retired page ids, mapped to the page that now holds their settings (persisted selections, deep links). */
 export const RETIRED_SETTINGS_PAGES: readonly (readonly [string, string])[] = [
@@ -33,7 +27,7 @@ export const RETIRED_SETTINGS_PAGES: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * The current pages as helix pages: one section with one `custom` item each, whose id is the page id
+ * The pages of `SETTINGS_GROUPS` as helix pages: one section with one `custom` item each, whose id is the page id
  * and whose keywords are the former `labels[]` (the search cannot read the template). `content` renders
  * the page and gets the item as `$implicit`. Pages keep the order of `SETTINGS_GROUPS`; the Appearance
  * page is helix's (`provideAppearanceSettings`).
