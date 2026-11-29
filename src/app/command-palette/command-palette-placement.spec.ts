@@ -63,3 +63,32 @@ describe("CommandPalette placement", () => {
     expect(placeWith(["p1"])).toEqual({ left: 360, top: 190 });
   });
 });
+
+describe("CommandPalette run", () => {
+  function run(disabled?: string) {
+    const palette = { isOpen: signal(false), recordRun: vi.fn(), close: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Palette, useValue: palette },
+        { provide: EditorTabs, useValue: { openIds: () => new Set() } },
+      ],
+    });
+    TestBed.overrideComponent(CommandPalette, {
+      set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [] },
+    });
+    const component = TestBed.createComponent(CommandPalette).componentInstance;
+    const chosen: string[] = [];
+    component.commandChosen.subscribe((id) => chosen.push(id));
+    (component as unknown as { run: (item: unknown) => void }).run({
+      command: "newSpace",
+      disabled,
+    });
+    return { chosen, closed: palette.close.mock.calls.length };
+  }
+
+  it("runs an entry, and neither runs nor closes for a disabled one", () => {
+    expect(run()).toEqual({ chosen: ["newSpace"], closed: 1 });
+    TestBed.resetTestingModule();
+    expect(run("remote")).toEqual({ chosen: [], closed: 0 });
+  });
+});

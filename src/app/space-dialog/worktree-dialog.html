@@ -1,0 +1,53 @@
+@if (create.worktree()) {
+  <app-dialog-shell size="md" heading="New worktree space" (cancelled)="create.cancel()">
+    <form (submit)="$event.preventDefault(); submit()">
+      <hx-field label="Branch name" hint="An existing branch is used as it is.">
+        <input
+          hx-input
+          size="small"
+          name="branch"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="branch()"
+          (input)="type('branch', $event)"
+        />
+      </hx-field>
+      <hx-field label="Base" hint="Empty: origin's release/next or default branch.">
+        <input
+          hx-input
+          size="small"
+          name="base"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="base()"
+          (input)="type('base', $event)"
+        />
+      </hx-field>
+      @if (create.error(); as message) {
+        <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
+      }
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="cancel"
+          (click)="create.cancel()"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          hx-button
+          class="confirm"
+          [disabled]="create.busy() || !branch().trim()"
+        >
+          {{ slow() ? "Creating…" : "Create" }}
+        </button>
+      </div>
+    </form>
+  </app-dialog-shell>
+}

@@ -1,0 +1,54 @@
+//! The commands that make a worktree for new work: for an issue and for a branch name.
+
+use crate::{get_settings, git, tasks, trust, worktree};
+
+/// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
+fn task_modes(repo_dir: &str) -> tasks::Resolved {
+    let settings = get_settings();
+    let root = git::toplevel(repo_dir).unwrap_or_else(|| repo_dir.to_owned());
+    let sources = trust::Sources::read(&root);
+    tasks::for_project(&settings.tasks, &sources, &settings.trusted_projects)
+}
+
+/// Creates or reuses the git worktree and branch of `issue` for the task mode `mode` of the
+/// repository of `repo_dir` (see `worktree::ensure`).
+#[tauri::command]
+pub async fn task_worktree(
+    repo_dir: String,
+    issue: worktree::Issue,
+    mode: String,
+) -> Result<worktree::Worktree, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolved = task_modes(&repo_dir);
+        let found = resolved
+            .modes
+            .modes
+            .iter()
+            .find(|m| m.name == mode)
+            .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
+        worktree::ensure(
+            &repo_dir,
+            &issue,
+            &found.branch,
+            &resolved.modes.worktree_dir,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Creates or reuses the worktree of the branch `branch`, new from `base` (see
+/// `poimen_core::branch_worktree::for_branch`); the directory follows `tasks.worktreeDir`.
+#[tauri::command]
+pub async fn branch_worktree(
+    repo_dir: String,
+    branch: String,
+    base: Option<String>,
+) -> Result<worktree::Worktree, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = task_modes(&repo_dir).modes.worktree_dir;
+        poimen_core::branch_worktree::for_branch(&repo_dir, &branch, base.as_deref(), &dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

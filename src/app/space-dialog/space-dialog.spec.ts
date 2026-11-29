@@ -7,6 +7,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { SpaceDialog } from "./space-dialog";
+import { WorktreeDialog } from "./worktree-dialog";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 
 const bridge = { invoke: vi.fn(), pickDirectory: vi.fn() };
@@ -45,6 +46,13 @@ async function setup() {
       templateUrl: undefined,
       styleUrl: undefined,
       template: readFileSync("src/app/space-dialog/space-dialog.html", "utf8"),
+    },
+  });
+  TestBed.overrideComponent(WorktreeDialog, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/space-dialog/worktree-dialog.html", "utf8"),
     },
   });
   const actions = TestBed.inject(SpaceActions);
@@ -115,6 +123,28 @@ describe("SpaceDialog", () => {
     await new Promise((resolve) => setTimeout(resolve));
     await settle();
     expect(root.querySelector<HTMLInputElement>(".path")!.value).toBe("/picked/dir");
+  });
+
+  it("starts with the directory it was asked for, again after a cancel", async () => {
+    const { actions, root, settle, type } = await setup();
+    bridge.invoke.mockResolvedValue(null);
+    const path = () => root.querySelector<HTMLInputElement>(".path")!.value;
+    actions.ask("/work/app");
+    await settle();
+    expect(path()).toBe("/work/app");
+    expect(root.querySelector<HTMLInputElement>("input[name=label]")!.value).toBe("app");
+    expect(bridge.invoke).toHaveBeenCalledWith("resolve_space_template", { cwd: "/work/app" });
+    await type("input[name=label]", "Mine");
+    root.querySelector<HTMLButtonElement>(".cancel")!.click();
+    await settle();
+    actions.ask("/work/app");
+    await settle();
+    expect(path()).toBe("/work/app");
+    expect(root.querySelector<HTMLInputElement>("input[name=label]")!.value).toBe("app");
+    root.querySelector<HTMLButtonElement>(".cancel")!.click();
+    actions.ask();
+    await settle();
+    expect(path()).toBe("");
   });
 
   describe("template hint", () => {

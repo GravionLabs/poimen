@@ -4,6 +4,8 @@ export interface SidebarMenuAction {
   id: string;
   action:
     | "new-terminal"
+    | "new-space"
+    | "new-worktree-space"
     | "split-right"
     | "split-down"
     | "start-agent"
@@ -54,7 +56,14 @@ export function sidebarMenuItems(
   pinned: boolean | null = null,
   /** Why "Resume session..." is disabled (a remote machine, #986); `null` when it is offered. */
   resumeBlocked: string | null = null,
+  /** Why "New space…" and "New worktree space…" are disabled (a remote space); `null`: offered. */
+  createBlocked: string | null = null,
 ): SidebarMenuGroup[] {
+  const create = (action: "new-space" | "new-worktree-space", label: string) => ({
+    action,
+    label,
+    ...(createBlocked ? { disabled: createBlocked } : {}),
+  });
   const resume = {
     action: "resume-session" as const,
     label: "Resume session...",
@@ -67,6 +76,9 @@ export function sidebarMenuItems(
       kind === "workspace"
         ? [
             { action: "new-terminal", label: "New pane" },
+            create("new-space", "New space…"),
+            // A remote space may be a git space we cannot see: the entry says why it is off.
+            ...(repo || createBlocked ? [create("new-worktree-space", "New worktree space…")] : []),
             resume,
             ...(repo
               ? [

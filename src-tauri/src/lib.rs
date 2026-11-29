@@ -50,6 +50,7 @@ mod terminal_colors;
 mod test_dir;
 mod updater;
 mod worktree;
+mod worktree_commands;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -1648,36 +1649,6 @@ fn get_settings() -> settings::Settings {
     home_dir().map(|h| settings::load(&h)).unwrap_or_default()
 }
 
-/// Creates or reuses the git worktree and branch of `issue` for the task mode `mode` of the
-/// repository of `repo_dir` (see `worktree::ensure`).
-#[tauri::command]
-async fn task_worktree(
-    repo_dir: String,
-    issue: worktree::Issue,
-    mode: String,
-) -> Result<worktree::Worktree, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let settings = get_settings();
-        let root = git::toplevel(&repo_dir).unwrap_or_else(|| repo_dir.clone());
-        let sources = trust::Sources::read(&root);
-        let resolved = tasks::for_project(&settings.tasks, &sources, &settings.trusted_projects);
-        let found = resolved
-            .modes
-            .modes
-            .iter()
-            .find(|m| m.name == mode)
-            .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
-        worktree::ensure(
-            &repo_dir,
-            &issue,
-            &found.branch,
-            &resolved.modes.worktree_dir,
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 /// Creates or reuses a worktree with the head of pull request `nr` checked out (see
 /// `worktree::pr_worktree`).
 #[tauri::command]
@@ -2684,7 +2655,8 @@ pub fn run() {
             get_agent_actions,
             agent_action_plan,
             get_task_modes,
-            task_worktree,
+            worktree_commands::task_worktree,
+            worktree_commands::branch_worktree,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,

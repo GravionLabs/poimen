@@ -79,6 +79,7 @@ describe("sidebarMenuItems", () => {
   it("offers a new terminal on a workspace", () => {
     expect(sidebarMenuItems("workspace").flatMap((g) => g.items.map((i) => i.action))).toEqual([
       "new-terminal",
+      "new-space",
       "resume-session",
       "open-in-editor",
       "rename-space",
@@ -91,6 +92,8 @@ describe("sidebarMenuItems", () => {
       sidebarMenuItems(kind, repo).flatMap((g) => g.items.map((i) => i.action));
     expect(actions(true, "workspace")).toEqual([
       "new-terminal",
+      "new-space",
+      "new-worktree-space",
       "resume-session",
       "show-changes",
       "start-task",
@@ -103,6 +106,33 @@ describe("sidebarMenuItems", () => {
     expect(actions(false, "workspace")).not.toContain("show-changes");
     expect(actions(false, "workspace")).not.toContain("cleanup-tasks");
     expect(actions(true, "pane")).not.toContain("start-task");
+  });
+
+  it("offers New space on a workspace and New worktree space only in a repository", () => {
+    const labels = (repo: boolean, kind: "workspace" | "pane" = "workspace") =>
+      sidebarMenuItems(kind, repo).flatMap((g) => g.items.map((i) => i.label));
+    expect(labels(false)).toContain("New space…");
+    expect(labels(false)).not.toContain("New worktree space…");
+    expect(labels(true)).toContain("New worktree space…");
+    expect(labels(true, "pane")).not.toContain("New space…");
+  });
+
+  it("disables both new space entries with the reason on a remote space", () => {
+    const items = sidebarMenuItems(
+      "workspace",
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      "only local",
+    ).flatMap((g) => g.items);
+    const disabled = items.filter((i) => i.disabled).map((i) => [i.action, i.disabled]);
+    expect(disabled).toEqual([
+      ["new-space", "only local"],
+      ["new-worktree-space", "only local"],
+    ]);
   });
 
   it("offers the restart on the new host only for a terminal on an older host", () => {
@@ -147,6 +177,7 @@ describe("sidebarMenuItems", () => {
       );
     expect(actions("workspace", false)).toEqual([
       "new-terminal",
+      "new-space",
       "resume-session",
       "open-in-editor",
       "pin-space",
@@ -209,6 +240,7 @@ describe("sidebarMenuItems", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].items.map((i) => i.action)).toEqual([
       "new-terminal",
+      "new-space",
       "resume-session",
       "open-in-editor",
       "rename-space",

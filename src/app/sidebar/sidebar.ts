@@ -35,6 +35,7 @@ import { SpaceActions } from "../core/space-actions";
 import { ExternalEditor } from "../core/external-editor";
 import { Machines } from "../core/machines";
 import { resumeUnavailable } from "../core/session-resume";
+import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
 import { sidebarMenuItems, type SidebarMenuAction } from "./sidebar-menu";
@@ -137,6 +138,7 @@ export class Sidebar {
       markable,
       pinned,
       resumeUnavailable(id),
+      newSpaceUnavailable(id),
     );
     // A remote space opens over ssh: an editor without remote support is not offered (#1005).
     const noRemote = kind === "workspace" && !local ? this.editor.remoteBlock() : null;

@@ -199,3 +199,10 @@ mark {
 .item:hover .hide {
   visibility: visible;
 }
+
+/* a disabled entry stays hoverable: it can be highlighted and its tooltip says why */
+.row[aria-disabled="true"] {
+  cursor: not-allowed;
+  pointer-events: auto;
+  opacity: 0.6;
+}

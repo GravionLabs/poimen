@@ -11,6 +11,7 @@ import { GithubMilestones } from "../github/milestones";
 import { GithubPulls } from "../github/pulls";
 import { CommandPalette, POIMEN_COMMANDS } from "./command-palette";
 import { EditorTabs } from "./editor-tabs";
+import { NEW_SPACE_REMOTE_REASON } from "./new-space";
 import { PaletteVisibility } from "./palette-visibility";
 import { ProjectEntries } from "./project-entries";
 import { SpaceActions } from "./space-actions";
@@ -111,6 +112,26 @@ describe("CommandPalette", () => {
     // The list is a computed over its sources: a changed active tab recomputes it.
     active.set("w1:p2");
     expect(titles()).not.toContain("Deliver milestone…");
+  });
+
+  it("offers New Space… and New Worktree Space…, disabled with the reason on a machine", () => {
+    const entries = () =>
+      palette
+        .items()
+        .filter((i) => i.command === "newSpace" || i.command === "newWorktreeSpace")
+        .map((i) => [i.title, i.shortcut, i.disabled]);
+    palette.open();
+    expect(entries()).toEqual([
+      ["New Space…", "", undefined],
+      ["New Worktree Space…", "", undefined],
+    ]);
+    const local = palette.activePane();
+    vi.spyOn(palette, "activePane").mockReturnValue({ ...local!, terminal_id: "box::p1" });
+    active.set("w1:p2");
+    expect(entries()).toEqual([
+      ["New Space…", "", NEW_SPACE_REMOTE_REASON],
+      ["New Worktree Space…", "", NEW_SPACE_REMOTE_REASON],
+    ]);
   });
 
   describe("tabs", () => {
