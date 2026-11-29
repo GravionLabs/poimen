@@ -156,11 +156,14 @@
   min-height: 0;
   height: 16px;
   padding: 0 calc(var(--h-space-1) * 1.5);
+  line-height: 16px;
+}
+
+.chips .text {
   border-radius: 8px;
   background: color-mix(in srgb, var(--h-text-muted-color) 18%, transparent);
   font-size: var(--h-font-size-xs);
   font-style: normal;
-  line-height: 16px;
 }
 
 .fold .chevron {
@@ -214,45 +217,45 @@
 
 .pr-link {
   gap: calc(var(--h-space-1) * 0.75);
+  min-width: 0;
   max-width: 100%;
-  font-style: normal;
+  white-space: nowrap;
 }
 
 /*
- * The check result of a pull request chip (#1431): an icon, tinted like the ring of the chip. The chip is
- * opaque, so the number keeps AA in every scheme and on every ground (details band, active row); the
- * tone is mixed toward the text color for 3:1. Without checks the ring is neutral.
+ * The pull request chip (#1431): the container paints it, the button keeps Helix's look and takes its
+ * radius from a token. The check result is an icon, tinted like the ring of the chip. The chip is opaque,
+ * so the number keeps AA in every scheme and on every ground (details band, active row); the tone is
+ * mixed toward the text color for 3:1. Without checks the ring is neutral.
  */
-.card .pr-link {
+.pr-chip {
+  --h-button-border-radius: 8px;
   --check-ring: color-mix(in srgb, var(--h-text-muted-color) 45%, transparent);
-  padding-inline: calc(var(--h-space-1) * 1.25);
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   border-radius: 8px;
   background: var(--h-content-background);
   box-shadow: inset 0 0 0 1px var(--check-ring);
-  color: var(--h-text-color);
 }
 
-.card .pr-link:hover {
-  text-decoration: underline;
-}
-
-.pr-link[data-checks="passing"] {
+.pr-chip[data-checks="passing"] {
   --check-tone: var(--term-ansi-2);
 }
 
-.pr-link[data-checks="failing"] {
+.pr-chip[data-checks="failing"] {
   --check-tone: var(--term-ansi-1);
 }
 
-.pr-link[data-checks="pending"] {
+.pr-chip[data-checks="pending"] {
   --check-tone: var(--term-ansi-3);
 }
 
-.card .pr-link:not([data-checks="none"]) {
+.pr-chip:is([data-checks="passing"], [data-checks="failing"], [data-checks="pending"]) {
   --check-ring: color-mix(in srgb, var(--check-tone) 50%, var(--h-text-color));
 }
 
-.pr-link .check-icon {
+.pr-chip .check-icon {
   color: var(--check-ring);
 }
 

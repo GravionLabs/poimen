@@ -107,7 +107,7 @@ describe("Sidebar pr token", () => {
     expect(link.querySelector(".check-icon path")?.getAttribute("d")).toBe("M18 6 6 18");
     expect(link.title).toBe("#123 Add the thing (open)\nChecks: failing (3 passed, 1 failed)");
     expect(link.getAttribute("aria-label")).toBe("Open pull request: #123, open, checks failing");
-    expect(link.getAttribute("data-checks")).toBe("failing");
+    expect(link.closest(".pr-chip")?.getAttribute("data-checks")).toBe("failing");
   });
 
   it("draws the icon of a merged, closed or draft pull request", async () => {

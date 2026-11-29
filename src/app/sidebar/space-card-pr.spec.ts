@@ -16,13 +16,24 @@ const { light, dark } = helixTokens();
 
 describe("space card pull request tint", () => {
   it.each(Object.entries(tones))("tints %s checks with a theme token", (checks, token) => {
-    expect(css).toContain(`.pr-link[data-checks="${checks}"] {\n  --check-tone: var(${token});`);
+    expect(css).toContain(`.pr-chip[data-checks="${checks}"] {\n  --check-tone: var(${token});`);
   });
 
-  it("draws the chip opaque, with the number in the text color", () => {
-    const rule = /\n\.card \.pr-link \{([^}]*)\}/.exec(css)?.[1];
+  it("draws the chip opaque on its container, with the number in the text color", () => {
+    const rule = /\n\.pr-chip \{([^}]*)\}/.exec(css)?.[1];
     expect(rule).toContain("background: var(--h-content-background);");
-    expect(rule).toContain("color: var(--h-text-color);");
+    const styles = readFileSync("src/styles.css", "utf8");
+    expect(styles).toContain("--h-button-text-secondary-color: var(--h-text-color);");
+  });
+
+  it("leaves the paint of the button to Helix", () => {
+    const rules = [...css.matchAll(/([^{}]*\.pr-link[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, selector, body] of rules) {
+      expect(body, selector.trim()).not.toMatch(
+        /(?<![-\w])(background|color|box-shadow|border(-radius)?|text-decoration)\s*:/,
+      );
+    }
   });
 
   it.each([...bundled.keys()])("keeps the number at AA and the check icon at 3:1 in %s", (name) => {
