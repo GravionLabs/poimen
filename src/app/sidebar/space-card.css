@@ -300,6 +300,12 @@
   text-align: center;
 }
 
+/* A working agent in a pane row (#1432): the loader, in the room of the 8px dot. */
+.spinner {
+  margin: 0 -2px;
+  color: var(--status-working);
+}
+
 .dot-badge {
   min-width: 8px;
   width: 8px;
@@ -344,6 +350,7 @@
   left: 3px;
 }
 
+.card.attention .spinner,
 .card.attention .state-working {
   color: var(--status-working-on-active);
 }
@@ -454,6 +461,7 @@
   color: var(--h-text-color);
 }
 
+.row.active .spinner,
 .row.active .state-working {
   color: var(--status-working-on-active);
 }
