@@ -12,7 +12,7 @@ import { TauriBridge } from "../core/tauri";
 import { UiState, UI_STORAGE, UI_STATE_KEY, type UiStorage } from "../core/ui-state";
 import { SettingsView } from "./settings-view";
 import { provideAppearanceSettings } from "./appearance-settings";
-import { overrideEditors } from "./settings-editors.mock";
+import { itemOf, overrideEditors, toggleOf } from "./settings-editors.mock";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -93,25 +93,23 @@ describe("SettingsView agents section", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain("claude");
     expect(rows[0]).toContain("available");
-    expect(rows[0]).toContain("opus");
     expect(rows[1]).toContain("not found");
+    const models = [...host.querySelectorAll(".models tbody tr")].map((li) => li.textContent);
+    expect(models).toHaveLength(2);
+    expect(models[0]).toContain("opus");
   });
 });
 
 describe("SettingsView classic renderer toggle", () => {
-  const toggle = (host: HTMLElement) =>
-    host.querySelector<HTMLInputElement>('section[aria-label="Agents"] input[role="switch"]')!;
+  const LABEL = "Claude Code: classic renderer (scrollbar in poimen; no focus view)";
 
   it("writes agents.claude.classicRenderer when switched", () => {
     const { fixture, host } = setup(undefined, undefined, "agents");
     tauri.answer("set_claude_classic_renderer", () => null);
-    const box = toggle(host);
+    const box = toggleOf(host, LABEL);
     expect(box.checked).toBe(false);
     expect(box.disabled).toBe(false);
-    expect(host.textContent).toContain(
-      "Claude Code: classic renderer (scrollbar in poimen; no focus view)",
-    );
-    expect(host.textContent).toContain("running terminals keep their environment");
+    expect(itemOf(host, LABEL).textContent).toContain("running terminals keep their environment");
     box.checked = true;
     box.dispatchEvent(new Event("change"));
     fixture.detectChanges();
@@ -322,6 +320,8 @@ describe("SettingsView categories", () => {
         td.textContent!.replace(/\s+/g, " ").trim(),
       );
     const action = (host: HTMLElement, agent: string) => row(host, agent).querySelector("button");
+    const value = (host: HTMLElement, label: string) =>
+      itemOf(host, label).querySelector(".hx-settings-value")!.textContent!.trim();
 
     it("shows a table with the states as tags and the action that names what it does", async () => {
       const { host } = await server([
@@ -434,10 +434,12 @@ describe("SettingsView categories", () => {
       fixture.detectChanges();
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(host.querySelector(".server-socket")!.textContent).toBe("/run/user/1/poimen.sock");
+        expect(value(host, "Socket")).toBe("/run/user/1/poimen.sock");
       });
-      expect(host.querySelector(".server-log")!.textContent).toBe("/run/user/1/server.log");
-      (host.querySelector("button.restart-server") as HTMLButtonElement).click();
+      expect(value(host, "Log")).toBe("/run/user/1/server.log");
+      expect(value(host, "Version")).toBe("unknown");
+      expect(value(host, "State")).toBe("unknown");
+      itemOf(host, "poimen-server").querySelector("button")!.click();
       expect(TestBed.inject(ServerRestart).action()).toBe("restart");
     });
   });
@@ -488,7 +490,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual(["Workspace", "Trusted projects"]);
     type(fixture, host, "hidden folders");
     expect(titles(host)).toEqual(["Workspace", "Explorer"]);
-    // A former label of the page is a keyword of its item.
+    // The label of a toggle item.
     type(fixture, host, "Keep terminal history");
     expect(titles(host)).toEqual(["Backend", "Server"]);
     type(fixture, host, "zzz");

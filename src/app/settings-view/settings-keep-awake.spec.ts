@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import type { Type } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTheme } from "@gravionlabs/helix-ui";
@@ -8,18 +7,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { tauri } from "../core/tauri.mock";
 import { UiState, UI_STORAGE } from "../core/ui-state";
-import { LayoutTabsEditor } from "./layout-tabs-editor";
-import { LayoutsEditor } from "./layouts-editor";
-import { SettingsImportPanel } from "./settings-import-panel";
 import { SettingsView } from "./settings-view";
-import { WorkspaceSettings } from "./workspace-settings";
-import { AppearanceSettings } from "./appearance-settings";
-import { ShortcutsEditor } from "./shortcuts-editor";
-import { PaletteEditor } from "./palette-editor";
-import { SchedulesEditor } from "./schedules-editor";
-import { NotificationsPage } from "./notifications-page";
-import { SnippetsEditor } from "./snippets-editor";
-import { SpaceTemplatesEditor } from "./space-templates-editor";
+import { itemOf, overrideEditors, toggleOf } from "./settings-editors.mock";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -44,30 +33,14 @@ function agentsPage(keepAwake: boolean) {
       { provide: UI_STORAGE, useValue: null },
     ],
   });
-  const templates: [Type<unknown>, string][] = [
-    [SettingsView, "settings-view"],
-    [AppearanceSettings, "appearance-settings"],
-    [WorkspaceSettings, "workspace-settings"],
-    [LayoutTabsEditor, "layout-tabs-editor"],
-    [LayoutsEditor, "layouts-editor"],
-    [SettingsImportPanel, "settings-import-panel"],
-    [SpaceTemplatesEditor, "space-templates-editor"],
-    [SnippetsEditor, "snippets-editor"],
-    [NotificationsPage, "notifications-page"],
-    [PaletteEditor, "palette-editor"],
-    [SchedulesEditor, "schedules-editor"],
-    [ShortcutsEditor, "shortcuts-editor"],
-  ];
-  for (const [component, name] of templates) {
-    TestBed.overrideComponent(component, {
-      set: {
-        templateUrl: undefined,
-        styleUrl: undefined,
-        styleUrls: undefined,
-        template: readFileSync(`src/app/settings-view/${name}.html`, "utf8"),
-      },
-    });
-  }
+  TestBed.overrideComponent(SettingsView, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
+    },
+  });
+  overrideEditors();
   TestBed.inject(UiState).selectSettingsPage("agents");
   TestBed.inject(SettingsStore)["_settings"].set({
     ...DEFAULT_SETTINGS,
@@ -78,18 +51,14 @@ function agentsPage(keepAwake: boolean) {
   return { fixture, host: fixture.nativeElement as HTMLElement };
 }
 
-describe("SettingsView keep awake switch", () => {
-  const find = (host: HTMLElement) =>
-    [
-      ...host.querySelectorAll<HTMLInputElement>(
-        'section[aria-label="Agents"] input[role="switch"]',
-      ),
-    ].find((box) => box.closest("label")?.textContent?.includes("Keep the machine awake"))!;
+describe("Agents page keep awake switch", () => {
+  const LABEL = "Keep the machine awake while agents work";
 
-  it("shows the setting and writes agents.keepAwake when switched", () => {
+  it("shows the setting with its hint and writes agents.keepAwake when switched", () => {
     const { fixture, host } = agentsPage(false);
     tauri.answer("set_keep_awake", () => null);
-    const box = find(host);
+    expect(itemOf(host, LABEL).textContent).toContain("sleep inhibitor");
+    const box = toggleOf(host, LABEL);
     expect(box.checked).toBe(false);
     box.checked = true;
     box.dispatchEvent(new Event("change"));
@@ -98,6 +67,6 @@ describe("SettingsView keep awake switch", () => {
   });
 
   it("is on when the setting is", () => {
-    expect(find(agentsPage(true).host).checked).toBe(true);
+    expect(toggleOf(agentsPage(true).host, LABEL).checked).toBe(true);
   });
 });

@@ -1,21 +1,6 @@
 import type { TemplateRef } from "@angular/core";
-import {
-  type HxSettingsGroup,
-  type HxSettingsPage,
-  type HxSettingsRegistry,
-} from "@gravionlabs/helix-desktop";
+import { type HxSettingsPage, type HxSettingsRegistry } from "@gravionlabs/helix-desktop";
 import { SETTINGS_GROUPS } from "./settings-categories";
-
-/**
- * The groups registered here; "Workspace" is registered by workspace-settings.ts, "Appearance &
- * Behavior" and "General" are helix's (listed first and last).
- */
-export const POIMEN_SETTINGS_GROUPS: readonly HxSettingsGroup[] = [
-  { id: "backend", title: "Backend", order: 200 },
-];
-
-/** Pages with tables that need more than the shared page width (1200px instead of 800px). */
-export const WIDE_SETTINGS_PAGES: ReadonlySet<string> = new Set(["machines"]);
 
 /** Retired page ids, mapped to the page that now holds their settings (persisted selections, deep links). */
 export const RETIRED_SETTINGS_PAGES: readonly (readonly [string, string])[] = [
@@ -57,22 +42,18 @@ export function settingsPages(content: () => TemplateRef<unknown>): HxSettingsPa
         group: group.id,
         title: page.title,
         order: index,
-        wide: WIDE_SETTINGS_PAGES.has(page.id),
         sections: () => sections,
       };
     }),
   );
 }
 
-/** Registers poimen's groups, pages and retired ids; returns a function that removes them again. */
+/** Registers the General pages and the retired ids; returns a function that removes the pages again. */
 export function registerSettingsPages(
   registry: HxSettingsRegistry,
   content: () => TemplateRef<unknown>,
 ): () => void {
-  const undo = [
-    ...POIMEN_SETTINGS_GROUPS.map((group) => registry.registerGroup(group)),
-    ...settingsPages(content).map((page) => registry.registerPage(page)),
-  ];
+  const undo = settingsPages(content).map((page) => registry.registerPage(page));
   for (const [from, to] of RETIRED_SETTINGS_PAGES) registry.retire(from, to);
   return () => undo.reverse().forEach((remove) => remove());
 }

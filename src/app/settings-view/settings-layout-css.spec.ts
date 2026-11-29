@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
+import { backendPages, type BackendTemplates, type BackendValues } from "./backend-settings";
 import { settingsPages } from "./settings-pages";
 import { workspacePages, type WorkspaceToggles } from "./workspace-settings";
 
@@ -41,6 +42,9 @@ describe("settings page styles", () => {
       ...workspacePages(() => {
         throw new Error("no template is read");
       }, toggles),
+      ...backendPages(() => ({}) as BackendTemplates, {
+        writeError: () => null,
+      } as unknown as BackendValues),
       ...settingsPages(() => ({}) as TemplateRef<unknown>),
     ];
     expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([

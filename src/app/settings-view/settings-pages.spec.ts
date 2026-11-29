@@ -25,12 +25,11 @@ describe("registerSettingsPages", () => {
     registry = TestBed.inject(HxSettingsRegistry);
   });
 
-  it("lists the Backend group between helix's, with the pages in their order", () => {
+  it("adds the Export & import page to the General group", () => {
     registerSettingsPages(registry, () => template);
     const tree = registry.groups().map((g) => [g.title, g.pages.map((p) => p.id)]);
     expect(tree).toEqual([
       ["Appearance & Behavior", []],
-      ["Backend", ["server", "notifications", "machines", "agents"]],
       ["General", ["transfer"]],
     ]);
   });
@@ -53,8 +52,8 @@ describe("registerSettingsPages", () => {
 
   it("finds a page by a former label", () => {
     registerSettingsPages(registry, () => template);
-    const found = hxFilterSettings(registry.groups(), "Keep terminal history");
-    expect(found.flatMap((g) => g.pages.map((p) => p.id))).toEqual(["server"]);
+    const found = hxFilterSettings(registry.groups(), "Import settings");
+    expect(found.flatMap((g) => g.pages.map((p) => p.id))).toEqual(["transfer"]);
   });
 
   it("leaves helix's Appearance page in place", () => {
@@ -77,6 +76,8 @@ describe("registerSettingsPages", () => {
       sections: () => [],
     });
     registerSettingsPages(registry, () => template);
+    registry.registerGroup({ id: "backend", title: "Backend", order: 200 });
+    registry.registerPage({ id: "server", group: "backend", title: "Server", sections: () => [] });
     registry.registerGroup({ id: "workspace", title: "Workspace", order: 100 });
     registry.registerPage({
       id: "layouts",
@@ -89,7 +90,7 @@ describe("registerSettingsPages", () => {
     expect(registry.resolve("space-layout")?.id).toBe("layouts");
   });
 
-  it("removes its groups and pages again", () => {
+  it("removes its pages again", () => {
     const remove = registerSettingsPages(registry, () => template);
     remove();
     expect(registry.groups().flatMap((g) => g.pages)).toEqual([]);

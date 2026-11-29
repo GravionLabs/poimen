@@ -9,7 +9,7 @@ import { tauri } from "../core/tauri.mock";
 import { TauriBridge } from "../core/tauri";
 import { UiState, UI_STORAGE } from "../core/ui-state";
 import { provideAppearanceSettings } from "./appearance-settings";
-import { overrideEditors } from "./settings-editors.mock";
+import { overrideEditors, toggleOf } from "./settings-editors.mock";
 import { SettingsView } from "./settings-view";
 import { moved, withRoot, workspacePages, type WorkspaceTemplates } from "./workspace-settings";
 
@@ -89,14 +89,6 @@ function setup(page: string, settings: Partial<Settings> = {}) {
       expected();
     });
   return { fixture, host, store, until };
-}
-
-/** The switch of the toggle item labelled `label`. */
-function toggle(host: HTMLElement, label: string): HTMLInputElement {
-  const row = [...host.querySelectorAll(".hx-settings-item")].find(
-    (item) => item.querySelector(".hx-field-label")?.textContent?.trim() === label,
-  )!;
-  return row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 }
 
 function flip(box: HTMLInputElement, checked: boolean): void {
@@ -265,8 +257,8 @@ describe("Explorer page", () => {
 
   it("saves the hidden folders option on change", async () => {
     const { host, store, until } = setup("explorer");
-    flip(toggle(host, "Show hidden folders"), true);
-    await until(() => expect(toggle(host, "Show hidden folders").checked).toBe(true));
+    flip(toggleOf(host, "Show hidden folders"), true);
+    await until(() => expect(toggleOf(host, "Show hidden folders").checked).toBe(true));
     expect(tauri.calls("set_explorer_show_hidden")).toEqual([{ show: true }]);
     expect(store.settings().explorerShowHidden).toBe(true);
   });
@@ -276,10 +268,10 @@ describe("Explorer page", () => {
     tauri.answer("set_explorer_show_hidden", () => {
       throw new Error("read-only");
     });
-    flip(toggle(host, "Show hidden folders"), true);
+    flip(toggleOf(host, "Show hidden folders"), true);
     await until(() => {
       expect(host.querySelector(".error")?.textContent).toContain("read-only");
-      expect(toggle(host, "Show hidden folders").checked).toBe(false);
+      expect(toggleOf(host, "Show hidden folders").checked).toBe(false);
     });
   });
 });
@@ -289,13 +281,13 @@ describe("Palette page toggles", () => {
     const { host } = setup("palette", {
       palette: { scripts: true, skills: false, hidden: {} },
     });
-    expect(toggle(host, "Show scripts in the palette").checked).toBe(true);
-    expect(toggle(host, "Show skills in the palette").checked).toBe(false);
+    expect(toggleOf(host, "Show scripts in the palette").checked).toBe(true);
+    expect(toggleOf(host, "Show skills in the palette").checked).toBe(false);
   });
 
   it("turns a source off by writing only palette", async () => {
     const { host } = setup("palette");
-    flip(toggle(host, "Show skills in the palette"), false);
+    flip(toggleOf(host, "Show skills in the palette"), false);
     expect(tauri.calls("set_palette")).toEqual([
       { palette: { sources: { scripts: true, skills: false }, hidden: {} } },
     ]);
@@ -306,12 +298,12 @@ describe("Palette page toggles", () => {
     tauri.answer("set_palette", () => {
       throw "disk full";
     });
-    flip(toggle(host, "Show scripts in the palette"), false);
+    flip(toggleOf(host, "Show scripts in the palette"), false);
     await until(() => {
       expect(host.querySelector("app-palette-editor [role=alert]")?.textContent).toContain(
         "disk full",
       );
-      expect(toggle(host, "Show scripts in the palette").checked).toBe(true);
+      expect(toggleOf(host, "Show scripts in the palette").checked).toBe(true);
     });
   });
 });
@@ -321,8 +313,8 @@ describe("Schedules page toggle", () => {
     const { host, until } = setup("schedules");
     await until(() => expect(host.querySelector("app-schedules-editor")).not.toBeNull());
     tauri.answer("schedules_list", () => ({ paused: true, schedules: [] }));
-    flip(toggle(host, "Pause all schedules"), true);
-    await until(() => expect(toggle(host, "Pause all schedules").checked).toBe(true));
+    flip(toggleOf(host, "Pause all schedules"), true);
+    await until(() => expect(toggleOf(host, "Pause all schedules").checked).toBe(true));
     expect(tauri.calls("set_schedules_paused")).toEqual([{ paused: true }]);
   });
 
@@ -332,12 +324,12 @@ describe("Schedules page toggle", () => {
     tauri.answer("set_schedules_paused", () => {
       throw "triggers is not an object";
     });
-    flip(toggle(host, "Pause all schedules"), true);
+    flip(toggleOf(host, "Pause all schedules"), true);
     await until(() => {
       expect(host.querySelector("app-schedules-editor [role=alert]")?.textContent).toContain(
         "triggers is not an object",
       );
-      expect(toggle(host, "Pause all schedules").checked).toBe(false);
+      expect(toggleOf(host, "Pause all schedules").checked).toBe(false);
     });
   });
 });
