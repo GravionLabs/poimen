@@ -2,7 +2,9 @@
 //! (never the user's server). Unix-only: the terminals run POSIX shell scripts.
 #![cfg(unix)]
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,20 +16,13 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::Value;
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     space: String,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-cmd-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-cmd-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -41,7 +36,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client
@@ -242,7 +237,8 @@ fn prompt_types_the_text_when_the_agent_is_idle() {
 
 #[test]
 fn an_unreachable_server_is_an_error_naming_it() {
-    let client = Client::new(std::env::temp_dir().join("poimen-cmd-none").join("x.sock"));
+    // A relative path that nothing creates.
+    let client = Client::new("poimen-cmd-none/x.sock");
     let mut out = Vec::new();
     let Failure(m) = commands::run(
         &client,

@@ -3,8 +3,10 @@
 #![cfg(unix)]
 
 mod common;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -28,7 +30,7 @@ use ratatui::buffer::Buffer;
 use serde_json::json;
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     space: String,
     /// Terminals with a controller, folded from the server's `terminal.controller_*` events so
@@ -37,15 +39,8 @@ struct Fixture {
     controllers: Arc<Mutex<HashSet<String>>>,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-tui-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-tui-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = ServerConfig {
         socket: dir.join("run").join("server.sock"),
@@ -56,7 +51,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client

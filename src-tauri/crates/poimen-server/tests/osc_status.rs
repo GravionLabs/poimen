@@ -1,6 +1,8 @@
 //! The agent status a program reports with OSC 7501 (#681), end to end through a real terminal.
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,15 +13,15 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::json;
 
 struct Env {
-    dir: PathBuf,
+    /// Ends the server and removes the directory.
+    _dir: ServerDir,
     client: Client,
     terminal: String,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-osc-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-osc-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let config = Config {
             socket: dir.join("run").join("server.sock"),
@@ -33,7 +35,7 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
@@ -48,7 +50,7 @@ impl Env {
             .unwrap()
             .id;
         Self {
-            dir,
+            _dir: dir,
             client,
             terminal,
         }
@@ -73,12 +75,6 @@ impl Env {
         self.client
             .input(&self.terminal, &format!("printf '{escape}'\n"))
             .unwrap();
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

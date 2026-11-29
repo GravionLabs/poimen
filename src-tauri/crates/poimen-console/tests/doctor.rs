@@ -2,8 +2,10 @@
 //! directory and a temporary `PATH` of fake programs (never the user's server or home). Unix only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::{Path, PathBuf};
-use std::thread;
 
 use poimen_client::Client;
 use poimen_console::doctor::bundle;
@@ -12,20 +14,13 @@ use poimen_console::doctor::{self, Inputs, Status};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     state_file: PathBuf,
     client: Client,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str, serve: bool) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-doctor-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-doctor-{name}-"));
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     std::fs::create_dir_all(dir.join("work-secret")).unwrap();
     let config = Config {
@@ -43,7 +38,7 @@ fn fixture(name: &str, serve: bool) -> Fixture {
     let state_file = config.state_file.clone();
     if serve {
         let server = Server::bind(config).unwrap();
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let cwd = dir.join("work-secret").canonicalize().unwrap();
         client
             .create_space("project-secret", &cwd.display().to_string())

@@ -3,8 +3,10 @@
 
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -16,13 +18,12 @@ use poimen_server::stdio::{bridge, connect_or_start};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-stdio-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-stdio-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -43,15 +44,9 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn start(config: &Config) -> Client {
+fn start(dir: &ServerDir, config: &Config) -> Client {
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     Client::new(&config.socket)
 }
 
@@ -90,7 +85,7 @@ impl Write for Sink {
 fn lines_pass_through_unchanged_in_both_directions() {
     let env = Env::new("roundtrip");
     let config = env.config();
-    let client = start(&config);
+    let client = start(&env.dir, &config);
     let conn =
         connect_or_start(&config.socket, || panic!("must not start"), Duration::ZERO).unwrap();
     let (tx, rx) = mpsc::channel();
@@ -123,7 +118,7 @@ fn lines_pass_through_unchanged_in_both_directions() {
 fn server_and_terminals_survive_the_bridge_ending() {
     let env = Env::new("survive");
     let config = env.config();
-    let client = start(&config);
+    let client = start(&env.dir, &config);
     let space = client
         .create_space("s", &env.dir.join("work").display().to_string())
         .unwrap();
@@ -159,6 +154,8 @@ fn starts_the_server_when_none_answers() {
     let started = Arc::new(Mutex::new(0));
     let count = started.clone();
     let cfg = config.clone();
+    // The closure serves the server itself.
+    env.dir.watch(&config.socket);
     let conn = connect_or_start(
         &config.socket,
         move || {

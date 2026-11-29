@@ -3,9 +3,11 @@
 //! home or server.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Write;
 use std::path::PathBuf;
-use std::thread;
 
 use poimen_client::protocol::{AgentTranscriptResult, ErrorCode, TerminalCreate, TranscriptState};
 use poimen_client::{Client, ClientError};
@@ -23,16 +25,12 @@ struct Env {
     client: Client,
     terminal: String,
     /// Removes the directory of the server when the test ends.
-    _dir: tempfile::TempDir,
+    _dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str, with_home: bool) -> Self {
-        let guard = tempfile::Builder::new()
-            .prefix(&format!("poimen-transcript-{name}-"))
-            .tempdir()
-            .unwrap();
-        let dir = guard.path().to_path_buf();
+        let dir = ServerDir::new(&format!("poimen-transcript-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         std::fs::create_dir_all(dir.join("home")).unwrap();
         let config = Config {
@@ -47,7 +45,7 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
@@ -66,7 +64,7 @@ impl Env {
             work,
             client,
             terminal,
-            _dir: guard,
+            _dir: dir,
         }
     }
 

@@ -31,6 +31,8 @@ winapi = { version = "0.3", features = ["handleapi", "jobapi2", "winnt", "minwin
 [dev-dependencies]
 # tests/server.rs: a poimen-server that starts this binary for its terminals.
 poimen-server = { path = "../poimen-server" }
+# Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
+tempfile = "3"
 
 [lints.rust]
 # Only `tree` calls the OS (process lists, signals, job objects).

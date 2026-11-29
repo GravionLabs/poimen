@@ -7,8 +7,11 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -20,13 +23,12 @@ use poimen_server::{Config, PtyHost, Server};
 const HOOK: &str = env!("CARGO_BIN_EXE_poimen-server");
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-hooks-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-hooks-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -49,7 +51,7 @@ impl Env {
     fn start(&self, run: &str) -> Client {
         let config = self.config(run);
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        self.dir.serve(server);
         Client::new(&config.socket)
     }
 
@@ -104,12 +106,6 @@ impl Env {
             String::from_utf8_lossy(&out.stdout).into(),
             took,
         )
-    }
-}
-
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -203,7 +199,7 @@ fn a_terminal_adopted_after_a_restart_and_a_new_one_both_report() {
         }
         thread::sleep(Duration::from_millis(20));
     };
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let second = Client::new(&config.socket);
     let ids: Vec<String> = second
         .list_terminals(None)
