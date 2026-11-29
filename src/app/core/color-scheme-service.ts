@@ -4,7 +4,8 @@ import { appearance, deriveTokens, resolveScheme, type ColorScheme } from "./col
 import { UserSchemes } from "./user-schemes";
 
 /**
- * Puts a scheme's derived tokens on `<html>` and sets helix' light/dark class from its background.
+ * Puts a scheme's derived tokens on `<html>`. A scheme that fixes light or dark (a single scheme) and a
+ * preview set helix' light/dark through `HxTheme.setDark`, which does not change the stored `theme`.
  * Without a scheme (no `colorSchema`, `poimen`, or an unknown name) the tokens of `styles.css` are in
  * charge and `theme` picks light or dark.
  */
@@ -14,14 +15,16 @@ export class ColorSchemeService {
   private readonly user = inject(UserSchemes);
   private applied: string[] = [];
   private lastName: string | null | undefined;
-  /** Bumped when a preview ends, so the saved scheme (and light or dark) is applied again. */
-  readonly restored = signal(0);
+  private readonly _previewing = signal(false);
+  /** A scheme is shown without being saved; the saved one is applied again when it ends. */
+  readonly previewing = this._previewing.asReadonly();
 
   /**
-   * Applies the scheme named by `colorSchema`. Returns whether a scheme now decides light or dark
-   * (then `theme` is ignored); `false` means the caller follows `theme`. An unknown name warns once.
+   * Applies the scheme named by `colorSchema`. With `fixesDark` (a single scheme) it also sets light or
+   * dark from the scheme's background; a side of a pair leaves that to `theme`. Returns whether a scheme
+   * was applied. An unknown name warns once.
    */
-  sync(name: string | null): boolean {
+  sync(name: string | null, fixesDark = true): boolean {
     const changed = name !== this.lastName;
     this.lastName = name;
     const scheme = resolveScheme(name, this.user.registry(), changed ? undefined : () => undefined);
@@ -29,28 +32,30 @@ export class ColorSchemeService {
       this.clear();
       return false;
     }
-    this.apply(scheme);
+    this.apply(scheme, fixesDark);
     return true;
   }
 
   /** Shows a scheme without saving it; `revert` brings the saved one back. Unknown names are ignored. */
   preview(name: string): void {
     const scheme = resolveScheme(name, this.user.registry(), () => undefined);
-    if (scheme) this.apply(scheme);
+    if (!scheme) return;
+    this._previewing.set(true);
+    this.apply(scheme, true);
   }
 
-  /** Ends a preview: the saved scheme is applied again. */
+  /** Ends a preview: the saved scheme (and light or dark) is applied again. */
   revert(): void {
-    this.restored.update((n) => n + 1);
+    this._previewing.set(false);
   }
 
-  private apply(scheme: ColorScheme): void {
+  private apply(scheme: ColorScheme, fixesDark: boolean): void {
     const root = document.documentElement;
     const tokens = deriveTokens(scheme);
     for (const name of this.applied) if (!(name in tokens)) root.style.removeProperty(name);
     for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
     this.applied = Object.keys(tokens);
-    this.theme.setDark(appearance(scheme) === "dark");
+    if (fixesDark) this.theme.setDark(appearance(scheme) === "dark");
   }
 
   private clear(): void {

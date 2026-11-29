@@ -29,7 +29,7 @@ describe("registerSettingsPages", () => {
     registerSettingsPages(registry, () => template);
     const tree = registry.groups().map((g) => [g.title, g.pages.map((p) => p.id)]);
     expect(tree).toEqual([
-      ["Appearance & Behavior", ["appearance"]],
+      ["Appearance & Behavior", []],
       [
         "Workspace",
         [
@@ -66,20 +66,25 @@ describe("registerSettingsPages", () => {
     expect(found.flatMap((g) => g.pages.map((p) => p.id))).toEqual(["server"]);
   });
 
-  it("replaces helix's Appearance page with poimen's", () => {
+  it("leaves helix's Appearance page in place", () => {
+    const appearance = {
+      id: HX_SETTINGS_PAGE_APPEARANCE,
+      group: "appearance-behavior",
+      title: "Appearance",
+      sections: () => [],
+    };
+    registry.registerPage(appearance);
+    registerSettingsPages(registry, () => template);
+    expect(registry.groups()[0].pages).toEqual([appearance]);
+  });
+
+  it("resolves the retired page ids", () => {
     registry.registerPage({
       id: HX_SETTINGS_PAGE_APPEARANCE,
       group: "appearance-behavior",
       title: "Appearance",
       sections: () => [],
     });
-    registerSettingsPages(registry, () => template);
-    const appearance = registry.groups()[0].pages;
-    expect(appearance).toHaveLength(1);
-    expect(appearance[0].sections()[0].items[0].id).toBe("appearance");
-  });
-
-  it("resolves the retired page ids", () => {
     registerSettingsPages(registry, () => template);
     expect(registry.resolve("color-scheme")?.id).toBe("appearance");
     expect(registry.resolve("herdr")?.id).toBe("server");

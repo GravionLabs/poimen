@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Type } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { AppearanceSettings } from "./appearance-settings";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -13,6 +14,7 @@ import { SpaceTemplatesEditor } from "./space-templates-editor";
 
 /** The child pages of the settings view with their template file, for specs that render them. */
 export const EDITORS: [Type<unknown>, string][] = [
+  [AppearanceSettings, "appearance-settings"],
   [LayoutTabsEditor, "layout-tabs-editor"],
   [LayoutsEditor, "layouts-editor"],
   [SettingsImportPanel, "settings-import-panel"],

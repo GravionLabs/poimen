@@ -307,6 +307,16 @@ h3 {
   gap: var(--h-space-2) var(--h-space-3);
 }
 
+/* helix's section description already spaces the first row from the hint. */
+.fields.sound-row:first-child {
+  margin-top: 0;
+}
+
+/* A font row is the only item of its helix section, which spaces it from the heading and the next section. */
+.font-row > .fields.aligned {
+  margin: 0;
+}
+
 .fields.sound-row .check {
   height: var(--control-height);
   margin: 0;

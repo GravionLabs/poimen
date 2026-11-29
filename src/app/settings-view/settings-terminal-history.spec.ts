@@ -12,6 +12,7 @@ import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { SettingsImportPanel } from "./settings-import-panel";
 import { SettingsView } from "./settings-view";
+import { AppearanceSettings } from "./appearance-settings";
 import { ShortcutsEditor } from "./shortcuts-editor";
 import { PaletteEditor } from "./palette-editor";
 import { SchedulesEditor } from "./schedules-editor";
@@ -44,6 +45,7 @@ function serverPage() {
   });
   const templates: [Type<unknown>, string][] = [
     [SettingsView, "settings-view"],
+    [AppearanceSettings, "appearance-settings"],
     [LayoutTabsEditor, "layout-tabs-editor"],
     [LayoutsEditor, "layouts-editor"],
     [SettingsImportPanel, "settings-import-panel"],
