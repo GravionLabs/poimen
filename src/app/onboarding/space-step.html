@@ -1,0 +1,7 @@
+<p>A space is a directory with its terminals and agents.</p>
+@if (space(); as label) {
+  <p class="target">"Finish" opens the space {{ label }}.</p>
+} @else {
+  <p class="target">"Finish" opens the start page, where you add your first space.</p>
+}
+<p>"Finish and open "New space"" asks for a local directory and creates a space for it.</p>

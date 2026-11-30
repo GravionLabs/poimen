@@ -1,6 +1,7 @@
 import { Injectable, InjectionToken, inject, signal, type WritableSignal } from "@angular/core";
 import { idLists, withMark } from "./card-marks";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
+import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -109,6 +110,8 @@ export interface LayoutState {
   defaultsSeeded?: boolean;
   /** The sidebar's empty "Machines" heading (#861) is hidden by the user. */
   machinesHidden?: boolean;
+  /** The first-run setup (ADR 0022). */
+  onboarding?: OnboardingState;
 }
 
 /** Columns of the Events tab whose width the user can change, in px. */
@@ -214,7 +217,10 @@ export function parseLayout(raw: string | null): LayoutState {
       hooksSeen,
       defaultsSeeded,
       machinesHidden,
+      onboarding,
     } = data as Record<string, unknown>;
+    const setup = parseOnboarding(onboarding);
+    if (setup) state.onboarding = setup;
     const runGroups = parseKeys(expandedRunGroups);
     if (runGroups) state.expandedRunGroups = runGroups;
     const runs = parseKeys(expandedRuns);
@@ -397,6 +403,9 @@ export class UiState {
   /** The first-start defaults were written; they are not written again (even when deleted later). */
   readonly defaultsSeeded = signal(this.initial.defaultsSeeded === true);
   readonly machinesHidden = signal(this.initial.machinesHidden === true);
+  readonly onboarding = signal(this.initial.onboarding);
+  /** Whether setup opens by itself, decided from the state as loaded (before seeding). */
+  readonly setupDue = setupDue(this.initial.onboarding, this.initial.defaultsSeeded === true);
   /** Terminal font size offset in points from the View > Zoom items; not persisted. */
   readonly zoom = signal(0);
 
@@ -490,6 +499,11 @@ export class UiState {
 
   setMachinesHidden(hidden: boolean): void {
     this.machinesHidden.set(hidden);
+    this.save();
+  }
+
+  setOnboarding(state: OnboardingState): void {
+    this.onboarding.set(state);
     this.save();
   }
 
@@ -752,6 +766,7 @@ export class UiState {
       hooksSeen: this.hooksSeen().length ? [...this.hooksSeen()] : undefined,
       defaultsSeeded: this.defaultsSeeded() ? true : undefined,
       machinesHidden: this.machinesHidden() ? true : undefined,
+      onboarding: this.onboarding(),
     };
     try {
       this.storage?.setItem(UI_STATE_KEY, JSON.stringify(state));

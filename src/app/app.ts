@@ -52,9 +52,9 @@ import { TerminalColorSync } from "./core/terminal-colors";
 import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
 import { Updater } from "./core/updater";
-import { SIDEBAR_VIEW_IDS, activityItems, tabOf } from "./core/activity-items";
+import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState, type GithubPage } from "./core/ui-state";
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
@@ -113,6 +113,8 @@ import { TaskDialog } from "./task-dialog/task-dialog";
 import { DeliverDialog } from "./deliver/deliver-dialog";
 import { DeliverLauncher } from "./deliver/deliver-launcher";
 import { HooksDialog } from "./hooks-dialog/hooks-dialog";
+import { Onboarding } from "./onboarding/onboarding";
+import { OnboardingDialog } from "./onboarding/onboarding-dialog";
 import { ServerDialog } from "./server-dialog/server-dialog";
 import { AgentConfirmDialog } from "./agent-confirm-dialog/agent-confirm-dialog";
 import { AgentConfirm } from "./core/agent-confirm";
@@ -177,6 +179,7 @@ const ZOOM_STEP = 1;
     ResumeDialog,
     SpaceDialog,
     HooksDialog,
+    OnboardingDialog,
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
@@ -228,6 +231,7 @@ export class App {
   private readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
   private readonly spaceRebuild = inject(SpaceRebuild);
+  private readonly onboarding = inject(Onboarding);
 
   private readonly spacesIcon = viewChild.required<TemplateRef<unknown>>("spacesIcon");
   private readonly explorerIcon = viewChild.required<TemplateRef<unknown>>("explorerIcon");
@@ -519,12 +523,8 @@ export class App {
       this.editor.openGithub();
       return;
     }
-    const githubPage = {
-      githubInbox: "inbox",
-      githubPulls: "pulls",
-      githubIssues: "issues",
-      githubMilestones: "milestones",
-    }[id] as GithubPage | undefined;
+    if (id === "openSetup") return this.onboarding.open();
+    const githubPage = githubPageOf(id);
     if (githubPage) {
       this.ui.selectGithubPage(githubPage);
       this.editor.openGithub();

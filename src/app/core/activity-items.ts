@@ -1,5 +1,6 @@
 import type { TemplateRef } from "@angular/core";
 import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
+import type { GithubPage } from "./ui-state";
 
 /** The tabs the activity bar opens. */
 type ActivityTab = "github" | "deliver" | "scripts" | "settings";
@@ -43,6 +44,18 @@ export const SIDEBAR_VIEW_IDS: readonly string[] = ACTIVITY_ENTRIES.filter(
 export function tabOf(id: string): ActivityTab | undefined {
   const target = ACTIVITY_ENTRIES.find((e) => e.id === id)?.target;
   return target?.kind === "tab" ? target.tab : undefined;
+}
+
+const GITHUB_COMMANDS: Readonly<Record<string, GithubPage>> = {
+  githubInbox: "inbox",
+  githubPulls: "pulls",
+  githubIssues: "issues",
+  githubMilestones: "milestones",
+};
+
+/** The GitHub sub-page a palette command opens; undefined for any other command. */
+export function githubPageOf(command: string): GithubPage | undefined {
+  return GITHUB_COMMANDS[command];
 }
 
 /** The items of `hx-activity-bar`; `icons` has the SVG template of each id. */

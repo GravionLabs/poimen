@@ -1,0 +1,56 @@
+<app-hooks-info />
+@if (rows().length) {
+  <ul class="rows" aria-label="Agent integrations">
+    @for (row of rows(); track row.agent) {
+      <li [attr.data-agent]="row.agent">
+        <span class="name">{{ row.name }}</span>
+        @if (row.hooks; as tag) {
+          <hx-tag class="hooks" [severity]="tag.severity"
+            >{{ tag.icon }} hooks {{ tag.label }}</hx-tag
+          >
+        }
+        @if (row.mcp; as tag) {
+          <hx-tag class="mcp-state" [severity]="tag.severity"
+            >{{ tag.icon }} MCP {{ tag.label }}</hx-tag
+          >
+        }
+        @if (row.action) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            class="install"
+            [attr.aria-label]="row.action + ' for ' + row.name"
+            [disabled]="offer.busy()"
+            (click)="offer.installAgent(row.agent)"
+          >
+            {{ offer.installing() === row.agent ? "Installing…" : row.action }}
+          </button>
+        }
+        @if (offer.errors()[row.agent]; as error) {
+          <hx-message class="error" severity="error" size="small">{{ error }}</hx-message>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="none">No installed agent with hooks to set up was found.</p>
+}
+@if (open()) {
+  <div class="actions">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      class="not-now"
+      [disabled]="offer.busy()"
+      (click)="notNow()"
+    >
+      Not now
+    </button>
+  </div>
+}

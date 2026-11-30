@@ -1,0 +1,106 @@
+@if (onboarding.step(); as step) {
+  <app-dialog-shell
+    size="lg"
+    heading="Set up poimen"
+    (cancelled)="cancel()"
+    (confirmed)="confirm()"
+  >
+    @if (asking()) {
+      <p class="question">
+        Skip setup? What you already changed stays. "Open Setup" in the command palette brings it
+        back.
+      </p>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="keep"
+          (click)="cancel()"
+        >
+          Keep setting up
+        </button>
+        <button type="button" hx-button class="skip" (click)="skip()">Skip setup</button>
+      </div>
+    } @else {
+      <ol class="steps" aria-label="Setup steps">
+        @for (s of steps; track s.id; let i = $index) {
+          <li>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              [severity]="s.id === step ? 'primary' : 'secondary'"
+              size="small"
+              [class.current]="s.id === step"
+              [attr.aria-current]="s.id === step ? 'step' : null"
+              [attr.data-step]="s.id"
+              (click)="go(s.id)"
+            >
+              {{ i + 1 }}. {{ s.label }}
+            </button>
+          </li>
+        }
+      </ol>
+      @switch (step) {
+        @case ("tools") {
+          <app-tools-step />
+        }
+        @case ("agent") {
+          <app-agent-step />
+        }
+        @case ("appearance") {
+          <app-appearance-step />
+        }
+        @case ("integrations") {
+          <app-integrations-step (declined)="move(1)" />
+        }
+        @case ("space") {
+          <app-space-step />
+        }
+      }
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          class="later"
+          (click)="skip()"
+        >
+          Set up later
+        </button>
+        @if (!first()) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            class="back"
+            (click)="move(-1)"
+          >
+            Back
+          </button>
+        }
+        @if (last()) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            class="finish-new"
+            (click)="onboarding.finish(true)"
+          >
+            Finish and open "New space"
+          </button>
+          <button type="button" hx-button class="primary finish" (click)="onboarding.finish()">
+            Finish
+          </button>
+        } @else {
+          <button type="button" hx-button class="primary next" (click)="move(1)">Next</button>
+        }
+      </div>
+    }
+  </app-dialog-shell>
+}

@@ -5,10 +5,12 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { HooksOffer } from "../core/hooks-offer";
+import { Onboarding } from "../onboarding/onboarding";
 import { HooksDialog } from "./hooks-dialog";
+import { HooksInfo } from "./hooks-info";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 
-function setup(missing: string[], error: string | null = null) {
+function setup(missing: string[], error: string | null = null, setupHides = false) {
   const offer = {
     missing: signal(missing),
     visible: signal(missing.length > 0),
@@ -18,12 +20,23 @@ function setup(missing: string[], error: string | null = null) {
     dismiss: vi.fn(),
   };
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({ providers: [{ provide: HooksOffer, useValue: offer }] });
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: HooksOffer, useValue: offer },
+      { provide: Onboarding, useValue: { hidesHooksOffer: signal(setupHides) } },
+    ],
+  });
   TestBed.overrideComponent(HooksDialog, {
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
       template: readFileSync("src/app/hooks-dialog/hooks-dialog.html", "utf8"),
+    },
+  });
+  TestBed.overrideComponent(HooksInfo, {
+    set: {
+      templateUrl: undefined,
+      template: readFileSync("src/app/hooks-dialog/hooks-info.html", "utf8"),
     },
   });
   const fixture = TestBed.createComponent(HooksDialog);
@@ -40,6 +53,10 @@ describe("HooksDialog", () => {
 
   it("renders nothing without an offer", () => {
     expect(setup([]).root.querySelector("dialog")).toBeNull();
+  });
+
+  it("stays away while the setup makes the offer (#1443)", () => {
+    expect(setup(["claude"], null, true).root.querySelector("dialog")).toBeNull();
   });
 
   it("names the agents and wires both buttons", () => {

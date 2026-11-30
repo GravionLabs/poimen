@@ -1,6 +1,6 @@
 # ADR 0022: First-run setup without network calls
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Issues: #1442, Feature #1441
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0005](0005-github-views-and-agent-harnesses.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md)
