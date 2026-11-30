@@ -1,15 +1,15 @@
 //! Trust in the agent scripts of a repository (ADR 0019 "Storage and trust"): a project script may
 //! run from a host only while the SHA-256 of its content equals the hash stored for it in
 //! `trustedScripts` of the user `config.json`, which maps the repository root to the path of the
-//! script relative to it to the hash. This module only reads the store.
+//! script relative to it to the hash.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::settings::{config_path, top_value};
+use crate::settings::{config_path, save_with, set_key_text, top_value};
 use crate::trust::sha256_hex;
 
 /// Repository root to relative script path (`/` separated) to trusted hash.
@@ -53,6 +53,64 @@ pub fn trusted_scripts(home: &Path) -> TrustedScripts {
         Ok(Some(value)) => parse_trusted_scripts(&value),
         _ => TrustedScripts::new(),
     }
+}
+
+/// Returns the config `text` with the hash of `relative` in `root` set to `hash`, or removed with
+/// `None`; only `trustedScripts` changes. A value that cannot be read is an error, so a write never
+/// drops entries it did not understand.
+fn set_script_trust_text(
+    text: &str,
+    root: &str,
+    relative: &str,
+    hash: Option<&str>,
+) -> Result<String, String> {
+    let unreadable =
+        || "trustedScripts in config.json is not an object; it was not changed".to_owned();
+    let mut store = match top_value(text, "trustedScripts")? {
+        None => Map::new(),
+        Some(Value::Object(map)) => map,
+        Some(_) => return Err(unreadable()),
+    };
+    match hash {
+        Some(hash) => {
+            let files = store
+                .entry(root.to_owned())
+                .or_insert_with(|| Value::Object(Map::new()));
+            let files = files.as_object_mut().ok_or_else(unreadable)?;
+            files.insert(relative.to_owned(), Value::String(hash.to_owned()));
+        }
+        None => {
+            let Some(files) = store.get_mut(root).and_then(Value::as_object_mut) else {
+                return Ok(text.to_owned());
+            };
+            if files.remove(relative).is_none() {
+                return Ok(text.to_owned());
+            }
+            if files.is_empty() {
+                store.remove(root);
+            }
+        }
+    }
+    set_key_text(text, "trustedScripts", &Value::Object(store).to_string())
+}
+
+/// Trusts the content `bytes` of the script at `relative` in the repository `root`.
+pub fn trust_script(home: &Path, root: &str, relative: &str, bytes: &[u8]) -> Result<(), String> {
+    let hash = sha256_hex(bytes);
+    save_with(home, |text| {
+        set_script_trust_text(text, root, relative, Some(&hash))
+    })
+}
+
+/// Drops the trust of a script; without an entry (or a config file) nothing is written.
+pub fn forget_script(home: &Path, root: &str, relative: &str) -> Result<(), String> {
+    let stored = trusted_scripts(home);
+    if !stored.get(root).is_some_and(|f| f.contains_key(relative)) {
+        return Ok(());
+    }
+    save_with(home, |text| {
+        set_script_trust_text(text, root, relative, None)
+    })
 }
 
 /// The trust of the script at `relative` in the repository `root` whose content is `content`.
@@ -116,6 +174,45 @@ mod tests {
             json!({ ROOT: { FILE: "" } }),
         ] {
             assert!(parse_trusted_scripts(&value).is_empty(), "{value}");
+        }
+    }
+
+    #[test]
+    fn trusting_and_forgetting_change_only_that_entry() {
+        let home = tempfile::tempdir().unwrap();
+        forget_script(home.path(), ROOT, FILE).unwrap();
+        let path = config_path(home.path());
+        assert!(!path.exists(), "nothing to forget writes nothing");
+        trust_script(home.path(), ROOT, FILE, b"abc").unwrap();
+        assert_eq!(trusted_scripts(home.path())[ROOT][FILE], ABC);
+
+        let other = ".agents/scripts/b.md";
+        let text = format!(
+            "{{\n  // mine\n  \"theme\": \"dark\",\n  \"trustedScripts\": {{\"{ROOT}\": {{\"{other}\": \"h\"}}}}\n}}\n"
+        );
+        std::fs::write(&path, text).unwrap();
+        trust_script(home.path(), ROOT, FILE, b"abc").unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.contains("// mine") && written.contains("\"theme\": \"dark\""));
+        assert_eq!(trusted_scripts(home.path())[ROOT].len(), 2);
+        forget_script(home.path(), ROOT, FILE).unwrap();
+        assert_eq!(trusted_scripts(home.path())[ROOT].len(), 1);
+        forget_script(home.path(), ROOT, other).unwrap();
+        assert!(trusted_scripts(home.path()).is_empty());
+    }
+
+    #[test]
+    fn a_store_that_is_not_an_object_is_not_overwritten() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_path(home.path());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for text in [
+            r#"{"trustedScripts": [1]}"#.to_owned(),
+            format!(r#"{{"trustedScripts": {{"{ROOT}": "x"}}}}"#),
+        ] {
+            std::fs::write(&path, &text).unwrap();
+            assert!(trust_script(home.path(), ROOT, FILE, b"abc").is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         }
     }
 

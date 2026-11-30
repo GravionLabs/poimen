@@ -1,6 +1,6 @@
 //! Tests of `Watches` (a child of the crate root, which owns it).
 
-use super::Watches;
+use crate::watches::Watches;
 
 #[test]
 fn a_newer_command_makes_an_older_result_stale() {

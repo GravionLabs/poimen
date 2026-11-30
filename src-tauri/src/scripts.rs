@@ -1,6 +1,7 @@
 //! The agent scripts of a space (ADR 0019): the project's `.agents/scripts/*.md` and the user's
 //! scripts, listed through the runner's library (`agent-scripts`, never a parser of poimen's own),
-//! and a watch that says when a file of either directory changed. Nothing here writes or runs.
+//! and a watch that says when a file of either directory changed. The writes are in
+//! `scripts_edit.rs`; nothing here runs a script.
 
 use agent_scripts::dir::{self, Entry, Source};
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -47,7 +48,7 @@ pub struct ScriptList {
     pub errors: Vec<String>,
 }
 
-fn text(path: &Path) -> String {
+pub(crate) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
@@ -312,6 +313,9 @@ pub fn scripts_unwatch(watches: State<'_, Watches>, dir: Option<String>) {
         map.remove(&dir.unwrap_or_default());
     }
 }
+
+#[path = "scripts_edit.rs"]
+pub mod edit;
 
 #[cfg(test)]
 #[path = "scripts_tests.rs"]

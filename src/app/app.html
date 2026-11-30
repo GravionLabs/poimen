@@ -193,7 +193,10 @@
           <app-deliver-view (paneChosen)="openPaneById($event)" />
         }
         @if (isView(g.activeId, "scripts")) {
-          <app-scripts-view />
+          <!-- Loaded when the tab is opened: its editor brings the YAML library (#1315). -->
+          @defer (on immediate) {
+            <app-scripts-view />
+          }
         }
         @for (flowPaneId of [flowOf(g)]; track flowPaneId) {
           @if (flowPaneId) {
