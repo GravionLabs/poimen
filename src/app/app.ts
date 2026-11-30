@@ -30,7 +30,7 @@ import {
   type Terminal,
 } from "./core/snapshot";
 import { windowTitle, type Mode } from "./core/backend";
-import { paneKindIcon, paneKindLabel } from "./core/pane-kind";
+import { paneKindIcon } from "./core/pane-kind";
 import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
@@ -58,8 +58,9 @@ import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
-import { Sidebar } from "./sidebar/sidebar";
+import { Sidebar, spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
 import { TabLayout } from "./tab-layout/tab-layout";
+import { TabHead } from "./tab-head/tab-head";
 import { HiddenViews, onePerTab } from "./terminal-view/hidden-views";
 import { TerminalView } from "./terminal-view/terminal-view";
 import {
@@ -121,7 +122,6 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
-import { spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
@@ -165,6 +165,7 @@ const ZOOM_STEP = 1;
     DeliverView,
     ScriptsView,
     TabBar,
+    TabHead,
     SplitPane,
     StatusBar,
     StartPage,
@@ -947,7 +948,6 @@ export class App {
     this.editor.openSettings();
   }
 
-  protected readonly paneKindLabel = paneKindLabel;
   /** The mode a tab asks for; the terminal view falls back to read-only when it is not free. */
   protected wanted(paneId: string): Mode {
     return this.editor.wanted(paneId, this.prefs.settings().autoControl);

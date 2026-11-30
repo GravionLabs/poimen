@@ -71,9 +71,10 @@ describe("pane kind icon (#1215)", () => {
 
   it("shows the lock only on a read-only tab, next to the kind icon", () => {
     const html = readFileSync("src/app/app.html", "utf8");
-    expect(html).toContain('@if (editor.mode(tab.id) !== "control")');
-    expect(html).toContain('name="lock"');
-    expect(html).toContain('[label]="paneKindLabel(p, editor.mode(tab.id)');
+    expect(html).toContain("[readOnly]=\"editor.mode(tab.id) !== 'control'\"");
+    const head = readFileSync("src/app/tab-head/tab-head.html", "utf8");
+    expect(head).toMatch(/@if \(readOnly\) \{\s*<app-icon class="lock" name="lock"/);
+    expect(head).toContain('<app-icon [name]="icon" [size]="16" [label]="kind" />');
   });
 });
 
