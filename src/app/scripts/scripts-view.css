@@ -39,9 +39,6 @@ li {
 li p {
   margin: var(--h-space-1) 0 0;
 }
-.hidden-script .open {
-  opacity: 0.7;
-}
 .spacer {
   flex: 1;
 }

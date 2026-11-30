@@ -74,7 +74,7 @@
         } @else {
           <ul>
             @for (row of l.user; track row.path) {
-              <li data-testid="script" [class.hidden-script]="row.hidden">
+              <li data-testid="script">
                 <ng-container
                   *ngTemplateOutlet="script; context: { $implicit: row, place: 'user' }"
                 />
@@ -142,7 +142,7 @@
       hx-button
       variant="text"
       size="small"
-      class="open"
+      [severity]="row.hidden ? 'secondary' : 'primary'"
       data-testid="title"
       (click)="open(place, row)"
     >

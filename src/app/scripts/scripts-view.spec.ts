@@ -145,6 +145,7 @@ describe("ScriptsView", () => {
     expect(text(el.querySelector("[data-testid=hidden-reason]"))).toBe(
       "Hidden: the project script a.md replaces it",
     );
+    expect(el.querySelector("[data-testid=title]")?.className).toContain("secondary");
   });
 
   it("lists an invalid file by its file name with every reason", async () => {
