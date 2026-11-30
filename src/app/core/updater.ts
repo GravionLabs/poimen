@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { HX_UPDATE_BACKEND, type HxUpdateBackend } from "@gravionlabs/helix-desktop/tauri";
+import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 
 /** A newer release than the running app (wire shape of `updater.rs`). */
@@ -69,6 +70,7 @@ function errorText(error: unknown): string {
 @Injectable({ providedIn: "root" })
 export class Updater {
   private readonly backend = inject(HX_UPDATE_BACKEND);
+  private readonly quitGuard = inject(QuitGuard, { optional: true });
   private readonly _state = signal<UpdateState>({ kind: "idle" });
   readonly state = this._state.asReadonly();
 
@@ -88,6 +90,8 @@ export class Updater {
     const current = this._state();
     const info = current.kind === "available" || current.kind === "error" ? current.info : null;
     if (!info) return;
+    // The install restarts the app.
+    if (this.quitGuard && !(await this.quitGuard.confirm())) return;
     this._state.set({ kind: "installing", info });
     try {
       await this.backend.install();

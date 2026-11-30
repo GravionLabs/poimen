@@ -1,4 +1,4 @@
-import { changesDir, previewPath, spaceOfTab, tabKind } from "./core/editor-tabs";
+import { changesDir, previewPath, spaceOfTab, tabKind, type EditorTabs } from "./core/editor-tabs";
 import type { Space } from "./core/snapshot";
 import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
@@ -10,7 +10,7 @@ import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 export function specialTabItem(
   id: string,
   spaces: readonly Space[],
-  previews: ReadonlyMap<string, string> = new Map(),
+  editor?: Pick<EditorTabs, "previewTitles" | "unsaved">,
 ): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
@@ -31,7 +31,12 @@ export function specialTabItem(
   }
   const previewOf = previewPath(id);
   if (previewOf !== null) {
-    return { id, label: previews.get(id) ?? fileName(previewOf), title: `Preview of ${previewOf}` };
+    return {
+      id,
+      label: editor?.previewTitles().get(id) ?? fileName(previewOf),
+      title: `Preview of ${previewOf}`,
+      dirty: editor?.unsaved().has(id) ?? false,
+    };
   }
   return null;
 }

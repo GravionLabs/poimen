@@ -69,6 +69,7 @@ import { TerminalView } from "./terminal-view/terminal-view";
 import {
   EditorTabs,
   changesDir,
+  ofActiveTab,
   previewPath,
   flowPane,
   spaceOfTab,
@@ -125,6 +126,7 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
+import { UnsavedDialog } from "./unsaved-dialog/unsaved-dialog";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
@@ -185,6 +187,7 @@ import {
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
+    UnsavedDialog,
     ResultDialog,
     AgentPickerView,
     TaskDialog,
@@ -291,7 +294,7 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor.previewTitles());
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor);
           if (special) return special;
           const flowOf = flowPane(tab.paneId);
           const paneId = flowOf ?? tab.paneId;
@@ -919,15 +922,8 @@ export class App {
     this.ui.selectPanelTab("output");
   }
 
-  /** The directory of the group's active tab when that is a changes tab. */
-  protected changesOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : changesDir(group.activeId);
-  }
-
-  /** The file of the group's active tab when that is a preview tab. */
-  protected previewOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : previewPath(group.activeId);
-  }
+  protected readonly changesOf = ofActiveTab(changesDir);
+  protected readonly previewOf = ofActiveTab(previewPath);
 
   protected isView(id: string | null, kind: TabKind): boolean {
     return id !== null && tabKind(id) === kind;

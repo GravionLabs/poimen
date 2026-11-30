@@ -68,6 +68,15 @@ test.
   app working.
 - **Source:** #590.
 
+## Unsaved files (every package)
+
+### U-1 Closing with unsaved changes
+
+1. Open a text file of a space in a preview tab, choose "Edit" and type.
+2. Close the window; choose "Cancel". Then quit through the menu (macOS also `Cmd+Q`); choose "Save".
+
+Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" writes the file and quits.
+
 ## macOS: `.dmg`
 
 ### M-1 Install from the disk image

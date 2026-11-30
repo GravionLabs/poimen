@@ -1,12 +1,13 @@
 import { Injector } from "@angular/core";
 import { describe, expect, it, vi } from "vitest";
 import { HX_UPDATE_BACKEND } from "@gravionlabs/helix-desktop/tauri";
+import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 import { errorTitle, poimenUpdateBackend, Updater, type UpdateInfo } from "./updater";
 
 const INFO: UpdateInfo = { version: "0.9.0", currentVersion: "0.8.0", notes: "Notes", date: null };
 
-function setup(answers: Record<string, () => unknown>) {
+function setup(answers: Record<string, () => unknown>, quitGuard?: QuitGuard) {
   const invoke = vi.fn(async (command: string) => answers[command]?.());
   const injector = Injector.create({
     providers: [
@@ -15,6 +16,7 @@ function setup(answers: Record<string, () => unknown>) {
         provide: HX_UPDATE_BACKEND,
         useValue: poimenUpdateBackend({ invoke } as unknown as TauriBridge),
       },
+      { provide: QuitGuard, useValue: quitGuard },
       Updater,
     ],
   });
@@ -22,6 +24,20 @@ function setup(answers: Record<string, () => unknown>) {
 }
 
 describe("Updater", () => {
+  it("installs, which restarts the app, only when the unsaved files allow it", async () => {
+    const guard = new QuitGuard();
+    let allow = false;
+    guard.check = async () => allow;
+    const { updater, invoke } = setup({ update_check: () => INFO }, guard);
+    await updater.check();
+    await updater.install();
+    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    expect(updater.state().kind).toBe("available");
+    allow = true;
+    await updater.install();
+    expect(invoke).toHaveBeenCalledWith("update_install");
+  });
+
   it("makes no call before the user asks", () => {
     const { updater, invoke } = setup({});
     expect(updater.state().kind).toBe("idle");

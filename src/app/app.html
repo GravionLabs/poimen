@@ -111,6 +111,7 @@
 <app-resume-dialog (created)="open($event, true)" />
 <app-space-dialog (closed)="onSpaceClosed($event)" />
 <app-trust-dialog />
+<app-unsaved-dialog />
 <app-result-dialog />
 <app-agent-picker />
 <app-hooks-dialog />
@@ -222,7 +223,10 @@
         }
         @for (previewFile of [previewOf(g)]; track previewFile) {
           @if (previewFile) {
-            <app-file-preview [path]="previewFile" />
+            <!-- Loaded when a preview opens: its editing keeps the first bundle small (#1337). -->
+            @defer (on immediate) {
+              <app-file-preview [path]="previewFile" />
+            }
           }
         }
         @for (id of viewIds(g); track id) {
