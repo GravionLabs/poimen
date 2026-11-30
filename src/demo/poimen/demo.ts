@@ -9,6 +9,7 @@ import {
   CHANGES,
   CLOSED_ISSUES,
   DETECTED,
+  FILES,
   HARNESSES,
   MAIN_CALLS,
   MILESTONES,
@@ -54,6 +55,12 @@ export function createPoimenDemo(): DemoBackend {
       { label: "7d", usedPercent: 21, resetsAt: "2026-11-25T09:00:00Z" },
     ],
     seed_space_defaults: null,
+    repo_prefix: "",
+    preview_watch: null,
+    preview_unwatch: null,
+    preview_read: { state: "text", text: '{\n  "name": "poimen"\n}\n', size: 22, hash: "demo" },
+    fs_watch: null,
+    fs_unwatch: null,
     server_socket_path: `${HOME}/Library/Application Support/poimen/server.sock`,
     server_log_path: `${HOME}/Library/Logs/poimen/server.log`,
     get_harnesses: HARNESSES,
@@ -96,6 +103,7 @@ export function createPoimenDemo(): DemoBackend {
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     repo_root: (args) => text(args, "dir"),
+    fs_list: (args) => FILES[text(args, "dir")] ?? [],
     github_pulls: (args) =>
       ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)

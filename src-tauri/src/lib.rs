@@ -1792,14 +1792,6 @@ async fn changes_write_comments(dir: String, content: String) -> Result<String, 
     .map_err(|e| e.to_string())?
 }
 
-/// The review findings of the worktree `dir` (`.agents/state/findings.json`, read only).
-#[tauri::command]
-async fn changes_findings(dir: String) -> Result<changes::FindingsResult, String> {
-    tauri::async_runtime::spawn_blocking(move || changes::findings(&dir, home_dir().as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 /// `git fetch --prune` of the repository containing `dir`.
 #[tauri::command]
 async fn git_fetch(dir: String) -> Result<git_sync::Outcome, String> {
@@ -2319,7 +2311,7 @@ pub fn run() {
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
-            changes_findings,
+            changes_files::changes_findings,
             changes_git::changes_stage,
             changes_git::changes_discard,
             changes_git::changes_commit,
@@ -2378,6 +2370,7 @@ pub fn run() {
             project::project_run,
             project::detected_entries,
             project::repo_root,
+            project::repo_prefix,
             settings_write::set_palette,
             settings_write::set_repo_colors,
             schedules::schedules_list,

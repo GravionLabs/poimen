@@ -1,0 +1,86 @@
+<div class="bar">
+  <hx-field class="field"
+    ><input
+      hx-input
+      size="small"
+      type="search"
+      class="filter"
+      placeholder="Filter loaded files"
+      aria-label="Filter loaded files"
+      [value]="view().query()"
+      (input)="setQuery($event)"
+      (keydown)="filterKey($event)"
+  /></hx-field>
+  <button
+    type="button"
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    class="ignored-toggle"
+    hx-tooltip="Show files ignored by git"
+    [attr.aria-pressed]="view().showIgnored()"
+    (click)="view().showIgnored.set(!view().showIgnored())"
+  >
+    Ignored
+  </button>
+</div>
+@if (!rootListing()) {
+  <app-loading-rows [active]="true" label="Loading files" testId="file-tree-loading" />
+} @else if (error()) {
+  <hx-message class="problem" severity="error" size="small">{{ error() }}</hx-message>
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    class="retry"
+    (click)="retry()"
+  >
+    Retry
+  </button>
+} @else {
+  @for (key of [treeKey()]; track key) {
+    <hx-tree
+      ariaLabel="Files"
+      selectionMode="single"
+      [selection]="view().selected()"
+      (selectionChange)="select($event)"
+      [value]="nodes()"
+      (nodeExpand)="setExpanded($event, true)"
+      (nodeCollapse)="setExpanded($event, false)"
+      (keydown)="treeKeydown($event)"
+    >
+      <ng-template hxTreeNode let-node>
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the focusable treeitem around it handles the keys (`treeKeydown`) -->
+        <span
+          class="entry"
+          [class.ignored]="node.data.entry?.ignored"
+          [class.more]="node.data.type === 'more'"
+          [attr.data-path]="node.key"
+          (click)="activate(node)"
+          (dblclick)="pin(node)"
+        >
+          <span class="hx-tree-node-label s-{{ node.data.status }}">{{ node.label }}</span>
+          @if (node.data.status; as status) {
+            <span class="letter s-{{ status }}" role="img" [attr.aria-label]="status">{{
+              letter(status)
+            }}</span>
+          }
+          @if (node.data.mark; as mark) {
+            <span
+              class="mark s-{{ mark }}"
+              role="img"
+              [attr.aria-label]="'Contains ' + mark + ' files'"
+              >●</span
+            >
+          }
+        </span>
+      </ng-template>
+    </hx-tree>
+  }
+  @if (nodes().length === 0) {
+    <p class="note" role="status">{{ view().query().trim() ? "No matching files" : "No files" }}</p>
+  }
+}

@@ -28,6 +28,15 @@ pub async fn repo_root(dir: String) -> String {
         .unwrap_or_default()
 }
 
+/// Where `dir` lies below the top level of its repository (`a/b/`): what the paths of
+/// `changes_list` start with for the files below `dir`. Empty at the top level and outside one.
+#[tauri::command]
+pub async fn repo_prefix(dir: String) -> String {
+    tauri::async_runtime::spawn_blocking(move || poimen_core::git::prefix(&dir).unwrap_or_default())
+        .await
+        .unwrap_or_default()
+}
+
 /// Runs the detected entry `name` of `source` (`poimen_core::detect`) in a tab named after it in
 /// `dir`. The entry is detected again at `root`, so the frontend never supplies a command; there
 /// is no hash trust, a call is an explicit pick. Returns `false` when the file no longer lists it.

@@ -295,7 +295,7 @@ export class App {
         group.id,
         group.tabs.map((tab): TabBarItem => {
           const special = specialTabItem(tab.paneId, snap.spaces, this.editor);
-          if (special) return special;
+          if (special) return { ...special, preview: !tab.pinned };
           const flowOf = flowPane(tab.paneId);
           const paneId = flowOf ?? tab.paneId;
           const pane = this.pane(paneId);

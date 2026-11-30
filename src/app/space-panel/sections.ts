@@ -2,6 +2,7 @@ import { InjectionToken, type Type } from "@angular/core";
 import type { BranchPull, SpaceNode } from "../core/snapshot";
 import { ChangesSection } from "./changes-section";
 import { ChecksSection } from "./checks-section";
+import { FilesSection } from "./files-section";
 
 /** What the panel knows of the active space without reading anything itself. */
 export interface SectionContext {
@@ -22,6 +23,7 @@ export interface SpacePanelSection {
 
 /** The sections in the order shown (ADR 0023: Files, Changes, Checks). Register a section here. */
 export const SECTIONS: readonly SpacePanelSection[] = [
+  { id: "files", title: "Files", component: FilesSection },
   {
     id: "changes",
     title: "Changes",

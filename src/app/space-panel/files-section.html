@@ -1,0 +1,11 @@
+@if (space(); as space) {
+  <!-- Loaded with the first shown panel: the tree stays out of the first bundle. -->
+  @defer (on immediate) {
+    <app-file-tree
+      [root]="space.cwd ?? ''"
+      [stateKey]="space.space_id"
+      [gitState]="gitState()"
+      (opened)="open($event)"
+    />
+  }
+}
