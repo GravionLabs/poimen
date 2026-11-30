@@ -3,6 +3,7 @@ use poimen_core::{transcripts, trust};
 mod agent_grants;
 mod agent_session;
 mod agent_settings;
+mod app_menu;
 mod backend;
 #[cfg(test)]
 mod backend_fake;
@@ -56,15 +57,15 @@ mod watches;
 mod worktree;
 mod worktree_commands;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde_json::json;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
 use space_create::{create_space_with, remote_create_space};
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
@@ -2146,153 +2147,6 @@ fn close_terminal(
         (backend.inner().clone(), id)
     };
     backend.close_stream(id);
-}
-
-/// The accelerator the native menu carries. Only Cmd bindings on macOS: elsewhere (and for Ctrl
-/// or Alt bindings) the webview matches the keys itself, so a terminal that has focus keeps them.
-fn native_accelerator(accelerator: &str) -> Option<String> {
-    let cmd = accelerator
-        .split('+')
-        .any(|t| matches!(t, "Cmd" | "CmdOrCtrl"));
-    if !cfg!(target_os = "macos") || !cmd {
-        return None;
-    }
-    Some(
-        accelerator
-            .split('+')
-            .map(|t| match t {
-                "Left" => "ArrowLeft",
-                "Right" => "ArrowRight",
-                "Up" => "ArrowUp",
-                "Down" => "ArrowDown",
-                other => other,
-            })
-            .collect::<Vec<_>>()
-            .join("+"),
-    )
-}
-
-fn action_item(
-    app: &AppHandle,
-    shortcuts: &BTreeMap<String, String>,
-    id: &str,
-    text: &str,
-    enabled: bool,
-) -> tauri::Result<MenuItem<tauri::Wry>> {
-    let accelerator = shortcuts.get(id).and_then(|a| native_accelerator(a));
-    // An accelerator muda cannot parse leaves the item without one instead of failing the menu.
-    MenuItem::with_id(app, id, text, enabled, accelerator.as_deref())
-        .or_else(|_| MenuItem::with_id(app, id, text, enabled, None::<&str>))
-}
-
-fn build_menu(
-    app: &AppHandle,
-    shortcuts: &BTreeMap<String, String>,
-) -> tauri::Result<Menu<tauri::Wry>> {
-    let item = |id: &str, text: &str| action_item(app, shortcuts, id, text, true);
-    let sep = || PredefinedMenuItem::separator(app);
-    let menu = Menu::new(app)?;
-    if cfg!(target_os = "macos") {
-        menu.append(&Submenu::with_items(
-            app,
-            "poimen",
-            true,
-            &[
-                &PredefinedMenuItem::about(app, None, None)?,
-                &sep()?,
-                &PredefinedMenuItem::hide(app, None)?,
-                &PredefinedMenuItem::hide_others(app, None)?,
-                &PredefinedMenuItem::show_all(app, None)?,
-                &sep()?,
-                &PredefinedMenuItem::quit(app, None)?,
-            ],
-        )?)?;
-    }
-    let new_terminal = item("newTerminal", "New Terminal")?;
-    let file = Submenu::with_items(
-        app,
-        "File",
-        true,
-        &[
-            &new_terminal,
-            &sep()?,
-            &item("closeTab", "Close Tab")?,
-            &item("closeAll", "Close All Tabs")?,
-        ],
-    )?;
-    if !cfg!(target_os = "macos") {
-        file.append(&sep()?)?;
-        file.append(&PredefinedMenuItem::quit(app, None)?)?;
-    }
-    menu.append(&file)?;
-    let edit = Submenu::with_items(
-        app,
-        "Edit",
-        true,
-        &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
-            &sep()?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
-        ],
-    )?;
-    // Cmd chords reach the app through the menu on macOS; elsewhere the terminal view handles
-    // the key itself.
-    if cfg!(target_os = "macos") {
-        edit.append(&sep()?)?;
-        edit.append(&item("find", "Find in Terminal")?)?;
-    }
-    menu.append(&edit)?;
-    menu.append(&Submenu::with_items(
-        app,
-        "View",
-        true,
-        &[
-            &item("jump", "Jump to…")?,
-            &sep()?,
-            &item("toggleSidebar", "Toggle Sidebar")?,
-            &item("toggleOutput", "Toggle Output Panel")?,
-            &sep()?,
-            &item("splitRight", "Split Right")?,
-            &item("splitDown", "Split Down")?,
-            &sep()?,
-            &item("zoomIn", "Zoom In")?,
-            &item("zoomOut", "Zoom Out")?,
-            &item("zoomReset", "Actual Size")?,
-            &sep()?,
-            &item("refresh", "Refresh")?,
-            &PredefinedMenuItem::fullscreen(app, None)?,
-        ],
-    )?)?;
-    menu.append(&Submenu::with_items(
-        app,
-        "Go",
-        true,
-        &[
-            &item("commandPalette", "Command Palette...")?,
-            &sep()?,
-            &item("nextWaiting", "Next Waiting Agent")?,
-            &sep()?,
-            &item("nextTab", "Next Tab")?,
-            &item("previousTab", "Previous Tab")?,
-            &sep()?,
-            &item("showShortcuts", "Keyboard Shortcuts")?,
-        ],
-    )?)?;
-    menu.append(&Submenu::with_items(
-        app,
-        "Window",
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::maximize(app, None)?,
-            &PredefinedMenuItem::close_window(app, None)?,
-        ],
-    )?)?;
-    Ok(menu)
 }
 
 /// The backend of this run: poimen-server.
