@@ -194,11 +194,15 @@ describe("FilePreview", () => {
   });
 
   it("shows a notice for a binary file and for a file over 1 MiB", async () => {
-    const binary = await render("/r/a.png", { state: "binary", size: 10 });
+    const binary = await render("/r/a.bin", { state: "binary", size: 10 });
     expect(root(binary).querySelector(".note")?.textContent).toContain("Binary file");
     expect(root(binary).querySelector(".cm-content")).toBeNull();
     TestBed.resetTestingModule();
-    const large = await render("/r/big.md", { state: "too_large", size: 5 * 1024 * 1024 });
+    const large = await render("/r/big.md", {
+      state: "too_large",
+      size: 5 * 1024 * 1024,
+      limit: 1024 * 1024,
+    });
     expect(root(large).querySelector(".note")?.textContent).toContain("Too large to preview");
     expect(root(large).querySelector("hx-select-button")).toBeNull();
     expect(root(large).querySelector('[data-testid="rendered"]')).toBeNull();

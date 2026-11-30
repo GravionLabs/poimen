@@ -1,0 +1,36 @@
+<div class="bar">
+  <span data-testid="dimensions">{{ dimensions() }}</span>
+  <span class="spacer"></span>
+  <span data-testid="zoom">{{ percent() }}</span>
+  <hx-select-button
+    aria-label="Zoom"
+    size="small"
+    [options]="zoomOptions"
+    optionLabel="label"
+    optionValue="value"
+    [allowEmpty]="false"
+    [value]="choice()"
+    (valueChange)="choose($any($event))"
+  />
+</div>
+<div class="canvas" (wheel)="wheel($event)">
+  @if (failed()) {
+    <hx-message class="problem" severity="error" size="small">
+      The image cannot be shown. Open it in the editor.
+    </hx-message>
+  }
+  @if (url(); as source) {
+    <img
+      #image
+      [hidden]="failed()"
+      [class.fit]="zoom() === 'fit'"
+      [class.unsized]="unsized()"
+      [style.width.px]="width()"
+      [src]="source"
+      [alt]="fileName()"
+      draggable="false"
+      (load)="loaded()"
+      (error)="broken()"
+    />
+  }
+</div>

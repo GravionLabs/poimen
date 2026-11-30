@@ -20,6 +20,7 @@ import { renderMarkdown } from "../github/markdown";
 import { renderDiagrams } from "../github/markdown-diagrams";
 import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
 import { CsvView } from "./csv-view";
+import { ImageView } from "./image-view";
 import {
   fileName,
   isMarkdown,
@@ -36,12 +37,13 @@ const count = (value: number) => value.toLocaleString("en-US");
 /**
  * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
  * sanitizing renderer of the GitHub views and CSV or TSV as a table (#1334), both with a toggle to
- * the source, other text as highlighted source. Binary files and files over 1 MiB show a notice. It follows the file: the backend
+ * the source, other text as highlighted source, images through `ImageView`. Binary files, text over
+ * 1 MiB and images over 20 MiB show a notice. It follows the file: the backend
  * watches it (`preview_watch`) and a `file-preview` event reads it again. Never writes.
  */
 @Component({
   selector: "app-file-preview",
-  imports: [HxButton, HxSelectButton, SourceView, HxMessage, CsvView],
+  imports: [HxButton, HxSelectButton, ImageView, SourceView, HxMessage, CsvView],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -88,8 +90,7 @@ const count = (value: number) => value.toLocaleString("en-US");
       display: flex;
       flex-direction: column;
     }
-    .body app-csv-view,
-    .body app-source-view {
+    .body :is(app-csv-view, app-source-view, app-image-view) {
       flex: 1;
     }
     .markdown {
