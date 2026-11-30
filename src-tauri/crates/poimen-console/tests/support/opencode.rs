@@ -39,6 +39,6 @@ pub fn arguments(seen: &Path) -> String {
             Ok(s) if s.ends_with('\n') => return s,
             _ => assert!(Instant::now() < deadline, "opencode did not run"),
         }
-        thread::sleep(Duration::from_millis(50));
+        thread::yield_now();
     }
 }
