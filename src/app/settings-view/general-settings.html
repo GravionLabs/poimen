@@ -1,0 +1,12 @@
+<!-- The custom item of the Export & import page (general-settings.ts). -->
+<ng-template #importPlan>
+  <div class="page-content">
+    @if (transfer.error(); as message) {
+      <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
+    }
+    @if (transfer.message(); as message) {
+      <p class="hint" role="status">{{ message }}</p>
+    }
+    <app-settings-import-panel scope="all" />
+  </div>
+</ng-template>

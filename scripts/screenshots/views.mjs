@@ -184,6 +184,15 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-transfer",
+    run: async (page) => {
+      await ready(page);
+      await button(page, "Settings").click();
+      await page.getByText("Export & import", { exact: true }).first().click();
+      await page.getByRole("button", { name: "Import settings…" }).waitFor();
+    },
+  },
+  {
     name: "schemas",
     run: async (page) => {
       await ready(page);

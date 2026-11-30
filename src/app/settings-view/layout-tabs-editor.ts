@@ -58,7 +58,7 @@ function ratioOf(event: Event): number {
   selector: "app-layout-tabs-editor",
   imports: [NgTemplateOutlet, HxButton, HxCheckbox, HxInput, HxField, HxSelect, HxMessage],
   templateUrl: "./layout-tabs-editor.html",
-  styleUrls: ["./settings-view.css", "./layouts-editor.css"],
+  styleUrls: ["./editor-base.css", "./pane-grid.css", "./layouts-editor.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LayoutTabsEditor {

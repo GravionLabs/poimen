@@ -90,6 +90,7 @@ async function setup(
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/settings-import-panel.html", "utf8"),
     },
   });
@@ -97,6 +98,7 @@ async function setup(
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/space-templates-editor.html", "utf8"),
     },
   });

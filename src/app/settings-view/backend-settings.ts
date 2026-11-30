@@ -1,0 +1,372 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  type TemplateRef,
+  untracked,
+  ViewChild,
+} from "@angular/core";
+import {
+  type HxCustomSettingItem,
+  type HxSettingsGroup,
+  type HxSettingsPage,
+  HxSettingsRegistry,
+  type HxSettingsSection,
+} from "@gravionlabs/helix-desktop";
+import { HxButton, HxField, HxInput, HxMessage, HxTag } from "@gravionlabs/helix-ui";
+import { agentSupport, HOOK_AGENT_KINDS } from "../core/backend";
+import { agentName, HooksOffer, installAction, stateTag } from "../core/hooks-offer";
+import { ServerRestart } from "../core/server-restart";
+import {
+  type AgentAction,
+  type HarnessInfo,
+  parseAgentActions,
+  parseHarnesses,
+  SettingsStore,
+} from "../core/settings";
+import { SpacesStore } from "../core/spaces-store";
+import { TauriBridge } from "../core/tauri";
+import { UiState } from "../core/ui-state";
+import { MachinesPage } from "../machines-page/machines-page";
+import { NotificationsPage } from "./notifications-page";
+
+export const BACKEND_GROUP: HxSettingsGroup = { id: "backend", title: "Backend", order: 200 };
+
+/** The templates of the custom items, by item. */
+export interface BackendTemplates {
+  readonly writeError: TemplateRef<unknown>;
+  readonly historyLimit: TemplateRef<unknown>;
+  readonly hooks: TemplateRef<unknown>;
+  readonly harnesses: TemplateRef<unknown>;
+  readonly models: TemplateRef<unknown>;
+  readonly agentActions: TemplateRef<unknown>;
+  readonly agentKinds: TemplateRef<unknown>;
+  readonly notifications: TemplateRef<unknown>;
+  readonly machines: TemplateRef<unknown>;
+}
+
+interface Toggle {
+  readonly get: () => boolean;
+  readonly set: (value: boolean) => Promise<void>;
+}
+
+/** What the declarative items read and write; `set` saves at once. */
+export interface BackendValues {
+  readonly writeError: () => string | null;
+  readonly serverVersion: () => string;
+  readonly serverState: () => string;
+  readonly socketPath: () => string;
+  readonly logPath: () => string;
+  readonly restartServer: () => void;
+  readonly keepHistory: Toggle;
+  readonly classicRenderer: Toggle;
+  readonly keepAwake: Toggle;
+}
+
+/** The ids of the two limits of the terminal history, with the setting each one writes. */
+export const HISTORY_LIMITS = {
+  "history-per-terminal": "perTerminalMib",
+  "history-total": "totalMib",
+} as const;
+
+export type HistoryLimit = keyof typeof HISTORY_LIMITS;
+
+const HISTORY_NOTE =
+  "Privacy: with this on, everything a terminal prints (including anything secret that appears " +
+  "on screen) is stored in files in the server's state directory, readable only by you, so a " +
+  "terminal can show its output again after a reboot. Turning it off stops writing; the logs " +
+  "that exist stay until their terminal is closed. Closing a terminal removes its log.";
+
+/**
+ * A custom item; `keywords` are the texts inside the template: the search cannot read them. `template`
+ * is read when the item is shown.
+ */
+function custom(
+  id: string,
+  keywords: readonly string[],
+  template: () => TemplateRef<unknown>,
+): HxCustomSettingItem {
+  return {
+    id,
+    kind: "custom",
+    label: "",
+    keywords,
+    get template() {
+      return template();
+    },
+  };
+}
+
+/** The pages of the Backend group, in their order. */
+export function backendPages(
+  templates: () => BackendTemplates,
+  values: BackendValues,
+): HxSettingsPage[] {
+  const block = (
+    id: string,
+    title: string | undefined,
+    template: keyof BackendTemplates,
+    keywords: readonly string[],
+  ): HxSettingsSection => ({
+    id,
+    title,
+    items: [custom(id, keywords, () => templates()[template])],
+  });
+  const readonly = (id: string, label: string, value: () => string) => ({
+    id,
+    kind: "readonly" as const,
+    label,
+    value,
+  });
+  // A number item of helix saves on every key and raises a value below `min` to it: while a new limit
+  // is typed, the server would drop history down to the first digit. These fields save on change.
+  const limit = (id: HistoryLimit, label: string) =>
+    custom(id, [label], () => templates().historyLimit);
+
+  const server: HxSettingsSection[] = [
+    {
+      id: "server",
+      title: "Server",
+      items: [
+        readonly("server-version", "Version", values.serverVersion),
+        readonly("server-state", "State", values.serverState),
+        readonly("server-socket", "Socket", values.socketPath),
+        readonly("server-log", "Log", values.logPath),
+        {
+          id: "restart-server",
+          kind: "action",
+          label: "poimen-server",
+          buttonLabel: "Restart server…",
+          severity: "secondary",
+          keywords: ["Restart server"],
+          run: values.restartServer,
+        },
+      ],
+    },
+    {
+      id: "history",
+      title: "Terminal history",
+      items: [
+        {
+          id: "keep-history",
+          kind: "toggle",
+          label: "Keep terminal history on disk",
+          description: HISTORY_NOTE,
+          ...values.keepHistory,
+        },
+        limit("history-per-terminal", "Limit per terminal (MiB)"),
+        limit("history-total", "Limit in total (MiB)"),
+      ],
+    },
+    block("hooks", "Agent hooks and MCP", "hooks", ["Install hooks", "Refresh"]),
+  ];
+  const agents: HxSettingsSection[] = [
+    block("harnesses", "Harnesses", "harnesses", [
+      "Command",
+      "Availability",
+      "Exit input",
+      "Resume arguments",
+    ]),
+    block("models", "Models", "models", ["Harness"]),
+    {
+      id: "options",
+      items: [
+        {
+          id: "classic-renderer",
+          kind: "toggle",
+          label: "Claude Code: classic renderer (scrollbar in poimen; no focus view)",
+          description:
+            "Sets CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 in terminals created afterwards; " +
+            "running terminals keep their environment. Inside Claude Code, /tui default is the " +
+            "alternative.",
+          ...values.classicRenderer,
+        },
+        {
+          id: "keep-awake",
+          kind: "toggle",
+          label: "Keep the machine awake while agents work",
+          description:
+            "The server holds a sleep inhibitor while an agent is working or a run is running, " +
+            "and lets go a minute after the last one stopped. It works with the app closed.",
+          ...values.keepAwake,
+        },
+      ],
+    },
+    block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
+    block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
+  ];
+  const notifications = [
+    block("notifications", undefined, "notifications", ["Blocked", "Done", "Test", "Command"]),
+  ];
+  const machines = [
+    block("machines", undefined, "machines", ["Remote machines", "Check machine", "Add machine"]),
+  ];
+
+  const errorSection: HxSettingsSection = {
+    id: "write-error",
+    items: [custom("write-error", [], () => templates().writeError)],
+  };
+  const pages: [string, string, boolean, readonly HxSettingsSection[]][] = [
+    ["server", "Server", false, server],
+    ["notifications", "Notifications", false, notifications],
+    ["machines", "Machines", true, machines],
+    ["agents", "Agents", false, agents],
+  ];
+  return pages.map(([id, title, wide, sections], order) => ({
+    id,
+    group: BACKEND_GROUP.id,
+    title,
+    order,
+    wide,
+    sections: () => (values.writeError() ? [errorSection, ...sections] : sections),
+  }));
+}
+
+/**
+ * The Backend group of the settings view: registers its pages while it exists and holds the templates
+ * of their custom items. Renders nothing itself.
+ */
+@Component({
+  selector: "app-backend-settings",
+  imports: [HxButton, HxField, HxInput, HxMessage, HxTag, MachinesPage, NotificationsPage],
+  templateUrl: "./backend-settings.html",
+  styleUrl: "./backend-settings.css",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class BackendSettings {
+  private readonly store = inject(SettingsStore);
+  private readonly bridge = inject(TauriBridge);
+  protected readonly hooks = inject(HooksOffer);
+  protected readonly stateTag = stateTag;
+  protected readonly installAction = installAction;
+  protected readonly agentName = agentName;
+  protected readonly agentSupport = agentSupport;
+  protected readonly agentKinds = HOOK_AGENT_KINDS;
+
+  /** Static queries: helix reads the templates in the first change detection. */
+  @ViewChild("writeErrorMessage", { static: true })
+  private writeErrorTemplate!: TemplateRef<unknown>;
+  @ViewChild("historyLimit", { static: true })
+  private historyLimitTemplate!: TemplateRef<unknown>;
+  @ViewChild("hookTable", { static: true })
+  private hooksTemplate!: TemplateRef<unknown>;
+  @ViewChild("harnessTable", { static: true })
+  private harnessesTemplate!: TemplateRef<unknown>;
+  @ViewChild("modelTable", { static: true })
+  private modelsTemplate!: TemplateRef<unknown>;
+  @ViewChild("actionTable", { static: true })
+  private agentActionsTemplate!: TemplateRef<unknown>;
+  @ViewChild("kindTable", { static: true })
+  private agentKindsTemplate!: TemplateRef<unknown>;
+  @ViewChild("notificationsPage", { static: true })
+  private notificationsTemplate!: TemplateRef<unknown>;
+  @ViewChild("machinesPage", { static: true })
+  private machinesTemplate!: TemplateRef<unknown>;
+
+  protected readonly writeError = this.store.writeError;
+  protected readonly settings = this.store.settings;
+  protected readonly harnesses = signal<HarnessInfo[]>([]);
+  protected readonly agentActions = signal<AgentAction[]>([]);
+  private readonly socketPath = signal("");
+  private readonly logPath = signal("");
+
+  constructor() {
+    const registry = inject(HxSettingsRegistry);
+    const ui = inject(UiState);
+    const restart = inject(ServerRestart);
+    const spaces = inject(SpacesStore);
+    const pages = backendPages(() => this.templates(), {
+      writeError: () => this.writeError(),
+      serverVersion: () => spaces.info()?.version ?? "unknown",
+      serverState: () => spaces.backend()?.state ?? "unknown",
+      socketPath: () => this.socketPath() || "unknown",
+      logPath: () => this.logPath() || "unknown",
+      restartServer: () => restart.askRestart(),
+      keepHistory: {
+        get: () => this.settings().terminalHistory.enabled,
+        set: async (enabled) =>
+          void (await this.store.setTerminalHistory({
+            ...this.settings().terminalHistory,
+            enabled,
+          })),
+      },
+      classicRenderer: {
+        get: () => this.settings().claudeClassicRenderer,
+        set: (on) => this.store.setClaudeClassicRenderer(on),
+      },
+      keepAwake: {
+        get: () => this.settings().keepAwake,
+        set: (on) => this.store.setKeepAwake(on),
+      },
+    });
+    const undo = [
+      registry.registerGroup(BACKEND_GROUP),
+      ...pages.map((page) => registry.registerPage(page)),
+    ];
+    inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));
+    // The page was named after herdr, the former backend (#174).
+    registry.retire("herdr", "server");
+
+    /** The id of the page shown. */
+    const currentId = computed(() => registry.resolve(ui.settingsPage() ?? "")?.id);
+    effect(() => {
+      if (currentId() === "server") untracked(() => this.readServer());
+    });
+    // The harnesses come from config.json, so they are read again when the settings change.
+    effect(() => {
+      this.settings();
+      void this.bridge
+        .invoke<unknown>("get_harnesses")
+        .then((raw) => this.harnesses.set(parseHarnesses(raw)))
+        .catch(() => this.harnesses.set([]));
+      void this.bridge
+        .invoke<unknown>("get_agent_actions", { root: null })
+        .then((raw) => this.agentActions.set(parseAgentActions(raw)))
+        .catch(() => this.agentActions.set([]));
+    });
+  }
+
+  private readServer(): void {
+    void this.hooks.refresh();
+    this.bridge
+      .invoke<string>("server_socket_path")
+      .then((path) => this.socketPath.set(path ?? ""))
+      .catch(() => this.socketPath.set(""));
+    this.bridge
+      .invoke<string>("server_log_path")
+      .then((path) => this.logPath.set(path ?? ""))
+      .catch(() => this.logPath.set(""));
+  }
+
+  private templates(): BackendTemplates {
+    return {
+      writeError: this.writeErrorTemplate,
+      historyLimit: this.historyLimitTemplate,
+      hooks: this.hooksTemplate,
+      harnesses: this.harnessesTemplate,
+      models: this.modelsTemplate,
+      agentActions: this.agentActionsTemplate,
+      agentKinds: this.agentKindsTemplate,
+      notifications: this.notificationsTemplate,
+      machines: this.machinesTemplate,
+    };
+  }
+
+  protected limitValue(id: HistoryLimit): number {
+    return this.settings().terminalHistory[HISTORY_LIMITS[id]];
+  }
+
+  /** Writes a limit; a refused value is replaced by the stored one. */
+  protected setLimit(id: HistoryLimit, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const current = this.settings().terminalHistory;
+    const field = HISTORY_LIMITS[id];
+    void this.store.setTerminalHistory({ ...current, [field]: Number(input.value) }).then((ok) => {
+      if (!ok) input.value = String(current[field]);
+    });
+  }
+}

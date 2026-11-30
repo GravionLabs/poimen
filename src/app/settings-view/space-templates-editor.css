@@ -1,0 +1,64 @@
+/* Templates page: the rows of the templates and the edit form. */
+
+/* Template rows align their cells in columns; below 720 px each row wraps to two lines. */
+.template-grid .template-row {
+  display: grid;
+  grid-template-columns:
+    minmax(80px, 1fr) minmax(120px, 1.4fr) minmax(110px, 1fr) minmax(140px, 1.6fr)
+    auto;
+  align-items: center;
+  column-gap: var(--h-space-3);
+  row-gap: calc(var(--h-space-1) * 0.5);
+}
+
+.template-grid .template-row > strong,
+.template-grid .template-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-grid .layout {
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+@media (max-width: 720px) {
+  .template-grid .template-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .template-grid .template-row > .path,
+  .template-grid .template-row > .agent,
+  .template-grid .template-row > .layout {
+    grid-column: 1 / -1;
+  }
+
+  .template-grid .template-row > .actions {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, monospace;
+  font-size: var(--h-font-size-xs);
+}
+
+.agent {
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.template-form {
+  margin-top: var(--h-space-3);
+  padding: var(--h-space-2) calc(var(--h-space-1) * 2.5);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+}

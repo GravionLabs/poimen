@@ -431,3 +431,10 @@ app-schedule-runs li {
 app-schedule-runs .hint {
   color: var(--h-text-muted-color);
 }
+
+/* A search hit on a settings item without a label (a custom page or list): helix only marks labels. */
+.hx-settings-hit .page-content {
+  border-radius: var(--h-border-radius-sm);
+  outline: 2px solid color-mix(in srgb, var(--h-text-color) 22%, transparent);
+  outline-offset: 2px;
+}

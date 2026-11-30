@@ -1,0 +1,57 @@
+/* Only what the templates of backend-settings.html use: editor-base.css would be bundled again. */
+
+/* A page fills the row of its custom item: helix's field control aligns its content to the start. */
+.page-content {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.hint {
+  max-width: 80ch;
+  margin: var(--h-space-2) 0;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.error {
+  margin: 0 0 var(--h-space-3);
+}
+
+.history-limit {
+  width: 120px;
+}
+
+.grid,
+.integrations {
+  border-collapse: collapse;
+  margin-bottom: var(--h-space-2);
+}
+
+.grid th,
+.grid td {
+  padding: var(--h-space-1) var(--h-space-4) var(--h-space-1) 0;
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: normal;
+}
+
+.integrations th,
+.integrations td {
+  padding: var(--h-space-1) var(--h-space-3) var(--h-space-1) 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: normal;
+}
+
+.grid thead th,
+.integrations thead th {
+  font-weight: 600;
+}
+
+.grid .source {
+  opacity: 0.7;
+}
+
+.integrations .error {
+  margin: var(--h-space-1) 0 0;
+}

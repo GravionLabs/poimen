@@ -1,0 +1,206 @@
+/* The pane rows of the tab editor and the template form. */
+
+.pane-row {
+  padding: calc(var(--h-space-1) * 1.5) var(--h-space-2);
+}
+
+.pane-row + .pane-row {
+  border-top: 1px solid var(--h-content-border-color);
+}
+
+.pane-row.invalid {
+  box-shadow: inset 2px 0 0 var(--status-blocked);
+}
+
+.pane-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+}
+
+.pane-fields .actions {
+  margin-left: auto;
+}
+
+.actions .group {
+  display: flex;
+  gap: calc(var(--h-space-1) * 0.5);
+}
+
+.actions .group + .group {
+  margin-left: calc(var(--h-space-1) * 1.5);
+  padding-left: calc(var(--h-space-1) * 1.5);
+  border-left: 1px solid var(--h-content-border-color);
+}
+
+.actions .group.apart {
+  margin-left: var(--h-space-3);
+}
+
+/* One grid for the pane rows: a single header row, the same column the same width in every row. */
+.pane-grid {
+  --cols: minmax(7rem, 1fr) minmax(10rem, 2fr) minmax(7rem, 1fr) 6rem 5rem auto;
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--h-space-2);
+}
+
+.pane-grid.simple {
+  --cols: minmax(7rem, 1fr) minmax(10rem, 2fr) auto;
+}
+
+.pane-grid > *,
+.pane-grid .rows,
+.pane-grid .pane-row,
+.pane-grid .pane-fields {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.pane-grid .rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pane-grid .pane-fields {
+  column-gap: var(--h-space-2);
+}
+
+.pane-grid .pane-row > .field-error {
+  grid-column: 1 / -1;
+}
+
+.pane-head {
+  padding: 0 var(--h-space-2);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.pane-grid .pane-row {
+  padding-block: var(--h-space-1);
+}
+
+.pane-grid .field {
+  min-width: 0;
+}
+
+.pane-grid .field .hx-input[type="text"],
+.pane-grid .field.ratio .hx-input {
+  width: 100%;
+}
+
+.pane-grid .field > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pane-grid.simple .field > span {
+  /* kept hidden: the header names the column */
+  position: absolute;
+}
+
+.pane-grid .pane-fields .actions {
+  margin-left: 0;
+  align-items: center;
+  justify-self: end;
+}
+
+@media (max-width: 720px) {
+  .pane-grid,
+  .pane-grid > *,
+  .pane-grid .rows,
+  .pane-grid .pane-row,
+  .pane-grid .pane-fields {
+    display: block;
+  }
+
+  .pane-head {
+    display: none;
+  }
+
+  .pane-grid .pane-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--h-space-2);
+  }
+
+  .pane-grid .field > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .pane-grid .field .hx-input[type="text"] {
+    width: 110px;
+  }
+
+  .pane-grid .field.grow .hx-input {
+    width: 100%;
+  }
+
+  .pane-grid .field.ratio .hx-input {
+    width: 64px;
+  }
+
+  .pane-grid .pane-fields .actions {
+    margin-left: auto;
+  }
+}
+
+/* Nested rows of the tab editor (leaves, splits, place) are not part of the header grid. */
+.pane-grid .pane-fields.leaf,
+.pane-grid .pane-fields.place,
+.pane-grid .split-node .pane-fields {
+  display: flex;
+  grid-column: auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-2);
+}
+
+.pane-grid .split-node,
+.pane-grid .split-children {
+  grid-column: 1 / -1;
+}
+
+.pane-grid .pane-fields.leaf .field > span,
+.pane-grid .pane-fields.place .field > span,
+.pane-grid .split-node .pane-fields .field > span {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+.pane-grid .pane-fields.leaf .field,
+.pane-grid .pane-fields.place .field,
+.pane-grid .split-node .pane-fields .field {
+  flex-direction: row;
+  align-items: center;
+  gap: calc(var(--h-space-1) * 1.5);
+}
+
+.pane-grid .pane-fields.leaf .field.grow {
+  flex: 1;
+}
+
+.pane-grid .pane-fields.leaf .field .hx-input[type="text"] {
+  width: auto;
+}
+
+.pane-grid .pane-fields.leaf .field.grow .hx-input {
+  width: 100%;
+}
+
+.pane-grid .pane-fields.leaf .actions {
+  margin-left: auto;
+}

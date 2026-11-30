@@ -209,7 +209,7 @@ export function provideAppearanceSettings(): EnvironmentProviders {
   selector: "app-appearance-settings",
   imports: [HxButton, HxField, HxInput, HxMessage, HxSelectButton, HxSwitch],
   templateUrl: "./appearance-settings.html",
-  styleUrl: "./settings-view.css",
+  styleUrls: ["./editor-base.css", "./appearance-settings.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppearanceSettings {
@@ -258,6 +258,8 @@ export class AppearanceSettings {
 
   constructor() {
     const destroy = inject(DestroyRef);
+    // The color scheme had a page of its own.
+    inject(HxSettingsRegistry).retire("color-scheme", "appearance");
     destroy.onDestroy(
       inject(AppearanceSections).provide({
         extra: () => this.sections(),
