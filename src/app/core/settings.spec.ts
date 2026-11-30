@@ -191,6 +191,7 @@ describe("parseSettings", () => {
       sounds: { blocked: false, done: false },
       usage: { claude: true },
       repoColors: {},
+      paneEditorPlacement: "beside",
       home: "/Users/x",
       warnings: ["w"],
     });

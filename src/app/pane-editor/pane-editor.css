@@ -1,0 +1,76 @@
+:host {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--h-content-background);
+}
+
+header,
+.moved {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-2);
+  border-bottom: 1px solid var(--h-content-border-color);
+  font-size: var(--h-font-size-xs);
+}
+
+.root {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--h-text-muted-color);
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+app-file-tree {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+app-file-tree[hidden] {
+  display: none;
+}
+
+.resizer {
+  flex: none;
+  width: 5px;
+  border-inline-start: 1px solid var(--h-content-border-color);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  background: var(--h-primary-color);
+  outline: none;
+}
+
+app-pane-editor-file {
+  flex: 1 1 0;
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--h-space-2);
+  margin: auto;
+}
+
+.note {
+  flex: 1;
+  align-self: center;
+  margin: auto;
+  padding: var(--h-space-3);
+  text-align: center;
+  color: var(--h-text-muted-color);
+}

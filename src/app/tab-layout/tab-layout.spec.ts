@@ -174,12 +174,13 @@ describe("TabLayout", () => {
     fixture.detectChanges();
     const items = [...el.querySelectorAll<HTMLButtonElement>(".menu button")];
     expect(items.map((b) => b.textContent!.trim())).toEqual([
+      "Open editor",
       "Split right",
       "Split down",
       "Close pane",
     ]);
     expect(log.focus).toEqual(["t2"]);
-    items[1].click();
+    items[2].click();
     fixture.detectChanges();
     expect(log.actions).toEqual([{ terminalId: "t2", action: "split-down" }]);
     expect(el.querySelector(".menu")).toBeNull();
@@ -207,13 +208,24 @@ describe("TabLayout", () => {
     };
     expect(open("t3")).not.toContain("Restart terminal on the new host...");
     expect(open("t2")).toEqual([
+      "Open editor",
       "Split right",
       "Split down",
       "Restart terminal on the new host...",
       "Close pane",
     ]);
-    el.querySelectorAll<HTMLButtonElement>(".menu button")[2].click();
+    el.querySelectorAll<HTMLButtonElement>(".menu button")[3].click();
     expect(log.actions).toEqual([{ terminalId: "t2", action: "restart" }]);
+  });
+
+  it("reports Open editor for the leaf", () => {
+    const { fixture, el, log } = setup();
+    el.querySelector('[data-terminal="t2"]')!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>(".menu button")!.click();
+    expect(log.actions).toEqual([{ terminalId: "t2", action: "open-editor" }]);
   });
 
   it("leaves out a leaf whose terminal is not in the snapshot", () => {

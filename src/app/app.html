@@ -229,6 +229,14 @@
             }
           }
         }
+        @for (editedPane of [paneEditorOf(g)]; track editedPane) {
+          @if (editedPane) {
+            <!-- Loaded when a pane editor opens, like the preview. -->
+            @defer (on immediate) {
+              <app-pane-editor [paneId]="editedPane" />
+            }
+          }
+        }
         @for (id of viewIds(g); track id) {
           @if (paneLayout(id); as layout) {
             <app-tab-layout

@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  --h-tree-gap: 0;
+  --h-tree-indent: 0.75rem;
+  --h-tree-node-padding: 2px 0.375rem;
+}
+
+.ignored {
+  color: var(--h-text-muted-color);
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-1);
+  padding: var(--h-space-2);
+}
+
+.note {
+  margin: 0;
+  padding: var(--h-space-1) var(--h-space-3);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}

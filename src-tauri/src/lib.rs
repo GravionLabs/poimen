@@ -1683,27 +1683,6 @@ fn sound_file(kind: String) -> Result<tauri::ipc::Response, String> {
     settings::read_sound_file(&home, &kind).map(tauri::ipc::Response::new)
 }
 
-/// Writes a pasted image to `<app cache dir>/paste/<unix ms>.<ext>` and returns the path (#906).
-/// The bytes are the raw request body, the type is the `x-mime` header.
-#[tauri::command]
-fn paste_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("the image bytes are missing".into());
-    };
-    let mime = request
-        .headers()
-        .get("x-mime")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("the image type is missing")?;
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("paste");
-    let path = paste::write(&dir, bytes, mime, std::time::SystemTime::now())?;
-    Ok(path.to_string_lossy().into_owned())
-}
-
 /// Writes only `terminal.fontFamily`; the settings watcher emits the change.
 #[tauri::command]
 fn set_terminal_font_family(family: String) -> Result<(), String> {
@@ -2352,7 +2331,7 @@ pub fn run() {
             sound_file,
             editor::open_in_editor,
             editor::resolve_file_links,
-            paste_image,
+            paste::paste_image,
             usage_claude,
             set_spaces_layout,
             settings_write::set_layouts,
@@ -2402,6 +2381,7 @@ pub fn run() {
             files::fs_search,
             files::fs_watch,
             files::fs_unwatch,
+            files::fs_pane_root,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,

@@ -1,0 +1,35 @@
+@if (error(); as message) {
+  <div class="failure">
+    <hx-message severity="error" size="small">{{ message }}</hx-message>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="retry"
+      (click)="retry()"
+    >
+      Retry
+    </button>
+  </div>
+}
+<hx-tree
+  ariaLabel="Files"
+  selectionMode="single"
+  emptyMessage=""
+  [selection]="current()"
+  [value]="nodes()"
+  (nodeExpand)="onExpand($event)"
+  (nodeCollapse)="onCollapse($event)"
+>
+  <ng-template hxTreeNode let-node>
+    <span class="hx-tree-node-label" [class.ignored]="node.data.ignored">{{ node.label }}</span>
+  </ng-template>
+</hx-tree>
+@if (loading()) {
+  <app-loading-rows [active]="true" label="Loading files" testId="file-tree-loading" [rows]="6" />
+}
+@if (empty()) {
+  <p class="note" role="status">This folder is empty</p>
+}

@@ -21,7 +21,8 @@ export interface SidebarMenuAction {
     | "start-task"
     | "cleanup-tasks"
     | "show-changes"
-    | "open-in-editor";
+    | "open-in-editor"
+    | "open-editor";
 }
 
 /** One entry of a context menu. */
@@ -58,6 +59,8 @@ export function sidebarMenuItems(
   resumeBlocked: string | null = null,
   /** Why "New space…" and "New worktree space…" are disabled (a remote space); `null`: offered. */
   createBlocked: string | null = null,
+  /** Why "Open editor" of a pane is disabled (a remote machine, #1402); `null`: offered. */
+  editorBlocked: string | null = null,
 ): SidebarMenuGroup[] {
   const create = (action: "new-space" | "new-worktree-space", label: string) => ({
     action,
@@ -100,6 +103,11 @@ export function sidebarMenuItems(
           ]
         : [
             ...(markable ? [{ action: "mark-unread" as const, label: "Mark as unread" }] : []),
+            {
+              action: "open-editor" as const,
+              label: "Open editor",
+              ...(editorBlocked ? { disabled: editorBlocked } : {}),
+            },
             { action: "split-right", label: "Split right" },
             { action: "split-down", label: "Split down" },
             { action: "start-agent", label: "Start agent..." },

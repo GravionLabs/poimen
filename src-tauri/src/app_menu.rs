@@ -125,6 +125,7 @@ pub(crate) fn build_menu(
             &item("toggleSidebar", "Toggle Sidebar")?,
             &item("toggleOutput", "Toggle Output Panel")?,
             &item("toggleSpacePanel", "Toggle Space Panel")?,
+            &item("openPaneEditor", "Open Pane Editor")?,
             &sep()?,
             &item("splitRight", "Split Right")?,
             &item("splitDown", "Split Down")?,

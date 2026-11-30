@@ -1,0 +1,14 @@
+<div class="name">{{ name() }}</div>
+@if (error(); as message) {
+  <hx-message class="note problem" severity="error" size="small">{{ message }}</hx-message>
+} @else if (notice(); as message) {
+  <p class="note">{{ message }}</p>
+} @else if (text() !== null) {
+  @defer (on immediate) {
+    <app-source-view [path]="filePath()" [text]="text()!" />
+  }
+} @else if (image(); as image) {
+  <app-image-view [name]="name()" [mime]="image.mime" [data]="image.data" />
+} @else {
+  <p class="note">Loading…</p>
+}
