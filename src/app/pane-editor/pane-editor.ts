@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Input,
   computed,
@@ -10,8 +11,9 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { Attention } from "../core/attention";
 import { EditorDocuments } from "../core/editor-documents";
-import { EditorTabs } from "../core/editor-tabs";
+import { EditorTabs, paneEditorTab } from "../core/editor-tabs";
 import { ExternalEditor } from "../core/external-editor";
 import { Keymap } from "../core/keymap";
 import { joinPath } from "../core/path";
@@ -20,6 +22,8 @@ import { TauriBridge } from "../core/tauri";
 import { UnsavedChanges } from "../core/unsaved-changes";
 import { previewTitles } from "../file-preview/preview-model";
 import { FileTree, type OpenedFile } from "../file-tree/file-tree";
+import { fileLetter } from "../file-tree/file-tree-model";
+import type { FsChanged } from "../file-tree/file-watch";
 import { GitStatus } from "../file-tree/git-status";
 import { PaneEditorFile } from "./file-view";
 import {
@@ -63,7 +67,8 @@ export class PaneEditor {
   private readonly unsaved = inject(UnsavedChanges);
   private readonly editor = inject(EditorTabs);
   private readonly externalEditor = inject(ExternalEditor);
-  private readonly git = new GitStatus(this.bridge);
+  /** Shared with the tree, so the marks of the file tabs follow its reads. */
+  protected readonly git = new GitStatus(this.bridge);
 
   protected readonly finding = signal(false);
   /** Where the focus was when quick open opened. */
@@ -94,13 +99,24 @@ export class PaneEditor {
     return pane ? JSON.stringify([pane.foreground_cwd, pane.cwd]) : null;
   });
   private sequence = 0;
+  protected readonly working = computed(
+    () => this.store.panes().get(this.id())?.agent_status === "working",
+  );
 
   protected readonly fileTabs = computed((): TabBarItem[] => {
     const files = this.state().files();
     const dirty = this.documents.dirtyPaths();
     const titles = previewTitles(files.map((f) => f.path));
+    const root = this.state().root();
+    const marks = root === null ? null : this.git.marks(root).files;
+    const mark = (path: string) => {
+      const relative = this.below(path);
+      const status = relative === null ? undefined : marks?.get(relative);
+      return status && { letter: fileLetter(status), kind: status, label: status };
+    };
     return files.map(({ path, pinned }) => ({
       id: path,
+      status: mark(path),
       label: titles.get(path) ?? path,
       title: path,
       preview: !pinned,
@@ -121,6 +137,25 @@ export class PaneEditor {
   private drag: { x: number; width: number } | null = null;
 
   constructor() {
+    const attention = inject(Attention);
+    effect(() => {
+      const done = attention
+        .lastChanges()
+        .some((c) => c.paneId === this.id() && c.status === "done");
+      if (done) untracked(() => this.readChanges());
+    });
+    // The tree reads for the folders it watches; a file view watches its folder on its own.
+    let unlisten: (() => void) | undefined;
+    let destroyed = false;
+    void this.bridge
+      .listen<FsChanged>("fs-changed", (event) => {
+        if (event.root === this.state().root()) this.readChanges();
+      })
+      .then((stop) => (destroyed ? stop() : (unlisten = stop)));
+    inject(DestroyRef).onDestroy(() => {
+      destroyed = true;
+      unlisten?.();
+    });
     effect(() => {
       // A pane that is not in the snapshot keeps what is shown.
       if (this.directories() !== null) untracked(() => void this.resolve());
@@ -148,7 +183,8 @@ export class PaneEditor {
     const save = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
     if (save && event.key.toLowerCase() === "s" && file !== null) {
       event.preventDefault();
-      void this.documents.save(file);
+      const writer = this.documents.document(file)?.writer;
+      if (!writer || writer === paneEditorTab(this.id())) void this.documents.save(file);
       return;
     }
     if (!this.keymap.is("quickOpen", event)) return;
@@ -193,19 +229,24 @@ export class PaneEditor {
     if (await this.unsaved.closeFiles(this.id(), paths)) state.switchTo(root);
   }
 
-  /** The git status "Show in Changes" depends on, read when a tab menu opens. */
-  protected readChanges(): void {
+  private readChanges(): void {
     const root = this.state().root();
     if (root !== null) void this.git.refresh(root);
+  }
+
+  /** `path` below the shown root; `null` for one outside it. */
+  private below(path: string): string | null {
+    const root = this.state().root();
+    if (root === null) return null;
+    const below = joinPath(root, "");
+    return path.startsWith(below) ? path.slice(below.length) : null;
   }
 
   /** The path of a changed file as the Changes tab names it; `null` for an unchanged one. */
   private changedPath(path: string): string | null {
     const root = this.state().root();
-    if (root === null) return null;
-    const below = joinPath(root, "");
-    if (!path.startsWith(below)) return null;
-    const relative = path.slice(below.length);
+    const relative = this.below(path);
+    if (root === null || relative === null) return null;
     return this.git.marks(root).files.has(relative) ? this.git.prefix(root) + relative : null;
   }
 

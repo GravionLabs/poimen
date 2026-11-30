@@ -16,6 +16,7 @@ import {
 import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
 import { DiffEditor } from "../changes/diff-editor";
 import { EditorDocuments } from "../core/editor-documents";
+import { previewTab } from "../core/editor-tabs";
 import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { UnsavedChanges } from "../core/unsaved-changes";
@@ -25,6 +26,7 @@ import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./c
 import { ConflictBar } from "./conflict-bar";
 import { CsvView } from "./csv-view";
 import { DocumentSession } from "./document-session";
+import { WriterBar } from "./writer-bar";
 import { ImageView } from "./image-view";
 import { fileName, isMarkdown, type PreviewChanged } from "./preview-model";
 import { SourceView } from "./source-view";
@@ -50,6 +52,7 @@ const count = (value: number) => value.toLocaleString("en-US");
     HxSelectButton,
     ImageView,
     SourceView,
+    WriterBar,
     HxMessage,
     CsvView,
     DiffEditor,
@@ -161,7 +164,8 @@ export class FilePreview {
     { label: "Source", value: "source" },
   ]);
 
-  protected readonly session = new DocumentSession(this.documents, this.filePath);
+  private readonly viewId = computed(() => previewTab(this.filePath()));
+  protected readonly session = new DocumentSession(this.documents, this.filePath, this.viewId);
 
   protected readonly name = computed(() => fileName(this.filePath()));
   protected readonly dir = computed(() => this.filePath().slice(0, -this.name().length));
@@ -217,7 +221,7 @@ export class FilePreview {
       untracked(() => {
         this.session.reset();
         // A file in editing comes back in its source.
-        if (this.documents.document(path)?.editing) this.view.set("source");
+        if (this.documents.document(path)?.writer === previewTab(path)) this.view.set("source");
         void this.bridge.invoke("preview_watch", { path });
         void this.session.read();
       });
@@ -246,8 +250,13 @@ export class FilePreview {
   /** "Edit" shows the source: that is where the text is edited. */
   protected toggleEdit(): void {
     const editing = !this.session.editing() || this.rendered();
-    if (editing) this.view.set("source");
-    this.documents.setEditing(this.filePath(), editing);
+    if (editing) this.takeOver();
+    else this.session.release();
+  }
+
+  protected takeOver(): void {
+    this.view.set("source");
+    this.session.claim();
   }
 
   @HostListener("keydown", ["$event"])

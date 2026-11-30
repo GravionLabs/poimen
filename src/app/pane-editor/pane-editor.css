@@ -19,6 +19,14 @@ header,
   font-size: var(--h-font-size-xs);
 }
 
+.agent {
+  margin: 0;
+  padding: var(--h-space-1) var(--h-space-2);
+  border-bottom: 1px solid var(--h-content-border-color);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
 .root {
   min-width: 0;
   overflow: hidden;

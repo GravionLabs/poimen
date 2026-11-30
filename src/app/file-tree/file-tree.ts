@@ -26,7 +26,7 @@ import {
   type HxTreeNode,
   type HxTreeNodeEvent,
 } from "@gravionlabs/helix-ui";
-import { agentDoneWithin, statusLetter } from "../changes/changes";
+import { agentDoneWithin } from "../changes/changes";
 import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
@@ -35,9 +35,9 @@ import { DirListings } from "./dir-listings";
 import { FileTreeActions, type MenuTarget } from "./file-tree-actions";
 import {
   PAGE,
+  fileLetter,
   treeNodes,
   wantedDirs,
-  type FileStatus,
   type RowData,
   type TreeEdit,
 } from "./file-tree-model";
@@ -100,15 +100,19 @@ export class FileTree {
   }
   /** Offers "Open in pane editor" on files, in a pane of this space. */
   @Input() paneSpace?: string;
+  /** The git marks of a host that shows them too; the tree reads them itself without one. */
+  @Input() set status(value: GitStatus) {
+    this.git.set(value);
+  }
   @Output() readonly opened = new EventEmitter<OpenedFile>();
 
   @ViewChild(HxTree) private tree?: HxTree;
   protected readonly menu = signal<MenuTarget | null>(null);
 
-  private readonly git = new GitStatus(this.bridge);
+  private readonly git = signal(new GitStatus(this.bridge));
   private readonly listings = new DirListings(
     this.bridge,
-    () => void this.git.refresh(this.rootDir()),
+    () => void this.git().refresh(this.rootDir()),
   );
   protected readonly editing = new TreeEditing(this.bridge, inject(Injector));
   /** The listing of the root itself; `undefined` until it arrived. */
@@ -125,12 +129,11 @@ export class FileTree {
       showIgnored: view.showIgnored(),
       query: view.query(),
       limits: view.limits(),
-      marks: this.git.marks(this.rootDir()),
+      marks: this.git().marks(this.rootDir()),
       edit: this.editing.edit(),
     });
   });
-  protected readonly letter = (status: FileStatus) =>
-    status === "conflicted" ? "!" : statusLetter(status);
+  protected readonly letter = fileLetter;
 
   constructor() {
     effect(() => {
@@ -153,7 +156,8 @@ export class FileTree {
     effect(() => {
       const root = this.rootDir();
       this.revision();
-      untracked(() => void this.git.refresh(root));
+      const git = this.git();
+      untracked(() => void git.refresh(root));
     });
     const attention = inject(Attention);
     const store = inject(SpacesStore);
@@ -161,14 +165,14 @@ export class FileTree {
       const changes = attention.lastChanges();
       untracked(() => {
         if (agentDoneWithin(changes, store.panes(), this.rootDir())) {
-          void this.git.refresh(this.rootDir());
+          void this.git().refresh(this.rootDir());
         }
       });
     });
     const destroyed = inject(DestroyRef);
     destroyed.onDestroy(() => this.listings.destroy());
     if (typeof window !== "undefined") {
-      const onFocus = () => void this.git.refresh(this.rootDir());
+      const onFocus = () => void this.git().refresh(this.rootDir());
       window.addEventListener("focus", onFocus);
       destroyed.onDestroy(() => window.removeEventListener("focus", onFocus));
     }
