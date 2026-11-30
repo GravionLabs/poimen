@@ -4,6 +4,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";
+import { renderDiagrams } from "../github/markdown-diagrams";
 import { FilePreview } from "./file-preview";
 import type { FilePreviewData } from "./preview-model";
 
@@ -15,6 +16,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("../github/markdown-diagrams", () => ({ renderDiagrams: vi.fn() }));
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -22,6 +24,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   tauri.reset();
+  vi.mocked(renderDiagrams).mockClear();
   TestBed.resetTestingModule();
 });
 
@@ -72,6 +75,24 @@ describe("FilePreview", () => {
     expect(html.querySelector("script")).toBeNull();
     expect(html.innerHTML).not.toContain("javascript:");
     expect(tauri.calls("preview_read")).toEqual([{ path: "/r/PLAN.md" }]);
+  });
+
+  it("renders the diagrams of the rendered text, again when the theme changes", async () => {
+    const f = await render("/r/PLAN.md", text("```mermaid\ngraph TD\n```"));
+    const diagrams = vi.mocked(renderDiagrams);
+    const rendered = root(f).querySelector('[data-testid="rendered"]');
+    expect(diagrams).toHaveBeenLastCalledWith(rendered);
+    diagrams.mockClear();
+    document.documentElement.classList.add("app-dark");
+    await vi.waitFor(() => expect(diagrams).toHaveBeenCalledWith(rendered));
+    document.documentElement.classList.remove("app-dark");
+    f.componentInstance["view"].set("source");
+    await settle(f);
+    diagrams.mockClear();
+    document.documentElement.classList.add("app-dark");
+    await settle(f);
+    expect(diagrams).not.toHaveBeenCalled();
+    document.documentElement.classList.remove("app-dark");
   });
 
   it("toggles between the rendered text and the source", async () => {

@@ -26,3 +26,13 @@ export function renderMarkdown(source: string): string {
     ALLOWED_URI_REGEXP: SAFE_URI,
   });
 }
+
+/**
+ * A diagram's SVG (`markdown-diagrams.ts`) is as untrusted as the block it came from: only SVG
+ * survives, without scripts, event handlers, `foreignObject` or `javascript:` URLs. `style` stays,
+ * it holds the diagram's theme. The URL pattern is DOMPurify's own: `SAFE_URI` would also drop
+ * geometry attributes such as `d`.
+ */
+export function sanitizeDiagram(svg: string): string {
+  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+}

@@ -37,7 +37,7 @@
       <p class="note">{{ text }}</p>
     } @else if (shown.state === "text") {
       @if (rendered()) {
-        <div class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
+        <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
       } @else {
         @defer {
           <app-source-view [path]="filePath()" [text]="shown.text" />
