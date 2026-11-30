@@ -3429,7 +3429,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-app"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "agent-scripts",
  "base64 0.23.1",
@@ -3451,7 +3451,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-client"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "interprocess",
  "poimen-core",
@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-console"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "alacritty_terminal",
  "crossterm",
@@ -3482,7 +3482,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-core"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "croner",
  "jiff 1.0.3",
@@ -3497,7 +3497,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-protocol"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3507,7 +3507,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-pty-host"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "libc",
  "poimen-client",
@@ -3521,7 +3521,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-server"
-version = "0.40.1"
+version = "0.43.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
