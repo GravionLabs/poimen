@@ -24,6 +24,7 @@
     stroke-width="2"
     stroke-linecap="round"
     stroke-linejoin="round"
+    [class.spin]="name === 'loader'"
   >
     @for (d of paths; track $index) {
       <path [attr.d]="d" />

@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { TestBed, getTestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { type HxCustomSettingItem, HxSettingsRegistry } from "@gravionlabs/helix-desktop";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
+import { tauri } from "../core/tauri.mock";
+import { UiState, UI_STORAGE } from "../core/ui-state";
+import { provideAppearanceSettings } from "./appearance-settings";
+import { backendPages, type BackendTemplates, type BackendValues } from "./backend-settings";
+import { itemOf, overrideEditors } from "./settings-editors.mock";
+import { SettingsView } from "./settings-view";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("../core/tauri.mock")).tauri.listen,
+}));
+
+beforeAll(() => {
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
+afterEach(() => TestBed.resetTestingModule());
+
+function setup(page: string) {
+  tauri.reset();
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: UI_STORAGE, useValue: null }, provideAppearanceSettings()],
+  });
+  TestBed.overrideComponent(SettingsView, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      styleUrls: undefined,
+      template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
+    },
+  });
+  overrideEditors();
+  TestBed.inject(UiState).selectSettingsPage(page);
+  const store = TestBed.inject(SettingsStore);
+  store["_settings"].set({ ...DEFAULT_SETTINGS });
+  const fixture = TestBed.createComponent(SettingsView);
+  fixture.detectChanges();
+  const host = fixture.nativeElement as HTMLElement;
+  /** Renders until `expected` passes: deferred components finish later. */
+  const until = (expected: () => void) =>
+    vi.waitFor(() => {
+      fixture.detectChanges();
+      expected();
+    });
+  return { fixture, host, store, until };
+}
+
+const headings = (host: HTMLElement) =>
+  [...host.querySelectorAll("hx-settings-section h2")].map((h) => h.textContent!.trim());
+
+describe("registered Backend pages", () => {
+  const backend = () =>
+    TestBed.inject(HxSettingsRegistry)
+      .groups()
+      .find((g) => g.id === "backend");
+
+  it("registers the pages in order, Machines wide, while the view exists", () => {
+    const { fixture } = setup("server");
+    expect(backend()!.pages.map((p) => [p.title, !!p.wide])).toEqual([
+      ["Server", false],
+      ["Notifications", false],
+      ["Machines", true],
+      ["Agents", false],
+    ]);
+    fixture.destroy();
+    expect(backend()).toBeUndefined();
+  });
+
+  it("splits each page into sections of declarative and custom items", () => {
+    setup("server");
+    const shape = (id: string) =>
+      TestBed.inject(HxSettingsRegistry)
+        .resolve(id)!
+        .sections()
+        .map((s) => [s.title ?? "", s.items.map((i) => `${i.kind}:${i.id}`)]);
+    expect(shape("server")).toEqual([
+      [
+        "Server",
+        [
+          "readonly:server-version",
+          "readonly:server-state",
+          "readonly:server-socket",
+          "readonly:server-log",
+          "action:restart-server",
+        ],
+      ],
+      [
+        "Terminal history",
+        ["toggle:keep-history", "custom:history-per-terminal", "custom:history-total"],
+      ],
+      ["Agent hooks and MCP", ["custom:hooks"]],
+    ]);
+    expect(shape("agents")).toEqual([
+      ["Harnesses", ["custom:harnesses"]],
+      ["Models", ["custom:models"]],
+      ["", ["toggle:classic-renderer", "toggle:keep-awake"]],
+      ["Agent actions", ["custom:agent-actions"]],
+      ["Supported agents", ["custom:agent-kinds"]],
+    ]);
+    expect(shape("notifications")).toEqual([["", ["custom:notifications"]]]);
+    expect(shape("machines")).toEqual([["", ["custom:machines"]]]);
+  });
+
+  it("has every keyword of a custom item in the sources it renders", () => {
+    const read = (...paths: string[]) =>
+      paths
+        .map((path) => readFileSync(`src/app/${path}`, "utf8"))
+        .join()
+        .toLowerCase();
+    const own = "settings-view/backend-settings.html";
+    const sources: Record<string, string> = {
+      // The install button names its action in hooks-offer.ts.
+      server: read(own, "settings-view/backend-settings.ts", "core/hooks-offer.ts"),
+      agents: read(own),
+      notifications: read("settings-view/notifications-page.html"),
+      machines: read("machines-page/machines-page.html", "machines-page/machines-page.ts"),
+    };
+    const pages = backendPages(() => ({}) as BackendTemplates, {
+      writeError: () => null,
+    } as unknown as BackendValues);
+    for (const page of pages) {
+      const items = page.sections().flatMap((s) => s.items);
+      for (const item of items.filter((i) => i.kind === "custom") as HxCustomSettingItem[]) {
+        for (const keyword of item.keywords!) {
+          expect(sources[page.id], `${page.id}: ${keyword}`).toContain(keyword.toLowerCase());
+        }
+      }
+    }
+  });
+
+  it.each([
+    ["Limit in total", "server", "Server"],
+    ["classic renderer", "agents", "Agents"],
+    ["Keep the machine awake", "agents", "Agents"],
+    ["Check machine", "machines", "Machines"],
+    ["Restart server", "server", "Server"],
+    ["Keep terminal history", "server", "Server"],
+    ["Supported agents", "agents", "Agents"],
+    ["Notifications", "notifications", "Notifications"],
+  ])("finds %s on its page", (query, page, title) => {
+    const { fixture, host } = setup(page);
+    const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value = query;
+    search.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    const found = [...host.querySelectorAll(".hx-tree-node-label")].map((e) =>
+      e.textContent!.trim(),
+    );
+    expect(found).toEqual(["Backend", title]);
+  });
+
+  it("renders the sections of the Server and Agents pages with their headings", () => {
+    const { fixture, host } = setup("server");
+    expect(headings(host)).toEqual(["Server", "Terminal history", "Agent hooks and MCP"]);
+    TestBed.inject(UiState).selectSettingsPage("agents");
+    fixture.detectChanges();
+    expect(headings(host)).toEqual(["Harnesses", "Models", "Agent actions", "Supported agents"]);
+  });
+
+  it("renders the Notifications and Machines components in their pages", async () => {
+    const { host, until } = setup("notifications");
+    await until(() => expect(host.querySelector("app-notifications-page")).not.toBeNull());
+    TestBed.inject(UiState).selectSettingsPage("machines");
+    await until(() => expect(host.querySelector("app-machines-page")).not.toBeNull());
+  });
+
+  it("shows a write error above the page and takes it away after a successful write", async () => {
+    const { host, store, until } = setup("agents");
+    const LABEL = "Keep the machine awake while agents work";
+    const box = () => itemOf(host, LABEL).querySelector<HTMLInputElement>("input")!;
+    const flip = () => {
+      box().checked = true;
+      box().dispatchEvent(new Event("change"));
+    };
+    tauri.answer("set_keep_awake", () => Promise.reject(new Error("read-only")));
+    flip();
+    await until(() => {
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("read-only");
+      expect(box().checked).toBe(false);
+    });
+    tauri.answer("set_keep_awake", () => null);
+    flip();
+    await until(() => expect(host.querySelector('[role="alert"]')).toBeNull());
+    expect(store.settings().keepAwake).toBe(true);
+  });
+});

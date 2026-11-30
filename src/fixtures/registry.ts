@@ -1,6 +1,7 @@
 import type { Fixture } from "./fixture";
 import { CONTEXT_MENU_FIXTURES } from "../app/ui/context-menu/context-menu.fixtures";
 import { DIALOG_SHELL_FIXTURES } from "../app/ui/dialog-shell/dialog-shell.fixtures";
+import { ICON_FIXTURES } from "../app/ui/icon/icon.fixtures";
 import { TAB_BAR_FIXTURES } from "../app/ui/helix-candidates/tab-bar/tab-bar.fixtures";
 import { SPACE_CARD_FIXTURES } from "../app/sidebar/space-card.fixtures";
 import { STATUS_BAR_FIXTURES } from "../app/status-bar/status-bar.fixtures";
@@ -12,6 +13,7 @@ export const FIXTURES: readonly Fixture[] = [
   ...SPACE_CARD_FIXTURES,
   ...TAB_BAR_FIXTURES,
   ...STATUS_BAR_FIXTURES,
+  ...ICON_FIXTURES,
 ];
 
 export function findFixture(id: string): Fixture | undefined {

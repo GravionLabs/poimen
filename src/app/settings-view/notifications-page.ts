@@ -15,7 +15,7 @@ type Status = "blocked" | "done";
   selector: "app-notifications-page",
   imports: [HxButton, HxMessage],
   templateUrl: "./notifications-page.html",
-  styleUrls: ["./settings-view.css"],
+  styleUrls: ["./editor-base.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationsPage {

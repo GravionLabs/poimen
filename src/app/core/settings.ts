@@ -7,6 +7,8 @@ import { layoutConfig, parseNamedLayouts, type NamedLayout } from "./named-layou
 import { parseSpaceTemplates, templateConfig, type SpaceTemplate } from "./space-templates";
 import { parseTrusted } from "./trusted-projects";
 import { DEFAULT_PALETTE, parsePalette, type PaletteSettings } from "./palette-settings";
+import { parseRepoColors, type RepoColors } from "./repo-color";
+import { parseSidebarRows } from "./sidebar-rows-settings";
 import { parseSnippets, type Snippet } from "./snippets-model";
 import { TauriBridge } from "./tauri";
 import {
@@ -16,13 +18,7 @@ import {
   MIN_UI_FONT_SIZE,
   sizeError,
 } from "./ui-font";
-import {
-  DEFAULT_SIDEBAR_ROWS,
-  isRowToken,
-  type RowLines,
-  type RowType,
-  type SidebarRows,
-} from "../sidebar/spaces";
+import { DEFAULT_SIDEBAR_ROWS, type SidebarRows } from "../sidebar/spaces";
 
 /** `sidebar.sort`: the user's own space order, alphabetical, by attention or by last focus. */
 export type SidebarSort = "manual" | "name" | "attention" | "recent";
@@ -298,6 +294,8 @@ export interface Settings {
   usage: UsageSettings;
   /** `palette`: detected sources and hidden entries (#1218). */
   palette: PaletteSettings;
+  /** `repoColors`: the chosen color mark per git common dir (#1433). */
+  repoColors: RepoColors;
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   notify: NotifySettings;
@@ -428,37 +426,12 @@ export const DEFAULT_SETTINGS: Settings = {
   sounds: { blocked: false, done: false },
   usage: { claude: true },
   palette: DEFAULT_PALETTE,
+  repoColors: {},
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
 };
-
-/** A valid list of lines of tokens, or `null`. */
-function parseRowLines(raw: unknown): RowLines | null {
-  if (!Array.isArray(raw) || raw.length === 0) return null;
-  const lines: RowLines = [];
-  for (const l of raw) {
-    if (!Array.isArray(l) || l.length === 0) return null;
-    const line: RowLines[number] = [];
-    for (const t of l) {
-      if (typeof t === "string" && isRowToken(t)) line.push({ token: t });
-      else if (typeof t === "object" && t !== null) {
-        const o = t as Record<string, unknown>;
-        if (typeof o["token"] !== "string" || !isRowToken(o["token"])) return null;
-        line.push({ token: o["token"], bold: o["bold"] === true, dim: o["dim"] === true });
-      } else return null;
-    }
-    lines.push(line);
-  }
-  return lines;
-}
-
-function parseSidebarRows(raw: unknown): SidebarRows {
-  const r = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
-  const pick = (type: RowType) => parseRowLines(r[type]) ?? DEFAULT_SIDEBAR_ROWS[type];
-  return { workspace: pick("workspace"), agent: pick("agent"), terminal: pick("terminal") };
-}
 
 function parseRoots(raw: unknown): string[] {
   const roots = Array.isArray(raw)
@@ -537,6 +510,7 @@ export function parseSettings(raw: unknown): Settings {
     sounds: parseSounds(r["sounds"]),
     usage: parseUsage(r["usage"]),
     palette: parsePalette(r["palette"]),
+    repoColors: parseRepoColors(r["repoColors"]),
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
@@ -762,6 +736,13 @@ export class SettingsStore {
   /** Writes `snippets` (validated again by the backend); `false` when the write failed. */
   setSnippets(snippets: Snippet[]): Promise<boolean> {
     return this.write({ snippets }, "the snippets", "set_snippets", { snippets });
+  }
+
+  /** Writes `repoColors` (the whole map, validated again by the backend). */
+  setRepoColors(repoColors: RepoColors): Promise<boolean> {
+    return this.write({ repoColors }, "the repository color", "set_repo_colors", {
+      colors: repoColors,
+    });
   }
 
   /** Drops the trust of the project file of `root` (`trustedProjects`) and applies it at once. */

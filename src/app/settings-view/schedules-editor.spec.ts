@@ -56,6 +56,7 @@ async function setup(answer: () => unknown = () => LIST) {
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/schedules-editor.html", "utf8"),
     },
   });
@@ -94,31 +95,20 @@ describe("SchedulesEditor", () => {
     expect(tauri.calls("schedules_list").length).toBe(2);
   });
 
-  it("pauses all schedules", async () => {
-    const fixture = await setup();
-    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-      "[name=schedules-paused]",
-    )!;
-    box.checked = true;
-    box.dispatchEvent(new Event("change"));
-    await fixture.whenStable();
-    expect(tauri.calls("set_schedules_paused")).toEqual([{ paused: true }]);
-  });
-
   it("puts a switch back that could not be written", async () => {
     const fixture = await setup();
-    tauri.answer("set_schedules_paused", () => {
+    tauri.answer("set_schedule_enabled", () => {
       throw "triggers is not an object";
     });
     const host = fixture.nativeElement as HTMLElement;
-    const box = host.querySelector<HTMLInputElement>("[name=schedules-paused]")!;
-    box.checked = true;
+    const box = host.querySelector<HTMLInputElement>('[aria-label="Run loop in /repo"]')!;
+    box.checked = false;
     box.dispatchEvent(new Event("change"));
     await fixture.whenStable();
     await vi.waitFor(() => expect(tauri.calls("schedules_list").length).toBe(2));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(box.checked).toBe(false);
+    expect(box.checked).toBe(true);
     expect(host.querySelector("[role=alert]")?.textContent).toContain("triggers is not an object");
   });
 

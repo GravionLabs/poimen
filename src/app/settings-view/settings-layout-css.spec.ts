@@ -1,26 +1,64 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
+import { backendPages, type BackendTemplates, type BackendValues } from "./backend-settings";
+import { generalPages, type GeneralValues } from "./general-settings";
+import { workspacePages, type WorkspaceToggles } from "./workspace-settings";
 
 const css = (path: string): string => readFileSync(path, "utf8");
 
 /**
- * `settings-view.css` is shared by the settings view and its child pages (layouts, templates, import
- * panel). A bare `:host` there made every child a flex row with `overflow: hidden`: text clipped
- * and fields squeezed. The shell rule must only match the view that sets `settings-root`.
+ * The shell rule belongs to the settings view alone: in a stylesheet a child page shared, a flex host
+ * with `overflow: hidden` clipped its text and squeezed its fields.
  */
 describe("settings page styles", () => {
-  it("scopes the flex shell to the settings view itself", () => {
-    const text = css("src/app/settings-view/settings-view.css");
-    expect(text).not.toMatch(/(^|\n):host\s*\{/);
-    expect(text).toMatch(/:host\(\.settings-root\)\s*\{[^}]*display:\s*flex/);
+  it("gives the flex shell to the settings view alone", () => {
+    const dir = "src/app/settings-view";
+    const users = readdirSync(dir)
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
+      .filter((file) => css(`${dir}/${file}`).includes('"./settings-view.css"'));
+    expect(users).toEqual(["settings-view.ts"]);
+    expect(css(`${dir}/settings-view.css`)).toMatch(/:host\s*\{[^}]*display:\s*flex/);
   });
 
-  it("caps the page width with one shared rule, wider for opted-in pages", () => {
-    const text = css("src/app/settings-view/settings-view.css");
-    const page = /\n\.page\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-    expect(page).toMatch(/max-width:\s*800px/);
-    const wide = /\n\.page\.wide\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-    expect(wide).toMatch(/max-width:\s*1200px/);
+  it("leaves the page width to the helix page container: 800px, 1200px for wide pages", () => {
+    for (const file of readdirSync("src/app/settings-view").filter((f) => f.endsWith(".css"))) {
+      expect(css(`src/app/settings-view/${file}`)).not.toMatch(/max-width:\s*(800|1200)px/);
+    }
+    const helix = css(
+      fileURLToPath(import.meta.resolve("@gravionlabs/helix-desktop")).replace(/[^/\\]+$/, "") +
+        "gravionlabs-helix-desktop.mjs",
+    );
+    expect(helix).toMatch(/\.hx-settings-page\{[^}]*max-width:800px/);
+    expect(helix).toMatch(/\.hx-settings-page-wide\{[^}]*max-width:1200px/);
+  });
+
+  it("marks the pages with tables or editors as wide", () => {
+    const toggle = { get: () => false, set: () => Promise.resolve() };
+    const toggles: WorkspaceToggles = {
+      showHidden: toggle,
+      paletteSource: () => toggle,
+      schedulesPaused: toggle,
+    };
+    const pages = [
+      ...workspacePages(() => {
+        throw new Error("no template is read");
+      }, toggles),
+      ...backendPages(() => ({}) as BackendTemplates, {
+        writeError: () => null,
+      } as unknown as BackendValues),
+      ...generalPages(() => ({}) as TemplateRef<unknown>, {} as GeneralValues),
+    ];
+    expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([
+      "spaces",
+      "layouts",
+      "snippets",
+      "palette",
+      "schedules",
+      "keyboard",
+      "machines",
+    ]);
   });
 });
 

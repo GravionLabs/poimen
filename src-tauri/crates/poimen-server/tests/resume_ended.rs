@@ -5,8 +5,11 @@
 //!
 //! The hosts are scripted fakes (an in-process endpoint speaking the host protocol).
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -27,13 +30,12 @@ use std::io::{BufRead, BufReader};
 const WAIT: Duration = Duration::from_secs(10);
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-resume-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-resume-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         Self { dir }
     }
@@ -65,19 +67,13 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn start(config: &Config) -> (Client, Receiver<()>) {
+fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
     let server = Server::bind(config.clone()).unwrap();
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());
     });
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     (Client::new(&config.socket), rx)
 }
 
@@ -185,7 +181,7 @@ fn host_gone(name: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, Strin
         peer.output(1, "earlier work\r\n");
         while peer.read().is_some() {}
     });
-    let (a, a_down) = start(&env.config(1, host));
+    let (a, a_down) = start(&env.dir, &env.config(1, host));
     let space = a.create_space("work", &env.work()).unwrap().id;
     let id = a
         .create_terminal(&TerminalCreate {
@@ -236,7 +232,7 @@ fn said(rx: &Receiver<String>) -> String {
 fn an_ended_terminal_with_a_session_is_resumable_and_a_control_attach_resumes_it_once() {
     let (env, id) = host_gone("resume", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
-    let (b, _) = start(&env.config(2, host));
+    let (b, _) = start(&env.dir, &env.config(2, host));
 
     let t = b.list_terminals(None).unwrap().remove(0);
     assert!(t.from_history && t.status == TerminalStatus::Exited);
@@ -286,7 +282,7 @@ fn the_latest_session_wins_and_survives_a_gone_report() {
         env.state()["terminals"][0]["last_agent"]["session_id"],
         "new"
     );
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     let t = b.list_terminals(None).unwrap().remove(0);
     assert_eq!(t.hibernated.unwrap().session_id, "new");
 }
@@ -294,7 +290,7 @@ fn the_latest_session_wins_and_survives_a_gone_report() {
 #[test]
 fn without_a_session_the_ended_terminal_stays_read_only() {
     let (env, id) = host_gone("nosession", &[(AgentStatus::Done, None)]);
-    let (b, _) = start(&env.config(2, no_new_host()));
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
     let t = b.list_terminals(None).unwrap().remove(0);
     assert!(t.from_history && t.hibernated.is_none());
     let a = b.attach(&id, AttachMode::Control, false).unwrap();
@@ -308,7 +304,7 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
     let config = env.config(2, host);
     let server = Server::bind(config.clone()).unwrap();
     server.set_resume_timeout(Duration::from_millis(300));
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let b = Client::new(&config.socket);
     let stream = b.subscribe().unwrap();
     let (tx, events) = mpsc::channel();

@@ -218,11 +218,11 @@ importers:
         specifier: 19.4.0
         version: 19.4.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
       '@gravionlabs/helix-desktop':
-        specifier: 22.10.0
-        version: 22.10.0(4fcdb5f121e80992c71e0c549cabb946)
+        specifier: 22.12.0
+        version: 22.12.0(0969870d5c39846bf9b1c922444e9cd2)
       '@gravionlabs/helix-ui':
-        specifier: 22.10.0
-        version: 22.10.0(1451c33af360edb798ee4acb841a85d1)
+        specifier: 22.12.0
+        version: 22.12.0(1451c33af360edb798ee4acb841a85d1)
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -285,8 +285,8 @@ importers:
         specifier: ^22.3.0
         version: 22.3.0(@angular/compiler@22.3.0)(typescript@6.0.3)
       '@gravionlabs/helix-lint':
-        specifier: 22.10.0
-        version: 22.10.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)
+        specifier: 22.12.0
+        version: 22.12.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -968,8 +968,8 @@ packages:
       '@angular/common': '>=17.3.0'
       '@angular/core': '>=17.3.0'
 
-  '@gravionlabs/helix-desktop@22.10.0':
-    resolution: {integrity: sha512-hH5cWWXR7enoInBhbA6O/cReq0GWuJbbVcrWN6RuupryJY6Q49QXIglPBhCuItpXcD3xPsKSyEbfy2ZxeRYX5g==}
+  '@gravionlabs/helix-desktop@22.12.0':
+    resolution: {integrity: sha512-8CZId7sJ1GU45NYmFiQIgoNqa01uCJL7QTNbM4HTQnIen0DX632oG/VLNhbh3o8NJAVTn/l1pcvQWn6vGjQy9g==}
     peerDependencies:
       '@angular/cdk': '>=22'
       '@angular/common': '>=22'
@@ -986,15 +986,15 @@ packages:
       '@tauri-apps/plugin-updater':
         optional: true
 
-  '@gravionlabs/helix-lint@22.10.0':
-    resolution: {integrity: sha512-r/B//ilYp9UzKYpWBk61bJWg/R+p81ftZ42By01v86m/2II+D+QsLWKl4lWidKJDPV9+wgQm5L6TjooAK5HNmg==}
+  '@gravionlabs/helix-lint@22.12.0':
+    resolution: {integrity: sha512-IuKx4AyqAs/GQsZVhnlH+121jl70+yH5LRAC9PS92+Zg7qiLt/S02abjwiFYTawfFqS9rYYn4ggIBTHDGc8Zbg==}
     peerDependencies:
       '@angular-eslint/template-parser': ^22
       eslint: ^10
       stylelint: ^18
 
-  '@gravionlabs/helix-ui@22.10.0':
-    resolution: {integrity: sha512-gf0RYlOzP8o+o1S7Y3YZYeVQPpgBy4tUGCrsf8kR7OQmWMEXkFBznYNJjD66KccUX4Z6GZIXh/DdslBsFMJoRg==}
+  '@gravionlabs/helix-ui@22.12.0':
+    resolution: {integrity: sha512-9VIbCB60k2909PeCOc/Q0Ia1cRx0jpOljMj80SdokB1WlcOSvzLLpLI9nGDfsmPXh/STSvQYGQRvfo77Rdx+zw==}
     peerDependencies:
       '@angular/cdk': '>=22'
       '@angular/common': '>=22'
@@ -4583,23 +4583,23 @@ snapshots:
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@gravionlabs/helix-desktop@22.10.0(4fcdb5f121e80992c71e0c549cabb946)':
+  '@gravionlabs/helix-desktop@22.12.0(0969870d5c39846bf9b1c922444e9cd2)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
-      '@gravionlabs/helix-ui': 22.10.0(1451c33af360edb798ee4acb841a85d1)
+      '@gravionlabs/helix-ui': 22.12.0(1451c33af360edb798ee4acb841a85d1)
       tslib: 2.9.1
     optionalDependencies:
       '@tauri-apps/api': 2.12.4
 
-  '@gravionlabs/helix-lint@22.10.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)':
+  '@gravionlabs/helix-lint@22.12.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)':
     dependencies:
       '@angular-eslint/template-parser': 22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3)
       eslint: 10.14.0(supports-color@8.1.1)
       stylelint: 18.0.0
 
-  '@gravionlabs/helix-ui@22.10.0(1451c33af360edb798ee4acb841a85d1)':
+  '@gravionlabs/helix-ui@22.12.0(1451c33af360edb798ee4acb841a85d1)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)

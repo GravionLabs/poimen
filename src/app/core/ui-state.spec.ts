@@ -247,12 +247,13 @@ describe("settings view state", () => {
     const state = stateOn(storage);
     expect(state.settingsPage()).toBeNull();
     state.selectSettingsPage("server");
-    state.setSettingsGroupCollapsed("workspace", true);
-    state.setSettingsGroupCollapsed("backend", true);
-    state.setSettingsGroupCollapsed("backend", false);
+    state.setSettingsCollapsed(["workspace", "backend"]);
+    state.setSettingsCollapsed(["workspace"]);
     const stored = storage.data.get(UI_STATE_KEY)!;
     expect(parseLayout(stored).settingsPage).toBe("server");
     expect(parseLayout(stored).settingsCollapsed).toEqual(["workspace"]);
+    state.setSettingsCollapsed([]);
+    expect(parseLayout(storage.data.get(UI_STATE_KEY)!).settingsCollapsed).toBeUndefined();
   });
 
   it("ignores malformed stored values", () => {

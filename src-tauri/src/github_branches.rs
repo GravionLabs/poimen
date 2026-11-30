@@ -1,7 +1,7 @@
 //! The pull request of each space's branch for the sidebar (ADR 0005, #250): branches from
 //! `git::infos`, grouped per repository, one GraphQL query per repository with one aliased
-//! `pullRequests(headRefName: …)` per branch. Branch names travel as variables, never inside the
-//! query text. Read-only.
+//! `pullRequests(headRefName: …)` for the open and merged ones and one for the closed ones per
+//! branch. Branch names travel as variables, never inside the query text. Read-only.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
@@ -13,14 +13,14 @@ use crate::git;
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
 use crate::github_pulls::{Checks, parse_checks};
 
-/// The newest open or merged pull request of a branch.
+/// The newest open or merged pull request of a branch, else its newest closed one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchPull {
     pub number: u64,
     pub title: String,
     pub url: String,
-    /// `open` or `merged`.
+    /// `open`, `merged` or `closed`.
     pub state: String,
     pub is_draft: bool,
     pub checks: Checks,
@@ -36,21 +36,28 @@ pub fn skipped(branch: &str) -> bool {
     matches!(branch, "main" | "master") || branch.starts_with("release/")
 }
 
-/// The query for `count` branches: alias `b<i>` takes the variable `$b<i>`.
+/// The query for `count` branches: the aliases `b<i>` (open or merged) and `c<i>` (closed) take
+/// the variable `$b<i>`. Two lookups, so a closed pull request updated later never hides an open
+/// or merged one.
 pub fn build_query(count: usize) -> String {
     let decls: String = (0..count).map(|i| format!(", $b{i}: String!")).collect();
     let aliases: String = (0..count)
         .map(|i| {
-            format!(
-                " b{i}: pullRequests(headRefName: $b{i}, states: [OPEN, MERGED], first: 1, \
-orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ nodes {{ number title url state isDraft headRefOid baseRefName isCrossRepository \
-commits(last: 1) {{ nodes {{ commit {{ statusCheckRollup {{ state contexts(first: 1) {{ \
-checkRunCountsByState {{ state count }} statusContextCountsByState {{ state count }} }} }} }} }} }} }} }}"
-            )
+            lookup(&format!("b{i}"), i, "OPEN, MERGED") + &lookup(&format!("c{i}"), i, "CLOSED")
         })
         .collect();
     format!(
         "query($owner: String!, $name: String!{decls}) {{ repository(owner: $owner, name: $name) {{{aliases} }} }}"
+    )
+}
+
+/// The newest pull request in `states` of the branch in `$b<branch>`, as `alias`.
+fn lookup(alias: &str, branch: usize, states: &str) -> String {
+    format!(
+        " {alias}: pullRequests(headRefName: $b{branch}, states: [{states}], first: 1, \
+orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ nodes {{ number title url state isDraft headRefOid baseRefName isCrossRepository \
+commits(last: 1) {{ nodes {{ commit {{ statusCheckRollup {{ state contexts(first: 1) {{ \
+checkRunCountsByState {{ state count }} statusContextCountsByState {{ state count }} }} }} }} }} }} }} }}"
     )
 }
 
@@ -70,11 +77,12 @@ fn parse_node(node: &Value) -> Option<BranchPull> {
         number: node["number"].as_u64()?,
         title: node["title"].as_str().unwrap_or_default().to_owned(),
         url: node["url"].as_str()?.to_owned(),
-        state: if node["state"].as_str() == Some("MERGED") {
-            "merged".into()
-        } else {
-            "open".into()
-        },
+        state: match node["state"].as_str() {
+            Some("MERGED") => "merged",
+            Some("CLOSED") => "closed",
+            _ => "open",
+        }
+        .into(),
         is_draft: node["isDraft"].as_bool().unwrap_or(false),
         checks: parse_checks(node),
         head_sha: node["headRefOid"].as_str().unwrap_or_default().to_owned(),
@@ -101,7 +109,9 @@ pub fn parse_answer(
         .iter()
         .enumerate()
         .filter_map(|(i, branch)| {
-            let node = repository[format!("b{i}")]["nodes"].get(0)?;
+            let node = ["b", "c"]
+                .iter()
+                .find_map(|alias| repository[format!("{alias}{i}")]["nodes"].get(0))?;
             Some((branch.clone(), parse_node(node)?))
         })
         .collect())
@@ -235,7 +245,9 @@ mod tests {
             query.contains("b0: pullRequests(headRefName: $b0, states: [OPEN, MERGED], first: 1")
         );
         assert!(query.contains("b1: pullRequests(headRefName: $b1"));
-        assert!(!query.contains("b2"));
+        assert!(query.contains("c0: pullRequests(headRefName: $b0, states: [CLOSED], first: 1"));
+        assert!(query.contains("c1: pullRequests(headRefName: $b1, states: [CLOSED]"));
+        assert!(!query.contains("b2") && !query.contains("c2"));
         assert!(query.contains("orderBy: {field: UPDATED_AT, direction: DESC}"));
     }
 
@@ -291,6 +303,24 @@ mod tests {
         assert_eq!((old.number, old.state.as_str()), (7, "merged"));
         assert_eq!(old.checks.state, "none");
         assert!(!found.contains_key("feat/none"));
+    }
+
+    #[test]
+    fn a_closed_pull_request_counts_only_without_an_open_or_merged_one() {
+        let node = |number: u64, state: &str| json!({"nodes": [{"number": number, "url": "u", "state": state}]});
+        let none = json!({"nodes": []});
+        let answer = json!({"data": {"repository": {
+            "b0": node(1, "OPEN"), "c0": node(2, "CLOSED"),
+            "b1": node(3, "MERGED"), "c1": node(4, "CLOSED"),
+            "b2": none, "c2": node(5, "CLOSED"),
+            "b3": none, "c3": none,
+        }}});
+        let found = parse_answer(&answer, &names(&["open", "merged", "closed", "none"])).unwrap();
+        let pick = |branch: &str| (found[branch].number, found[branch].state.clone());
+        assert_eq!(pick("open"), (1, "open".to_owned()));
+        assert_eq!(pick("merged"), (3, "merged".to_owned()));
+        assert_eq!(pick("closed"), (5, "closed".to_owned()));
+        assert_eq!(found.len(), 3);
     }
 
     #[test]

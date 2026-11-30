@@ -1,4 +1,5 @@
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
+import { repoColor, type RepoColor, type RepoColors } from "../core/repo-color";
 import { starterId } from "../core/started-by";
 import type { AgentStatus, PaneRow, Space, SpaceNode } from "../core/snapshot";
 import {
@@ -22,6 +23,8 @@ export type SpaceData =
       selected?: boolean;
       /** A linked worktree listed below the space of its repository: indented. */
       member?: boolean;
+      /** The color mark of the repository of the space; unset outside git (#1433). */
+      repo?: { commonDir: string; color: RepoColor };
     }
   | {
       kind: "pane";
@@ -39,10 +42,12 @@ export function spaceNodes(
   spaces: SpaceNode[],
   rows: SidebarRows = DEFAULT_SIDEBAR_ROWS,
   showBase = false,
+  repoColors: RepoColors = {},
 ): HxTreeNode<SpaceData>[] {
   return spaces.map((space) => {
     const ctx = spaceContext(space, showBase);
     const status = aggregateStatus(space);
+    const commonDir = space.repo?.common_dir;
     return {
       key: WORKSPACE_PREFIX + space.workspace.space_id,
       label: space.workspace.label,
@@ -53,6 +58,7 @@ export function spaceNodes(
         status,
         lines: renderRow("workspace", rows.workspace, space, ctx),
         member: !!space.parent,
+        ...(commonDir ? { repo: { commonDir, color: repoColor(commonDir, repoColors) } } : {}),
       },
       children: nestTabs(space.rows, (row) => ({
         key: row.pane.terminal_id,

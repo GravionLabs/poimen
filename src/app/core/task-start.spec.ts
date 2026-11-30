@@ -40,6 +40,8 @@ const ISSUE = {
   url: "https://github.com/o/r/issues/12",
 };
 
+const LINKED = { number: 12, url: ISSUE.url };
+
 function plan(over: Partial<TaskPlan> = {}): TaskPlan {
   return {
     worktree: true,
@@ -99,6 +101,7 @@ describe("TaskStarter", () => {
         decision: null,
         command: "claude 'x'",
         env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
+        issue: LINKED,
       },
     ]);
     expect(tauri.calls("task_tab")).toEqual([]);
@@ -119,7 +122,7 @@ describe("TaskStarter", () => {
     expect(await starter.run("/work/app", { ...CHOICE, mode: "plain" })).toBe(true);
     expect(tauri.calls("task_worktree")).toEqual([]);
     expect(tauri.calls("create_space")).toEqual([
-      { cwd: "/work/app", label: null, decision: null, command: null },
+      { cwd: "/work/app", label: null, decision: null, command: null, issue: LINKED },
     ]);
     expect(tauri.calls("task_tab")).toEqual([
       {
@@ -143,6 +146,22 @@ describe("TaskStarter", () => {
       title: "",
       url: "",
     });
+  });
+
+  it("a number typed by hand links the issue of the directory's GitHub repository", async () => {
+    tauri.answer("github_repo", () => ({ owner: "o", name: "r" }));
+    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    expect(tauri.calls("github_repo")).toEqual([{ dir: "/work/app" }]);
+    expect(tauri.calls("create_space")[0]?.["issue"]).toEqual({
+      number: 5,
+      url: "https://github.com/o/r/issues/5",
+    });
+  });
+
+  it("a number typed by hand without a GitHub repository links no issue", async () => {
+    tauri.answer("github_repo", () => null);
+    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    expect(tauri.calls("create_space")[0]).not.toHaveProperty("issue");
   });
 
   it("a failed mode lookup names the step and starts nothing", async () => {
@@ -201,6 +220,7 @@ describe("TaskStarter", () => {
       decision: { kind: "trust", hash: "h1" },
       command: "claude 'x'",
       env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
+      issue: LINKED,
     });
   });
 
@@ -264,6 +284,7 @@ describe("TaskStarter", () => {
           label: "#12 Add picker",
           command: "claude 'x'",
           env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
+          issue: LINKED,
         },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([]);
@@ -278,7 +299,7 @@ describe("TaskStarter", () => {
       expect(await starter.run("/work/app", { ...REMOTE, mode: "plain" })).toBe(true);
       expect(tauri.calls("machine_worktree_create")).toEqual([]);
       expect(tauri.calls("machine_create_space")).toEqual([
-        { name: "dev", cwd: "/srv/o/r", label: null, command: null },
+        { name: "dev", cwd: "/srv/o/r", label: null, command: null, issue: LINKED },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([
         {
@@ -384,6 +405,97 @@ describe("TaskStarter", () => {
     picker.cancel();
     expect(await started).toBe(false);
     expect(tauri.calls("task_plan")).toEqual([]);
+  });
+});
+
+describe("TaskStarter without an issue", () => {
+  let starter: TaskStarter;
+  let spaces: SpaceActions;
+  let injector: Injector;
+
+  beforeEach(() => {
+    tauri.reset();
+    tauri.answer("snapshot", () => ({ spaces: [], tabs: [], terminals: [] }));
+    tauri.answer("branch_worktree", () => ({
+      path: "/work/app-feat-x",
+      branch: "feat/x",
+      created: true,
+    }));
+    tauri.answer("create_space", () => ({ space_id: "w2", created: true }));
+    injector = Injector.create({
+      providers: [
+        testMessages(),
+        TauriBridge,
+        SpacesStore,
+        Machines,
+        { provide: RemoteSpaces, useFactory: () => fakeRemote },
+        { provide: UI_STORAGE, useValue: null },
+        UiState,
+        SpaceActions,
+        TaskPicker,
+        TaskStarter,
+      ],
+    });
+    starter = injector.get(TaskStarter);
+    spaces = injector.get(SpaceActions);
+  });
+
+  it("creates the worktree from the base, then the space on its path", async () => {
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBeNull();
+    expect(tauri.calls("branch_worktree")).toEqual([
+      { repoDir: "/work/app", branch: "feat/x", base: "main" },
+    ]);
+    expect(tauri.calls("create_space")).toEqual([
+      {
+        cwd: "/work/app-feat-x",
+        label: null,
+        decision: null,
+        command: null,
+        env: { POIMEN_BRANCH: "feat/x" },
+      },
+    ]);
+    expect(tauri.calls("task_plan")).toEqual([]);
+    expect(starter.steps()).toBeNull();
+  });
+
+  it("sends no base for an empty one", async () => {
+    await starter.fromBranch("/work/app", "feat/x", "");
+    expect(tauri.calls("branch_worktree")[0]?.["base"]).toBeNull();
+  });
+
+  it("a failed worktree names the step and creates no space", async () => {
+    tauri.answer("branch_worktree", () => {
+      throw "not a valid branch name";
+    });
+    expect(await starter.fromBranch("/work/app", "a b", "main")).toBe(
+      "New worktree space: git worktree failed: not a valid branch name",
+    );
+    expect(tauri.calls("create_space")).toEqual([]);
+    expect(starter.steps()).toBeNull();
+  });
+
+  it("a failed space names the step", async () => {
+    tauri.answer("create_space", () => {
+      throw "boom";
+    });
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBe(
+      "New worktree space: space failed: boom",
+    );
+  });
+
+  it("an untrusted project holds the space until the trust answer", async () => {
+    const request = { root: "/work/app-feat-x", files: ["f"], hash: "h1", commands: [] };
+    tauri.answer("create_space", (args) =>
+      args?.["decision"]
+        ? { space_id: "w2", created: true }
+        : { space_id: "", created: false, trust: request },
+    );
+    expect(await starter.fromBranch("/work/app", "feat/x", "main")).toBeNull();
+    await spaces.answerTrust("trust");
+    expect(tauri.calls("create_space")[1]).toMatchObject({
+      cwd: "/work/app-feat-x",
+      env: { POIMEN_BRANCH: "feat/x" },
+    });
   });
 });
 

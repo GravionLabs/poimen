@@ -1,3 +1,4 @@
+import { newSpaceUnavailable } from "./new-space";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { AgentActions } from "../github/agent-actions";
 import { IssueTasks } from "../github/issue-task";
@@ -56,6 +57,8 @@ export interface PoimenCommand {
     | "sortSpacesRecent"
     | "sortSpacesNow"
     | "startTask"
+    | "newSpace"
+    | "newWorktreeSpace"
     | "resumeSession"
     | "openTerminalHere"
     | "openInEditor"
@@ -82,6 +85,8 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "sortSpacesByAttention", title: "Sort Spaces: By Attention" },
   { id: "sortSpacesRecent", title: "Sort Spaces: Most Recent" },
   { id: "sortSpacesNow", title: "Sort Spaces Alphabetically Now" },
+  { id: "newSpace", title: "New Space…" },
+  { id: "newWorktreeSpace", title: "New Worktree Space…" },
   { id: "closeSpace", title: "Close Space" },
   { id: "closeTab", title: "Close Tab" },
   { id: "closeAll", title: "Close All Tabs" },
@@ -144,6 +149,8 @@ export interface PaletteItem {
   snippet?: Snippet;
   /** The project file is not trusted: running the entry asks first. */
   locked?: boolean;
+  /** Why the entry cannot be run (shown as its tooltip). */
+  disabled?: string;
 }
 
 /** A line of the list: a group heading (not selectable) or a selectable entry. */
@@ -230,6 +237,8 @@ export class CommandPalette {
         c.id === "sortSpacesRecent" ||
         c.id === "sortSpacesNow" ||
         c.id === "startTask" ||
+        c.id === "newSpace" ||
+        c.id === "newWorktreeSpace" ||
         c.id === "resumeSession" ||
         c.id === "openTerminalHere" ||
         c.id === "openInEditor" ||
@@ -246,6 +255,7 @@ export class CommandPalette {
           : this.keymap.label(c.id),
       command: c.id,
       source: "poimen",
+      ...this.createBlock(c.id),
     })),
     ...this.projectItems(),
     ...this.detectedItems(),
@@ -268,6 +278,14 @@ export class CommandPalette {
       prAction: a,
     })),
   ]);
+
+  /** A new space cannot be made from a space of a machine: the entry says why. */
+  private createBlock(id: PoimenCommand["id"]): { disabled?: string } {
+    if (id !== "newSpace" && id !== "newWorktreeSpace") return {};
+    const pane = this.activePane();
+    const reason = pane ? newSpaceUnavailable(pane.terminal_id) : null;
+    return reason ? { disabled: reason } : {};
+  }
 
   private projectItems(): PaletteItem[] {
     const { commands, presets, locked } = this.project.entries();

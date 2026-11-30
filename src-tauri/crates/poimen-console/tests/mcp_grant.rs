@@ -2,8 +2,10 @@
 //! poimen-server, with a stand-in for the app. Unix-only.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Cursor;
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,7 +20,8 @@ use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
 struct Fixture {
-    dir: PathBuf,
+    /// Ends the server and removes the directory.
+    _dir: ServerDir,
     client: Client,
     /// The lead's space and terminal.
     own: String,
@@ -28,15 +31,8 @@ struct Fixture {
     web: String,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-mcpg-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-mcpg-{name}-"));
     for d in ["work", "api", "web"] {
         std::fs::create_dir_all(dir.join(d)).unwrap();
     }
@@ -49,7 +45,7 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let make_space = |name: &str| {
         let path = dir.join(name).canonicalize().unwrap();
@@ -61,7 +57,7 @@ fn fixture(name: &str) -> Fixture {
     let (own, api, web) = (make_space("work"), make_space("api"), make_space("web"));
     let lead = sleeper(&client, &own, "lead", None);
     Fixture {
-        dir,
+        _dir: dir,
         client,
         own,
         lead,

@@ -163,6 +163,14 @@ body {
   margin: 0;
 }
 
+/*
+ * helix puts the UI font size on the root (the rem base) from the appearance store; poimen's UI font
+ * size is the size of the body text (--font-size-ui), so the rem base stays the browser's (#1413).
+ */
+html {
+  font-size: initial !important;
+}
+
 body {
   background: var(--app-ground);
   color: var(--h-text-color);
@@ -422,4 +430,11 @@ app-schedule-runs li {
 }
 app-schedule-runs .hint {
   color: var(--h-text-muted-color);
+}
+
+/* A search hit on a settings item without a label (a custom page or list): helix only marks labels. */
+.hx-settings-hit .page-content {
+  border-radius: var(--h-border-radius-sm);
+  outline: 2px solid color-mix(in srgb, var(--h-text-color) 22%, transparent);
+  outline-offset: 2px;
 }

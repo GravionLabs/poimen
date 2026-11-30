@@ -2,6 +2,9 @@
 //! only reaches `server.log`. Unix-only: the commands are `/bin/sh`.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,7 +20,7 @@ use serde_json::json;
 const LONG: Duration = Duration::from_secs(10);
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
     client: Client,
     terminal: String,
 }
@@ -45,8 +48,7 @@ fn next_line(rx: &Receiver<String>, what: &str) -> String {
 
 impl Env {
     fn new(name: &str, notify: &serde_json::Value) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-notify-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-notify-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let home = dir.join("home");
         let config_path = poimen_core::settings::config_path(&home);
@@ -62,7 +64,7 @@ impl Env {
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
         let server = Server::bind(config.clone()).unwrap();
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
@@ -95,9 +97,8 @@ impl Env {
 }
 
 /// A named pipe the commands write to: opening it for reading blocks until a command writes.
-fn fifo(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("poimen-notify-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_file(&path);
+fn fifo(dir: &tempfile::TempDir, name: &str) -> PathBuf {
+    let path = dir.path().join(name);
     assert!(
         poimen_core::gui_path::command("mkfifo")
             .arg(&path)
@@ -119,7 +120,8 @@ fn write_command(file: &Path) -> serde_json::Value {
 
 #[test]
 fn a_command_runs_once_per_transition_with_the_fields() {
-    let out = fifo("out");
+    let pipes = tempfile::tempdir().unwrap();
+    let out = fifo(&pipes, "out");
     let env = Env::new(
         "once",
         &json!({ "blocked": { "command": write_command(&out) },
@@ -140,8 +142,6 @@ fn a_command_runs_once_per_transition_with_the_fields() {
     env.report(5, "done", "");
     // A second blocked call would arrive here, before the done one.
     assert_eq!(read("the done notification"), "done|claude|api|");
-    let _ = std::fs::remove_dir_all(&env.dir);
-    let _ = std::fs::remove_file(&out);
 }
 
 #[test]
@@ -178,5 +178,4 @@ fn a_failing_or_hanging_command_is_logged_and_never_blocks_the_server() {
     }
     let _ = tail.kill();
     let _ = tail.wait();
-    let _ = std::fs::remove_dir_all(&env.dir);
 }

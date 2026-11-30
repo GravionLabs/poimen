@@ -35,6 +35,8 @@ pub(crate) struct Build {
     pub(crate) setup_wait: bool,
     /// The request's `env` for every terminal built.
     pub(crate) env: std::collections::BTreeMap<String, String>,
+    /// The issue a new space is linked to (#1478).
+    pub(crate) issue: Option<poimen_protocol::SpaceIssue>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,6 +99,15 @@ fn preset_of(sources: &Sources, name: &str) -> Option<TabLayout> {
         .into_iter()
         .find(|p| p.name == name)
         .map(|p| p.tabs)
+}
+
+/// Whether a program is on the `PATH` of the server's children, for a template's agent.
+pub(crate) fn program_available() -> impl Fn(&str) -> bool {
+    let path = std::sync::OnceLock::new();
+    move |program: &str| {
+        let path = path.get_or_init(poimen_core::gui_path::child_path);
+        poimen_core::gui_path::resolve_program(program, path).is_some()
+    }
 }
 
 /// Decides what `space.create` or `space.apply_layout` builds in `cwd` (an existing directory).
@@ -215,6 +226,7 @@ pub(crate) fn prepare(
         setup,
         setup_wait,
         env: Default::default(),
+        issue: None,
     }))
 }
 

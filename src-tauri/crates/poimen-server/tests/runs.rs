@@ -5,6 +5,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,16 +26,12 @@ struct Env {
     shared: PathBuf,
     client: Client,
     /// Removes the directory of the server when the test ends.
-    _dir: tempfile::TempDir,
+    _dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let guard = tempfile::Builder::new()
-            .prefix(&format!("poimen-runs-{name}-"))
-            .tempdir()
-            .unwrap();
-        let dir = guard.path().to_path_buf();
+        let dir = ServerDir::new(&format!("poimen-runs-{name}-"));
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         let repo = repo.canonicalize().unwrap();
@@ -56,7 +55,7 @@ impl Env {
         };
         let server = Server::bind(config.clone()).unwrap();
         server.set_events_dir(Some(shared.clone()));
-        thread::spawn(move || server.serve());
+        dir.serve(server);
         let client = Client::new(&config.socket);
         client
             .create_space("api", &repo.display().to_string())
@@ -65,7 +64,7 @@ impl Env {
             repo,
             shared,
             client,
-            _dir: guard,
+            _dir: dir,
         }
     }
 

@@ -2,6 +2,9 @@
 //! (`POIMEN_SOCKET` set) never start a server. A fake `poimen-server` on `PATH` records a start.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::Path;
 
 fn fake_server(dir: &Path) -> std::path::PathBuf {
@@ -39,9 +42,8 @@ fn poimen(dir: &Path, args: &[&str], socket: Option<&Path>) -> std::process::Out
     cmd.output().unwrap()
 }
 
-fn dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-startbin-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn dir(name: &str) -> ServerDir {
+    let dir = ServerDir::new(&format!("poimen-startbin-{name}-"));
     std::fs::create_dir_all(dir.join("run")).unwrap();
     dir
 }
@@ -52,7 +54,6 @@ fn doctor_never_starts_a_server() {
     let marker = fake_server(&dir);
     poimen(&dir, &["doctor", "--json"], None);
     assert!(!marker.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -62,7 +63,6 @@ fn inside_a_poimen_terminal_nothing_is_started() {
     let out = poimen(&dir, &["ls"], Some(&dir.join("run").join("gone.sock")));
     assert!(!out.status.success());
     assert!(!marker.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -72,5 +72,4 @@ fn help_and_version_start_nothing() {
     assert!(poimen(&dir, &["--version"], None).status.success());
     assert!(poimen(&dir, &["--help"], None).status.success());
     assert!(!marker.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }

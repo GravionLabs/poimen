@@ -17,14 +17,22 @@ import type { PrAction } from "../github/pulls";
 import { EditorTabs } from "../core/editor-tabs";
 import { SnippetRunner } from "../core/snippets";
 import type { PaletteEntry } from "../core/project-entries";
-import { HxButton, HxTag, HxField, HxInput, HxList, HxListRow } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxTag,
+  HxField,
+  HxInput,
+  HxList,
+  HxListRow,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { palettePosition, PALETTE_MAX_HEIGHT } from "./palette-position";
 import { titleParts } from "./title-parts";
 
 /** The command palette dialog: type to filter, arrows to move, Enter to run, Escape to close. */
 @Component({
   selector: "app-command-palette",
-  imports: [HxButton, HxTag, HxField, HxInput, HxList, HxListRow],
+  imports: [HxButton, HxTag, HxField, HxInput, HxList, HxListRow, HxTooltip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./command-palette.html",
   styleUrl: "./command-palette.css",
@@ -119,6 +127,7 @@ export class CommandPalette {
   }
 
   protected run(item: PaletteItem): void {
+    if (item.disabled) return;
     this.palette.recordRun(item);
     this.palette.close();
     if (item.snippet) void this.snippets.run(item.snippet, this.palette.activePane());

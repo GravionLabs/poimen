@@ -3,6 +3,9 @@
 //! `tab.move` keeps the link and it all survives a restart. A real server on a temp socket, a temp
 //! home with a fake `config.json`; never the user's server or config.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -14,14 +17,12 @@ use poimen_core::settings;
 use poimen_server::{Config, PtyHost, Server};
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("poimen-parents-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-parents-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let env = Self { dir };
         std::fs::create_dir_all(settings::config_dir(&env.home())).unwrap();
@@ -92,15 +93,9 @@ impl Env {
     }
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn start(config: &Config) -> Client {
+fn start(dir: &ServerDir, config: &Config) -> Client {
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     Client::new(&config.socket)
 }
 
@@ -154,7 +149,7 @@ fn expected() -> Vec<(String, Option<String>)> {
 fn a_layout_builds_every_tab_depth_first_with_the_parent_link() {
     let env = Env::new("create");
     env.write_layout();
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let space = create(&client, &env.work());
     assert_eq!(shape(&client), expected());
     // The first tab is the active one; the answer carries the same links.
@@ -176,7 +171,7 @@ fn a_layout_builds_every_tab_depth_first_with_the_parent_link() {
 fn closing_a_parent_keeps_its_children_as_top_level_tabs_and_move_keeps_the_link() {
     let env = Env::new("close");
     env.write_layout();
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     let space = create(&client, &env.work());
     // Moving a tab keeps its parent.
     let logs = space.tabs[2].tab_id.clone();
@@ -229,7 +224,7 @@ fn the_parent_link_survives_a_restart() {
     let server = Server::bind(config.clone()).unwrap();
     let (down_tx, down_rx) = mpsc::channel();
     server.on_shutdown(move || down_tx.send(()).unwrap());
-    thread::spawn(move || server.serve());
+    env.dir.serve(server);
     let client = Client::new(&config.socket);
     create(&client, &env.work());
     let state = std::fs::read_to_string(env.dir.join("state").join("server.json")).unwrap();
@@ -237,7 +232,7 @@ fn the_parent_link_survives_a_restart() {
 
     client.shutdown_keeping_terminals().unwrap();
     down_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    let client = start(&env.config("run2"));
+    let client = start(&env.dir, &env.config("run2"));
     assert_eq!(shape(&client), expected());
 }
 
@@ -245,7 +240,7 @@ fn the_parent_link_survives_a_restart() {
 fn a_tab_place_is_stored_with_of_as_a_tab_id() {
     let env = Env::new("place");
     env.write_placed();
-    let client = start(&env.config("run"));
+    let client = start(&env.dir, &env.config("run"));
     create(&client, &env.work());
     let layout = client.list_layout().unwrap();
     let id = |name: &str| {

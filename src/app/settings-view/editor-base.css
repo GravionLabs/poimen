@@ -1,0 +1,113 @@
+/* Shared by the custom pages of the settings view: hints, rows, fields and their buttons. */
+
+h2 {
+  font-size: var(--h-font-size-sm);
+  margin: var(--h-space-5) 0 var(--h-space-2);
+}
+
+h3 {
+  font-size: var(--h-font-size-xs);
+  margin: var(--h-space-4) 0 calc(var(--h-space-1) * 1.5);
+  color: var(--h-text-muted-color);
+  text-transform: uppercase;
+}
+
+.hint {
+  max-width: 80ch;
+  margin: var(--h-space-2) 0;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.radios {
+  display: inline-flex;
+}
+
+.error {
+  margin: 0 0 var(--h-space-3);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+}
+
+.row-item {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) calc(var(--h-space-1) * 1.5) var(--h-space-1)
+    calc(var(--h-space-1) * 2.5);
+}
+
+.row-item + .row-item {
+  border-top: 1px solid var(--h-content-border-color);
+}
+
+.actions {
+  display: flex;
+  gap: calc(var(--h-space-1) * 0.5);
+  flex: none;
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2) var(--h-space-4);
+  margin-top: var(--h-space-2);
+  font-size: var(--h-font-size-sm);
+}
+
+.check {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: calc(var(--h-space-1) * 1.5);
+}
+
+.check + .check {
+  margin-top: var(--h-space-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--h-space-1) * 0.5);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.field .hx-input[type="text"] {
+  width: 110px;
+}
+
+.field.grow {
+  flex: 1;
+  min-width: 140px;
+}
+
+.field.grow .hx-input {
+  width: 100%;
+}
+
+.field.ratio .hx-input {
+  width: 64px;
+}
+
+.field-error {
+  margin: var(--h-space-1) 0 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2) var(--h-space-3);
+  margin: var(--h-space-2) 0;
+}

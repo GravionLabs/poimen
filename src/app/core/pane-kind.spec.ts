@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agentMonogram, derivedMonogram, HARNESS_MONOGRAMS, HOOK_AGENTS } from "./backend";
-import { paneKindIcon, paneKindLabel } from "./pane-kind";
+import { paneKindIcon, paneKindLabel, paneRowIcon } from "./pane-kind";
 import type { Terminal } from "./snapshot";
 
 const pane = (over: Partial<Terminal>): Terminal => ({ terminal_id: "t1", ...over }) as Terminal;
@@ -74,5 +74,31 @@ describe("pane kind icon (#1215)", () => {
     expect(html).toContain('@if (editor.mode(tab.id) !== "control")');
     expect(html).toContain('name="lock"');
     expect(html).toContain('[label]="paneKindLabel(p, editor.mode(tab.id)');
+  });
+});
+
+describe("pane row icon (#1432)", () => {
+  it("is a distinct glyph per known agent, named by the agent", () => {
+    const kinds = ["claude", "copilot", "opencode", "codex"];
+    expect(kinds.map((k) => paneRowIcon(hooks(k)))).toEqual([
+      "agentClaude",
+      "agentCopilot",
+      "agentOpencode",
+      "agentCodex",
+    ]);
+    expect(kinds.map((k) => paneKindLabel(hooks(k), false))).toEqual([
+      "Claude Code",
+      "GitHub Copilot CLI",
+      "OpenCode",
+      "Codex",
+    ]);
+  });
+
+  it("keeps the monogram of an unknown agent and the shell icon", () => {
+    expect(paneRowIcon(hooks("gemini"))).toBe("agent:GM");
+    expect(paneRowIcon(hooks("aider"))).toBe("agent:AI");
+    expect(paneRowIcon(hooks("---"))).toBe("agent");
+    expect(paneRowIcon(pane({}))).toBe("terminal");
+    expect(paneRowIcon(pane({ agent: "claude" }))).toBe("terminal");
   });
 });

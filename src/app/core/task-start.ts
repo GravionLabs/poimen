@@ -3,6 +3,7 @@ import { stepsAt, type SpaceStep } from "./task-steps";
 import { TaskPicker, type TaskChoice } from "../task-dialog/task-picker";
 import { SpacesStore } from "./spaces-store";
 import { qualifyId } from "./snapshot";
+import { spaceIssue, type SpaceIssue } from "./space-issue";
 import { RemoteSpaces } from "./remote-spaces";
 import { SpaceActions, type SpaceOutcome } from "./space-actions";
 import { TauriBridge } from "./tauri";
@@ -78,6 +79,38 @@ export class TaskStarter {
     return choice ? this.run(dir, choice) : false;
   }
 
+  /**
+   * A space on the worktree of `branch` without an issue ("New worktree space…"): the worktree
+   * (new from `base`, empty for the default base), then the space as for a task. Resolves to
+   * `null`, or to the message naming the failed step; nothing is created after it.
+   */
+  async fromBranch(dir: string, branch: string, base: string): Promise<string | null> {
+    const failure = (step: TaskStep, reason: unknown) =>
+      stepFailure(step, reason).replace("Start task:", "New worktree space:");
+    this._steps.set(stepsAt("worktree"));
+    try {
+      let worktree: TaskWorktree;
+      try {
+        worktree = await this.bridge.invoke<TaskWorktree>("branch_worktree", {
+          repoDir: dir,
+          branch,
+          base: base || null,
+        });
+      } catch (err) {
+        return failure("worktree", err);
+      }
+      this._steps.set(stepsAt("setup"));
+      const outcome = await this.spaces.create(worktree.path, "", null, null, undefined, {
+        POIMEN_BRANCH: worktree.branch,
+      });
+      // Held for the trust question: the answer creates the space.
+      if (outcome || this.spaces.trust()) return null;
+      return failure("space", this.spaces.error() ?? "the space was not created");
+    } finally {
+      this._steps.set(null);
+    }
+  }
+
   /** Runs the steps for a choice already made. */
   async run(dir: string, choice: TaskChoice): Promise<boolean> {
     const issue = {
@@ -95,9 +128,12 @@ export class TaskStarter {
     } catch (err) {
       return this.fail("mode", err);
     }
-    if (choice.machine) return this.onMachine(choice.machine, dir, issue, choice.mode, plan);
-    if (plan.worktree) return this.inWorktree(dir, issue, choice.mode, plan);
-    return this.inTab(dir, plan);
+    const linked = await spaceIssue(this.bridge, dir, issue);
+    if (choice.machine) {
+      return this.onMachine(choice.machine, dir, issue, choice.mode, plan, linked);
+    }
+    if (plan.worktree) return this.inWorktree(dir, issue, choice.mode, plan, linked);
+    return this.inTab(dir, plan, linked);
   }
 
   /**
@@ -112,6 +148,7 @@ export class TaskStarter {
     issue: { nr: number; title: string; url: string },
     mode: string,
     plan: TaskPlan,
+    linked: SpaceIssue | undefined,
   ): Promise<boolean> {
     const fail = (step: TaskStep, reason: unknown): false => {
       this.spaces.fail(remoteStepFailure(machine, step, reason));
@@ -158,6 +195,7 @@ export class TaskStarter {
         label: plan.worktree ? plan.label : null,
         command: plan.worktree ? plan.command : null,
         ...(plan.worktree ? { env: taskEnv(issue.nr, branch) } : {}),
+        ...(linked ? { issue: linked } : {}),
       });
     } catch (err) {
       return fail("space", err);
@@ -191,10 +229,11 @@ export class TaskStarter {
     issue: { nr: number; title: string; url: string },
     mode: string,
     plan: TaskPlan,
+    linked: SpaceIssue | undefined,
   ): Promise<boolean> {
     this._steps.set(stepsAt("worktree"));
     try {
-      return await this.createInWorktree(dir, issue, mode, plan);
+      return await this.createInWorktree(dir, issue, mode, plan, linked);
     } finally {
       this._steps.set(null);
     }
@@ -205,6 +244,7 @@ export class TaskStarter {
     issue: { nr: number; title: string; url: string },
     mode: string,
     plan: TaskPlan,
+    linked: SpaceIssue | undefined,
   ): Promise<boolean> {
     let worktree: TaskWorktree;
     try {
@@ -225,6 +265,7 @@ export class TaskStarter {
       plan.command,
       undefined,
       taskEnv(issue.nr, worktree.branch),
+      linked,
     );
     if (outcome) return true;
     // Held for the trust question: the answer creates the space with the same command.
@@ -232,7 +273,11 @@ export class TaskStarter {
     return this.fail("space", this.spaces.error() ?? "the space was not created");
   }
 
-  private async inTab(dir: string, plan: TaskPlan): Promise<boolean> {
+  private async inTab(
+    dir: string,
+    plan: TaskPlan,
+    linked: SpaceIssue | undefined,
+  ): Promise<boolean> {
     // The tab is created by `after`, also when the trust answer creates the space later.
     let tabFailed = false;
     const after = async (outcome: SpaceOutcome): Promise<void> => {
@@ -250,7 +295,7 @@ export class TaskStarter {
       }
       await this.store.refresh();
     };
-    const outcome = await this.spaces.create(dir, "", null, null, after);
+    const outcome = await this.spaces.create(dir, "", null, null, after, undefined, linked);
     if (outcome) return !tabFailed;
     // Held for the trust question: the answer creates the space, then the tab.
     if (this.spaces.trust()) return true;

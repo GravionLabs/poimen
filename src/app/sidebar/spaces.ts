@@ -12,7 +12,8 @@ import {
   type StateDetails,
   type Terminal,
 } from "../core/snapshot";
-import { checksText } from "../github/pulls";
+import { issueChip, issueText, issueTooltip, type IssueChip } from "./issue-chip";
+import { prChip, prText, prTooltip, type PrChip } from "./pr-chip";
 
 /** State word shown next to the name; `undefined` while herdr reports no known state. */
 export function stateLabel(status: AgentStatus, details?: StateDetails): string | undefined {
@@ -98,22 +99,6 @@ export function dirtyText(dirty: number | undefined): string {
 /** `↑2 ↓1`; empty when even, without upstream or unknown. */
 export function syncText(ahead: number | undefined, behind: number | undefined): string {
   return [ahead ? `↑${ahead}` : "", behind ? `↓${behind}` : ""].filter(Boolean).join(" ");
-}
-
-/** `#123 ✓`, `#123 ✗`, `#123 …` (no symbol without checks); `merged` for a merged pull request. */
-export function prText(pr: BranchPull): string {
-  if (pr.state === "merged") return "merged";
-  const symbol = { passing: "✓", failing: "✗", pending: "…", none: "" }[pr.checks.state];
-  return symbol ? `#${pr.number} ${symbol}` : `#${pr.number}`;
-}
-
-/** Tooltip of the `pr` token: number, title, state and check counts. */
-export function prTooltip(pr: BranchPull): string {
-  const state = pr.state === "merged" ? "merged" : pr.isDraft ? "draft" : "open";
-  const checks = checksText(pr.checks);
-  return [`#${pr.number} ${pr.title} (${state})`, checks && `Checks: ${checks}`]
-    .filter(Boolean)
-    .join("\n");
 }
 
 export function spaceContext(space: SpaceNode, showBaseBranch = false): SpaceContext {
@@ -232,7 +217,7 @@ const line = (...tokens: string[]): TokenSpec[] => tokens.map((token) => ({ toke
 export const DEFAULT_SIDEBAR_ROWS: SidebarRows = {
   workspace: [
     line("state_icon", "name", "state_text"),
-    line("branch", "dir", "dirty", "sync", "pr", "memory"),
+    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory"),
   ],
   agent: [
     line("state_icon", "name", "state_text"),
@@ -254,6 +239,7 @@ export const ROW_TOKENS = [
   "branch",
   "dirty",
   "sync",
+  "issue",
   "pr",
   "notification",
   "dir",
@@ -281,6 +267,10 @@ export interface Segment {
   /** `pr` token: the pull request to open on a click; `tip`: tooltip (`pr`, `notification`). */
   url?: string;
   tip?: string;
+  /** `pr` token: icon, check tint and accessible name of the chip. */
+  pull?: PrChip;
+  /** `issue` token: the accessible name of the chip. */
+  issue?: IssueChip;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;
 }
@@ -374,6 +364,21 @@ export function renderRow(
           out.push({ ...base, kind: "dot", text: "", sep: false });
           continue;
         }
+        if (token === "issue") {
+          const issue = space?.workspace.issue;
+          if (!issue) continue;
+          out.push({
+            ...base,
+            kind: "text",
+            text: issueText(issue),
+            token,
+            sep: out.at(-1)?.kind === "text",
+            url: issue.url,
+            tip: issueTooltip(issue),
+            issue: issueChip(issue),
+          });
+          continue;
+        }
         if (token === "pr") {
           const pr = pane ? (pane.pr?.url !== ctx.pr?.url ? pane.pr : undefined) : ctx.pr;
           if (!pr) continue;
@@ -389,6 +394,7 @@ export function renderRow(
             sep: out.at(-1)?.kind === "text",
             url: pr.url,
             tip: prTooltip(pr),
+            pull: prChip(pr),
           });
           continue;
         }

@@ -5,6 +5,9 @@
 
 mod common;
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -105,8 +108,8 @@ impl Running {
 
 #[test]
 fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
-    let guard = tempfile::tempdir().unwrap();
-    let dir = guard.path().canonicalize().unwrap();
+    let guard = ServerDir::new("poimen-ended-");
+    let dir = guard.canonicalize().unwrap();
     let work = dir.join("work");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::write(work.join("hold"), "").unwrap();
@@ -135,7 +138,7 @@ fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
     let now = Arc::clone(&clock);
     server.set_clock(move || now.load(Ordering::SeqCst));
     let sweep = server.schedule_sweeper();
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&socket);
     // The run's tab is the only one: it lands in this space, which has no terminal yet.
     client
@@ -176,8 +179,8 @@ fn an_ended_scheduled_run_keeps_its_output_and_exit_code_in_the_pane() {
 
 #[test]
 fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
-    let guard = tempfile::tempdir().unwrap();
-    let dir = guard.path().canonicalize().unwrap();
+    let guard = ServerDir::new("poimen-ended-");
+    let dir = guard.canonicalize().unwrap();
     let state_file = dir.join("state").join("server.json");
     let config = |run: &str| ServerConfig {
         socket: dir.join(run).join("server.sock"),
@@ -200,7 +203,7 @@ fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
     server.on_shutdown(move || {
         let _ = down.send(());
     });
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&first.socket);
     let space = client
         .create_space("work", &dir.display().to_string())
@@ -249,7 +252,7 @@ fn a_resumed_terminal_in_an_observed_pane_shows_its_new_shell() {
     std::fs::remove_file(endpoint).unwrap();
     let second = config("run2");
     let server = Server::bind(second.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    guard.serve(server);
     let client = Client::new(&second.socket);
 
     let t = start(&client);

@@ -15,7 +15,6 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Title } from "@angular/platform-browser";
 import { applyUiFont } from "./core/ui-font";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-desktop";
-import { HxTheme } from "@gravionlabs/helix-ui";
 import {
   flowSession,
   olderHost,
@@ -32,8 +31,7 @@ import {
 } from "./core/snapshot";
 import { windowTitle, type Mode } from "./core/backend";
 import { paneKindIcon, paneKindLabel } from "./core/pane-kind";
-import { fixedSchemeName, pickSchemeName } from "./core/color-scheme";
-import { ColorSchemeService } from "./core/color-scheme-service";
+import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
 import { Attention, canMarkUnread, warningIds } from "./core/attention";
@@ -57,7 +55,7 @@ import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, tabOf } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState, type GithubPage } from "./core/ui-state";
-import { followSystemTheme } from "./core/system-theme";
+import { followAppearance } from "./core/appearance-sync";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
 import { Sidebar } from "./sidebar/sidebar";
@@ -125,11 +123,14 @@ import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
 import { GithubPulls } from "./github/pulls";
 import { TaskStarter } from "./core/task-start";
+import { NewSpaces } from "./core/new-space";
+import { SpaceCommands } from "./core/space-commands";
 import { ProjectTeardown } from "./core/project-teardown";
 import { ProjectEntries, type PaletteEntry } from "./core/project-entries";
 import { AgentPicker as AgentPickerView } from "./agent-picker/agent-picker";
 import { TaskCleanup } from "./core/task-cleanup";
 import { StatusBar } from "./status-bar/status-bar";
+import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
 import { SplitPane } from "./ui/helix-candidates/split-pane/split-pane";
 import {
@@ -161,6 +162,7 @@ const ZOOM_STEP = 1;
     TabBar,
     SplitPane,
     StatusBar,
+    StartPage,
     Toolbar,
     BottomPanel,
     FlowTab,
@@ -194,8 +196,6 @@ export class App {
   protected readonly serverRestart = inject(ServerRestart);
   private readonly agentConfirm = inject(AgentConfirm);
   private readonly bridge = inject(TauriBridge);
-  private readonly theme = inject(HxTheme);
-  private readonly schemes = inject(ColorSchemeService);
   private readonly userSchemes = inject(UserSchemes);
   private readonly machines = inject(Machines);
   private readonly terminalColors = inject(TerminalColorSync);
@@ -213,6 +213,8 @@ export class App {
   protected readonly shortcutsOverview = inject(ShortcutsOverview);
   private readonly subagents = inject(Subagents);
   private readonly tasks = inject(TaskStarter);
+  private readonly newSpaces = inject(NewSpaces);
+  private readonly spaceCommands = inject(SpaceCommands);
   protected readonly issueTasks = inject(IssueTasks);
   private readonly cleanup = inject(TaskCleanup);
   private readonly teardown = inject(ProjectTeardown);
@@ -415,13 +417,7 @@ export class App {
         .filter((d): d is string => !!d);
       untracked(() => void this.deliver.watch(dirs));
     });
-    effect(() => {
-      const { theme: setting, colorSchema } = this.prefs.settings();
-      const systemDark = this.systemDark();
-      this.schemes.restored();
-      if (this.schemes.sync(pickSchemeName(colorSchema, setting, systemDark))) return;
-      this.theme.setDark(setting === "system" ? systemDark : setting === "dark");
-    });
+    followAppearance();
     // poimen-server answers color queries while no app is attached, with the colors shown here.
     // The tokens land on <html> after the effect above, so they are read when they change.
     const tokens = new MutationObserver(() =>
@@ -437,7 +433,6 @@ export class App {
       const { uiFontFamily, uiFontSize } = this.prefs.settings();
       applyUiFont(document.documentElement, uiFontFamily, uiFontSize);
     });
-    destroyRef.onDestroy(followSystemTheme((dark) => this.systemDark.set(dark)));
     // The output panel follows the active tab's agent (Claude Code, Copilot CLI); nothing is watched while it is hidden.
     effect(() => {
       const target = this.subagentTarget();
@@ -518,12 +513,8 @@ export class App {
       this.openSettings();
       return;
     }
-    if (id === "addMachine") {
-      this.machines.openForm();
-      this.editor.openSettings("machines");
-      return;
-    }
-    if (id === "openMachines") {
+    if (id === "addMachine" || id === "openMachines") {
+      if (id === "addMachine") this.machines.openForm();
       this.editor.openSettings("machines");
       return;
     }
@@ -586,38 +577,7 @@ export class App {
     if (id === "cleanupTasks") return this.cleanupInActiveRepo();
     if (id === "quitAndStopServer") return this.serverRestart.askQuit();
     if (id === "projectTeardown") return this.teardown.runIn(this.activeDir());
-    if (id === "renameSpace") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.askRename(spaceId);
-      return;
-    }
-    if (id === "pinSpace" || id === "unpinSpace") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.setPinned(spaceId, id === "pinSpace");
-      return;
-    }
-    if (id === "moveSpaceUp" || id === "moveSpaceDown") {
-      const paneId = this.activePaneId();
-      const spaceId = paneId ? this.pane(paneId)?.space_id : undefined;
-      if (spaceId) this.spaceActions.shift(spaceId, id === "moveSpaceUp" ? -1 : 1);
-      return;
-    }
-    const sorts = {
-      sortSpacesManual: "manual",
-      sortSpacesByName: "name",
-      sortSpacesByAttention: "attention",
-      sortSpacesRecent: "recent",
-    } as const;
-    if (id in sorts) {
-      void this.prefs.setSidebarSort(sorts[id as keyof typeof sorts]);
-      return;
-    }
-    if (id === "sortSpacesNow") {
-      this.spaceActions.sortNow();
-      return;
-    }
+    if (this.spaceCommands.run(id, this.focusedSpace())) return;
     if (id === "closeSpace") {
       const paneId = this.activePaneId();
       this.closeSpace(paneId ? this.pane(paneId)?.space_id : undefined);
@@ -760,6 +720,8 @@ export class App {
     else if (event.action === "pin-space" || event.action === "unpin-space")
       this.spaceActions.setPinned(event.id, event.action === "pin-space");
     else if (event.action === "rename-space") this.spaceActions.askRename(event.id);
+    else if (event.action === "new-space") this.newSpaces.askSpace(event.id);
+    else if (event.action === "new-worktree-space") this.newSpaces.askWorktree(event.id);
     else if (event.action === "open-in-editor") this.externalEditor.openSpace(event.id);
     else if (event.action === "show-changes") {
       const dir = spaceRepoDir(this.store.spaces(), event.id);
@@ -1027,7 +989,4 @@ export class App {
   protected pane(id: string): Terminal | undefined {
     return this.store.panes().get(id) ?? this.known.get(id);
   }
-
-  /** The OS appearance; light when it cannot be read. */
-  private readonly systemDark = signal(false);
 }

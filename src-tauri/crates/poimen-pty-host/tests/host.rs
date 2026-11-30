@@ -6,6 +6,9 @@
 
 #![allow(clippy::disallowed_methods)] // Test processes of a test run: no GUI app, no window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -40,9 +43,9 @@ impl Default for Options {
     }
 }
 
-/// A running host process in a temp directory; killed and cleaned up on drop.
+/// A running host process in a temp directory; killed on drop, then the directory goes.
 struct Fixture {
-    dir: PathBuf,
+    dir: ServerDir,
     endpoint: PathBuf,
     process: Child,
     hello: HostMessage,
@@ -52,16 +55,12 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
-fn temp_dir(name: &str) -> PathBuf {
+fn temp_dir(name: &str) -> ServerDir {
     // Short: a Unix socket path has a limit of about 100 bytes.
-    let dir = std::env::temp_dir().join(format!("ph-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+    ServerDir::new(&format!("ph-{name}-"))
 }
 
 fn args(argv: &[&str]) -> Vec<String> {
@@ -413,7 +412,6 @@ fn a_bad_start_is_an_error_line_and_exit_code_1() {
         ),
         "{out:?}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

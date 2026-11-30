@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { Type } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { AppearanceSettings } from "./appearance-settings";
+import { BackendSettings } from "./backend-settings";
+import { GeneralSettings } from "./general-settings";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -10,9 +13,14 @@ import { ShortcutsEditor } from "./shortcuts-editor";
 import { NotificationsPage } from "./notifications-page";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
+import { WorkspaceSettings } from "./workspace-settings";
 
 /** The child pages of the settings view with their template file, for specs that render them. */
 export const EDITORS: [Type<unknown>, string][] = [
+  [AppearanceSettings, "appearance-settings"],
+  [WorkspaceSettings, "workspace-settings"],
+  [BackendSettings, "backend-settings"],
+  [GeneralSettings, "general-settings"],
   [LayoutTabsEditor, "layout-tabs-editor"],
   [LayoutsEditor, "layouts-editor"],
   [SettingsImportPanel, "settings-import-panel"],
@@ -23,6 +31,18 @@ export const EDITORS: [Type<unknown>, string][] = [
   [SchedulesEditor, "schedules-editor"],
   [ShortcutsEditor, "shortcuts-editor"],
 ];
+
+/** The switch of the toggle item labelled `label`. */
+export function toggleOf(host: HTMLElement, label: string): HTMLInputElement {
+  return itemOf(host, label).querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+}
+
+/** The row of the settings item labelled `label`. */
+export function itemOf(host: HTMLElement, label: string): HTMLElement {
+  return [...host.querySelectorAll<HTMLElement>(".hx-settings-item")].find(
+    (item) => item.querySelector(".hx-field-label")?.textContent?.trim() === label,
+  )!;
+}
 
 /** Gives every child page of the settings view its template file (the specs run without a compiler transform). */
 export function overrideEditors(): void {

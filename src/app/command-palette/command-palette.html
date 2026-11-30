@@ -66,6 +66,8 @@
               class="row"
               tabindex="-1"
               [selected]="row.index === palette.selected()"
+              [attr.aria-disabled]="row.item.disabled ? true : null"
+              [hx-tooltip]="row.item.disabled ?? ''"
               (click)="run(row.item)"
               (mousemove)="palette.hover(row.index)"
             >

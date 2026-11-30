@@ -7,6 +7,7 @@
 pub mod agent_actions;
 pub mod agent_events;
 pub mod agent_sessions;
+pub mod branch_worktree;
 pub mod check_log;
 pub mod copilot;
 pub mod detect;
@@ -24,6 +25,7 @@ pub mod project_env;
 pub mod project_runner;
 pub mod remote;
 pub mod repos;
+pub mod row_tokens;
 pub mod schedules;
 pub mod schemes;
 pub mod settings;

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bundled, contrast, deriveTokens, mixSrgb } from "../core/color-scheme";
 
-// settings-view.css: hover and selected states mix the text color over the content background.
-const css = readFileSync("src/app/settings-view/settings-view.css", "utf8");
+// appearance-settings.css: hover and selected states mix the text color over the content background.
+const css = readFileSync("src/app/settings-view/appearance-settings.css", "utf8");
 const share = (selector: string): number => {
   const at = css.indexOf(selector);
   if (at < 0) throw new Error(`${selector} missing`);
@@ -22,13 +22,10 @@ describe.each(["poimen-light", "poimen-dark", "dracula", "one-light", "tokyo-nig
     const text = t["--h-text-color"];
     const base = t["--h-content-background"];
 
-    it.each([".option.on", ".option:focus-visible", ".node.on", ".node:focus-visible", ".hit"])(
-      "%s keeps the label at AA",
-      (selector) => {
-        const tint = mixSrgb(text, base, share(selector));
-        expect(contrast(text, tint)).toBeGreaterThanOrEqual(4.5);
-      },
-    );
+    it.each([".option.on", ".option:focus-visible"])("%s keeps the label at AA", (selector) => {
+      const tint = mixSrgb(text, base, share(selector));
+      expect(contrast(text, tint)).toBeGreaterThanOrEqual(4.5);
+    });
 
     it("uses no surface step for hover or selection", () => {
       expect(css).not.toMatch(/--h-surface-/);

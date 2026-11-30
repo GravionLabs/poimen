@@ -79,6 +79,8 @@ pub struct LayoutRequest<'a> {
     pub command: Option<&'a str>,
     /// Extra environment of the new terminals (a task's `POIMEN_ISSUE` and `POIMEN_BRANCH`).
     pub env: Option<&'a std::collections::BTreeMap<String, String>>,
+    /// The issue the new space is linked to (a task start, #1478).
+    pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
 }
 
 /// A layout the backend builds into an existing space itself (poimen-server's

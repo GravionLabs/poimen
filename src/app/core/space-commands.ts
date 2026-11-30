@@ -1,0 +1,36 @@
+import { Injectable, inject } from "@angular/core";
+import { NewSpaces } from "./new-space";
+import { SettingsStore } from "./settings";
+import { SpaceActions } from "./space-actions";
+
+const SORTS = {
+  sortSpacesManual: "manual",
+  sortSpacesByName: "name",
+  sortSpacesByAttention: "attention",
+  sortSpacesRecent: "recent",
+} as const;
+
+/** The palette commands about the spaces of the sidebar: create, rename, pin, move and sort. */
+@Injectable({ providedIn: "root" })
+export class SpaceCommands {
+  private readonly spaces = inject(SpaceActions);
+  private readonly create = inject(NewSpaces);
+  private readonly settings = inject(SettingsStore);
+
+  /** Runs `id` for the active space (`null`: none); `false` when `id` is not one of these. */
+  run(id: string, active: string | null): boolean {
+    if (id === "newSpace") this.create.askSpace(active);
+    else if (id === "newWorktreeSpace") this.create.askWorktree(active);
+    else if (id === "renameSpace") {
+      if (active) this.spaces.askRename(active);
+    } else if (id === "pinSpace" || id === "unpinSpace") {
+      if (active) this.spaces.setPinned(active, id === "pinSpace");
+    } else if (id === "moveSpaceUp" || id === "moveSpaceDown") {
+      if (active) this.spaces.shift(active, id === "moveSpaceUp" ? -1 : 1);
+    } else if (Object.hasOwn(SORTS, id))
+      void this.settings.setSidebarSort(SORTS[id as keyof typeof SORTS]);
+    else if (id === "sortSpacesNow") this.spaces.sortNow();
+    else return false;
+    return true;
+  }
+}

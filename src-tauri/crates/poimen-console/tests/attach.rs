@@ -2,8 +2,10 @@
 //! server). Unix-only: the terminals run POSIX shell scripts.
 #![cfg(unix)]
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::Write;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -18,20 +20,14 @@ use poimen_console::tty::{RawGuard, Terminal};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Fixture {
-    dir: PathBuf,
+    /// Ends the server and removes the directory.
+    _dir: ServerDir,
     client: Client,
     space: String,
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn fixture(name: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("poimen-co-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = ServerDir::new(&format!("poimen-co-{name}-"));
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let config = Config {
         socket: dir.join("run").join("server.sock"),
@@ -45,14 +41,18 @@ fn fixture(name: &str) -> Fixture {
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
     let server = Server::bind(config.clone()).unwrap();
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     let client = Client::new(&config.socket);
     let work = dir.join("work").canonicalize().unwrap();
     let space = client
         .create_space("work", &work.display().to_string())
         .unwrap()
         .id;
-    Fixture { dir, client, space }
+    Fixture {
+        _dir: dir,
+        client,
+        space,
+    }
 }
 
 impl Fixture {

@@ -29,7 +29,12 @@ const space = (pr: BranchPull): SpaceNode => ({
   workspace: { space_id: "w1", label: "One", number: 1, agent_status: "idle" },
   rows: [
     {
-      pane: { terminal_id: "w1:p1", tab_id: "w1:t1", space_id: "w1", agent_status: "idle" },
+      pane: {
+        terminal_id: "w1:p1",
+        tab_id: "w1:t1",
+        space_id: "w1",
+        agent_status: "idle",
+      },
       tab: "t",
       name: "shell",
       worktree: false,
@@ -59,7 +64,10 @@ async function setup(pr: BranchPull) {
           ensureBackend: vi.fn(),
         },
       },
-      { provide: SettingsStore, useValue: { settings, writeError: signal(null) } },
+      {
+        provide: SettingsStore,
+        useValue: { settings, writeError: signal(null) },
+      },
       { provide: TauriBridge, useValue: { openUrl } },
       { provide: UI_STORAGE, useValue: null },
     ],
@@ -91,19 +99,34 @@ describe("Sidebar pr token", () => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  it("renders the number and check symbol with a tooltip", async () => {
+  it("renders the icon and number as a link button with tooltip, tint and name", async () => {
     const { root } = await setup(pull());
-    const link = root.querySelector<HTMLButtonElement>(".pr-link")!;
-    expect(link.textContent?.trim()).toBe("#123 ✗");
-    expect(link.title).toBe("#123 Add the thing (open)\nChecks: 3 passed, 1 failed");
+    const link = root.querySelector<HTMLButtonElement>("button.pr-link")!;
+    expect(link.textContent?.trim()).toBe("#123");
+    expect(link.querySelector("app-icon:not(.check-icon)")).not.toBeNull();
+    expect(link.querySelector(".check-icon path")?.getAttribute("d")).toBe("M18 6 6 18");
+    expect(link.title).toBe("#123 Add the thing (open)\nChecks: failing (3 passed, 1 failed)");
+    expect(link.getAttribute("aria-label")).toBe("Open pull request: #123, open, checks failing");
+    expect(link.closest(".pr-chip")?.getAttribute("data-checks")).toBe("failing");
   });
 
-  it("renders merged and dims a draft", async () => {
-    expect(
-      (await setup(pull({ state: "merged" }))).root.querySelector(".pr-link")?.textContent,
-    ).toContain("merged");
-    const { root } = await setup(pull({ isDraft: true }));
-    expect(root.querySelector(".pr-link")?.classList.contains("dim")).toBe(true);
+  it("draws the icon of a merged, closed or draft pull request", async () => {
+    const drawn = async (over: Partial<BranchPull>) => {
+      const link = (await setup(pull(over))).root.querySelector(".pr-link")!;
+      return [
+        link.getAttribute("data-state"),
+        [...link.querySelectorAll("app-icon:not(.check-icon) path")]
+          .map((p) => p.getAttribute("d"))
+          .join(" "),
+      ];
+    };
+    const merged = await drawn({ state: "merged" });
+    const closed = await drawn({ state: "closed" });
+    const draft = await drawn({ isDraft: true });
+    expect([merged[0], closed[0], draft[0]]).toEqual(["merged", "closed", "draft"]);
+    expect(merged[1]).toContain("M6 21V9a9 9 0 0 0 9 9");
+    expect(closed[1]).toContain("m21 3-6 6");
+    expect(draft[1]).toContain("M18 6V5");
   });
 
   it("opens the pull request in the browser on a click, without selecting the row", async () => {

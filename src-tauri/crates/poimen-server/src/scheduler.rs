@@ -30,8 +30,8 @@ pub(crate) use alerts::Alerts;
 use alerts::Subject;
 
 use crate::{
-    ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, program_available, pty,
-    spawn_terminal, type_commands,
+    ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal,
+    type_commands,
 };
 
 /// How often the scheduler looks at the clock.
@@ -458,7 +458,7 @@ impl Shared {
             dir,
             Some(&TrustAnswer::Without),
             create::Wanted::User,
-            &program_available(),
+            &create::program_available(),
         )
         .map_err(|(_, message)| message)?
         {

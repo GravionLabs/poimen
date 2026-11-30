@@ -151,6 +151,21 @@ mod tests {
   assert.equal(leaksTempDirs(removed), false);
 });
 
+test("an integration test may not make a temp path of its own, also with a removal or a guard", () => {
+  const removed = `fn t() {
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = std::env::temp_dir()
+        .join("a");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}`;
+  assert.equal(leaksTempDirs(removed, "src-tauri/crates/poimen-server/tests/a.rs"), true);
+  const tmp = `fn t() { let dir = PathBuf::from("/tmp").join("a"); }`;
+  assert.equal(leaksTempDirs(tmp, "src-tauri/crates/poimen-console/tests/a.rs"), true);
+  const guarded = `fn t() { let dir = ServerDir::new("a-"); let cwd = std::env::temp_dir(); }`;
+  assert.equal(leaksTempDirs(guarded, "src-tauri/crates/poimen-server/tests/a.rs"), false);
+});
+
 test("production code that names temp_dir() and creates files is not a leak", () => {
   const prod = `fn socket() { let d = std::env::temp_dir().join("x"); std::fs::create_dir_all(&d).unwrap(); }
 #[cfg(test)]

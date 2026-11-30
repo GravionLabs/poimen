@@ -33,9 +33,9 @@ describe("ColorSchemeService preview", () => {
     s.preview("one-light");
     expect(bg()).toBe("#fafafa");
     expect(setDark).toHaveBeenLastCalledWith(false);
-    const before = s.restored();
+    expect(s.previewing()).toBe(true);
     s.revert();
-    expect(s.restored()).toBe(before + 1);
+    expect(s.previewing()).toBe(false);
   });
 
   it("ignores an unknown name", () => {
@@ -43,5 +43,6 @@ describe("ColorSchemeService preview", () => {
     s.sync("dracula");
     s.preview("nope");
     expect(bg()).toBe("#282a36");
+    expect(s.previewing()).toBe(false);
   });
 });

@@ -1,0 +1,188 @@
+<!-- Templates of the custom items of poimen's Appearance sections (appearance-settings.ts). -->
+<ng-template #writeErrorMessage>
+  @if (writeError(); as reason) {
+    <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+  }
+</ng-template>
+
+<ng-template #schemeList>
+  <div class="page-content scheme-picker">
+    <hx-select-button
+      class="radios"
+      aria-label="Scheme mode"
+      size="small"
+      [options]="modeChoices"
+      optionLabel="label"
+      optionValue="value"
+      [allowEmpty]="false"
+      [value]="mode()"
+      (valueChange)="setMode($any($event))"
+    />
+    <p class="hint">Hover or focus a scheme to preview it; click or press Enter to save it.</p>
+
+    @for (side of sides; track side) {
+      <h3 [id]="'list-' + side">
+        {{ side === "dark" ? "Dark" : "Light" }}{{ mode() === "pair" ? " scheme" : " schemes" }}
+      </h3>
+      <div
+        class="list"
+        role="listbox"
+        [attr.aria-labelledby]="'list-' + side"
+        (mouseleave)="leave($event)"
+        (focusout)="blur($event)"
+      >
+        @for (scheme of groups()[side]; track scheme.name; let i = $index) {
+          <div
+            class="option"
+            role="option"
+            [attr.data-name]="scheme.name"
+            [attr.aria-selected]="selected(side) === scheme.name"
+            [class.on]="selected(side) === scheme.name"
+            [attr.tabindex]="tabStop(side, scheme.name, i) ? 0 : -1"
+            (mouseenter)="preview(scheme.name)"
+            (focus)="preview(scheme.name)"
+            (click)="save(side, scheme.name)"
+            (keydown)="key($event, side, scheme.name, i)"
+          >
+            <span class="label">{{ scheme.label }}</span>
+            <span class="swatches" aria-hidden="true">
+              <span class="sw big" [style.background]="scheme.background"></span>
+              <span class="sw big" [style.background]="scheme.foreground"></span>
+              @for (color of scheme.ansi; track $index) {
+                <span class="sw" [style.background]="color"></span>
+              }
+              <span class="sw big" [style.background]="scheme.ansi[5]"></span>
+            </span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</ng-template>
+
+<ng-template #soundRows>
+  <div class="page-content">
+    @for (kind of soundKinds; track kind.id) {
+      <div class="fields sound-row">
+        <label class="check">
+          <input
+            hx-switch
+            type="checkbox"
+            [checked]="soundOn(kind.id)"
+            (change)="setSoundOn(kind.id, $event)"
+          />
+          {{ kind.label }}
+        </label>
+        <hx-field class="field grow" [label]="kind.label + ' file'">
+          <input
+            hx-input
+            size="small"
+            type="text"
+            placeholder="Built-in tone"
+            [value]="soundFile(kind.id)"
+            (change)="setSoundFile(kind.id, $event)"
+          />
+        </hx-field>
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="test"
+          (click)="testSound(kind.id)"
+        >
+          Test
+        </button>
+      </div>
+    }
+    @if (soundProblem(); as problem) {
+      <hx-message class="error" severity="error" size="small">{{ problem }}</hx-message>
+    }
+  </div>
+</ng-template>
+
+<!-- helix's theme item without its heading and label, as on the former page. -->
+<ng-template #themeChoice>
+  <div class="page-content">
+    <hx-select-button
+      class="radios"
+      aria-label="Theme"
+      size="small"
+      [options]="themeChoices"
+      optionLabel="label"
+      optionValue="value"
+      [allowEmpty]="false"
+      [value]="settings().theme"
+      (valueChange)="setTheme($any($event))"
+    />
+  </div>
+</ng-template>
+
+<ng-template #uiFontRow>
+  <div class="page-content font-row">
+    <div class="fields aligned">
+      <hx-field class="field grow" label="UI font family">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          list="ui-fonts"
+          placeholder="Default"
+          [value]="settings().uiFontFamily ?? ''"
+          (change)="setFont('ui', $event)"
+        />
+      </hx-field>
+      <hx-field class="field ratio" label="UI font size">
+        <input
+          hx-input
+          size="small"
+          type="number"
+          [attr.min]="uiSizeRange[0]"
+          [attr.max]="uiSizeRange[1]"
+          [value]="settings().uiFontSize"
+          (change)="setFontSize('ui', $event)"
+        />
+      </hx-field>
+    </div>
+    <datalist id="ui-fonts">
+      @for (font of uiFonts; track font) {
+        <option [value]="font"></option>
+      }
+    </datalist>
+  </div>
+</ng-template>
+
+<ng-template #terminalFontRow>
+  <div class="page-content font-row">
+    <div class="fields aligned">
+      <hx-field class="field grow" label="Terminal font family">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          list="mono-fonts"
+          [placeholder]="defaultTerminalFont"
+          [value]="settings().fontFamily ?? ''"
+          (change)="setFont('terminal', $event)"
+        />
+      </hx-field>
+      <hx-field class="field ratio" label="Terminal font size">
+        <input
+          hx-input
+          size="small"
+          type="number"
+          [attr.min]="terminalSizeRange[0]"
+          [attr.max]="terminalSizeRange[1]"
+          [placeholder]="defaultTerminalSize"
+          [value]="settings().fontSize"
+          (change)="setFontSize('terminal', $event)"
+        />
+      </hx-field>
+    </div>
+    <datalist id="mono-fonts">
+      @for (font of monoFonts; track font) {
+        <option [value]="font"></option>
+      }
+    </datalist>
+  </div>
+</ng-template>

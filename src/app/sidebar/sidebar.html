@@ -124,7 +124,11 @@
       />
     }
   } @empty {
-    <p class="cards-empty">No matching spaces</p>
+    @if (store.spaces().length) {
+      <p class="cards-empty">No matching spaces</p>
+    } @else if (store.loaded()) {
+      <p class="cards-empty">No spaces yet</p>
+    }
   }
 </div>
 <app-machines-section
@@ -143,6 +147,16 @@
     [groups]="sortGroups()"
     (picked)="chooseSort($event.id)"
     (closed)="sortMenuAt.set(null)"
+  />
+}
+@if (colorMenuAt(); as at) {
+  <app-context-menu
+    cssClass="color-menu"
+    label="Repository color"
+    [at]="at"
+    [groups]="colorGroups(at.repo)"
+    (picked)="chooseColor(at.repo, $event.id)"
+    (closed)="colorMenuAt.set(null)"
   />
 }
 @if (menuAt(); as at) {

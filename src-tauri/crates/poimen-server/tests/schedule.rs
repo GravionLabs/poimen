@@ -5,6 +5,9 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,16 +37,13 @@ const NINE: u64 = MIDNIGHT + 9 * HOUR;
 struct Dirs {
     root: PathBuf,
     clock: Arc<AtomicU64>,
-    _guard: tempfile::TempDir,
+    dir: ServerDir,
 }
 
 impl Dirs {
     fn new() -> Self {
-        let guard = tempfile::Builder::new()
-            .prefix("poimen-sched-")
-            .tempdir()
-            .unwrap();
-        let root = guard.path().canonicalize().unwrap();
+        let dir = ServerDir::new("poimen-sched-");
+        let root = dir.canonicalize().unwrap();
         std::fs::create_dir_all(root.join("repo")).unwrap();
         // Writes a line per start; waits while `hold` exists; ends with the code in `code`.
         std::fs::write(
@@ -57,7 +57,7 @@ impl Dirs {
         Self {
             root,
             clock: Arc::new(AtomicU64::new(BEFORE)),
-            _guard: guard,
+            dir,
         }
     }
 
@@ -79,6 +79,8 @@ impl Dirs {
         let mut config = json!({
             "tasks": {"modes": [{"name": "job", "command": ["sh", job], "worktree": false}]},
             "schedules": schedules,
+            // Without a layout the built-in one starts the real `claude` of this machine.
+            "spaces": {"layout": {"panes": [{"name": "shell"}]}},
         });
         for (key, value) in extra.as_object().into_iter().flatten() {
             config[key] = value.clone();
@@ -123,7 +125,7 @@ impl Dirs {
         server.on_shutdown(move || {
             let _ = stop_tx.send(());
         });
-        thread::spawn(move || server.serve());
+        self.dir.serve(server);
         let client = Client::new(&config.socket);
         let subscription = client.subscribe().unwrap();
         let (event_tx, events) = mpsc::channel();

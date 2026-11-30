@@ -74,6 +74,7 @@ fn model() -> Model {
     Model {
         spaces: vec![
             Space {
+                issue: None,
                 id: "s1".into(),
                 name: "work".into(),
                 cwd: "/home/u/work".into(),
@@ -81,6 +82,7 @@ fn model() -> Model {
                 active_tab: Some("b".into()),
             },
             Space {
+                issue: None,
                 id: "s2".into(),
                 name: "empty".into(),
                 cwd: "/srv".into(),
@@ -291,6 +293,7 @@ fn configured_rows_show_tokens_and_notifications() {
 
 fn repo_space(id: &str, name: &str, cwd: &str) -> Space {
     Space {
+        issue: None,
         id: id.into(),
         name: name.into(),
         cwd: cwd.into(),
@@ -569,6 +572,7 @@ fn attention_sort_ranks_by_the_most_urgent_agent_then_by_name() {
     let mut m = model();
     for (id, name) in [("s3", "Zed"), ("s4", "Mid"), ("s5", "Alpha")] {
         m.spaces.push(Space {
+            issue: None,
             id: id.into(),
             name: name.into(),
             cwd: "/srv".into(),
@@ -628,6 +632,7 @@ fn name_sort_moves_a_later_space_first_and_manual_keeps_server_order() {
     let mut m = model();
     m.terminals.push(term("t9", "s3", "z", "/srv"));
     m.spaces.push(Space {
+        issue: None,
         id: "s3".into(),
         name: "Alpha 9".into(),
         cwd: "/srv".into(),

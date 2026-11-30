@@ -1,6 +1,8 @@
 //! The silent mark of an agent that is `working` without a report (#898).
 
-use std::path::PathBuf;
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,7 +16,7 @@ const MIN: u64 = 60_000;
 const WORKING: &str = r"\033]7501;state=working:app=loop\007";
 
 struct Env {
-    dir: PathBuf,
+    dir: ServerDir,
     config: Config,
     client: Client,
     terminal: String,
@@ -24,7 +26,7 @@ struct Env {
 
 type Sweep = Box<dyn Fn(u64, u64) + Send + Sync>;
 
-fn serve(config: &Config) -> (Client, Sweep, Receiver<()>) {
+fn serve(dir: &ServerDir, config: &Config) -> (Client, Sweep, Receiver<()>) {
     let deadline = Instant::now() + Duration::from_secs(10);
     let server = loop {
         match Server::bind(config.clone()) {
@@ -38,14 +40,13 @@ fn serve(config: &Config) -> (Client, Sweep, Receiver<()>) {
     server.on_shutdown(move || {
         let _ = tx.send(());
     });
-    thread::spawn(move || server.serve());
+    dir.serve(server);
     (Client::new(&config.socket), sweep, rx)
 }
 
 impl Env {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-silent-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = ServerDir::new(&format!("poimen-silent-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
         let config = Config {
             socket: dir.join("run").join("server.sock"),
@@ -58,7 +59,7 @@ impl Env {
             home: None,
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
-        let (client, sweep, down) = serve(&config);
+        let (client, sweep, down) = serve(&dir, &config);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
             .create_space("api", &work.display().to_string())
@@ -153,12 +154,6 @@ fn agent_of(client: &Client) -> AgentInfo {
         .expect("agent")
 }
 
-impl Drop for Env {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn events(client: &Client) -> Receiver<Event> {
     let stream = client.subscribe().unwrap();
     let (tx, rx) = mpsc::channel();
@@ -250,7 +245,7 @@ fn the_mark_is_in_the_server_file_and_survives_a_restart() {
         socket: env.dir.join("run2").join("server.sock"),
         ..env.config.clone()
     };
-    let (client, sweep, second) = serve(&config2);
+    let (client, sweep, second) = serve(&env.dir, &config2);
     assert_eq!(agent_of(&client).silent_since, None);
     sweep(reported + 10 * MIN, 10);
     let marked = agent_of(&client);
@@ -267,7 +262,7 @@ fn the_mark_is_in_the_server_file_and_survives_a_restart() {
         socket: env.dir.join("run3").join("server.sock"),
         ..env.config.clone()
     };
-    let (client, _, _) = serve(&config3);
+    let (client, _, _) = serve(&env.dir, &config3);
     assert_eq!(agent_of(&client).silent_since, marked.silent_since);
 }
 

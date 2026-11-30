@@ -2,8 +2,11 @@
 //! Unix, the job of the child on Windows. Runs the real binary.
 
 #![allow(clippy::disallowed_methods)] // Test processes of a test run: no GUI app, no window to hide.
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -18,7 +21,8 @@ const WAIT: Duration = Duration::from_secs(25);
 
 /// A host with a client attached; killed and cleaned up on drop.
 struct Terminal {
-    dir: PathBuf,
+    /// Ends the server and removes the directory.
+    _dir: ServerDir,
     process: Child,
     conn: Conn,
     messages: Receiver<HostMessage>,
@@ -29,15 +33,12 @@ impl Drop for Terminal {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
 impl Terminal {
     fn start(name: &str, argv: &[&str]) -> Terminal {
-        let dir = std::env::temp_dir().join(format!("pt-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = ServerDir::new(&format!("pt-{name}-"));
         let endpoint = dir.join("h.sock");
         let start = HostStart {
             endpoint: endpoint.clone(),
@@ -79,7 +80,7 @@ impl Terminal {
             }
         });
         let terminal = Terminal {
-            dir,
+            _dir: dir,
             process,
             conn,
             messages,

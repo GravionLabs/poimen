@@ -18,9 +18,36 @@ const PATHS = {
   directionRight: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
 } as const;
 
+/** A Lucide `<circle>` as path data: `app-icon` draws paths only. */
+function circle(cx: number, cy: number, r: number): string {
+  const d = 2 * r;
+  return `M${cx} ${cy - r}a${r} ${r} 0 1 0 0 ${d} ${r} ${r} 0 0 0 0-${d}z`;
+}
+
+/** The two commit nodes of the pull request icons. */
+const TOP_NODE = circle(6, 6, 3);
+const BOTTOM_NODE = circle(18, 18, 3);
+
 /**
  * Outline icons from Lucide (ISC license, https://lucide.dev), 24×24 with a 2px round stroke, for
- * the tab kinds (#1033). Each icon is a list of path data.
+ * the tab kinds (#1033) and the states of pull requests, issues and activity (#1430). Each icon is
+ * a list of path data.
+ *
+ * ISC License
+ *
+ * Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+ * All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any purpose with or without
+ * fee is hereby granted, provided that the above copyright notice and this permission notice appear
+ * in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+ * SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE
+ * AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+ * NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
+ * OF THIS SOFTWARE.
  */
 const STROKES = {
   github: [
@@ -73,6 +100,45 @@ const STROKES = {
     "M15 13v2",
     "M9 13v2",
   ],
+  // The neutral glyphs of the known agents in the sidebar pane rows (#1432), no vendor mark:
+  // Lucide "feather" (Claude Code), "compass" (Copilot), "braces" (OpenCode), "book-open" (Codex).
+  agentClaude: [
+    "M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z",
+    "M16 8 2 22",
+    "M17.5 15H9",
+  ],
+  agentCopilot: [
+    circle(12, 12, 10),
+    "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z",
+  ],
+  agentOpencode: [
+    "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1",
+    "M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
+  ],
+  agentCodex: [
+    "M12 7v14",
+    "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ],
+  // Lucide "git-pull-request", "git-pull-request-draft", "git-merge" and "git-pull-request-closed":
+  // the state of a pull request (#1430). Lucide's circles and lines are drawn as paths.
+  pullRequest: [BOTTOM_NODE, TOP_NODE, "M13 6h3a2 2 0 0 1 2 2v7", "M6 9v12"],
+  pullRequestDraft: [BOTTOM_NODE, TOP_NODE, "M18 6V5", "M18 11v-1", "M6 9v12"],
+  merge: [BOTTOM_NODE, TOP_NODE, "M6 21V9a9 9 0 0 0 9 9"],
+  pullRequestClosed: [TOP_NODE, "M6 9v12", "m21 3-6 6", "m21 9-6-6", "M18 11.5V15", BOTTOM_NODE],
+  // Lucide "check", "x" and "clock": the check result of a pull request (#1431).
+  checkPassed: ["M20 6 9 17l-5-5"],
+  checkFailed: ["M18 6 6 18", "m6 6 12 12"],
+  checkPending: [circle(12, 12, 10), "M12 6v6l4 2"],
+  // Lucide "circle-dot": an issue.
+  issue: [circle(12, 12, 10), circle(12, 12, 1)],
+  // Lucide "git-branch".
+  branch: ["M6 3v12", circle(18, 6, 3), circle(6, 18, 3), "M18 9a9 9 0 0 1-9 9"],
+  // Lucide "folder".
+  folder: [
+    "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+  ],
+  // Lucide "loader-circle": a running operation. It spins (`icon.html`).
+  loader: ["M21 12a9 9 0 1 1-6.219-8.56"],
 } as const;
 
 /** A monogram badge of an agent kind (#1215): `agent:CC`, a rounded square with one or two letters. */
@@ -108,6 +174,21 @@ export function agentBadge(monogram: string): AgentBadgeName {
     svg {
       width: 100%;
       height: 100%;
+    }
+    .spin {
+      /* One turn is five transition durations of the theme: 1 s. */
+      animation: spin calc(var(--h-transition-duration, 0.2s) * 5) linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    /* The loader is then a static arc. */
+    @media (prefers-reduced-motion: reduce) {
+      .spin {
+        animation: none;
+      }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -7,16 +7,6 @@
 @if (error(); as m) {
   <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
 }
-<label class="check">
-  <input
-    hx-checkbox
-    type="checkbox"
-    name="schedules-paused"
-    [checked]="paused()"
-    (change)="pause($event)"
-  />
-  Pause all schedules
-</label>
 <section aria-label="Schedules">
   <h3>Schedules</h3>
   @if (rows().length > 0) {

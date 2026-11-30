@@ -12,14 +12,15 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import { HxButton, HxField, HxInput } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
-import { paneKindIcon, paneKindLabel } from "../core/pane-kind";
+import { paneKindLabel, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { PaneActions } from "../core/pane-actions";
+import { repoColorLabel, repoColorToken } from "../core/repo-color";
 import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
 import { SpacesStore } from "../core/spaces-store";
 import { olderHost, olderHostNote, paneWarning, splitId, type PaneRow } from "../core/snapshot";
@@ -108,7 +109,7 @@ export interface SpaceOrigin {
  */
 @Component({
   selector: "app-space-card",
-  imports: [HxButton, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
+  imports: [HxButton, HxTooltip, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
   templateUrl: "./space-card.html",
   styleUrl: "./space-card.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -273,6 +274,14 @@ export class SpaceCard {
       tip: this.blockedSignal() ? `${label}: ${this.blockedSignal()}` : label,
       color: originColor(machine),
     };
+  });
+  /** The color mark of the repository (#1433); `null` for a space outside git. */
+  protected readonly repoMark = computed(() => {
+    const repo = this.data().repo;
+    if (!repo) return null;
+    const label = `Repository color: ${repoColorLabel(repo.color)}`;
+    const background = repoColorToken(repo.color);
+    return { color: repo.color, background, label, tip: `${label} (${repo.commonDir})` };
   });
   /** The accessible name of the card: the label, then where it runs. */
   protected readonly cardName = computed(() => {
@@ -498,7 +507,7 @@ export class SpaceCard {
   }
 
   protected kindIcon(row: PaneRow): IconName {
-    return paneKindIcon(row.pane);
+    return paneRowIcon(row.pane);
   }
 
   protected kindLabel(row: PaneRow): string {

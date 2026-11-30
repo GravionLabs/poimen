@@ -1,0 +1,150 @@
+<!-- Templates of the custom items of the Workspace pages (workspace-settings.ts). -->
+<ng-template #explorerRoots>
+  <div class="page-content">
+    @if (writeError(); as reason) {
+      <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+    }
+    <ul class="rows" aria-label="Explorer folders">
+      @for (
+        root of settings().explorerRoots;
+        track root;
+        let i = $index, first
+      = $first, last = $last
+      ) {
+        <li class="row-item">
+          <span class="path" [hx-tooltip]="root" [hxTooltipWhenTruncated]="true">{{ root }}</span>
+          <span class="actions">
+            <button
+              hx-button
+              size="small"
+              variant="text"
+              severity="secondary"
+              type="button"
+              [attr.aria-label]="'Move ' + root + ' up'"
+              hx-tooltip="Move up"
+              [disabled]="first"
+              (click)="moveRoot(i, -1)"
+            >
+              ↑
+            </button>
+            <button
+              hx-button
+              size="small"
+              variant="text"
+              severity="secondary"
+              type="button"
+              [attr.aria-label]="'Move ' + root + ' down'"
+              hx-tooltip="Move down"
+              [disabled]="last"
+              (click)="moveRoot(i, 1)"
+            >
+              ↓
+            </button>
+            <button
+              hx-button
+              size="small"
+              variant="text"
+              severity="danger"
+              type="button"
+              [attr.aria-label]="'Remove ' + root"
+              hx-tooltip="Remove"
+              [disabled]="first && last"
+              (click)="removeRoot(i)"
+            >
+              ×
+            </button>
+          </span>
+        </li>
+      }
+    </ul>
+    <div class="toolbar-row">
+      <button
+        hx-button
+        size="small"
+        variant="outlined"
+        severity="secondary"
+        type="button"
+        (click)="addRoot()"
+      >
+        Add folder…
+      </button>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #spaces>
+  <div class="page-content">
+    <app-space-templates-editor />
+  </div>
+</ng-template>
+
+<ng-template #layouts>
+  <div class="page-content">
+    @defer {
+      <app-layouts-editor />
+    }
+  </div>
+</ng-template>
+
+<ng-template #snippets>
+  <div class="page-content">
+    <app-snippets-editor />
+  </div>
+</ng-template>
+
+<ng-template #hiddenEntries>
+  <div class="page-content">
+    <app-palette-editor />
+  </div>
+</ng-template>
+
+<ng-template #schedulesList>
+  <div class="page-content">
+    @defer {
+      <app-schedules-editor />
+    }
+  </div>
+</ng-template>
+
+<ng-template #keyboard>
+  <div class="page-content">
+    @defer {
+      <app-shortcuts-editor />
+    }
+  </div>
+</ng-template>
+
+<ng-template #trustedProjects>
+  <div class="page-content">
+    @if (writeError(); as reason) {
+      <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+    }
+    <p class="hint">
+      Repositories whose project file (<code>.poimen/config.json</code>) may run its commands. The
+      trust ends when the file changes.
+    </p>
+    @if (trustedRoots().length === 0) {
+      <p class="hint">No project is trusted.</p>
+    } @else {
+      <ul class="rows" aria-label="Trusted projects">
+        @for (root of trustedRoots(); track root) {
+          <li class="row-item">
+            <span class="path" [hx-tooltip]="root" [hxTooltipWhenTruncated]="true">{{ root }}</span>
+            <span class="actions">
+              <button
+                hx-button
+                size="small"
+                variant="outlined"
+                severity="danger"
+                type="button"
+                (click)="revokeProject(root)"
+              >
+                Revoke
+              </button>
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</ng-template>

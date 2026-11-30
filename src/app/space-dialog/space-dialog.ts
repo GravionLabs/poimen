@@ -1,13 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, inject, linkedSignal, output } from "@angular/core";
 import { SpaceActions, dirName } from "../core/space-actions";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { delayedBusy } from "../ui/loading/delayed";
+import { WorktreeDialog } from "./worktree-dialog";
 import { HxButton, HxField, HxInput, HxInputGroup, HxMessage } from "@gravionlabs/helix-ui";
 
 /** The question for a new space: a directory (typed with completion or picked) and a label. */
 @Component({
   selector: "app-space-dialog",
-  imports: [DialogShell, HxButton, HxField, HxInput, HxInputGroup, HxMessage],
+  imports: [DialogShell, HxButton, HxField, HxInput, HxInputGroup, HxMessage, WorktreeDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./space-dialog.html",
   styleUrl: "./space-dialog.css",
@@ -18,8 +19,12 @@ export class SpaceDialog {
   protected readonly slow = delayedBusy(() => this.actions.busy());
   /** A space was closed in herdr; the host drops the tabs of these panes. */
   readonly closed = output<string[]>();
-  protected readonly path = signal("");
-  private readonly typedLabel = signal<string | null>(null);
+  /** Starts as the directory the dialog was asked for ("New space…" of a space). */
+  protected readonly path = linkedSignal(() => this.actions.request().dir);
+  private readonly typedLabel = linkedSignal<string | null>(() => {
+    this.actions.request();
+    return null;
+  });
 
   /** The typed label, else the name of the directory. */
   protected label(): string {

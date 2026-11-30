@@ -459,11 +459,9 @@ export class UiState {
     this.save();
   }
 
-  setSettingsGroupCollapsed(id: string, collapsed: boolean): void {
-    const next = new Set(this.settingsCollapsed());
-    if (collapsed) next.add(id);
-    else next.delete(id);
-    this.settingsCollapsed.set(next);
+  /** The collapsed groups of the settings tree, as `hx-settings-view` reports them. */
+  setSettingsCollapsed(ids: readonly string[]): void {
+    this.settingsCollapsed.set(new Set(ids));
     this.save();
   }
 

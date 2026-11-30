@@ -1,0 +1,106 @@
+/* poimen's sections on the Appearance page: color schemes, terminal font and sounds. */
+
+/* A page fills the row of its custom item: helix's field control aligns its content to the start. */
+.page-content {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.list {
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-3);
+  padding: calc(var(--h-space-1) * 1.5) calc(var(--h-space-1) * 2.5);
+  cursor: pointer;
+  border-left: 2px solid transparent;
+}
+
+.option:hover,
+.option:focus-visible {
+  background: color-mix(in srgb, var(--h-text-color) 10%, transparent);
+  outline: none;
+}
+
+.option.on {
+  border-left-color: var(--status-working);
+  background: color-mix(in srgb, var(--h-text-color) 18%, transparent);
+  color: var(--h-text-color);
+  font-weight: 600;
+}
+
+.swatches {
+  display: flex;
+  gap: calc(var(--h-space-1) * 0.5);
+  flex: none;
+}
+
+.sw {
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid var(--h-content-border-color);
+}
+
+.sw.big {
+  width: 18px;
+}
+
+.fields.aligned {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  align-items: end;
+  gap: var(--h-space-2) var(--h-space-3);
+}
+
+.fields.aligned .field.grow,
+.fields.aligned .field.ratio {
+  min-width: 0;
+}
+
+.fields.aligned .field .hx-input {
+  width: 100%;
+}
+
+.fields.sound-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) 72px;
+  align-items: end;
+  gap: var(--h-space-2) var(--h-space-3);
+}
+
+/* helix's section description already spaces the first row from the hint. */
+.fields.sound-row:first-child {
+  margin-top: 0;
+}
+
+/* A font row is the only item of its helix section, which spaces it from the heading and the next section. */
+.font-row > .fields.aligned {
+  margin: 0;
+}
+
+.fields.sound-row .check {
+  height: var(--control-height);
+  margin: 0;
+}
+
+.fields.sound-row .field.grow {
+  min-width: 0;
+}
+
+.fields.sound-row .test {
+  width: 100%;
+}
+
+@media (max-width: 520px) {
+  .fields.aligned,
+  .fields.sound-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

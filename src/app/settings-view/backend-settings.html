@@ -1,0 +1,237 @@
+<!-- Templates of the custom items of the Backend pages (backend-settings.ts). -->
+<ng-template #writeErrorMessage>
+  <div class="page-content">
+    @if (writeError(); as reason) {
+      <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+    }
+  </div>
+</ng-template>
+
+<ng-template #historyLimit let-item>
+  <hx-field [label]="item.keywords[0]">
+    <input
+      hx-input
+      size="small"
+      type="number"
+      min="1"
+      step="1"
+      class="history-limit"
+      [value]="limitValue(item.id)"
+      (change)="setLimit(item.id, $event)"
+    />
+  </hx-field>
+</ng-template>
+
+<ng-template #hookTable>
+  <div class="page-content">
+    <table class="integrations" aria-label="Agent hooks and MCP">
+      <thead>
+        <tr>
+          <th scope="col">Agent</th>
+          <th scope="col">CLI</th>
+          <th scope="col">Hooks</th>
+          <th scope="col">MCP</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of hooks.statuses(); track h.agent) {
+          <tr [attr.data-agent]="h.agent">
+            <th scope="row">{{ agentName(h.agent) }}</th>
+            @if (hooks.cli().has(h.agent)) {
+              <td>
+                <hx-tag severity="success">✓ found</hx-tag>
+              </td>
+              <td>
+                @if (stateTag(h.state); as tag) {
+                  <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
+                }
+              </td>
+              <td>
+                @if (stateTag(h.mcp); as tag) {
+                  <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
+                } @else {
+                  <span class="hint">none</span>
+                }
+              </td>
+              <td>
+                @if (hooks.installing() === h.agent) {
+                  <span class="progress" role="status">Installing…</span>
+                } @else if (installAction(h); as label) {
+                  <button
+                    hx-button
+                    type="button"
+                    size="small"
+                    variant="outlined"
+                    severity="secondary"
+                    [disabled]="hooks.busy()"
+                    (click)="hooks.installAgent(h.agent)"
+                  >
+                    {{ label }}
+                  </button>
+                }
+                @if (hooks.errors()[h.agent]; as err) {
+                  <hx-message class="error" severity="error" size="small">{{ err }}</hx-message>
+                }
+              </td>
+            } @else {
+              <td><hx-tag severity="secondary">? CLI not found</hx-tag></td>
+              <td></td>
+              <td></td>
+              <td></td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    <button
+      hx-button
+      type="button"
+      size="small"
+      variant="text"
+      class="refresh-hooks"
+      [disabled]="hooks.busy()"
+      (click)="hooks.refresh()"
+    >
+      Refresh
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #harnessTable>
+  <div class="page-content">
+    <table class="grid harnesses" aria-label="Harnesses">
+      <thead>
+        <tr>
+          <th scope="col">Harness</th>
+          <th scope="col">Command</th>
+          <th scope="col">Availability</th>
+          <th scope="col">Exit input</th>
+          <th scope="col">Resume arguments</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of harnesses(); track h.id) {
+          <tr>
+            <td>
+              <strong>{{ h.id }}</strong>
+            </td>
+            <td>
+              <code>{{ h.command.join(" ") }}</code>
+            </td>
+            <td>
+              <hx-tag [severity]="h.available ? 'success' : 'warn'">{{
+                h.available ? "available" : "not found"
+              }}</hx-tag>
+            </td>
+            <td>
+              @if (h.exitInput) {
+                <code>{{ h.exitInput }}</code>
+              }
+            </td>
+            <td>
+              @if (h.resumeArgs.length) {
+                <code>{{ h.resumeArgs.join(" ") }}</code>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="hint">Edit the <code>harnesses</code> key in config.json to change them.</p>
+  </div>
+</ng-template>
+
+<ng-template #modelTable>
+  <div class="page-content">
+    <table class="grid models" aria-label="Models">
+      <thead>
+        <tr>
+          <th scope="col">Harness</th>
+          <th scope="col">Models</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of harnesses(); track h.id) {
+          <tr>
+            <td>
+              <strong>{{ h.id }}</strong>
+            </td>
+            <td>{{ h.models.join(", ") }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+
+<ng-template #actionTable>
+  <div class="page-content">
+    <table class="grid agent-actions" aria-label="Agent actions">
+      <thead>
+        <tr>
+          <th scope="col">Action</th>
+          <th scope="col">On</th>
+          <th scope="col">Prompt</th>
+          <th scope="col">Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of agentActions(); track a.id) {
+          <tr>
+            <td>
+              <strong>{{ a.label }}</strong>
+            </td>
+            <td>{{ a.on }}</td>
+            <td>
+              <code>{{ a.prompt }}</code>
+            </td>
+            <td class="source">{{ a.source }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="hint">
+      Edit <code>github.agentActions</code> in config.json (or in
+      <code>.poimen/config.json</code> per repository) to change them.
+    </p>
+  </div>
+</ng-template>
+
+<ng-template #kindTable>
+  <div class="page-content">
+    <table class="grid agent-kinds" aria-label="Supported agents">
+      <thead>
+        <tr>
+          <th scope="col">Agent</th>
+          <th scope="col">Support</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (k of agentKinds; track k) {
+          <tr>
+            <td>
+              <strong>{{ agentName(k) }}</strong>
+            </td>
+            <td>{{ agentSupport(k) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="hint">Other harnesses can be started and prompted, but show no status (no hooks).</p>
+  </div>
+</ng-template>
+
+<ng-template #notificationsPage>
+  <div class="page-content">
+    @defer {
+      <app-notifications-page />
+    }
+  </div>
+</ng-template>
+
+<ng-template #machinesPage>
+  <div class="page-content">
+    <app-machines-page />
+  </div>
+</ng-template>

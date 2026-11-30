@@ -12,6 +12,7 @@ import { injectMessages, TOAST_ERROR_MS, TOAST_MS } from "./toast";
 import { SettingsStore, type SidebarSort } from "./settings";
 import { SpacesStore } from "./spaces-store";
 import { Machines } from "./machines";
+import type { SpaceIssue } from "./space-issue";
 import type { TemplateHint } from "./space-templates";
 import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
@@ -54,6 +55,8 @@ export interface TrustPending {
   command: string | null;
   /** Extra environment of the new terminals (a task's `POIMEN_ISSUE` and `POIMEN_BRANCH`). */
   env?: Record<string, string>;
+  /** The issue the new space is linked to (a task start, #1478). */
+  issue?: SpaceIssue;
   /** Runs once the space exists, also after the trust answer (a task tab in the space). */
   after?: (outcome: SpaceOutcome) => Promise<void>;
   /** Set when no space is created: "trust" calls it with the answer instead of `create_space`. */
@@ -199,11 +202,17 @@ export class SpaceActions {
     this._warning.set(`Opened the existing space "${label}".`);
   }
 
-  ask(): void {
+  private readonly _request = signal<{ dir: string }>({ dir: "" });
+  /** The directory the dialog was last asked for; a new object per request, so it prefills again. */
+  readonly request = this._request.asReadonly();
+
+  ask(dir = ""): void {
     this._template.set(null);
     this._error.set(null);
     this._dirs.set([]);
+    this._request.set({ dir });
     this._open.set(true);
+    if (dir) void this.lookupTemplate(dir);
   }
 
   cancel(): void {
@@ -268,6 +277,7 @@ export class SpaceActions {
     command: string | null = null,
     after?: (outcome: SpaceOutcome) => Promise<void>,
     env?: Record<string, string>,
+    issue?: SpaceIssue,
   ): Promise<SpaceOutcome | undefined> {
     this._error.set(null);
     this._busy.set(true);
@@ -278,6 +288,7 @@ export class SpaceActions {
         decision,
         command,
         ...(env ? { env } : {}),
+        ...(issue ? { issue } : {}),
       });
       this._open.set(false);
       if (outcome.trust) {
@@ -287,6 +298,7 @@ export class SpaceActions {
           label: label.trim(),
           command,
           env,
+          issue,
           after,
           request: outcome.trust,
         });
@@ -332,6 +344,7 @@ export class SpaceActions {
       pending.command,
       pending.after,
       pending.env,
+      pending.issue,
     );
   }
 

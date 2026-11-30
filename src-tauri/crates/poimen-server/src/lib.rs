@@ -437,8 +437,8 @@ pub(crate) struct Shared {
     colors: Arc<RwLock<Colors>>,
     /// Run once the terminals are ended after `server.shutdown`; the binary exits the process.
     on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// Set by `server.shutdown` with `keep_terminals` once the terminal list is written: this
-    /// server let its hosts go to the next one and never writes `server.json` again.
+    /// Set by `server.shutdown` once the terminal list is written: this server ended its
+    /// terminals or let their hosts go to the next one, and never writes `server.json` again.
     stopped: AtomicBool,
     /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
     /// only one to judge the socket entry stale.
@@ -1133,10 +1133,8 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
     }
 }
 
-/// Answers, then (after the answer had time to leave) ends every terminal, or with
-/// `keep_terminals` writes the terminal list and lets the hosts run on for the next server to
-/// adopt (ADR 0009); then removes the socket and runs the hook of [`Server::on_shutdown`]. The
-/// app asks only after the user confirmed.
+/// Answers, then ends every terminal, or with `keep_terminals` lets the hosts run on for the next
+/// server (ADR 0009); flushes the history, removes the socket, runs [`Server::on_shutdown`].
 fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiResult {
     let shared = Arc::clone(shared);
     thread::spawn(move || {
@@ -1175,8 +1173,10 @@ fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiResult {
                     events.extend(inner.layout.remove_terminal(&id));
                 }
                 shared.apply(&inner, events);
+                shared.stopped.store(true, Ordering::SeqCst);
             }
         }
+        shared.history.flush(); // Nothing is written once the lock is free.
         // Not on Windows: a named pipe has no file, and it goes with the process.
         if cfg!(unix) {
             let _ = std::fs::remove_file(&shared.socket);
@@ -1199,15 +1199,6 @@ fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
     }
 }
 
-/// Whether a program is on the `PATH` of the server's children, for a template's agent.
-fn program_available() -> impl Fn(&str) -> bool {
-    let path = std::sync::OnceLock::new();
-    move |program: &str| {
-        let path = path.get_or_init(poimen_core::gui_path::child_path);
-        poimen_core::gui_path::resolve_program(program, path).is_some()
-    }
-}
-
 /// `space.create`: an empty space (`layout: false`), or the space with the resolved layout built
 /// in it, or the trust question with nothing created (see `create.rs`).
 fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
@@ -1216,12 +1207,19 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
     if cwd.is_empty() {
         return Err((ErrorCode::InvalidParams, "cwd must not be empty".into()));
     }
+    if p.issue.as_ref().is_some_and(|i| !i.is_valid()) {
+        return Err((
+            ErrorCode::InvalidParams,
+            "issue needs a number and a URL".into(),
+        ));
+    }
     if !p.layout {
         let mut inner = lock(&shared.inner);
         let space = Space {
             id: shared.new_id("s"),
             name,
             cwd: p.cwd.clone(),
+            issue: p.issue,
             ..Default::default()
         };
         inner.layout.spaces.push(space.clone());
@@ -1238,7 +1236,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
         create::Wanted::Resolved {
             root_command: p.command.as_deref(),
         },
-        &program_available(),
+        &create::program_available(),
     )? {
         create::Prepared::Ask(trust_required) => {
             return Ok(json!(SpaceCreateResult::TrustRequired { trust_required }));
@@ -1247,6 +1245,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
     };
     let build = create::Build {
         env: p.env,
+        issue: p.issue,
         ..build
     };
     let (mut created, typing) = build_space(shared, name, build)?;
@@ -1436,7 +1435,7 @@ fn space_apply_layout(shared: &Arc<Shared>, p: SpaceApplyLayout) -> ApiResult {
         &cwd,
         p.trust.as_ref(),
         wanted,
-        &program_available(),
+        &create::program_available(),
     )? {
         create::Prepared::Ask(trust_required) => {
             return Ok(json!(SpaceApplyLayoutResult::TrustRequired {
@@ -1501,6 +1500,7 @@ fn build_space(
         id: space_id.clone(),
         name,
         cwd: build.dir.clone(),
+        issue: build.issue.clone(),
         ..Default::default()
     };
     inner.layout.spaces.push(space.clone());

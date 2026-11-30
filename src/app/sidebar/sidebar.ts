@@ -15,7 +15,16 @@ import {
 } from "@angular/core";
 import { HxButton, HxInput, HxMessage, HxTooltip, HxField } from "@gravionlabs/helix-ui";
 import { cardKeyboard } from "./card-keys";
-import { cardMenuGroups, runCardEntry, sortGroups, spaceDirOf } from "./card-menu";
+import {
+  CHANGE_COLOR,
+  cardMenuGroups,
+  colorGroups,
+  runCardEntry,
+  sortGroups,
+  spaceCommonDir,
+  spaceDirOf,
+} from "./card-menu";
+import { withRepoColor, type RepoColor } from "../core/repo-color";
 import {
   filterSpaces,
   olderHost,
@@ -35,6 +44,7 @@ import { SpaceActions } from "../core/space-actions";
 import { ExternalEditor } from "../core/external-editor";
 import { Machines } from "../core/machines";
 import { resumeUnavailable } from "../core/session-resume";
+import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
 import { sidebarMenuItems, type SidebarMenuAction } from "./sidebar-menu";
@@ -137,6 +147,7 @@ export class Sidebar {
       markable,
       pinned,
       resumeUnavailable(id),
+      newSpaceUnavailable(id),
     );
     // A remote space opens over ssh: an editor without remote support is not offered (#1005).
     const noRemote = kind === "workspace" && !local ? this.editor.remoteBlock() : null;
@@ -189,6 +200,7 @@ export class Sidebar {
       ui: this.ui,
       sort: this.sort,
       dir: (id: string) => spaceDirOf(this.store.allSpaces(), id),
+      repo: (id: string) => spaceCommonDir(this.store.allSpaces(), id),
       configure: (id: string) => this.configOpened.emit(id),
       chooseSort: (mode: string) => this.chooseSort(mode),
     };
@@ -210,8 +222,33 @@ export class Sidebar {
       void this.snippets.run(snippet, this.paneOf(at.id));
       return;
     }
+    if (at && picked === CHANGE_COLOR) {
+      this.openColorMenu(at.id, { x: at.x, y: at.y });
+      return;
+    }
     if (at && runCardEntry(picked, at.id, this.cardMenu, this.spaceActions)) return;
     if (at) this.menuAction.emit({ kind: at.kind, id: at.id, action });
+  }
+
+  /** Where the color menu of a repository is open (#1433); `null` when closed. */
+  protected readonly colorMenuAt = signal<{ repo: string; x: number; y: number } | null>(null);
+
+  /** Opens after the space menu is gone, so closing this one returns the focus to its opener. */
+  private openColorMenu(spaceId: string, at: { x: number; y: number }): void {
+    const repo = spaceCommonDir(this.store.allSpaces(), spaceId);
+    if (!repo) return;
+    afterNextRender(() => this.colorMenuAt.set({ repo, ...at }), { injector: this.injector });
+  }
+
+  protected colorGroups(repo: string): MenuGroup[] {
+    return colorGroups(repo, this.settings.settings().repoColors);
+  }
+
+  protected chooseColor(repo: string, picked: string): void {
+    this.colorMenuAt.set(null);
+    const color = picked === "auto" ? null : (picked as RepoColor);
+    const chosen = this.settings.settings().repoColors;
+    void this.settings.setRepoColors(withRepoColor(chosen, repo, color));
   }
 
   private readonly injector = inject(Injector);
@@ -353,6 +390,7 @@ export class Sidebar {
   private readonly settings = inject(SettingsStore);
   private readonly rows = computed(() => this.settings.settings().sidebarRows);
   private readonly showBase = computed(() => this.settings.settings().sidebarShowBaseBranch);
+  private readonly repoColors = computed(() => this.settings.settings().repoColors);
 
   protected readonly ui = inject(UiState);
   protected readonly writeError = this.settings.writeError;
@@ -415,7 +453,7 @@ export class Sidebar {
       ),
   );
   protected readonly nodes = computed(() =>
-    spaceNodes(this.filtered(), this.rows(), this.showBase()),
+    spaceNodes(this.filtered(), this.rows(), this.showBase(), this.repoColors()),
   );
 
   /** Keyboard navigation of the cards layout (#937). */
