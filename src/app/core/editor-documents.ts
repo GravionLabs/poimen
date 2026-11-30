@@ -35,7 +35,7 @@ export type SaveResult = "saved" | "conflict" | "failed";
 type Written = { state: "saved"; hash: string } | { state: "conflict" };
 
 /** The message of `preview_read` for a missing file. */
-const MISSING = "The file does not exist";
+export const MISSING = "The file does not exist";
 
 export function isDirty(doc: EditorDocument): boolean {
   return doc.text !== doc.saved;

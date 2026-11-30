@@ -12,12 +12,13 @@ import {
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { Attention } from "../core/attention";
-import { EditorDocuments } from "../core/editor-documents";
+import { EditorDocuments, MISSING } from "../core/editor-documents";
 import { EditorTabs, paneEditorTab } from "../core/editor-tabs";
 import { ExternalEditor } from "../core/external-editor";
 import { Keymap } from "../core/keymap";
 import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
+import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { UnsavedChanges } from "../core/unsaved-changes";
 import { previewTitles } from "../file-preview/preview-model";
@@ -61,6 +62,7 @@ export class PaneEditor {
   private readonly store = inject(SpacesStore);
   private readonly states = inject(PaneEditorStates);
   private readonly keymap = inject(Keymap);
+  private readonly layouts = inject(UiState).paneEditors;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private readonly documents = inject(EditorDocuments);
@@ -170,11 +172,36 @@ export class PaneEditor {
       if (turn !== this.sequence) return;
       this.error.set(null);
       this.paneRoot.set(root);
-      if (this.state().root() === null) this.state().root.set(root);
+      if (this.state().root() === null) {
+        this.state().root.set(root);
+        await this.restore(root);
+      }
     } catch (e) {
       if (turn !== this.sequence) return;
       this.error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** Brings back the layout stored for this pane when it works in the same root (#1407). */
+  private async restore(root: string): Promise<void> {
+    const stored = this.layouts.stored()[this.id()];
+    await this.state().restore(root, stored?.root === root ? stored : undefined, (path) =>
+      this.exists(path),
+    );
+  }
+
+  /** Whether the file is there: only a missing one is gone, any other failure keeps its tab. */
+  private async exists(path: string): Promise<boolean> {
+    try {
+      await this.bridge.invoke("preview_read", { path });
+      return true;
+    } catch (e) {
+      return !(e instanceof Error ? e.message : String(e)).includes(MISSING);
+    }
+  }
+
+  protected setScroll(path: string, top: number): void {
+    this.state().setScroll(path, top);
   }
 
   /** The keys of the editor and its children, so only while it has the focus. */

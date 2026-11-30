@@ -100,6 +100,13 @@ export class PaneEditorFile {
   }
   /** The view scrolled to `position`. */
   @Output() readonly positioned = new EventEmitter<void>();
+  protected readonly top = signal<number | null>(null);
+  /** Where the view scrolls to once its text is shown: the position stored for the file (#1407). */
+  @Input() set scroll(value: number | null) {
+    this.top.set(value);
+  }
+  /** The scroll position (px) of the view, as the user leaves it. */
+  @Output() readonly scrolled = new EventEmitter<number>();
 
   protected readonly target = computed(() => {
     const wanted = this.wanted();

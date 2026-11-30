@@ -1,10 +1,23 @@
-import { Injectable, effect, inject, signal, untracked } from "@angular/core";
+import {
+  Injectable,
+  effect,
+  inject,
+  Injector,
+  signal,
+  untracked,
+  type EffectRef,
+} from "@angular/core";
+import { joinPath } from "../core/path";
+import {
+  TREE_DEFAULT_WIDTH,
+  clampTreeWidth,
+  type StoredPaneEditor,
+} from "../core/pane-editor-layouts";
 import { EditorTabs, moveItem, paneEditorPane } from "../core/editor-tabs";
+import { UiState } from "../core/ui-state";
 import { TreeView } from "../file-tree/file-tree-state";
 
-export const TREE_MIN_WIDTH = 140;
-export const TREE_MAX_WIDTH = 600;
-export const TREE_DEFAULT_WIDTH = 240;
+export { TREE_DEFAULT_WIDTH, TREE_MAX_WIDTH, TREE_MIN_WIDTH } from "../core/pane-editor-layouts";
 
 /** A place in a file the view scrolls to once; `line` and `column` start at 1. */
 export interface FilePosition {
@@ -34,6 +47,18 @@ export class PaneEditorState {
   readonly position = signal<FilePosition | null>(null);
   readonly treeOpen = signal(true);
   readonly treeWidth = signal(TREE_DEFAULT_WIDTH);
+  /** The scroll position (px) per file path, kept with the layout (#1407). */
+  readonly scroll = new Map<string, number>();
+  /**
+   * False until the stored layout is restored: nothing is stored before, so a first write does not
+   * overwrite what is still to be read.
+   */
+  readonly ready = signal(false);
+  private readonly onScroll: () => void;
+
+  constructor(onScroll: () => void = () => {}) {
+    this.onScroll = onScroll;
+  }
 
   /** Another root: nothing of the old tree stays. */
   switchTo(root: string): void {
@@ -42,6 +67,7 @@ export class PaneEditorState {
     this.files.set([]);
     this.file.set(null);
     this.position.set(null);
+    this.scroll.clear();
   }
 
   /**
@@ -82,28 +108,148 @@ export class PaneEditorState {
   move(from: number, to: number): void {
     this.files.update((files) => moveItem(files, from, to));
   }
+
+  /** Remembers where the view of `path` scrolled to (px). */
+  setScroll(path: string, top: number): void {
+    const at = Math.round(top);
+    if (this.scroll.get(path) === at) return;
+    this.scroll.set(path, at);
+    this.onScroll();
+  }
+
+  scrollOf(path: string): number | null {
+    return this.scroll.get(path) ?? null;
+  }
+
+  /**
+   * Brings back what `stored` shows (#1407) once the root is known: the expanded folders, the tree
+   * width, the file tabs and the active file. A file that no longer exists (`exists`) is dropped.
+   * Without `stored` only the layout becomes ready to be stored.
+   */
+  async restore(
+    root: string,
+    stored: StoredPaneEditor | undefined,
+    exists: (path: string) => Promise<boolean>,
+  ): Promise<void> {
+    if (!stored) {
+      this.ready.set(true);
+      return;
+    }
+    this.tree().expanded.set(new Set(stored.expanded));
+    this.treeWidth.set(clampTreeWidth(stored.treeWidth));
+    const tabs: FileTab[] = [];
+    for (const { path, pinned } of stored.files) {
+      const absolute = joinPath(root, path);
+      if (await exists(absolute)) tabs.push({ path: absolute, pinned });
+    }
+    // Nothing the user opened meanwhile is replaced.
+    if (this.root() === root && this.files().length === 0) {
+      const kept = new Set(tabs.map((t) => t.path));
+      const active = stored.active === null ? null : joinPath(root, stored.active);
+      this.files.set(tabs);
+      this.file.set(active !== null && kept.has(active) ? active : (tabs[0]?.path ?? null));
+      for (const [path, top] of Object.entries(stored.scroll)) {
+        const absolute = joinPath(root, path);
+        if (kept.has(absolute)) this.scroll.set(absolute, top);
+      }
+    }
+    this.ready.set(true);
+  }
+
+  /** What to store: `null` while there is no root or the stored layout is not restored yet. */
+  stored(): StoredPaneEditor | null {
+    const root = this.root();
+    if (root === null || !this.ready()) return null;
+    const below = joinPath(root, "");
+    const relative = (path: string) => (path.startsWith(below) ? path.slice(below.length) : null);
+    const files: { path: string; pinned: boolean }[] = [];
+    for (const { path, pinned } of this.files()) {
+      const rel = relative(path);
+      if (rel !== null) files.push({ path: rel, pinned });
+    }
+    const active = this.file();
+    const activeRel = active === null ? null : relative(active);
+    const scroll: Record<string, number> = {};
+    for (const file of files) {
+      const top = this.scroll.get(joinPath(root, file.path));
+      if (top !== undefined) scroll[file.path] = top;
+    }
+    return {
+      root,
+      files,
+      active: files.some((f) => f.path === activeRel) ? activeRel : null,
+      expanded: [...this.tree().expanded()],
+      treeWidth: clampTreeWidth(this.treeWidth()),
+      scroll,
+    };
+  }
 }
 
-/** The state of each open pane editor, by pane; closing its tab drops it. Not persisted (#1407). */
+interface Held {
+  state: PaneEditorState;
+  /** Stores the layout whenever it changes; destroyed with the state. */
+  ref: EffectRef;
+  /** The debounced store of a scroll position. */
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+/** Scroll positions are stored this long after the last one (ms). */
+const SCROLL_SAVE_DELAY = 500;
+
+/**
+ * The state of each open pane editor, by pane; closing its tab drops it and its stored layout.
+ * Each one stores its layout in the UI state as it changes (#1407).
+ */
 @Injectable({ providedIn: "root" })
 export class PaneEditorStates {
-  private readonly states = new Map<string, PaneEditorState>();
+  private readonly held = new Map<string, Held>();
+  private readonly layouts = inject(UiState).paneEditors;
+  private readonly injector = inject(Injector);
 
   constructor() {
     const editor = inject(EditorTabs);
     effect(() => {
       const open = new Set([...editor.openIds()].map(paneEditorPane));
       untracked(() => {
-        for (const paneId of this.states.keys()) {
-          if (!open.has(paneId)) this.states.delete(paneId);
+        for (const paneId of this.held.keys()) {
+          if (!open.has(paneId)) this.forget(paneId);
         }
       });
     });
   }
 
   of(paneId: string): PaneEditorState {
-    let state = this.states.get(paneId);
-    if (!state) this.states.set(paneId, (state = new PaneEditorState()));
+    const existing = this.held.get(paneId);
+    if (existing) return existing.state;
+    const state = new PaneEditorState(() => this.storeSoon(paneId));
+    const ref = effect(
+      () => {
+        const stored = state.stored();
+        // `null` means "not yet": only a layout that is there replaces the stored one.
+        if (stored) untracked(() => this.layouts.set(paneId, stored));
+      },
+      { injector: this.injector },
+    );
+    this.held.set(paneId, { state, ref });
     return state;
+  }
+
+  private storeSoon(paneId: string): void {
+    const held = this.held.get(paneId);
+    if (!held) return;
+    clearTimeout(held.timer);
+    held.timer = setTimeout(() => {
+      const stored = held.state.stored();
+      if (stored) this.layouts.set(paneId, stored);
+    }, SCROLL_SAVE_DELAY);
+  }
+
+  private forget(paneId: string): void {
+    const held = this.held.get(paneId);
+    if (!held) return;
+    clearTimeout(held.timer);
+    held.ref.destroy();
+    this.held.delete(paneId);
+    this.layouts.set(paneId, null);
   }
 }
