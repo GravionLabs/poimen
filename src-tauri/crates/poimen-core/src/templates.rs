@@ -138,7 +138,7 @@ pub fn agent_command(
 }
 
 /// The agents of the first-start defaults, in order of preference (harness ids).
-const SEED_AGENTS: [&str; 2] = ["claude", "copilot"];
+const SEED_AGENTS: [&str; 3] = ["claude", "copilot", "opencode"];
 
 /// The agents of `SEED_AGENTS` whose program `available` finds on the PATH, in that order.
 pub fn installed_agents(available: impl Fn(&str) -> bool) -> Vec<String> {
@@ -152,7 +152,7 @@ pub fn installed_agents(available: impl Fn(&str) -> bool) -> Vec<String> {
 }
 
 /// The seeded layout for `agents` (harness ids of `SEED_AGENTS`): an agent pane per entry, the
-/// first is the root pane, the others split right of it, and always a `shell` pane below the first
+/// first is the root pane, each other one splits right of the one before it, and always a `shell` pane below the first
 /// agent, or the root when there is none.
 pub fn seeded_layout(agents: &[String]) -> Layout {
     let harnesses = crate::harness::default_harnesses();
@@ -166,7 +166,7 @@ pub fn seeded_layout(agents: &[String]) -> Layout {
             name: h.id.clone(),
             command: Some(Cmd::Argv(harness::build_argv(h, None, None)).line()),
             split: (i > 0).then(|| Split {
-                from: agents[0].id.clone(),
+                from: agents[i - 1].id.clone(),
                 direction: SplitDirection::Right,
                 ratio: 0.5,
             }),
@@ -184,19 +184,29 @@ pub fn seeded_layout(agents: &[String]) -> Layout {
     Layout { panes }
 }
 
-/// Whether `layout` is a seeded one: [`seeded_layout`] of any set of `SEED_AGENTS`, in either
+/// Whether `layout` is a seeded one: [`seeded_layout`] of any set of `SEED_AGENTS`, in any
 /// order (the setup writes the chosen agent first).
 pub fn is_seeded_layout(layout: &Layout) -> bool {
-    let [a, b] = SEED_AGENTS.map(str::to_owned);
-    [
-        vec![],
-        vec![a.clone()],
-        vec![b.clone()],
-        vec![a.clone(), b.clone()],
-        vec![b, a],
-    ]
-    .iter()
-    .any(|agents| seeded_layout(agents) == *layout)
+    arrangements(&SEED_AGENTS)
+        .iter()
+        .any(|agents| seeded_layout(agents) == *layout)
+}
+
+/// Every ordered selection of `ids`, the empty one included.
+fn arrangements(ids: &[&str]) -> Vec<Vec<String>> {
+    let mut out = vec![Vec::new()];
+    for (i, id) in ids.iter().enumerate() {
+        let mut rest = ids.to_vec();
+        rest.remove(i);
+        for tail in arrangements(&rest) {
+            out.push(
+                std::iter::once((*id).to_owned())
+                    .chain(tail)
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+    out
 }
 
 /// The first-start defaults for a config without `spaces.layout` and `spaceTemplates`: the layout
@@ -419,6 +429,23 @@ mod tests {
     }
 
     #[test]
+    fn three_seeded_agents_sit_side_by_side_with_opencode_last() {
+        let (l, agent) = seeded(|_| true);
+        assert_eq!(agent, "claude");
+        let names: Vec<_> = l.panes.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["claude", "copilot", "opencode", "shell"]);
+        assert_eq!(l.panes[2].command.as_deref(), Some("opencode"));
+        let split = l.panes[2].split.as_ref().unwrap();
+        assert_eq!(
+            (split.from.as_str(), split.direction),
+            ("copilot", SplitDirection::Right)
+        );
+        assert_eq!(l.panes[3].split.as_ref().unwrap().from, "claude");
+        let config = crate::layout::to_config(&l);
+        assert_eq!(crate::layout::parse_layout_value(&config).unwrap(), l);
+    }
+
+    #[test]
     fn the_seeded_layout_round_trips_through_the_config_schema() {
         let (l, _) = seeded(|p| p == "claude");
         let config = crate::layout::to_config(&l);
@@ -478,8 +505,9 @@ mod tests {
 
     #[test]
     fn installed_agents_keep_the_seed_order_and_ignore_others() {
-        let all = installed_agents(|p| p == "copilot" || p == "claude" || p == "gemini");
-        assert_eq!(all, ["claude", "copilot"]);
+        let all = installed_agents(|p| p != "unrelated");
+        assert_eq!(all, ["claude", "copilot", "opencode"]);
+        assert_eq!(installed_agents(|p| p == "opencode"), ["opencode"]);
         assert_eq!(installed_agents(|p| p == "copilot"), ["copilot"]);
         assert!(installed_agents(|_| false).is_empty());
     }
@@ -500,6 +528,9 @@ mod tests {
             vec!["claude"],
             vec!["copilot"],
             vec!["claude", "copilot"],
+            vec!["opencode"],
+            vec!["claude", "opencode"],
+            vec!["claude", "copilot", "opencode"],
         ] {
             assert!(
                 is_seeded_layout(&seeded(|p| found.contains(&p)).0),
@@ -509,6 +540,11 @@ mod tests {
         assert!(is_seeded_layout(&seeded_layout(&[
             "copilot".into(),
             "claude".into()
+        ])));
+        assert!(is_seeded_layout(&seeded_layout(&[
+            "opencode".into(),
+            "claude".into(),
+            "copilot".into()
         ])));
         let mut edited = seeded(|_| true).0;
         edited.panes[0].command = Some("claude --verbose".into());

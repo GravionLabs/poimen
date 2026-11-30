@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 
 #[path = "mcp_write/group.rs"]
 mod group;
+#[cfg(unix)]
+#[path = "mcp_write/hookless.rs"]
+mod hookless;
 
 struct Fixture {
     dir: ServerDir,

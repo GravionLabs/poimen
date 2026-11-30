@@ -5,6 +5,8 @@
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
+#[path = "support/opencode.rs"]
+mod opencode;
 use std::io::Cursor;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -634,4 +636,28 @@ fn an_answer_cannot_add_worktrees_that_were_not_asked() {
     assert_eq!(r["structuredContent"]["granted"], true, "{r}");
     assert_eq!(r["structuredContent"]["grant"]["worktrees"], false, "{r}");
     assert!(!f.client.agent_grants().unwrap().grants[0].worktrees);
+}
+
+#[test]
+fn a_grant_does_not_cover_a_start_that_reports_no_status() {
+    let f = fixture("hookless");
+    let (home, _) = opencode::home(&f._dir.join("."));
+    let (_, _seen) = grant(&f, &[&f.api], &["start_agent"], 1);
+    let asked = answer_confirm(&f, false);
+    let env = Env {
+        terminal_id: Some(&f.lead),
+        home: Some(home),
+        confirm_wait: Duration::from_secs(5),
+        events_dir: None,
+    };
+    let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "start_agent", "arguments": {"space": f.api, "harness": "opencode"}}});
+    let mut out = Vec::new();
+    mcp::serve_with(&f.client, &env, Cursor::new(format!("{msg}\n")), &mut out).unwrap();
+    let Event::AgentConfirmRequested { text, .. } = asked.join().unwrap() else {
+        unreachable!()
+    };
+    assert!(text.contains("grant cannot count it"), "{text}");
+    let answer = String::from_utf8(out).unwrap();
+    assert!(answer.contains("declined"), "{answer}");
 }
