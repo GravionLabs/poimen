@@ -3,7 +3,6 @@ import { idLists, withMark } from "./card-marks";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
 import { SpacePanelState, parseSpacePanel, type StoredSpacePanel } from "./space-panel-state";
-import { parseImageDiffMode, type ImageDiffMode } from "./image-diff-mode";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -47,6 +46,9 @@ export type GithubPage = "inbox" | "pulls" | "issues" | "milestones";
 export function isGithubPage(value: unknown): value is GithubPage {
   return value === "inbox" || value === "pulls" || value === "issues" || value === "milestones";
 }
+
+/** How the Changes tab compares the two versions of a changed image (#1332). */
+export type ImageDiffMode = "split" | "swipe" | "onion";
 
 export interface LayoutState {
   sidebarWidth: number;
@@ -241,7 +243,7 @@ export function parseLayout(raw: string | null): LayoutState {
     if (Object.keys(comments).length) state.lineComments = comments;
     if (changesLayout === "inline" || changesLayout === "split")
       state.changesLayout = changesLayout;
-    state.imageDiffMode = parseImageDiffMode(imageDiffMode);
+    if (imageDiffMode === "swipe" || imageDiffMode === "onion") state.imageDiffMode = imageDiffMode;
     if (flowDirection === "TB" || flowDirection === "LR") state.flowDirection = flowDirection;
     const columns = parseEventColumns(eventColumns);
     if (columns) state.eventColumns = columns;

@@ -9,10 +9,11 @@ import {
   untracked,
 } from "@angular/core";
 import { HxMessage, HxSelectButton, HxSlider } from "@gravionlabs/helix-ui";
-import { IMAGE_DIFF_MODES, type ImageDiffMode } from "../core/image-diff-mode";
-import { UiState } from "../core/ui-state";
-import { decodeBase64 } from "../file-preview/preview-model";
-import type { ImageSide } from "./changes";
+import { UiState, type ImageDiffMode } from "../core/ui-state";
+import { decodeBase64, formatSize } from "../file-preview/preview-model";
+import type { FileContent, ImageSide } from "./changes";
+
+export type ImageContent = Extract<FileContent, { state: "image" | "image_too_large" }>;
 
 interface PixelSize {
   width: number;
@@ -62,8 +63,8 @@ function version(id: "old" | "new") {
 /**
  * The diff of a changed image (#1332): old and new side by side, as a swipe (old left of the
  * divider, new right of it) or as onion skin (the new one over the old one with an opacity). An
- * added or deleted image shows its one side. The chosen mode is kept in `UiState`. Like the file
- * preview it shows `blob:` URLs through `<img>`.
+ * added or deleted image shows its one side, one over the cap a note. The chosen mode is kept in
+ * `UiState`. Like the file preview it shows `blob:` URLs through `<img>`.
  */
 @Component({
   selector: "app-image-diff",
@@ -87,6 +88,12 @@ function version(id: "old" | "new") {
     }
     .spacer {
       flex: 1;
+    }
+    .note {
+      margin: auto;
+      max-width: 420px;
+      text-align: center;
+      color: var(--h-text-muted-color);
     }
     hx-slider {
       width: 160px;
@@ -163,20 +170,22 @@ export class ImageDiff {
   @Input({ required: true }) set name(value: string) {
     this.fileName.set(value);
   }
-  @Input({ required: true }) set old(value: ImageSide | null) {
-    this.before.source.set(value);
-  }
-  @Input({ required: true }) set new(value: ImageSide | null) {
-    this.after.source.set(value);
+  @Input({ required: true }) set content(value: ImageContent) {
+    const image = value.state === "image" ? value : null;
+    this.tooLarge.set(value.state === "image_too_large" ? value : null);
+    this.before.source.set(image?.old ?? null);
+    this.after.source.set(image?.new ?? null);
   }
 
   protected readonly fileName = signal("");
+  protected readonly tooLarge = signal<Extract<ImageContent, { limit: number }> | null>(null);
+  protected readonly formatSize = formatSize;
   /** The swipe divider or the opacity of the new image, in percent. */
   protected readonly position = signal(50);
   protected readonly mode = this.ui.imageDiffMode;
-  protected readonly modeOptions = IMAGE_DIFF_MODES.map((value) => ({
+  protected readonly modeOptions = Object.entries(MODE_LABEL).map(([value, label]) => ({
     value,
-    label: MODE_LABEL[value],
+    label,
   }));
 
   /** The versions the file has: both, or the one of an added or deleted file. */

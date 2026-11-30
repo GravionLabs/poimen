@@ -18,7 +18,6 @@ import { ExternalEditor, joinPath } from "../core/external-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import { UiState } from "../core/ui-state";
-import { formatSize } from "../file-preview/preview-model";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { sectionsOf, splitPath } from "./change-sections";
 import {
@@ -350,7 +349,6 @@ export class ChangesView {
   }));
   protected readonly statusLetter = statusLetter;
   protected readonly split = splitPath;
-  protected readonly formatSize = formatSize;
   protected readonly sections = computed(() => sectionsOf(this.changes.files()));
   /** The files a Discard waits to confirm. */
   protected readonly discarding = signal<ChangedFile[] | null>(null);

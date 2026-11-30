@@ -82,8 +82,7 @@ async function settle(f: Rendered) {
 async function render(old: ImageSide | null, next: ImageSide | null) {
   const f = TestBed.createComponent(ImageDiff);
   f.componentRef.setInput("name", "logo.png");
-  f.componentRef.setInput("old", old);
-  f.componentRef.setInput("new", next);
+  f.componentRef.setInput("content", { state: "image", old, new: next });
   await settle(f);
   return f;
 }
@@ -215,8 +214,8 @@ describe("the image diff", () => {
 
   it("replaces and revokes only the URL of a changed version, and all on destroy", async () => {
     const f = await both();
-    f.componentRef.setInput("old", side("OLD"));
-    f.componentRef.setInput("new", side("OTHER"));
+    const next = { state: "image", old: side("OLD"), new: side("OTHER") };
+    f.componentRef.setInput("content", next);
     await settle(f);
     expect(revoked).toEqual(["blob:test/2"]);
     expect(img(f, "Old").getAttribute("src")).toBe("blob:test/1");
@@ -252,6 +251,13 @@ describe("an image in the Changes tab", () => {
     const f = TestBed.createComponent(ChangesView);
     f.componentRef.setInput("dir", "/repo");
     await settle(f);
+    // `@defer` loads on idle: wait until the block is there.
+    await vi.waitFor(async () => {
+      await settle(f);
+      expect(
+        f.nativeElement.querySelector("app-image-diff .bar, app-image-diff .note"),
+      ).not.toBeNull();
+    });
     return f;
   }
 
@@ -264,9 +270,10 @@ describe("an image in the Changes tab", () => {
 
   it("says why an image over the cap is not shown", async () => {
     const f = await view({ state: "image_too_large", size: 31457280, limit: 20971520 });
-    expect(find(f, ".diff .note").textContent!.replace(/\s+/g, " ").trim()).toBe(
+    expect(find(f, "app-image-diff .note").textContent!.replace(/\s+/g, " ").trim()).toBe(
       "Image too large to show (30.0 MiB, the limit is 20.0 MiB). Open the file in an external editor.",
     );
-    expect(f.nativeElement.querySelector("app-image-diff")).toBeNull();
+    expect(f.nativeElement.querySelector("img")).toBeNull();
+    expect(f.nativeElement.querySelector("app-image-diff hx-select-button")).toBeNull();
   });
 });
