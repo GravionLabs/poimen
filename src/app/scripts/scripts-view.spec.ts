@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { signal } from "@angular/core";
+import { TestBed, getTestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs";
+import type { ScriptList, ScriptRow } from "../core/scripts";
+import type { Space, Terminal } from "../core/snapshot";
+import { SpacesStore } from "../core/spaces-store";
+import { tauri } from "../core/tauri.mock";
+import { UI_STORAGE } from "../core/ui-state";
+import { ScriptEditor } from "./script-editor";
+import { ScriptsView } from "./scripts-view";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("../core/tauri.mock")).tauri.listen,
+}));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+beforeAll(() => {
+  try {
+    getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  } catch {
+    // already initialized by the shared setup
+  }
+});
+
+const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
+  path: `/s/${name}.md`,
+  fileName: `${name}.md`,
+  name,
+  description: null,
+  harness: "claude",
+  triggers: [],
+  errors: [],
+  hidden: null,
+  trust: null,
+  ...more,
+});
+
+const listOf = (more: Partial<ScriptList> = {}): ScriptList => ({
+  projectDir: "/work/app/.agents/scripts",
+  projectDirExists: true,
+  userDir: "/home/u/.config/agent-scripts/scripts",
+  project: [],
+  user: [],
+  errors: [],
+  ...more,
+});
+
+const space = (id: string, more: Partial<Space> = {}): Space => ({
+  space_id: id,
+  label: id,
+  number: 1,
+  agent_status: "unknown",
+  cwd: `/work/${id}`,
+  ...more,
+});
+
+const spaces = signal<Space[]>([]);
+const panes = signal(new Map<string, Terminal>());
+
+async function render(list: ScriptList = listOf(), focus: string | null = "app") {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
+      { provide: SpacesStore, useValue: { all: () => ({ spaces: spaces() }), panes } },
+    ],
+  });
+  TestBed.overrideComponent(ScriptsView, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/scripts/scripts-view.html", "utf8"),
+    },
+  });
+  TestBed.overrideComponent(ScriptEditor, {
+    set: { templateUrl: undefined, styleUrl: undefined, template: "" },
+  });
+  tauri.answer("scripts_list", () => list);
+  const editor = TestBed.inject(EditorTabs);
+  if (focus) editor.openSpace(focus);
+  TestBed.tick();
+  editor.openScripts();
+  const fixture = TestBed.createComponent(ScriptsView);
+  const el = fixture.nativeElement as HTMLElement;
+  const show = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await Promise.resolve();
+    fixture.detectChanges();
+  };
+  await show();
+  return { fixture, editor, el, show };
+}
+
+const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+const group = (el: HTMLElement, id: "project" | "user") => el.querySelector(`[data-testid=${id}]`)!;
+const rows = (el: Element) => [...el.querySelectorAll("[data-testid=script]")];
+
+beforeEach(() => {
+  tauri.reset();
+  spaces.set([space("app"), space("other"), space("box::far", { machine: "box" })]);
+});
+
+describe("ScriptsView", () => {
+  it("is the tab of its own kind", () => {
+    expect(tabKind(SCRIPTS_TAB)).toBe("scripts");
+  });
+
+  it("lists project and user scripts in two groups with description, harness and triggers", async () => {
+    const { el } = await render(
+      listOf({
+        project: [
+          row("review", {
+            description: "Reviews the diff",
+            triggers: ["schedule 0 9 * * 1 (UTC)"],
+            trust: "trusted",
+          }),
+        ],
+        user: [row("notes", { harness: "copilot" })],
+      }),
+    );
+    const [review] = rows(group(el, "project"));
+    expect(text(review.querySelector("[data-testid=title]"))).toBe("review");
+    expect(text(review.querySelector("[data-testid=description]"))).toBe("Reviews the diff");
+    expect(text(review.querySelector("[data-testid=meta]"))).toBe(
+      "claude · triggers: schedule 0 9 * * 1 (UTC)",
+    );
+    const [notes] = rows(group(el, "user"));
+    expect(text(notes.querySelector("[data-testid=meta]"))).toBe("copilot · triggers: none");
+    expect(tauri.calls("scripts_list")).toEqual([{ dir: "/work/app" }]);
+  });
+
+  it("shows why a user script is hidden", async () => {
+    const { el } = await render(
+      listOf({ user: [row("a", { hidden: "Hidden: the project script a.md replaces it" })] }),
+    );
+    expect(text(el.querySelector("[data-testid=hidden-reason]"))).toBe(
+      "Hidden: the project script a.md replaces it",
+    );
+    expect(el.querySelector("[data-testid=title]")?.className).toContain("secondary");
+  });
+
+  it("lists an invalid file by its file name with every reason", async () => {
+    const { el } = await render(
+      listOf({
+        project: [
+          row("other", {
+            fileName: "bad.md",
+            errors: ["timeout: too long", "body: empty"],
+          }),
+          row("good"),
+        ],
+      }),
+    );
+    const [bad, good] = rows(group(el, "project"));
+    expect(text(bad.querySelector("[data-testid=title]"))).toBe("bad.md");
+    expect([...bad.querySelectorAll("[data-testid=reason]")].map(text)).toEqual([
+      "timeout: too long",
+      "body: empty",
+    ]);
+    expect(text(good.querySelector("[data-testid=title]"))).toBe("good");
+  });
+
+  it("tags an untrusted and a changed project script, not a trusted or a user script", async () => {
+    const { el } = await render(
+      listOf({
+        project: [
+          row("a", { trust: "untrusted" }),
+          row("b", { trust: "changed" }),
+          row("c", { trust: "trusted" }),
+        ],
+        user: [row("d")],
+      }),
+    );
+    const tags = rows(el).map((r) => text(r.querySelector("[data-testid=trust]")));
+    expect(tags).toEqual(["Not trusted", "Changed", "", ""]);
+  });
+
+  it("shows the hint for a remote space and the user scripts of this machine only", async () => {
+    const { el } = await render(
+      listOf({ projectDir: null, projectDirExists: false, user: [row("mine")] }),
+      "box::far",
+    );
+    expect(text(el.querySelector("[data-testid=remote]"))).toBe(
+      "Scripts of remote spaces come with #1097",
+    );
+    expect(rows(group(el, "user"))).toHaveLength(1);
+    expect(tauri.calls("scripts_list")).toEqual([{ dir: null }]);
+    expect(tauri.calls("scripts_watch")).toEqual([{ dir: null }]);
+  });
+
+  it("names the directory in the empty state of a space without scripts", async () => {
+    const { el } = await render(listOf({ projectDirExists: false }));
+    expect(text(el.querySelector("[data-testid=project-empty]"))).toContain(
+      "/work/app/.agents/scripts",
+    );
+    expect(text(el.querySelector("[data-testid=user-empty]"))).toContain(
+      "/home/u/.config/agent-scripts/scripts",
+    );
+  });
+
+  it("names the directory in the empty state without a space", async () => {
+    const { el } = await render(listOf({ projectDir: null, projectDirExists: false }), null);
+    expect(text(el.querySelector("[data-testid=no-space]"))).toContain(".agents/scripts/");
+    expect(tauri.calls("scripts_list")).toEqual([{ dir: null }]);
+  });
+
+  it("shows a directory error and a failed call", async () => {
+    const { el } = await render(listOf({ errors: ["/x: denied"] }));
+    expect(text(el.querySelector("[data-testid=directory-error]"))).toContain("/x: denied");
+    tauri.reset();
+    const failed = await render(listOf());
+    tauri.answer("scripts_list", () => {
+      throw new Error("boom");
+    });
+    tauri.emit("scripts", { dir: "/work/app" });
+    await failed.show();
+    expect(text(failed.el.querySelector("[data-testid=error]"))).toContain("boom");
+  });
+
+  it("reads again on a change of its directory only", async () => {
+    const { el, show } = await render();
+    tauri.answer("scripts_list", () => listOf({ project: [row("new")] }));
+    tauri.emit("scripts", { dir: "/work/other" });
+    await show();
+    expect(rows(el)).toHaveLength(0);
+    tauri.emit("scripts", { dir: "/work/app" });
+    await show();
+    expect(rows(el)).toHaveLength(1);
+  });
+
+  it("follows the focused space and moves its watch", async () => {
+    const { editor, show, fixture } = await render();
+    expect(tauri.calls("scripts_watch").at(-1)).toEqual({ dir: "/work/app" });
+    // Only what the focus change causes (the fixture of an earlier test unwatches late).
+    tauri.invoke.mockClear();
+    editor.activate(spaceTab("app"));
+    editor.openSpace("other");
+    await show();
+    expect(tauri.calls("scripts_unwatch")).toEqual([{ dir: "/work/app" }]);
+    expect(tauri.calls("scripts_watch")).toEqual([{ dir: "/work/other" }]);
+    fixture.destroy();
+    expect(tauri.calls("scripts_unwatch").at(-1)).toEqual({ dir: "/work/other" });
+  });
+});

@@ -1,0 +1,17 @@
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-1);
+  margin: 0 0 var(--h-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.current {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.question {
+  margin: 0;
+}

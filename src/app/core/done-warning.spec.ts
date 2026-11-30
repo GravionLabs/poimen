@@ -150,8 +150,8 @@ describe("done with a warning (#1152)", () => {
     expect(rule).toContain("var(--status-warning)");
     expect(rule).toContain("rotate(45deg)");
     expect(css).toMatch(/--status-warning: var\(--status-blocked\)/);
-    const tab = readFileSync("src/app/app.html", "utf8");
-    expect(tab).toContain('[class.warning]="p?.agent_tone !== undefined"');
+    const tab = readFileSync("src/app/tab-head/tab-head.html", "utf8");
+    expect(tab).toContain('[class.warning]="warning"');
     const card = readFileSync("src/app/sidebar/space-card.html", "utf8");
     expect(card.match(/\[class\.warning\]/g)?.length).toBeGreaterThanOrEqual(4);
   });

@@ -21,14 +21,18 @@ export function watchErrors(page: Page): () => string[] {
   return () => errors;
 }
 
-/** Saved UI state every test starts from (a wider sidebar, as the screenshots). */
-async function startFrom(page: Page): Promise<() => string[]> {
+/** Saved UI state every test starts from (a wider sidebar, as the screenshots), not a first start. */
+const SEEN = { sidebarWidth: 340, defaultsSeeded: true };
+
+/** Sets `state` as the saved UI state, once: a reload keeps what the app saved. */
+async function startFrom(page: Page, state: object = SEEN): Promise<() => string[]> {
   const errors = watchErrors(page);
   await page.clock.setFixedTime(Date.parse(TIME));
-  await page.addInitScript(
-    (state) => localStorage.setItem("poimen.ui-state", state),
-    JSON.stringify({ sidebarWidth: 340 }),
-  );
+  await page.addInitScript((state) => {
+    if (!localStorage.getItem("poimen.ui-state")) {
+      localStorage.setItem("poimen.ui-state", state);
+    }
+  }, JSON.stringify(state));
   return errors;
 }
 
@@ -43,8 +47,9 @@ export async function openDemo(page: Page): Promise<() => string[]> {
 export async function openFake(
   page: Page,
   answers: Record<string, unknown>,
+  state?: object,
 ): Promise<() => string[]> {
-  const errors = await startFrom(page);
+  const errors = await startFrom(page, state);
   await page.addInitScript((fake) => {
     window.__demoFake = fake;
   }, answers);

@@ -3,6 +3,8 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import {
+  scriptFile,
+  scriptList,
   CHANGED_FILE,
   CHANGES,
   CLOSED_ISSUES,
@@ -71,6 +73,8 @@ export function createPoimenDemo(): DemoBackend {
       { agent: "copilot", state: "installed", mcp: "installed" },
     ],
     machine_check: MACHINE_CHECK,
+    local_check: MACHINE_CHECK,
+    setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
     terminal_input: null,
     tab_focus: null,
     project_entries: { commands: [], presets: [], locked: false },
@@ -81,10 +85,14 @@ export function createPoimenDemo(): DemoBackend {
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     worktree_branches: [],
+    scripts_watch: null,
+    scripts_unwatch: null,
     changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
+    scripts_read: (args) => scriptFile(text(args, "file")),
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     repo_root: (args) => text(args, "dir"),

@@ -55,6 +55,13 @@ const STROKES = {
     "M9 18c-4.51 2-5-2-7-2",
   ],
   runs: ["M6 3l14 9-14 9z"],
+  // Lucide "scroll-text": the Scripts tab.
+  scripts: [
+    "M15 12h-5",
+    "M15 8h-5",
+    "M19 17V5a2 2 0 0 0-2-2H4",
+    "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
+  ],
   space: ["M3 3h7v9H3z", "M14 3h7v5h-7z", "M14 12h7v9h-7z", "M3 16h7v5H3z"],
   changes: ["M12 3v14", "M5 10h14", "M5 21h14"],
   // Lucide "file-text": a file preview (#1004).

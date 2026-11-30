@@ -481,6 +481,64 @@ export const CLOSED_ISSUES = [
 /** The skill the palette offers in the poimen repository. */
 export const DETECTED = [{ source: "skills", name: "deliver", description: "Ship an issue" }];
 
+/** One script of the Scripts tab. */
+const script = (dir: string, name: string, more: Record<string, unknown>) => ({
+  path: `${dir}/${name}.md`,
+  fileName: `${name}.md`,
+  name,
+  description: null,
+  harness: "claude",
+  triggers: [],
+  errors: [],
+  hidden: null,
+  trust: null,
+  ...more,
+});
+
+/** The answer of `scripts_list`; with `project` for the poimen repository. */
+export function scriptList(project: boolean) {
+  const projectDir = `${HOME}/code/poimen/.agents/scripts`;
+  const userDir = `${HOME}/.config/agent-scripts/scripts`;
+  return {
+    projectDir: project ? projectDir : null,
+    projectDirExists: project,
+    userDir,
+    project: project
+      ? [
+          script(projectDir, "review", {
+            description: "Reviews the changes of the branch",
+            triggers: ["schedule 0 9 * * 1-5 (Europe/Zurich)"],
+            trust: "trusted",
+          }),
+          script(projectDir, "release-notes", {
+            description: "Drafts the release notes",
+            trust: "untrusted",
+          }),
+          script(projectDir, "triage", {
+            errors: ['timeout: "3h" is longer than 2h'],
+            trust: "changed",
+          }),
+        ]
+      : [],
+    user: [
+      script(userDir, "review", {
+        description: "My own review",
+        hidden: "Hidden: the project script review.md has the same name and replaces it",
+      }),
+      script(userDir, "summarize-file", { description: "Summary of a file in five bullet points" }),
+    ],
+    errors: [],
+  };
+}
+
+/** The answer of `scripts_read`: the text of any script of the list. */
+export function scriptFile(file: string) {
+  return {
+    path: `${HOME}/code/poimen/.agents/scripts/${file}`,
+    text: `---\nname: ${file.replace(/\.md$/, "")}\ndescription: Reviews the changes of the branch\nharness: claude\nmodel: sonnet\ntools: [Read, "Bash(git diff:*)"]\ninputs:\n  focus:\n    description: What to look at\n    default: correctness\noutput: { target: show }\ntimeout: 5m\n---\n\nReview the changes of the branch in {dir}. Look at {focus}.\n`,
+  };
+}
+
 /** The Changes tab of the poimen repository: the changed files and the content of each. */
 export const CHANGES = {
   base: "main",

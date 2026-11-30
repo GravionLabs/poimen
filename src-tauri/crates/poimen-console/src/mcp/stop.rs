@@ -18,10 +18,13 @@ pub(super) fn find(client: &Client, id: &str) -> Result<Option<Terminal>, Fail> 
     Ok(terminals.into_iter().find(|t| t.id == id))
 }
 
+/// True when the terminal runs an agent: its process is alive and its last agent status is not
+/// `gone`. An exited process runs no agent, whatever status it reported last.
 pub(super) fn has_running_agent(t: &Terminal) -> bool {
-    t.agent
-        .as_ref()
-        .is_some_and(|a| a.status != AgentStatus::Gone)
+    t.status != TerminalStatus::Exited
+        && t.agent
+            .as_ref()
+            .is_some_and(|a| a.status != AgentStatus::Gone)
 }
 
 /// The tool definition of `tools/list`.

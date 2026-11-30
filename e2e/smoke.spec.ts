@@ -1,6 +1,6 @@
 // Smoke tests on the demo variant (#1156): whole views open with no unanswered command and no error.
 import { expect, test } from "@playwright/test";
-import { button, expectNoFailures, openDemo, ready } from "./support";
+import { button, expectNoFailures, openDemo, openPane, ready } from "./support";
 
 test.describe("demo backend", () => {
   test("the app starts and shows the sidebar", async ({ page }) => {
@@ -16,6 +16,16 @@ test.describe("demo backend", () => {
     await ready(page);
     await button(page, "Runs").click();
     await expect(page.getByText("Writing the demo backend").first()).toBeVisible();
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
+  test("the Scripts view opens for the focused space", async ({ page }) => {
+    const errors = await openDemo(page);
+    await ready(page);
+    await openPane(page, "shell");
+    await button(page, "Scripts").click();
+    await expect(page.getByText("Reviews the changes of the branch").first()).toBeVisible();
     await expectNoFailures(page);
     expect(errors()).toEqual([]);
   });

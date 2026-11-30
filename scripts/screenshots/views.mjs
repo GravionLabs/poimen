@@ -8,7 +8,7 @@ export const TIME = "2026-11-21T10:00:00Z";
 export const VIEWPORT = { width: 1280, height: 800 };
 
 /** Saved UI state (`poimen.ui-state`) every view starts from: a wider sidebar. */
-const BASE_UI = { sidebarWidth: 340 };
+const BASE_UI = { sidebarWidth: 340, defaultsSeeded: true };
 
 export const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
 

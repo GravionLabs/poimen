@@ -1,0 +1,396 @@
+@if (draft(); as d) {
+  <div class="toolbar">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      data-testid="back"
+      (click)="state.close()"
+    >
+      Back to scripts
+    </button>
+    <strong data-testid="file">{{ d.file }}</strong>
+    @if (dirty()) {
+      <hx-tag severity="warn" data-testid="unsaved">Unsaved</hx-tag>
+    }
+    <span class="spacer"></span>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      data-testid="advanced"
+      [attr.aria-pressed]="advanced()"
+      (click)="advanced.set(!advanced())"
+    >
+      Advanced
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      data-testid="duplicate"
+      [disabled]="state.busy()"
+      (click)="state.duplicate()"
+    >
+      Duplicate
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="danger"
+      size="small"
+      data-testid="delete"
+      [disabled]="state.busy()"
+      (click)="deleting.set(d)"
+    >
+      Delete
+    </button>
+    <button
+      type="button"
+      hx-button
+      size="small"
+      data-testid="save"
+      [disabled]="state.busy() || d.conflict !== null"
+      (click)="state.save()"
+    >
+      Save
+    </button>
+  </div>
+  <p class="hint path" data-testid="path">{{ d.path }}</p>
+
+  @if (d.conflict; as conflict) {
+    <hx-message severity="warn" data-testid="conflict">
+      Changed on disk{{ conflict.disk === null ? ": the file was removed." : "." }}
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        data-testid="reload"
+        (click)="state.reload()"
+      >
+        Reload
+      </button>
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        data-testid="keep-mine"
+        (click)="state.keepMine()"
+      >
+        Keep mine
+      </button>
+    </hx-message>
+  }
+  @if (state.error(); as e) {
+    <hx-message severity="error" data-testid="editor-error">{{ e }}</hx-message>
+  }
+  @for (problem of errors().top; track $index) {
+    <hx-message severity="error" data-testid="form-error">{{ problem }}</hx-message>
+  }
+
+  @if (advanced()) {
+    <hx-field label="File">
+      <textarea
+        hx-input
+        size="small"
+        class="source"
+        rows="24"
+        spellcheck="false"
+        data-testid="raw"
+        [value]="d.text"
+        (input)="state.edit(doc.replace($any($event.target).value))"
+      ></textarea>
+    </hx-field>
+  } @else if (form(); as f) {
+    <hx-field label="Name" data-testid="field-name" [error]="errors().fields['name']">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="name"
+        placeholder="Defaults to the file name"
+        [value]="f.name"
+        (input)="text('name', $any($event.target).value)"
+      />
+    </hx-field>
+    <hx-field
+      label="Description"
+      data-testid="field-description"
+      [error]="errors().fields['description']"
+    >
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="description"
+        [value]="f.description"
+        (input)="text('description', $any($event.target).value)"
+      />
+    </hx-field>
+    <div class="row">
+      <hx-field label="Harness" data-testid="field-harness" [error]="errors().fields['harness']">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="harness"
+          placeholder="claude"
+          [value]="f.harness"
+          (input)="text('harness', $any($event.target).value)"
+        />
+      </hx-field>
+      <hx-field label="Model" data-testid="field-model" [error]="errors().fields['model']">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="model"
+          placeholder="The harness's default"
+          [value]="f.model"
+          (input)="text('model', $any($event.target).value)"
+        />
+      </hx-field>
+      <hx-field label="Timeout" data-testid="field-timeout" [error]="errors().fields['timeout']">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="timeout"
+          placeholder="10m"
+          [value]="f.timeout"
+          (input)="text('timeout', $any($event.target).value)"
+        />
+      </hx-field>
+    </div>
+    <hx-field
+      label="Tools"
+      hint="One tool or rule per line; no other tool exists for the agent."
+      data-testid="field-tools"
+      [error]="errors().fields['tools']"
+    >
+      <textarea
+        hx-input
+        size="small"
+        name="tools"
+        rows="3"
+        spellcheck="false"
+        [value]="f.tools"
+        (input)="state.edit(doc.tools($any($event.target).value))"
+      ></textarea>
+    </hx-field>
+
+    <fieldset data-testid="field-inputs">
+      <legend>Inputs</legend>
+      @if (errors().fields["inputs"]; as e) {
+        <hx-message severity="error" size="small">{{ e }}</hx-message>
+      }
+      @for (input of f.inputs; track $index) {
+        <div class="row" data-testid="input">
+          <hx-field label="Input name">
+            <input
+              #inputName
+              hx-input
+              size="small"
+              type="text"
+              name="input-name"
+              [value]="input.name"
+              (change)="rename(input.name, inputName)"
+            />
+          </hx-field>
+          <hx-field label="Input description">
+            <input
+              hx-input
+              size="small"
+              type="text"
+              name="input-description"
+              [value]="input.description"
+              (input)="state.edit(doc.input(input.name, 'description', $any($event.target).value))"
+            />
+          </hx-field>
+          <hx-field label="Default">
+            <input
+              hx-input
+              size="small"
+              type="text"
+              name="input-default"
+              [value]="input.default"
+              (input)="state.edit(doc.input(input.name, 'default', $any($event.target).value))"
+            />
+          </hx-field>
+          <hx-field label="Required">
+            <hx-select
+              size="small"
+              name="input-required"
+              ariaLabel="Required"
+              [options]="requiredOptions"
+              [value]="input.required === null ? '' : input.required ? 'yes' : 'no'"
+              (valueChange)="required(input.name, $event)"
+            />
+          </hx-field>
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="danger"
+            size="small"
+            data-testid="remove-input"
+            (click)="state.edit(doc.withoutInput(input.name))"
+          >
+            Remove
+          </button>
+        </div>
+        @if (errors().fields["inputs." + input.name]; as e) {
+          <hx-message severity="error" size="small" data-testid="input-error">{{ e }}</hx-message>
+        }
+      }
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        size="small"
+        data-testid="add-input"
+        (click)="state.edit(doc.addInput)"
+      >
+        Add input
+      </button>
+    </fieldset>
+
+    <div class="row">
+      <hx-field label="Output" data-testid="field-target" [error]="errors().fields['target']">
+        <hx-select
+          size="small"
+          name="target"
+          ariaLabel="Output"
+          [options]="targets"
+          [value]="f.target"
+          (valueChange)="state.edit(doc.output('target', $any($event) ?? ''))"
+        />
+      </hx-field>
+      <hx-field
+        class="grow"
+        label="Output path"
+        data-testid="field-path"
+        [error]="errors().fields['path']"
+      >
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="path"
+          placeholder="Relative to the directory of the run"
+          [value]="f.outputPath"
+          (input)="state.edit(doc.output('path', $any($event.target).value))"
+        />
+      </hx-field>
+    </div>
+
+    <fieldset data-testid="field-triggers">
+      <legend>Triggers</legend>
+      @if (errors().fields["triggers"]; as e) {
+        <hx-message severity="error" size="small">{{ e }}</hx-message>
+      }
+      @for (trigger of f.triggers; track $index; let i = $index) {
+        <div class="row" data-testid="trigger">
+          <hx-field label="Schedule (cron)">
+            <input
+              hx-input
+              size="small"
+              type="text"
+              name="schedule"
+              [value]="trigger.schedule"
+              (input)="state.edit(doc.trigger(i, 'schedule', $any($event.target).value))"
+            />
+          </hx-field>
+          <hx-field label="Time zone">
+            <input
+              hx-input
+              size="small"
+              type="text"
+              name="timezone"
+              [value]="trigger.timezone"
+              (input)="state.edit(doc.trigger(i, 'timezone', $any($event.target).value))"
+            />
+          </hx-field>
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="danger"
+            size="small"
+            data-testid="remove-trigger"
+            (click)="state.edit(doc.withoutTrigger(i))"
+          >
+            Remove
+          </button>
+        </div>
+      }
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        size="small"
+        data-testid="add-trigger"
+        (click)="state.edit(doc.addTrigger)"
+      >
+        Add schedule
+      </button>
+    </fieldset>
+
+    <hx-field label="Prompt" data-testid="field-prompt" [error]="errors().fields['prompt']">
+      <textarea
+        hx-input
+        size="small"
+        class="source"
+        name="prompt"
+        rows="12"
+        [value]="f.prompt"
+        (input)="state.edit(doc.prompt($any($event.target).value))"
+      ></textarea>
+    </hx-field>
+  } @else {
+    <p class="hint" data-testid="no-form">
+      The frontmatter cannot be shown as a form. Edit the file under Advanced.
+    </p>
+  }
+}
+
+@if (deleting(); as d) {
+  <app-dialog-shell
+    size="sm"
+    heading="Delete script"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="deleting.set(null)"
+  >
+    <p class="question">
+      Delete <strong>{{ d.file }}</strong
+      >? The file <code>{{ d.path }}</code> is removed.
+    </p>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="deleting.set(null)"
+      >
+        Cancel
+      </button>
+      <button type="button" hx-button severity="danger" class="confirm" (click)="confirmDelete()">
+        Delete
+      </button>
+    </div>
+  </app-dialog-shell>
+}

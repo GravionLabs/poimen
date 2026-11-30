@@ -255,6 +255,7 @@ describe("SettingsView categories", () => {
       "Agents",
       "General",
       "Export & import",
+      "Setup",
     ]);
     expect(crumb(host)).toBe("Workspace › Explorer");
     expect(item(host, "p:explorer")!.parentElement!.getAttribute("aria-selected")).toBe("true");
@@ -498,7 +499,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(18);
+    expect(titles(host)).toHaveLength(19);
   });
 
   it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {

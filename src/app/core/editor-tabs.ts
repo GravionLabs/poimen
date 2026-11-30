@@ -24,6 +24,9 @@ export const GITHUB_TAB = "poimen:github";
 /** The id of the Runs tab (agent runs grouped by subject, #584); no terminal either. */
 export const DELIVER_TAB = "poimen:deliver";
 
+/** The id of the Scripts tab (the agent scripts of the focused space, #1093); no terminal either. */
+export const SCRIPTS_TAB = "poimen:scripts";
+
 /** Prefix of a flow tab id; the rest is the id of the pane whose agent run the tab shows. */
 const FLOW_TAB_PREFIX = "poimen:flow:";
 
@@ -85,6 +88,7 @@ export type TabKind =
   | "settings"
   | "github"
   | "deliver"
+  | "scripts"
   | "flow"
   | "changes"
   | "preview"
@@ -94,6 +98,7 @@ export function tabKind(id: string): TabKind {
   if (id === SETTINGS_TAB) return "settings";
   if (id === GITHUB_TAB) return "github";
   if (id === DELIVER_TAB) return "deliver";
+  if (id === SCRIPTS_TAB) return "scripts";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
   if (spaceOfTab(id) !== null) return "space";
@@ -104,6 +109,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   settings: "settings",
   github: "github",
   deliver: "runs",
+  scripts: "scripts",
   flow: "flow",
   changes: "changes",
   preview: "preview",
@@ -270,6 +276,12 @@ export class EditorTabs {
     ? Math.max(...this.groups().map((g) => g.id), maxId(this.layout())) + 1
     : 2;
 
+  /**
+   * The last active tab that belongs to a space (a pane, flow or space overview tab). A view about
+   * "the focused space" reads it, so it keeps its space while it is the active tab itself (#1093).
+   */
+  readonly lastSpaceTab = signal<string | null>(null);
+
   private readonly focused = computed(
     () => this.groups().find((g) => g.id === this.focusedId()) ?? this.groups()[0],
   );
@@ -287,6 +299,11 @@ export class EditorTabs {
   );
 
   constructor() {
+    effect(() => {
+      const id = this.activeId();
+      if (id !== null && (tabPaneId(id) !== null || spaceOfTab(id) !== null))
+        this.lastSpaceTab.set(id);
+    });
     effect(() =>
       this.ui.saveEditor({
         groups: this.groups(),
@@ -352,6 +369,11 @@ export class EditorTabs {
   /** Opens the Runs tab (at most one) as a pinned tab, or activates it. */
   openDeliver(): void {
     this.openPinned(DELIVER_TAB);
+  }
+
+  /** Opens the Scripts tab (at most one) as a pinned tab, or activates it. */
+  openScripts(): void {
+    this.openPinned(SCRIPTS_TAB);
   }
 
   /** Opens the flow tab of `paneId` (at most one per pane) as a pinned tab, or activates it. */

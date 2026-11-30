@@ -36,11 +36,13 @@ mod remote_runs;
 mod remote_transcripts;
 mod schedules;
 mod schemes;
+mod scripts;
 mod server_install;
 mod server_paths;
 mod settings;
 mod settings_transfer;
 mod settings_write;
+mod setup_checks;
 mod snippets;
 mod space_create;
 mod spaces;
@@ -50,6 +52,7 @@ mod terminal_colors;
 #[cfg(test)]
 mod test_dir;
 mod updater;
+mod watches;
 mod worktree;
 mod worktree_commands;
 
@@ -64,6 +67,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
 use space_create::{create_space_with, remote_create_space};
+use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
 type Shared = std::sync::Arc<dyn Backend>;
@@ -72,68 +76,9 @@ type Shared = std::sync::Arc<dyn Backend>;
 #[derive(Default)]
 struct StartLock(std::sync::Arc<Mutex<()>>);
 
-/// The running subagent transcript watches by key: one per frontend follower (the output panel,
-/// each visible flow tab), each with at most one watch.
-#[derive(Default)]
-struct SubagentWatch(Mutex<Watches<FollowHandle>>);
-/// The usage-only follows of `tokens_watch` (#895), one per agent terminal.
-#[derive(Default)]
-struct TokenWatch(Mutex<Watches<FollowHandle>>);
-
-/// A running transcript follow of either kind (a local file watch, or the poll of a machine's
-/// server); dropping it stops it.
-type FollowHandle = Box<dyn std::any::Any + Send>;
-
 /// The running watches of deliver loop status files by repository root.
 #[derive(Default)]
 struct DeliverWatch(Mutex<deliver::Watches>);
-
-/// Values by key, each with the generation of the latest command for that key.
-///
-/// Every command takes a generation when it starts; a result that finishes after a newer command
-/// for the same key (another watch or an unwatch) began is stale and dropped instead of stored.
-/// Generations are unique across keys, so a key removed and begun again never matches an older
-/// in-flight command.
-struct Watches<T> {
-    next: u64,
-    slots: HashMap<String, (u64, Option<T>)>,
-}
-
-impl<T> Default for Watches<T> {
-    fn default() -> Self {
-        Self {
-            next: 0,
-            slots: HashMap::new(),
-        }
-    }
-}
-
-impl<T> Watches<T> {
-    /// A new command for `key` starts: older in-flight commands for it become stale.
-    fn begin(&mut self, key: &str) -> u64 {
-        self.next += 1;
-        self.slots.entry(key.to_owned()).or_insert((0, None)).0 = self.next;
-        self.next
-    }
-
-    /// Stores `value` for `key` unless a newer command began since `generation` or the key was
-    /// removed; the previous value is dropped (stopped) when stored. `false` for a stale result,
-    /// which is dropped.
-    fn store(&mut self, key: &str, generation: u64, value: Option<T>) -> bool {
-        match self.slots.get_mut(key) {
-            Some(slot) if slot.0 == generation => {
-                slot.1 = value;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Drops the value of `key` and makes every in-flight command for it stale.
-    fn remove(&mut self, key: &str) {
-        self.slots.remove(key);
-    }
-}
 
 /// Runs `f` against the backend off the main thread; shared by the commands below.
 async fn on_backend<T: Send + 'static>(
@@ -1198,20 +1143,6 @@ fn machine_remove(name: String) -> Result<(), String> {
 #[tauri::command]
 fn reconnect_machine(machines: State<'_, SharedMachines>, name: String) -> Result<(), String> {
     machines.reconnect(&name)
-}
-
-/// What a connected machine has for tasks (git, gh and its login, agents, hooks) and the command
-/// to fix each gap (#281); fails while the machine is not connected. Nothing is run or installed
-/// by poimen beyond the read-only checks of the machine's own server.
-#[tauri::command]
-async fn machine_check(
-    machines: State<'_, SharedMachines>,
-    name: String,
-) -> Result<poimen_client::protocol::MachineCheckResult, String> {
-    let backend = machines.backend(&name)?;
-    tauri::async_runtime::spawn_blocking(move || backend.machine_check())
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 /// The spaces of a machine's server; fails while the machine is not connected.
@@ -2403,6 +2334,7 @@ pub fn run() {
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())
         .manage(file_preview::Watches::default())
+        .manage(scripts::Watches::default())
         .manage(StartLock::default())
         .manage(terminal_colors::TerminalColors::default())
         .manage(SharedMachines::default())
@@ -2475,7 +2407,9 @@ pub fn run() {
             machine_create_space,
             machine_task_tab,
             machine_task_cleanup,
-            machine_check,
+            setup_checks::machine_check,
+            setup_checks::local_check,
+            setup_checks::setup_agents,
             machine_install_plan,
             machine_install_run,
             machine_install_cancel,
@@ -2625,6 +2559,14 @@ pub fn run() {
             file_preview::preview_read,
             file_preview::preview_watch,
             file_preview::preview_unwatch,
+            scripts::scripts_list,
+            scripts::scripts_watch,
+            scripts::scripts_unwatch,
+            scripts::edit::scripts_read,
+            scripts::edit::scripts_save,
+            scripts::edit::scripts_create,
+            scripts::edit::scripts_duplicate,
+            scripts::edit::scripts_delete,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,

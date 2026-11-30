@@ -17,4 +17,4 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: GravionLabs/ci/.github/workflows/pr-checks.yml@633aa5d6a75bb0160bdc44b7a4474473e3252fc5 # v1.19.0
+    uses: GravionLabs/ci/.github/workflows/pr-checks.yml@v1

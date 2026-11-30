@@ -30,7 +30,7 @@ import {
   type Terminal,
 } from "./core/snapshot";
 import { windowTitle, type Mode } from "./core/backend";
-import { paneKindIcon, paneKindLabel } from "./core/pane-kind";
+import { paneKindIcon } from "./core/pane-kind";
 import { fixedSchemeName } from "./core/color-scheme";
 import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
@@ -52,14 +52,15 @@ import { TerminalColorSync } from "./core/terminal-colors";
 import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
 import { Updater } from "./core/updater";
-import { SIDEBAR_VIEW_IDS, activityItems, tabOf } from "./core/activity-items";
+import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState, type GithubPage } from "./core/ui-state";
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
-import { Sidebar } from "./sidebar/sidebar";
+import { Sidebar, spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
 import { TabLayout } from "./tab-layout/tab-layout";
+import { TabHead } from "./tab-head/tab-head";
 import { HiddenViews, onePerTab } from "./terminal-view/hidden-views";
 import { TerminalView } from "./terminal-view/terminal-view";
 import {
@@ -70,6 +71,7 @@ import {
   spaceOfTab,
   spaceTab,
   tabKind,
+  type TabKind,
   withKindIcons,
   tabPaneId,
   type EditorGroup,
@@ -79,6 +81,7 @@ import { GithubView } from "./github/github-view";
 import { ClaudeLimits } from "./core/claude-limits";
 import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
+import { ScriptsView } from "./scripts/scripts-view";
 import { Keymap } from "./core/keymap";
 import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
@@ -111,13 +114,14 @@ import { TaskDialog } from "./task-dialog/task-dialog";
 import { DeliverDialog } from "./deliver/deliver-dialog";
 import { DeliverLauncher } from "./deliver/deliver-launcher";
 import { HooksDialog } from "./hooks-dialog/hooks-dialog";
+import { Onboarding } from "./onboarding/onboarding";
+import { OnboardingDialog } from "./onboarding/onboarding-dialog";
 import { ServerDialog } from "./server-dialog/server-dialog";
 import { AgentConfirmDialog } from "./agent-confirm-dialog/agent-confirm-dialog";
 import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
-import { spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
@@ -159,7 +163,9 @@ const ZOOM_STEP = 1;
     SettingsView,
     GithubView,
     DeliverView,
+    ScriptsView,
     TabBar,
+    TabHead,
     SplitPane,
     StatusBar,
     StartPage,
@@ -174,6 +180,7 @@ const ZOOM_STEP = 1;
     ResumeDialog,
     SpaceDialog,
     HooksDialog,
+    OnboardingDialog,
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
@@ -225,6 +232,7 @@ export class App {
   private readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
   private readonly spaceRebuild = inject(SpaceRebuild);
+  private readonly onboarding = inject(Onboarding);
 
   private readonly spacesIcon = viewChild.required<TemplateRef<unknown>>("spacesIcon");
   private readonly explorerIcon = viewChild.required<TemplateRef<unknown>>("explorerIcon");
@@ -232,6 +240,7 @@ export class App {
     viewChild.required<TemplateRef<unknown>>("notificationsIcon");
   private readonly githubIcon = viewChild.required<TemplateRef<unknown>>("githubIcon");
   private readonly deliverIcon = viewChild.required<TemplateRef<unknown>>("deliverIcon");
+  private readonly scriptsIcon = viewChild.required<TemplateRef<unknown>>("scriptsIcon");
   private readonly settingsIcon = viewChild.required<TemplateRef<unknown>>("settingsIcon");
 
   /** The items of the activity bar, with the SVG templates of app.html. */
@@ -242,6 +251,7 @@ export class App {
       notifications: this.notificationsIcon(),
       github: this.githubIcon(),
       deliver: this.deliverIcon(),
+      scripts: this.scriptsIcon(),
       settings: this.settingsIcon(),
     }),
   );
@@ -249,19 +259,11 @@ export class App {
   /** A click on the activity bar: switch the view; the active one collapses the sidebar. */
   protected selectView(id: string): void {
     const tab = tabOf(id);
-    if (tab === "github") {
-      this.editor.openGithub();
-      return;
-    }
-    if (tab === "deliver") {
-      this.editor.openDeliver();
-      return;
-    }
-    if (tab === "settings") {
-      this.openSettings();
-      return;
-    }
-    this.ui.selectView(id, SIDEBAR_VIEW_IDS);
+    if (tab === "github") this.editor.openGithub();
+    else if (tab === "deliver") this.editor.openDeliver();
+    else if (tab === "scripts") this.editor.openScripts();
+    else if (tab === "settings") this.openSettings();
+    else this.ui.selectView(id, SIDEBAR_VIEW_IDS);
   }
   protected readonly minWidth = SIDEBAR_MIN_WIDTH;
   protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
@@ -522,12 +524,8 @@ export class App {
       this.editor.openGithub();
       return;
     }
-    const githubPage = {
-      githubInbox: "inbox",
-      githubPulls: "pulls",
-      githubIssues: "issues",
-      githubMilestones: "milestones",
-    }[id] as GithubPage | undefined;
+    if (id === "openSetup") return this.onboarding.open();
+    const githubPage = githubPageOf(id);
     if (githubPage) {
       this.ui.selectGithubPage(githubPage);
       this.editor.openGithub();
@@ -942,19 +940,14 @@ export class App {
     return group.activeId === null ? null : previewPath(group.activeId);
   }
 
-  protected isDeliver(id: string | null): boolean {
-    return id !== null && tabKind(id) === "deliver";
-  }
-
-  protected isGithub(id: string | null): boolean {
-    return id !== null && tabKind(id) === "github";
+  protected isView(id: string | null, kind: TabKind): boolean {
+    return id !== null && tabKind(id) === kind;
   }
 
   protected openSettings(): void {
     this.editor.openSettings();
   }
 
-  protected readonly paneKindLabel = paneKindLabel;
   /** The mode a tab asks for; the terminal view falls back to read-only when it is not free. */
   protected wanted(paneId: string): Mode {
     return this.editor.wanted(paneId, this.prefs.settings().autoControl);

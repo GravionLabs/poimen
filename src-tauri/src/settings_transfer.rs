@@ -2,8 +2,8 @@
 //! single space template.
 //!
 //! Settings are preferences only: UI state never is in `config.json`, so it is never exported.
-//! `trustedProjects` is per machine: it is left out of an export, skipped on import and never
-//! written. An import is validated with the settings loader (`settings::resolve`), entry by entry
+//! `trustedProjects` and `trustedScripts` are per machine: left out of an export, skipped on
+//! import and never written. An import is validated with the settings loader (`settings::resolve`), entry by entry
 //! in the settings the import gives (an entry is invalid only when it adds a warning there),
 //! so an invalid entry is listed and skipped while the rest is kept. The plan lists the keys that
 //! the import adds, changes and removes; applying it writes only those keys through
@@ -20,7 +20,7 @@ use poimen_core::settings::{
 };
 
 /// Keys that belong to one machine: never exported, imported or written by an import.
-pub const PER_MACHINE: &[&str] = &["trustedProjects"];
+pub const PER_MACHINE: &[&str] = &["trustedProjects", "trustedScripts"];
 
 /// The largest file an import reads.
 const MAX_IMPORT_BYTES: u64 = 1024 * 1024;
@@ -31,7 +31,7 @@ const MAX_IMPORT_BYTES: u64 = 1024 * 1024;
 pub enum Mode {
     /// Keeps every key the file does not set; objects merge key by key, space templates by name.
     Merge,
-    /// The file becomes the settings: keys it does not have are removed (`trustedProjects` stays).
+    /// The file becomes the settings: keys it does not have are removed (the trust keys stay).
     Replace,
 }
 

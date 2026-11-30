@@ -13,6 +13,7 @@ import {
 } from "@gravionlabs/helix-desktop";
 import { HxMessage } from "@gravionlabs/helix-ui";
 import { SettingsTransfer } from "../core/settings-transfer";
+import { Onboarding } from "../onboarding/onboarding";
 import { SettingsImportPanel } from "./settings-import-panel";
 
 /** What the items of the General pages read and call. */
@@ -20,6 +21,7 @@ export interface GeneralValues {
   readonly busy: () => boolean;
   readonly exportSettings: () => Promise<void>;
   readonly importSettings: () => Promise<void>;
+  readonly openSetup: () => void;
 }
 
 /**
@@ -70,7 +72,32 @@ export function generalPages(
       ],
     },
   ];
+  const setup = [
+    {
+      id: "setup",
+      title: "Setup",
+      description:
+        "Check the tools of this computer, choose the default agent and the appearance, and " +
+        "install the agent integration.",
+      items: [
+        {
+          id: "open-setup",
+          kind: "action" as const,
+          label: "First-run setup",
+          buttonLabel: "Open Setup",
+          severity: "secondary" as const,
+          run: values.openSetup,
+        },
+      ],
+    },
+  ];
   return [
+    {
+      id: "setup",
+      group: HX_SETTINGS_GROUP_GENERAL,
+      title: "Setup",
+      sections: () => setup,
+    },
     {
       id: "transfer",
       group: HX_SETTINGS_GROUP_GENERAL,
@@ -100,10 +127,12 @@ export class GeneralSettings {
 
   constructor() {
     const registry = inject(HxSettingsRegistry);
+    const onboarding = inject(Onboarding);
     const pages = generalPages(() => this.importPlanTemplate, {
       busy: () => this.transfer.busy(),
       exportSettings: () => this.transfer.export(),
       importSettings: () => this.transfer.choose("all"),
+      openSetup: () => onboarding.open(),
     });
     const undo = pages.map((page) => registry.registerPage(page));
     inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));

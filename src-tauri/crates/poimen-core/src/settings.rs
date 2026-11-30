@@ -682,7 +682,7 @@ pub fn parse_layouts(value: &Value, warnings: &mut Vec<String>) -> Vec<crate::la
 
 /// The value of the top-level `key` of the config `text`, read from that value alone; `None` when
 /// the key is missing, an error when it is not valid JSON.
-fn top_value(text: &str, key: &str) -> Result<Option<Value>, String> {
+pub(crate) fn top_value(text: &str, key: &str) -> Result<Option<Value>, String> {
     let Some((start, _)) = find_value(text, root_open(text)?, key) else {
         return Ok(None);
     };

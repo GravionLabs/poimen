@@ -9,7 +9,14 @@ poimen is a window. The terminals, and the agents running in them, belong to `po
 ## First start
 
 1. Start poimen. The status bar shows **poimen connected** and the sidebar lists your spaces (none yet).
-2. If an agent CLI is installed, poimen offers to install its hooks and the MCP entry. The hooks are how poimen knows whether an agent works, waits or is done. *Not now* is remembered; you can do it later under **Settings > Backend > Server**.
+2. **Set up poimen** opens with five steps. Each can be skipped, and writes only what you choose:
+   - **Tools**: whether `git`, `gh`, the `gh` login, `claude` and `copilot` are there, with the command that closes a gap. poimen runs `gh auth status` and nothing else; it signs in nowhere.
+   - **Agent**: the agent a new space starts.
+   - **Appearance**: theme and color scheme.
+   - **Integrations**: the agent hooks and the MCP entry. The hooks are how poimen knows whether an agent works, waits or is done.
+   - **Space**: finish, or finish and open **New space**.
+
+   **Set up later** closes it; **Open Setup** in the command palette or under **Settings > General > Setup** brings it back.
 3. Create your first space: the **+** button in the Spaces header takes a directory (completes as you type, or use *Browse*) and a label.
 
 A space is one project directory with its terminals. If a repository has a project file (`.poimen/config.json`), poimen asks before it runs anything the file contains, see [Spaces and layouts](/guide/spaces#project-files-and-trust).

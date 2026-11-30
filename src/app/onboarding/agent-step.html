@@ -1,0 +1,45 @@
+<p>Which agent should a new space start?</p>
+@if (setup(); as found) {
+  @if (found.agents.length) {
+    <div class="actions">
+      <hx-select-button
+        class="agents"
+        aria-label="Default agent"
+        size="small"
+        [options]="options()"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+        [disabled]="busy()"
+        [value]="current()"
+        (valueChange)="choose($event)"
+      />
+    </div>
+    @if (rootCommand(); as command) {
+      <p class="own-layout">
+        Your own layout starts <code>{{ command }}</code> in the first pane of a new space. The
+        choice applies where the first pane has no command.
+      </p>
+    }
+  } @else {
+    <p class="none">
+      Neither Claude Code nor Copilot CLI was found. The Tools step shows how to install one.
+    </p>
+  }
+}
+@if (error(); as message) {
+  <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
+  <div class="actions">
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="retry"
+      (click)="load()"
+    >
+      Try again
+    </button>
+  </div>
+}

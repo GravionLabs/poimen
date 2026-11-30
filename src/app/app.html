@@ -109,6 +109,7 @@
 <app-result-dialog />
 <app-agent-picker />
 <app-hooks-dialog />
+<app-onboarding-dialog />
 <app-server-dialog />
 <app-agent-confirm-dialog />
 <app-task-dialog />
@@ -166,30 +167,28 @@
               <app-icon [name]="tab.icon" [size]="16" [label]="tab.title ?? tab.label" />
             }
             @if (p) {
-              <span
-                class="dot status-{{ p?.agent_status ?? 'unknown' }}"
-                [class.silent]="p?.agent_silent_since !== undefined"
-                [class.warning]="p?.agent_tone !== undefined"
-              ></span>
-              <app-icon
-                [name]="tab.icon ?? 'terminal'"
-                [size]="16"
-                [label]="paneKindLabel(p, editor.mode(tab.id) !== 'control')"
+              <app-tab-head
+                [pane]="p"
+                [icon]="tab.icon ?? 'terminal'"
+                [readOnly]="editor.mode(tab.id) !== 'control'"
               />
-              @if (editor.mode(tab.id) !== "control") {
-                <app-icon class="lock" name="lock" [size]="10" />
-              }
             }
           </ng-template>
         </app-tab-bar>
         @if (isSettings(g.activeId)) {
           <app-settings-view />
         }
-        @if (isGithub(g.activeId)) {
+        @if (isView(g.activeId, "github")) {
           <app-github-view />
         }
-        @if (isDeliver(g.activeId)) {
+        @if (isView(g.activeId, "deliver")) {
           <app-deliver-view (paneChosen)="openPaneById($event)" />
+        }
+        @if (isView(g.activeId, "scripts")) {
+          <!-- Loaded when the tab is opened: its editor brings the YAML library (#1315). -->
+          @defer (on immediate) {
+            <app-scripts-view />
+          }
         }
         @for (flowPaneId of [flowOf(g)]; track flowPaneId) {
           @if (flowPaneId) {
@@ -278,6 +277,11 @@
 <ng-template #deliverIcon>
   <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 2.5v11l9-5.5z" />
+  </svg>
+</ng-template>
+<ng-template #scriptsIcon>
+  <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3M5.5 8h5M5.5 11h5" />
   </svg>
 </ng-template>
 <ng-template #settingsIcon>

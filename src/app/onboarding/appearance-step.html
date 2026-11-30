@@ -1,0 +1,32 @@
+<p>How poimen looks. Settings has more: fonts, sounds and a light/dark pair of schemes.</p>
+<div class="actions">
+  <hx-select-button
+    class="theme"
+    aria-label="Theme"
+    size="small"
+    [options]="$any(themes)"
+    optionLabel="label"
+    optionValue="value"
+    [allowEmpty]="false"
+    [value]="settings().theme"
+    (valueChange)="setTheme($event)"
+  />
+</div>
+@if (fixed()) {
+  <p class="hint fixed">{{ fixedHint }}</p>
+}
+@for (list of lists(); track list.label) {
+  <div class="actions">
+    <hx-field [label]="list.label">
+      <hx-select
+        size="small"
+        [ariaLabel]="list.label"
+        placeholder="poimen colors"
+        [attr.data-side]="list.side"
+        [options]="list.options"
+        [value]="list.selected"
+        (valueChange)="setScheme(list.side, $event)"
+      />
+    </hx-field>
+  </div>
+}

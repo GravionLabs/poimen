@@ -1,4 +1,4 @@
-@if (offer.visible()) {
+@if (offer.visible() && !onboarding.hidesHooksOffer()) {
   <app-dialog-shell
     size="sm"
     heading="Show agent status in poimen?"
@@ -6,24 +6,13 @@
     (cancelled)="offer.dismiss()"
     (confirmed)="offer.install()"
   >
-    <p class="hint">
-      poimen learns whether an agent works, waits or is done from hooks in its settings. These
-      agents do not have them yet:
-    </p>
+    <p class="hint">These agents do not have poimen's hooks yet:</p>
     <ul class="agents" aria-label="Agents without hooks">
       @for (agent of offer.missing(); track agent) {
         <li>{{ name(agent) }}</li>
       }
     </ul>
-    <p class="hint mcp">
-      The same step registers <code>poimen mcp</code> in the agent's MCP config, so the agent can
-      list your spaces, terminals and runs. Remove it again with
-      <code>poimen integration uninstall claude</code>.
-    </p>
-    <p class="hint restart">
-      An agent that already runs reads its hooks only when it starts: start it again to see its
-      status and tools.
-    </p>
+    <app-hooks-info />
     @if (offer.error(); as error) {
       <hx-message class="error" severity="error" size="small">{{ error }}</hx-message>
     }

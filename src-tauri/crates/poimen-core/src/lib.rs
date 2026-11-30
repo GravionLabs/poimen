@@ -28,6 +28,7 @@ pub mod repos;
 pub mod row_tokens;
 pub mod schedules;
 pub mod schemes;
+pub mod script_trust;
 pub mod settings;
 pub mod snapshot;
 pub mod space_layout;
