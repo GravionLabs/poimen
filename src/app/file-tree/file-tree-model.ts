@@ -1,14 +1,7 @@
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import type { ChangeList, ChangeStatus } from "../changes/changes";
 import { naturalCompare } from "../core/natural-compare";
-
-/** One entry of `fs_list` (`Entry` of `files.rs`). */
-export interface FsEntry {
-  name: string;
-  kind: "dir" | "file" | "symlink";
-  /** Excluded by the ignore rules of git. */
-  ignored: boolean;
-}
+import type { FsEntry } from "./file-watch";
 
 /** What was read of one directory. */
 export type DirListing = { entries: readonly FsEntry[] } | { error: string };

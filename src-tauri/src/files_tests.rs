@@ -157,6 +157,34 @@ fn snapshot(space: Option<&Path>, foreground: Option<&Path>, cwd: Option<&Path>)
 }
 
 #[test]
+fn a_verbatim_windows_path_loses_its_prefix() {
+    assert_eq!(plain(r"\\?\C:\work\a"), r"C:\work\a");
+    assert_eq!(plain(r"\\?\UNC\host\share"), r"\\host\share");
+    assert_eq!(plain("/work/a"), "/work/a");
+}
+
+#[test]
+fn the_root_of_a_pane_is_the_git_root_of_its_directory() {
+    let dir = temp("pane-root");
+    touch(&dir, &["repo/.git/HEAD", "repo/deep/a", "plain/a"]);
+    let repo = dir.join("repo");
+    let plain = dir.join("plain");
+    let of = |foreground: Option<&Path>, cwd: Option<&Path>| {
+        let mut snapshot = snapshot(None, foreground, cwd);
+        snapshot.terminals[0].terminal_id = "t1".into();
+        // The answer is accepted as a root of the listing.
+        root_of("t1", &snapshot).map(|root| allowed_root(&root, &snapshot).unwrap())
+    };
+    let real = |p: &Path| p.canonicalize().unwrap();
+    assert_eq!(of(Some(&repo.join("deep")), Some(&plain)), Ok(real(&repo)));
+    // A foreground directory outside a repository: the repository of `cwd` wins.
+    assert_eq!(of(Some(&plain), Some(&repo.join("deep"))), Ok(real(&repo)));
+    assert_eq!(of(None, Some(&plain)), Ok(real(&plain)));
+    assert!(of(None, None).is_err());
+    assert!(root_of("other", &snapshot(None, None, Some(&repo))).is_err());
+}
+
+#[test]
 fn only_space_directories_and_pane_roots_are_allowed() {
     let dir = temp("roots");
     touch(

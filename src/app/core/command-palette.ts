@@ -1,4 +1,5 @@
 import { newSpaceUnavailable } from "./new-space";
+import { paneEditorUnavailable } from "./pane-editor";
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { AgentActions } from "../github/agent-actions";
 import { IssueTasks } from "../github/issue-task";
@@ -93,6 +94,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "closeAll", title: "Close All Tabs" },
   { id: "refresh", title: "Refresh" },
   { id: "toggleSidebar", title: "Toggle Sidebar" },
+  { id: "openPaneEditor", title: "Open Pane Editor" },
   { id: "splitRight", title: "Split Right" },
   { id: "splitDown", title: "Split Down" },
   { id: "zoomIn", title: "Zoom In" },
@@ -283,11 +285,16 @@ export class CommandPalette {
     })),
   ]);
 
-  /** A new space cannot be made from a space of a machine: the entry says why. */
+  /** What a pane on a machine does not offer (a new space, a pane editor): the entry says why. */
   private createBlock(id: PoimenCommand["id"]): { disabled?: string } {
-    if (id !== "newSpace" && id !== "newWorktreeSpace") return {};
+    const unavailable =
+      id === "openPaneEditor"
+        ? paneEditorUnavailable
+        : id === "newSpace" || id === "newWorktreeSpace"
+          ? newSpaceUnavailable
+          : null;
     const pane = this.activePane();
-    const reason = pane ? newSpaceUnavailable(pane.terminal_id) : null;
+    const reason = unavailable && pane ? unavailable(pane.terminal_id) : null;
     return reason ? { disabled: reason } : {};
   }
 

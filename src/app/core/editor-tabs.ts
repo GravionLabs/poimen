@@ -12,6 +12,7 @@ import type { Mode } from "./backend";
 import {
   groupIds,
   removeGroup,
+  rightGroup,
   setSplitSizes,
   splitGroup,
   type LayoutNode,
@@ -78,6 +79,19 @@ export function previewPath(id: string): string | null {
   return id.startsWith(PREVIEW_TAB_PREFIX) ? id.slice(PREVIEW_TAB_PREFIX.length) : null;
 }
 
+/** Prefix of a pane editor tab id; the rest is the id of the pane whose files it shows (#1402). */
+const PANE_EDITOR_TAB_PREFIX = "editor:";
+
+/** The id of the editor tab of `paneId` (at most one per pane). */
+export function paneEditorTab(paneId: string): string {
+  return PANE_EDITOR_TAB_PREFIX + paneId;
+}
+
+/** The pane a pane editor tab belongs to; `null` for any other tab. */
+export function paneEditorPane(id: string): string | null {
+  return id.startsWith(PANE_EDITOR_TAB_PREFIX) ? id.slice(PANE_EDITOR_TAB_PREFIX.length) : null;
+}
+
 /** Prefix of a space overview tab id; the rest is the id of the space it shows. */
 const SPACE_TAB_PREFIX = "poimen:space:";
 
@@ -93,7 +107,8 @@ export function spaceOfTab(id: string): string | null {
 
 /**
  * What a tab shows: a herdr pane (live terminal), the settings view, GitHub, the flow of a
- * pane's agent run, the changes of a directory, a file preview or the overview of a space.
+ * pane's agent run, the changes of a directory, a file preview, the files of a pane or the overview
+ * of a space.
  */
 export type TabKind =
   | "pane"
@@ -104,6 +119,7 @@ export type TabKind =
   | "flow"
   | "changes"
   | "preview"
+  | "editor"
   | "space";
 
 export function tabKind(id: string): TabKind {
@@ -113,6 +129,7 @@ export function tabKind(id: string): TabKind {
   if (id === SCRIPTS_TAB) return "scripts";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
+  if (paneEditorPane(id) !== null) return "editor";
   if (spaceOfTab(id) !== null) return "space";
   return flowPane(id) !== null ? "flow" : "pane";
 }
@@ -124,6 +141,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   scripts: "scripts",
   flow: "flow",
   changes: "changes",
+  editor: "folderTree",
   space: "space",
 };
 
@@ -166,11 +184,11 @@ export function withKindIcons<T extends { id: string; icon?: IconName }>(
   );
 }
 
-/** The herdr pane a tab is about: the pane itself or the pane of a flow tab; else `null`. */
+/** The pane a tab is about: the pane itself or that of a flow or editor tab; else `null`. */
 export function tabPaneId(id: string): string | null {
   const kind = tabKind(id);
   if (kind === "pane") return id;
-  return kind === "flow" ? flowPane(id) : null;
+  return kind === "flow" ? flowPane(id) : paneEditorPane(id);
 }
 
 /** An open editor tab. A preview tab (not pinned) is replaced by the next preview, as in VS Code. */
@@ -484,6 +502,40 @@ export class EditorTabs {
     this.openPinned(spaceTab(spaceId));
   }
 
+  /**
+   * Opens the editor tab of `paneId` (at most one per pane), or activates it. It goes into the
+   * group to the right of the one that shows the pane (the tab `shownAs`, opened first when no
+   * group has it), splitting that group when it has none; with `sameGroup` into that group.
+   */
+  openPaneEditor(paneId: string, shownAs = paneId, sameGroup = false): void {
+    const id = paneEditorTab(paneId);
+    if (this.groupOf(id)) {
+      this.activate(id);
+      return;
+    }
+    this.open(shownAs, true);
+    const base = this.groupOf(shownAs)!;
+    const target = sameGroup ? base.id : rightGroup(this.layout(), base.id);
+    const group = this.groups().find((g) => g.id === target);
+    const tab = { paneId: id, pinned: true };
+    if (!group) {
+      this.splitOff(base.id, tab, "row");
+      return;
+    }
+    this.patch(group.id, { tabs: [...group.tabs, tab], activeId: id });
+    this.focusedId.set(group.id);
+  }
+
+  /** Puts `tab` into a new group split off `baseId`, focuses it and returns its id. */
+  private splitOff(baseId: number, tab: EditorTab, dir: SplitDirection, ratio?: number): number {
+    const id = this.nextId++;
+    const splitId = this.nextId++;
+    this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: tab.paneId }]);
+    this.layout.update((l) => splitGroup(l, baseId, id, dir, splitId, ratio));
+    this.focusedId.set(id);
+    return id;
+  }
+
   /** Appends a pinned tab to the focused group, or activates it when it is open anywhere. */
   private openPinned(id: string): void {
     if (this.groupOf(id)) {
@@ -559,13 +611,14 @@ export class EditorTabs {
   }
 
   /**
-   * A closed pane: its flow tab goes, and its tab passes to `successor` (another leaf of its split
+   * A closed pane: its flow tab and its editor go, and its tab passes to `successor` (another leaf of its split
    * tab, see `paneSuccessor`) when there is one, else it closes too.
    */
   closePane(paneId: string, successor?: string): void {
     if (successor) this.replace(paneId, successor);
     else this.close(paneId);
     this.close(flowTab(paneId));
+    this.close(paneEditorTab(paneId));
   }
 
   closeAll(): void {
@@ -597,11 +650,7 @@ export class EditorTabs {
     if (!group || group.tabs.length < 2) return;
     const tab = { ...group.tabs.find((t) => t.paneId === paneId)!, pinned: true };
     this.detach(paneId);
-    const id = this.nextId++;
-    const splitId = this.nextId++;
-    this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: paneId }]);
-    this.layout.update((l) => splitGroup(l, group.id, id, dir, splitId));
-    this.focusedId.set(id);
+    this.splitOff(group.id, tab, dir);
   }
 
   /**
@@ -622,14 +671,8 @@ export class EditorTabs {
       const shared = this.sharedGroups.get(at.place.key);
       if (shared !== undefined && this.groups().some((g) => g.id === shared)) target = shared;
       else if (base) {
-        const id = this.nextId++;
-        const splitId = this.nextId++;
-        this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: paneId }]);
-        this.layout.update((l) =>
-          splitGroup(l, base.id, id, at.place!.dir, splitId, at.place!.ratio),
-        );
+        const id = this.splitOff(base.id, tab, at.place.dir, at.place.ratio);
         this.sharedGroups.set(at.place.key, id);
-        this.focusedId.set(id);
         return;
       }
     } else if (at.besidePaneId) target = this.groupOf(at.besidePaneId)?.id;

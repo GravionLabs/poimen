@@ -7,7 +7,7 @@
       class="filter"
       placeholder="Filter loaded files"
       aria-label="Filter loaded files"
-      [value]="view().query()"
+      [value]="state().query()"
       (input)="setQuery($event)"
       (keydown)="filterKey($event)"
   /></hx-field>
@@ -19,8 +19,8 @@
     size="small"
     class="ignored-toggle"
     hx-tooltip="Show files ignored by git"
-    [attr.aria-pressed]="view().showIgnored()"
-    (click)="view().showIgnored.set(!view().showIgnored())"
+    [attr.aria-pressed]="state().showIgnored()"
+    (click)="state().showIgnored.set(!state().showIgnored())"
   >
     Ignored
   </button>
@@ -41,11 +41,12 @@
     Retry
   </button>
 } @else {
-  @for (key of [treeKey()]; track key) {
+  <!-- A new view starts with its own expanded folders. -->
+  @for (shown of [state()]; track shown) {
     <hx-tree
       ariaLabel="Files"
       selectionMode="single"
-      [selection]="view().selected()"
+      [selection]="state().selected()"
       (selectionChange)="select($event)"
       [value]="nodes()"
       (nodeExpand)="setExpanded($event, true)"
@@ -56,13 +57,16 @@
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the focusable treeitem around it handles the keys (`treeKeydown`) -->
         <span
           class="entry"
-          [class.ignored]="node.data.entry?.ignored"
           [class.more]="node.data.type === 'more'"
           [attr.data-path]="node.key"
           (click)="activate(node)"
           (dblclick)="pin(node)"
         >
-          <span class="hx-tree-node-label s-{{ node.data.status }}">{{ node.label }}</span>
+          <span
+            class="hx-tree-node-label s-{{ node.data.status }}"
+            [class.ignored]="node.data.entry?.ignored"
+            >{{ node.label }}</span
+          >
           @if (node.data.status; as status) {
             <span class="letter s-{{ status }}" role="img" [attr.aria-label]="status">{{
               letter(status)
@@ -81,6 +85,8 @@
     </hx-tree>
   }
   @if (nodes().length === 0) {
-    <p class="note" role="status">{{ view().query().trim() ? "No matching files" : "No files" }}</p>
+    <p class="note" role="status">
+      {{ state().query().trim() ? "No matching files" : "No files" }}
+    </p>
   }
 }

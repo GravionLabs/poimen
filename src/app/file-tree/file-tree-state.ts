@@ -1,4 +1,4 @@
-import { Injectable, signal } from "@angular/core";
+import { Injectable, signal, type WritableSignal } from "@angular/core";
 
 /** What one file tree remembers while the app runs. */
 export class TreeView {
@@ -6,9 +6,13 @@ export class TreeView {
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly selected = signal<string | null>(null);
   readonly query = signal("");
-  readonly showIgnored = signal(false);
+  readonly showIgnored: WritableSignal<boolean>;
   /** Entries shown per directory once "Show more" was used. */
   readonly limits = signal<ReadonlyMap<string, number>>(new Map());
+
+  constructor(showIgnored = false) {
+    this.showIgnored = signal(showIgnored);
+  }
 
   setExpanded(dir: string, open: boolean): void {
     this.expanded.update((dirs) => {
@@ -20,7 +24,7 @@ export class TreeView {
   }
 }
 
-/** The state of the file trees by the key their host gives them; nothing is stored on disk. */
+/** The state of the space panel's file trees by space and root; nothing is stored on disk. */
 @Injectable({ providedIn: "root" })
 export class FileTreeStates {
   private readonly views = new Map<string, TreeView>();

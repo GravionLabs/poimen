@@ -48,6 +48,7 @@ import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
 import { sidebarMenuItems, type SidebarMenuAction } from "./sidebar-menu";
+import { paneEditorUnavailable } from "../core/pane-editor";
 import { SpaceCard } from "./space-card";
 import { WORKSPACE_PREFIX, nestTabs, spaceNodes, type SpaceData } from "./space-nodes";
 
@@ -148,6 +149,7 @@ export class Sidebar {
       pinned,
       resumeUnavailable(id),
       newSpaceUnavailable(id),
+      paneEditorUnavailable(id),
     );
     // A remote space opens over ssh: an editor without remote support is not offered (#1005).
     const noRemote = kind === "workspace" && !local ? this.editor.remoteBlock() : null;

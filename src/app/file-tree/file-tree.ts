@@ -32,7 +32,7 @@ import { TauriBridge } from "../core/tauri";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { DirListings } from "./dir-listings";
 import { PAGE, treeNodes, wantedDirs, type FileStatus, type RowData } from "./file-tree-model";
-import { FileTreeStates } from "./file-tree-state";
+import { TreeView } from "./file-tree-state";
 import { GitStatus } from "./git-status";
 
 /** A file the user picked: one click (or Enter) previews it, a double click (Ctrl+Enter) pins it. */
@@ -43,10 +43,10 @@ export interface OpenedFile {
 }
 
 /**
- * The file tree of a root (#1425, ADR 0023), shared by its hosts: children load on expand, listings
- * follow the disk, files carry their git status and folders a roll-up mark, ignored files show
- * dimmed on request, and a filter narrows the loaded names. It opens nothing itself: it reports the
- * picked file in `opened`.
+ * The files below a root (ADR 0023: the one tree of the space panel, #1425, and the pane editor,
+ * #1402): children load on expand, listings follow the disk, files carry their git status and
+ * folders a roll-up mark, ignored files show dimmed, and a filter narrows the loaded names. It
+ * opens nothing itself: it reports the picked file in `opened`.
  */
 @Component({
   selector: "app-file-tree",
@@ -66,20 +66,19 @@ export interface OpenedFile {
 })
 export class FileTree {
   private readonly bridge = inject(TauriBridge);
-  private readonly states = inject(FileTreeStates);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly rootDir = signal("");
-  private readonly key = signal("");
+  protected readonly state = signal(new TreeView());
   private readonly revision = signal("");
 
-  /** The directory shown. Decorator inputs: the specs run without the compiler transform. */
+  /** The absolute path the tree starts from. Decorator inputs: the specs run without the compiler transform. */
   @Input({ required: true }) set root(value: string) {
     this.rootDir.set(value);
   }
-  /** What the expanded folders, selection and filter are remembered under. */
-  @Input({ required: true }) set stateKey(value: string) {
-    this.key.set(value);
+  /** What is expanded, selected and filtered; the host owns it, so it outlives the tree. */
+  @Input({ required: true }) set view(value: TreeView) {
+    this.state.set(value);
   }
   /** Changes when the host knows of a git change that touched no shown file, such as a commit. */
   @Input() set gitState(value: string) {
@@ -89,9 +88,6 @@ export class FileTree {
 
   @ViewChild(HxTree) private tree?: HxTree;
 
-  /** Names this tree: a new one starts with its own expanded folders. */
-  protected readonly treeKey = computed(() => JSON.stringify([this.key(), this.rootDir()]));
-  protected readonly view = computed(() => this.states.view(this.treeKey()));
   private readonly git = new GitStatus(this.bridge);
   private readonly listings = new DirListings(
     this.bridge,
@@ -104,7 +100,7 @@ export class FileTree {
     return listing && "error" in listing ? listing.error : null;
   });
   protected readonly nodes = computed(() => {
-    const view = this.view();
+    const view = this.state();
     return treeNodes({
       listings: this.listings.dirs(),
       expanded: view.expanded(),
@@ -120,7 +116,7 @@ export class FileTree {
   constructor() {
     effect(() => {
       const root = this.rootDir();
-      const view = this.view();
+      const view = this.state();
       const wanted = wantedDirs(this.listings.dirs(), view.expanded(), view.showIgnored());
       untracked(() => {
         if (root) this.listings.sync(root, wanted);
@@ -155,18 +151,18 @@ export class FileTree {
   }
 
   protected setExpanded(event: HxTreeNodeEvent, open: boolean): void {
-    this.view().setExpanded(event.node.key, open);
+    this.state().setExpanded(event.node.key, open);
   }
 
   protected select(selection: unknown): void {
-    if (typeof selection === "string") this.view().selected.set(selection);
+    if (typeof selection === "string") this.state().selected.set(selection);
   }
 
   /** A click on a row: a file opens, a folder opens or closes, "Show more" shows more. */
   protected activate(node: HxTreeNode, pinned = false): void {
     const data = node.data as RowData;
     if (data.type === "more") {
-      this.view().limits.update((limits) =>
+      this.state().limits.update((limits) =>
         new Map(limits).set(data.dir, (limits.get(data.dir) ?? PAGE) + PAGE),
       );
     } else if (data.entry.kind === "dir") {
@@ -190,19 +186,19 @@ export class FileTree {
     const node = key == null ? undefined : find(this.nodes(), key);
     if (!node) return;
     event.preventDefault();
-    this.view().selected.set(node.key);
+    this.state().selected.set(node.key);
     this.activate(node, event.ctrlKey || event.metaKey);
   }
 
   protected setQuery(event: Event): void {
-    this.view().query.set((event.target as HTMLInputElement).value);
+    this.state().query.set((event.target as HTMLInputElement).value);
   }
 
   /** Escape in the filter field clears it. */
   protected filterKey(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || this.view().query() === "") return;
+    if (event.key !== "Escape" || this.state().query() === "") return;
     event.stopPropagation();
-    this.view().query.set("");
+    this.state().query.set("");
     (event.target as HTMLInputElement).value = "";
   }
 

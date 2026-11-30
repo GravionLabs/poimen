@@ -139,6 +139,7 @@ describe("sidebarMenuItems", () => {
     const actions = (older: boolean) =>
       sidebarMenuItems("pane", false, older).flatMap((g) => g.items.map((i) => i.action));
     expect(actions(true)).toEqual([
+      "open-editor",
       "split-right",
       "split-down",
       "start-agent",
@@ -199,6 +200,7 @@ describe("sidebarMenuItems", () => {
 
   it("offers split and close on a pane", () => {
     expect(sidebarMenuItems("pane").flatMap((g) => g.items.map((i) => i.action))).toEqual([
+      "open-editor",
       "split-right",
       "split-down",
       "start-agent",
@@ -226,6 +228,7 @@ describe("sidebarMenuItems", () => {
     const groups = sidebarMenuItems("pane");
     expect(groups.map((g) => g.label)).toEqual([null]);
     expect(groups[0].items.map((i) => i.label)).toEqual([
+      "Open editor",
       "Split right",
       "Split down",
       "Start agent...",
@@ -275,6 +278,21 @@ describe("menuTarget", () => {
     expect(menuTarget(labels, 0, "Tab")).toBeNull();
     expect(menuTarget(labels, 0, " ")).toBeNull();
     expect(menuTarget([], -1, "ArrowDown")).toBeNull();
+  });
+});
+
+describe("Open editor in the pane menu (#1402)", () => {
+  const entry = (reason: string | null) =>
+    sidebarMenuItems("pane", false, false, null, false, null, null, null, reason)
+      .flatMap((g) => g.items)
+      .find((i) => i.action === "open-editor");
+
+  it("is offered for a local pane", () => {
+    expect(entry(null)).toEqual({ action: "open-editor", label: "Open editor" });
+  });
+
+  it("is disabled with the reason for a remote pane", () => {
+    expect(entry("remote")?.disabled).toBe("remote");
   });
 });
 

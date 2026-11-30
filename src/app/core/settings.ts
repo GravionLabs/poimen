@@ -296,6 +296,8 @@ export interface Settings {
   palette: PaletteSettings;
   /** `repoColors`: the chosen color mark per git common dir (#1433). */
   repoColors: RepoColors;
+  /** `paneEditor.placement`: where a pane editor tab opens (#1402). */
+  paneEditorPlacement: "beside" | "same-group";
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   notify: NotifySettings;
@@ -428,6 +430,7 @@ export const DEFAULT_SETTINGS: Settings = {
   palette: DEFAULT_PALETTE,
   repoColors: {},
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
+  paneEditorPlacement: "beside",
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
@@ -512,6 +515,7 @@ export function parseSettings(raw: unknown): Settings {
     palette: parsePalette(r["palette"]),
     repoColors: parseRepoColors(r["repoColors"]),
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
+    paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])

@@ -3,6 +3,7 @@ import { EditorTabs } from "../core/editor-tabs";
 import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
 import { FileTree, type OpenedFile } from "../file-tree/file-tree";
+import { FileTreeStates } from "../file-tree/file-tree-state";
 import { ActiveSpace } from "./active-space";
 
 /**
@@ -23,7 +24,14 @@ import { ActiveSpace } from "./active-space";
 export class FilesSection {
   private readonly store = inject(SpacesStore);
   private readonly tabs = inject(EditorTabs);
+  private readonly states = inject(FileTreeStates);
   protected readonly space = inject(ActiveSpace).space;
+
+  /** What the tree of the space remembers while the app runs. */
+  protected readonly view = computed(() => {
+    const space = this.space();
+    return this.states.view(JSON.stringify([space?.space_id, space?.cwd]));
+  });
 
   /** Changes when the branch, the number of changed files or the upstream distance does. */
   protected readonly gitState = computed(() => {

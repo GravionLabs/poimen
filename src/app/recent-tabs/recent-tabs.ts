@@ -12,6 +12,7 @@ import {
   changesDir,
   EditorTabs,
   flowPane,
+  paneEditorPane,
   previewPath,
   spaceOfTab,
   tabKind,
@@ -81,6 +82,8 @@ export class RecentTabs {
         return `Changes: ${changesDir(id)?.split("/").filter(Boolean).pop() ?? ""}`;
       case "preview":
         return this.editor.previewTitles().get(id) ?? fileName(previewPath(id) ?? "");
+      case "editor":
+        return `Editor: ${this.titleOf(paneEditorPane(id) ?? id)}`;
       case "flow":
         return `Flow: ${this.titleOf(flowPane(id) ?? id)}`;
       default:

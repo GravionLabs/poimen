@@ -1,20 +1,15 @@
 import { signal } from "@angular/core";
 import type { TauriBridge, Unlisten } from "../core/tauri";
-import type { DirListing, FsEntry } from "./file-tree-model";
-
-/** The `fs-changed` event: the entries of the directory `dir` below `root` changed. */
-export interface FsChanged {
-  root: string;
-  dir: string;
-}
+import type { DirListing } from "./file-tree-model";
+import { watchDir, type FsChanged, type FsEntry } from "./file-watch";
 
 /** One read and watched directory; replaced, never reused, once it is released. */
 interface Watched {
   root: string;
   dir: string;
   released: boolean;
-  /** Whether the watch runs; each `true` needs its `fs_unwatch`. */
-  watching: Promise<boolean>;
+  /** Ends the watch; unset until it was asked for. */
+  stop?: () => void;
   /** The latest read: an older answer is dropped. */
   read: number;
 }
@@ -68,25 +63,16 @@ export class DirListings {
   }
 
   private open(root: string, dir: string): void {
-    const entry: Watched = {
-      root,
-      dir,
-      released: false,
-      watching: Promise.resolve(false),
-      read: 0,
-    };
+    const entry: Watched = { root, dir, released: false, read: 0 };
     this.watched.set(dir, entry);
-    entry.watching = this.listening.then(async () => {
-      if (entry.released) return false;
-      try {
-        await this.bridge.invoke("fs_watch", { root, dir });
-        return true;
-      } catch {
-        // Without a watch the listing still shows; it only does not follow the disk.
-        return false;
-      }
+    void this.listening.then(async () => {
+      if (entry.released) return;
+      const watch = watchDir(this.bridge, root, dir);
+      entry.stop = watch.stop;
+      // Without a watch the listing still shows; it only does not follow the disk.
+      await watch.ready;
+      await this.load(entry);
     });
-    void entry.watching.then(() => this.load(entry));
   }
 
   private release(entry: Watched): void {
@@ -98,10 +84,7 @@ export class DirListings {
       next.delete(entry.dir);
       return next;
     });
-    const { root, dir } = entry;
-    void entry.watching.then(async (watching) => {
-      if (watching) await this.bridge.invoke("fs_unwatch", { root, dir }).catch(() => undefined);
-    });
+    entry.stop?.();
   }
 
   private async load(entry: Watched): Promise<void> {

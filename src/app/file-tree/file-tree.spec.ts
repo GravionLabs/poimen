@@ -9,7 +9,9 @@ import type { Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { FileTree, type OpenedFile } from "./file-tree";
-import { PAGE, type FsEntry } from "./file-tree-model";
+import { PAGE } from "./file-tree-model";
+import { TreeView } from "./file-tree-state";
+import type { FsEntry } from "./file-watch";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -77,7 +79,7 @@ function fakeBackend(): void {
   tauri.answer("repo_prefix", () => "sub/");
 }
 
-async function render(stateKey = "a", keep = false) {
+async function render(view = new TreeView(), keep = false) {
   const lastChanges = signal<readonly StatusChange[]>([]);
   const panes = signal(new Map([["t1", { terminal_id: "t1", cwd: "/repo/sub" } as Terminal]]));
   if (!keep) TestBed.resetTestingModule();
@@ -92,7 +94,7 @@ async function render(stateKey = "a", keep = false) {
   }
   const fixture = TestBed.createComponent(FileTree);
   fixture.componentRef.setInput("root", "/repo/sub");
-  fixture.componentRef.setInput("stateKey", stateKey);
+  fixture.componentRef.setInput("view", view);
   const opened: OpenedFile[] = [];
   fixture.componentInstance.opened.subscribe((o) => opened.push(o));
   const el = fixture.nativeElement as HTMLElement;
@@ -191,10 +193,12 @@ describe("file tree: listing", () => {
     const { ignored, names, row, click } = await render();
     await ignored();
     expect(names()).toEqual(["docs", "src", "target", ".env", ...ROOT_NAMES.slice(2)]);
-    expect(row("target").classList).toContain("ignored");
-    expect(row("src").classList).not.toContain("ignored");
+    expect(row("target").querySelector(".hx-tree-node-label")!.classList).toContain("ignored");
+    expect(row("src").querySelector(".hx-tree-node-label")!.classList).not.toContain("ignored");
     await click("target");
-    expect(row("target/out.bin").classList).toContain("ignored");
+    expect(row("target/out.bin").querySelector(".hx-tree-node-label")!.classList).toContain(
+      "ignored",
+    );
     await ignored();
     expect(names()).toEqual(ROOT_NAMES);
     expect(tauri.calls("fs_unwatch")).toEqual([{ root: "/repo/sub", dir: "target" }]);
@@ -388,18 +392,19 @@ describe("file tree: filter and state", () => {
     expect(names()).toEqual(ROOT_NAMES);
   });
 
-  it("remembers expanded folders and the filter per state key while the app runs", async () => {
-    const first = await render("a");
+  it("keeps expanded folders and the filter in the view its host owns", async () => {
+    const view = new TreeView();
+    const first = await render(view);
     await first.click("src");
     await first.type("ts");
     first.fixture.destroy();
     first.el.remove();
-    const other = await render("b", true);
+    const other = await render(new TreeView(), true);
     expect(other.names()).toEqual(ROOT_NAMES);
     expect(other.filter().value).toBe("");
     other.fixture.destroy();
     other.el.remove();
-    const again = await render("a", true);
+    const again = await render(view, true);
     expect(again.filter().value).toBe("ts");
     expect(again.names()).toContain("main.ts");
   });
@@ -408,7 +413,7 @@ describe("file tree: filter and state", () => {
     const { click, names, fixture, settle } = await render();
     await click("src");
     fixture.componentRef.setInput("root", "/other");
-    fixture.componentRef.setInput("stateKey", "b");
+    fixture.componentRef.setInput("view", new TreeView());
     await settle();
     expect(names()).toEqual(["other.txt"]);
     expect(tauri.calls("fs_unwatch").map((a) => a!["dir"])).toEqual(["", "src"]);
