@@ -24,6 +24,8 @@ export interface InstallPlan {
   dir: string;
   server: string;
   host: string;
+  /** The `agent-scripts` runner a script pane runs (ADR 0019). */
+  agentScripts: string;
   existing: string | null;
   steps: InstallStep[];
 }
@@ -83,6 +85,7 @@ function parsePlan(raw: unknown): InstallPlan | null {
     dir: s("dir"),
     server: s("server"),
     host: s("host"),
+    agentScripts: s("agentScripts"),
     existing: typeof r["existing"] === "string" ? r["existing"] : null,
     steps,
   };

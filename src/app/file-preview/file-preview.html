@@ -39,7 +39,7 @@
       <app-image-view [name]="name()" [mime]="shown.mime" [data]="shown.data" />
     } @else if (shown.state === "text") {
       @if (rendered()) {
-        <div class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
+        <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
       } @else {
         @defer {
           <app-source-view [path]="filePath()" [text]="shown.text" />
