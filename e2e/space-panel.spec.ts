@@ -61,4 +61,65 @@ test.describe("space panel", () => {
     await expectNoFailures(page);
     expect(errors()).toEqual([]);
   });
+
+  test("shows the changed files and the checks of the space", async ({ page }) => {
+    const changed = (path: string, status: string) => ({
+      path,
+      old_path: null,
+      status,
+      additions: 3,
+      deletions: 1,
+      binary: false,
+      staged: false,
+      conflicted: false,
+    });
+    const errors = await openFake(page, {
+      ...answers(),
+      repo_info: { "/work/alpha": { branch: "feat/panel", worktree: false } },
+      repo_root: "/work/alpha",
+      branch_pulls: {
+        "/work/alpha": {
+          number: 12,
+          title: "Add the space panel",
+          url: "https://github.com/o/r/pull/12",
+          state: "open",
+          isDraft: false,
+          checks: { state: "failing", passed: 1, failed: 1, pending: 0 },
+          headSha: "abc",
+        },
+      },
+      github_pull_detail: {
+        checks: [
+          { name: "build", state: "passing", url: null },
+          { name: "test", state: "failing", url: "https://github.com/o/r/actions/runs/1" },
+        ],
+      },
+      changes_list: {
+        base: "origin/release/next",
+        scope: "base",
+        from: "abc",
+        files: [changed("src/panel.ts", "modified"), changed("docs/panel.md", "added")],
+      },
+      changes_file: { state: "text", old: "one", new: "two" },
+      changes_findings: { state: "none" },
+      changes_pr_state: { pushed: false, pull: null, base: "release/next", branch: "feat/panel" },
+    });
+    await openPane(page, "shell");
+    await page.getByRole("button", { name: "Space Panel", exact: true }).click();
+    const panel = page.getByRole("complementary", { name: "Space panel" });
+    await expect(panel.getByRole("button", { name: "#12" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Open the log of test" })).toBeVisible();
+    const file = panel.getByRole("button", { name: /panel\.ts/ });
+    await file.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Open in external editor" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.screenshot({ path: `tmp/e2e/space-panel-${test.info().project.name}.png` });
+    await file.click();
+    await expect(page.locator("app-changes-view .file.selected")).toHaveAttribute(
+      "data-path",
+      "src/panel.ts",
+    );
+    await expect(panel.getByRole("heading", { name: "alpha" })).toBeVisible();
+    expect(errors()).toEqual([]);
+  });
 });

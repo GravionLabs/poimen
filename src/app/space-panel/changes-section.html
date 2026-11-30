@@ -1,0 +1,56 @@
+@let read = current();
+@if (!read) {
+  <app-loading-rows [active]="true" label="Loading changes" testId="panel-changes-loading" />
+} @else if (read.error) {
+  <hx-message class="problem" severity="error" size="small">{{ read.error }}</hx-message>
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    class="retry"
+    (click)="refresh()"
+  >
+    Retry
+  </button>
+} @else if (!read.list?.files.length) {
+  <p class="note">No changes against {{ read.list?.base }}.</p>
+} @else {
+  <hx-list aria-label="Changed files">
+    @for (file of read.list?.files; track file.path) {
+      @let parts = split(file.path);
+      <button
+        hx-list-row
+        type="button"
+        [hx-tooltip]="title(file)"
+        [attr.data-path]="file.path"
+        (click)="openDiff(file)"
+        (contextmenu)="openMenu($event, file)"
+      >
+        <span class="hx-list-row-icon status s-{{ file.status }}">{{
+          statusLetter(file.status)
+        }}</span>
+        <span class="hx-list-row-label"
+          >{{ parts.name }} <span class="dir">{{ parts.dir }}</span></span
+        >
+        <span class="hx-list-row-meta stat">
+          @if (file.binary) {
+            bin
+          } @else {
+            <span class="add">+{{ file.additions }}</span>
+            <span class="del">−{{ file.deletions }}</span>
+          }
+        </span>
+      </button>
+    }
+  </hx-list>
+}
+@if (menu(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="menuGroups()"
+    (picked)="pickMenu($event.id, at.file)"
+    (closed)="menu.set(null)"
+  />
+}

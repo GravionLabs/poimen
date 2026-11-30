@@ -1,9 +1,9 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { EditorTabs } from "../core/editor-tabs";
-import { Attention } from "../core/attention";
+import { Attention, type StatusChange } from "../core/attention";
 import { parseHarnesses } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
-import { paneDir } from "../core/snapshot";
+import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { rangeBetween, sectionsOf, type SectionId } from "./change-sections";
 
@@ -99,6 +99,19 @@ export function isWithin(dir: string, root: string): boolean {
   return dir === base || dir.startsWith(`${base}/`);
 }
 
+/** An agent whose pane is inside `dir` turned done: its edits are what a change list should show now. */
+export function agentDoneWithin(
+  changes: readonly StatusChange[],
+  panes: ReadonlyMap<string, Terminal>,
+  dir: string,
+): boolean {
+  return changes.some((c) => {
+    const pane = panes.get(c.paneId);
+    const at = pane ? paneDir(pane) : undefined;
+    return c.status === "done" && !!at && isWithin(at, dir);
+  });
+}
+
 /**
  * The state of one Changes tab: the changed files of a directory, the selected file and its
  * content. Provided per tab (component providers). Reads on start, on `refresh` and when an agent
@@ -177,13 +190,7 @@ export class Changes {
       untracked(() => {
         const dir = this.dir();
         if (!dir) return;
-        const panes = this.store.panes();
-        const mine = changes.some((c) => {
-          const pane = panes.get(c.paneId);
-          const at = pane ? paneDir(pane) : undefined;
-          return c.status === "done" && !!at && isWithin(at, dir);
-        });
-        if (mine) void this.refresh();
+        if (agentDoneWithin(changes, this.store.panes(), dir)) void this.refresh();
       });
     });
   }
@@ -275,6 +282,12 @@ export class Changes {
       const present = new Set(list.files.map((f) => f.path));
       this.picked.set(new Set([...this.picked()].filter((p) => present.has(p))));
       const wanted = this.tabs.takeChangesFocus(dir);
+      // A file asked for from outside (the space panel lists the base scope) may be committed.
+      if (wanted && this.scope() !== "base" && !list.files.some((f) => f.path === wanted)) {
+        this.tabs.changesFocus.set({ dir, file: wanted });
+        this.scope.set("base");
+        return await this.refresh();
+      }
       const keep = list.files.some((f) => f.path === this.selected());
       const pick = wanted && list.files.some((f) => f.path === wanted) ? wanted : undefined;
       await this.select(pick ?? (keep ? this.selected() : (list.files[0]?.path ?? null)), true);

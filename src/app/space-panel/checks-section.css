@@ -1,0 +1,63 @@
+:host {
+  display: block;
+}
+
+.pull {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-3);
+}
+
+.title,
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--h-space-3);
+}
+
+.mark {
+  display: inline-flex;
+  width: 14px;
+}
+
+.check-passing .mark,
+.check-passing .result {
+  color: var(--status-done);
+}
+
+.check-failing .mark,
+.check-failing .result {
+  color: var(--status-error);
+}
+
+.result,
+.note {
+  color: var(--h-text-muted-color);
+}
+
+.note {
+  margin: 0;
+  padding: var(--h-space-1) var(--h-space-3);
+}
+
+.problem,
+.retry {
+  margin: var(--h-space-1) var(--h-space-3);
+}
