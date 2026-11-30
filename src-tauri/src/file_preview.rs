@@ -19,7 +19,7 @@ pub const MAX_BYTES: u64 = 1024 * 1024;
 pub const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 
 /// How many bytes are searched for the start of an image; an SVG may open with long comments.
-const IMAGE_SNIFF_BYTES: u64 = 64 * 1024;
+pub(crate) const IMAGE_SNIFF_BYTES: u64 = 64 * 1024;
 
 /// How many bytes are searched for a NUL byte to tell a binary file.
 const SNIFF_BYTES: usize = 8192;
@@ -52,7 +52,7 @@ pub enum Preview {
 }
 
 /// The MIME type of the image extension of `path`, `None` for any other file.
-fn image_extension(path: &Path) -> Option<&'static str> {
+pub(crate) fn image_extension(path: &Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "png" => Some("image/png"),
         "jpg" | "jpeg" => Some("image/jpeg"),
@@ -64,7 +64,7 @@ fn image_extension(path: &Path) -> Option<&'static str> {
 }
 
 /// Whether `head`, the start of a file, is the content of the image type `mime`.
-fn has_magic(mime: &str, head: &[u8]) -> bool {
+pub(crate) fn has_magic(mime: &str, head: &[u8]) -> bool {
     match mime {
         "image/png" => head.starts_with(b"\x89PNG\r\n\x1a\n"),
         "image/jpeg" => head.starts_with(&[0xff, 0xd8, 0xff]),
@@ -105,7 +105,7 @@ fn is_svg(head: &[u8]) -> bool {
 }
 
 /// At most `max` bytes from the start of `path`.
-fn read_up_to(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_up_to(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .and_then(|f| f.take(max).read_to_end(&mut bytes))

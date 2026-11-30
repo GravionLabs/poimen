@@ -1,12 +1,18 @@
 //! What the Changes view may send to the webview for one file: the text, or only a marker. Two
 //! limits, both checked on server side numbers (the counts of `--numstat` and the file size)
 //! before any content is read: above the soft limit the diff loads on demand ("Load diff"),
-//! above the hard limit it is never offered (#1037).
+//! above the hard limit it is never offered (#1037). Images (#1332) have the caps of the file
+//! preview instead (`image`).
 
 use serde::Serialize;
 use std::path::Path;
 
-use crate::changes::ChangedFile;
+use crate::changes::{ChangedFile, Status};
+use crate::git::run_bytes;
+
+mod image;
+
+pub use image::ImageSide;
 
 /// Hard limit: the largest file content sent to the merge view.
 pub const MAX_CONTENT: usize = 1024 * 1024;
@@ -32,9 +38,64 @@ pub enum FileContent {
     },
     /// Above the hard limit: no diff is offered.
     TooLarge,
+    /// A PNG, JPEG, GIF or WebP file; `old` is missing for an added file, `new` for a deleted one.
+    Image {
+        old: Option<ImageSide>,
+        new: Option<ImageSide>,
+    },
+    /// An image with a side over `limit` (the cap of the file preview): none of it is sent.
+    ImageTooLarge {
+        size: u64,
+        limit: u64,
+    },
 }
 
-/// Old and new content of one changed file for the merge view (read-only git). `force` loads a
+/// The content of the changed `file` of the worktree `dir`, with the old side read from the
+/// revision `from`. An image comes first: its caps are those of the preview, not the text ones.
+pub(crate) fn read_content(
+    dir: &str,
+    from: &str,
+    file: &ChangedFile,
+    force: bool,
+) -> Result<FileContent, String> {
+    if let Some(image) = image::read(dir, from, file)? {
+        return Ok(image);
+    }
+    if file.binary {
+        return Ok(FileContent::Binary);
+    }
+    if let Some(limit) = over_limit(dir, file, force) {
+        return Ok(limit);
+    }
+    let old = match file.status {
+        Status::Added | Status::Untracked => Vec::new(),
+        _ => {
+            let old = file.old_path.as_deref().unwrap_or(&file.path);
+            run_bytes(dir, &["show", &format!("{from}:{old}")])?
+        }
+    };
+    let new = if file.status == Status::Deleted {
+        Vec::new()
+    } else {
+        match read_worktree_file(dir, &file.path) {
+            Ok(Some(b)) => b,
+            Ok(None) => return Err(format!("{} could not be read", file.path)),
+            Err(()) => return Ok(FileContent::TooLarge),
+        }
+    };
+    if old.len() > MAX_CONTENT || new.len() > MAX_CONTENT {
+        return Ok(FileContent::TooLarge);
+    }
+    if old.contains(&0) || new.contains(&0) {
+        return Ok(FileContent::Binary);
+    }
+    match (String::from_utf8(old), String::from_utf8(new)) {
+        (Ok(old), Ok(new)) => Ok(FileContent::Text { old, new }),
+        _ => Ok(FileContent::Binary),
+    }
+}
+
+/// Old and new content of one changed file for the diff (read-only git). `force` loads a text
 /// file above the soft limit; the hard limit holds either way.
 #[tauri::command]
 pub async fn changes_file(

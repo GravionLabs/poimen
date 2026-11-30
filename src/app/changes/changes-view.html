@@ -332,6 +332,10 @@
               (commentAdded)="lineComments.add($event)"
             />
           }
+        } @else if (content) {
+          @defer {
+            <app-image-diff [name]="changes.selected() ?? ''" [content]="content" />
+          }
         }
       }
       @if (lineComments.pending().length || lineComments.sent().length) {
@@ -341,11 +345,13 @@
   </div>
 }
 @if (mapped().other.length) {
-  <app-findings-panel
-    [items]="mapped().other"
-    (sendFinding)="sendOther($event)"
-    (openInEditor)="openFinding($event)"
-  />
+  @defer {
+    <app-findings-panel
+      [items]="mapped().other"
+      (sendFinding)="sendOther($event)"
+      (openInEditor)="openFinding($event)"
+    />
+  }
 }
 @if (menuAt(); as at) {
   <app-context-menu
