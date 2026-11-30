@@ -50,6 +50,8 @@
       [editable]="session.editing()"
       [history]="session.history()"
       (edited)="session.edit($event)"
+      [position]="target()"
+      (positioned)="positioned.emit()"
     />
   }
 } @else if (session.imageData(); as image) {

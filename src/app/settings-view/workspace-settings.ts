@@ -88,6 +88,10 @@ export interface WorkspaceTemplates {
 /** The values of the toggle items; `set` saves at once. */
 export interface WorkspaceToggles {
   readonly showHidden: Toggle;
+  readonly fileLinksOpen: {
+    readonly get: () => string;
+    readonly set: (value: string) => Promise<void>;
+  };
   readonly paletteSource: (source: "scripts" | "skills") => Toggle;
   readonly schedulesPaused: Toggle;
 }
@@ -148,6 +152,24 @@ export function workspacePages(
           kind: "toggle",
           label: "Show hidden folders",
           ...toggles.showHidden,
+        },
+      ],
+    },
+    {
+      id: "file-links",
+      title: "File links",
+      items: [
+        {
+          id: "file-links-open",
+          kind: "segmented",
+          label: "Open file links in",
+          description:
+            "What Cmd/Ctrl+click on a file path in a terminal opens: the link menu with your external editor, or the pane editor at the line.",
+          options: [
+            { value: "external", label: "External editor" },
+            { value: "pane-editor", label: "Pane editor" },
+          ],
+          ...toggles.fileLinksOpen,
         },
       ],
     },
@@ -294,6 +316,18 @@ export class WorkspaceSettings {
       showHidden: {
         get: () => this.settings().explorerShowHidden,
         set: (show) => this.store.setExplorerShowHidden(show),
+      },
+      fileLinksOpen: {
+        get: () => this.settings().fileLinksOpen,
+        set: async (value) => {
+          const open = value === "pane-editor" ? "pane-editor" : "external";
+          await this.store.write(
+            { fileLinksOpen: open },
+            "the file links option",
+            "set_file_links_open",
+            { open },
+          );
+        },
       },
       paletteSource: (source) => ({
         get: () => this.settings().palette[source],

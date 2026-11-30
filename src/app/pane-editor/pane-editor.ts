@@ -178,6 +178,7 @@ export class PaneEditor {
 
   /** Shows the file the tree reported; its path is relative to `root`. */
   protected show(root: string, file: OpenedFile): void {
+    this.state().position.set(null);
     this.unsaved.openFile(this.id(), joinPath(root, file.path), file.pinned);
   }
 

@@ -74,7 +74,12 @@
           (menuAction)="onFileMenu($event.id, $event.action)"
           (contextmenu)="readChanges()"
         />
-        <app-pane-editor-file [path]="file" [root]="root" />
+        <app-pane-editor-file
+          [path]="file"
+          [root]="root"
+          [position]="editor.position()"
+          (positioned)="editor.position.set(null)"
+        />
       </div>
     } @else {
       <p class="note">Pick a file in the tree to read it.</p>

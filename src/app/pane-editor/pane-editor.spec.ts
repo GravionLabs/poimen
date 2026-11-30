@@ -724,6 +724,29 @@ describe("PaneEditor file tabs", () => {
     expect(view.tabNames()).toEqual([]);
   });
 
+  it("asks before a file link of another root closes unsaved tabs", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    const link = async (choice: "cancel" | "discard") => {
+      const done = TestBed.inject(PaneEditorOpener).openFile(
+        "t1",
+        { root: "/work/beta", path: "beta.txt" },
+        {},
+      );
+      await view.settle();
+      await view.answer(choice);
+      await done;
+      await view.settle();
+    };
+    await link("cancel");
+    expect(view.tabNames()).toEqual(["README.md"]);
+    expect(view.docs.dirtyPaths()).toEqual([README]);
+    await link("discard");
+    expect(view.tabNames()).toEqual(["beta.txt"]);
+    expect(view.docs.dirtyPaths()).toEqual([]);
+  });
+
   it("offers Show in Changes for a changed file only, and the external editor", async () => {
     tauri.answer("open_in_editor", () => null);
     const view = await open();

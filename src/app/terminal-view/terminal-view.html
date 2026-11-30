@@ -135,7 +135,7 @@
 @if (fileMenu(); as menu) {
   <app-context-menu
     [at]="menu.at"
-    [groups]="fileMenuGroups(menu.changed)"
+    [groups]="fileMenuGroups(menu.changed, pane().terminal_id)"
     (picked)="pickFileLink($event.id)"
     (closed)="fileMenu.set(null)"
   />

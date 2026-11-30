@@ -6,6 +6,14 @@ export const TREE_MIN_WIDTH = 140;
 export const TREE_MAX_WIDTH = 600;
 export const TREE_DEFAULT_WIDTH = 240;
 
+/** A place in a file the view scrolls to once; `line` and `column` start at 1. */
+export interface FilePosition {
+  /** The absolute path of the file, as `PaneEditorState.file` has it. */
+  path: string;
+  line: number;
+  column: number;
+}
+
 /** A file tab. A preview tab (not pinned) is replaced by the next preview. */
 export interface FileTab {
   path: string;
@@ -22,6 +30,8 @@ export class PaneEditorState {
   readonly files = signal<readonly FileTab[]>([]);
   /** The file of the active tab, shown on the right. */
   readonly file = signal<string | null>(null);
+  /** Where the shown file scrolls to; `null` once it did. */
+  readonly position = signal<FilePosition | null>(null);
   readonly treeOpen = signal(true);
   readonly treeWidth = signal(TREE_DEFAULT_WIDTH);
 
@@ -31,6 +41,7 @@ export class PaneEditorState {
     this.tree.set(new TreeView(true));
     this.files.set([]);
     this.file.set(null);
+    this.position.set(null);
   }
 
   /**

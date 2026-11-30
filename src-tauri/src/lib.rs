@@ -1653,13 +1653,6 @@ fn set_explorer_roots(roots: Vec<String>) -> Result<(), String> {
     settings::save_explorer_roots(&home, &roots)
 }
 
-/// Writes only `explorer.showHidden`; the settings watcher emits the change.
-#[tauri::command]
-fn set_explorer_show_hidden(show: bool) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_explorer_show_hidden(&home, show)
-}
-
 /// The Claude limit windows for the status bar (#784). With `usage.claude` off nothing is read
 /// and nothing is sent; any failure is an error text (without the token) the frontend shows once.
 #[tauri::command]
@@ -2314,7 +2307,7 @@ pub fn run() {
             set_color_schema,
             settings_write::set_sidebar_sort,
             set_explorer_roots,
-            set_explorer_show_hidden,
+            settings_write::set_explorer_show_hidden,
             agent_settings::set_claude_classic_renderer,
             agent_settings::set_keep_awake,
             notify_settings::notify_test,
@@ -2350,6 +2343,7 @@ pub fn run() {
             project::detected_entries,
             project::repo_root,
             project::repo_prefix,
+            settings_write::set_file_links_open,
             settings_write::set_palette,
             settings_write::set_repo_colors,
             schedules::schedules_list,
@@ -2375,6 +2369,7 @@ pub fn run() {
             files::fs_watch,
             files::fs_unwatch,
             files::fs_pane_root,
+            files::fs_pane_file,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,

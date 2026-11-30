@@ -42,6 +42,22 @@ pub fn set_palette(palette: serde_json::Value) -> Result<(), String> {
     })
 }
 
+/// Writes only `explorer.showHidden`; the settings watcher emits the change.
+#[tauri::command]
+pub fn set_explorer_show_hidden(show: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    crate::settings::save_explorer_show_hidden(&home, show)
+}
+
+/// Writes only `fileLinks.open` (#1404); the settings watcher emits the change.
+#[tauri::command]
+pub fn set_file_links_open(open: crate::settings::FileLinksOpen) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::set_file_links_open_text(text, open)
+    })
+}
+
 /// Writes only `repoColors` (the color mark per repository, #1433) after validating it.
 #[tauri::command]
 pub fn set_repo_colors(colors: serde_json::Value) -> Result<(), String> {

@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  EventEmitter,
   Input,
+  Output,
   computed,
   effect,
   inject,
@@ -19,6 +21,7 @@ import { ImageView } from "../file-preview/image-view";
 import { fileName } from "../file-preview/preview-model";
 import { SourceView } from "../file-preview/source-view";
 import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
+import type { FilePosition } from "./pane-editor-state";
 
 /**
  * One file of a pane editor: its source in the CodeMirror view of the preview, editable after "Edit"
@@ -81,6 +84,20 @@ export class PaneEditorFile {
 
   private readonly documents = inject(EditorDocuments);
   protected readonly session = new DocumentSession(this.documents, this.filePath);
+
+  private readonly wanted = signal<FilePosition | null>(null);
+  /** Where to scroll to, once the file it names is shown. */
+  @Input() set position(value: FilePosition | null) {
+    this.wanted.set(value);
+  }
+  /** The view scrolled to `position`. */
+  @Output() readonly positioned = new EventEmitter<void>();
+
+  protected readonly target = computed(() => {
+    const wanted = this.wanted();
+    // Until the file is read, the view may not hold its text yet.
+    return wanted && wanted.path === this.filePath() && this.session.data() ? wanted : null;
+  });
   protected readonly name = computed(() => fileName(this.filePath()));
 
   constructor() {

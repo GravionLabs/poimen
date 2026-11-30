@@ -132,6 +132,7 @@ describe("registered Workspace pages", () => {
         .map((s) => [s.title ?? "", s.items.map((i) => `${i.kind}:${i.id}`)]);
     expect(shape("explorer")).toEqual([
       ["Folders", ["custom:explorer-roots", "toggle:show-hidden"]],
+      ["File links", ["segmented:file-links-open"]],
     ]);
     expect(shape("palette")).toEqual([
       ["Detected sources", ["toggle:palette-source-scripts", "toggle:palette-source-skills"]],
@@ -166,6 +167,7 @@ describe("registered Workspace pages", () => {
     const off = { get: () => false, set: () => Promise.resolve() };
     const pages = workspacePages(() => ({}) as WorkspaceTemplates, {
       showHidden: off,
+      fileLinksOpen: { get: () => "external", set: () => Promise.resolve() },
       paletteSource: () => off,
       schedulesPaused: off,
     });
@@ -222,7 +224,7 @@ describe("Explorer page", () => {
 
   it("lists the roots and keeps the last one", () => {
     const { host } = roots(["~"]);
-    expect(headings(host)).toEqual(["Folders"]);
+    expect(headings(host)).toEqual(["Folders", "File links"]);
     expect(host.querySelector(".path")!.textContent).toBe("~");
     expect(button(host, "Remove ~").disabled).toBe(true);
     expect(button(host, "Move ~ up").disabled).toBe(true);
