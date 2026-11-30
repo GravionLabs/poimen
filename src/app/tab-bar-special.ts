@@ -56,13 +56,15 @@ export function specialTabItem(
 export function paneViewItem(
   id: string,
   header: { label: string; group?: string; title: string },
+  editor?: Pick<EditorTabs, "unsaved">,
 ): TabBarItem | null {
   const { label, group, title } = header;
   if (flowPane(id) !== null) {
     return { id, label: `Flow: ${label}`, group, title: `Agent flow of ${title}` };
   }
   if (paneEditorPane(id) !== null) {
-    return { id, label: `Editor: ${label}`, group, title: `Editor of ${title}` };
+    const dirty = editor?.unsaved().has(id) ?? false;
+    return { id, label: `Editor: ${label}`, group, title: `Editor of ${title}`, dirty };
   }
   return null;
 }

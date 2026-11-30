@@ -10,11 +10,17 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { EditorDocuments } from "../core/editor-documents";
+import { EditorTabs } from "../core/editor-tabs";
+import { ExternalEditor } from "../core/external-editor";
 import { Keymap } from "../core/keymap";
 import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
-import { FileTree } from "../file-tree/file-tree";
+import { UnsavedChanges } from "../core/unsaved-changes";
+import { previewTitles } from "../file-preview/preview-model";
+import { FileTree, type OpenedFile } from "../file-tree/file-tree";
+import { GitStatus } from "../file-tree/git-status";
 import { PaneEditorFile } from "./file-view";
 import {
   PaneEditorStates,
@@ -23,17 +29,23 @@ import {
   type PaneEditorState,
 } from "./pane-editor-state";
 import { QuickOpen } from "./quick-open";
+import {
+  TabBar,
+  type TabBarItem,
+  type TabBarMenuItem,
+} from "../ui/helix-candidates/tab-bar/tab-bar";
 
 const STEP = 10;
 
 /**
  * The editor tab of one pane (`editor:<paneId>`, #1402, ADR 0023): the file tree of the pane's root
- * (`fs_pane_root`) on the left and the picked file, read only, on the right. The root does not
+ * (`fs_pane_root`) on the left and the tabs of the opened files with the active one on the right
+ * (#1406). The root does not
  * follow the pane by itself: when the pane works elsewhere, a bar offers to switch.
  */
 @Component({
   selector: "app-pane-editor",
-  imports: [FileTree, HxButton, HxMessage, PaneEditorFile, QuickOpen],
+  imports: [FileTree, HxButton, HxMessage, PaneEditorFile, QuickOpen, TabBar],
   templateUrl: "./pane-editor.html",
   styleUrl: "./pane-editor.css",
   // Focusable, so a click anywhere in the editor gives it the keys of `quickOpen`.
@@ -47,11 +59,17 @@ export class PaneEditor {
   private readonly keymap = inject(Keymap);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private readonly documents = inject(EditorDocuments);
+  private readonly unsaved = inject(UnsavedChanges);
+  private readonly editor = inject(EditorTabs);
+  private readonly externalEditor = inject(ExternalEditor);
+  private readonly git = new GitStatus(this.bridge);
+
   protected readonly finding = signal(false);
   /** Where the focus was when quick open opened. */
   private returnTo: HTMLElement | null = null;
 
-  private readonly id = signal("");
+  protected readonly id = signal("");
   /** The pane whose files show. A decorator input: the specs run without the compiler transform. */
   @Input({ required: true }) set paneId(value: string) {
     this.id.set(value);
@@ -76,6 +94,27 @@ export class PaneEditor {
     return pane ? JSON.stringify([pane.foreground_cwd, pane.cwd]) : null;
   });
   private sequence = 0;
+
+  protected readonly fileTabs = computed((): TabBarItem[] => {
+    const files = this.state().files();
+    const dirty = this.documents.dirtyPaths();
+    const titles = previewTitles(files.map((f) => f.path));
+    return files.map(({ path, pinned }) => ({
+      id: path,
+      label: titles.get(path) ?? path,
+      title: path,
+      preview: !pinned,
+      dirty: dirty.includes(path),
+    }));
+  });
+  protected readonly fileMenu: readonly TabBarMenuItem[] = [
+    {
+      action: "changes",
+      label: "Show in Changes",
+      appliesTo: (path) => this.changedPath(path) !== null,
+    },
+    { action: "external", label: "Open in external editor" },
+  ];
 
   protected readonly minWidth = TREE_MIN_WIDTH;
   protected readonly maxWidth = TREE_MAX_WIDTH;
@@ -105,6 +144,13 @@ export class PaneEditor {
 
   /** The keys of the editor and its children, so only while it has the focus. */
   protected onKey(event: KeyboardEvent): void {
+    const file = this.state().file();
+    const save = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+    if (save && event.key.toLowerCase() === "s" && file !== null) {
+      event.preventDefault();
+      void this.documents.save(file);
+      return;
+    }
     if (!this.keymap.is("quickOpen", event)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -116,7 +162,7 @@ export class PaneEditor {
   /** Shows the file quick open picked, a path below the root, and selects it in the tree. */
   protected openFound(path: string): void {
     const state = this.state();
-    state.file.set(path);
+    this.unsaved.openFile(this.id(), path, false);
     state.tree().selected.set(path.slice(joinPath(state.root()!, "").length));
     // The editor keeps the focus, so the shortcut works again.
     this.returnTo = null;
@@ -131,12 +177,44 @@ export class PaneEditor {
   }
 
   /** Shows the file the tree reported; its path is relative to `root`. */
-  protected show(root: string, path: string): void {
-    this.state().file.set(joinPath(root, path));
+  protected show(root: string, file: OpenedFile): void {
+    this.unsaved.openFile(this.id(), joinPath(root, file.path), file.pinned);
   }
 
-  protected switchRoot(root: string): void {
-    this.state().switchTo(root);
+  protected closeFile(path: string): void {
+    void this.unsaved.closeFiles(this.id(), [path]);
+  }
+
+  /** The tabs of the old root close first: nothing unsaved goes without a choice. */
+  protected async switchRoot(root: string): Promise<void> {
+    const state = this.state();
+    const paths = state.files().map((f) => f.path);
+    if (await this.unsaved.closeFiles(this.id(), paths)) state.switchTo(root);
+  }
+
+  /** The git status "Show in Changes" depends on, read when a tab menu opens. */
+  protected readChanges(): void {
+    const root = this.state().root();
+    if (root !== null) void this.git.refresh(root);
+  }
+
+  /** The path of a changed file as the Changes tab names it; `null` for an unchanged one. */
+  private changedPath(path: string): string | null {
+    const root = this.state().root();
+    if (root === null) return null;
+    const below = joinPath(root, "");
+    if (!path.startsWith(below)) return null;
+    const relative = path.slice(below.length);
+    return this.git.marks(root).files.has(relative) ? this.git.prefix(root) + relative : null;
+  }
+
+  protected onFileMenu(path: string, action: string): void {
+    if (action === "external") {
+      void this.externalEditor.open(path);
+      return;
+    }
+    const changed = this.changedPath(path);
+    if (changed !== null) this.editor.openChanges(this.state().root()!, changed);
   }
 
   private resize(width: number): void {

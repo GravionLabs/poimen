@@ -9,21 +9,26 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxMessage } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { DiffEditor } from "../changes/diff-editor";
+import { EditorDocuments } from "../core/editor-documents";
 import { TauriBridge } from "../core/tauri";
+import { ConflictBar } from "../file-preview/conflict-bar";
+import { DocumentSession } from "../file-preview/document-session";
 import { ImageView } from "../file-preview/image-view";
-import { fileName, previewNotice, type FilePreviewData } from "../file-preview/preview-model";
+import { fileName } from "../file-preview/preview-model";
 import { SourceView } from "../file-preview/source-view";
 import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
 
 /**
- * One file of a pane editor, read only: its source in the CodeMirror view of the preview, an image,
- * or the preview's notice for a binary or too large file. It follows the file through the watch of
+ * One file of a pane editor: its source in the CodeMirror view of the preview, editable after "Edit"
+ * as there (the buffer lives in `EditorDocuments`, #1406), an image, or the preview's notice for a
+ * binary or too large file. It follows the file through the watch of
  * its folder: `preview_watch` has one user per path, the preview tab.
  */
 @Component({
   selector: "app-pane-editor-file",
-  imports: [HxMessage, ImageView, SourceView],
+  imports: [ConflictBar, DiffEditor, HxButton, HxMessage, ImageView, SourceView],
   templateUrl: "./file-view.html",
   styles: `
     :host {
@@ -32,16 +37,23 @@ import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
       min-height: 0;
       min-width: 0;
     }
-    .name {
+    header {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-2);
       padding: var(--h-space-1) var(--h-space-2);
       border-bottom: 1px solid var(--h-content-border-color);
       font-size: var(--h-font-size-xs);
+    }
+    .name {
+      flex: 1;
+      min-width: 0;
       font-weight: 600;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    :is(app-source-view, app-image-view) {
+    :is(app-source-view, app-image-view, app-diff-editor) {
       flex: 1;
     }
     .note {
@@ -67,22 +79,9 @@ export class PaneEditorFile {
     this.rootDir.set(value);
   }
 
-  protected readonly data = signal<FilePreviewData | null>(null);
-  protected readonly error = signal<string | null>(null);
+  private readonly documents = inject(EditorDocuments);
+  protected readonly session = new DocumentSession(this.documents, this.filePath);
   protected readonly name = computed(() => fileName(this.filePath()));
-  protected readonly notice = computed(() => {
-    const data = this.data();
-    return data ? previewNotice(data) : null;
-  });
-  protected readonly text = computed(() => {
-    const data = this.data();
-    return data?.state === "text" ? data.text : null;
-  });
-  protected readonly image = computed(() => {
-    const data = this.data();
-    return data?.state === "image" ? data : null;
-  });
-  private sequence = 0;
 
   constructor() {
     let watched: FsChanged | null = null;
@@ -90,7 +89,7 @@ export class PaneEditorFile {
     let destroyed = false;
     void this.bridge
       .listen<FsChanged>("fs-changed", (event) => {
-        if (event.root === watched?.root && event.dir === watched.dir) void this.read();
+        if (event.root === watched?.root && event.dir === watched.dir) void this.session.read();
       })
       .then((stop) => (destroyed ? stop() : (unlisten = stop)));
     effect((onCleanup) => {
@@ -101,9 +100,8 @@ export class PaneEditorFile {
       watched = { root, dir };
       const watch = watchDir(this.bridge, root, dir);
       untracked(() => {
-        this.data.set(null);
-        this.error.set(null);
-        void this.read();
+        this.session.reset();
+        void this.session.read();
       });
       onCleanup(watch.stop);
     });
@@ -113,18 +111,7 @@ export class PaneEditorFile {
     });
   }
 
-  private async read(): Promise<void> {
-    const path = this.filePath();
-    const turn = ++this.sequence;
-    try {
-      const data = await this.bridge.invoke<FilePreviewData>("preview_read", { path });
-      if (turn !== this.sequence) return;
-      this.data.set(data);
-      this.error.set(null);
-    } catch (e) {
-      if (turn !== this.sequence) return;
-      this.data.set(null);
-      this.error.set(e instanceof Error ? e.message : String(e));
-    }
+  protected toggleEdit(): void {
+    this.documents.setEditing(this.filePath(), !this.session.editing());
   }
 }

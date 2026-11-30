@@ -1,0 +1,47 @@
+@if (message(); as conflict) {
+  <div class="conflict">
+    <hx-message severity="warn" size="small">{{ conflict }}</hx-message>
+    <span class="spacer"></span>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="reload"
+      (click)="session.reload()"
+    >
+      Reload
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="keep-mine"
+      (click)="session.keepMine()"
+    >
+      Keep mine
+    </button>
+    @if (session.doc()?.conflict?.text !== null) {
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        class="compare"
+        [attr.aria-pressed]="!!session.comparison()"
+        (click)="session.toggleCompare()"
+      >
+        Compare
+      </button>
+    }
+  </div>
+}
+@if (session.doc()?.error; as failure) {
+  <hx-message class="save-error" severity="error" size="small">
+    Not saved: {{ failure }}
+  </hx-message>
+}

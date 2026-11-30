@@ -41,7 +41,7 @@
       [style.width.px]="editor.treeWidth()"
       [root]="root"
       [view]="editor.tree()"
-      (opened)="show(root, $event.path)"
+      (opened)="show(root, $event)"
     />
     @if (editor.treeOpen()) {
       <div
@@ -61,7 +61,21 @@
       ></div>
     }
     @if (editor.file(); as file) {
-      <app-pane-editor-file [path]="file" [root]="root" />
+      <div class="files">
+        <app-tab-bar
+          [tabs]="fileTabs()"
+          [activeId]="file"
+          [groupId]="'files:' + id()"
+          [menu]="fileMenu"
+          (selected)="editor.file.set($event)"
+          (closed)="closeFile($event)"
+          (pinned)="editor.pin($event)"
+          (moved)="editor.move($event.from, $event.to)"
+          (menuAction)="onFileMenu($event.id, $event.action)"
+          (contextmenu)="readChanges()"
+        />
+        <app-pane-editor-file [path]="file" [root]="root" />
+      </div>
     } @else {
       <p class="note">Pick a file in the tree to read it.</p>
     }
