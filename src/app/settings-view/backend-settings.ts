@@ -308,6 +308,8 @@ export class BackendSettings {
       ...pages.map((page) => registry.registerPage(page)),
     ];
     inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));
+    // The page was named after herdr, the former backend (#174).
+    registry.retire("herdr", "server");
 
     /** The id of the page shown. */
     const currentId = computed(() => registry.resolve(ui.settingsPage() ?? "")?.id);

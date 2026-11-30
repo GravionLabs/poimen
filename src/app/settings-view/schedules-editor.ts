@@ -12,7 +12,7 @@ import { lastResultText, nextRunText } from "../core/schedules-model";
   selector: "app-schedules-editor",
   imports: [HxCheckbox, HxMessage],
   templateUrl: "./schedules-editor.html",
-  styleUrl: "./settings-view.css",
+  styleUrls: ["./editor-base.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SchedulesEditor {

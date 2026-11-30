@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bundled, contrast, deriveTokens, mixSrgb } from "../core/color-scheme";
 
-// settings-view.css: hover and selected states mix the text color over the content background.
-const css = readFileSync("src/app/settings-view/settings-view.css", "utf8");
+// appearance-settings.css: hover and selected states mix the text color over the content background.
+const css = readFileSync("src/app/settings-view/appearance-settings.css", "utf8");
 const share = (selector: string): number => {
   const at = css.indexOf(selector);
   if (at < 0) throw new Error(`${selector} missing`);

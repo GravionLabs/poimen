@@ -1,28 +1,31 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
 import { backendPages, type BackendTemplates, type BackendValues } from "./backend-settings";
-import { settingsPages } from "./settings-pages";
+import { generalPages, type GeneralValues } from "./general-settings";
 import { workspacePages, type WorkspaceToggles } from "./workspace-settings";
 
 const css = (path: string): string => readFileSync(path, "utf8");
 
 /**
- * `settings-view.css` is shared by the settings view and its child pages (layouts, templates, import
- * panel). A bare `:host` there made every child a flex row with `overflow: hidden`: text clipped
- * and fields squeezed. The shell rule must only match the view that sets `settings-root`.
+ * The shell rule belongs to the settings view alone: in a stylesheet a child page shared, a flex host
+ * with `overflow: hidden` clipped its text and squeezed its fields.
  */
 describe("settings page styles", () => {
-  it("scopes the flex shell to the settings view itself", () => {
-    const text = css("src/app/settings-view/settings-view.css");
-    expect(text).not.toMatch(/(^|\n):host\s*\{/);
-    expect(text).toMatch(/:host\(\.settings-root\)\s*\{[^}]*display:\s*flex/);
+  it("gives the flex shell to the settings view alone", () => {
+    const dir = "src/app/settings-view";
+    const users = readdirSync(dir)
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
+      .filter((file) => css(`${dir}/${file}`).includes('"./settings-view.css"'));
+    expect(users).toEqual(["settings-view.ts"]);
+    expect(css(`${dir}/settings-view.css`)).toMatch(/:host\s*\{[^}]*display:\s*flex/);
   });
 
   it("leaves the page width to the helix page container: 800px, 1200px for wide pages", () => {
-    const own = css("src/app/settings-view/settings-view.css");
-    expect(own).not.toMatch(/max-width:\s*(800|1200)px/);
+    for (const file of readdirSync("src/app/settings-view").filter((f) => f.endsWith(".css"))) {
+      expect(css(`src/app/settings-view/${file}`)).not.toMatch(/max-width:\s*(800|1200)px/);
+    }
     const helix = css(
       fileURLToPath(import.meta.resolve("@gravionlabs/helix-desktop")).replace(/[^/\\]+$/, "") +
         "gravionlabs-helix-desktop.mjs",
@@ -45,7 +48,7 @@ describe("settings page styles", () => {
       ...backendPages(() => ({}) as BackendTemplates, {
         writeError: () => null,
       } as unknown as BackendValues),
-      ...settingsPages(() => ({}) as TemplateRef<unknown>),
+      ...generalPages(() => ({}) as TemplateRef<unknown>, {} as GeneralValues),
     ];
     expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([
       "spaces",

@@ -56,6 +56,7 @@ async function setup(answer: () => unknown = () => LIST) {
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/schedules-editor.html", "utf8"),
     },
   });

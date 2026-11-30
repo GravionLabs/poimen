@@ -309,6 +309,8 @@ export class WorkspaceSettings {
       ...pages.map((page) => registry.registerPage(page)),
     ];
     inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));
+    // "New space layout" is the layout `default` of the Layouts page (#855).
+    registry.retire("space-layout", "layouts");
   }
 
   private templates(): WorkspaceTemplates {

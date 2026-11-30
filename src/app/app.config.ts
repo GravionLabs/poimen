@@ -14,7 +14,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHxTheme(),
     // The frame of the settings tab (#1412) with helix's Appearance page, its values in config.json
-    // (#1413); poimen registers its other pages in settings-pages.ts.
+    // (#1413); poimen registers its other pages in settings-view/*-settings.ts.
     provideAppearanceSettings(),
     HxMessageService,
     POIMEN_UPDATE_BACKEND_PROVIDER,

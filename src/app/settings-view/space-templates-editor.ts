@@ -71,7 +71,7 @@ function value(event: Event): string {
   selector: "app-space-templates-editor",
   imports: [SettingsImportPanel, HxButton, HxInput, HxField, HxSelect, HxInputGroup, HxMessage],
   templateUrl: "./space-templates-editor.html",
-  styleUrl: "./settings-view.css",
+  styleUrls: ["./editor-base.css", "./pane-grid.css", "./space-templates-editor.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SpaceTemplatesEditor {

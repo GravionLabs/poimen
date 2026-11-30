@@ -36,6 +36,7 @@ function setup(page: string) {
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
+      styleUrls: undefined,
       template: readFileSync("src/app/settings-view/settings-view.html", "utf8"),
     },
   });

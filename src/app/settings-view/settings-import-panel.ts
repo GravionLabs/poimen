@@ -18,7 +18,7 @@ import {
   selector: "app-settings-import-panel",
   imports: [HxButton, HxSelectButton],
   templateUrl: "./settings-import-panel.html",
-  styleUrl: "./settings-view.css",
+  styleUrls: ["./editor-base.css", "./settings-import-panel.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsImportPanel {

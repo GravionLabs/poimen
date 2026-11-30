@@ -12,7 +12,7 @@ import { SettingsStore } from "../core/settings";
   selector: "app-palette-editor",
   imports: [HxButton, HxMessage],
   templateUrl: "./palette-editor.html",
-  styleUrl: "./settings-view.css",
+  styleUrls: ["./editor-base.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PaletteEditor {
