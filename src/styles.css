@@ -322,6 +322,11 @@ app-tab-head .spinner.silent svg {
 
 /* An hx-field in a settings form row or a dialog looks like the labelled inputs beside it. */
 hx-field.field > .hx-field-label,
+/* The space panel shrinks in a narrow window before the editor area gets under its minimum (#1424). */
+.hx-app-shell-body:has(> app-space-panel) > .hx-app-shell-main {
+  min-width: 320px;
+}
+
 dialog.dialog .hx-field-label {
   font-size: inherit;
   font-weight: inherit;

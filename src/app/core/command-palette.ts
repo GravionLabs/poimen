@@ -101,6 +101,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "jump", title: "Jump to…" },
   { id: "nextWaiting", title: "Next Waiting Agent" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
+  { id: "toggleSpacePanel", title: "Toggle Space Panel" },
   { id: "nextTab", title: "Next Tab" },
   { id: "previousTab", title: "Previous Tab" },
   { id: "showShortcuts", title: "Keyboard Shortcuts" },

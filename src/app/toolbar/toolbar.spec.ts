@@ -40,6 +40,8 @@ describe("theme button", () => {
       themeChange = { emit: (t: ThemeSetting) => emitted.push(t) };
       outputOpen = () => false;
       outputToggle = { emit: () => undefined };
+      spacePanelOpen = () => false;
+      spacePanelToggle = { emit: () => undefined };
       label = themeLabel;
       next = nextTheme;
     }
@@ -91,6 +93,8 @@ describe("output button", () => {
       themeChange = { emit: () => undefined };
       outputOpen = () => true;
       outputToggle = { emit: () => toggled++ };
+      spacePanelOpen = () => false;
+      spacePanelToggle = { emit: () => undefined };
       label = themeLabel;
       next = nextTheme;
     }
