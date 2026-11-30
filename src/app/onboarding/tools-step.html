@@ -1,0 +1,39 @@
+<p>
+  What tasks and agents need on this computer. poimen installs nothing and signs in nowhere: run the
+  shown command yourself, then check again.
+</p>
+@if (rows(); as rows) {
+  <ul class="rows" aria-label="Tools">
+    @for (row of rows; track row.id) {
+      <li [attr.data-tool]="row.id">
+        <span class="name">{{ row.label }}</span>
+        <hx-tag [severity]="row.severity">{{ row.state }}</hx-tag>
+        @if (row.fix) {
+          <code class="fix">{{ row.fix }}</code>
+        }
+        @if (row.detail) {
+          <span class="detail">{{ row.detail }}</span>
+        }
+      </li>
+    }
+  </ul>
+}
+@if (error(); as message) {
+  <hx-message class="error" severity="error" size="small"
+    >The check did not run: {{ message }}</hx-message
+  >
+}
+<div class="actions">
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    class="again"
+    [disabled]="running()"
+    (click)="check()"
+  >
+    {{ running() ? "Checking…" : "Check again" }}
+  </button>
+</div>

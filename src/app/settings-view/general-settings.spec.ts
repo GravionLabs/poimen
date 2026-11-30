@@ -40,6 +40,7 @@ describe("generalPages", () => {
     busy: vi.fn(() => false),
     exportSettings: vi.fn(() => Promise.resolve()),
     importSettings: vi.fn(() => Promise.resolve()),
+    openSetup: vi.fn(),
   };
   let registry: HxSettingsRegistry;
 
@@ -61,7 +62,14 @@ describe("generalPages", () => {
         .groups()
         .at(-1)!
         .pages.map((p) => p.id),
-    ).toEqual(["transfer"]);
+    ).toEqual(["transfer", "setup"]);
+  });
+
+  it("opens the first-run setup from its page (#1443)", () => {
+    const [item] = registry.resolve("setup")!.sections()[0].items;
+    expect((item as HxActionSettingItem).buttonLabel).toBe("Open Setup");
+    void (item as HxActionSettingItem).run();
+    expect(values.openSetup).toHaveBeenCalledOnce();
   });
 
   it("has two actions and a custom item for the import preview in one section", () => {

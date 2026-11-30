@@ -28,6 +28,15 @@ pub trait Env {
     fn cli_version(&self, program: &str) -> Option<claude::Version>;
 }
 
+/// The environment of every check command: `gh` asks nothing, sends no telemetry and looks for no
+/// update (ADR 0022).
+const QUIET_ENV: [(&str, &str); 4] = [
+    ("GH_PROMPT_DISABLED", "1"),
+    ("GH_TELEMETRY", "false"),
+    ("GH_NO_UPDATE_NOTIFIER", "1"),
+    ("NO_COLOR", "1"),
+];
+
 /// The real machine.
 pub struct System;
 
@@ -43,8 +52,7 @@ impl Env for System {
         let out = gui_path::command(exe)
             .args(args)
             .env("PATH", &path)
-            .env("GH_PROMPT_DISABLED", "1")
-            .env("NO_COLOR", "1")
+            .envs(QUIET_ENV)
             .stdin(Stdio::null())
             .output()?;
         let text = [out.stdout, out.stderr]
@@ -303,6 +311,22 @@ mod tests {
             .iter()
             .find(|c| c.id == id)
             .unwrap_or_else(|| panic!("no {id}"))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_check_command_runs_with_gh_quiet() {
+        let (ok, text) = System
+            .run(
+                "sh",
+                &[
+                    "-c",
+                    "echo $GH_PROMPT_DISABLED $GH_TELEMETRY $GH_NO_UPDATE_NOTIFIER $NO_COLOR",
+                ],
+            )
+            .unwrap();
+        assert!(ok);
+        assert_eq!(text, "1 false 1 1");
     }
 
     #[test]

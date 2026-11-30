@@ -73,6 +73,8 @@ export function createPoimenDemo(): DemoBackend {
       { agent: "copilot", state: "installed", mcp: "installed" },
     ],
     machine_check: MACHINE_CHECK,
+    local_check: MACHINE_CHECK,
+    setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
     terminal_input: null,
     tab_focus: null,
     project_entries: { commands: [], presets: [], locked: false },
