@@ -26,7 +26,17 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "find",
     ],
   },
-  { title: "View", actions: ["toggleSidebar", "toggleOutput", "zoomIn", "zoomOut", "zoomReset"] },
+  {
+    title: "View",
+    actions: [
+      "toggleSidebar",
+      "toggleOutput",
+      "toggleSpacePanel",
+      "zoomIn",
+      "zoomOut",
+      "zoomReset",
+    ],
+  },
   { title: "Agents", actions: ["nextWaiting"] },
 ];
 

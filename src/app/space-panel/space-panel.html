@@ -1,0 +1,50 @@
+<div
+  class="resizer"
+  role="separator"
+  aria-orientation="vertical"
+  aria-label="Resize space panel"
+  tabindex="0"
+  [attr.aria-valuenow]="panel.width()"
+  [attr.aria-valuemin]="minWidth"
+  [attr.aria-valuemax]="maxWidth()"
+  (focus)="measure()"
+  (pointerdown)="dragStart($event)"
+  (pointermove)="dragMove($event)"
+  (pointerup)="dragEnd($event)"
+  (pointercancel)="dragEnd($event)"
+  (keydown)="resizeKey($event)"
+></div>
+@if (space(); as space) {
+  <h2 class="title">{{ space.label }}</h2>
+  @if (space.machine) {
+    <p class="note">This space is on a remote machine; the panel does not read it.</p>
+  } @else if (!space.cwd) {
+    <p class="note">This space has no directory.</p>
+  } @else {
+    <div class="sections">
+      @for (section of sections(); track section.id) {
+        @let open = !panel.collapsed().has(section.id);
+        <section [attr.aria-label]="section.title">
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="secondary"
+            size="small"
+            class="section-toggle"
+            [attr.aria-expanded]="open"
+            (click)="panel.toggleSection(section.id)"
+          >
+            <app-icon [name]="open ? 'chevronDown' : 'chevronRight'" [size]="14" />
+            {{ section.title }}
+          </button>
+          @if (open) {
+            <ng-container [ngComponentOutlet]="section.component" />
+          }
+        </section>
+      }
+    </div>
+  }
+} @else {
+  <p class="empty">No space is active</p>
+}

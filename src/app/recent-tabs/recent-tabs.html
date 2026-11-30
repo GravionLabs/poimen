@@ -7,6 +7,9 @@
         [class.selected]="i === index()"
         [attr.aria-selected]="i === index()"
       >
+        @if (icon(id); as name) {
+          <app-icon [name]="name" [size]="14" />
+        }
         <span class="title">{{ label(id) }}</span>
       </div>
     }

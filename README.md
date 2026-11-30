@@ -139,6 +139,7 @@ The menu bar has File (new terminal, close tab), Edit, View (sidebar, output pan
 | Refresh | `refresh` | CmdOrCtrl+R |
 | Toggle sidebar | `toggleSidebar` | CmdOrCtrl+B |
 | Toggle output panel (subagent transcripts) | `toggleOutput` | CmdOrCtrl+J |
+| Toggle space panel (right) | `toggleSpacePanel` | CmdOrCtrl+L |
 | Split right / down | `splitRight` / `splitDown` | CmdOrCtrl+\\ / CmdOrCtrl+Shift+\\ |
 | Zoom in / out / actual size (terminal font) | `zoomIn` / `zoomOut` / `zoomReset` | CmdOrCtrl+= / CmdOrCtrl+- / CmdOrCtrl+0 |
 | Command palette (poimen commands) | `commandPalette` | CmdOrCtrl+Shift+P |

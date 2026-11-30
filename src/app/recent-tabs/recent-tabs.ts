@@ -15,8 +15,10 @@ import {
   previewPath,
   spaceOfTab,
   tabKind,
+  tabKindIcon,
 } from "../core/editor-tabs";
 import { fileName } from "../file-preview/preview-model";
+import { Icon, type IconName } from "../ui/icon/icon";
 import { SpacesStore } from "../core/spaces-store";
 import { paneTitle } from "../core/snapshot";
 import { Keymap } from "../core/keymap";
@@ -36,6 +38,7 @@ interface Switching {
  */
 @Component({
   selector: "app-recent-tabs",
+  imports: [Icon],
   templateUrl: "./recent-tabs.html",
   styleUrl: "./recent-tabs.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,12 +80,17 @@ export class RecentTabs {
       case "changes":
         return `Changes: ${changesDir(id)?.split("/").filter(Boolean).pop() ?? ""}`;
       case "preview":
-        return `Preview: ${fileName(previewPath(id) ?? "")}`;
+        return this.editor.previewTitles().get(id) ?? fileName(previewPath(id) ?? "");
       case "flow":
         return `Flow: ${this.titleOf(flowPane(id) ?? id)}`;
       default:
         return this.titleOf(id);
     }
+  }
+
+  /** The icon of the tab kind, the same as in the tab bar (#1466). */
+  protected icon(id: string): IconName | undefined {
+    return tabKindIcon(id);
   }
 
   private openIds(): string[] {

@@ -1,0 +1,46 @@
+:host {
+  display: block;
+}
+
+.status {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.s-added,
+.s-untracked,
+.add {
+  color: var(--term-ansi-2);
+}
+
+.s-deleted,
+.del {
+  color: var(--term-ansi-1);
+}
+
+.s-renamed {
+  color: var(--term-ansi-4);
+}
+
+.s-modified {
+  color: var(--term-ansi-3);
+}
+
+.dir {
+  color: var(--h-text-muted-color);
+}
+
+.stat {
+  font-family: var(--font-mono);
+}
+
+.note {
+  margin: 0;
+  padding: var(--h-space-1) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+.problem,
+.retry {
+  margin: var(--h-space-1) var(--h-space-3);
+}

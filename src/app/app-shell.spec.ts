@@ -8,7 +8,7 @@ const ts = readFileSync("src/app/app.ts", "utf8");
 describe("app shell (#930)", () => {
   it("lays the frame out with one hx-app-shell and its slots", () => {
     expect(html.match(/<hx-app-shell\b/g)).toHaveLength(1);
-    for (const slot of ["toolbar", "activity", "sidebar", "status"]) {
+    for (const slot of ["toolbar", "activity", "sidebar", "panel", "status"]) {
       expect(html).toContain(`slot="${slot}"`);
     }
   });

@@ -4,12 +4,15 @@
     <span class="dir">{{ dir() }}</span>
   </span>
   <span class="spacer"></span>
+  @if (limit(); as reason) {
+    <span class="limit">{{ reason }}</span>
+  }
   @if (canToggle()) {
     <hx-select-button
       class="view"
       aria-label="View"
       size="small"
-      [options]="viewOptions"
+      [options]="viewOptions()"
       optionLabel="label"
       optionValue="value"
       [allowEmpty]="false"
@@ -38,7 +41,9 @@
     } @else if (shown.state === "image") {
       <app-image-view [name]="name()" [mime]="shown.mime" [data]="shown.data" />
     } @else if (shown.state === "text") {
-      @if (rendered()) {
+      @if (table(); as rows) {
+        <app-csv-view [table]="rows" />
+      } @else if (rendered()) {
         <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
       } @else {
         @defer {

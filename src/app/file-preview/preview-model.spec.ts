@@ -6,7 +6,9 @@ import {
   fileName,
   formatSize,
   isMarkdown,
+  previewKind,
   previewNotice,
+  previewTitles,
   wheelScale,
 } from "./preview-model";
 
@@ -78,5 +80,42 @@ describe("previewNotice", () => {
     );
     expect(previewNotice({ state: "image", mime: "image/png", data: "", size: 0 })).toBeNull();
     expect(previewNotice({ state: "text", text: "x", size: 1 })).toBeNull();
+  });
+});
+
+describe("previewKind", () => {
+  it("tells the kind of a file by its extension", () => {
+    expect(previewKind("/r/PLAN.md")).toBe("markdown");
+    expect(previewKind("/r/main.RS")).toBe("text");
+    expect(previewKind("/r/logo.svg")).toBe("image");
+    expect(previewKind("/r/rows.csv")).toBe("data");
+    expect(previewKind("/r/archive.zip")).toBe("other");
+    expect(previewKind("/r/Makefile")).toBe("other");
+  });
+});
+
+describe("previewTitles", () => {
+  it("is the file name when no other open file has it", () => {
+    const titles = previewTitles(["/r/a/PLAN.md", "/r/b/notes.md"]);
+    expect(titles.get("/r/a/PLAN.md")).toBe("PLAN.md");
+    expect(titles.get("/r/b/notes.md")).toBe("notes.md");
+  });
+
+  it("adds the parent directory to two files of the same name", () => {
+    const titles = previewTitles(["/r/a/notes.md", "/r/b/notes.md", "/r/c.md"]);
+    expect(titles.get("/r/a/notes.md")).toBe("a/notes.md");
+    expect(titles.get("/r/b/notes.md")).toBe("b/notes.md");
+    expect(titles.get("/r/c.md")).toBe("c.md");
+  });
+
+  it("goes further up until the titles differ", () => {
+    const titles = previewTitles(["/x/src/app/a.ts", "/x/lib/app/a.ts"]);
+    expect(titles.get("/x/src/app/a.ts")).toBe("src/app/a.ts");
+    expect(titles.get("/x/lib/app/a.ts")).toBe("lib/app/a.ts");
+  });
+
+  it("handles Windows separators", () => {
+    const titles = previewTitles(["C:\\a\\notes.md", "C:\\b\\notes.md"]);
+    expect(titles.get("C:\\a\\notes.md")).toBe("a/notes.md");
   });
 });
