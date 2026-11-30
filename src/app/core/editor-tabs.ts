@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -364,6 +364,11 @@ export class EditorTabs {
       if (id !== null && (tabPaneId(id) !== null || spaceOfTab(id) !== null))
         this.lastSpaceTab.set(id);
     });
+    // An edit pins its preview tab (ADR 0023), so the next preview does not replace it.
+    effect(() => {
+      const ids = this.unsaved();
+      untracked(() => ids.forEach((id) => this.pin(id)));
+    });
     effect(() =>
       this.ui.saveEditor({
         groups: this.groups(),
@@ -403,11 +408,13 @@ export class EditorTabs {
     }
     const group = this.focused();
     const tab: EditorTab = { paneId, pinned: pin };
-    const previewAt = group.tabs.findIndex((t) => !t.pinned);
+    const previewAt = group.tabs.findIndex((t) => !t.pinned && !this.unsaved().has(t.paneId));
     let tabs: readonly EditorTab[];
     if (previewAt >= 0) {
       const replaced = group.tabs[previewAt].paneId;
       tabs = group.tabs.map((t, i) => (i === previewAt ? tab : t));
+      // Replacing closes the tab: the guard drops what belongs to it (it has nothing unsaved).
+      void this.closeGuard?.([replaced]);
       this.forget(replaced);
     } else {
       tabs = [...group.tabs, tab];
@@ -477,9 +484,17 @@ export class EditorTabs {
     return true;
   }
 
-  /** Opens the preview tab of the file `path` (at most one per file) as a pinned tab, or activates it. */
-  openPreview(path: string): void {
-    this.openPinned(previewTab(path));
+  /**
+   * Opens the preview tab of the file `path` (at most one per file), or activates it. `pin` makes it
+   * a pinned tab; without it, it takes the place of the group's preview tab (see [`open`](#open)).
+   */
+  openPreview(path: string, pin = true): void {
+    const id = previewTab(path);
+    if (!pin) this.open(id);
+    else {
+      this.openPinned(id);
+      this.pin(id);
+    }
   }
 
   /** Opens the overview tab of `spaceId` (at most one per space) as a pinned tab, or activates it. */
@@ -533,7 +548,7 @@ export class EditorTabs {
 
   pin(paneId: string): void {
     const group = this.groupOf(paneId);
-    if (!group) return;
+    if (!group || group.tabs.some((t) => t.paneId === paneId && t.pinned)) return;
     this.patch(group.id, {
       tabs: group.tabs.map((t) => (t.paneId === paneId ? { ...t, pinned: true } : t)),
     });

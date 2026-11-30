@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from "@angular/core";
 import { EditorTabs, paneEditorPane } from "../core/editor-tabs";
+import { TreeView } from "../file-tree/file-tree-state";
 
 export const TREE_MIN_WIDTH = 140;
 export const TREE_MAX_WIDTH = 600;
@@ -9,7 +10,8 @@ export const TREE_DEFAULT_WIDTH = 240;
 export class PaneEditorState {
   /** The root the tree shows; `null` until the pane's root is known. */
   readonly root = signal<string | null>(null);
-  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** What the tree remembers; ignored files show here until the user hides them. */
+  readonly tree = signal(new TreeView(true));
   /** The file shown on the right. */
   readonly file = signal<string | null>(null);
   readonly treeOpen = signal(true);
@@ -18,7 +20,7 @@ export class PaneEditorState {
   /** Another root: nothing of the old tree stays. */
   switchTo(root: string): void {
     this.root.set(root);
-    this.expanded.set(new Set());
+    this.tree.set(new TreeView(true));
     this.file.set(null);
   }
 }

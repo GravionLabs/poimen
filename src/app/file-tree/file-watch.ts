@@ -14,6 +14,11 @@ export interface FsChanged {
   dir: string;
 }
 
+/** `path` below `root` as `fs_list` and `fs_watch` take it; `""` is the root. */
+export function relativeDir(root: string, path: string): string {
+  return path === root ? "" : path.slice(root.replace(/[\\/]+$/, "").length + 1);
+}
+
 /**
  * One user of the watch of `dir` below `root` (`fs_watch` counts them). The returned function ends
  * it, after the watch answered; a refused watch needs no end. `ready` settles with that answer.

@@ -11,6 +11,7 @@ import {
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { Keymap } from "../core/keymap";
+import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { FileTree } from "../file-tree/file-tree";
@@ -112,8 +113,11 @@ export class PaneEditor {
     this.finding.set(true);
   }
 
+  /** Shows the file quick open picked, a path below the root, and selects it in the tree. */
   protected openFound(path: string): void {
-    this.state().file.set(path);
+    const state = this.state();
+    state.file.set(path);
+    state.tree().selected.set(path.slice(joinPath(state.root()!, "").length));
     // The editor keeps the focus, so the shortcut works again.
     this.returnTo = null;
     this.closeFinding();
@@ -124,6 +128,11 @@ export class PaneEditor {
     const target = this.returnTo?.isConnected ? this.returnTo : this.host.nativeElement;
     this.returnTo = null;
     target.focus();
+  }
+
+  /** Shows the file the tree reported; its path is relative to `root`. */
+  protected show(root: string, path: string): void {
+    this.state().file.set(joinPath(root, path));
   }
 
   protected switchRoot(root: string): void {

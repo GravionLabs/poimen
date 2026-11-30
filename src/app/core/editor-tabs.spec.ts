@@ -354,6 +354,36 @@ describe("EditorTabs", () => {
     expect(tabs.prune(new Set(["a"]))).toEqual([]);
   });
 
+  it("replaces an unpinned preview tab with the next one and drops what it held", () => {
+    const dropped: string[][] = [];
+    tabs.closeGuard = (ids) => (dropped.push([...ids]), null);
+    tabs.openPreview("/r/a.md", false);
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/b.md")]);
+    expect(tabs.tabs()[0].pinned).toBe(false);
+    expect(dropped).toEqual([[previewTab("/r/a.md")]]);
+  });
+
+  it("pins an unpinned preview tab when the file is opened pinned", () => {
+    tabs.openPreview("/r/a.md", false);
+    tabs.openPreview("/r/a.md");
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/a.md"), previewTab("/r/b.md")]);
+    tabs.openPreview("/r/a.md", false);
+    expect(tabs.activeId()).toBe(previewTab("/r/a.md"));
+    expect(tabs.tabs().map((t) => t.pinned)).toEqual([true, false]);
+  });
+
+  it("pins a preview tab once it has unsaved changes", () => {
+    tabs.openPreview("/r/a.md", false);
+    tabs.unsaved.set(new Set([previewTab("/r/a.md")]));
+    // Before the effect ran, the next preview must not take its place either.
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/a.md"), previewTab("/r/b.md")]);
+    TestBed.tick();
+    expect(tabs.tabs().map((t) => t.pinned)).toEqual([true, false]);
+  });
+
   it("remembers the selected file of a changes tab until it is cleared", () => {
     tabs.setChangesSelection("/r", "a.ts");
     expect(tabs.changesSelection().get("/r")).toBe("a.ts");

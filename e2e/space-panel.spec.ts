@@ -11,6 +11,12 @@ const answers = () => ({
   tab_focus: null,
   close_terminal: null,
   set_terminal_colors: null,
+  // The Files section.
+  fs_list: [{ name: "README.md", kind: "file", ignored: false }],
+  fs_watch: null,
+  fs_unwatch: null,
+  repo_prefix: "",
+  changes_list: { base: "main", scope: "base", from: "abc", files: [] },
 });
 
 test.describe("space panel", () => {
@@ -109,6 +115,7 @@ test.describe("space panel", () => {
     const panel = page.getByRole("complementary", { name: "Space panel" });
     await expect(panel.getByRole("button", { name: "#12" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open the log of test" })).toBeVisible();
+    await expect(panel.getByRole("tree", { name: "Files" })).toContainText("README.md");
     const file = panel.getByRole("button", { name: /panel\.ts/ });
     await file.click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Open in external editor" })).toBeVisible();

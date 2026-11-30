@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::changes::{text, validate};
+use crate::changes::{self, text, validate};
 use crate::git::run_bytes;
 
 /// Largest comments file the app writes.
@@ -115,4 +115,14 @@ pub fn write_ci_log(
     home: Option<&Path>,
 ) -> Result<String, String> {
     write_ci_log_in(&validate(dir, home)?, nr, content)
+}
+
+/// The review findings of the worktree `dir` (`.agents/state/findings.json`, read only).
+#[tauri::command]
+pub async fn changes_findings(dir: String) -> Result<changes::FindingsResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        changes::findings(&dir, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
