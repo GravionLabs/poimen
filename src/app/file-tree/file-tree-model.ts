@@ -1,5 +1,5 @@
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
-import type { ChangeList, ChangeStatus } from "../changes/changes";
+import { statusLetter, type ChangeList, type ChangeStatus } from "../changes/changes";
 import { naturalCompare } from "../core/natural-compare";
 import type { FsEntry } from "./file-watch";
 
@@ -10,7 +10,12 @@ export type DirListing = { entries: readonly FsEntry[] } | { error: string };
 export type FileStatus = ChangeStatus | "conflicted";
 
 /** The roll-up mark of a folder, the strongest of what changed below it. */
-export type FolderMark = "added" | "modified" | "conflicted";
+export type FolderMark = "untracked" | "added" | "modified" | "conflicted";
+
+/** The status letter of a file, or of a folder for what changed below it. */
+export function fileLetter(status: FileStatus): string {
+  return status === "conflicted" ? "!" : statusLetter(status);
+}
 
 export interface GitMarks {
   files: ReadonlyMap<string, FileStatus>;
@@ -40,7 +45,12 @@ export function sortEntries(entries: readonly FsEntry[]): FsEntry[] {
   );
 }
 
-const RANK: Record<FolderMark, number> = { added: 0, modified: 1, conflicted: 2 };
+const RANK: Record<FolderMark, number> = {
+  untracked: 0,
+  added: 1,
+  modified: 2,
+  conflicted: 3,
+};
 
 /**
  * The marks of the tree whose root is `prefix` below the repository's top level (empty, or with a
@@ -62,7 +72,7 @@ export function gitMarks(list: ChangeList, prefix: string): GitMarks {
     const value: FolderMark = file.conflicted
       ? "conflicted"
       : status === "added" || status === "untracked"
-        ? "added"
+        ? status
         : "modified";
     if (file.path.startsWith(prefix)) {
       const path = file.path.slice(prefix.length);

@@ -22,7 +22,8 @@ export interface EditorDocument {
   readonly hash: string | null;
   /** A change on disk that waits for the user's choice. */
   readonly conflict: DiskVersion | null;
-  readonly editing: boolean;
+  /** The id of the one view that may edit the buffer (#1405); `null`: none. */
+  readonly writer: string | null;
   readonly saving: boolean;
   /** Why the last save failed. */
   readonly error: string | null;
@@ -108,7 +109,7 @@ export class EditorDocuments {
         saved: text,
         hash,
         conflict: null,
-        editing: false,
+        writer: null,
         saving: false,
         error: null,
       });
@@ -144,8 +145,14 @@ export class EditorDocuments {
     return this.histories.get(path);
   }
 
-  setEditing(path: string, editing: boolean): void {
-    this.patch(path, { editing });
+  /** The view `view` becomes the one writer of the buffer, also in place of another. */
+  claim(path: string, view: string): void {
+    this.patch(path, { writer: view });
+  }
+
+  /** The view `view` stops writing; another writer stays. */
+  release(path: string, view: string): void {
+    if (this.document(path)?.writer === view) this.patch(path, { writer: null });
   }
 
   /** The buffer takes the disk version; the view makes that an edit of its undo history. */

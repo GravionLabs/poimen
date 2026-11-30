@@ -30,6 +30,9 @@
     </button>
   </div>
 }
+@if (working()) {
+  <p class="agent" role="status">The agent is working in this worktree</p>
+}
 @if (editor.root(); as root) {
   @if (finding()) {
     <app-quick-open [root]="root" (picked)="openFound($event)" (closed)="closeFinding()" />
@@ -41,6 +44,7 @@
       [style.width.px]="editor.treeWidth()"
       [root]="root"
       [view]="editor.tree()"
+      [status]="git"
       (opened)="show(root, $event)"
     />
     @if (editor.treeOpen()) {
@@ -72,9 +76,9 @@
           (pinned)="editor.pin($event)"
           (moved)="editor.move($event.from, $event.to)"
           (menuAction)="onFileMenu($event.id, $event.action)"
-          (contextmenu)="readChanges()"
         />
         <app-pane-editor-file
+          [paneId]="id()"
           [path]="file"
           [root]="root"
           [position]="editor.position()"

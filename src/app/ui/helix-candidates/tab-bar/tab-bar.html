@@ -60,6 +60,11 @@
         [hxTooltipWhenTruncated]="!tab.title"
         >{{ tab.label }}</span
       >
+      @if (tab.status; as status) {
+        <span class="status s-{{ status.kind }}" role="img" [attr.aria-label]="status.label">{{
+          status.letter
+        }}</span>
+      }
       @if (tab.note) {
         <span class="note" role="img" [attr.aria-label]="tab.note" [title]="tab.note"></span>
       }
