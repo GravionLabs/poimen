@@ -35,7 +35,7 @@ A new space gets a **layout**: tabs and splits with a name and an optional comma
 
 1. `layout` of the project file `.poimen/config.json` in the repository.
 2. The **template** that matches the directory or the `origin` remote (`spaceTemplates`), which also sets the default agent and model.
-3. `spaces.layout`, your own default. On the first start poimen writes one for you: an agent pane per installed agent CLI (`claude`, `copilot`) and a shell pane.
+3. `spaces.layout`, your own default. On the first start poimen writes one for you: an agent pane per installed agent CLI (`claude`, `copilot`, `opencode`) and a shell pane.
 4. The built-in default.
 
 Named layouts (`layouts`) can be shared by templates and edited under **Settings > Workspace > Layouts**: tabs with nested child tabs, a split tree per tab, and a preview. *Save current tab as layout...* in a tab's menu stores the tab you arranged. **Templates** has its own page, and both can be exported and imported under **Settings > General > Export & import**.

@@ -50,6 +50,8 @@ fn strings(items: &[&str]) -> Vec<String> {
 
 /// The built-in harnesses. The Copilot CLI lists no models in `copilot --help` (it documents
 /// `--model <model>` and `auto`, and uses `gpt-5.4` in its examples), so those are the defaults.
+/// opencode names models `provider/model` and which exist depends on the user's providers, so it
+/// lists none. It does not take the skills of a repository as `/<skill>`.
 pub fn default_harnesses() -> Vec<Harness> {
     vec![
         Harness {
@@ -75,6 +77,19 @@ pub fn default_harnesses() -> Vec<Harness> {
             resume_args: strings(&["--resume", "{session}"]),
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
+        },
+        Harness {
+            id: "opencode".into(),
+            command: strings(&["opencode"]),
+            model_args: strings(&["--model", "{model}"]),
+            prompt_args: strings(&["--prompt", "{prompt}"]),
+            models: Vec::new(),
+            default_model: None,
+            exit_input: Some("/exit".into()),
+            resume_args: strings(&["--session", "{session}"]),
+            // After `--` a prompt that starts with `-` is not read as an option.
+            print_args: strings(&["run", "--", "{prompt}"]),
+            slash_skills: false,
         },
     ]
 }
@@ -223,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_claude_and_copilot() {
+    fn defaults_are_claude_copilot_and_opencode() {
         let d = default_harnesses();
         assert_eq!(d[0].id, "claude");
         assert_eq!(d[0].command, ["claude"]);
@@ -232,11 +247,41 @@ mod tests {
         assert_eq!(d[0].models, ["opus", "sonnet", "haiku"]);
         assert_eq!(d[1].id, "copilot");
         assert_eq!(d[1].prompt_args, ["-i", "{prompt}"]);
+        assert_eq!(d.len(), 3);
+        assert_eq!(d[2].id, "opencode");
+        assert_eq!(d[2].command, ["opencode"]);
+        assert_eq!(d[2].model_args, ["--model", "{model}"]);
+        assert_eq!(d[2].prompt_args, ["--prompt", "{prompt}"]);
+        assert!(d[2].models.is_empty());
+    }
+
+    #[test]
+    fn opencode_builds_its_argv() {
+        let h = &default_harnesses()[2];
+        assert_eq!(build_argv(h, None, None), ["opencode"]);
+        assert_eq!(
+            build_argv(h, Some("anthropic/opus"), Some("a b; $(x)")),
+            [
+                "opencode",
+                "--model",
+                "anthropic/opus",
+                "--prompt",
+                "a b; $(x)"
+            ]
+        );
+        assert_eq!(
+            build_resume_argv(h, "ses_1").unwrap(),
+            ["opencode", "--session", "ses_1"]
+        );
+        assert_eq!(
+            build_print_argv(h, "-x y").unwrap(),
+            ["opencode", "run", "--", "-x y"]
+        );
     }
 
     #[test]
     fn defaults_end_and_resume_a_session() {
-        for h in default_harnesses() {
+        for h in default_harnesses().into_iter().take(2) {
             assert_eq!(h.exit_input.as_deref(), Some("/exit"), "{}", h.id);
             assert_eq!(h.resume_args, ["--resume", "{session}"], "{}", h.id);
         }
@@ -244,7 +289,7 @@ mod tests {
 
     #[test]
     fn defaults_print_headless_and_a_config_entry_can_drop_it() {
-        for h in default_harnesses() {
+        for h in default_harnesses().into_iter().take(2) {
             assert_eq!(h.print_args, ["-p", "{prompt}"], "{}", h.id);
         }
         let (h, w) = resolved(json!({
@@ -254,9 +299,9 @@ mod tests {
         }));
         assert_eq!(w.len(), 1);
         assert!(h[0].print_args.is_empty());
-        assert_eq!(h[2].print_args, ["--print", "{prompt}"]);
+        assert_eq!(h[3].print_args, ["--print", "{prompt}"]);
         assert_eq!(
-            serde_json::to_value(&h[2]).unwrap()["printArgs"][0],
+            serde_json::to_value(&h[3]).unwrap()["printArgs"][0],
             "--print"
         );
     }
@@ -264,7 +309,7 @@ mod tests {
     #[test]
     fn defaults_take_slash_skills_and_a_config_entry_sets_it() {
         for h in default_harnesses() {
-            assert!(h.slash_skills, "{}", h.id);
+            assert_eq!(h.slash_skills, h.id != "opencode", "{}", h.id);
         }
         let (h, w) = resolved(json!({
             "claude": {"command": ["claude"]},
@@ -303,8 +348,8 @@ mod tests {
         assert!(w.is_empty());
         assert_eq!(h[0].exit_input.as_deref(), Some("/quit"));
         assert_eq!(h[0].resume_args, ["-r", "{session}"]);
-        assert_eq!(h[2].exit_input, None);
-        assert!(h[2].resume_args.is_empty());
+        assert_eq!(h[3].exit_input, None);
+        assert!(h[3].resume_args.is_empty());
         let wire = serde_json::to_value(&h[0]).unwrap();
         assert_eq!(wire["exitInput"], "/quit");
         assert_eq!(wire["resumeArgs"], json!(["-r", "{session}"]));
@@ -316,7 +361,7 @@ mod tests {
             "a": {"command": ["a"], "exitInput": ""},
             "b": {"command": ["b"], "resumeArgs": "x"}
         }));
-        assert_eq!(h.len(), 2);
+        assert_eq!(h.len(), 3);
         assert_eq!(w.len(), 2);
     }
 
@@ -343,7 +388,7 @@ mod tests {
     #[test]
     fn a_harness_without_resume_args_has_no_resume_argv() {
         let (h, _) = resolved(json!({"other": {"command": ["other"]}}));
-        assert_eq!(build_resume_argv(&h[2], "s"), None);
+        assert_eq!(build_resume_argv(&h[3], "s"), None);
     }
 
     #[test]
@@ -354,11 +399,11 @@ mod tests {
             "other": {"command": ["other"]}
         }));
         assert!(w.is_empty());
-        assert_eq!(h.len(), 3);
+        assert_eq!(h.len(), 4);
         assert_eq!(h[0].command, ["claude", "--x"]);
         assert_eq!(h[0].default_model.as_deref(), Some("a"));
-        assert_eq!(h[2].id, "other");
-        assert!(h[2].models.is_empty());
+        assert_eq!(h[3].id, "other");
+        assert!(h[3].models.is_empty());
     }
 
     #[test]
@@ -429,13 +474,19 @@ mod tests {
         assert!(found("copilot", true));
         assert!(!found("copilot", false));
         assert!(!found("claude", true));
+        assert!(!found("opencode", true));
     }
 
     #[test]
     fn availability_follows_the_lookup() {
+        let info = info_with(default_harnesses(), |p| p == "opencode");
+        assert!(!info[0].available);
+        assert!(!info[1].available);
+        assert!(info[2].available);
         let info = info_with(default_harnesses(), |p| p == "claude");
         assert!(info[0].available);
         assert!(!info[1].available);
+        assert!(!info[2].available);
         let wire = serde_json::to_value(&info[0]).unwrap();
         assert_eq!(wire["id"], "claude");
         assert_eq!(wire["available"], true);
