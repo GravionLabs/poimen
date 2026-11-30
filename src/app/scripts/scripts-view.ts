@@ -9,25 +9,51 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxMessage, HxTag } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag } from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
 import {
   focusedScriptSpace,
   type ScriptList,
+  type ScriptPlace,
   type ScriptRow,
   type ScriptsChanged,
 } from "../core/scripts";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
+import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { LoadingRows } from "../ui/loading/loading-rows";
+import { ScriptEditor } from "./script-editor";
+import { ScriptEditorState } from "./script-editor-state";
+
+/** The "New script" dialog while it is open. */
+interface NewScript {
+  /** The space directory of a project script, as it was when the dialog opened. */
+  dir: string | null;
+  place: ScriptPlace;
+  /** Why the file name was refused. */
+  error: string | null;
+  busy: boolean;
+}
 
 /**
  * The Scripts tab (#1093): the agent scripts of the focused space and of the user (ADR 0019). It
- * follows the files through `scripts_watch` and its `scripts` event. Read only.
+ * follows the files through `scripts_watch` and its `scripts` event, and opens, creates and
+ * deletes them in the editor (#1315). The project scripts of a remote space stay out of reach.
  */
 @Component({
   selector: "app-scripts-view",
-  imports: [HxMessage, HxTag, LoadingRows, NgTemplateOutlet],
+  imports: [
+    DialogShell,
+    HxButton,
+    HxField,
+    HxInput,
+    HxMessage,
+    HxSelect,
+    HxTag,
+    LoadingRows,
+    NgTemplateOutlet,
+    ScriptEditor,
+  ],
   templateUrl: "./scripts-view.html",
   styleUrl: "./scripts-view.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +62,15 @@ export class ScriptsView {
   private readonly bridge = inject(TauriBridge);
   private readonly editor = inject(EditorTabs);
   private readonly store = inject(SpacesStore);
+  protected readonly state = inject(ScriptEditorState);
+
+  protected readonly creating = signal<NewScript | null>(null);
+  /** The places a new script can go: the project needs a space on this machine. */
+  protected readonly places = computed(() => {
+    const user = { label: "User directory", value: "user" };
+    const project = { label: "Project (.agents/scripts/)", value: "project" };
+    return this.creating()?.dir ? [project, user] : [user];
+  });
 
   protected readonly space = computed(() =>
     focusedScriptSpace(
@@ -60,7 +95,9 @@ export class ScriptsView {
     let destroyed = false;
     void this.bridge
       .listen<ScriptsChanged>("scripts", (event) => {
-        if (event.dir === this.dir()) void this.read();
+        if (event.dir !== this.dir()) return;
+        void this.read();
+        void this.state.check();
       })
       .then((stop) => (destroyed ? stop() : (unlisten = stop)));
     effect((onCleanup) => {
@@ -73,6 +110,15 @@ export class ScriptsView {
       });
       onCleanup(() => void this.bridge.invoke("scripts_unwatch", { dir }));
     });
+    let seen = this.state.written();
+    effect(() => {
+      const written = this.state.written();
+      if (written === seen) return;
+      seen = written;
+      untracked(() => void this.read());
+    });
+    // The file of a draft kept from an earlier visit may have changed since.
+    void this.state.check();
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
       unlisten?.();
@@ -92,6 +138,39 @@ export class ScriptsView {
       this.list.set(null);
       this.error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  protected open(place: ScriptPlace, row: ScriptRow): void {
+    void this.state.open({ dir: this.dir(), place, file: row.fileName, path: row.path });
+  }
+
+  protected askNew(): void {
+    const dir = this.list()?.projectDir ? this.dir() : null;
+    this.creating.set({ dir, place: dir ? "project" : "user", error: null, busy: false });
+  }
+
+  protected choosePlace(place: unknown): void {
+    this.creating.update(
+      (c) => c && { ...c, place: place === "project" ? "project" : "user", error: null },
+    );
+  }
+
+  protected async create(name: string): Promise<void> {
+    const asked = this.creating();
+    if (!asked || asked.busy) return;
+    this.creating.set({ ...asked, busy: true, error: null });
+    let error: string;
+    try {
+      const result = await this.state.create(asked.dir, asked.place, name);
+      if (result.status === "created") {
+        this.creating.set(null);
+        return;
+      }
+      error = result.reason;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    this.creating.update((c) => c && { ...c, busy: false, error });
   }
 
   protected title(row: ScriptRow): string {

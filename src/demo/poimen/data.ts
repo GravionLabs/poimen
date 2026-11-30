@@ -531,6 +531,14 @@ export function scriptList(project: boolean) {
   };
 }
 
+/** The answer of `scripts_read`: the text of any script of the list. */
+export function scriptFile(file: string) {
+  return {
+    path: `${HOME}/code/poimen/.agents/scripts/${file}`,
+    text: `---\nname: ${file.replace(/\.md$/, "")}\ndescription: Reviews the changes of the branch\nharness: claude\nmodel: sonnet\ntools: [Read, "Bash(git diff:*)"]\ninputs:\n  focus:\n    description: What to look at\n    default: correctness\noutput: { target: show }\ntimeout: 5m\n---\n\nReview the changes of the branch in {dir}. Look at {focus}.\n`,
+  };
+}
+
 /** The Changes tab of the poimen repository: the changed files and the content of each. */
 export const CHANGES = {
   base: "main",

@@ -66,7 +66,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
 use space_create::{create_space_with, remote_create_space};
-use watches::Watches;
+use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
 type Shared = std::sync::Arc<dyn Backend>;
@@ -74,18 +74,6 @@ type Shared = std::sync::Arc<dyn Backend>;
 /// Serializes `ensure_backend`.
 #[derive(Default)]
 struct StartLock(std::sync::Arc<Mutex<()>>);
-
-/// The running subagent transcript watches by key: one per frontend follower (the output panel,
-/// each visible flow tab), each with at most one watch.
-#[derive(Default)]
-struct SubagentWatch(Mutex<Watches<FollowHandle>>);
-/// The usage-only follows of `tokens_watch` (#895), one per agent terminal.
-#[derive(Default)]
-struct TokenWatch(Mutex<Watches<FollowHandle>>);
-
-/// A running transcript follow of either kind (a local file watch, or the poll of a machine's
-/// server); dropping it stops it.
-type FollowHandle = Box<dyn std::any::Any + Send>;
 
 /// The running watches of deliver loop status files by repository root.
 #[derive(Default)]
@@ -2585,6 +2573,11 @@ pub fn run() {
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,
+            scripts::edit::scripts_read,
+            scripts::edit::scripts_save,
+            scripts::edit::scripts_create,
+            scripts::edit::scripts_duplicate,
+            scripts::edit::scripts_delete,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,

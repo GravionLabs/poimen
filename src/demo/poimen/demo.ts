@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import {
+  scriptFile,
   scriptList,
   CHANGED_FILE,
   CHANGES,
@@ -89,6 +90,7 @@ export function createPoimenDemo(): DemoBackend {
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
+    scripts_read: (args) => scriptFile(text(args, "file")),
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     repo_root: (args) => text(args, "dir"),

@@ -39,8 +39,11 @@ li {
 li p {
   margin: var(--h-space-1) 0 0;
 }
-.hidden-script strong {
-  color: var(--h-text-muted-color);
+.hidden-script .open {
+  opacity: 0.7;
+}
+.spacer {
+  flex: 1;
 }
 .hint {
   font-size: var(--h-font-size-xs);

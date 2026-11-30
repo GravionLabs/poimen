@@ -10,6 +10,7 @@ import type { Space, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
+import { ScriptEditor } from "./script-editor";
 import { ScriptsView } from "./scripts-view";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -78,6 +79,9 @@ async function render(list: ScriptList = listOf(), focus: string | null = "app")
       styleUrl: undefined,
       template: readFileSync("src/app/scripts/scripts-view.html", "utf8"),
     },
+  });
+  TestBed.overrideComponent(ScriptEditor, {
+    set: { templateUrl: undefined, styleUrl: undefined, template: "" },
   });
   tauri.answer("scripts_list", () => list);
   const editor = TestBed.inject(EditorTabs);
