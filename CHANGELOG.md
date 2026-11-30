@@ -5,6 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.43.0] — 2026-11-30
+
+### Bug Fixes
+- **scripts**: Dim a hidden script's title with the secondary severity (#1315)
+- **mcp**: Stop_terminal close needs no force for an exited terminal (#1499) (#1502)
+
+
+### Features
+- **scripts**: List the agent scripts of a space in a Scripts tab (#1093) (#1490)
+- **scripts**: Create and edit agent scripts in the Scripts tab (#1315) (#1501)
+- **scripts**: Create and edit agent scripts in the Scripts tab (#1315)
+- **onboarding**: First-run setup steps (#1443) (#1500)
+- **tabs**: Working spinner in the tab header (#1505) (#1506)
+
+
 ## [0.42.0] — 2026-11-30
 
 ### Bug Fixes
@@ -22,6 +37,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: First-run setup without network calls (#1442) (#1492)
 - **adr**: First-run setup without network calls (#1442)
 - **adr**: Decide how the setup agent choice and Not now take effect (#1442)
+- Update CHANGELOG.md for v0.42.0 [skip ci]
 
 
 ### Features
