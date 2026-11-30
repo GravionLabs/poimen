@@ -1,8 +1,9 @@
 /** What `preview_read` (`src-tauri/src/file_preview.rs`) sends for one file. */
 export type FilePreviewData =
   | { state: "text"; text: string; size: number }
+  | { state: "image"; mime: string; data: string; size: number }
   | { state: "binary"; size: number }
-  | { state: "too_large"; size: number };
+  | { state: "too_large"; size: number; limit: number };
 
 /** The `file-preview` event: the file at `path` changed. */
 export interface PreviewChanged {
@@ -26,13 +27,34 @@ export function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
-/** The notice for a file that is not shown, `null` for a text file. */
+/** The bytes of a base64 string. */
+export function decodeBase64(data: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export const MIN_SCALE = 0.05;
+export const MAX_SCALE = 32;
+
+/**
+ * The scale of an image after one wheel step: up zooms in, down zooms out, one notch (100 px)
+ * by about 22 %. `deltaMode` is that of the event (lines count as 16 px, pages as one notch).
+ */
+export function wheelScale(scale: number, deltaY: number, deltaMode = 0): number {
+  const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? 100 : 1);
+  const step = Math.max(-100, Math.min(100, pixels));
+  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * Math.exp(-step * 0.002)));
+}
+
+/** The notice for a file that is not shown, `null` for a text file or an image. */
 export function previewNotice(data: FilePreviewData): string | null {
   switch (data.state) {
     case "binary":
       return `Binary file (${formatSize(data.size)}): there is no preview. Open it in the editor.`;
     case "too_large":
-      return `Too large to preview (${formatSize(data.size)}, the limit is 1 MiB). Open it in the editor.`;
+      return `Too large to preview (${formatSize(data.size)}, the limit is ${data.limit / (1024 * 1024)} MiB). Open it in the editor.`;
     default:
       return null;
   }

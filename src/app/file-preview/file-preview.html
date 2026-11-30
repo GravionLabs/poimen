@@ -35,6 +35,8 @@
   } @else if (data(); as shown) {
     @if (notice(); as text) {
       <p class="note">{{ text }}</p>
+    } @else if (shown.state === "image") {
+      <app-image-view [name]="name()" [mime]="shown.mime" [data]="shown.data" />
     } @else if (shown.state === "text") {
       @if (rendered()) {
         <div class="markdown" data-testid="rendered" [innerHTML]="html()"></div>

@@ -14,6 +14,7 @@ import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
 import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { renderMarkdown } from "../github/markdown";
+import { ImageView } from "./image-view";
 import {
   fileName,
   isMarkdown,
@@ -28,12 +29,13 @@ type ViewMode = "rendered" | "source";
 /**
  * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
  * sanitizing renderer of the GitHub views with a toggle to the source, other text as highlighted
- * source. Binary files and files over 1 MiB show a notice. It follows the file: the backend
+ * source, images through `ImageView`. Binary files, text over 1 MiB and images over 20 MiB show
+ * a notice. It follows the file: the backend
  * watches it (`preview_watch`) and a `file-preview` event reads it again. Never writes.
  */
 @Component({
   selector: "app-file-preview",
-  imports: [HxButton, HxSelectButton, SourceView, HxMessage],
+  imports: [HxButton, HxSelectButton, ImageView, SourceView, HxMessage],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -77,7 +79,7 @@ type ViewMode = "rendered" | "source";
       display: flex;
       flex-direction: column;
     }
-    .body app-source-view {
+    .body :is(app-source-view, app-image-view) {
       flex: 1;
     }
     .markdown {
