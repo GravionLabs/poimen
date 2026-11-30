@@ -1,4 +1,4 @@
-import { Injectable, inject } from "@angular/core";
+import { Injectable, Injector, inject } from "@angular/core";
 import { PaneEditorStates } from "../pane-editor/pane-editor-state";
 import { EditorTabs, tabPaneId } from "./editor-tabs";
 import { joinPath } from "./path";
@@ -6,6 +6,7 @@ import { SettingsStore } from "./settings";
 import { splitId, treeTerminals } from "./snapshot";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
+import { UnsavedChanges } from "./unsaved-changes";
 
 /** Why a pane on a machine has no pane editor. */
 export const PANE_EDITOR_REMOTE_REASON = "Not available for a pane on a remote machine";
@@ -30,6 +31,8 @@ export class PaneEditorOpener {
   private readonly settings = inject(SettingsStore);
   private readonly actions = inject(SpaceActions);
   private readonly states = inject(PaneEditorStates);
+  /** For `UnsavedChanges`, which a terminal that only offers file links does not need. */
+  private readonly injector = inject(Injector);
 
   /** "Open Pane Editor": the editor of the pane the active tab is about. */
   openActive(): void {
@@ -39,14 +42,24 @@ export class PaneEditorOpener {
 
   /**
    * Opens the editor of the pane on `file` (#1404), scrolled to `at` when it names a line. The
-   * tree switches to the root of the file when it shows another one. `false` when no editor opened.
+   * tree switches to the root of the file when it shows another one; unsaved files of the old root
+   * need a choice first, and "Cancel" leaves the editor as it is. `false` when no editor opened.
    */
-  openFile(paneId: string, file: PaneFile, at: { line?: number; column?: number }): boolean {
+  async openFile(
+    paneId: string,
+    file: PaneFile,
+    at: { line?: number; column?: number },
+  ): Promise<boolean> {
     if (!this.open(paneId)) return false;
     const state = this.states.of(paneId);
-    if (state.root() !== file.root) state.switchTo(file.root);
+    const unsaved = this.injector.get(UnsavedChanges);
+    if (state.root() !== file.root) {
+      const old = state.files().map((f) => f.path);
+      if (!(await unsaved.closeFiles(paneId, old))) return true;
+      state.switchTo(file.root);
+    }
     const path = joinPath(file.root, file.path);
-    state.file.set(path);
+    unsaved.openFile(paneId, path, false);
     state.position.set(
       at.line === undefined ? null : { path, line: at.line, column: at.column ?? 1 },
     );

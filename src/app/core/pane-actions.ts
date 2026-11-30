@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from "@angular/core";
+import { PaneCloseGuard } from "./quit-guard";
 import {
   agentKind,
   closeWarning,
@@ -43,6 +44,7 @@ export interface PaneClosed {
 @Injectable({ providedIn: "root" })
 export class PaneActions {
   private readonly bridge = inject(TauriBridge);
+  private readonly closeGuard = inject(PaneCloseGuard, { optional: true });
   private readonly store = inject(SpacesStore);
   private readonly spaces = inject(SpaceActions);
   private readonly machines = inject(Machines, { optional: true });
@@ -298,6 +300,7 @@ export class PaneActions {
     this._dialog.set(null);
     this._error.set(null);
     if (this.blocked(dialog.paneId)) return undefined;
+    if (this.closeGuard && !(await this.closeGuard.confirm([dialog.paneId]))) return undefined;
     const successor = paneSuccessor(this.store.snapshot(), dialog.paneId);
     try {
       await this.bridge.invoke("pane_close", { terminalId: dialog.paneId });
@@ -320,6 +323,7 @@ export class PaneActions {
     this._dialog.set(null);
     this._error.set(null);
     if (this.blocked(dialog.paneId)) return undefined;
+    if (this.closeGuard && !(await this.closeGuard.confirm([dialog.paneId]))) return undefined;
     try {
       const created = await this.bridge.invoke<string | null>("pane_restart", {
         terminalId: dialog.paneId,
