@@ -290,7 +290,7 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor.previewTitles());
           if (special) return special;
           const flowOf = flowPane(tab.paneId);
           const paneId = flowOf ?? tab.paneId;
