@@ -30,6 +30,32 @@ export interface ScriptRow {
   trust: "trusted" | "untrusted" | "changed" | null;
 }
 
+/** The directory a script lives in. */
+export type ScriptPlace = "project" | "user";
+
+/** The answer of `scripts_read` (`src-tauri/src/scripts_edit.rs`); no text: no such file. */
+export interface ScriptFile {
+  path: string;
+  text: string | null;
+}
+
+/** One problem of a script file, `key` as the runner library names it (`output.path`, `body`). */
+export interface FieldError {
+  key: string;
+  reason: string;
+}
+
+/** The answer of `scripts_save`; only `saved` wrote the file. */
+export type ScriptSaved =
+  | { status: "saved" }
+  | { status: "invalid"; errors: readonly FieldError[] }
+  | { status: "changed"; disk: string | null };
+
+/** The answer of `scripts_create` and `scripts_duplicate`. */
+export type ScriptCreated =
+  | { status: "created"; file: string; path: string }
+  | { status: "refused"; reason: string };
+
 /** Payload of the `scripts` event: the watch of this space directory saw a change. */
 export interface ScriptsChanged {
   dir: string | null;

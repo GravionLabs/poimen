@@ -1,0 +1,45 @@
+:host {
+  display: block;
+  font-size: var(--h-font-size-sm);
+}
+.toolbar,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+}
+.toolbar {
+  align-items: center;
+}
+.spacer,
+.grow {
+  flex: 1;
+}
+hx-field,
+hx-message,
+fieldset {
+  display: block;
+  margin-top: var(--h-space-2);
+}
+fieldset {
+  padding: var(--h-space-2);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 8px;
+}
+.source {
+  width: 100%;
+  font-family: var(--font-mono, monospace);
+  resize: vertical;
+}
+.hint {
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+.path {
+  margin: var(--h-space-1) 0 0;
+}
+.path,
+.question {
+  overflow-wrap: anywhere;
+}

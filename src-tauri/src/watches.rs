@@ -1,6 +1,19 @@
 //! The bookkeeping of the follows that are started by async commands.
 
 use std::collections::HashMap;
+use std::sync::Mutex;
+
+/// The running subagent transcript watches by key: one per frontend follower (the output panel,
+/// each visible flow tab), each with at most one watch.
+#[derive(Default)]
+pub(crate) struct SubagentWatch(pub(crate) Mutex<Watches<FollowHandle>>);
+/// The usage-only follows of `tokens_watch` (#895), one per agent terminal.
+#[derive(Default)]
+pub(crate) struct TokenWatch(pub(crate) Mutex<Watches<FollowHandle>>);
+
+/// A running transcript follow of either kind (a local file watch, or the poll of a machine's
+/// server); dropping it stops it.
+pub(crate) type FollowHandle = Box<dyn std::any::Any + Send>;
 
 /// Values by key, each with the generation of the latest command for that key.
 ///

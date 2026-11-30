@@ -1,75 +1,156 @@
 <div class="page">
-  <header>
-    <h1>Scripts</h1>
-    <span class="hint">
-      Agent scripts
-      @if (space(); as s) {
-        of {{ s.label }} and
-      }
-      of this user.
-    </span>
-  </header>
-  @if (error(); as e) {
-    <hx-message severity="error" data-testid="error"
-      >The scripts cannot be listed: {{ e }}</hx-message
-    >
-  }
-  @if (list(); as l) {
-    @for (problem of l.errors; track problem) {
-      <hx-message severity="error" data-testid="directory-error">{{ problem }}</hx-message>
+  @if (state.current()) {
+    <app-script-editor />
+  } @else {
+    <header>
+      <h1>Scripts</h1>
+      <span class="hint">
+        Agent scripts
+        @if (space(); as s) {
+          of {{ s.label }} and
+        }
+        of this user.
+      </span>
+      <span class="spacer"></span>
+      <button
+        type="button"
+        hx-button
+        size="small"
+        data-testid="new-script"
+        [disabled]="!list()"
+        (click)="askNew()"
+      >
+        New script
+      </button>
+    </header>
+    @if (state.error(); as e) {
+      <hx-message severity="error" data-testid="editor-error">{{ e }}</hx-message>
     }
-    <section data-testid="project" aria-labelledby="scripts-project">
-      <h2 id="scripts-project">Project scripts</h2>
-      @if (space()?.remote) {
-        <p class="hint" data-testid="remote">Scripts of remote spaces come with #1097</p>
-      } @else if (!l.projectDir) {
-        <p class="hint" data-testid="no-space">
-          No space is focused. Focus a terminal of a space to list the scripts in its
-          <code>.agents/scripts/</code>.
-        </p>
-      } @else if (!l.projectDirExists || l.project.length === 0) {
-        <p class="hint" data-testid="project-empty">
-          No project scripts. Add a Markdown file to <code>{{ l.projectDir }}</code
-          >.
-        </p>
-      } @else {
-        <ul>
-          @for (row of l.project; track row.path) {
-            <li data-testid="script">
-              <ng-container *ngTemplateOutlet="script; context: { $implicit: row }" />
-            </li>
-          }
-        </ul>
+    @if (error(); as e) {
+      <hx-message severity="error" data-testid="error"
+        >The scripts cannot be listed: {{ e }}</hx-message
+      >
+    }
+    @if (list(); as l) {
+      @for (problem of l.errors; track problem) {
+        <hx-message severity="error" data-testid="directory-error">{{ problem }}</hx-message>
       }
-    </section>
-    <section data-testid="user" aria-labelledby="scripts-user">
-      <h2 id="scripts-user">User scripts</h2>
-      @if (l.user.length === 0) {
-        <p class="hint" data-testid="user-empty">
-          No user scripts.
-          @if (l.userDir) {
-            Add a Markdown file to <code>{{ l.userDir }}</code
+      <section data-testid="project" aria-labelledby="scripts-project">
+        <h2 id="scripts-project">Project scripts</h2>
+        @if (space()?.remote) {
+          <p class="hint" data-testid="remote">Scripts of remote spaces come with #1097</p>
+        } @else if (!l.projectDir) {
+          <p class="hint" data-testid="no-space">
+            No space is focused. Focus a terminal of a space to list the scripts in its
+            <code>.agents/scripts/</code>.
+          </p>
+        } @else if (!l.projectDirExists || l.project.length === 0) {
+          <p class="hint" data-testid="project-empty">
+            No project scripts. Add a Markdown file to <code>{{ l.projectDir }}</code
             >.
-          }
-        </p>
-      } @else {
-        <ul>
-          @for (row of l.user; track row.path) {
-            <li data-testid="script" [class.hidden-script]="row.hidden">
-              <ng-container *ngTemplateOutlet="script; context: { $implicit: row }" />
-            </li>
-          }
-        </ul>
-      }
-    </section>
-  } @else if (!error()) {
-    <app-loading-rows [active]="true" label="Loading scripts" testId="scripts-loading" [rows]="3" />
+          </p>
+        } @else {
+          <ul>
+            @for (row of l.project; track row.path) {
+              <li data-testid="script">
+                <ng-container
+                  *ngTemplateOutlet="script; context: { $implicit: row, place: 'project' }"
+                />
+              </li>
+            }
+          </ul>
+        }
+      </section>
+      <section data-testid="user" aria-labelledby="scripts-user">
+        <h2 id="scripts-user">User scripts</h2>
+        @if (l.user.length === 0) {
+          <p class="hint" data-testid="user-empty">
+            No user scripts.
+            @if (l.userDir) {
+              Add a Markdown file to <code>{{ l.userDir }}</code
+              >.
+            }
+          </p>
+        } @else {
+          <ul>
+            @for (row of l.user; track row.path) {
+              <li data-testid="script">
+                <ng-container
+                  *ngTemplateOutlet="script; context: { $implicit: row, place: 'user' }"
+                />
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    } @else if (!error()) {
+      <app-loading-rows
+        [active]="true"
+        label="Loading scripts"
+        testId="scripts-loading"
+        [rows]="3"
+      />
+    }
   }
 </div>
 
-<ng-template #script let-row>
+@if (creating(); as c) {
+  <app-dialog-shell size="md" heading="New script" (cancelled)="creating.set(null)">
+    <form (submit)="$event.preventDefault(); create(fileName.value)">
+      <hx-field label="Place">
+        <hx-select
+          size="small"
+          name="place"
+          ariaLabel="Place"
+          [options]="places()"
+          [value]="c.place"
+          (valueChange)="choosePlace($event)"
+        />
+      </hx-field>
+      <hx-field label="File name" [error]="c.error">
+        <input
+          #fileName
+          hx-input
+          size="small"
+          type="text"
+          name="file"
+          placeholder="summarize-file.md"
+          data-dialog-focus
+        />
+      </hx-field>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="cancel"
+          (click)="creating.set(null)"
+        >
+          Cancel
+        </button>
+        <button type="submit" hx-button class="confirm" [disabled]="c.busy">Create</button>
+      </div>
+    </form>
+  </app-dialog-shell>
+}
+
+<ng-template #script let-row let-place="place">
   <div class="title">
-    <strong data-testid="title">{{ title(row) }}</strong>
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      size="small"
+      [severity]="row.hidden ? 'secondary' : 'primary'"
+      data-testid="title"
+      (click)="open(place, row)"
+    >
+      {{ title(row) }}
+    </button>
+    @if (state.unsaved(row.path)) {
+      <hx-tag severity="warn" data-testid="unsaved">Unsaved</hx-tag>
+    }
     @if (row.errors.length > 0) {
       <hx-tag severity="danger">Invalid</hx-tag>
     }
