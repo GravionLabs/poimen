@@ -198,6 +198,38 @@ fn close_of_an_unknown_terminal_is_gone() {
     assert_eq!(r["structuredContent"]["outcome"], "gone");
 }
 
+/// Polls until the process of the terminal exited.
+fn has_exited(f: &Fixture, id: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while find(f, id).is_some_and(|t| t.status != TerminalStatus::Exited) {
+        assert!(Instant::now() < deadline, "the process exits");
+        pause();
+    }
+}
+
+#[test]
+fn close_of_an_exited_terminal_with_a_last_agent_status_that_is_not_gone_needs_no_force() {
+    let f = fixture("exited-agent");
+    for status in ["done", "idle", "blocked"] {
+        let id = start(
+            &f,
+            &f.own_space,
+            &format!(r"printf '\033]7501;state={status}:app=deliver\007'; sleep 1"),
+        );
+        has_agent(&f, &id);
+        has_exited(&f, &id);
+        let r = call(
+            &f.client,
+            Some(&f.caller),
+            WAIT,
+            json!({"terminal": id, "mode": "close"}),
+        );
+        assert_eq!(r["isError"], Value::Null, "{status}: {r}");
+        assert_eq!(r["structuredContent"]["outcome"], "gone", "{status}: {r}");
+        assert!(find(&f, &id).is_none(), "{status}: the pane is closed");
+    }
+}
+
 #[test]
 fn close_of_a_terminal_with_an_agent_needs_force() {
     let f = fixture("force");
