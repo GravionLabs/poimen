@@ -104,6 +104,44 @@ describe("FilePreview", () => {
     expect((await source(f)).textContent).toBe("# Plan");
   });
 
+  it.each([
+    ["/r/a.csv", 'name,note\nada,"a, b"\n'],
+    ["/r/a.tsv", "name\tnote\nada\ta, b\n"],
+  ])("shows %s as a table and toggles to the source", async (path, data) => {
+    const f = await render(path, text(data));
+    const cells = (selector: string) =>
+      [...root(f).querySelectorAll(selector)].map((cell) => cell.textContent!.trim());
+    expect(cells('th[scope="col"]')).toEqual(["name", "note"]);
+    expect(cells("tbody td")).toEqual(["ada", "a, b"]);
+    expect(root(f).querySelector("table")!.classList).toContain("hx-table-sticky");
+    expect([...root(f).querySelectorAll("col")].map((col) => col.style.width)).toEqual([
+      "8ch",
+      "8ch",
+    ]);
+    expect(root(f).querySelector("app-source-view")).toBeNull();
+    button(f, "Source")!.click();
+    await settle(f);
+    expect(root(f).querySelector("table")).toBeNull();
+    expect((await source(f)).textContent).toContain("ada");
+    button(f, "Table")!.click();
+    await settle(f);
+    expect(cells("tbody td")).toEqual(["ada", "a, b"]);
+  });
+
+  it("offers only the source of a table over 10 000 rows", async () => {
+    const f = await render("/r/big.csv", text("h\n" + "r\n".repeat(10_001)));
+    expect(root(f).querySelector("table")).toBeNull();
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect(root(f).querySelector("header")!.textContent).toContain("Over 10,000 rows: source only");
+    expect(await source(f)).toBeTruthy();
+  });
+
+  it("shows an empty CSV file as source without a toggle", async () => {
+    const f = await render("/r/empty.csv", text(""));
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect((await source(f)).textContent).toBe("");
+  });
+
   it("shows other text as source without a toggle", async () => {
     const f = await render("/r/a.ts", text("const a = 1;"));
     expect(root(f).querySelector("hx-select-button")).toBeNull();
