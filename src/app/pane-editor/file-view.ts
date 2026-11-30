@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  EventEmitter,
   Input,
+  Output,
   computed,
   effect,
   inject,
@@ -15,6 +17,7 @@ import { ImageView } from "../file-preview/image-view";
 import { fileName, previewNotice, type FilePreviewData } from "../file-preview/preview-model";
 import { SourceView } from "../file-preview/source-view";
 import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
+import type { FilePosition } from "./pane-editor-state";
 
 /**
  * One file of a pane editor, read only: its source in the CodeMirror view of the preview, an image,
@@ -67,7 +70,21 @@ export class PaneEditorFile {
     this.rootDir.set(value);
   }
 
+  private readonly wanted = signal<FilePosition | null>(null);
+  /** Where to scroll to, once the file it names is shown. */
+  @Input() set position(value: FilePosition | null) {
+    this.wanted.set(value);
+  }
+  /** The view scrolled to `position`. */
+  @Output() readonly positioned = new EventEmitter<void>();
+
   protected readonly data = signal<FilePreviewData | null>(null);
+  /** The file `data` is of: until it is read, the view may still hold the one before. */
+  private readonly loaded = signal<string | null>(null);
+  protected readonly target = computed(() => {
+    const wanted = this.wanted();
+    return wanted && wanted.path === this.loaded() ? wanted : null;
+  });
   protected readonly error = signal<string | null>(null);
   protected readonly name = computed(() => fileName(this.filePath()));
   protected readonly notice = computed(() => {
@@ -101,6 +118,7 @@ export class PaneEditorFile {
       watched = { root, dir };
       const watch = watchDir(this.bridge, root, dir);
       untracked(() => {
+        this.loaded.set(null);
         this.data.set(null);
         this.error.set(null);
         void this.read();
@@ -120,6 +138,7 @@ export class PaneEditorFile {
       const data = await this.bridge.invoke<FilePreviewData>("preview_read", { path });
       if (turn !== this.sequence) return;
       this.data.set(data);
+      this.loaded.set(path);
       this.error.set(null);
     } catch (e) {
       if (turn !== this.sequence) return;

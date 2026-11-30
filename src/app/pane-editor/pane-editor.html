@@ -58,7 +58,12 @@
       ></div>
     }
     @if (editor.file(); as file) {
-      <app-pane-editor-file [path]="file" [root]="root" />
+      <app-pane-editor-file
+        [path]="file"
+        [root]="root"
+        [position]="editor.position()"
+        (positioned)="editor.position.set(null)"
+      />
     } @else {
       <p class="note">Pick a file in the tree to read it.</p>
     }

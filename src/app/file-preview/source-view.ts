@@ -83,6 +83,12 @@ export class SourceView {
   @Input() set editable(value: boolean) {
     this.canEdit.set(value);
   }
+  private readonly wanted = signal<{ line: number; column: number } | null>(null);
+  /** Puts the cursor there (1-based, kept inside the text) and scrolls to it. */
+  @Input() set position(value: { line: number; column: number } | null) {
+    this.wanted.set(value);
+  }
+  @Output() readonly positioned = new EventEmitter<void>();
   /** The `history` of an earlier `edited` of this file; read when the view is built. */
   @Input() history: unknown;
   @Output() readonly edited = new EventEmitter<SourceEdit>();
@@ -112,6 +118,11 @@ export class SourceView {
         this.view?.dispatch({ effects: access.reconfigure(accessOf(editable)) });
         if (editable) this.view?.focus();
       });
+    });
+    // After the effect above: the view and its text are there.
+    effect(() => {
+      const at = this.wanted();
+      if (at) untracked(() => this.reveal(at.line, at.column));
     });
     inject(DestroyRef).onDestroy(() => this.dispose());
   }
@@ -172,6 +183,19 @@ export class SourceView {
       changes: replacement(shown, text),
       annotations: isolateHistory.of("full"),
     });
+  }
+
+  private reveal(line: number, column: number): void {
+    const view = this.view;
+    if (!view) return;
+    const { doc } = view.state;
+    const row = doc.line(Math.min(Math.max(line, 1), doc.lines));
+    const anchor = row.from + Math.min(Math.max(column - 1, 0), row.length);
+    view.dispatch({
+      selection: { anchor },
+      effects: EditorView.scrollIntoView(anchor, { y: "center" }),
+    });
+    this.positioned.emit();
   }
 
   private dispose(): void {
