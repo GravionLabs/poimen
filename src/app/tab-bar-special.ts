@@ -1,4 +1,12 @@
-import { changesDir, previewPath, spaceOfTab, tabKind, type EditorTabs } from "./core/editor-tabs";
+import {
+  changesDir,
+  flowPane,
+  paneEditorPane,
+  previewPath,
+  spaceOfTab,
+  tabKind,
+  type EditorTabs,
+} from "./core/editor-tabs";
 import type { Space } from "./core/snapshot";
 import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
@@ -37,6 +45,24 @@ export function specialTabItem(
       title: `Preview of ${previewOf}`,
       dirty: editor?.unsaved().has(id) ?? false,
     };
+  }
+  return null;
+}
+
+/**
+ * The tab bar item of a flow or pane editor tab, from the header of its pane; `null` for any other
+ * tab.
+ */
+export function paneViewItem(
+  id: string,
+  header: { label: string; group?: string; title: string },
+): TabBarItem | null {
+  const { label, group, title } = header;
+  if (flowPane(id) !== null) {
+    return { id, label: `Flow: ${label}`, group, title: `Agent flow of ${title}` };
+  }
+  if (paneEditorPane(id) !== null) {
+    return { id, label: `Editor: ${label}`, group, title: `Editor of ${title}` };
   }
   return null;
 }

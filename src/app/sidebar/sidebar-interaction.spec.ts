@@ -254,16 +254,16 @@ describe("Sidebar cards", () => {
 
     const menu = root.querySelector<HTMLElement>(".menu")!;
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(7);
     const press = (name: string) =>
       menu.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-    items[5].focus();
+    items[6].focus();
     press("ArrowDown");
-    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
+    expect(document.activeElement?.textContent?.trim()).toBe("Open editor");
     press("End");
     expect(document.activeElement?.textContent?.trim()).toBe("Close pane...");
     press("Home");
-    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
+    expect(document.activeElement?.textContent?.trim()).toBe("Open editor");
     press("r");
     expect(document.activeElement?.textContent?.trim()).toBe("Resume session...");
     press("r");

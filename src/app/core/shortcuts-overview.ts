@@ -21,6 +21,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "previousTab",
       "recentTab",
       "recentTabBack",
+      "openPaneEditor",
       "splitRight",
       "splitDown",
       "find",

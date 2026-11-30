@@ -3,6 +3,7 @@ import { olderHost, supportsFlow, type Terminal } from "./core/snapshot";
 import type { ShortcutAction } from "./core/shortcuts";
 import type { TabBarMenuItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 import { tabKind } from "./core/editor-tabs";
+import { PANE_EDITOR_REMOTE_REASON, paneEditorUnavailable } from "./core/pane-editor";
 
 /** What the tab menu needs from the app. */
 export interface TabMenuContext {
@@ -32,6 +33,18 @@ export function tabMenuItems(single: boolean, ctx: TabMenuContext): TabBarMenuIt
       action: "open-flow",
       label: "Open agent flow",
       appliesTo: (id) => isPane(id) && supportsFlow(ctx.pane(id)),
+    },
+    {
+      action: "pane-open-editor",
+      label: "Open editor",
+      shortcut: ctx.shortcut("openPaneEditor"),
+      appliesTo: (id) => isPane(id) && paneEditorUnavailable(id) === null,
+    },
+    {
+      action: "pane-open-editor",
+      label: "Open editor",
+      disabled: PANE_EDITOR_REMOTE_REASON,
+      appliesTo: (id) => isPane(id) && paneEditorUnavailable(id) !== null,
     },
     { action: "pane-split-right", label: "New pane to the right" },
     { action: "pane-split-down", label: "New pane below" },

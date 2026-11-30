@@ -14,12 +14,13 @@ import {
 } from "@angular/core";
 import { olderHost, treeTerminals, type Terminal, type TabTree } from "../core/snapshot";
 import { type Mode } from "../core/backend";
+import { paneEditorUnavailable } from "../core/pane-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
 import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
 import { TerminalView } from "../terminal-view/terminal-view";
 
-export type PaneMenuAction = "split-right" | "split-down" | "restart" | "close";
+export type PaneMenuAction = "open-editor" | "split-right" | "split-down" | "restart" | "close";
 
 /** The leaf `delta` places after `current` in `leaves`, wrapping; the first leaf when `current` is unknown. */
 export function cycleFocus(
@@ -139,7 +140,9 @@ export class TabLayout implements OnChanges, OnDestroy {
   }
 
   protected menuGroups(terminalId: string): MenuGroup[] {
+    const noEditor = paneEditorUnavailable(terminalId);
     return plainGroups([
+      { id: "open-editor", label: "Open editor", ...(noEditor ? { disabled: noEditor } : {}) },
       { id: "split-right", label: "Split right" },
       { id: "split-down", label: "Split down" },
       ...(this.onOlderHost(terminalId)

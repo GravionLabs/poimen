@@ -1,0 +1,85 @@
+@let editor = state();
+<header>
+  <button
+    type="button"
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    class="toggle-tree"
+    [attr.aria-expanded]="editor.treeOpen()"
+    (click)="editor.treeOpen.set(!editor.treeOpen())"
+  >
+    {{ editor.treeOpen() ? "Hide files" : "Show files" }}
+  </button>
+  <span class="root">{{ editor.root() }}</span>
+</header>
+@if (moved(); as target) {
+  <div class="moved">
+    <hx-message severity="info" size="small">The pane now works in {{ target }}</hx-message>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="switch"
+      (click)="switchRoot(target)"
+    >
+      Switch
+    </button>
+  </div>
+}
+@if (editor.root(); as root) {
+  <div class="body">
+    <!-- Hidden, not removed: the tree keeps its listing and watches. -->
+    <app-file-tree
+      [hidden]="!editor.treeOpen()"
+      [style.width.px]="editor.treeWidth()"
+      [root]="root"
+      [expanded]="editor.expanded()"
+      [selected]="editor.file()"
+      (expandedChange)="editor.expanded.set($event)"
+      (opened)="editor.file.set($event)"
+    />
+    @if (editor.treeOpen()) {
+      <div
+        class="resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize file tree"
+        tabindex="0"
+        [attr.aria-valuenow]="editor.treeWidth()"
+        [attr.aria-valuemin]="minWidth"
+        [attr.aria-valuemax]="maxWidth"
+        (pointerdown)="dragStart($event)"
+        (pointermove)="dragMove($event)"
+        (pointerup)="dragEnd($event)"
+        (pointercancel)="dragEnd($event)"
+        (keydown)="resizeKey($event)"
+      ></div>
+    }
+    @if (editor.file(); as file) {
+      <app-pane-editor-file [path]="file" [root]="root" />
+    } @else {
+      <p class="note">Pick a file in the tree to read it.</p>
+    }
+  </div>
+} @else if (error(); as message) {
+  <div class="failure">
+    <hx-message severity="error" size="small">{{ message }}</hx-message>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="retry"
+      (click)="resolve()"
+    >
+      Retry
+    </button>
+  </div>
+} @else {
+  <p class="note">Loading…</p>
+}

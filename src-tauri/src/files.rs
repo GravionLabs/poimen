@@ -60,6 +60,29 @@ fn pane_root(terminal: &Terminal) -> Option<PathBuf> {
         .or_else(|| canonical(terminal.dir()?))
 }
 
+/// A canonical path without the verbatim prefix Windows resolves to: the frontend shows it and
+/// joins names to it with `/`.
+fn plain(path: &str) -> String {
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) => match rest.strip_prefix(r"UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => rest.to_owned(),
+        },
+        None => path.to_owned(),
+    }
+}
+
+/// The root of the local terminal `pane`, as [`allowed_root`] accepts it.
+fn root_of(pane: &str, snapshot: &Snapshot) -> Result<String, String> {
+    snapshot
+        .terminals
+        .iter()
+        .find(|t| t.terminal_id == pane)
+        .and_then(pane_root)
+        .map(|root| plain(&root.to_string_lossy()))
+        .ok_or_else(|| "The pane has no directory".to_owned())
+}
+
 /// `path` with every symlink resolved; `None` for a relative or missing one.
 fn canonical(path: &str) -> Option<PathBuf> {
     let path = Path::new(path);
@@ -294,6 +317,16 @@ async fn in_root<T: Send + 'static>(
     crate::on_backend(backend, move |b| {
         let snapshot = b.snapshot().map_err(|e| e.to_string())?;
         f(&allowed_root(&root, &snapshot)?)
+    })
+    .await
+}
+
+/// The root of the pane editor of `pane`: the git root of its `foreground_cwd`, else of its
+/// `cwd`, else outside a repository its directory. Read only.
+#[tauri::command]
+pub async fn fs_pane_root(backend: State<'_, Shared>, pane: String) -> Result<String, String> {
+    crate::on_backend(backend.inner(), move |b| {
+        root_of(&pane, &b.snapshot().map_err(|e| e.to_string())?)
     })
     .await
 }
