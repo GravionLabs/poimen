@@ -15,6 +15,7 @@ import {
   spaceOfTab,
   spaceTab,
   tabKind,
+  previewTitlesOf,
   tabKindIcon,
   SETTINGS_TAB,
   GITHUB_TAB,
@@ -583,6 +584,21 @@ describe("restoring the editor area", () => {
   });
 });
 
+describe("previewTitlesOf", () => {
+  it("titles each preview tab by its file name, or with its parent where names clash", () => {
+    const titles = previewTitlesOf([
+      previewTab("/r/a/notes.md"),
+      previewTab("/r/b/notes.md"),
+      changesTab("/r"),
+      previewTab("/r/c.md"),
+    ]);
+    expect(titles.get(previewTab("/r/a/notes.md"))).toBe("a/notes.md");
+    expect(titles.get(previewTab("/r/b/notes.md"))).toBe("b/notes.md");
+    expect(titles.get(previewTab("/r/c.md"))).toBe("c.md");
+    expect(titles.has(changesTab("/r"))).toBe(false);
+  });
+});
+
 describe("tabKindIcon", () => {
   it("gives every non-pane kind an icon and a pane none", () => {
     expect(tabKindIcon(SETTINGS_TAB)).toBe("settings");
@@ -592,5 +608,10 @@ describe("tabKindIcon", () => {
     expect(tabKindIcon(changesTab("/a"))).toBe("changes");
     expect(tabKindIcon(spaceTab("s1"))).toBe("space");
     expect(tabKindIcon("p1")).toBeUndefined();
+    expect(tabKindIcon(previewTab("/r/PLAN.md"))).toBe("fileText");
+    expect(tabKindIcon(previewTab("/r/main.rs"))).toBe("fileCode");
+    expect(tabKindIcon(previewTab("/r/logo.png"))).toBe("fileImage");
+    expect(tabKindIcon(previewTab("/r/rows.csv"))).toBe("table");
+    expect(tabKindIcon(previewTab("/r/archive.zip"))).toBe("file");
   });
 });

@@ -64,14 +64,28 @@ const STROKES = {
   ],
   space: ["M3 3h7v9H3z", "M14 3h7v5h-7z", "M14 12h7v9h-7z", "M3 16h7v5H3z"],
   changes: ["M12 3v14", "M5 10h14", "M5 21h14"],
-  // Lucide "file-text": a file preview (#1004).
-  preview: [
+  // Lucide "file-text", "file-code", "file-image", "table" and "file": the preview tabs by file kind (#1466).
+  fileText: [
     "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z",
     "M14 2v4a2 2 0 0 0 2 2h4",
     "M10 9H8",
     "M16 13H8",
     "M16 17H8",
   ],
+  fileCode: [
+    "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z",
+    "M14 2v4a2 2 0 0 0 2 2h4",
+    "M10 12.5L8 15l2 2.5",
+    "M14 12.5l2 2.5-2 2.5",
+  ],
+  fileImage: [
+    "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z",
+    "M14 2v4a2 2 0 0 0 2 2h4",
+    circle(10, 13, 2),
+    "M20 19l-3.1-3.1a2 2 0 0 0-2.8 0L6 22",
+  ],
+  table: ["M3 3h18v18H3z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"],
+  file: ["M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z", "M14 2v4a2 2 0 0 0 2 2h4"],
   flow: [
     "M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
     "M7 11v4a2 2 0 0 0 2 2h4",

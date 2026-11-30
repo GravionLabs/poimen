@@ -5,9 +5,13 @@ import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 /**
  * The tab bar item of a tab that is no terminal (settings, GitHub, Runs, Scripts, space overview, changes,
- * file preview); `null` for a pane or a flow tab.
+ * file preview, titled by `previews`, see `previewTitlesOf`); `null` for a pane or a flow tab.
  */
-export function specialTabItem(id: string, spaces: readonly Space[]): TabBarItem | null {
+export function specialTabItem(
+  id: string,
+  spaces: readonly Space[],
+  previews: ReadonlyMap<string, string> = new Map(),
+): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
   if (kind === "github") {
@@ -27,7 +31,7 @@ export function specialTabItem(id: string, spaces: readonly Space[]): TabBarItem
   }
   const previewOf = previewPath(id);
   if (previewOf !== null) {
-    return { id, label: `Preview: ${fileName(previewOf)}`, title: `Preview of ${previewOf}` };
+    return { id, label: previews.get(id) ?? fileName(previewOf), title: `Preview of ${previewOf}` };
   }
   return null;
 }
