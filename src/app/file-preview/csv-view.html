@@ -23,5 +23,8 @@
         }
       </tbody>
     </table>
+    @if (!table.rows.length) {
+      <p class="empty" role="status">No data rows. Use Open in editor to add rows.</p>
+    }
   </div>
 }

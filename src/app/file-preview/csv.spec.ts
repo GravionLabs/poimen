@@ -87,7 +87,16 @@ describe("parseTable", () => {
   it("shows 10 000 data rows and refuses one more", () => {
     const full = "h\n" + "r\n".repeat(10_000);
     const table = parseTable(full, ",");
-    expect(table !== null && table !== "too_large" && table.rows.length).toBe(10_000);
-    expect(parseTable(full + "r\n", ",")).toBe("too_large");
+    expect(table).toHaveProperty("rows.length", 10_000);
+    expect(parseTable(full + "r\n", ",")).toBe("too_many_rows");
+  });
+
+  it("shows 200 000 cells and refuses more, however few the bytes", () => {
+    // One record of 20 fields and 9 999 records filled up to it: 200 000 cells.
+    const full = ",".repeat(19) + "\n" + "r\n".repeat(9_999);
+    expect(parseTable(full, ",")).toHaveProperty("rows.length", 9_999);
+    expect(parseTable("," + full, ",")).toBe("too_many_cells");
+    // 30 KB that would be 100 million cells.
+    expect(parseTable(",".repeat(9_999) + "\n" + "r\n".repeat(9_999), ",")).toBe("too_many_cells");
   });
 });

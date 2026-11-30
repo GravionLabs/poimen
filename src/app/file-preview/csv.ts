@@ -1,5 +1,10 @@
 /** Data rows (without the header row) a table shows at most; a larger file is source only. */
 export const MAX_TABLE_ROWS = 10_000;
+/**
+ * Cells (columns times records, the header included) a table shows at most. Short records are filled
+ * up to the widest one, so a small file with one very long record would else need millions of cells.
+ */
+export const MAX_TABLE_CELLS = 200_000;
 
 /** Column widths in `ch`, from the longest line of the column's cells. */
 const MIN_COLUMN_CH = 4;
@@ -74,17 +79,22 @@ export interface Table {
   widths: number[];
 }
 
+/** Why a text is too large for a table. */
+export type TooLarge = "too_many_rows" | "too_many_cells";
+
 /**
  * The table of a delimited text, its first record as the header row. Short records are filled with
- * empty cells, and a longer one widens the table. `"too_large"` over `MAX_TABLE_ROWS` data rows,
- * `null` for a text without records.
+ * empty cells, and a longer one widens the table. `"too_many_rows"` over `MAX_TABLE_ROWS` data
+ * rows, `"too_many_cells"` over `MAX_TABLE_CELLS`, `null` for a text without records.
  */
-export function parseTable(text: string, delimiter: Delimiter): Table | "too_large" | null {
+export function parseTable(text: string, delimiter: Delimiter): Table | TooLarge | null {
   // The header, the allowed rows and one more to see that there are too many.
   const records = parseDelimited(text, delimiter, MAX_TABLE_ROWS + 2);
   if (records.length === 0) return null;
-  if (records.length > MAX_TABLE_ROWS + 1) return "too_large";
+  if (records.length > MAX_TABLE_ROWS + 1) return "too_many_rows";
   const columns = records.reduce((most, record) => Math.max(most, record.length), 0);
+  // Checked before any record is filled up.
+  if (columns * records.length > MAX_TABLE_CELLS) return "too_many_cells";
   for (const record of records) while (record.length < columns) record.push("");
   const widths = Array.from({ length: columns }, () => MIN_COLUMN_CH);
   for (const record of records) {

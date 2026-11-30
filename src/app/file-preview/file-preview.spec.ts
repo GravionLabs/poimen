@@ -136,6 +136,32 @@ describe("FilePreview", () => {
     expect(await source(f)).toBeTruthy();
   });
 
+  it("offers only the source of a table over 200 000 cells", async () => {
+    const f = await render("/r/wide.csv", text(",".repeat(999) + "\n" + "r\n".repeat(200)));
+    expect(root(f).querySelector("table")).toBeNull();
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect(root(f).querySelector("header")!.textContent).toContain(
+      "Over 200,000 cells: source only",
+    );
+    expect(await source(f)).toBeTruthy();
+  });
+
+  it.each(["/r/head.csv", "/r/head.tsv"])(
+    "shows an empty state under the header of %s without data rows",
+    async (path) => {
+      const f = await render(path, text("name\n"));
+      expect(root(f).querySelector('th[scope="col"]')!.textContent!.trim()).toBe("name");
+      expect(root(f).querySelector('[role="status"]')!.textContent).toContain(
+        "No data rows. Use Open in editor to add rows.",
+      );
+      tauri.answer("preview_read", () => text("name\nada\n"));
+      tauri.emit("file-preview", { path });
+      await settle(f);
+      expect(root(f).querySelector("tbody td")!.textContent!.trim()).toBe("ada");
+      expect(root(f).querySelector('[role="status"]')).toBeNull();
+    },
+  );
+
   it("shows an empty CSV file as source without a toggle", async () => {
     const f = await render("/r/empty.csv", text(""));
     expect(root(f).querySelector("hx-select-button")).toBeNull();

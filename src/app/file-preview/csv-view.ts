@@ -22,6 +22,11 @@ import type { Table } from "./csv";
     table {
       table-layout: fixed;
     }
+    .empty {
+      padding: var(--h-space-3);
+      text-align: center;
+      color: var(--h-text-muted-color);
+    }
     th,
     td {
       vertical-align: top;

@@ -18,7 +18,7 @@ import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { renderMarkdown } from "../github/markdown";
 import { renderDiagrams } from "../github/markdown-diagrams";
-import { parseTable, tableDelimiter } from "./csv";
+import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
 import { CsvView } from "./csv-view";
 import {
   fileName,
@@ -30,6 +30,8 @@ import {
 import { SourceView } from "./source-view";
 
 type ViewMode = "rendered" | "source";
+
+const count = (value: number) => value.toLocaleString("en-US");
 
 /**
  * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
@@ -160,19 +162,24 @@ export class FilePreview {
     const delimiter = tableDelimiter(this.filePath());
     return data?.state === "text" && delimiter ? parseTable(data.text, delimiter) : null;
   });
-  /** Too many rows for a table: the source only, and the header says why. */
-  protected readonly tooManyRows = computed(() => this.parsed() === "too_large");
+  /** Why there is no table although the file has records: the source only, said in the header. */
+  protected readonly limit = computed(() => {
+    const parsed = this.parsed();
+    if (parsed === "too_many_rows") return `Over ${count(MAX_TABLE_ROWS)} rows: source only`;
+    if (parsed === "too_many_cells") return `Over ${count(MAX_TABLE_CELLS)} cells: source only`;
+    return null;
+  });
   /** Markdown text or a table: the toggle is offered. */
   protected readonly canToggle = computed(() => {
     if (this.data()?.state !== "text") return false;
     const parsed = this.parsed();
-    return isMarkdown(this.filePath()) || (parsed !== null && parsed !== "too_large");
+    return isMarkdown(this.filePath()) || (parsed !== null && typeof parsed !== "string");
   });
   protected readonly rendered = computed(() => this.canToggle() && this.view() === "rendered");
   /** The table, while it is shown. */
   protected readonly table = computed(() => {
     const parsed = this.parsed();
-    return this.rendered() && parsed !== "too_large" ? parsed : null;
+    return this.rendered() && typeof parsed !== "string" ? parsed : null;
   });
   protected readonly html = computed(() => {
     const data = this.data();
