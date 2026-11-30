@@ -1,0 +1,23 @@
+<p>Play a sound when an agent you are not looking at is blocked or done?</p>
+<ul class="rows" aria-label="Sounds">
+  @for (kind of kinds; track kind.id) {
+    <li [attr.data-sound]="kind.id">
+      <label class="name">
+        <input
+          hx-switch
+          type="checkbox"
+          [checked]="settings().sounds[kind.id] !== false"
+          (change)="set(kind.id, $event)"
+        />
+        {{ kind.label }}
+      </label>
+      @if (file(kind.id); as path) {
+        <span class="detail">
+          Plays <code>{{ path }}</code
+          >. Turning it off removes the file from the setting.
+        </span>
+      }
+    </li>
+  }
+</ul>
+<p>Settings &gt; Appearance can set a sound file of your own and test it.</p>

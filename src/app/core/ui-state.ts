@@ -2,6 +2,7 @@ import { Injectable, InjectionToken, inject, signal, type WritableSignal } from 
 import { idLists, withMark } from "./card-marks";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
+import { SpacePanelState, parseSpacePanel, type StoredSpacePanel } from "./space-panel-state";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -46,6 +47,9 @@ export function isGithubPage(value: unknown): value is GithubPage {
   return value === "inbox" || value === "pulls" || value === "issues" || value === "milestones";
 }
 
+/** How the Changes tab compares the two versions of a changed image (#1332). */
+export type ImageDiffMode = "split" | "swipe" | "onion";
+
 export interface LayoutState {
   sidebarWidth: number;
   sidebarCollapsed: boolean;
@@ -61,6 +65,8 @@ export interface LayoutState {
   panelOpen: boolean;
   panelHeight: number;
   panelTab: string;
+  /** The space panel on the right; absent when never stored. */
+  spacePanel?: StoredSpacePanel;
   /** Keys of the last command palette entries run, newest first. */
   recentCommands?: string[];
   /** The user's order of the spaces (`space_id`s); spaces not listed follow by number. */
@@ -76,6 +82,8 @@ export interface LayoutState {
   tabOrder?: Record<string, string[]>;
   /** How the Changes tab shows a diff: `inline` (unified) or `split` (side by side). */
   changesLayout?: string;
+  /** How the Changes tab compares a changed image; side by side when absent. */
+  imageDiffMode?: ImageDiffMode;
   /** Layout direction of the Flow tab: `TB` (top to bottom); left to right when absent. */
   flowDirection?: string;
   /** Widths in px of the resizable columns of the Events tab; absent ones use the defaults. */
@@ -202,6 +210,7 @@ export function parseLayout(raw: string | null): LayoutState {
       taskMachine,
       eventsAll,
       changesLayout,
+      imageDiffMode,
       flowDirection,
       eventColumns,
       lineComments,
@@ -218,9 +227,12 @@ export function parseLayout(raw: string | null): LayoutState {
       defaultsSeeded,
       machinesHidden,
       onboarding,
+      spacePanel,
     } = data as Record<string, unknown>;
     const setup = parseOnboarding(onboarding);
     if (setup) state.onboarding = setup;
+    const side = parseSpacePanel(spacePanel);
+    if (side) state.spacePanel = side;
     const runGroups = parseKeys(expandedRunGroups);
     if (runGroups) state.expandedRunGroups = runGroups;
     const runs = parseKeys(expandedRuns);
@@ -231,6 +243,7 @@ export function parseLayout(raw: string | null): LayoutState {
     if (Object.keys(comments).length) state.lineComments = comments;
     if (changesLayout === "inline" || changesLayout === "split")
       state.changesLayout = changesLayout;
+    if (imageDiffMode === "swipe" || imageDiffMode === "onion") state.imageDiffMode = imageDiffMode;
     if (flowDirection === "TB" || flowDirection === "LR") state.flowDirection = flowDirection;
     const columns = parseEventColumns(eventColumns);
     if (columns) state.eventColumns = columns;
@@ -337,6 +350,7 @@ export class UiState {
   readonly panelOpen = signal(this.initial.panelOpen);
   readonly panelHeight = signal(this.initial.panelHeight);
   readonly panelTab = signal(this.initial.panelTab);
+  readonly spacePanel = new SpacePanelState(this.initial.spacePanel, () => this.save());
   /** Keys of the last command palette entries run, newest first (at most 5). */
   /** The user's space order (`space_id`s, persisted). */
   readonly spaceOrder = signal<readonly string[]>(this.initial.spaceOrder ?? []);
@@ -369,6 +383,8 @@ export class UiState {
   readonly changesLayout = signal<"inline" | "split">(
     this.initial.changesLayout === "inline" ? "inline" : "split",
   );
+  /** How the Changes tab compares a changed image (side by side by default). */
+  readonly imageDiffMode = signal<ImageDiffMode>(this.initial.imageDiffMode ?? "split");
   /** Layout direction of the Flow tab (left to right by default). */
   readonly flowDirection = signal<"LR" | "TB">(this.initial.flowDirection === "TB" ? "TB" : "LR");
   /** Widths in px of the resizable columns of the Events tab. */
@@ -420,6 +436,11 @@ export class UiState {
 
   setChangesLayout(layout: "inline" | "split"): void {
     this.changesLayout.set(layout);
+    this.save();
+  }
+
+  setImageDiffMode(mode: ImageDiffMode): void {
+    this.imageDiffMode.set(mode);
     this.save();
   }
 
@@ -733,6 +754,7 @@ export class UiState {
       panelOpen: this.panelOpen(),
       panelHeight: this.panelHeight(),
       panelTab: this.panelTab(),
+      spacePanel: this.spacePanel.stored(),
       recentCommands: this.recentCommands().length ? [...this.recentCommands()] : undefined,
       spaceOrder: this.spaceOrder().length ? [...this.spaceOrder()] : undefined,
       pinnedSpaces: this.pinnedSpaces().length ? [...this.pinnedSpaces()] : undefined,
@@ -752,6 +774,7 @@ export class UiState {
       githubPage: this.githubPage() === "inbox" ? undefined : this.githubPage(),
       githubShowEmpty: this.githubShowEmpty() ? true : undefined,
       changesLayout: this.changesLayout() === "inline" ? "inline" : undefined,
+      imageDiffMode: this.imageDiffMode() === "split" ? undefined : this.imageDiffMode(),
       flowDirection: this.flowDirection() === "TB" ? "TB" : undefined,
       eventColumns: this.customEventColumns(),
       lineComments: Object.keys(this.lineComments()).length ? this.lineComments() : undefined,

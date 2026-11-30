@@ -1,9 +1,9 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { EditorTabs } from "../core/editor-tabs";
-import { Attention } from "../core/attention";
+import { Attention, type StatusChange } from "../core/attention";
 import { parseHarnesses } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
-import { paneDir } from "../core/snapshot";
+import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { rangeBetween, sectionsOf, type SectionId } from "./change-sections";
 
@@ -50,6 +50,13 @@ export interface ChangeList {
   files: ChangedFile[];
 }
 
+/** One version of a changed image (`ImageSide` of `changes_content/image.rs`); `data` is base64. */
+export interface ImageSide {
+  mime: string;
+  data: string;
+  size: number;
+}
+
 /** The answer of `changes_file`. */
 export type FileContent =
   | { state: "text"; old: string; new: string }
@@ -57,7 +64,11 @@ export type FileContent =
   /** Above the soft limit: counts only, "Load diff" reads it with `force`. */
   | { state: "large"; additions: number; deletions: number }
   /** Above the hard limit: never offered. */
-  | { state: "too_large" };
+  | { state: "too_large" }
+  /** A PNG, JPEG, GIF or WebP file; `old` is `null` for an added one, `new` for a deleted one. */
+  | { state: "image"; old: ImageSide | null; new: ImageSide | null }
+  /** A side over the image cap of the file preview. */
+  | { state: "image_too_large"; size: number; limit: number };
 
 /** The one-letter mark of a status, as in `git status`. */
 export function statusLetter(status: ChangeStatus): string {
@@ -97,6 +108,19 @@ export function totals(files: readonly ChangedFile[]): {
 export function isWithin(dir: string, root: string): boolean {
   const base = root.endsWith("/") ? root.slice(0, -1) : root;
   return dir === base || dir.startsWith(`${base}/`);
+}
+
+/** An agent whose pane is inside `dir` turned done: its edits are what a change list should show now. */
+export function agentDoneWithin(
+  changes: readonly StatusChange[],
+  panes: ReadonlyMap<string, Terminal>,
+  dir: string,
+): boolean {
+  return changes.some((c) => {
+    const pane = panes.get(c.paneId);
+    const at = pane ? paneDir(pane) : undefined;
+    return c.status === "done" && !!at && isWithin(at, dir);
+  });
 }
 
 /**
@@ -177,13 +201,7 @@ export class Changes {
       untracked(() => {
         const dir = this.dir();
         if (!dir) return;
-        const panes = this.store.panes();
-        const mine = changes.some((c) => {
-          const pane = panes.get(c.paneId);
-          const at = pane ? paneDir(pane) : undefined;
-          return c.status === "done" && !!at && isWithin(at, dir);
-        });
-        if (mine) void this.refresh();
+        if (agentDoneWithin(changes, this.store.panes(), dir)) void this.refresh();
       });
     });
   }
@@ -275,6 +293,12 @@ export class Changes {
       const present = new Set(list.files.map((f) => f.path));
       this.picked.set(new Set([...this.picked()].filter((p) => present.has(p))));
       const wanted = this.tabs.takeChangesFocus(dir);
+      // A file asked for from outside (the space panel lists the base scope) may be committed.
+      if (wanted && this.scope() !== "base" && !list.files.some((f) => f.path === wanted)) {
+        this.tabs.changesFocus.set({ dir, file: wanted });
+        this.scope.set("base");
+        return await this.refresh();
+      }
       const keep = list.files.some((f) => f.path === this.selected());
       const pick = wanted && list.files.some((f) => f.path === wanted) ? wanted : undefined;
       await this.select(pick ?? (keep ? this.selected() : (list.files[0]?.path ?? null)), true);

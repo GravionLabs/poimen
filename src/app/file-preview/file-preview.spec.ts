@@ -4,6 +4,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";
+import { renderDiagrams } from "../github/markdown-diagrams";
 import { FilePreview } from "./file-preview";
 import type { FilePreviewData } from "./preview-model";
 
@@ -15,6 +16,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("../github/markdown-diagrams", () => ({ renderDiagrams: vi.fn() }));
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -22,6 +24,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   tauri.reset();
+  vi.mocked(renderDiagrams).mockClear();
   TestBed.resetTestingModule();
 });
 
@@ -74,6 +77,24 @@ describe("FilePreview", () => {
     expect(tauri.calls("preview_read")).toEqual([{ path: "/r/PLAN.md" }]);
   });
 
+  it("renders the diagrams of the rendered text, again when the theme changes", async () => {
+    const f = await render("/r/PLAN.md", text("```mermaid\ngraph TD\n```"));
+    const diagrams = vi.mocked(renderDiagrams);
+    const rendered = root(f).querySelector('[data-testid="rendered"]');
+    expect(diagrams).toHaveBeenLastCalledWith(rendered);
+    diagrams.mockClear();
+    document.documentElement.classList.add("app-dark");
+    await vi.waitFor(() => expect(diagrams).toHaveBeenCalledWith(rendered));
+    document.documentElement.classList.remove("app-dark");
+    f.componentInstance["view"].set("source");
+    await settle(f);
+    diagrams.mockClear();
+    document.documentElement.classList.add("app-dark");
+    await settle(f);
+    expect(diagrams).not.toHaveBeenCalled();
+    document.documentElement.classList.remove("app-dark");
+  });
+
   it("toggles between the rendered text and the source", async () => {
     const f = await render("/r/PLAN.md", text("# Plan"));
     expect(root(f).querySelector("app-source-view")).toBeNull();
@@ -81,6 +102,70 @@ describe("FilePreview", () => {
     await settle(f);
     expect(root(f).querySelector('[data-testid="rendered"]')).toBeNull();
     expect((await source(f)).textContent).toBe("# Plan");
+  });
+
+  it.each([
+    ["/r/a.csv", 'name,note\nada,"a, b"\n'],
+    ["/r/a.tsv", "name\tnote\nada\ta, b\n"],
+  ])("shows %s as a table and toggles to the source", async (path, data) => {
+    const f = await render(path, text(data));
+    const cells = (selector: string) =>
+      [...root(f).querySelectorAll(selector)].map((cell) => cell.textContent!.trim());
+    expect(cells('th[scope="col"]')).toEqual(["name", "note"]);
+    expect(cells("tbody td")).toEqual(["ada", "a, b"]);
+    expect(root(f).querySelector("table")!.classList).toContain("hx-table-sticky");
+    expect([...root(f).querySelectorAll("col")].map((col) => col.style.width)).toEqual([
+      "8ch",
+      "8ch",
+    ]);
+    expect(root(f).querySelector("app-source-view")).toBeNull();
+    button(f, "Source")!.click();
+    await settle(f);
+    expect(root(f).querySelector("table")).toBeNull();
+    expect((await source(f)).textContent).toContain("ada");
+    button(f, "Table")!.click();
+    await settle(f);
+    expect(cells("tbody td")).toEqual(["ada", "a, b"]);
+  });
+
+  it("offers only the source of a table over 10 000 rows", async () => {
+    const f = await render("/r/big.csv", text("h\n" + "r\n".repeat(10_001)));
+    expect(root(f).querySelector("table")).toBeNull();
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect(root(f).querySelector("header")!.textContent).toContain("Over 10,000 rows: source only");
+    expect(await source(f)).toBeTruthy();
+  });
+
+  it("offers only the source of a table over 200 000 cells", async () => {
+    const f = await render("/r/wide.csv", text(",".repeat(999) + "\n" + "r\n".repeat(200)));
+    expect(root(f).querySelector("table")).toBeNull();
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect(root(f).querySelector("header")!.textContent).toContain(
+      "Over 200,000 cells: source only",
+    );
+    expect(await source(f)).toBeTruthy();
+  });
+
+  it.each(["/r/head.csv", "/r/head.tsv"])(
+    "shows an empty state under the header of %s without data rows",
+    async (path) => {
+      const f = await render(path, text("name\n"));
+      expect(root(f).querySelector('th[scope="col"]')!.textContent!.trim()).toBe("name");
+      expect(root(f).querySelector('[role="status"]')!.textContent).toContain(
+        "No data rows. Use Open in editor to add rows.",
+      );
+      tauri.answer("preview_read", () => text("name\nada\n"));
+      tauri.emit("file-preview", { path });
+      await settle(f);
+      expect(root(f).querySelector("tbody td")!.textContent!.trim()).toBe("ada");
+      expect(root(f).querySelector('[role="status"]')).toBeNull();
+    },
+  );
+
+  it("shows an empty CSV file as source without a toggle", async () => {
+    const f = await render("/r/empty.csv", text(""));
+    expect(root(f).querySelector("hx-select-button")).toBeNull();
+    expect((await source(f)).textContent).toBe("");
   });
 
   it("shows other text as source without a toggle", async () => {
@@ -109,11 +194,15 @@ describe("FilePreview", () => {
   });
 
   it("shows a notice for a binary file and for a file over 1 MiB", async () => {
-    const binary = await render("/r/a.png", { state: "binary", size: 10 });
+    const binary = await render("/r/a.bin", { state: "binary", size: 10 });
     expect(root(binary).querySelector(".note")?.textContent).toContain("Binary file");
     expect(root(binary).querySelector(".cm-content")).toBeNull();
     TestBed.resetTestingModule();
-    const large = await render("/r/big.md", { state: "too_large", size: 5 * 1024 * 1024 });
+    const large = await render("/r/big.md", {
+      state: "too_large",
+      size: 5 * 1024 * 1024,
+      limit: 1024 * 1024,
+    });
     expect(root(large).querySelector(".note")?.textContent).toContain("Too large to preview");
     expect(root(large).querySelector("hx-select-button")).toBeNull();
     expect(root(large).querySelector('[data-testid="rendered"]')).toBeNull();

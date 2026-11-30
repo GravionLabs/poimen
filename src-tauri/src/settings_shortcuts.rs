@@ -13,6 +13,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("refresh", "CmdOrCtrl+R"),
     ("toggleSidebar", "CmdOrCtrl+B"),
     ("toggleOutput", "CmdOrCtrl+J"),
+    ("toggleSpacePanel", "CmdOrCtrl+L"),
     ("splitRight", "CmdOrCtrl+\\"),
     ("splitDown", "CmdOrCtrl+Shift+\\"),
     ("zoomIn", "CmdOrCtrl+="),

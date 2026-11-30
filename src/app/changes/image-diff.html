@@ -1,0 +1,99 @@
+@if (tooLarge(); as large) {
+  <p class="note">
+    Image too large to show ({{ formatSize(large.size) }}, the limit is
+    {{ formatSize(large.limit) }}). Open the file in an external editor.
+  </p>
+} @else {
+  <div class="bar">
+    @for (v of versions(); track v.id) {
+      <span [attr.data-testid]="'size-' + v.id">{{ v.title }}: {{ dimensions(v.size()) }}</span>
+    }
+    @if (!before.source()) {
+      <span data-testid="one-side">Added</span>
+    } @else if (!after.source()) {
+      <span data-testid="one-side">Deleted</span>
+    }
+    <span class="spacer"></span>
+    @if (stacked()) {
+      <hx-slider
+        [ariaLabel]="mode() === 'swipe' ? 'Swipe position' : 'Opacity of the new image'"
+        [value]="position()"
+        (valueChange)="position.set($any($event))"
+      />
+    }
+    @if (both()) {
+      <hx-select-button
+        aria-label="Image comparison"
+        size="small"
+        [options]="modeOptions"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+        [value]="mode()"
+        (valueChange)="choose($any($event))"
+      />
+    }
+  </div>
+  @for (v of versions(); track v.id) {
+    @if (v.failed()) {
+      <hx-message severity="error" size="small">
+        The {{ v.id }} image cannot be shown. Open it in the editor.
+      </hx-message>
+    }
+  }
+  @if (stacked()) {
+    <div class="stage">
+      <div class="frame" [style.width]="frameWidth()" [style.aspect-ratio]="frameRatio()">
+        <div
+          class="layer old"
+          [style.clip-path]="mode() === 'swipe' ? 'inset(0 ' + (100 - position()) + '% 0 0)' : null"
+        >
+          <img
+            [attr.src]="before.url()"
+            [alt]="'Old ' + fileName()"
+            [style.width.%]="share(before.size())"
+            draggable="false"
+            (load)="loaded('old', $event)"
+            (error)="broken('old')"
+          />
+        </div>
+        <div
+          class="layer new"
+          [style.clip-path]="mode() === 'swipe' ? 'inset(0 0 0 ' + position() + '%)' : null"
+          [style.opacity]="mode() === 'onion' ? position() / 100 : null"
+        >
+          <img
+            [attr.src]="after.url()"
+            [alt]="'New ' + fileName()"
+            [style.width.%]="share(after.size())"
+            draggable="false"
+            (load)="loaded('new', $event)"
+            (error)="broken('new')"
+          />
+        </div>
+        @if (mode() === "swipe") {
+          <div class="divider" [style.left.%]="position()"></div>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="sides">
+      @for (v of versions(); track v.id) {
+        <figure [class]="v.id" [hidden]="v.failed()">
+          <figcaption>{{ v.title }}</figcaption>
+          <div class="holder">
+            @if (v.url(); as url) {
+              <img
+                [src]="url"
+                [alt]="v.title + ' ' + fileName()"
+                draggable="false"
+                (load)="loaded(v.id, $event)"
+                (error)="broken(v.id)"
+              />
+            }
+          </div>
+        </figure>
+      }
+    </div>
+  }
+}

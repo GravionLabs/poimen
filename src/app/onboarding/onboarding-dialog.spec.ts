@@ -53,7 +53,7 @@ describe("OnboardingDialog (#1443)", () => {
     expect(root.querySelector("dialog")).toBeNull();
   });
 
-  it("shows the five steps with the current one marked, and each can be clicked", async () => {
+  it("shows the six steps with the current one marked, and each can be clicked", async () => {
     const { onboarding, root, settle } = await setup();
     const items = [...root.querySelectorAll<HTMLButtonElement>(".steps button")];
     expect(items.map((b) => b.textContent!.trim())).toEqual([
@@ -61,10 +61,11 @@ describe("OnboardingDialog (#1443)", () => {
       "2. Agent",
       "3. Appearance",
       "4. Integrations",
-      "5. Space",
+      "5. Notifications",
+      "6. Space",
     ]);
     expect(items[0].getAttribute("aria-current")).toBe("step");
-    items[4].click();
+    items[5].click();
     await settle();
     expect(onboarding.go).toHaveBeenCalledWith("space");
     expect(root.querySelector('[data-step="space"]')!.getAttribute("aria-current")).toBe("step");

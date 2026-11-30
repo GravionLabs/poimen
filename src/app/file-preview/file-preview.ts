@@ -2,9 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   HostListener,
   Input,
+  ViewChild,
   computed,
+  afterRenderEffect,
   effect,
   inject,
   signal,
@@ -14,6 +17,10 @@ import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
 import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { renderMarkdown } from "../github/markdown";
+import { renderDiagrams } from "../github/markdown-diagrams";
+import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
+import { CsvView } from "./csv-view";
+import { ImageView } from "./image-view";
 import {
   fileName,
   isMarkdown,
@@ -25,15 +32,18 @@ import { SourceView } from "./source-view";
 
 type ViewMode = "rendered" | "source";
 
+const count = (value: number) => value.toLocaleString("en-US");
+
 /**
  * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
- * sanitizing renderer of the GitHub views with a toggle to the source, other text as highlighted
- * source. Binary files and files over 1 MiB show a notice. It follows the file: the backend
+ * sanitizing renderer of the GitHub views and CSV or TSV as a table (#1334), both with a toggle to
+ * the source, other text as highlighted source, images through `ImageView`. Binary files, text over
+ * 1 MiB and images over 20 MiB show a notice. It follows the file: the backend
  * watches it (`preview_watch`) and a `file-preview` event reads it again. Never writes.
  */
 @Component({
   selector: "app-file-preview",
-  imports: [HxButton, HxSelectButton, SourceView, HxMessage],
+  imports: [HxButton, HxSelectButton, ImageView, SourceView, HxMessage, CsvView],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -71,13 +81,16 @@ type ViewMode = "rendered" | "source";
     .spacer {
       flex: 1;
     }
+    .limit {
+      color: var(--h-text-muted-color);
+    }
     .body {
       flex: 1;
       min-height: 0;
       display: flex;
       flex-direction: column;
     }
-    .body app-source-view {
+    .body :is(app-csv-view, app-source-view, app-image-view) {
       flex: 1;
     }
     .markdown {
@@ -104,6 +117,13 @@ type ViewMode = "rendered" | "source";
       border: 1px solid var(--h-content-border-color);
       padding: calc(var(--h-space-1) * 0.5) var(--h-space-2);
     }
+    .markdown ::ng-deep .mermaid-diagram {
+      overflow: auto;
+    }
+    .markdown ::ng-deep .mermaid-error {
+      color: var(--h-text-muted-color);
+      white-space: pre-wrap;
+    }
     .note {
       margin: auto;
       max-width: 420px;
@@ -126,10 +146,10 @@ export class FilePreview {
   protected readonly data = signal<FilePreviewData | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly view = signal<ViewMode>("rendered");
-  protected readonly viewOptions = [
-    { label: "Rendered", value: "rendered" },
+  protected readonly viewOptions = computed(() => [
+    { label: tableDelimiter(this.filePath()) ? "Table" : "Rendered", value: "rendered" },
     { label: "Source", value: "source" },
-  ];
+  ]);
 
   protected readonly name = computed(() => fileName(this.filePath()));
   protected readonly dir = computed(() => this.filePath().slice(0, -this.name().length));
@@ -137,15 +157,43 @@ export class FilePreview {
     const data = this.data();
     return data ? previewNotice(data) : null;
   });
-  /** Markdown text: the toggle is offered. */
-  protected readonly canToggle = computed(
-    () => this.data()?.state === "text" && isMarkdown(this.filePath()),
-  );
+  /** The parsed CSV or TSV text, `null` for any other file and for an empty one. */
+  private readonly parsed = computed(() => {
+    const data = this.data();
+    const delimiter = tableDelimiter(this.filePath());
+    return data?.state === "text" && delimiter ? parseTable(data.text, delimiter) : null;
+  });
+  /** Why there is no table although the file has records: the source only, said in the header. */
+  protected readonly limit = computed(() => {
+    const parsed = this.parsed();
+    if (parsed === "too_many_rows") return `Over ${count(MAX_TABLE_ROWS)} rows: source only`;
+    if (parsed === "too_many_cells") return `Over ${count(MAX_TABLE_CELLS)} cells: source only`;
+    return null;
+  });
+  /** Markdown text or a table: the toggle is offered. */
+  protected readonly canToggle = computed(() => {
+    if (this.data()?.state !== "text") return false;
+    const parsed = this.parsed();
+    return isMarkdown(this.filePath()) || (parsed !== null && typeof parsed !== "string");
+  });
   protected readonly rendered = computed(() => this.canToggle() && this.view() === "rendered");
+  /** The table, while it is shown. */
+  protected readonly table = computed(() => {
+    const parsed = this.parsed();
+    return this.rendered() && typeof parsed !== "string" ? parsed : null;
+  });
   protected readonly html = computed(() => {
     const data = this.data();
-    return data?.state === "text" && this.rendered() ? renderMarkdown(data.text) : "";
+    return data?.state === "text" && this.rendered() && !this.table()
+      ? renderMarkdown(data.text)
+      : "";
   });
+
+  /** The rendered Markdown, while it is shown. */
+  private readonly markdown = signal<HTMLElement | null>(null);
+  @ViewChild("markdown") set markdownRef(ref: ElementRef<HTMLElement> | undefined) {
+    this.markdown.set(ref?.nativeElement ?? null);
+  }
 
   private run = 0;
 
@@ -168,10 +216,24 @@ export class FilePreview {
       });
       onCleanup(() => void this.bridge.invoke("preview_unwatch", { path }));
     });
+    // Runs when the new text is in the page.
+    afterRenderEffect(() => {
+      this.html();
+      if (this.markdown()) this.drawDiagrams();
+    });
+    // A theme or color scheme change sets attributes of `<html>`: the diagrams follow it.
+    const colors = new MutationObserver(() => this.drawDiagrams());
+    colors.observe(document.documentElement, { attributes: true });
     inject(DestroyRef).onDestroy(() => {
+      colors.disconnect();
       destroyed = true;
       unlisten?.();
     });
+  }
+
+  private drawDiagrams(): void {
+    const rendered = untracked(this.markdown);
+    if (rendered) void renderDiagrams(rendered);
   }
 
   private async read(): Promise<void> {

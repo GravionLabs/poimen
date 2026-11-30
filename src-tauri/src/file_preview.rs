@@ -1,6 +1,7 @@
-//! The read-only file preview tab (#1004): one file as text, or only a marker, and a watch that
-//! says when the file changed. Nothing here writes.
+//! The read-only file preview tab (#1004): one file as text or image (#1331), or only a marker,
+//! and a watch that says when the file changed. Nothing here writes.
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -11,8 +12,14 @@ use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
-/// Largest file shown; above it only the size is sent.
+/// Largest file shown as text; above it only the size is sent.
 pub const MAX_BYTES: u64 = 1024 * 1024;
+
+/// Largest image shown; above it only the size is sent.
+pub const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// How many bytes are searched for the start of an image; an SVG may open with long comments.
+pub(crate) const IMAGE_SNIFF_BYTES: u64 = 64 * 1024;
 
 /// How many bytes are searched for a NUL byte to tell a binary file.
 const SNIFF_BYTES: usize = 8192;
@@ -25,14 +32,111 @@ pub enum Preview {
         text: String,
         size: u64,
     },
+    /// A PNG, JPEG, GIF, WebP or SVG file whose content fits its extension. `data` is the file
+    /// in base64.
+    Image {
+        mime: &'static str,
+        data: String,
+        size: u64,
+    },
     /// A NUL byte near the start, or content that is not UTF-8.
     Binary {
         size: u64,
     },
-    /// Over [`MAX_BYTES`]; the content is not read.
+    /// Over `limit` ([`MAX_BYTES`], or [`MAX_IMAGE_BYTES`] for an image); the content is not
+    /// sent.
     TooLarge {
         size: u64,
+        limit: u64,
     },
+}
+
+/// The MIME type of the image extension of `path`, `None` for any other file.
+pub(crate) fn image_extension(path: &Path) -> Option<&'static str> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
+/// Whether `head`, the start of a file, is the content of the image type `mime`.
+pub(crate) fn has_magic(mime: &str, head: &[u8]) -> bool {
+    match mime {
+        "image/png" => head.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => head.starts_with(&[0xff, 0xd8, 0xff]),
+        "image/gif" => head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a"),
+        "image/webp" => head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP".as_slice()),
+        "image/svg+xml" => is_svg(head),
+        _ => false,
+    }
+}
+
+/// Whether the first element is `<svg>`. SVG has no magic bytes: a byte order mark, white space,
+/// the XML declaration, processing instructions, comments and a doctype may come before it.
+fn is_svg(head: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(head);
+    let mut rest = text.trim_start_matches('\u{feff}').trim_start();
+    loop {
+        let end = if rest.starts_with("<?") {
+            "?>"
+        } else if rest.starts_with("<!--") {
+            "-->"
+        } else if rest.starts_with("<!DOCTYPE") {
+            // An internal subset (`[ … ]`) holds `>` of its own.
+            match (rest.find('['), rest.find('>')) {
+                (Some(open), Some(close)) if open < close => "]>",
+                _ => ">",
+            }
+        } else {
+            break;
+        };
+        let Some(at) = rest.find(end) else {
+            return false;
+        };
+        rest = rest[at + end.len()..].trim_start();
+    }
+    rest.strip_prefix("<svg")
+        .and_then(|after| after.chars().next())
+        .is_some_and(|c| c.is_whitespace() || c == '>' || c == '/')
+}
+
+/// At most `max` bytes from the start of `path`.
+pub(crate) fn read_up_to(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(max).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+/// The preview of a file with an image extension; `None` when its content is not that image, so
+/// the rules for any other file apply.
+fn read_image(path: &Path, mime: &'static str, size: u64) -> Result<Option<Preview>, String> {
+    if !has_magic(mime, &read_up_to(path, IMAGE_SNIFF_BYTES)?) {
+        return Ok(None);
+    }
+    let too_large = |size| Preview::TooLarge {
+        size,
+        limit: MAX_IMAGE_BYTES,
+    };
+    if size > MAX_IMAGE_BYTES {
+        return Ok(Some(too_large(size)));
+    }
+    let bytes = read_up_to(path, MAX_IMAGE_BYTES + 1)?;
+    let size = bytes.len() as u64;
+    // The file grew between the check and the read.
+    if size > MAX_IMAGE_BYTES {
+        return Ok(Some(too_large(size)));
+    }
+    Ok(Some(Preview::Image {
+        mime,
+        data: STANDARD.encode(&bytes),
+        size,
+    }))
 }
 
 /// Reads `path` (an absolute path of a regular file) for the preview.
@@ -49,18 +153,22 @@ pub fn read(path: &str) -> Result<Preview, String> {
         return Err("Not a file".into());
     }
     let size = meta.len();
-    if size > MAX_BYTES {
-        return Ok(Preview::TooLarge { size });
+    if let Some(mime) = image_extension(path)
+        && let Some(preview) = read_image(path, mime, size)?
+    {
+        return Ok(preview);
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(MAX_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|e| e.to_string())?;
+    let too_large = |size| Preview::TooLarge {
+        size,
+        limit: MAX_BYTES,
+    };
+    if size > MAX_BYTES {
+        return Ok(too_large(size));
+    }
+    let bytes = read_up_to(path, MAX_BYTES + 1)?;
     // The file grew between the check and the read.
     if bytes.len() as u64 > MAX_BYTES {
-        return Ok(Preview::TooLarge {
-            size: bytes.len() as u64,
-        });
+        return Ok(too_large(bytes.len() as u64));
     }
     if bytes[..bytes.len().min(SNIFF_BYTES)].contains(&0) {
         return Ok(Preview::Binary { size });
@@ -210,7 +318,8 @@ mod tests {
         assert_eq!(
             read(&path_of(&file)),
             Ok(Preview::TooLarge {
-                size: MAX_BYTES + 1
+                size: MAX_BYTES + 1,
+                limit: MAX_BYTES
             })
         );
         let exact = dir.join("exact.txt");
@@ -229,10 +338,146 @@ mod tests {
         assert_eq!(read("a.txt"), Err("The path is not absolute".into()));
     }
 
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+    #[test]
+    fn each_image_type_is_returned_with_its_mime_type_and_bytes() {
+        let dir = temp("images");
+        let cases: [(&str, &[u8], &str); 8] = [
+            ("a.png", PNG, "image/png"),
+            ("a.jpg", b"\xff\xd8\xff\xe0\0\x10JFIF", "image/jpeg"),
+            ("a.JPEG", b"\xff\xd8\xff\xe1", "image/jpeg"),
+            ("a.gif", b"GIF89a\x01\0", "image/gif"),
+            ("b.gif", b"GIF87a\x01\0", "image/gif"),
+            ("a.webp", b"RIFF\x24\0\0\0WEBPVP8 ", "image/webp"),
+            ("a.svg", b"<svg xmlns='x'/>", "image/svg+xml"),
+            (
+                "b.SVG",
+                b"\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- by <x> -->\n<!DOCTYPE svg [\n<!ENTITY a \"b\">\n]>\n<svg>\n</svg>",
+                "image/svg+xml",
+            ),
+        ];
+        for (name, content, mime) in cases {
+            let file = dir.join(name);
+            std::fs::write(&file, content).unwrap();
+            assert_eq!(
+                read(&path_of(&file)),
+                Ok(Preview::Image {
+                    mime,
+                    data: STANDARD.encode(content),
+                    size: content.len() as u64
+                }),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_image_under_another_extension_or_with_other_content_is_not_an_image() {
+        let dir = temp("wrong");
+        for name in ["a.bin", "a.jpg", "a.gif", "a.webp", "png"] {
+            let file = dir.join(name);
+            std::fs::write(&file, PNG).unwrap();
+            assert_eq!(
+                read(&path_of(&file)),
+                Ok(Preview::Binary {
+                    size: PNG.len() as u64
+                }),
+                "{name}"
+            );
+        }
+        for (name, content) in [
+            ("a.png", "not a png"),
+            ("a.svg", "<html><svg/></html>"),
+            ("b.svg", "<svgz>"),
+            ("c.svg", "<!-- never closed <svg>"),
+            ("d.webp", "RIFF"),
+            ("e.txt", "<svg/>"),
+        ] {
+            let file = dir.join(name);
+            std::fs::write(&file, content).unwrap();
+            assert_eq!(
+                read(&path_of(&file)),
+                Ok(Preview::Text {
+                    text: content.into(),
+                    size: content.len() as u64
+                }),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_image_is_shown_up_to_twenty_mebibytes() {
+        let dir = temp("large-image");
+        let file = dir.join("big.png");
+        let mut bytes = PNG.to_vec();
+        bytes.resize(MAX_IMAGE_BYTES as usize, 0);
+        std::fs::write(&file, &bytes).unwrap();
+        assert!(matches!(
+            read(&path_of(&file)),
+            Ok(Preview::Image {
+                size: MAX_IMAGE_BYTES,
+                ..
+            })
+        ));
+        bytes.push(0);
+        std::fs::write(&file, &bytes).unwrap();
+        assert_eq!(
+            read(&path_of(&file)),
+            Ok(Preview::TooLarge {
+                size: MAX_IMAGE_BYTES + 1,
+                limit: 20 * 1024 * 1024
+            })
+        );
+    }
+
+    #[test]
+    fn a_large_file_that_only_has_an_image_extension_keeps_the_text_limit() {
+        let dir = temp("fake-image");
+        let file = dir.join("big.png");
+        std::fs::write(&file, vec![b'a'; MAX_BYTES as usize + 1]).unwrap();
+        assert_eq!(
+            read(&path_of(&file)),
+            Ok(Preview::TooLarge {
+                size: MAX_BYTES + 1,
+                limit: MAX_BYTES
+            })
+        );
+    }
+
+    #[test]
+    fn the_content_security_policy_lets_blob_images_load() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = &config["app"]["security"]["csp"];
+        // No policy, or one that names `blob:` for images.
+        assert!(
+            csp.is_null()
+                || csp.as_str().is_some_and(|policy| policy
+                    .split(';')
+                    .any(|rule| rule.trim().starts_with("img-src") && rule.contains("blob:"))),
+            "{csp}"
+        );
+    }
+
     #[test]
     fn the_wire_shape_is_tagged_by_state() {
-        let json = serde_json::to_value(Preview::TooLarge { size: 3 }).unwrap();
-        assert_eq!(json, serde_json::json!({ "state": "too_large", "size": 3 }));
+        let json = serde_json::to_value(Preview::TooLarge { size: 3, limit: 2 }).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "state": "too_large", "size": 3, "limit": 2 })
+        );
+        let json = serde_json::to_value(Preview::Image {
+            mime: "image/png",
+            data: "eA==".into(),
+            size: 1,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "state": "image", "mime": "image/png", "data": "eA==", "size": 1 })
+        );
         let json = serde_json::to_value(Preview::Text {
             text: "x".into(),
             size: 1,

@@ -3432,6 +3432,7 @@ name = "poimen-app"
 version = "0.43.0"
 dependencies = [
  "agent-scripts",
+ "base64 0.23.1",
  "notify",
  "poimen-client",
  "poimen-core",

@@ -1,0 +1,30 @@
+@if (shown(); as table) {
+  <div class="hx-table-scroll" role="region" aria-label="Table" tabindex="0">
+    <table hx-table size="small" stickyHeader gridlines [style.width.ch]="width()">
+      <colgroup>
+        @for (column of table.widths; track $index) {
+          <col [style.width.ch]="column" />
+        }
+      </colgroup>
+      <thead>
+        <tr>
+          @for (cell of table.header; track $index) {
+            <th scope="col">{{ cell }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of table.rows; track $index) {
+          <tr>
+            @for (cell of row; track $index) {
+              <td>{{ cell }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!table.rows.length) {
+      <p class="empty" role="status">No data rows. Use Open in editor to add rows.</p>
+    }
+  </div>
+}

@@ -56,6 +56,9 @@ import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/act
 import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
+import { runViewAction } from "./core/view-actions";
+import { ActiveSpace } from "./space-panel/active-space";
+import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
 import { Sidebar, spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
@@ -143,9 +146,6 @@ import {
   type TabBarMenuItem,
 } from "./ui/helix-candidates/tab-bar/tab-bar";
 
-/** The terminal font changes by this many points per zoom step. */
-const ZOOM_STEP = 1;
-
 /** The window: the activity bar, the sidebar and the editor group (tab bar over the live terminal). */
 @Component({
   selector: "app-root",
@@ -171,6 +171,7 @@ const ZOOM_STEP = 1;
     StartPage,
     Toolbar,
     BottomPanel,
+    SpacePanel,
     FlowTab,
     ChangesView,
     FilePreview,
@@ -290,7 +291,7 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor.previewTitles());
           if (special) return special;
           const flowOf = flowPane(tab.paneId);
           const paneId = flowOf ?? tab.paneId;
@@ -373,8 +374,10 @@ export class App {
       }
       void this.tokenTotals.follow(panes);
     });
-    // Instantiated for its effect: the dock badge follows `Attention.count`.
+    // Instantiated for their effects: the dock badge follows `Attention.count`; the space panel
+    // follows the active tab also while it is hidden.
     inject(DockBadge);
+    inject(ActiveSpace);
     const title = inject(Title);
     // Marks follow herdr's statuses; the active tab of each group counts as viewed.
     effect(() => {
@@ -582,6 +585,7 @@ export class App {
       return;
     }
     const action = id as ShortcutAction;
+    if (runViewAction(this.ui, action)) return;
     const active = this.editor.activeId();
     switch (action) {
       case "closeTab":
@@ -593,26 +597,11 @@ export class App {
       case "refresh":
         void this.store.refresh();
         break;
-      case "toggleSidebar":
-        this.ui.toggleSidebar();
-        break;
-      case "toggleOutput":
-        this.ui.togglePanel();
-        break;
       case "splitRight":
         if (active) this.editor.split(active, "row");
         break;
       case "splitDown":
         if (active) this.editor.split(active, "column");
-        break;
-      case "zoomIn":
-        this.ui.zoomBy(ZOOM_STEP);
-        break;
-      case "zoomOut":
-        this.ui.zoomBy(-ZOOM_STEP);
-        break;
-      case "zoomReset":
-        this.ui.zoomBy(null);
         break;
       case "commandPalette":
         this.palette.toggle();

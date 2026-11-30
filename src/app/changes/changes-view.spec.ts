@@ -533,6 +533,23 @@ describe("line comments", () => {
   });
 });
 
+describe("A file asked for from outside", () => {
+  it("is shown in the base scope when the uncommitted list does not have it", async () => {
+    const f = await render();
+    tauri.answer("changes_list", (args) => ({
+      ...LIST,
+      scope: args?.["scope"],
+      files: args?.["scope"] === "base" ? LIST.files : [LIST.files[0]],
+    }));
+    click(button(f, "Uncommitted"));
+    await settle(f);
+    TestBed.inject(EditorTabs).openChanges("/repo", "img.png");
+    await settle(f);
+    expect(el(f).querySelector(".file.selected")!.getAttribute("data-path")).toBe("img.png");
+    expect(listCalls().at(-1)).toEqual({ dir: "/repo", scope: "base" });
+  });
+});
+
 describe("Stage, commit and push", () => {
   const staged = new Set<string>();
 

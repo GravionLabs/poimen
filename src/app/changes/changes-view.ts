@@ -42,6 +42,7 @@ import {
   type IndexedFinding,
 } from "./findings";
 import { FindingsPanel } from "./findings-panel";
+import { ImageDiff } from "./image-diff";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
@@ -63,6 +64,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     DiffEditor,
     CommentsPanel,
     FindingsPanel,
+    ImageDiff,
     HxButton,
     HxSelectButton,
     ContextMenu,

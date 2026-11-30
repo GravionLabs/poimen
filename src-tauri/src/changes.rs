@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::changes_content::{MAX_CONTENT, over_limit, read_worktree_file};
+use crate::changes_content::{read_content, read_worktree_file};
 use crate::git::{base_ref, run_bytes};
 
 pub use crate::changes_content::FileContent;
@@ -207,47 +207,6 @@ fn list_in(dir: &str, scope: Scope) -> Result<ChangeList, String> {
     })
 }
 
-fn file_in(dir: &str, scope: Scope, path: &str, force: bool) -> Result<FileContent, String> {
-    let list = list_in(dir, scope)?;
-    let file = list
-        .files
-        .iter()
-        .find(|f| f.path == path)
-        .ok_or_else(|| format!("{path} is not a changed file"))?;
-    if file.binary {
-        return Ok(FileContent::Binary);
-    }
-    if let Some(limit) = over_limit(dir, file, force) {
-        return Ok(limit);
-    }
-    let old = match file.status {
-        Status::Added | Status::Untracked => Vec::new(),
-        _ => {
-            let old = file.old_path.as_deref().unwrap_or(&file.path);
-            run_bytes(dir, &["show", &format!("{}:{old}", list.from)])?
-        }
-    };
-    let new = if file.status == Status::Deleted {
-        Vec::new()
-    } else {
-        match read_worktree_file(dir, &file.path) {
-            Ok(Some(b)) => b,
-            Ok(None) => return Err(format!("{} could not be read", file.path)),
-            Err(()) => return Ok(FileContent::TooLarge),
-        }
-    };
-    if old.len() > MAX_CONTENT || new.len() > MAX_CONTENT {
-        return Ok(FileContent::TooLarge);
-    }
-    if old.contains(&0) || new.contains(&0) {
-        return Ok(FileContent::Binary);
-    }
-    match (String::from_utf8(old), String::from_utf8(new)) {
-        (Ok(old), Ok(new)) => Ok(FileContent::Text { old, new }),
-        _ => Ok(FileContent::Binary),
-    }
-}
-
 /// `dir` as in `create_space` (an existing absolute directory) and inside a git repository;
 /// returns the repository's top level, the base of every path and git call here (git prints
 /// root-relative paths for `diff` and cwd-relative ones for `ls-files`).
@@ -258,6 +217,16 @@ pub(crate) fn validate(dir: &str, home: Option<&Path>) -> Result<String, String>
 
 pub fn list(dir: &str, scope: Scope, home: Option<&Path>) -> Result<ChangeList, String> {
     list_in(&validate(dir, home)?, scope)
+}
+
+fn file_in(dir: &str, scope: Scope, path: &str, force: bool) -> Result<FileContent, String> {
+    let list = list_in(dir, scope)?;
+    let file = list
+        .files
+        .iter()
+        .find(|f| f.path == path)
+        .ok_or_else(|| format!("{path} is not a changed file"))?;
+    read_content(dir, &list.from, file, force)
 }
 
 pub fn file(
@@ -428,6 +397,7 @@ pub fn findings(dir: &str, home: Option<&Path>) -> Result<FindingsResult, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::changes_content::MAX_CONTENT;
     use crate::changes_files::{MAX_COMMENTS, write_ci_log_in, write_comments_in};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
