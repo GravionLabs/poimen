@@ -18,6 +18,8 @@ import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { renderMarkdown } from "../github/markdown";
 import { renderDiagrams } from "../github/markdown-diagrams";
+import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
+import { CsvView } from "./csv-view";
 import {
   fileName,
   isMarkdown,
@@ -29,15 +31,17 @@ import { SourceView } from "./source-view";
 
 type ViewMode = "rendered" | "source";
 
+const count = (value: number) => value.toLocaleString("en-US");
+
 /**
  * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
- * sanitizing renderer of the GitHub views with a toggle to the source, other text as highlighted
- * source. Binary files and files over 1 MiB show a notice. It follows the file: the backend
+ * sanitizing renderer of the GitHub views and CSV or TSV as a table (#1334), both with a toggle to
+ * the source, other text as highlighted source. Binary files and files over 1 MiB show a notice. It follows the file: the backend
  * watches it (`preview_watch`) and a `file-preview` event reads it again. Never writes.
  */
 @Component({
   selector: "app-file-preview",
-  imports: [HxButton, HxSelectButton, SourceView, HxMessage],
+  imports: [HxButton, HxSelectButton, SourceView, HxMessage, CsvView],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -75,12 +79,16 @@ type ViewMode = "rendered" | "source";
     .spacer {
       flex: 1;
     }
+    .limit {
+      color: var(--h-text-muted-color);
+    }
     .body {
       flex: 1;
       min-height: 0;
       display: flex;
       flex-direction: column;
     }
+    .body app-csv-view,
     .body app-source-view {
       flex: 1;
     }
@@ -137,10 +145,10 @@ export class FilePreview {
   protected readonly data = signal<FilePreviewData | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly view = signal<ViewMode>("rendered");
-  protected readonly viewOptions = [
-    { label: "Rendered", value: "rendered" },
+  protected readonly viewOptions = computed(() => [
+    { label: tableDelimiter(this.filePath()) ? "Table" : "Rendered", value: "rendered" },
     { label: "Source", value: "source" },
-  ];
+  ]);
 
   protected readonly name = computed(() => fileName(this.filePath()));
   protected readonly dir = computed(() => this.filePath().slice(0, -this.name().length));
@@ -148,14 +156,36 @@ export class FilePreview {
     const data = this.data();
     return data ? previewNotice(data) : null;
   });
-  /** Markdown text: the toggle is offered. */
-  protected readonly canToggle = computed(
-    () => this.data()?.state === "text" && isMarkdown(this.filePath()),
-  );
+  /** The parsed CSV or TSV text, `null` for any other file and for an empty one. */
+  private readonly parsed = computed(() => {
+    const data = this.data();
+    const delimiter = tableDelimiter(this.filePath());
+    return data?.state === "text" && delimiter ? parseTable(data.text, delimiter) : null;
+  });
+  /** Why there is no table although the file has records: the source only, said in the header. */
+  protected readonly limit = computed(() => {
+    const parsed = this.parsed();
+    if (parsed === "too_many_rows") return `Over ${count(MAX_TABLE_ROWS)} rows: source only`;
+    if (parsed === "too_many_cells") return `Over ${count(MAX_TABLE_CELLS)} cells: source only`;
+    return null;
+  });
+  /** Markdown text or a table: the toggle is offered. */
+  protected readonly canToggle = computed(() => {
+    if (this.data()?.state !== "text") return false;
+    const parsed = this.parsed();
+    return isMarkdown(this.filePath()) || (parsed !== null && typeof parsed !== "string");
+  });
   protected readonly rendered = computed(() => this.canToggle() && this.view() === "rendered");
+  /** The table, while it is shown. */
+  protected readonly table = computed(() => {
+    const parsed = this.parsed();
+    return this.rendered() && typeof parsed !== "string" ? parsed : null;
+  });
   protected readonly html = computed(() => {
     const data = this.data();
-    return data?.state === "text" && this.rendered() ? renderMarkdown(data.text) : "";
+    return data?.state === "text" && this.rendered() && !this.table()
+      ? renderMarkdown(data.text)
+      : "";
   });
 
   /** The rendered Markdown, while it is shown. */
