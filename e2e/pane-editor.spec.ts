@@ -19,6 +19,7 @@ const answers = () => ({
     { name: "notes.txt", kind: "file", ignored: false },
     { name: "build.log", kind: "file", ignored: true },
   ],
+  fs_search: ["src/main.rs"],
   fs_watch: null,
   fs_unwatch: null,
   preview_read: { state: "text", text: "first line\n", size: 11, hash: "h1" },
@@ -48,7 +49,27 @@ test("opens the editor of a pane, browses its files and reads one", async ({ pag
   const source = editor.locator(".cm-content");
   await expect(source).toHaveText("first line");
   await expect(source).toHaveAttribute("contenteditable", "false");
-  await page.screenshot({ path: `tmp/e2e/pane-editor-${test.info().project.name}.png` });
+  await page.screenshot({
+    path: `tmp/e2e/pane-editor-${test.info().project.name}.png`,
+  });
+
+  // Quick open, with the keys inside the editor.
+  await source.click();
+  await page.keyboard.press("ControlOrMeta+P");
+  const finder = editor.getByRole("dialog", { name: "Quick open" });
+  await expect(finder.getByRole("combobox")).toBeFocused();
+  await expect(finder.getByRole("option")).toHaveText(["src/main.rs"]);
+  await page.keyboard.press("Escape");
+  await expect(finder).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+P");
+  await finder.getByRole("combobox").fill("main");
+  await expect(finder.locator("mark")).toHaveText("main");
+  await page.screenshot({
+    path: `tmp/e2e/quick-open-${test.info().project.name}.png`,
+  });
+  await page.keyboard.press("Enter");
+  await expect(finder).toBeHidden();
+  await expect(editor.locator("app-pane-editor-file .name")).toHaveText("main.rs");
 
   // Again from the palette: the one editor is focused.
   await page.keyboard.press("ControlOrMeta+Shift+P");

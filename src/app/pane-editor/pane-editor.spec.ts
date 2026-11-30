@@ -17,6 +17,7 @@ import type { FilePreviewData } from "../file-preview/preview-model";
 import { PaneEditorFile } from "./file-view";
 import { PaneEditor } from "./pane-editor";
 import { PaneEditorStates, TREE_MAX_WIDTH, TREE_MIN_WIDTH } from "./pane-editor-state";
+import { QuickOpen } from "./quick-open";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -35,8 +36,16 @@ beforeAll(() => {
   }
 });
 
-const dir = (name: string, ignored = false): FsEntry => ({ name, kind: "dir", ignored });
-const file = (name: string, ignored = false): FsEntry => ({ name, kind: "file", ignored });
+const dir = (name: string, ignored = false): FsEntry => ({
+  name,
+  kind: "dir",
+  ignored,
+});
+const file = (name: string, ignored = false): FsEntry => ({
+  name,
+  kind: "file",
+  ignored,
+});
 const text = (data: string): FilePreviewData => ({
   state: "text",
   text: data,
@@ -84,9 +93,14 @@ beforeEach(async () => {
     "/work/alpha/README.md": text("# Alpha"),
     "/work/alpha/src/main.rs": text("fn main() {}"),
     "/work/alpha/app.bin": { state: "binary", size: 2048 },
-    "/work/alpha/build.log": { state: "too_large", size: 2097152, limit: 1048576 },
+    "/work/alpha/build.log": {
+      state: "too_large",
+      size: 2097152,
+      limit: 1048576,
+    },
   };
   tauri.answer("fs_pane_root", () => paneRoot);
+  tauri.answer("fs_search", () => []);
   tauri.answer("fs_list", (a) => {
     const listed = listings[`${a!["root"] as string}/${a!["dir"] as string}`];
     if (!listed) throw "The directory does not exist";
@@ -96,13 +110,21 @@ beforeEach(async () => {
   TestBed.configureTestingModule({
     providers: [
       { provide: UI_STORAGE, useValue: null },
-      { provide: SpacesStore, useValue: { panes, all: () => ({ tabs: tabs() }) } },
+      {
+        provide: SpacesStore,
+        useValue: { panes, all: () => ({ tabs: tabs() }) },
+      },
       { provide: SettingsStore, useValue: { settings } },
-      { provide: SpaceActions, useValue: { notify: (m: string) => notices.push(m) } },
+      {
+        provide: SpaceActions,
+        useValue: { notify: (m: string) => notices.push(m) },
+      },
     ],
   });
-  for (const component of [PaneEditor, FileTree, PaneEditorFile]) {
-    TestBed.overrideComponent(component, { set: { styleUrl: undefined, styles: [] } });
+  for (const component of [PaneEditor, FileTree, PaneEditorFile, QuickOpen]) {
+    TestBed.overrideComponent(component, {
+      set: { styleUrl: undefined, styles: [] },
+    });
   }
 });
 
@@ -233,7 +255,10 @@ describe("PaneEditor", () => {
     const view = await render();
     await view.click(view.row("src"));
     expect(view.names()).toContain("main.rs");
-    expect(tauri.calls("fs_watch")).toContainEqual({ root: "/work/alpha", dir: "src" });
+    expect(tauri.calls("fs_watch")).toContainEqual({
+      root: "/work/alpha",
+      dir: "src",
+    });
     await view.key(view.item("src"), "ArrowLeft");
     expect(view.item("src").getAttribute("aria-expanded")).toBe("false");
     expect(tauri.calls("fs_unwatch")).toEqual([{ root: "/work/alpha", dir: "src" }]);
@@ -304,7 +329,10 @@ describe("PaneEditor", () => {
     expect(view.el.querySelector(".moved")).toBeNull();
     expect(view.names()).toEqual(["beta.txt"]);
     expect(view.el.querySelector("app-pane-editor-file")).toBeNull();
-    expect(tauri.calls("fs_unwatch")).toContainEqual({ root: "/work/alpha", dir: "" });
+    expect(tauri.calls("fs_unwatch")).toContainEqual({
+      root: "/work/alpha",
+      dir: "",
+    });
   });
 
   it("keeps what it shows while a pane is hibernated or missing", async () => {
@@ -362,5 +390,66 @@ describe("PaneEditor", () => {
     editor.close("editor:t1");
     await second.settle();
     expect(states.of("t1").root()).toBeNull();
+  });
+
+  const chord = async (view: Awaited<ReturnType<typeof render>>, target: Element) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "p",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    await view.settle();
+    return event;
+  };
+
+  it("opens quick open on its shortcut and shows the picked file", async () => {
+    tauri.answer("fs_search", () => ["src/main.rs"]);
+    const view = await render();
+    expect(view.el.querySelector("app-quick-open")).toBeNull();
+    const event = await chord(view, view.el.querySelector(".toggle-tree")!);
+    expect(event.defaultPrevented).toBe(true);
+    expect(tauri.calls("fs_search")[0]).toMatchObject({ root: "/work/alpha" });
+    await view.key(view.el.querySelector("app-quick-open input")!, "Enter");
+    expect(view.el.querySelector("app-quick-open")).toBeNull();
+    expect((await view.source()).textContent).toBe("fn main() {}");
+    // The editor keeps the focus, so the shortcut works again.
+    expect(document.activeElement).toBe(view.el);
+  });
+
+  it("lets the read-only text take the focus, so the shortcut works from it", async () => {
+    const view = await render();
+    await view.click(view.row("README.md"));
+    const source = await view.source();
+    (source as HTMLElement).focus();
+    expect(document.activeElement).toBe(source);
+    await chord(view, source);
+    expect(view.el.querySelector("app-quick-open")).not.toBeNull();
+  });
+
+  it("closes only the list on Escape and returns the focus", async () => {
+    const view = await render();
+    const toggle = view.el.querySelector<HTMLElement>(".toggle-tree")!;
+    toggle.focus();
+    await chord(view, toggle);
+    const outside = vi.fn();
+    window.addEventListener("keydown", outside);
+    await view.key(view.el.querySelector("app-quick-open input")!, "Escape");
+    window.removeEventListener("keydown", outside);
+    expect(outside).not.toHaveBeenCalled();
+    expect(view.el.querySelector("app-quick-open")).toBeNull();
+    expect(view.el.querySelector("app-file-tree")).not.toBeNull();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("ignores the shortcut outside the editor and while there is no root", async () => {
+    tauri.answer("fs_pane_root", () => {
+      throw "The pane is gone";
+    });
+    const view = await render();
+    await chord(view, document.body);
+    await chord(view, view.el.querySelector(".toggle-tree")!);
+    expect(view.el.querySelector("app-quick-open")).toBeNull();
   });
 });

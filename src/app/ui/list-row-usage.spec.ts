@@ -11,6 +11,7 @@ const LISTS = [
   "src/app/command-palette/command-palette",
   "src/app/jump-palette/jump-palette",
   "src/app/agent-picker/agent-picker",
+  "src/app/pane-editor/quick-open",
   "src/app/github/chip-picker/chip-picker",
 ];
 

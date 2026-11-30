@@ -31,6 +31,9 @@
   </div>
 }
 @if (editor.root(); as root) {
+  @if (finding()) {
+    <app-quick-open [root]="root" (picked)="openFound($event)" (closed)="closeFinding()" />
+  }
   <div class="body">
     <!-- Hidden, not removed: the tree keeps its listing and watches. -->
     <app-file-tree
