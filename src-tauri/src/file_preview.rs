@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
 /// Largest file shown as text; above it only the size is sent.
@@ -191,12 +191,12 @@ pub async fn preview_read(path: String) -> Result<Preview, String> {
         .map_err(|e| e.to_string())?
 }
 
-enum Msg {
+pub(crate) enum Msg {
     Changed,
     Stop,
 }
 
-/// A running watch of one file; dropping it stops the thread and the file watcher.
+/// A running watch of one file or directory; dropping it stops the thread and the file watcher.
 pub struct Handle {
     stop: Sender<Msg>,
 }
@@ -207,45 +207,59 @@ impl Drop for Handle {
     }
 }
 
-/// Calls `changed` after every change of the file `path` (bursts coalesced). The directory is
-/// watched, not the file, so a replace through rename (most editors, agents) is seen too.
-pub fn watch(path: PathBuf, changed: impl Fn() + Send + 'static) -> Option<Handle> {
-    let dir = path.parent()?.to_path_buf();
+/// Calls `changed` once per burst of [`Msg::Changed`] until [`Msg::Stop`]: when the channel was
+/// quiet for a moment, or after `max_burst` of a stream that does not pause.
+pub(crate) fn coalesce(rx: Receiver<Msg>, max_burst: Option<Duration>, changed: impl Fn()) {
+    while let Ok(Msg::Changed) = rx.recv() {
+        let start = Instant::now();
+        while max_burst.is_none_or(|max| start.elapsed() < max) {
+            match rx.recv_timeout(Duration::from_millis(60)) {
+                Ok(Msg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(Msg::Changed) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => break,
+            }
+        }
+        changed();
+    }
+}
+
+/// Watches the entries of the directory `dir` (not below them) and calls `changed` after the
+/// events `wanted` accepts, bursts coalesced as in [`coalesce`].
+pub(crate) fn watch_events(
+    dir: &Path,
+    max_burst: Option<Duration>,
+    wanted: impl Fn(&notify::Event) -> bool + Send + 'static,
+    changed: impl Fn() + Send + 'static,
+) -> Option<Handle> {
     let (tx, rx) = mpsc::channel();
     let notifier = tx.clone();
-    let target = path.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         if let Ok(event) = event
-            && event.paths.iter().any(|p| p == &target)
+            && wanted(&event)
         {
             let _ = notifier.send(Msg::Changed);
         }
     })
     .ok()?;
-    watcher.watch(&dir, RecursiveMode::NonRecursive).ok()?;
+    watcher.watch(dir, RecursiveMode::NonRecursive).ok()?;
     std::thread::spawn(move || {
         // The watcher lives as long as this thread.
         let _watcher = watcher;
-        while let Ok(Msg::Changed) = rx.recv() {
-            // A burst of writes becomes one call: wait until the channel is quiet for a moment.
-            let mut stopped = false;
-            loop {
-                match rx.recv_timeout(Duration::from_millis(60)) {
-                    Ok(Msg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        stopped = true;
-                        break;
-                    }
-                    Ok(Msg::Changed) => {}
-                    Err(mpsc::RecvTimeoutError::Timeout) => break,
-                }
-            }
-            if stopped {
-                break;
-            }
-            changed();
-        }
+        coalesce(rx, max_burst, changed);
     });
     Some(Handle { stop: tx })
+}
+
+/// Calls `changed` after every change of the file `path` (bursts coalesced). The directory is
+/// watched, not the file, so a replace through rename (most editors, agents) is seen too.
+pub fn watch(path: PathBuf, changed: impl Fn() + Send + 'static) -> Option<Handle> {
+    let dir = path.parent()?.to_path_buf();
+    watch_events(
+        &dir,
+        None,
+        move |event| event.paths.contains(&path),
+        changed,
+    )
 }
 
 /// The running watches by path, and what the app wrote itself.
