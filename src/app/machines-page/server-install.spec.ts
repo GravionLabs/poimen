@@ -44,6 +44,7 @@ const PLAN = {
   dir: "~/.local/bin",
   server: "poimen-server",
   host: "poimen-pty-host",
+  agentScripts: "agent-scripts",
   existing: null,
   steps: [
     { id: "mkdir", label: "Create the target directory", command: 'mkdir -p "$HOME/.local/bin"' },
@@ -98,6 +99,7 @@ describe("Install server dialog", () => {
     expect(text).toContain("box (me@box)");
     expect(text).toContain("0.23.0 (stable)");
     expect(text).toContain("~/.local/bin/poimen-server");
+    expect(text).toContain("~/.local/bin/agent-scripts");
     expect(text).toContain("3.0 MiB");
     expect(el.querySelector(".commands")!.textContent).toContain("tar -xzf - -C stage");
     expect(el.querySelector(".confirm")!.textContent).toContain("Install on box");

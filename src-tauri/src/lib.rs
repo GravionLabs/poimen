@@ -1,6 +1,7 @@
 use poimen_core::{agent_actions, copilot, git, github, gui_path, harness, tasks, templates};
 use poimen_core::{transcripts, trust};
 mod agent_grants;
+mod agent_scripts_bin;
 mod agent_session;
 mod agent_settings;
 mod backend;
@@ -2466,6 +2467,7 @@ pub fn run() {
             list_child_dirs,
             app_version,
             app_channel,
+            agent_scripts_bin::agent_scripts_program,
             server_paths::server_socket_path,
             server_paths::server_log_path,
             updater::update_check,
@@ -3373,24 +3375,21 @@ mod build_layout_tests {
         assert_eq!(rc["bundle"]["createUpdaterArtifacts"], false);
         assert_eq!(rc["plugins"]["updater"]["endpoints"], json!([]));
         // The sidecars are the names the app of each channel looks for beside itself: the server,
-        // the PTY host the server looks for beside itself, and the console (`poimen`,
-        // `poimen-cli-rc` on rc so it can sit beside the stable one).
-        assert_eq!(
-            bundle["bundle"]["externalBin"],
-            json!([
-                format!("binaries/{}", Channel::Stable.server_program(false)),
-                format!("binaries/{}", Channel::Stable.host_program(false)),
-                "binaries/poimen"
-            ])
-        );
-        assert_eq!(
-            rc["bundle"]["externalBin"],
-            json!([
-                format!("binaries/{}", Channel::Rc.server_program(false)),
-                format!("binaries/{}", Channel::Rc.host_program(false)),
-                "binaries/poimen-cli-rc"
-            ])
-        );
+        // the PTY host the server looks for beside itself, the console (`poimen`, `poimen-cli-rc`
+        // on rc so it can sit beside the stable one) and the agent-scripts runner (#1316).
+        for (config, channel, cli) in [
+            (&bundle, Channel::Stable, "poimen"),
+            (&rc, Channel::Rc, "poimen-cli-rc"),
+        ] {
+            let names = [
+                channel.server_program(false),
+                channel.host_program(false),
+                cli.to_owned(),
+                agent_scripts_bin::beside_name(false, channel),
+            ];
+            let names: Vec<_> = names.iter().map(|n| format!("binaries/{n}")).collect();
+            assert_eq!(config["bundle"]["externalBin"], json!(names));
+        }
     }
 
     #[test]
