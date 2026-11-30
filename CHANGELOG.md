@@ -5,10 +5,99 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.43.0] — 2026-11-30
+
+### Bug Fixes
+- **scripts**: Dim a hidden script's title with the secondary severity (#1315)
+- **mcp**: Stop_terminal close needs no force for an exited terminal (#1499) (#1502)
+
+
+### Features
+- **scripts**: List the agent scripts of a space in a Scripts tab (#1093) (#1490)
+- **scripts**: Create and edit agent scripts in the Scripts tab (#1315) (#1501)
+- **scripts**: Create and edit agent scripts in the Scripts tab (#1315)
+- **onboarding**: First-run setup steps (#1443) (#1500)
+- **tabs**: Working spinner in the tab header (#1505) (#1506)
+
+
+## [0.42.0] — 2026-11-30
+
+### Bug Fixes
+- **ui**: Derive the loader duration from the transition token (#1430)
+- **sidebar**: Use the radius token for the repository mark (#1433)
+- **sidebar**: Check icon and opaque pull request chip for contrast in every scheme (#1431)
+- **sidebar**: Paint the pull request chip on its container, not on the button (#1431)
+- End test servers before their directories are removed (#1479) (#1482)
+- **settings**: A page fills the row of its custom item
+- **app**: Start page follows the UI style guide (#1444)
+- **settings**: Keep poimen's theme and font rows on the helix Appearance page
+
+
+### Documentation
+- **adr**: First-run setup without network calls (#1442) (#1492)
+- **adr**: First-run setup without network calls (#1442)
+- **adr**: Decide how the setup agent choice and Not now take effect (#1442)
+- Update CHANGELOG.md for v0.42.0 [skip ci]
+
+
+### Features
+- **sidebar**: New space and New worktree space from the space menu and the palette (#1429) (#1474)
+- **sidebar**: New space and New worktree space from the space menu and the palette (#1429)
+- **ui**: State icons for pull requests, issues and activity in app-icon (#1430) (#1475)
+- **ui**: State icons for pull requests, issues and activity in app-icon (#1430)
+- **sidebar**: Color mark per repository on the space card (#1433) (#1477)
+- **sidebar**: Color mark per repository on the space card (#1433)
+- **sidebar**: Pull request chips as state icons tinted by checks (#1431) (#1481)
+- **sidebar**: Pull request chips as state icons tinted by checks (#1431)
+- **server**: A space keeps its linked issue and shows it as an issue chip (#1478) (#1483)
+- **server**: A space keeps its linked issue and shows it as an issue chip (#1478)
+- **settings**: Host the settings tab on hx-settings-view with the current pages (#1412) (#1489)
+- **settings**: Host the settings tab on hx-settings-view with the current pages
+- **sidebar**: Agent glyphs and a working spinner in pane rows (#1432) (#1488)
+- **sidebar**: Agent glyphs and a working spinner in pane rows (#1432)
+- **app**: Start page when there are no spaces (#1444) (#1491)
+- **app**: Start page when there are no spaces (#1444)
+- **settings**: Use the helix Appearance page with schemes, terminal fonts and sounds as extra sections (#1413) (#1493)
+- **settings**: Use the helix Appearance page with schemes, terminal fonts and sounds as extra sections
+- **settings**: Register the Workspace pages as declarative items and custom pages (#1414) (#1494)
+- **settings**: Register the Backend pages as declarative items and custom pages (#1415) (#1495)
+
+
+### Refactoring
+- **settings**: Move Export & import to General and remove the old category list and search (#1416) (#1496)
+
+
+## [0.41.0] — 2026-11-29
+
+### Bug Fixes
+- **server**: Refuse grant changes once the shutdown wrote the state file (#1453)
+- **mcp**: A covered worktree start asks when it reuses a worktree that is not the grant's (#1452)
+- **mcp**: Keep own-space writes free under a lost grant (#1454)
+- **mcp**: A group prompt targets only hook agents, by their hook kind (#1348)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.41.0 [skip ci]
+
+
+### Features
+- **grant**: A grant can cover worktree starts and the grant dialog shows it (#1451) (#1459)
+- **server**: Grants survive a poimen-server restart within their duration (#1453) (#1461)
+- **server**: Grants survive a poimen-server restart within their duration (#1453)
+- **mcp**: Start_agent with worktree inside a grant needs no dialog and its space joins the grant (#1452) (#1462)
+- **mcp**: Start_agent with worktree inside a grant needs no dialog and its space joins the grant (#1452)
+- **mcp**: A lost grant refuses with grant_lost and raises an attention on the lead run (#1454) (#1463)
+- **mcp**: A lost grant refuses with grant_lost and raises an attention on the lead run (#1454)
+- **mcp**: Prompt_agent to a group: `@idle`, `@<kind>`, `@all` in the caller's space (#1348) (#1473)
+- **mcp**: Prompt_agent to a group: @idle, @<kind>, @all in the caller's space (#1348)
+- **mcp**: A dispatch id per assignment, report_done refuses a stale one (#1347) (#1472)
+
+
 ## [0.40.1] — 2026-11-28
 
 ### Documentation
 - **mcp**: Neutral run wording in list_runs, wait_any, record_run and their docs (#1457)
+- Update CHANGELOG.md for v0.40.1 [skip ci]
 
 
 ## [0.40.0] — 2026-11-27
