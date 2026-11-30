@@ -98,16 +98,11 @@ export class FileTree {
   @Input() set gitState(value: string) {
     this.revision.set(value);
   }
-  /** Offers "Open in pane editor" on files; a string is why it is disabled. */
-  @Input() set paneEditorEntry(value: boolean | string) {
-    this.paneEntry.set(value);
-  }
+  /** Offers "Open in pane editor" on files, in a pane of this space. */
+  @Input() paneSpace?: string;
   @Output() readonly opened = new EventEmitter<OpenedFile>();
-  /** "Open in pane editor" of the file with this path (relative to the root). */
-  @Output() readonly paneEditorRequested = new EventEmitter<string>();
 
   @ViewChild(HxTree) private tree?: HxTree;
-  protected readonly paneEntry = signal<boolean | string>(false);
   protected readonly menu = signal<MenuTarget | null>(null);
 
   private readonly git = new GitStatus(this.bridge);

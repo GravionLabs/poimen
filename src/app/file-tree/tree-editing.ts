@@ -4,6 +4,14 @@ import type { TauriBridge } from "../core/tauri";
 import { childPath, type TreeEdit } from "./file-tree-model";
 import type { TreeView } from "./file-tree-state";
 
+/** Moves what is expanded and selected at or below `from` to its new path `to`. */
+function renamed(view: TreeView, from: string, to: string): void {
+  const moved = (path: string) =>
+    path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+  view.expanded.update((dirs) => new Set([...dirs].map(moved)));
+  view.selected.update((path) => (path === null ? null : moved(path)));
+}
+
 /**
  * The name typed in a row of the tree (#1426): a new file or folder, or a new name. The backend
  * (`file_ops.rs`) does the work and the watch of the directory shows it.
@@ -55,7 +63,7 @@ export class TreeEditing {
         view.selected.set(path);
       } else {
         await this.bridge.invoke("fs_rename", { root, path: edit.path, name });
-        view.renamed(edit.path, path);
+        renamed(view, edit.path, path);
       }
       if (this.edit() === edit) this.cancel();
     } catch (error) {

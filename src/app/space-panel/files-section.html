@@ -5,9 +5,8 @@
       [root]="space.cwd ?? ''"
       [view]="view()"
       [gitState]="gitState()"
-      [paneEditorEntry]="paneEditorEntry()"
+      [paneSpace]="space.space_id"
       (opened)="open($event)"
-      (paneEditorRequested)="openInPaneEditor($event)"
     />
   }
 }

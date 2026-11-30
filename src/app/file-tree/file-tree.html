@@ -112,12 +112,14 @@
   }
 }
 @if (menu(); as target) {
-  <app-file-tree-actions
-    [root]="rootDir()"
-    [target]="target"
-    [paneEditorEntry]="paneEntry()"
-    (edit)="startEdit($event)"
-    (paneEditorRequested)="paneEditorRequested.emit($event)"
-    (done)="menu.set(null)"
-  />
+  <!-- Loaded with the first menu: its actions stay out of the first bundle. -->
+  @defer (on immediate) {
+    <app-file-tree-actions
+      [root]="rootDir()"
+      [target]="target"
+      [paneSpace]="paneSpace"
+      (edit)="startEdit($event)"
+      (done)="menu.set(null)"
+    />
+  }
 }

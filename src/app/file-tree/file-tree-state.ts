@@ -14,14 +14,6 @@ export class TreeView {
     this.showIgnored = signal(showIgnored);
   }
 
-  /** Moves what is expanded and selected at or below `from` to its new path `to`. */
-  renamed(from: string, to: string): void {
-    const moved = (path: string) =>
-      path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
-    this.expanded.update((dirs) => new Set([...dirs].map(moved)));
-    this.selected.update((path) => (path === null ? null : moved(path)));
-  }
-
   setExpanded(dir: string, open: boolean): void {
     this.expanded.update((dirs) => {
       const next = new Set(dirs);

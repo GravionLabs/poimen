@@ -7,6 +7,7 @@ import { Attention } from "../core/attention";
 import { EditorTabs, changesTab, previewTab } from "../core/editor-tabs";
 import { ExternalEditor } from "../core/external-editor";
 import { PaneActions } from "../core/pane-actions";
+import { PaneEditorOpener } from "../core/pane-editor";
 import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
@@ -74,11 +75,15 @@ beforeEach(async () => {
   tauri.answer("repo_prefix", () => "sub/");
 });
 
-async function render(paneEditorEntry: boolean | string = true) {
+const openFile = vi.fn(async () => true);
+
+async function render(paneIds: string[] = ["t1", "t2"]) {
+  const spacePanes = new Map(paneIds.map((id) => [id, { terminal_id: id, space_id: "a" }]));
   TestBed.configureTestingModule({
     providers: [
       { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => undefined } },
-      { provide: SpacesStore, useValue: { panes: signal(new Map()) } },
+      { provide: SpacesStore, useValue: { panes: signal(spacePanes) } },
+      { provide: PaneEditorOpener, useValue: { openFile } },
       { provide: Attention, useValue: { lastChanges: signal([]) } },
       { provide: ExternalEditor, useValue: editor },
       { provide: PaneActions, useValue: panes },
@@ -90,9 +95,7 @@ async function render(paneEditorEntry: boolean | string = true) {
   const fixture = TestBed.createComponent(FileTree);
   fixture.componentRef.setInput("root", "/repo/sub");
   fixture.componentRef.setInput("view", view);
-  fixture.componentRef.setInput("paneEditorEntry", paneEditorEntry);
-  const requested: string[] = [];
-  fixture.componentInstance.paneEditorRequested.subscribe((p) => requested.push(p));
+  fixture.componentRef.setInput("paneSpace", "a");
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
   const settle = async () => {
@@ -153,7 +156,6 @@ async function render(paneEditorEntry: boolean | string = true) {
     enter,
     changed,
     names,
-    requested,
   };
 }
 
@@ -212,13 +214,33 @@ describe("file menu: in the tree", () => {
   });
 
   it("disables the pane editor entry with its reason", async () => {
-    const { menu, items, requested, settle } = await render("The space has no pane");
+    const { menu, items, settle } = await render([]);
     await menu("README.md");
     const entry = items().find((i) => i.textContent!.includes("pane editor"))!;
     expect(entry.getAttribute("aria-disabled")).toBe("true");
     entry.click();
     await settle();
-    expect(requested).toEqual([]);
+    expect(tauri.calls("fs_pane_file")).toEqual([]);
+  });
+
+  it("opens a file in the editor of a pane whose root holds it, the active one first", async () => {
+    tauri.answer("fs_pane_file", (args) =>
+      args!["pane"] === "t1" ? { root: "/repo/sub", path: "README.md" } : null,
+    );
+    const { pick } = await render();
+    TestBed.inject(EditorTabs).open("t2", true);
+    await pick("README.md", "Open in pane editor");
+    expect(tauri.calls("fs_pane_file")).toEqual([
+      { pane: "t2", path: "/repo/sub/README.md" },
+      { pane: "t1", path: "/repo/sub/README.md" },
+    ]);
+    expect(openFile).toHaveBeenCalledWith("t1", { root: "/repo/sub", path: "README.md" }, {});
+    tauri.answer("fs_pane_file", () => null);
+    await pick("README.md", "Open in pane editor");
+    expect(openFile).toHaveBeenCalledTimes(1);
+    expect(actions.fail).toHaveBeenCalledWith(
+      "Open in pane editor: no pane of the space has this file below its root",
+    );
   });
 
   it("copies the paths", async () => {
@@ -232,12 +254,10 @@ describe("file menu: in the tree", () => {
   });
 
   it("runs the open actions", async () => {
-    const { pick, requested, settle, row, el } = await render();
+    const { pick, settle, row, el } = await render();
     const tabs = TestBed.inject(EditorTabs);
     await pick("README.md", "Preview");
     expect(tabs.activeId()).toBe(previewTab("/repo/sub/README.md"));
-    await pick("README.md", "Open in pane editor");
-    expect(requested).toEqual(["README.md"]);
     await pick("README.md", "Open in external editor");
     expect(editor.open).toHaveBeenLastCalledWith("/repo/sub/README.md");
     await pick("src", "Open in Terminal");

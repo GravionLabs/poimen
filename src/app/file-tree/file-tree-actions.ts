@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
+  Injector,
   Input,
   Output,
   computed,
@@ -14,6 +15,7 @@ import { ExternalEditor } from "../core/external-editor";
 import { PaneActions } from "../core/pane-actions";
 import { joinPath } from "../core/path";
 import { SpaceActions } from "../core/space-actions";
+import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { copyText } from "../sidebar/card-menu";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -21,6 +23,7 @@ import type { MenuEntry, MenuGroup } from "../ui/context-menu/menu-model";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import type { TreeEdit } from "./file-tree-model";
 import type { FsEntry } from "./file-watch";
+import { openInPaneEditor } from "./open-in-pane-editor";
 
 /** What the menu is about: an entry of the tree, or with an empty path its root. */
 export interface MenuTarget {
@@ -80,6 +83,8 @@ export class FileTreeActions {
   private readonly editor = inject(ExternalEditor);
   private readonly panes = inject(PaneActions);
   private readonly actions = inject(SpaceActions);
+  private readonly store = inject(SpacesStore);
+  private readonly injector = inject(Injector);
 
   /** Decorator inputs: the specs run without the compiler transform. */
   @Input({ required: true }) root = "";
@@ -87,17 +92,23 @@ export class FileTreeActions {
     this.shown.set(value);
     this.confirming.set(false);
   }
-  @Input() set paneEditorEntry(value: boolean | string) {
-    this.paneEntry.set(value);
+  /** The space whose panes "Open in pane editor" uses; without one the entry is left out. */
+  @Input() set paneSpace(value: string | undefined) {
+    this.space.set(value);
   }
   /** "New File", "New Folder" or "Rename": the tree takes the name in a row. */
   @Output() readonly edit = new EventEmitter<TreeEdit>();
-  @Output() readonly paneEditorRequested = new EventEmitter<string>();
   @Output() readonly done = new EventEmitter<void>();
 
   protected readonly shown = signal<MenuTarget | null>(null);
   protected readonly confirming = signal(false);
-  private readonly paneEntry = signal<boolean | string>(false);
+  private readonly space = signal<string | undefined>(undefined);
+  private readonly paneEntry = computed((): boolean | string => {
+    const space = this.space();
+    if (space === undefined) return false;
+    const found = [...this.store.panes().values()].some((pane) => pane.space_id === space);
+    return found || "The space has no pane";
+  });
   protected readonly groups = computed(() => {
     const target = this.shown();
     return target ? fileMenu(target, this.paneEntry()) : [];
@@ -138,7 +149,7 @@ export class FileTreeActions {
         this.tabs.openPreview(absolute);
         break;
       case "pane-editor":
-        this.paneEditorRequested.emit(path);
+        void openInPaneEditor(this.injector, this.space()!, absolute);
         break;
       case "external":
         void this.editor.open(absolute);
