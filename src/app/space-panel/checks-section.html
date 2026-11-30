@@ -1,0 +1,69 @@
+@if (pull(); as pr) {
+  <div class="pull">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      class="number"
+      [attr.aria-label]="'Open pull request #' + pr.number + ' on GitHub'"
+      (click)="open(pr.url)"
+    >
+      #{{ pr.number }}
+    </button>
+    <hx-tag class="state" severity="secondary">{{ state() }}</hx-tag>
+    <span class="title" [hx-tooltip]="pr.title" [hxTooltipWhenTruncated]="true">{{
+      pr.title
+    }}</span>
+  </div>
+  @let read = current();
+  @if (!read) {
+    <app-loading-rows [active]="true" label="Loading checks" testId="panel-checks-loading" />
+  } @else if (read.error) {
+    <hx-message class="problem" severity="error" size="small">{{ read.error }}</hx-message>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="retry"
+      (click)="refresh()"
+    >
+      Retry
+    </button>
+  } @else if (!read.checks?.length) {
+    <p class="note">No checks.</p>
+  } @else {
+    <ul class="checks" aria-label="Check runs">
+      @for (check of read.checks; track $index) {
+        <li class="check check-{{ check.state }}">
+          <span class="mark" aria-hidden="true">
+            @if (icons[check.state]; as icon) {
+              <app-icon [name]="icon" [size]="14" />
+            }
+          </span>
+          <span class="name" [hx-tooltip]="check.name" [hxTooltipWhenTruncated]="true">{{
+            check.name
+          }}</span>
+          <span class="result">{{ check.state }}</span>
+          @if (logUrl(check); as url) {
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="secondary"
+              size="small"
+              class="log"
+              [attr.aria-label]="'Open the log of ' + check.name"
+              (click)="open(url)"
+            >
+              Log
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+}

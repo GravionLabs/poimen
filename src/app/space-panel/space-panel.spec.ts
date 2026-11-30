@@ -14,11 +14,11 @@ import {
   previewTab,
   spaceTab,
 } from "../core/editor-tabs";
-import type { Space } from "../core/snapshot";
+import type { BranchPull, Space, SpaceNode } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UI_STATE_KEY, UI_STORAGE, UiState, type UiStorage } from "../core/ui-state";
 import { ActiveSpace } from "./active-space";
-import { SPACE_PANEL_SECTIONS } from "./sections";
+import { SECTIONS, SPACE_PANEL_SECTIONS, type SpacePanelSection } from "./sections";
 import { SpacePanel } from "./space-panel";
 
 beforeAll(() => {
@@ -51,7 +51,14 @@ function fakeStorage(): UiStorage {
   };
 }
 
-function render(storage: UiStorage = fakeStorage()) {
+const FILES: SpacePanelSection[] = [{ id: "files", title: "Files", component: TestSection }];
+
+function render(
+  storage: UiStorage = fakeStorage(),
+  sections: readonly SpacePanelSection[] = FILES,
+) {
+  const nodes = signal<SpaceNode[]>([]);
+  const pulls = signal(new Map<string, BranchPull>());
   const activeId = signal<string | null>(null);
   const snapshot = signal({
     spaces: [
@@ -69,10 +76,10 @@ function render(storage: UiStorage = fakeStorage()) {
     providers: [
       { provide: UI_STORAGE, useValue: storage },
       { provide: EditorTabs, useValue: { activeId } },
-      { provide: SpacesStore, useValue: { all: snapshot, snapshot, panes } },
+      { provide: SpacesStore, useValue: { all: snapshot, snapshot, panes, spaces: nodes, pulls } },
       {
         provide: SPACE_PANEL_SECTIONS,
-        useValue: [{ id: "files", title: "Files", component: TestSection }],
+        useValue: sections,
       },
     ],
   });
@@ -91,7 +98,7 @@ function render(storage: UiStorage = fakeStorage()) {
   const ui = TestBed.inject(UiState);
   const toggle = () => el.querySelector<HTMLButtonElement>(".section-toggle")!;
   const handle = el.querySelector<HTMLElement>(".resizer")!;
-  return { el, ui, show, settle, snapshot, toggle, handle };
+  return { el, ui, show, settle, snapshot, toggle, handle, nodes, pulls };
 }
 
 /** Puts the panel into a shell body next to a main area of `main` px; jsdom lays nothing out. */
@@ -177,6 +184,31 @@ describe("space panel: sections", () => {
     toggle().click();
     settle();
     expect(el.querySelector("app-test-section")).not.toBeNull();
+  });
+});
+
+describe("space panel: section visibility", () => {
+  const rules = SECTIONS.map((s) => ({ ...s, component: TestSection }));
+  const titles = (el: HTMLElement) =>
+    [...el.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"));
+
+  it("hides Changes outside a git repository and Checks without a pull request", () => {
+    const { el, show, settle, nodes, pulls } = render(fakeStorage(), rules);
+    const workspace = space("a");
+    nodes.set([{ workspace, rows: [] }]);
+    show(spaceTab("a"));
+    expect(titles(el)).toEqual([]);
+
+    nodes.set([{ workspace, rows: [], repo: { branch: "feat/x", worktree: false } }]);
+    settle();
+    expect(titles(el)).toEqual(["Changes"]);
+
+    pulls.set(new Map([["/work/a", { number: 1 } as BranchPull]]));
+    settle();
+    expect(titles(el)).toEqual(["Changes", "Checks"]);
+    // The pull request of another space's directory does not count.
+    show(spaceTab("b"));
+    expect(titles(el)).toEqual([]);
   });
 });
 

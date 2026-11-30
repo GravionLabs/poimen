@@ -22,7 +22,7 @@
     <p class="note">This space has no directory.</p>
   } @else {
     <div class="sections">
-      @for (section of sections; track section.id) {
+      @for (section of sections(); track section.id) {
         @let open = !panel.collapsed().has(section.id);
         <section [attr.aria-label]="section.title">
           <button
