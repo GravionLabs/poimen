@@ -621,6 +621,18 @@ export class EditorTabs {
     this.close(paneEditorTab(paneId));
   }
 
+  /**
+   * Asked before panes end (#1406): unsaved files of their editor tabs need a choice first. A "yes"
+   * closes those tabs; `false` keeps the panes.
+   */
+  async releasePaneEditors(paneIds: readonly string[]): Promise<boolean> {
+    const ids = paneIds.map(paneEditorTab).filter((id) => this.unsaved().has(id));
+    if (ids.length === 0) return true;
+    const proceed = (await this.closeGuard?.(ids)) ?? true;
+    if (proceed) ids.forEach((id) => this.detach(id) && this.forget(id));
+    return proceed;
+  }
+
   closeAll(): void {
     this.guarded([...this.openIds()], () => this.removeAll());
   }

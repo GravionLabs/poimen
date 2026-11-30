@@ -8,7 +8,7 @@ import { NO_MARKS, gitMarks, type GitMarks } from "./file-tree-model";
  * tab. One read runs at a time; asking during it reads once more afterwards.
  */
 export class GitStatus {
-  private readonly read = signal<{ root: string; marks: GitMarks } | null>(null);
+  private readonly read = signal<{ root: string; marks: GitMarks; prefix: string } | null>(null);
   private wanted = "";
   private running = false;
   private again = false;
@@ -19,6 +19,12 @@ export class GitStatus {
   marks(root: string): GitMarks {
     const read = this.read();
     return read?.root === root ? read.marks : NO_MARKS;
+  }
+
+  /** Where `root` lies below the top level of its repository: empty, or with a trailing `/`. */
+  prefix(root: string): string {
+    const read = this.read();
+    return read?.root === root ? read.prefix : "";
   }
 
   async refresh(root: string): Promise<void> {
@@ -33,16 +39,18 @@ export class GitStatus {
       this.again = false;
       const dir = this.wanted;
       let marks = NO_MARKS;
+      let below = "";
       try {
         const [list, prefix] = await Promise.all([
           this.bridge.invoke<ChangeList>("changes_list", { dir, scope: "base" }),
           this.bridge.invoke<string>("repo_prefix", { dir }),
         ]);
-        marks = gitMarks(list, prefix ?? "");
+        below = prefix ?? "";
+        marks = gitMarks(list, below);
       } catch {
         // No repository, or git failed: the tree shows without colors.
       }
-      this.read.set({ root: dir, marks });
+      this.read.set({ root: dir, marks, prefix: below });
     } while (this.again);
     this.running = false;
   }

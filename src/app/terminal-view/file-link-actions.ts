@@ -89,7 +89,7 @@ export class FileLinkActions {
     } catch {
       // The preview below shows the file, or says why it cannot.
     }
-    if (!file || !this.paneEditors.openFile(paneId, file, target)) this.preview(target);
+    if (!file || !(await this.paneEditors.openFile(paneId, file, target))) this.preview(target);
   }
 
   /** The entry `id` of the menu (`fileLinkMenu`) for `target`, a link of the pane `paneId`. */

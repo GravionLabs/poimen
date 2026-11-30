@@ -12,12 +12,24 @@ import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { FileTree } from "../file-tree/file-tree";
+import { ConflictBar } from "../file-preview/conflict-bar";
 import type { FsEntry } from "../file-tree/file-watch";
 import type { FilePreviewData } from "../file-preview/preview-model";
 import { PaneEditorFile } from "./file-view";
 import { PaneEditor } from "./pane-editor";
 import { PaneEditorStates, TREE_MAX_WIDTH, TREE_MIN_WIDTH } from "./pane-editor-state";
 import { QuickOpen } from "./quick-open";
+import { EditorView } from "@codemirror/view";
+import { EditorDocuments } from "../core/editor-documents";
+import { PaneActions } from "../core/pane-actions";
+import { UnsavedDialog } from "../unsaved-dialog/unsaved-dialog";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
+import { TabBar } from "../ui/helix-candidates/tab-bar/tab-bar";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -119,7 +131,13 @@ beforeEach(async () => {
       { provide: UI_STORAGE, useValue: null },
       {
         provide: SpacesStore,
-        useValue: { panes, all: () => ({ tabs: tabs() }) },
+        useValue: {
+          panes,
+          all: () => ({ tabs: tabs() }),
+          snapshot: () => ({ tabs: [], terminals: [...panes().values()], spaces: [] }),
+          pane: (id: string) => panes().get(id),
+          refresh: () => Promise.resolve(),
+        },
       },
       { provide: SettingsStore, useValue: { settings } },
       {
@@ -128,7 +146,7 @@ beforeEach(async () => {
       },
     ],
   });
-  for (const component of [PaneEditor, FileTree, PaneEditorFile, QuickOpen]) {
+  for (const component of [PaneEditor, FileTree, PaneEditorFile, QuickOpen, TabBar, ConflictBar]) {
     TestBed.overrideComponent(component, {
       set: { styleUrl: undefined, styles: [] },
     });
@@ -467,5 +485,291 @@ describe("PaneEditor", () => {
     await chord(view, document.body);
     await chord(view, view.el.querySelector(".toggle-tree")!);
     expect(view.el.querySelector("app-quick-open")).toBeNull();
+  });
+});
+
+describe("PaneEditor file tabs", () => {
+  const README = "/work/alpha/README.md";
+
+  beforeEach(() => {
+    tauri.answer("preview_write", () => ({ state: "saved", hash: "saved-hash" }));
+  });
+
+  async function open() {
+    const editor = TestBed.inject(EditorTabs);
+    editor.openPaneEditor("t1");
+    const view = await render();
+    document.body.append(view.el);
+    const dialog = TestBed.createComponent(UnsavedDialog);
+    document.body.append(dialog.nativeElement);
+    const settle = async () => {
+      await view.settle();
+      dialog.detectChanges();
+      await view.settle();
+      dialog.detectChanges();
+    };
+    const tabElements = () => [...view.el.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const tabNames = () => tabElements().map((t) => t.querySelector(".label")!.textContent);
+    const tab = (name: string) =>
+      tabElements().find((t) => t.querySelector(".label")!.textContent === name)!;
+    const dispatch = async (target: Element, event: Event) => {
+      target.dispatchEvent(event);
+      await settle();
+    };
+    const clickFile = (name: string) => view.click(view.row(name));
+    const pinFile = async (name: string) => {
+      await clickFile(name);
+      await dispatch(view.row(name), new MouseEvent("dblclick", { bubbles: true }));
+    };
+    const closeTab = (name: string) => view.click(tab(name).querySelector(".close")!);
+    /** Types `text` at the end of the shown file, after "Edit". */
+    const type = async (text: string) => {
+      if (view.button("Edit").getAttribute("aria-pressed") !== "true") {
+        await view.click(view.button("Edit"));
+      }
+      const code = EditorView.findFromDOM((await view.source()) as HTMLElement)!;
+      code.dispatch({ changes: { from: code.state.doc.length, insert: text } });
+      await settle();
+    };
+    const save = () =>
+      dispatch(
+        view.el.querySelector(".toggle-tree")!,
+        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    const question = () => (dialog.nativeElement as HTMLElement).querySelector("dialog");
+    const answer = async (choice: "cancel" | "discard" | "confirm") => {
+      question()!.querySelector<HTMLButtonElement>(`button.${choice}`)!.click();
+      await settle();
+    };
+    return {
+      ...view,
+      editor,
+      dialogRoot: dialog.nativeElement as HTMLElement,
+      settle,
+      tab,
+      tabNames,
+      dispatch,
+      clickFile,
+      pinFile,
+      closeTab,
+      type,
+      save,
+      question,
+      answer,
+      docs: TestBed.inject(EditorDocuments),
+    };
+  }
+
+  it("replaces the preview tab on a single click and keeps a double clicked one", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    expect(view.tabNames()).toEqual(["README.md"]);
+    expect(view.tab("README.md").classList).toContain("preview");
+    await view.clickFile("app.bin");
+    expect(view.tabNames()).toEqual(["app.bin"]);
+    // The buffer of the replaced file went with its last view.
+    expect(view.docs.document(README)).toBeUndefined();
+    await view.pinFile("app.bin");
+    await view.clickFile("README.md");
+    expect(view.tabNames()).toEqual(["app.bin", "README.md"]);
+    expect(view.tab("app.bin").classList).not.toContain("preview");
+  });
+
+  it("switches, reorders and closes file tabs", async () => {
+    const view = await open();
+    await view.pinFile("README.md");
+    await view.pinFile("app.bin");
+    await view.pinFile("build.log");
+    await view.dispatch(view.tab("README.md"), new MouseEvent("click", { bubbles: true }));
+    expect((await view.source()).textContent).toBe("# Alpha");
+    await view.dispatch(view.tab("build.log"), new Event("dragstart", { bubbles: true }));
+    await view.dispatch(view.tab("README.md"), new Event("drop", { bubbles: true }));
+    expect(view.tabNames()).toEqual(["build.log", "README.md", "app.bin"]);
+    await view.closeTab("README.md");
+    expect(view.tabNames()).toEqual(["build.log", "app.bin"]);
+    expect(view.tab("app.bin").getAttribute("aria-selected")).toBe("true");
+    expect(view.question()).toBeNull();
+  });
+
+  it("edits a file, marks it and its editor tab as dirty, and saves on Ctrl+S", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    expect(view.tab("README.md").querySelector('[aria-label="Unsaved changes"]')).not.toBeNull();
+    // An edit pins the tab.
+    expect(view.tab("README.md").classList).not.toContain("preview");
+    expect(view.editor.unsaved().has("editor:t1")).toBe(true);
+    await view.save();
+    expect(tauri.calls("preview_write")).toEqual([
+      { path: README, text: "# Alpha!", expectedHash: "# Alpha" },
+    ]);
+    expect(view.tab("README.md").querySelector('[aria-label="Unsaved changes"]')).toBeNull();
+    expect([...view.editor.unsaved()]).toEqual([]);
+  });
+
+  it("asks what to do with a file that changed on disk and writes over it only after Keep mine", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    files[README] = text("# Theirs");
+    tauri.emit("fs-changed", { root: "/work/alpha", dir: "" });
+    await view.settle();
+    expect(view.el.querySelector(".conflict")!.textContent).toContain("The file changed on disk.");
+    await view.save();
+    expect(tauri.calls("preview_write")).toEqual([]);
+    expect(view.button("Compare")).toBeDefined();
+    await view.click(view.button("Keep mine"));
+    await view.click(view.button("Save"));
+    expect(tauri.calls("preview_write")).toEqual([
+      { path: README, text: "# Alpha!", expectedHash: "# Theirs" },
+    ]);
+  });
+
+  it("takes the disk version on Reload after a refused save", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    tauri.answer("preview_write", () => ({ state: "conflict" }));
+    files[README] = text("# Theirs");
+    await view.save();
+    await view.click(view.button("Reload"));
+    expect((await view.source()).textContent).toBe("# Theirs");
+    expect([...view.editor.unsaved()]).toEqual([]);
+  });
+
+  it("asks before a dirty file tab closes and keeps the keyboard contract", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    const opener = focusOpener();
+    await view.closeTab("README.md");
+    expectFocusInside(view.dialogRoot);
+    expect(dialogOf(view.dialogRoot).textContent).toContain(README);
+    press("Escape");
+    await view.settle();
+    expect(view.question()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(view.tabNames()).toEqual(["README.md"]);
+    await view.closeTab("README.md");
+    await view.answer("confirm");
+    expect(tauri.calls("preview_write")).toHaveLength(1);
+    expect(view.tabNames()).toEqual([]);
+    expect(view.docs.document(README)).toBeUndefined();
+  });
+
+  it("does not ask while the preview tab still shows the file", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    view.editor.openPreview(README);
+    await view.closeTab("README.md");
+    expect(view.question()).toBeNull();
+    expect(view.tabNames()).toEqual([]);
+    expect(view.docs.dirtyPaths()).toEqual([README]);
+  });
+
+  it("asks before the pane editor closes", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    view.editor.close("editor:t1");
+    await view.settle();
+    await view.answer("cancel");
+    expect(view.editor.openIds().has("editor:t1")).toBe(true);
+    view.editor.close("editor:t1");
+    await view.settle();
+    await view.answer("discard");
+    expect(view.editor.openIds().has("editor:t1")).toBe(false);
+    expect(view.docs.dirtyPaths()).toEqual([]);
+    expect(tauri.calls("preview_write")).toEqual([]);
+  });
+
+  it("asks before the pane closes and keeps the pane on Cancel", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    const panes = TestBed.inject(PaneActions);
+    const close = async (choice: "cancel" | "discard") => {
+      panes.askClose("t1");
+      const done = panes.confirmClose();
+      await view.settle();
+      expect(tauri.calls("pane_close")).toEqual([]);
+      await view.answer(choice);
+      await done;
+    };
+    await close("cancel");
+    expect(tauri.calls("pane_close")).toEqual([]);
+    expect(view.docs.dirtyPaths()).toEqual([README]);
+    await close("discard");
+    expect(tauri.calls("pane_close")).toEqual([{ terminalId: "t1" }]);
+    expect(view.editor.openIds().has("editor:t1")).toBe(false);
+  });
+
+  it("asks before Switch closes the tabs of the old root", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    paneRoot = "/work/beta";
+    setPanes(terminal("t1", { foreground_cwd: "/work/beta" }));
+    await view.settle();
+    await view.click(view.button("Switch"));
+    await view.settle();
+    await view.answer("cancel");
+    expect(view.names()).toContain("README.md");
+    expect(view.tabNames()).toEqual(["README.md"]);
+    await view.click(view.button("Switch"));
+    await view.settle();
+    await view.answer("discard");
+    expect(view.names()).toEqual(["beta.txt"]);
+    expect(view.tabNames()).toEqual([]);
+  });
+
+  it("asks before a file link of another root closes unsaved tabs", async () => {
+    const view = await open();
+    await view.clickFile("README.md");
+    await view.type("!");
+    const link = async (choice: "cancel" | "discard") => {
+      const done = TestBed.inject(PaneEditorOpener).openFile(
+        "t1",
+        { root: "/work/beta", path: "beta.txt" },
+        {},
+      );
+      await view.settle();
+      await view.answer(choice);
+      await done;
+      await view.settle();
+    };
+    await link("cancel");
+    expect(view.tabNames()).toEqual(["README.md"]);
+    expect(view.docs.dirtyPaths()).toEqual([README]);
+    await link("discard");
+    expect(view.tabNames()).toEqual(["beta.txt"]);
+    expect(view.docs.dirtyPaths()).toEqual([]);
+  });
+
+  it("offers Show in Changes for a changed file only, and the external editor", async () => {
+    tauri.answer("open_in_editor", () => null);
+    const view = await open();
+    await view.pinFile("README.md");
+    await view.pinFile("app.bin");
+    const menu = async (name: string) => {
+      await view.dispatch(
+        view.tab(name),
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+      return [...view.el.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    };
+    const labels = (items: HTMLElement[]) => items.map((i) => i.textContent!.trim());
+    const unchanged = await menu("app.bin");
+    expect(labels(unchanged)).toEqual(["Open in external editor"]);
+    await view.click(unchanged[0]);
+    expect(tauri.calls("open_in_editor")).toEqual([
+      { path: "/work/alpha/app.bin", line: null, column: null },
+    ]);
+    const changed = await menu("README.md");
+    expect(labels(changed)).toEqual(["Show in Changes", "Open in external editor"]);
+    await view.click(changed[0]);
+    expect(view.editor.openIds().has("changes:/work/alpha")).toBe(true);
+    expect(view.editor.takeChangesFocus("/work/alpha")).toBe("README.md");
   });
 });
