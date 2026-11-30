@@ -1,0 +1,76 @@
+.backdrop {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.finder {
+  position: absolute;
+  z-index: 21;
+  top: var(--h-space-6);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(480px, 90%);
+  max-height: calc(100% - var(--h-space-6) * 2);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+  background: var(--h-content-background);
+  color: var(--h-text-color);
+  box-shadow: var(--h-overlay-popover-shadow);
+  font-size: var(--h-font-size-xs);
+  overflow: hidden;
+}
+
+.search {
+  flex: none;
+  padding: var(--h-space-1);
+  border-bottom: 1px solid var(--h-content-border-color);
+}
+
+.query {
+  width: 100%;
+}
+
+.rows {
+  /* palette density on the Helix list tokens: 24px rows */
+  --h-list-row-list-gap: 0;
+  --h-list-row-padding-x: 10px;
+  --h-list-row-padding-y: 0;
+  --h-list-row-font-size: var(--h-font-size-xs);
+  min-height: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.item,
+.empty {
+  flex: none;
+}
+
+.row {
+  min-height: 24px;
+}
+
+.path {
+  white-space: pre;
+}
+
+mark {
+  background: transparent;
+  color: var(--h-primary-color);
+  font-weight: 600;
+}
+
+/* on a hover or selection background the accent color would lose contrast */
+.row:is(:hover, .hx-list-row-selected) mark {
+  color: inherit;
+}
+
+.empty {
+  padding: var(--h-space-1) calc(var(--h-space-1) * 2.5);
+  color: var(--h-text-muted-color);
+}

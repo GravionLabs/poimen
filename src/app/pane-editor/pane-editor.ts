@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Input,
   computed,
   effect,
@@ -9,6 +10,7 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { Keymap } from "../core/keymap";
 import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
@@ -20,6 +22,7 @@ import {
   TREE_MIN_WIDTH,
   type PaneEditorState,
 } from "./pane-editor-state";
+import { QuickOpen } from "./quick-open";
 
 const STEP = 10;
 
@@ -30,15 +33,23 @@ const STEP = 10;
  */
 @Component({
   selector: "app-pane-editor",
-  imports: [FileTree, HxButton, HxMessage, PaneEditorFile],
+  imports: [FileTree, HxButton, HxMessage, PaneEditorFile, QuickOpen],
   templateUrl: "./pane-editor.html",
   styleUrl: "./pane-editor.css",
+  // Focusable, so a click anywhere in the editor gives it the keys of `quickOpen`.
+  host: { tabindex: "-1", "(keydown)": "onKey($event)" },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PaneEditor {
   private readonly bridge = inject(TauriBridge);
   private readonly store = inject(SpacesStore);
   private readonly states = inject(PaneEditorStates);
+  private readonly keymap = inject(Keymap);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly finding = signal(false);
+  /** Where the focus was when quick open opened. */
+  private returnTo: HTMLElement | null = null;
 
   private readonly id = signal("");
   /** The pane whose files show. A decorator input: the specs run without the compiler transform. */
@@ -90,6 +101,33 @@ export class PaneEditor {
       if (turn !== this.sequence) return;
       this.error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** The keys of the editor and its children, so only while it has the focus. */
+  protected onKey(event: KeyboardEvent): void {
+    if (!this.keymap.is("quickOpen", event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.finding() || this.state().root() === null) return;
+    this.returnTo = document.activeElement as HTMLElement | null;
+    this.finding.set(true);
+  }
+
+  /** Shows the file quick open picked, a path below the root, and selects it in the tree. */
+  protected openFound(path: string): void {
+    const state = this.state();
+    state.file.set(path);
+    state.tree().selected.set(path.slice(joinPath(state.root()!, "").length));
+    // The editor keeps the focus, so the shortcut works again.
+    this.returnTo = null;
+    this.closeFinding();
+  }
+
+  protected closeFinding(): void {
+    this.finding.set(false);
+    const target = this.returnTo?.isConnected ? this.returnTo : this.host.nativeElement;
+    this.returnTo = null;
+    target.focus();
   }
 
   /** Shows the file the tree reported; its path is relative to `root`. */

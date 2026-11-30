@@ -39,6 +39,9 @@ const themeOf = (dark: boolean) => EditorView.theme(diffThemeRules(), { dark });
 const accessOf = (editable: boolean): Extension => [
   EditorState.readOnly.of(!editable),
   EditorView.editable.of(editable),
+  // Without it a read-only text takes no focus, and a click in it drops the focus of its
+  // surroundings (the shortcuts of the pane editor, #1403).
+  editable ? [] : EditorView.contentAttributes.of({ tabindex: "0" }),
 ];
 
 /** The one range that turns `from` into `to`, so cursor and scroll position stay around it. */

@@ -17,6 +17,7 @@
       "files": [
         "src/app/command-palette/command-palette.html",
         "src/app/jump-palette/jump-palette.html",
+        "src/app/pane-editor/quick-open.html",
         "src/app/ui/context-menu/context-menu.html"
       ],
       "rules": ["helix/no-raw-control"],

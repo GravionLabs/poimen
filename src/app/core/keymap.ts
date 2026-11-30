@@ -6,6 +6,7 @@ import {
   shortcutKeys,
   isMac,
   matchShortcut,
+  matchesAccelerator,
   type ShortcutAction,
 } from "./shortcuts";
 
@@ -17,7 +18,15 @@ export class Keymap {
   readonly mac = isMac();
 
   match(event: KeyboardEvent, inTerminal: boolean): ShortcutAction | null {
-    return matchShortcut(event, this.shortcuts(), { mac: this.mac, inTerminal });
+    return matchShortcut(event, this.shortcuts(), {
+      mac: this.mac,
+      inTerminal,
+    });
+  }
+
+  /** Whether `event` is the shortcut of `action`, for an action a view handles itself. */
+  is(action: ShortcutAction, event: KeyboardEvent): boolean {
+    return matchesAccelerator(event, this.shortcuts()[action], this.mac);
   }
 
   /** Display text of an action's shortcut for menus and tooltips; empty when unbound. */

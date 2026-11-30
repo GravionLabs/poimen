@@ -1,0 +1,56 @@
+<button
+  type="button"
+  class="backdrop"
+  tabindex="-1"
+  aria-label="Close quick open"
+  (click)="closed.emit()"
+></button>
+<div class="finder" role="dialog" aria-label="Quick open">
+  <hx-field class="search"
+    ><input
+      hx-input
+      size="small"
+      class="query"
+      type="text"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="quick-open-list"
+      aria-label="File name"
+      placeholder="Open a file"
+      [value]="query()"
+      (input)="type($event)"
+      (keydown)="key($event)"
+  /></hx-field>
+  @if (error(); as message) {
+    <hx-message severity="error" size="small">{{ message }}</hx-message>
+  }
+  <hx-list id="quick-open-list" class="rows" role="listbox" aria-label="Files">
+    @for (row of rows(); track row.path) {
+      <div class="item" role="presentation">
+        <button
+          hx-list-row
+          type="button"
+          class="row"
+          tabindex="-1"
+          [selected]="$index === selected()"
+          (click)="pick($index)"
+          (mousemove)="selected.set($index)"
+        >
+          <span class="hx-list-row-label path">
+            @for (part of row.parts; track $index) {
+              @if (part.hit) {
+                <mark>{{ part.text }}</mark>
+              } @else {
+                <span>{{ part.text }}</span>
+              }
+            }
+          </span>
+        </button>
+      </div>
+    } @empty {
+      @if (found() && !error()) {
+        <div class="empty" role="status">No matching files</div>
+      }
+    }
+  </hx-list>
+</div>
