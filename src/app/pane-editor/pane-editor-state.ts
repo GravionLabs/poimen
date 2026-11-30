@@ -222,13 +222,16 @@ export class PaneEditorStates {
     const existing = this.held.get(paneId);
     if (existing) return existing.state;
     const state = new PaneEditorState(() => this.storeSoon(paneId));
-    const ref = effect(
-      () => {
-        const stored = state.stored();
-        // `null` means "not yet": only a layout that is there replaces the stored one.
-        if (stored) untracked(() => this.layouts.set(paneId, stored));
-      },
-      { injector: this.injector },
+    // `of` can run inside another effect's flush: effects cannot be created in a reactive context.
+    const ref = untracked(() =>
+      effect(
+        () => {
+          const stored = state.stored();
+          // `null` means "not yet": only a layout that is there replaces the stored one.
+          if (stored) untracked(() => this.layouts.set(paneId, stored));
+        },
+        { injector: this.injector },
+      ),
     );
     this.held.set(paneId, { state, ref });
     return state;
