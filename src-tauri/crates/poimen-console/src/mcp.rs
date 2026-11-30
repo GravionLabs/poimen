@@ -231,7 +231,7 @@ fn tools() -> Value {
         },
         {
             "name": "start_agent",
-            "description": "Starts an agent in a new terminal of a space. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open).",
+            "description": "Starts an agent in a new terminal of a space. A harness without hooks (opencode) returns once its command is typed, with status `unknown`, and always asks where a grant would cover it. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open).",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; your own space when absent."},
                 "harness": {"type": "string", "description": "A harness id of the user's config, e.g. claude or copilot."},
@@ -536,6 +536,18 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
         grant: None,
     };
     let mut allowed = authorize_as(client, env, &first)?;
+    // A grant's limit counts reporting agents only, so it cannot cover one that never reports.
+    let unreported = agent::never_reports(&argv[0]);
+    if unreported && matches!(allowed, Authorized::Covered { .. }) {
+        let text = format!("{confirm_text} (reports no status, so a grant cannot count it)");
+        let again = WriteAsk {
+            text: &text,
+            always_ask: true,
+            worktree: false,
+            ..first
+        };
+        allowed = authorize_as(client, env, &again)?;
+    }
     let (space_id, new_space) = match &worktree {
         Some(spec) => {
             let source = spaces
@@ -595,10 +607,16 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             let (program, rest) = argv
                 .split_first()
                 .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
-            client
-                .start_agent(&terminal.id, program, rest, START_WAIT)
-                .map(|agent| (agent, dispatch))
-                .map_err(agent_error)
+            if unreported {
+                client
+                    .start_unreported(&terminal.id, program, rest)
+                    .map(|()| (None, dispatch))
+            } else {
+                client
+                    .start_agent(&terminal.id, program, rest, START_WAIT)
+                    .map(|agent| (Some(agent), dispatch))
+            }
+            .map_err(agent_error)
         });
     match started {
         Ok((agent, dispatch)) => {
@@ -614,10 +632,16 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             let mut answer = json!({
                 "terminal": terminal.id,
                 "space": space_id,
-                "agent": agent.agent,
-                "status": agent.status,
+                "agent": agent.as_ref().map_or(Some(id), |a| a.agent.as_deref()),
+                "status": agent.as_ref().map_or(json!("unknown"), |a| json!(a.status)),
                 "dispatch": dispatch,
             });
+            if unreported {
+                answer["note"] = json!(
+                    "this harness reports no status: wait_agent and prompt_agent do not work \
+                     for it; watch it with read_terminal"
+                );
+            }
             if let Some(made) = &new_space {
                 answer["worktree"] = json!({
                     "path": made.path,

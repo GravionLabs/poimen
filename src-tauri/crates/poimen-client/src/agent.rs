@@ -132,6 +132,20 @@ pub fn command_line(program: &str, args: &[String], kind: ShellKind) -> Option<S
     )
 }
 
+/// Whether `program` is a built-in harness without hooks (opencode): it never reports, so
+/// [`Client::start_agent`] would only time out; use [`Client::start_unreported`]. Any other
+/// program without hooks of its own (a user's wrapper script) may report and is waited for.
+pub fn never_reports(program: &str) -> bool {
+    let name = std::path::Path::new(program)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(program);
+    !poimen_protocol::HOOK_KINDS.contains(&name)
+        && poimen_core::harness::default_harnesses()
+            .iter()
+            .any(|h| h.command.first().is_some_and(|c| c == name))
+}
+
 fn quote(word: &str, kind: ShellKind) -> String {
     // PowerShell reads `,` as the array operator, a leading `@` as splatting and a bare `%` as
     // ForEach-Object, so its bare set is narrower than POSIX's.
@@ -288,6 +302,16 @@ mod tests {
 
     fn line(kind: ShellKind, args: &[&str]) -> Option<String> {
         command_line("claude", &words(args), kind)
+    }
+
+    #[test]
+    fn only_a_built_in_harness_without_hooks_never_reports() {
+        for program in ["opencode", "/usr/local/bin/opencode", "opencode.exe"] {
+            assert!(never_reports(program), "{program}");
+        }
+        for program in ["claude", "/opt/copilot", "gemini", "sleep", "my-wrapper"] {
+            assert!(!never_reports(program), "{program}");
+        }
     }
 
     #[test]
