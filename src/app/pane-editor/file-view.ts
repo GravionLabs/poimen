@@ -14,12 +14,14 @@ import {
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { DiffEditor } from "../changes/diff-editor";
 import { EditorDocuments } from "../core/editor-documents";
+import { paneEditorTab } from "../core/editor-tabs";
 import { TauriBridge } from "../core/tauri";
 import { ConflictBar } from "../file-preview/conflict-bar";
 import { DocumentSession } from "../file-preview/document-session";
 import { ImageView } from "../file-preview/image-view";
 import { fileName } from "../file-preview/preview-model";
 import { SourceView } from "../file-preview/source-view";
+import { WriterBar } from "../file-preview/writer-bar";
 import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
 import type { FilePosition } from "./pane-editor-state";
 
@@ -31,7 +33,7 @@ import type { FilePosition } from "./pane-editor-state";
  */
 @Component({
   selector: "app-pane-editor-file",
-  imports: [ConflictBar, DiffEditor, HxButton, HxMessage, ImageView, SourceView],
+  imports: [ConflictBar, DiffEditor, HxButton, HxMessage, ImageView, SourceView, WriterBar],
   templateUrl: "./file-view.html",
   styles: `
     :host {
@@ -83,7 +85,13 @@ export class PaneEditorFile {
   }
 
   private readonly documents = inject(EditorDocuments);
-  protected readonly session = new DocumentSession(this.documents, this.filePath);
+  private readonly pane = signal("");
+  /** The pane of the editor that shows the file. */
+  @Input({ required: true }) set paneId(value: string) {
+    this.pane.set(value);
+  }
+  private readonly viewId = computed(() => paneEditorTab(this.pane()));
+  protected readonly session = new DocumentSession(this.documents, this.filePath, this.viewId);
 
   private readonly wanted = signal<FilePosition | null>(null);
   /** Where to scroll to, once the file it names is shown. */
@@ -129,6 +137,7 @@ export class PaneEditorFile {
   }
 
   protected toggleEdit(): void {
-    this.documents.setEditing(this.filePath(), !this.session.editing());
+    if (this.session.editing()) this.session.release();
+    else this.session.claim();
   }
 }

@@ -206,6 +206,28 @@ button.hx-button.hx-button-icon-only {
   background: var(--status-unknown);
 }
 
+/* The git status of a file or folder: trees, file tabs and the lists of changes. */
+.s-added,
+.s-untracked {
+  color: var(--term-ansi-2);
+}
+
+.s-deleted {
+  color: var(--term-ansi-1);
+}
+
+.s-conflicted {
+  color: var(--status-error);
+}
+
+.s-renamed {
+  color: var(--term-ansi-4);
+}
+
+.s-modified {
+  color: var(--term-ansi-3);
+}
+
 .status-idle {
   background: var(--status-idle);
 }

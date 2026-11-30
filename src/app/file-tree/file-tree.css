@@ -67,34 +67,10 @@ hx-tree ::ng-deep .hx-tree-node-content {
   color: var(--h-text-muted-color);
 }
 
-.letter {
+.letter,
+.mark {
   font-family: var(--font-mono);
   font-weight: 600;
-}
-
-.mark {
-  font-size: calc(var(--h-font-size-xs) * 0.65);
-}
-
-.s-added,
-.s-untracked {
-  color: var(--term-ansi-2);
-}
-
-.s-deleted {
-  color: var(--term-ansi-1);
-}
-
-.s-conflicted {
-  color: var(--status-error);
-}
-
-.s-renamed {
-  color: var(--term-ansi-4);
-}
-
-.s-modified {
-  color: var(--term-ansi-3);
 }
 
 .note {

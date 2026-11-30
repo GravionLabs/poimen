@@ -1,6 +1,6 @@
 <header>
   <span class="name">{{ name() }}</span>
-  @if (session.text() !== null) {
+  @if (session.text() !== null && !session.elsewhere()) {
     <button
       type="button"
       hx-button
@@ -27,7 +27,11 @@
     }
   }
 </header>
-<app-conflict-bar [session]="session" />
+@if (session.elsewhere()) {
+  <app-writer-bar [session]="session" />
+} @else {
+  <app-conflict-bar [session]="session" />
+}
 @if (session.comparison(); as versions) {
   @defer (on immediate) {
     <app-diff-editor

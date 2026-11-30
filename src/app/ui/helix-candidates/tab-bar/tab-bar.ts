@@ -38,6 +38,8 @@ export interface TabBarItem {
   unread?: boolean;
   /** Marks unsaved changes. */
   dirty?: boolean;
+  /** A status letter after the label; `label` names it, `kind` colors it (`s-<kind>`). */
+  status?: { letter: string; kind: string; label: string };
   /** A quiet mark after the label; the text is its tooltip. */
   note?: string;
   /** The icon of the tab kind (#1033); the app draws it in the tab, the "All tabs" menu shows it too. */

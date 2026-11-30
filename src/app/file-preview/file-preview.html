@@ -20,7 +20,7 @@
       (valueChange)="view.set($any($event))"
     />
   }
-  @if (session.text() !== null) {
+  @if (session.text() !== null && !session.elsewhere()) {
     <button
       type="button"
       hx-button
@@ -58,7 +58,11 @@
     Open in editor
   </button>
 </header>
-<app-conflict-bar [session]="session" />
+@if (session.elsewhere()) {
+  <app-writer-bar [session]="session" (taken)="takeOver()" />
+} @else {
+  <app-conflict-bar [session]="session" />
+}
 <section class="body">
   @if (session.comparison(); as versions) {
     @defer (on immediate) {

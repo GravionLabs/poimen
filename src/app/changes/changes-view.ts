@@ -183,19 +183,6 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
       font-family: var(--font-mono);
       font-weight: 600;
     }
-    .s-added,
-    .s-untracked {
-      color: var(--term-ansi-2);
-    }
-    .s-deleted {
-      color: var(--term-ansi-1);
-    }
-    .s-renamed {
-      color: var(--term-ansi-4);
-    }
-    .s-modified {
-      color: var(--term-ansi-3);
-    }
     .path {
       flex: 1;
       min-width: 0;

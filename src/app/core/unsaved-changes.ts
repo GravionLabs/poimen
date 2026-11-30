@@ -77,14 +77,14 @@ export class UnsavedChanges {
   openFile(paneId: string, path: string, pinned: boolean): void {
     const dirty = (file: string) => this.docs.dirtyPaths().includes(file);
     const replaced = this.paneEditors.of(paneId).open(path, pinned, dirty);
-    if (replaced !== null) this.dropUnheld([replaced], this.held([]));
+    if (replaced !== null) this.letGo([replaced], this.held([]), [paneEditorTab(paneId)]);
   }
 
   /** Closes file tabs of the pane editor of `paneId`, after asking about unsaved ones. */
   async closeFiles(paneId: string, paths: readonly string[]): Promise<boolean> {
     const closing = { paneId, paths };
     if (!(await this.ask(this.unheldDirty(paths, this.held([], closing))))) return false;
-    this.dropUnheld(paths, this.held([], closing));
+    this.letGo(paths, this.held([], closing), [paneEditorTab(paneId)]);
     this.paneEditors.of(paneId).remove(paths);
     return true;
   }
@@ -94,11 +94,11 @@ export class UnsavedChanges {
     const paths = [...new Set(ids.flatMap((id) => this.pathsOf(id)))];
     const dirty = this.unheldDirty(paths, this.held(ids));
     if (dirty.length === 0) {
-      this.dropUnheld(paths, this.held(ids));
+      this.letGo(paths, this.held(ids), ids);
       return null;
     }
     return this.ask(dirty).then((proceed) => {
-      if (proceed) this.dropUnheld(paths, this.held(ids));
+      if (proceed) this.letGo(paths, this.held(ids), ids);
       return proceed;
     });
   }
@@ -138,8 +138,19 @@ export class UnsavedChanges {
     return paths.filter((path) => !held.has(path) && this.docs.dirtyPaths().includes(path));
   }
 
-  private dropUnheld(paths: readonly string[], held: ReadonlySet<string>): void {
-    for (const path of paths) if (!held.has(path)) this.docs.drop(path);
+  /**
+   * The views `views` let go of the files `paths`: a buffer no other view holds goes, a held one
+   * loses them as its writer.
+   */
+  private letGo(
+    paths: readonly string[],
+    held: ReadonlySet<string>,
+    views: readonly string[],
+  ): void {
+    for (const path of paths) {
+      if (!held.has(path)) this.docs.drop(path);
+      else for (const view of views) this.docs.release(path, view);
+    }
   }
 
   /** Brings a view of `path` to the front. */
