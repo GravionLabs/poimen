@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { Schedules } from "./schedules";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
+import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 
 /** What the open confirmation will do: restart an outdated server, or stop it and quit. */
@@ -34,6 +35,7 @@ function errorText(error: unknown): string {
 @Injectable({ providedIn: "root" })
 export class ServerRestart {
   private readonly bridge = inject(TauriBridge);
+  private readonly quitGuard = inject(QuitGuard);
   private readonly store = inject(SpacesStore);
   private readonly schedules = inject(Schedules);
 
@@ -100,6 +102,7 @@ export class ServerRestart {
     this._error.set(null);
     try {
       if (action === "quit") {
+        if (!(await this.quitGuard.confirm())) return;
         await this.bridge.invoke("quit_and_stop_server");
         return;
       }

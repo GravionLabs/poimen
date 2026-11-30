@@ -1,6 +1,7 @@
-//! The read-only file preview tab (#1004): one file as text or image (#1331), or only a marker,
-//! and a watch that says when the file changed. Nothing here writes.
+//! The file preview tab (#1004): one file as text or image (#1331), or only a marker, and a watch
+//! that says when the file changed. Nothing here writes: saving is `file_write.rs` (#1337).
 
+use crate::file_write::{OwnWrites, content_hash};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
@@ -31,6 +32,8 @@ pub enum Preview {
     Text {
         text: String,
         size: u64,
+        /// [`content_hash`] of the file: what `preview_write` expects.
+        hash: String,
     },
     /// A PNG, JPEG, GIF, WebP or SVG file whose content fits its extension. `data` is the file
     /// in base64.
@@ -40,15 +43,10 @@ pub enum Preview {
         size: u64,
     },
     /// A NUL byte near the start, or content that is not UTF-8.
-    Binary {
-        size: u64,
-    },
+    Binary { size: u64 },
     /// Over `limit` ([`MAX_BYTES`], or [`MAX_IMAGE_BYTES`] for an image); the content is not
     /// sent.
-    TooLarge {
-        size: u64,
-        limit: u64,
-    },
+    TooLarge { size: u64, limit: u64 },
 }
 
 /// The MIME type of the image extension of `path`, `None` for any other file.
@@ -139,6 +137,11 @@ fn read_image(path: &Path, mime: &'static str, size: u64) -> Result<Option<Previ
     }))
 }
 
+/// Whether the content has a NUL byte near its start.
+pub(crate) fn is_binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(SNIFF_BYTES)].contains(&0)
+}
+
 /// Reads `path` (an absolute path of a regular file) for the preview.
 pub fn read(path: &str) -> Result<Preview, String> {
     let path = Path::new(path);
@@ -170,11 +173,12 @@ pub fn read(path: &str) -> Result<Preview, String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Ok(too_large(bytes.len() as u64));
     }
-    if bytes[..bytes.len().min(SNIFF_BYTES)].contains(&0) {
+    if is_binary(&bytes) {
         return Ok(Preview::Binary { size });
     }
+    let hash = content_hash(&bytes);
     match String::from_utf8(bytes) {
-        Ok(text) => Ok(Preview::Text { text, size }),
+        Ok(text) => Ok(Preview::Text { text, size, hash }),
         Err(_) => Ok(Preview::Binary { size }),
     }
 }
@@ -244,19 +248,36 @@ pub fn watch(path: PathBuf, changed: impl Fn() + Send + 'static) -> Option<Handl
     Some(Handle { stop: tx })
 }
 
-/// The running watches by path.
+/// The running watches by path, and what the app wrote itself.
 #[derive(Default)]
-pub struct Watches(Mutex<HashMap<String, Handle>>);
+pub struct Watches {
+    running: Mutex<HashMap<String, Handle>>,
+    pub(crate) own: OwnWrites,
+}
+
+/// [`watch`] without the changes that left the file as the app itself wrote it (#1337).
+pub(crate) fn watch_outside(
+    path: PathBuf,
+    own: OwnWrites,
+    changed: impl Fn() + Send + 'static,
+) -> Option<Handle> {
+    let file = path.clone();
+    watch(path, move || {
+        if !own.is_own(&file) {
+            changed();
+        }
+    })
+}
 
 /// Starts the watch of `path`: a `file-preview` event `{ path }` follows each change. Watching the
 /// same path again replaces the watch. Read only.
 #[tauri::command]
 pub fn preview_watch(app: AppHandle, watches: State<'_, Watches>, path: String) {
     let name = path.clone();
-    let handle = watch(PathBuf::from(&path), move || {
+    let handle = watch_outside(PathBuf::from(&path), watches.own.clone(), move || {
         let _ = app.emit("file-preview", serde_json::json!({ "path": name }));
     });
-    if let Ok(mut map) = watches.0.lock() {
+    if let Ok(mut map) = watches.running.lock() {
         match handle {
             Some(h) => map.insert(path, h),
             None => map.remove(&path),
@@ -267,7 +288,7 @@ pub fn preview_watch(app: AppHandle, watches: State<'_, Watches>, path: String) 
 /// Stops the watch of `path`.
 #[tauri::command]
 pub fn preview_unwatch(watches: State<'_, Watches>, path: String) {
-    if let Ok(mut map) = watches.0.lock() {
+    if let Ok(mut map) = watches.running.lock() {
         map.remove(&path);
     }
 }
@@ -294,7 +315,8 @@ mod tests {
             read(&path_of(&file)),
             Ok(Preview::Text {
                 text: "# Plan\n".into(),
-                size: 7
+                size: 7,
+                hash: content_hash(b"# Plan\n"),
             })
         );
     }
@@ -400,7 +422,8 @@ mod tests {
                 read(&path_of(&file)),
                 Ok(Preview::Text {
                     text: content.into(),
-                    size: content.len() as u64
+                    size: content.len() as u64,
+                    hash: content_hash(content.as_bytes()),
                 }),
                 "{name}"
             );
@@ -481,11 +504,12 @@ mod tests {
         let json = serde_json::to_value(Preview::Text {
             text: "x".into(),
             size: 1,
+            hash: "h".into(),
         })
         .unwrap();
         assert_eq!(
             json,
-            serde_json::json!({ "state": "text", "text": "x", "size": 1 })
+            serde_json::json!({ "state": "text", "text": "x", "size": 1, "hash": "h" })
         );
     }
 

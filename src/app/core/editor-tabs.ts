@@ -62,6 +62,12 @@ export function changesDir(id: string): string | null {
 /** Prefix of a file preview tab id; the rest is the absolute path of the file (#1004). */
 const PREVIEW_TAB_PREFIX = "preview:";
 
+/** What `of` reads from the id of a group's active tab; `null` without a tab. */
+export function ofActiveTab(of: (id: string) => string | null) {
+  return (group: EditorGroup): string | null =>
+    group.activeId === null ? null : of(group.activeId);
+}
+
 /** The id of the preview tab of the file `path` (at most one per file). */
 export function previewTab(path: string): string {
   return PREVIEW_TAB_PREFIX + path;
@@ -326,6 +332,14 @@ export class EditorTabs {
   /** The titles of the open preview tabs by tab id: the tab bar, the "All tabs" menu and the recent tabs agree (#1466). */
   readonly previewTitles = computed(() => previewTitlesOf([...this.openIds()]));
 
+  /** The ids of the tabs with unsaved changes; the tab bar marks them. */
+  readonly unsaved = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Asked before tabs close (#1337): `null` closes them at once, else the answer says whether they
+   * close.
+   */
+  closeGuard: ((ids: readonly string[]) => Promise<boolean> | null) | null = null;
+
   constructor() {
     effect(() => {
       const id = this.activeId();
@@ -499,7 +513,15 @@ export class EditorTabs {
    * tab of a group removes the group, unless it is the only one.
    */
   close(paneId: string): void {
-    if (this.detach(paneId)) this.forget(paneId);
+    this.guarded([paneId], () => {
+      if (this.detach(paneId)) this.forget(paneId);
+    });
+  }
+
+  private guarded(ids: readonly string[], close: () => void): void {
+    const answer = this.closeGuard?.(ids);
+    if (!answer) close();
+    else void answer.then((proceed) => proceed && close());
   }
 
   /**
@@ -532,6 +554,10 @@ export class EditorTabs {
   }
 
   closeAll(): void {
+    this.guarded([...this.openIds()], () => this.removeAll());
+  }
+
+  private removeAll(): void {
     this.groups.set([{ id: 1, tabs: [], activeId: null }]);
     this.layout.set({ kind: "group", id: 1 });
     this.focusedId.set(1);

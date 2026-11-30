@@ -36,6 +36,8 @@ export interface TabBarItem {
   attention?: boolean;
   /** Shows an unread badge. */
   unread?: boolean;
+  /** Marks unsaved changes. */
+  dirty?: boolean;
   /** A quiet mark after the label; the text is its tooltip. */
   note?: string;
   /** The icon of the tab kind (#1033); the app draws it in the tab, the "All tabs" menu shows it too. */

@@ -19,6 +19,7 @@ const tabs = [
   { id: "b", label: "finished", unread: true },
   { id: "c", label: "calm" },
   { id: "d", label: "old host", note: "Runs on poimen-pty-host 0.15.0; bundled is 0.16.0" },
+  { id: "e", label: "edited.txt", dirty: true },
 ];
 
 describe("TabBar attention and unread marks", () => {
@@ -43,14 +44,34 @@ describe("TabBar attention and unread marks", () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const rows = [...root.querySelectorAll(".tab")];
-    expect(rows.map((t) => t.classList.contains("attention"))).toEqual([true, false, false, false]);
+    expect(rows.map((t) => t.classList.contains("attention"))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(rows.map((t) => t.querySelector(".unread") !== null)).toEqual([
       false,
       true,
       false,
       false,
+      false,
     ]);
-    expect(rows.map((t) => t.querySelector(".note") !== null)).toEqual([false, false, false, true]);
+    expect(rows.map((t) => t.querySelector(".note") !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(rows.map((t) => t.querySelector('[aria-label="Unsaved changes"]') !== null)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
     expect(rows[3].querySelector<HTMLElement>(".note")!.title).toContain("0.15.0");
   });
 });

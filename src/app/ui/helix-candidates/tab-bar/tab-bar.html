@@ -66,6 +66,9 @@
       @if (tab.unread) {
         <span class="unread" role="img" aria-label="Unread"></span>
       }
+      @if (tab.dirty) {
+        <span class="dirty" role="img" aria-label="Unsaved changes"></span>
+      }
       <button
         type="button"
         class="close"

@@ -1,0 +1,41 @@
+@if (unsaved.question(); as question) {
+  <app-dialog-shell
+    size="sm"
+    heading="Save changes?"
+    [alert]="true"
+    (cancelled)="question.answer('cancel')"
+    (confirmed)="question.answer('save')"
+  >
+    <p class="hint">Unsaved changes are lost when you discard them.</p>
+    <ul class="files" aria-label="Unsaved files">
+      @for (path of question.paths; track path) {
+        <li>{{ path }}</li>
+      }
+    </ul>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="cancel"
+        (click)="question.answer('cancel')"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="discard"
+        (click)="question.answer('discard')"
+      >
+        Discard
+      </button>
+      <button type="button" hx-button class="confirm" (click)="question.answer('save')">
+        Save
+      </button>
+    </div>
+  </app-dialog-shell>
+}

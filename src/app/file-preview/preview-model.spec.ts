@@ -79,7 +79,7 @@ describe("previewNotice", () => {
       "(21.0 MiB, the limit is 20 MiB)",
     );
     expect(previewNotice({ state: "image", mime: "image/png", data: "", size: 0 })).toBeNull();
-    expect(previewNotice({ state: "text", text: "x", size: 1 })).toBeNull();
+    expect(previewNotice({ state: "text", text: "x", size: 1, hash: "h" })).toBeNull();
   });
 });
 

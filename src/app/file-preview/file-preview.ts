@@ -14,8 +14,11 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
+import { DiffEditor } from "../changes/diff-editor";
+import { EditorDocuments, isDirty } from "../core/editor-documents";
 import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
+import { UnsavedChanges } from "../core/unsaved-changes";
 import { renderMarkdown } from "../github/markdown";
 import { renderDiagrams } from "../github/markdown-diagrams";
 import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
@@ -28,22 +31,25 @@ import {
   type FilePreviewData,
   type PreviewChanged,
 } from "./preview-model";
-import { SourceView } from "./source-view";
+import { SourceView, type SourceEdit } from "./source-view";
 
 type ViewMode = "rendered" | "source";
 
 const count = (value: number) => value.toLocaleString("en-US");
 
 /**
- * A read-only preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
+ * A preview tab (`preview:<path>`, #1004) of one file: Markdown rendered through the
  * sanitizing renderer of the GitHub views and CSV or TSV as a table (#1334), both with a toggle to
  * the source, other text as highlighted source, images through `ImageView`. Binary files, text over
  * 1 MiB and images over 20 MiB show a notice. It follows the file: the backend
- * watches it (`preview_watch`) and a `file-preview` event reads it again. Never writes.
+ * watches it (`preview_watch`) and a `file-preview` event reads it again.
+ *
+ * "Edit" makes a text editable (#1337, ADR 0024). The buffer lives in `EditorDocuments`; Save
+ * (Ctrl/Cmd+S) writes it, and a change on disk while it is dirty asks Reload, Keep mine or Compare.
  */
 @Component({
   selector: "app-file-preview",
-  imports: [HxButton, HxSelectButton, ImageView, SourceView, HxMessage, CsvView],
+  imports: [HxButton, HxSelectButton, ImageView, SourceView, HxMessage, CsvView, DiffEditor],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -90,8 +96,20 @@ const count = (value: number) => value.toLocaleString("en-US");
       display: flex;
       flex-direction: column;
     }
-    .body :is(app-csv-view, app-source-view, app-image-view) {
+    .body :is(app-csv-view, app-source-view, app-image-view, app-diff-editor) {
       flex: 1;
+    }
+    .conflict {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2);
+      padding: var(--h-space-1) var(--h-space-2);
+      border-bottom: 1px solid var(--h-content-border-color);
+      font-size: var(--h-font-size-xs);
+    }
+    .save-error {
+      margin: var(--h-space-1) var(--h-space-2);
     }
     .markdown {
       flex: 1;
@@ -136,6 +154,7 @@ const count = (value: number) => value.toLocaleString("en-US");
 export class FilePreview {
   private readonly bridge = inject(TauriBridge);
   private readonly editor = inject(ExternalEditor);
+  private readonly documents = inject(EditorDocuments);
 
   protected readonly filePath = signal("");
   /** The absolute path of the file. A decorator input: the specs run without the compiler transform. */
@@ -151,17 +170,55 @@ export class FilePreview {
     { label: "Source", value: "source" },
   ]);
 
+  /** The buffer of the file; there is one once it was read as text. */
+  protected readonly doc = computed(() => this.documents.document(this.filePath()));
+  protected readonly dirty = computed(() => {
+    const doc = this.doc();
+    return !!doc && isDirty(doc);
+  });
+  /** The shown text: the buffer. A dirty one stays whatever happened to the file. */
+  protected readonly text = computed(() => {
+    const doc = this.doc();
+    return doc && (this.data()?.state === "text" || this.dirty()) ? doc.text : null;
+  });
+  /** Why there is nothing to show but a message. */
+  protected readonly problem = computed(() => (this.dirty() ? null : this.error()));
+  protected readonly editing = computed(() => this.text() !== null && !!this.doc()?.editing);
+  /** The disk version against the buffer, while "Compare" is open. */
+  private readonly compare = signal(false);
+  protected readonly comparison = computed(() => {
+    const doc = this.doc();
+    const disk = doc?.conflict?.text;
+    return this.compare() && doc && typeof disk === "string" ? { disk, buffer: doc.text } : null;
+  });
+  protected readonly conflictText = computed(() => {
+    switch (this.doc()?.conflict?.kind) {
+      case "changed":
+        return "The file changed on disk. Your changes are not saved.";
+      case "deleted":
+        return "The file was deleted. Your changes are not saved.";
+      case "unreadable":
+        return `${this.doc()?.conflict?.reason} Your changes are not saved.`;
+      default:
+        return null;
+    }
+  });
+
   protected readonly name = computed(() => fileName(this.filePath()));
   protected readonly dir = computed(() => this.filePath().slice(0, -this.name().length));
   protected readonly notice = computed(() => {
     const data = this.data();
-    return data ? previewNotice(data) : null;
+    return data && !this.dirty() ? previewNotice(data) : null;
+  });
+  protected readonly imageData = computed(() => {
+    const data = this.data();
+    return data?.state === "image" ? data : null;
   });
   /** The parsed CSV or TSV text, `null` for any other file and for an empty one. */
   private readonly parsed = computed(() => {
-    const data = this.data();
+    const text = this.text();
     const delimiter = tableDelimiter(this.filePath());
-    return data?.state === "text" && delimiter ? parseTable(data.text, delimiter) : null;
+    return text !== null && delimiter ? parseTable(text, delimiter) : null;
   });
   /** Why there is no table although the file has records: the source only, said in the header. */
   protected readonly limit = computed(() => {
@@ -172,7 +229,7 @@ export class FilePreview {
   });
   /** Markdown text or a table: the toggle is offered. */
   protected readonly canToggle = computed(() => {
-    if (this.data()?.state !== "text") return false;
+    if (this.text() === null) return false;
     const parsed = this.parsed();
     return isMarkdown(this.filePath()) || (parsed !== null && typeof parsed !== "string");
   });
@@ -183,10 +240,8 @@ export class FilePreview {
     return this.rendered() && typeof parsed !== "string" ? parsed : null;
   });
   protected readonly html = computed(() => {
-    const data = this.data();
-    return data?.state === "text" && this.rendered() && !this.table()
-      ? renderMarkdown(data.text)
-      : "";
+    const text = this.text();
+    return text !== null && this.rendered() && !this.table() ? renderMarkdown(text) : "";
   });
 
   /** The rendered Markdown, while it is shown. */
@@ -195,9 +250,9 @@ export class FilePreview {
     this.markdown.set(ref?.nativeElement ?? null);
   }
 
-  private run = 0;
-
   constructor() {
+    // Closing the tab or the app asks about this file's changes.
+    inject(UnsavedChanges);
     let unlisten: (() => void) | undefined;
     let destroyed = false;
     void this.bridge
@@ -211,6 +266,9 @@ export class FilePreview {
       untracked(() => {
         this.data.set(null);
         this.error.set(null);
+        this.compare.set(false);
+        // A file in editing comes back in its source.
+        if (this.documents.document(path)?.editing) this.view.set("source");
         void this.bridge.invoke("preview_watch", { path });
         void this.read();
       });
@@ -238,17 +296,63 @@ export class FilePreview {
 
   private async read(): Promise<void> {
     const path = this.filePath();
-    const run = ++this.run;
     try {
-      const data = await this.bridge.invoke<FilePreviewData>("preview_read", { path });
-      if (run !== this.run) return;
+      const data = await this.documents.read(path);
+      if (!data || path !== this.filePath()) return;
       this.data.set(data);
       this.error.set(null);
     } catch (e) {
-      if (run !== this.run) return;
+      if (path !== this.filePath()) return;
       this.data.set(null);
       this.error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** "Edit" shows the source: that is where the text is edited. */
+  protected toggleEdit(): void {
+    const editing = !this.editing() || this.rendered();
+    if (editing) this.view.set("source");
+    this.documents.setEditing(this.filePath(), editing);
+  }
+
+  protected edit(change: SourceEdit): void {
+    this.documents.edit(this.filePath(), change.text, change.history);
+  }
+
+  /** Read once per view: the view keeps its own state afterwards. */
+  protected history(): unknown {
+    return this.documents.history(this.filePath());
+  }
+
+  protected save(): void {
+    void this.documents.save(this.filePath()).then((result) => {
+      // A save that created the file again is not reported by the watch.
+      if (result === "saved" && this.data()?.state !== "text") void this.read();
+    });
+  }
+
+  protected reload(): void {
+    this.compare.set(false);
+    this.documents.reload(this.filePath());
+    // What the file is now decides what is shown.
+    void this.read();
+  }
+
+  protected keepMine(): void {
+    this.compare.set(false);
+    this.documents.keepMine(this.filePath());
+  }
+
+  protected toggleCompare(): void {
+    this.compare.update((open) => !open);
+  }
+
+  @HostListener("keydown", ["$event"])
+  protected onKey(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() !== "s" || !this.doc()) return;
+    event.preventDefault();
+    this.save();
   }
 
   protected openInEditor(): void {

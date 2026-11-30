@@ -20,6 +20,32 @@
       (valueChange)="view.set($any($event))"
     />
   }
+  @if (text() !== null) {
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="edit"
+      [attr.aria-pressed]="editing() && !rendered()"
+      (click)="toggleEdit()"
+    >
+      Edit
+    </button>
+    @if (editing() || dirty()) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        class="save"
+        [disabled]="!dirty() || !!doc()?.conflict || !!doc()?.saving"
+        (click)="save()"
+      >
+        Save
+      </button>
+    }
+  }
   <button
     type="button"
     hx-button
@@ -32,25 +58,86 @@
     Open in editor
   </button>
 </header>
+@if (conflictText(); as conflict) {
+  <div class="conflict">
+    <hx-message severity="warn" size="small">{{ conflict }}</hx-message>
+    <span class="spacer"></span>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="reload"
+      (click)="reload()"
+    >
+      Reload
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="keep-mine"
+      (click)="keepMine()"
+    >
+      Keep mine
+    </button>
+    @if (doc()?.conflict?.text !== null) {
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        class="compare"
+        [attr.aria-pressed]="!!comparison()"
+        (click)="toggleCompare()"
+      >
+        Compare
+      </button>
+    }
+  </div>
+}
+@if (doc()?.error; as failure) {
+  <hx-message class="save-error" severity="error" size="small">
+    Not saved: {{ failure }}
+  </hx-message>
+}
 <section class="body">
-  @if (error(); as message) {
+  @if (comparison(); as versions) {
+    @defer (on immediate) {
+      <app-diff-editor
+        [old]="versions.disk"
+        [new]="versions.buffer"
+        [path]="filePath()"
+        [commentable]="false"
+        layout="split"
+      />
+    }
+  } @else if (problem(); as message) {
     <hx-message class="note problem" severity="error" size="small">{{ message }}</hx-message>
-  } @else if (data(); as shown) {
-    @if (notice(); as text) {
-      <p class="note">{{ text }}</p>
-    } @else if (shown.state === "image") {
-      <app-image-view [name]="name()" [mime]="shown.mime" [data]="shown.data" />
-    } @else if (shown.state === "text") {
-      @if (table(); as rows) {
-        <app-csv-view [table]="rows" />
-      } @else if (rendered()) {
-        <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
-      } @else {
-        @defer {
-          <app-source-view [path]="filePath()" [text]="shown.text" />
-        }
+  } @else if (notice(); as message) {
+    <p class="note">{{ message }}</p>
+  } @else if (text() !== null) {
+    @if (table(); as rows) {
+      <app-csv-view [table]="rows" />
+    } @else if (rendered()) {
+      <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
+    } @else {
+      @defer {
+        <app-source-view
+          [path]="filePath()"
+          [text]="text()!"
+          [editable]="editing()"
+          [history]="history()"
+          (edited)="edit($event)"
+        />
       }
     }
+  } @else if (imageData(); as image) {
+    <app-image-view [name]="name()" [mime]="image.mime" [data]="image.data" />
   } @else {
     <p class="note">Loading…</p>
   }

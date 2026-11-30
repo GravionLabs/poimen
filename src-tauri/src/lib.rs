@@ -18,6 +18,7 @@ mod deliver_command;
 mod deliver_start;
 mod editor;
 mod file_preview;
+mod file_write;
 mod git_sync;
 mod github_branches;
 mod github_issues;
@@ -34,6 +35,7 @@ mod poimen_server;
 mod project;
 mod project_edit;
 mod pull_request;
+mod quit;
 mod remote_runs;
 mod remote_transcripts;
 mod schedules;
@@ -64,7 +66,7 @@ use std::sync::Mutex;
 
 use serde_json::json;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
@@ -1425,24 +1427,6 @@ async fn restart_server(
     .await
 }
 
-/// The confirmed "Quit poimen and stop server": stops the server (ending every terminal), then
-/// quits the app. When the server cannot be stopped the app stays open and the error is returned.
-#[tauri::command]
-async fn quit_and_stop_server(
-    app: AppHandle,
-    backend: State<'_, Shared>,
-    lock: State<'_, StartLock>,
-) -> Result<(), String> {
-    let lock = lock.0.clone();
-    on_backend(backend.inner(), move |b| {
-        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        b.stop_server().map_err(|e| e.to_string())
-    })
-    .await?;
-    app.exit(0);
-    Ok(())
-}
-
 /// The running poimen build's version (Tauri app version).
 #[tauri::command]
 fn app_version(app: AppHandle) -> String {
@@ -2189,6 +2173,8 @@ pub fn run() {
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())
         .manage(file_preview::Watches::default())
+        .manage(quit::Unsaved::default())
+        .on_window_event(quit::on_window_event)
         .manage(scripts::Watches::default())
         .manage(StartLock::default())
         .manage(terminal_colors::TerminalColors::default())
@@ -2206,7 +2192,9 @@ pub fn run() {
                 .unwrap_or_else(settings::default_shortcuts);
             app.set_menu(build_menu(&handle, &shortcuts)?)?;
             app.on_menu_event(|app, event| {
-                let _ = app.emit("menu", event.id().0.clone());
+                if !quit::on_menu(app, &event.id().0) {
+                    let _ = app.emit("menu", event.id().0.clone());
+                }
             });
             if let Some(home) = home_dir() {
                 let handle = handle.clone();
@@ -2250,7 +2238,9 @@ pub fn run() {
             backend_info,
             ensure_backend,
             restart_server,
-            quit_and_stop_server,
+            quit::quit_and_stop_server,
+            quit::set_unsaved,
+            quit::app_quit,
             list_machines,
             reconnect_machine,
             machine_save,
@@ -2415,6 +2405,7 @@ pub fn run() {
             file_preview::preview_read,
             file_preview::preview_watch,
             file_preview::preview_unwatch,
+            file_write::preview_write,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,
@@ -2430,12 +2421,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                // Release controllers; the terminals keep running.
-                app.state::<Shared>().close_streams();
-            }
-        });
+        .run(quit::on_run_event);
 }
 
 #[cfg(test)]

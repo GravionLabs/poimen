@@ -13,7 +13,7 @@ import {
 import { HxTheme } from "@gravionlabs/helix-ui";
 import { MergeView, goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, lineNumbers } from "@codemirror/view";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
 import {
@@ -136,6 +136,8 @@ export class DiffEditor {
   @Input() set layout(value: DiffLayout) {
     this.mode.set(value);
   }
+  /** `false`: line numbers without the comments of a review (the compare view of a file). */
+  @Input() commentable = true;
   private readonly shown = signal<readonly FileComment[]>([]);
   /** The pending comments of the open file; they show as boxes below their lines. */
   @Input() set comments(value: readonly FileComment[] | null) {
@@ -315,7 +317,10 @@ export class DiffEditor {
       EditorView.theme(diffThemeRules(), { dark }),
       EditorView.lineWrapping,
     ];
-    const forSide = (side: Side): Extension[] => [...common, comments(side)];
+    const forSide = (side: Side): Extension[] => [
+      ...common,
+      this.commentable ? comments(side) : lineNumbers(),
+    ];
     const collapse = { margin: 3, minSize: 4 };
     if (layout === "inline") {
       this.view = new EditorView({

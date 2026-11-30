@@ -1,6 +1,7 @@
 //! The native app menu. Its item ids reach the webview as `menu` events, where they run like the
 //! command palette entries and shortcuts of the same id.
 
+use crate::quit::QUIT_MENU_ID;
 use std::collections::BTreeMap;
 
 use tauri::AppHandle;
@@ -46,6 +47,13 @@ fn action_item(
         .or_else(|_| MenuItem::with_id(app, id, text, enabled, None::<&str>))
 }
 
+/// "Quit" as an item of the app: the predefined one ends the app without asking about unsaved
+/// files (`quit.rs`). Only macOS gets the accelerator; elsewhere Ctrl+Q belongs to the terminals.
+fn quit_item(app: &AppHandle) -> tauri::Result<MenuItem<tauri::Wry>> {
+    let accelerator = cfg!(target_os = "macos").then_some("CmdOrCtrl+Q");
+    MenuItem::with_id(app, QUIT_MENU_ID, "Quit poimen", true, accelerator)
+}
+
 pub(crate) fn build_menu(
     app: &AppHandle,
     shortcuts: &BTreeMap<String, String>,
@@ -65,7 +73,7 @@ pub(crate) fn build_menu(
                 &PredefinedMenuItem::hide_others(app, None)?,
                 &PredefinedMenuItem::show_all(app, None)?,
                 &sep()?,
-                &PredefinedMenuItem::quit(app, None)?,
+                &quit_item(app)?,
             ],
         )?)?;
     }
@@ -83,7 +91,7 @@ pub(crate) fn build_menu(
     )?;
     if !cfg!(target_os = "macos") {
         file.append(&sep()?)?;
-        file.append(&PredefinedMenuItem::quit(app, None)?)?;
+        file.append(&quit_item(app)?)?;
     }
     menu.append(&file)?;
     let edit = Submenu::with_items(
