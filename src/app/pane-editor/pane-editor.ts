@@ -132,6 +132,7 @@ export class PaneEditor {
 
   /** Shows the file the tree reported; its path is relative to `root`. */
   protected show(root: string, path: string): void {
+    this.state().position.set(null);
     this.state().file.set(joinPath(root, path));
   }
 

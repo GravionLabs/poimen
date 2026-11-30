@@ -185,6 +185,30 @@ fn the_root_of_a_pane_is_the_git_root_of_its_directory() {
 }
 
 #[test]
+fn a_file_is_found_below_the_root_of_its_pane_only() {
+    let dir = temp("pane-file");
+    touch(&dir, &["repo/.git/HEAD", "repo/deep/a.rs", "other/b.rs"]);
+    let repo = dir.join("repo");
+    let mut snapshot = snapshot(None, None, Some(&repo.join("deep")));
+    snapshot.terminals[0].terminal_id = "t1".into();
+    let of = |path: PathBuf| file_of("t1", path.to_str().unwrap(), &snapshot).unwrap();
+    let found = of(repo.join("deep/../deep/./a.rs")).unwrap();
+    assert_eq!(found.path, "deep/a.rs");
+    assert_eq!(found.root, root_of("t1", &snapshot).unwrap());
+    // `..` leaves the root although the text starts with it.
+    assert_eq!(of(repo.join("../other/b.rs")), None);
+    assert_eq!(of(dir.join("other/b.rs")), None);
+    assert_eq!(of(repo.join("deep")), None);
+    assert_eq!(of(repo.join("missing.rs")), None);
+    assert!(file_of("nope", "/x", &snapshot).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.join("other/b.rs"), repo.join("link.rs")).unwrap();
+        assert_eq!(of(repo.join("link.rs")), None);
+    }
+}
+
+#[test]
 fn only_space_directories_and_pane_roots_are_allowed() {
     let dir = temp("roots");
     touch(

@@ -192,6 +192,7 @@ describe("parseSettings", () => {
       usage: { claude: true },
       repoColors: {},
       paneEditorPlacement: "beside",
+      fileLinksOpen: "external",
       home: "/Users/x",
       warnings: ["w"],
     });

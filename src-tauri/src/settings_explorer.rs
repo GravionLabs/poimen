@@ -43,3 +43,27 @@ pub(super) fn resolve_explorer(value: &Value, s: &mut Settings) {
             .push("explorer.showHidden must be true or false".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::settings::resolve;
+
+    fn rows(json: &str) -> crate::settings::Settings {
+        resolve(Some(json), || None)
+    }
+
+    #[test]
+    fn explorer_settings_invalid_warn_and_keep_defaults() {
+        for json in [
+            r#"{"explorer":{"roots":[]}}"#,
+            r#"{"explorer":{"roots":["relative"]}}"#,
+            r#"{"explorer":{"roots":"/srv"}}"#,
+            r#"{"explorer":"x"}"#,
+        ] {
+            let s = rows(json);
+            assert_eq!(s.explorer_roots, ["~"], "{json}");
+            assert_eq!(s.warnings.len(), 1, "{json}");
+        }
+        assert_eq!(rows(r#"{"explorer":{"showHidden":1}}"#).warnings.len(), 1);
+    }
+}

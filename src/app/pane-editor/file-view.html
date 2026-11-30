@@ -5,7 +5,12 @@
   <p class="note">{{ message }}</p>
 } @else if (text() !== null) {
   @defer (on immediate) {
-    <app-source-view [path]="filePath()" [text]="text()!" />
+    <app-source-view
+      [path]="filePath()"
+      [text]="text()!"
+      [position]="target()"
+      (positioned)="positioned.emit()"
+    />
   }
 } @else if (image(); as image) {
   <app-image-view [name]="name()" [mime]="image.mime" [data]="image.data" />

@@ -331,6 +331,47 @@ pub async fn fs_pane_root(backend: State<'_, Shared>, pane: String) -> Result<St
     .await
 }
 
+/// A file below the root of a pane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PaneFile {
+    /// The root, as `fs_pane_root` answers it.
+    pub root: String,
+    /// The file relative to `root`, with `/`.
+    pub path: String,
+}
+
+/// The file `path` (absolute) below the root of the terminal `pane`, with symlinks, `.` and `..`
+/// resolved; `None` for a file outside the root and for anything that is not a file.
+fn file_of(pane: &str, path: &str, snapshot: &Snapshot) -> Result<Option<PaneFile>, String> {
+    let root = root_of(pane, snapshot)?;
+    let Some(file) = canonical(path).filter(|f| f.is_file()) else {
+        return Ok(None);
+    };
+    let Some(below) = canonical(&root).and_then(|r| file.strip_prefix(r).ok().map(Path::to_owned))
+    else {
+        return Ok(None);
+    };
+    let parts: Vec<_> = below.iter().map(|p| p.to_string_lossy()).collect();
+    Ok(Some(PaneFile {
+        root,
+        path: parts.join("/"),
+    }))
+}
+
+/// Where the file `path` of a terminal link is in the pane editor of `pane` (#1404): `null` when
+/// it is outside the pane's root. Read only.
+#[tauri::command]
+pub async fn fs_pane_file(
+    backend: State<'_, Shared>,
+    pane: String,
+    path: String,
+) -> Result<Option<PaneFile>, String> {
+    crate::on_backend(backend.inner(), move |b| {
+        file_of(&pane, &path, &b.snapshot().map_err(|e| e.to_string())?)
+    })
+    .await
+}
+
 /// The entries of the directory `dir` below `root`. Read only.
 #[tauri::command]
 pub async fn fs_list(
