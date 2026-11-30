@@ -37,10 +37,8 @@
       [hidden]="!editor.treeOpen()"
       [style.width.px]="editor.treeWidth()"
       [root]="root"
-      [expanded]="editor.expanded()"
-      [selected]="editor.file()"
-      (expandedChange)="editor.expanded.set($event)"
-      (opened)="editor.file.set($event)"
+      [view]="editor.tree()"
+      (opened)="show(root, $event.path)"
     />
     @if (editor.treeOpen()) {
       <div

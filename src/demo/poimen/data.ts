@@ -560,6 +560,21 @@ export const CHANGES = {
   })),
 };
 
+/** What `fs_list` answers for the tree of the space panel, by directory. */
+export const FILES: Record<string, { name: string; kind: "dir" | "file"; ignored: boolean }[]> = {
+  "": [
+    { name: "src", kind: "dir", ignored: false },
+    { name: "node_modules", kind: "dir", ignored: true },
+    { name: "angular.json", kind: "file", ignored: false },
+    { name: "package.json", kind: "file", ignored: false },
+    { name: "README.md", kind: "file", ignored: false },
+  ],
+  src: [
+    { name: "demo", kind: "dir", ignored: false },
+    { name: "main.ts", kind: "file", ignored: false },
+  ],
+};
+
 export const CHANGED_FILE = {
   state: "text",
   old: '{\n  "serve": {\n    "configurations": {}\n  }\n}\n',

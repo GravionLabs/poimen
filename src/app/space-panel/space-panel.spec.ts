@@ -192,23 +192,23 @@ describe("space panel: section visibility", () => {
   const titles = (el: HTMLElement) =>
     [...el.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"));
 
-  it("hides Changes outside a git repository and Checks without a pull request", () => {
+  it("always shows Files, hides Changes outside a git repository and Checks without a pull request", () => {
     const { el, show, settle, nodes, pulls } = render(fakeStorage(), rules);
     const workspace = space("a");
     nodes.set([{ workspace, rows: [] }]);
     show(spaceTab("a"));
-    expect(titles(el)).toEqual([]);
+    expect(titles(el)).toEqual(["Files"]);
 
     nodes.set([{ workspace, rows: [], repo: { branch: "feat/x", worktree: false } }]);
     settle();
-    expect(titles(el)).toEqual(["Changes"]);
+    expect(titles(el)).toEqual(["Files", "Changes"]);
 
     pulls.set(new Map([["/work/a", { number: 1 } as BranchPull]]));
     settle();
-    expect(titles(el)).toEqual(["Changes", "Checks"]);
+    expect(titles(el)).toEqual(["Files", "Changes", "Checks"]);
     // The pull request of another space's directory does not count.
     show(spaceTab("b"));
-    expect(titles(el)).toEqual([]);
+    expect(titles(el)).toEqual(["Files"]);
   });
 });
 

@@ -14,8 +14,7 @@ import { TauriBridge } from "../core/tauri";
 import { ImageView } from "../file-preview/image-view";
 import { fileName, previewNotice, type FilePreviewData } from "../file-preview/preview-model";
 import { SourceView } from "../file-preview/source-view";
-import { relativeDir } from "../file-tree/file-tree";
-import { watchDir, type FsChanged } from "../file-tree/file-watch";
+import { relativeDir, watchDir, type FsChanged } from "../file-tree/file-watch";
 
 /**
  * One file of a pane editor, read only: its source in the CodeMirror view of the preview, an image,

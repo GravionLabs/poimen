@@ -93,6 +93,13 @@ beforeEach(async () => {
     return listed;
   });
   tauri.answer("preview_read", (a) => files[a!["path"] as string]);
+  tauri.answer("repo_prefix", () => "");
+  tauri.answer("changes_list", () => ({
+    base: "main",
+    scope: "base",
+    from: "a",
+    files: [{ path: "README.md", status: "modified", conflicted: false, old_path: null }],
+  }));
   TestBed.configureTestingModule({
     providers: [
       { provide: UI_STORAGE, useValue: null },
@@ -222,11 +229,17 @@ describe("PaneEditor", () => {
     expect(tauri.calls("fs_pane_root")).toEqual([{ pane: "t1" }]);
     expect(view.el.querySelector(".root")!.textContent).toBe("/work/alpha");
     expect(view.el.querySelector('[role="tree"]')!.getAttribute("aria-label")).toBe("Files");
-    expect(view.names()).toEqual(["src", "README.md", "app.bin", "build.log"]);
+    expect(view.names()).toEqual(["src", "app.bin", "build.log", "README.md"]);
     expect(view.row("build.log").classList).toContain("ignored");
     expect(view.row("README.md").classList).not.toContain("ignored");
     expect(tauri.calls("fs_watch")).toEqual([{ root: "/work/alpha", dir: "" }]);
     expect(view.el.textContent).toContain("Pick a file in the tree to read it.");
+  });
+
+  it("shows the git status of the pane's root in the shared tree", async () => {
+    const view = await render();
+    expect(tauri.calls("changes_list")).toEqual([{ dir: "/work/alpha", scope: "base" }]);
+    expect(view.item("README.md").querySelector(".letter")!.textContent!.trim()).toBe("M");
   });
 
   it("lists and watches a folder while it is expanded, by click and by keyboard", async () => {

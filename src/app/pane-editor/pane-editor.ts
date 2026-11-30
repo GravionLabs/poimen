@@ -9,6 +9,7 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { joinPath } from "../core/path";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { FileTree } from "../file-tree/file-tree";
@@ -89,6 +90,11 @@ export class PaneEditor {
       if (turn !== this.sequence) return;
       this.error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** Shows the file the tree reported; its path is relative to `root`. */
+  protected show(root: string, path: string): void {
+    this.state().file.set(joinPath(root, path));
   }
 
   protected switchRoot(root: string): void {

@@ -21,6 +21,8 @@ const answers = () => ({
   ],
   fs_watch: null,
   fs_unwatch: null,
+  repo_prefix: "",
+  changes_list: { base: "main", scope: "base", from: "abc", files: [] },
   preview_read: { state: "text", text: "first line\n", size: 11, hash: "h1" },
 });
 
@@ -37,7 +39,7 @@ test("opens the editor of a pane, browses its files and reads one", async ({ pag
   const tree = editor.getByRole("tree", { name: "Files" });
   await expect(tree.getByRole("treeitem")).toHaveCount(3);
 
-  const folder = tree.locator('[data-key="/work/alpha/src"]');
+  const folder = tree.locator('[data-key="src"]');
   await folder.getByText("src", { exact: true }).first().click();
   await expect(folder).toHaveAttribute("aria-expanded", "true");
   await folder.focus();
