@@ -71,7 +71,7 @@ jobs:
 
       - name: Determine version
         id: version
-        uses: GravionLabs/ci/versioning/determine-version@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+        uses: GravionLabs/ci/versioning/determine-version@v1
         with:
           gitversion-config-file: GitVersion.yml
 
@@ -96,7 +96,7 @@ jobs:
       # Commits CHANGELOG.md to main, then tags that commit (create-version-tag runs inside gh-release; a tag created
       # before it would leave git-cliff's --unreleased notes empty), creates the release and closes the issues.
       - name: Create GitHub Release
-        uses: GravionLabs/ci/versioning/gh-release@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+        uses: GravionLabs/ci/versioning/gh-release@v1
         with:
           version: ${{ steps.version.outputs.semver }}
           changelog-file: CHANGELOG.md
@@ -139,7 +139,7 @@ jobs:
 
       - name: Determine version
         id: version
-        uses: GravionLabs/ci/versioning/determine-version@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+        uses: GravionLabs/ci/versioning/determine-version@v1
         with:
           gitversion-config-file: GitVersion.yml
 
@@ -156,7 +156,7 @@ jobs:
       # update-changelog nothing is committed; the git-cliff notes only list the unreleased changes.
       - name: Create GitHub pre-release
         if: ${{ steps.version.outputs.channel == 'rc' }}
-        uses: GravionLabs/ci/versioning/gh-release@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+        uses: GravionLabs/ci/versioning/gh-release@v1
         with:
           version: ${{ steps.version.outputs.semver }}
           changelog-file: CHANGELOG.md
@@ -279,7 +279,7 @@ jobs:
             } >> "$GITHUB_ENV"
           done
 
-      - uses: GravionLabs/ci/tauri/installers@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+      - uses: GravionLabs/ci/tauri/installers@v1
         # tauri-action signs the app and its externalBin sidecars (hardened runtime) and notarizes when the step above
         # exported the Apple variables.
         with:

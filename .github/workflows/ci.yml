@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # cargo fmt --check covers the whole workspace (the app crate too); clippy -D warnings and test (--locked) run
       # for the server crates only, with the toolchain of rust-toolchain.toml.
-      - uses: GravionLabs/ci/rust/ci@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+      - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
           packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host"
@@ -165,7 +165,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # fmt is checked in `rust-server`.
-      - uses: GravionLabs/ci/rust/ci@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+      - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
           packages: "poimen-app"
@@ -195,7 +195,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # fmt is platform-independent and checked in `rust-server`.
-      - uses: GravionLabs/ci/rust/ci@511932d4b5d0d7c77149bb705cfc2b6bae5f2df1 # v1.15.0
+      - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
           packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host"
