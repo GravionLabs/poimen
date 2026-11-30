@@ -12,7 +12,12 @@ import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
-import { dialogOf, expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { FileTree } from "./file-tree";
 import { fileMenu, type MenuTarget } from "./file-tree-actions";
 import { TreeView } from "./file-tree-state";
@@ -272,6 +277,11 @@ describe("file menu: in the tree", () => {
   });
 });
 
+const dialogButton = (el: HTMLElement, label: string) =>
+  [...dialogOf(el).querySelectorAll<HTMLButtonElement>(".dialog-buttons button")].find(
+    (b) => b.textContent!.trim() === label,
+  )!;
+
 describe("file menu: file operations", () => {
   it("creates a file in the folder and shows it after the watch", async () => {
     const { pick, field, enter, changed, names } = await render();
@@ -363,6 +373,21 @@ describe("file menu: file operations", () => {
     await settle();
     expect(tauri.calls("fs_trash")).toEqual([{ root: "/repo/sub", path: "README.md" }]);
     expect(el.querySelector("dialog")).toBeNull();
+  });
+
+  it.each([
+    ["Escape", () => press("Escape")],
+    ["Cancel", (el: HTMLElement) => dialogButton(el, "Cancel").click()],
+    ["Delete", (el: HTMLElement) => dialogButton(el, "Delete").click()],
+  ])("gives the focus back to the opener after %s", async (_, close) => {
+    const { pick, el, settle } = await render();
+    const opener = focusOpener();
+    await pick("README.md", "Delete…");
+    expectFocusInside(el);
+    close(el);
+    await settle();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it("says why a delete failed", async () => {
