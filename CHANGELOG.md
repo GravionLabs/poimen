@@ -5,11 +5,80 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.44.0] — 2026-11-30
+
+### Bug Fixes
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+
+
+### Documentation
+- **adr**: Space panel on the right beside the pane editor (#1423) (#1529)
+- **adr**: Edit files in poimen with CodeMirror 6 (#1336) (#1535)
+
+
+### Features
+- **onboarding**: Reopen the setup from the palette and the Help menu (#1445) (#1522)
+- **harness**: Opencode as a built-in harness (#1518) (#1521)
+- **onboarding**: Opencode in the agent step and a notifications step (#1497) (#1524)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: CSV and TSV as a table (#1334) (#1527)
+- **file-preview**: Tab title is the file name with a file type icon (#1466) (#1528)
+- **space-panel**: Right panel with toggle, width and sections (#1424) (#1530)
+- **space-panel**: Changes and pull request checks sections (#1427) (#1531)
+- **file-preview**: Show images (#1331) (#1526)
+- **changes**: Image diff side by side and as a swipe (#1332) (#1532)
+
+
+### Security
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+- **file-preview**: Mermaid diagrams in rendered Markdown (#1333) (#1525)
+
+
 ## [0.43.0] — 2026-11-30
 
 ### Bug Fixes
 - **scripts**: Dim a hidden script's title with the secondary severity (#1315)
 - **mcp**: Stop_terminal close needs no force for an exited terminal (#1499) (#1502)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.43.0 [skip ci]
 
 
 ### Features
