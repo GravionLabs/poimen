@@ -57,6 +57,7 @@ Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styl
 - MCP `2026-07-28`: tasks, events (push of #1182), skills, opt-in (proposed, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
 - First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
 - Space panel on the right: Files, Changes and Checks of the active space; the pane editor keeps its tree, both trees are one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
+- Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
 
 ## Verification
 
