@@ -2,6 +2,12 @@ import { Injectable, computed, effect, inject, signal } from "@angular/core";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
+import {
+  fileName,
+  previewKind,
+  previewTitles,
+  type PreviewKind,
+} from "../file-preview/preview-model";
 import type { Mode } from "./backend";
 import {
   groupIds,
@@ -112,13 +118,33 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   scripts: "scripts",
   flow: "flow",
   changes: "changes",
-  preview: "preview",
   space: "space",
+};
+
+/** The icon of a preview tab by the kind of its file (#1466). */
+const PREVIEW_ICONS: Record<PreviewKind, IconName> = {
+  markdown: "fileText",
+  text: "fileCode",
+  image: "fileImage",
+  data: "table",
+  other: "file",
 };
 
 /** The icon of a tab kind (#1033); a pane tab has none here: `withKindIcons` takes it from the pane's agent kind (#1215). */
 export function tabKindIcon(id: string): IconName | undefined {
+  const path = previewPath(id);
+  if (path !== null) return PREVIEW_ICONS[previewKind(path)];
   return KIND_ICONS[tabKind(id)];
+}
+
+/**
+ * The titles of the open preview tabs by tab id (#1466), so the tab bar, the "All tabs" menu and the
+ * recent tabs show the same one. See `previewTitles`.
+ */
+export function previewTitlesOf(ids: readonly string[]): Map<string, string> {
+  const paths = ids.map(previewPath).filter((path): path is string => path !== null);
+  const titles = previewTitles(paths);
+  return new Map(paths.map((path) => [previewTab(path), titles.get(path) ?? fileName(path)]));
 }
 
 /** `groups` (tabs by group id) with the icon of each tab's kind set. */
@@ -297,6 +323,8 @@ export class EditorTabs {
   readonly openIds = computed(
     () => new Set(this.groups().flatMap((g) => g.tabs.map((t) => t.paneId))),
   );
+  /** The titles of the open preview tabs by tab id: the tab bar, the "All tabs" menu and the recent tabs agree (#1466). */
+  readonly previewTitles = computed(() => previewTitlesOf([...this.openIds()]));
 
   constructor() {
     effect(() => {
