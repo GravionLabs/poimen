@@ -19,6 +19,7 @@ mod deliver_start;
 mod editor;
 mod file_preview;
 mod file_write;
+mod files;
 mod git_sync;
 mod github_branches;
 mod github_issues;
@@ -1019,16 +1020,6 @@ async fn project_save(
 async fn list_dirs(input: String) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         spaces::list_dirs(&input, home_dir().as_deref(), 50)
-    })
-    .await
-    .map_err(|e| e.to_string())
-}
-
-/// The subdirectories of a directory for the explorer tree; unreadable ones have none.
-#[tauri::command]
-async fn list_child_dirs(path: String, hidden: bool) -> Result<Vec<spaces::DirEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        spaces::child_dirs(&path, home_dir().as_deref(), hidden)
     })
     .await
     .map_err(|e| e.to_string())
@@ -2173,6 +2164,7 @@ pub fn run() {
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())
         .manage(file_preview::Watches::default())
+        .manage(files::Watches::default())
         .manage(quit::Unsaved::default())
         .on_window_event(quit::on_window_event)
         .manage(scripts::Watches::default())
@@ -2308,7 +2300,7 @@ pub fn run() {
             create_space,
             rebuild_space,
             list_dirs,
-            list_child_dirs,
+            files::list_child_dirs,
             app_version,
             app_channel,
             agent_scripts_bin::agent_scripts_program,
@@ -2406,6 +2398,10 @@ pub fn run() {
             file_preview::preview_watch,
             file_preview::preview_unwatch,
             file_write::preview_write,
+            files::fs_list,
+            files::fs_search,
+            files::fs_watch,
+            files::fs_unwatch,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,
