@@ -327,6 +327,11 @@ dialog.dialog .hx-field-label {
   font-weight: inherit;
 }
 
+/* The space panel shrinks in a narrow window before the editor area gets under its minimum (#1424). */
+.hx-app-shell-body:has(> app-space-panel) > .hx-app-shell-main {
+  min-width: 320px;
+}
+
 /* Content of the dialogs (app-dialog-shell): the rules the dialogs share. */
 dialog.dialog label {
   display: flex;

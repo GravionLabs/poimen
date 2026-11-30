@@ -2,6 +2,7 @@ import { Injectable, InjectionToken, inject, signal, type WritableSignal } from 
 import { idLists, withMark } from "./card-marks";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
+import { SpacePanelState, parseSpacePanel, type StoredSpacePanel } from "./space-panel-state";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -61,6 +62,8 @@ export interface LayoutState {
   panelOpen: boolean;
   panelHeight: number;
   panelTab: string;
+  /** The space panel on the right; absent when never stored. */
+  spacePanel?: StoredSpacePanel;
   /** Keys of the last command palette entries run, newest first. */
   recentCommands?: string[];
   /** The user's order of the spaces (`space_id`s); spaces not listed follow by number. */
@@ -218,9 +221,12 @@ export function parseLayout(raw: string | null): LayoutState {
       defaultsSeeded,
       machinesHidden,
       onboarding,
+      spacePanel,
     } = data as Record<string, unknown>;
     const setup = parseOnboarding(onboarding);
     if (setup) state.onboarding = setup;
+    const side = parseSpacePanel(spacePanel);
+    if (side) state.spacePanel = side;
     const runGroups = parseKeys(expandedRunGroups);
     if (runGroups) state.expandedRunGroups = runGroups;
     const runs = parseKeys(expandedRuns);
@@ -337,6 +343,7 @@ export class UiState {
   readonly panelOpen = signal(this.initial.panelOpen);
   readonly panelHeight = signal(this.initial.panelHeight);
   readonly panelTab = signal(this.initial.panelTab);
+  readonly spacePanel = new SpacePanelState(this.initial.spacePanel, () => this.save());
   /** Keys of the last command palette entries run, newest first (at most 5). */
   /** The user's space order (`space_id`s, persisted). */
   readonly spaceOrder = signal<readonly string[]>(this.initial.spaceOrder ?? []);
@@ -733,6 +740,7 @@ export class UiState {
       panelOpen: this.panelOpen(),
       panelHeight: this.panelHeight(),
       panelTab: this.panelTab(),
+      spacePanel: this.spacePanel.stored(),
       recentCommands: this.recentCommands().length ? [...this.recentCommands()] : undefined,
       spaceOrder: this.spaceOrder().length ? [...this.spaceOrder()] : undefined,
       pinnedSpaces: this.pinnedSpaces().length ? [...this.pinnedSpaces()] : undefined,

@@ -10,6 +10,8 @@
     slot="toolbar"
     [outputOpen]="ui.panelOpen()"
     (outputToggle)="ui.togglePanel()"
+    [spacePanelOpen]="ui.spacePanel.open()"
+    (spacePanelToggle)="ui.spacePanel.toggle()"
     [theme]="theme$()"
     [fixedBy]="fixedBy()"
     (themeChange)="setTheme($event)"
@@ -68,6 +70,9 @@
       <app-bottom-panel [style.height.px]="ui.panelHeight()" (paneChosen)="openPaneById($event)" />
     }
   </div>
+  @if (ui.spacePanel.open()) {
+    <app-space-panel slot="panel" />
+  }
   <app-status-bar
     slot="status"
     [connection]="store.connection()"

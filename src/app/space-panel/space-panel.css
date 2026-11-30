@@ -1,0 +1,61 @@
+/* The shell does not shrink its panel; this one gives way so the editor area keeps its minimum
+   (`src/styles.css`). */
+:host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-width: 220px;
+  min-height: 0;
+}
+
+.resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  background: var(--h-primary-color);
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  padding: var(--h-space-2) var(--h-space-3);
+  font-size: var(--h-font-size-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sections {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.section-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--h-space-1);
+}
+
+.note {
+  margin: 0;
+  padding: 0 var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+.empty {
+  margin: auto;
+  padding: var(--h-space-3);
+  text-align: center;
+  color: var(--h-text-muted-color);
+}
