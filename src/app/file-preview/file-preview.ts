@@ -2,9 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   HostListener,
   Input,
+  ViewChild,
   computed,
+  afterRenderEffect,
   effect,
   inject,
   signal,
@@ -14,6 +17,7 @@ import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
 import { ExternalEditor } from "../core/external-editor";
 import { TauriBridge } from "../core/tauri";
 import { renderMarkdown } from "../github/markdown";
+import { renderDiagrams } from "../github/markdown-diagrams";
 import {
   fileName,
   isMarkdown,
@@ -104,6 +108,13 @@ type ViewMode = "rendered" | "source";
       border: 1px solid var(--h-content-border-color);
       padding: calc(var(--h-space-1) * 0.5) var(--h-space-2);
     }
+    .markdown ::ng-deep .mermaid-diagram {
+      overflow: auto;
+    }
+    .markdown ::ng-deep .mermaid-error {
+      color: var(--h-text-muted-color);
+      white-space: pre-wrap;
+    }
     .note {
       margin: auto;
       max-width: 420px;
@@ -147,6 +158,12 @@ export class FilePreview {
     return data?.state === "text" && this.rendered() ? renderMarkdown(data.text) : "";
   });
 
+  /** The rendered Markdown, while it is shown. */
+  private readonly markdown = signal<HTMLElement | null>(null);
+  @ViewChild("markdown") set markdownRef(ref: ElementRef<HTMLElement> | undefined) {
+    this.markdown.set(ref?.nativeElement ?? null);
+  }
+
   private run = 0;
 
   constructor() {
@@ -168,10 +185,24 @@ export class FilePreview {
       });
       onCleanup(() => void this.bridge.invoke("preview_unwatch", { path }));
     });
+    // Runs when the new text is in the page.
+    afterRenderEffect(() => {
+      this.html();
+      if (this.markdown()) this.drawDiagrams();
+    });
+    // A theme or color scheme change sets attributes of `<html>`: the diagrams follow it.
+    const colors = new MutationObserver(() => this.drawDiagrams());
+    colors.observe(document.documentElement, { attributes: true });
     inject(DestroyRef).onDestroy(() => {
+      colors.disconnect();
       destroyed = true;
       unlisten?.();
     });
+  }
+
+  private drawDiagrams(): void {
+    const rendered = untracked(this.markdown);
+    if (rendered) void renderDiagrams(rendered);
   }
 
   private async read(): Promise<void> {
