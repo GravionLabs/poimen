@@ -209,10 +209,11 @@ jobs:
           # The tag of a stable release or an rc; a beta has no tag and builds the commit of the dispatch.
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
 
-      # poimen-server and its PTY host poimen-pty-host ship next to the app (bundle.externalBin in
-      # tauri.bundle.conf.json, which needs the target-suffixed files at build time); the app looks beside its own
-      # executable first, the server finds the host beside itself. On the rc channel the sidecars are
-      # poimen-server-rc and poimen-pty-host-rc (externalBin of tauri.rc.conf.json).
+      # poimen-server, its PTY host poimen-pty-host and the agent-scripts runner of the pinned tag (ADR 0019, #1316)
+      # ship next to the app (bundle.externalBin in tauri.bundle.conf.json, which needs the target-suffixed files at
+      # build time); the app looks beside its own executable first, the server finds the host beside itself. On the
+      # rc channel the sidecars are poimen-server-rc, poimen-pty-host-rc and agent-scripts-rc (externalBin of
+      # tauri.rc.conf.json).
       - name: Build the poimen-server sidecar
         shell: bash
         run: |
@@ -322,7 +323,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # poimen-server (with the poimen-pty-host it starts its terminals in) for Linux hosts reached over SSH
+  # poimen-server (with the poimen-pty-host it starts its terminals in and the agent-scripts runner a script pane runs,
+  # ADR 0019) for Linux hosts reached over SSH
   # (`poimen-server stdio`, #278): static musl binaries, so no glibc version matters, attached as
   # poimen-server-<version>-<target>.tar.gz. A beta has no release: workflow artifacts.
   server-linux:
@@ -353,6 +355,8 @@ jobs:
           rustup target add "${{ matrix.target }}"
           cd src-tauri
           cargo build --release --locked -p poimen-server -p poimen-pty-host --target "${{ matrix.target }}"
+          # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
+          cargo build --release --locked -p agent-scripts --bin agent-scripts --target "${{ matrix.target }}"
 
       - name: Package
         run: |
@@ -362,15 +366,20 @@ jobs:
           release="src-tauri/target/${{ matrix.target }}/release"
           # The server starts its terminals in the PTY host next to it (ADR 0009), named for the channel.
           host="poimen-pty-host"
-          if [ "$POIMEN_CHANNEL" = rc ]; then host="poimen-pty-host-rc"; fi
+          # A script pane runs agent-scripts (ADR 0019); the install from the app checks it with --version (ADR 0013).
+          scripts="agent-scripts"
+          if [ "$POIMEN_CHANNEL" = rc ]; then host="poimen-pty-host-rc"; scripts="agent-scripts-rc"; fi
           stage="$(mktemp -d)"
           cp "$release/poimen-server" "$stage/poimen-server"
           cp "$release/poimen-pty-host" "$stage/$host"
-          tar -C "$stage" -czf "dist/$name.tar.gz" poimen-server "$host"
+          cp "$release/agent-scripts" "$stage/$scripts"
+          tar -C "$stage" -czf "dist/$name.tar.gz" poimen-server "$host" "$scripts"
           # The binaries must be static (no glibc) and report their versions and protocols.
-          file "$release/poimen-server" "$release/poimen-pty-host"
+          file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts"
           "$release/poimen-server" --version
           "$release/poimen-pty-host" --version
+          "$release/agent-scripts" --version
+          tar -tzf "dist/$name.tar.gz"
 
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
