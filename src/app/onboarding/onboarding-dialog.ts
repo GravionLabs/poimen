@@ -14,6 +14,7 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { AgentStep } from "./agent-step";
 import { AppearanceStep } from "./appearance-step";
 import { IntegrationsStep } from "./integrations-step";
+import { NotificationsStep } from "./notifications-step";
 import { Onboarding } from "./onboarding";
 import { SpaceStep } from "./space-step";
 import { ToolsStep } from "./tools-step";
@@ -32,6 +33,7 @@ import { ToolsStep } from "./tools-step";
     AgentStep,
     AppearanceStep,
     IntegrationsStep,
+    NotificationsStep,
     SpaceStep,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

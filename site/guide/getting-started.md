@@ -9,11 +9,12 @@ poimen is a window. The terminals, and the agents running in them, belong to `po
 ## First start
 
 1. Start poimen. The status bar shows **poimen connected** and the sidebar lists your spaces (none yet).
-2. **Set up poimen** opens with five steps. Each can be skipped, and writes only what you choose:
+2. **Set up poimen** opens with six steps. Each can be skipped, and writes only what you choose:
    - **Tools**: whether `git`, `gh`, the `gh` login, `claude` and `copilot` are there, with the command that closes a gap. poimen runs `gh auth status` and nothing else; it signs in nowhere.
-   - **Agent**: the agent a new space starts.
+   - **Agent**: the agent a new space starts: Claude Code, Copilot CLI or opencode, whichever is installed.
    - **Appearance**: theme and color scheme.
    - **Integrations**: the agent hooks and the MCP entry. The hooks are how poimen knows whether an agent works, waits or is done.
+   - **Notifications**: the sounds for an agent that is blocked or done, each on or off.
    - **Space**: finish, or finish and open **New space**.
 
    **Set up later** closes it; **Open Setup** in the command palette or under **Settings > General > Setup** brings it back.

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-29
 - Issues: #1442, Feature #1441
+- Amended: 2026-11-30 (#1497): the `agent` step offers opencode, and a `notifications` step is added
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0005](0005-github-views-and-agent-harnesses.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md)
 
 ## Context
@@ -18,7 +19,7 @@ A new user does not learn which tools are missing (`git`, `gh`, a login, an agen
 
 ## Decision
 
-poimen has a first-run setup: one dialog (`app-dialog-shell`) with five steps for the local computer.
+poimen has a first-run setup: one dialog (`app-dialog-shell`) with six steps for the local computer.
 
 ### Rule: no telemetry, no network call
 
@@ -30,13 +31,14 @@ poimen has a first-run setup: one dialog (`app-dialog-shell`) with five steps fo
 
 ### Steps and what each writes
 
-| Step (id)      | What the user does                                                                                    | Writes                                                                                                                                                         |
-| -------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools`        | Sees `git`, `gh`, the `gh` login, `claude` and `copilot` with the command to fix a gap; "Check again" | Nothing                                                                                                                                                        |
-| `agent`        | Picks the default agent among the installed ones of `claude` and `copilot`                            | `config.json`: `agent` of the default template in `spaceTemplates[]` (`set_space_templates`); `spaces.layout` while it is the seeded one (`set_spaces_layout`) |
-| `appearance`   | Picks the theme and the color scheme                                                                  | `config.json`: `theme` (`set_theme`), `colorSchema` (`set_color_schema`)                                                                                       |
-| `integrations` | Installs hooks and the MCP entry, one action per installed agent, or says "Not now"                   | The agent's own files (below), through `hooks_install`; UI state `hooksSeen`, and `hooksOfferDismissed` on "Not now"                                           |
-| `space`        | Finishes setup, with or without opening the "New space" dialog (local directory)                      | No setting; the server stores the space the dialog creates                                                                                                     |
+| Step (id)       | What the user does                                                                                    | Writes                                                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools`         | Sees `git`, `gh`, the `gh` login, `claude` and `copilot` with the command to fix a gap; "Check again" | Nothing                                                                                                                                                        |
+| `agent`         | Picks the default agent among the installed ones of `claude`, `copilot` and `opencode`                | `config.json`: `agent` of the default template in `spaceTemplates[]` (`set_space_templates`); `spaces.layout` while it is the seeded one (`set_spaces_layout`) |
+| `appearance`    | Picks the theme and the color scheme                                                                  | `config.json`: `theme` (`set_theme`), `colorSchema` (`set_color_schema`)                                                                                       |
+| `integrations`  | Installs hooks and the MCP entry, one action per installed agent, or says "Not now"                   | The agent's own files (below), through `hooks_install`; UI state `hooksSeen`, and `hooksOfferDismissed` on "Not now"                                           |
+| `notifications` | Turns the sounds for a blocked and a done agent on or off                                             | `config.json`: `sounds.blocked`, `sounds.done` (`set_sound`, `true` or `false`), only the one switched                                                         |
+| `space`         | Finishes setup, with or without opening the "New space" dialog (local directory)                      | No setting; the server stores the space the dialog creates                                                                                                     |
 
 What `integrations` writes, exactly as `poimen integration install <agent>` does today (rc channel: the `-rc` names):
 
@@ -50,8 +52,10 @@ The MCP entry is skipped when the `poimen` binary is not found, and an entry of 
 
 - Every step can be skipped. A step writes only on an explicit user action, at once, and only the keys above; opening or passing a step writes none of them. Closing setup reverts nothing. The hooks check of `HooksOffer` keeps recording `hooksSeen` whenever it runs, as at every start today; that is not a write of a step.
 - The `agent` step changes only the template without `match`. When the user's config has none, it adds one with a name no other template uses. When the agent changes, it removes that template's `model`, which belongs to the previous harness. Other templates and `layouts[]` stay.
-- How the choice takes effect: the template's agent fills only a root pane without a command of its own (`space_layout::plan`), and the seeded `spaces.layout` gives its root pane the first installed agent. So when the default template's layout is `spaces.layout` and that is a seeded one (equal to what `templates::seeded` writes for any set of the agents `claude` and `copilot`), the step also writes it again, seeded for the installed agents with the chosen one first: a new space starts the chosen agent in the root pane, and the other installed agent still starts in its own pane.
+- How the choice takes effect: the template's agent fills only a root pane without a command of its own (`space_layout::plan`), and the seeded `spaces.layout` gives its root pane the first installed agent. So when the default template's layout is `spaces.layout` and that is a seeded one (equal to what `templates::seeded` writes for any set of the agents `claude`, `copilot` and `opencode`), the step also writes it again, seeded for the installed agents with the chosen one first: a new space starts the chosen agent in the root pane, and the other installed agents still start in their own panes.
 - Any other layout (an edited `spaces.layout`, `layouts[]` `default`, a layout of the default template) is the user's and stays. When its root pane has a command, that command decides what starts there; the step says so, and the choice applies where a root pane has none.
+- opencode is the built-in harness of #1518 and is detected like the other two: a look for its program on the `PATH`, as `seed_space_defaults` does; nothing is run and no network is used. It has no hooks and no MCP entry in setup, so the `tools` and `integrations` steps do not list it.
+- The `notifications` step shows the settings as they are. A configured audio file counts as on, and switching it off replaces the path with `false`, as in the settings view (the step says so). The step adds no setting key, plays no sound by itself and sends no OS notification (#676), so it makes no network call and asks for no permission.
 - The finishing action of `space` closes setup first. "New space" is then the normal dialog: creating the space applies its template and layout, which may start agent panes. That is outside setup and its rule.
 - The `tools` step uses the checks of `machine.check` of the local server; its hook results are shown in `integrations`. A failed or unavailable check is shown in the step and blocks nothing.
 
@@ -61,7 +65,7 @@ In the UI state (`core/ui-state.ts`, `poimen.ui-state`), never in `config.json`:
 
 ```ts
 onboarding?: {
-  lastStep: "tools" | "agent" | "appearance" | "integrations" | "space"; // the step last shown
+  lastStep: "tools" | "agent" | "appearance" | "integrations" | "notifications" | "space"; // the step last shown
   closedAt?: string; // ISO 8601 time of the last close; absent: not closed yet
   outcome?: "completed" | "dismissed"; // set together with closedAt
 };

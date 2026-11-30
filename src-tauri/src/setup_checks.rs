@@ -108,6 +108,13 @@ mod tests {
     }
 
     #[test]
+    fn an_installed_opencode_is_offered_and_can_take_the_root_pane() {
+        let found = agents_for(None, |p| p == "claude" || p == "opencode");
+        assert_eq!(found.agents, ["claude", "opencode"]);
+        assert_eq!(roots(&found, "opencode"), ["opencode", "claude", "shell"]);
+    }
+
+    #[test]
     fn a_seeded_layout_is_recognised_also_after_an_agent_was_added_or_removed() {
         let seeded = templates::seeded(|p| p == "claude").0;
         assert!(agents_for(Some(&seeded), |p| p == "copilot").seeded);

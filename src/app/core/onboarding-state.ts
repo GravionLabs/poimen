@@ -4,6 +4,7 @@ export const SETUP_STEPS = [
   { id: "agent", label: "Agent" },
   { id: "appearance", label: "Appearance" },
   { id: "integrations", label: "Integrations" },
+  { id: "notifications", label: "Notifications" },
   { id: "space", label: "Space" },
 ] as const;
 

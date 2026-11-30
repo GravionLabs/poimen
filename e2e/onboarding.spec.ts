@@ -44,6 +44,8 @@ test.describe("first start", () => {
     await next.click();
     await expect(dialog.getByRole("button", { name: /Install hooks and MCP/ })).toBeVisible();
     await next.click();
+    await expect(dialog.getByRole("switch", { name: "Sound when done" })).toBeVisible();
+    await next.click();
     expect(await saved(page)).toEqual({ lastStep: "space" });
     await dialog.getByRole("button", { name: "Finish", exact: true }).click();
 

@@ -84,6 +84,20 @@ describe("AgentStep (#1443)", () => {
     ]);
   });
 
+  it("offers opencode when it is installed and writes it as the agent (#1497)", async () => {
+    const found = {
+      agents: ["claude", "opencode"],
+      seeded: true,
+      layouts: { opencode: layout("opencode", "claude") },
+    };
+    const { choose, writes } = await setup({ found });
+    await choose("opencode");
+    expect(writes()).toEqual([
+      ["set_space_templates", { templates: [{ name: "default", match: {}, agent: "opencode" }] }],
+      ["set_spaces_layout", { layout: layout("opencode", "claude") }],
+    ]);
+  });
+
   it("leaves an own layout alone and says what starts there", async () => {
     const own = { ...SETTINGS, spacesLayout: { panes: [{ name: "top", command: "htop" }] } };
     const { choose, writes, root } = await setup({
@@ -111,7 +125,7 @@ describe("AgentStep (#1443)", () => {
 
   it("says when no agent is installed", async () => {
     const { root } = await setup({ found: { agents: [], seeded: false, layouts: {} } });
-    expect(root.querySelector(".none")!.textContent).toContain("Neither");
+    expect(root.querySelector(".none")!.textContent).toContain("opencode");
     expect(root.querySelector("hx-select-button")).toBeNull();
   });
 
