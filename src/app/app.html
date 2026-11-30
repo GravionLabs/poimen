@@ -185,11 +185,14 @@
         @if (isSettings(g.activeId)) {
           <app-settings-view />
         }
-        @if (isGithub(g.activeId)) {
+        @if (isView(g.activeId, "github")) {
           <app-github-view />
         }
-        @if (isDeliver(g.activeId)) {
+        @if (isView(g.activeId, "deliver")) {
           <app-deliver-view (paneChosen)="openPaneById($event)" />
+        }
+        @if (isView(g.activeId, "scripts")) {
+          <app-scripts-view />
         }
         @for (flowPaneId of [flowOf(g)]; track flowPaneId) {
           @if (flowPaneId) {
@@ -278,6 +281,11 @@
 <ng-template #deliverIcon>
   <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 2.5v11l9-5.5z" />
+  </svg>
+</ng-template>
+<ng-template #scriptsIcon>
+  <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3M5.5 8h5M5.5 11h5" />
   </svg>
 </ng-template>
 <ng-template #settingsIcon>

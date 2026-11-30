@@ -70,6 +70,7 @@ import {
   spaceOfTab,
   spaceTab,
   tabKind,
+  type TabKind,
   withKindIcons,
   tabPaneId,
   type EditorGroup,
@@ -79,6 +80,7 @@ import { GithubView } from "./github/github-view";
 import { ClaudeLimits } from "./core/claude-limits";
 import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
+import { ScriptsView } from "./scripts/scripts-view";
 import { Keymap } from "./core/keymap";
 import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
@@ -159,6 +161,7 @@ const ZOOM_STEP = 1;
     SettingsView,
     GithubView,
     DeliverView,
+    ScriptsView,
     TabBar,
     SplitPane,
     StatusBar,
@@ -232,6 +235,7 @@ export class App {
     viewChild.required<TemplateRef<unknown>>("notificationsIcon");
   private readonly githubIcon = viewChild.required<TemplateRef<unknown>>("githubIcon");
   private readonly deliverIcon = viewChild.required<TemplateRef<unknown>>("deliverIcon");
+  private readonly scriptsIcon = viewChild.required<TemplateRef<unknown>>("scriptsIcon");
   private readonly settingsIcon = viewChild.required<TemplateRef<unknown>>("settingsIcon");
 
   /** The items of the activity bar, with the SVG templates of app.html. */
@@ -242,6 +246,7 @@ export class App {
       notifications: this.notificationsIcon(),
       github: this.githubIcon(),
       deliver: this.deliverIcon(),
+      scripts: this.scriptsIcon(),
       settings: this.settingsIcon(),
     }),
   );
@@ -249,19 +254,11 @@ export class App {
   /** A click on the activity bar: switch the view; the active one collapses the sidebar. */
   protected selectView(id: string): void {
     const tab = tabOf(id);
-    if (tab === "github") {
-      this.editor.openGithub();
-      return;
-    }
-    if (tab === "deliver") {
-      this.editor.openDeliver();
-      return;
-    }
-    if (tab === "settings") {
-      this.openSettings();
-      return;
-    }
-    this.ui.selectView(id, SIDEBAR_VIEW_IDS);
+    if (tab === "github") this.editor.openGithub();
+    else if (tab === "deliver") this.editor.openDeliver();
+    else if (tab === "scripts") this.editor.openScripts();
+    else if (tab === "settings") this.openSettings();
+    else this.ui.selectView(id, SIDEBAR_VIEW_IDS);
   }
   protected readonly minWidth = SIDEBAR_MIN_WIDTH;
   protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
@@ -942,12 +939,8 @@ export class App {
     return group.activeId === null ? null : previewPath(group.activeId);
   }
 
-  protected isDeliver(id: string | null): boolean {
-    return id !== null && tabKind(id) === "deliver";
-  }
-
-  protected isGithub(id: string | null): boolean {
-    return id !== null && tabKind(id) === "github";
+  protected isView(id: string | null, kind: TabKind): boolean {
+    return id !== null && tabKind(id) === kind;
   }
 
   protected openSettings(): void {

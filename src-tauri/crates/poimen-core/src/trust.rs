@@ -13,9 +13,9 @@ use sha2::{Digest, Sha256};
 use crate::layout::{self, REPO_LAYOUT_FILE};
 use crate::project::{self, PROJECT_FILE};
 
-/// Lower-case hex SHA-256 of `text`.
-pub fn sha256_hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
+/// Lower-case hex SHA-256 of `data` (a text, or the bytes of a file).
+pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
+    Sha256::digest(data.as_ref())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -55,7 +55,7 @@ impl Sources {
             (None, None) => None,
             (Some((_, p)), None) => Some(sha256_hex(p)),
             (None, Some((_, l))) => Some(sha256_hex(l)),
-            (Some((_, p)), Some((_, l))) => Some(sha256_hex(&format!("{p}\0{l}"))),
+            (Some((_, p)), Some((_, l))) => Some(sha256_hex(format!("{p}\0{l}"))),
         }
     }
 

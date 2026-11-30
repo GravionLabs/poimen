@@ -70,6 +70,8 @@ export class RecentTabs {
         return "GitHub";
       case "deliver":
         return "Runs";
+      case "scripts":
+        return "Scripts";
       case "space":
         return `Space: ${spaceOfTab(id)}`;
       case "changes":

@@ -1,12 +1,15 @@
 import type { TemplateRef } from "@angular/core";
 import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
 
+/** The tabs the activity bar opens. */
+type ActivityTab = "github" | "deliver" | "scripts" | "settings";
+
 /** What a click on an item of the activity bar does. */
 export type ActivityTarget =
   /** Switches the sidebar view. */
   | { kind: "view" }
   /** Opens an editor tab. */
-  | { kind: "tab"; tab: "github" | "deliver" | "settings" };
+  | { kind: "tab"; tab: ActivityTab };
 
 interface ActivityEntry {
   id: string;
@@ -22,6 +25,7 @@ export const ACTIVITY_ENTRIES: readonly ActivityEntry[] = [
   { id: "notifications", label: "Notifications", position: "top", target: { kind: "view" } },
   { id: "github", label: "GitHub", position: "top", target: { kind: "tab", tab: "github" } },
   { id: "deliver", label: "Runs", position: "top", target: { kind: "tab", tab: "deliver" } },
+  { id: "scripts", label: "Scripts", position: "top", target: { kind: "tab", tab: "scripts" } },
   {
     id: "settings",
     label: "Settings",
@@ -36,7 +40,7 @@ export const SIDEBAR_VIEW_IDS: readonly string[] = ACTIVITY_ENTRIES.filter(
 ).map((e) => e.id);
 
 /** The tab an id opens, or undefined for a sidebar view and an unknown id. */
-export function tabOf(id: string): "github" | "deliver" | "settings" | undefined {
+export function tabOf(id: string): ActivityTab | undefined {
   const target = ACTIVITY_ENTRIES.find((e) => e.id === id)?.target;
   return target?.kind === "tab" ? target.tab : undefined;
 }

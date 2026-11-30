@@ -1,0 +1,262 @@
+use super::*;
+use crate::test_dir::TestDir;
+use std::collections::BTreeMap;
+use std::sync::mpsc::Receiver;
+
+/// A repository with a project script directory, and a user script directory.
+struct Fixture {
+    _dir: TestDir,
+    repo: PathBuf,
+    user: PathBuf,
+}
+
+fn fixture(name: &str) -> Fixture {
+    let dir = TestDir::new(&format!("poimen-scripts-{name}-"));
+    let repo = dir.join("repo");
+    let user = dir.join("user/scripts");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(repo.join(".agents/scripts")).unwrap();
+    std::fs::create_dir_all(&user).unwrap();
+    Fixture {
+        _dir: dir,
+        repo,
+        user,
+    }
+}
+
+impl Fixture {
+    fn project(&self, file: &str, text: &str) {
+        std::fs::write(self.repo.join(".agents/scripts").join(file), text).unwrap();
+    }
+
+    fn user(&self, file: &str, text: &str) {
+        std::fs::write(self.user.join(file), text).unwrap();
+    }
+
+    fn list(&self, trusted: &TrustedScripts) -> ScriptList {
+        list_scripts(Some(&self.repo), Some(&self.user), trusted)
+    }
+}
+
+const PLAIN: &str = "---\ndescription: Does it\n---\nPrompt.\n";
+/// SHA-256 of [`PLAIN`], computed outside the code under test (`sha256sum`).
+const PLAIN_SHA: &str = "0351d2555d09c4b5ee814cec42c151625ee3c988683a6512b8928ee5443d5f87";
+
+#[test]
+fn a_valid_script_shows_its_name_description_harness_and_triggers() {
+    let f = fixture("valid");
+    f.project(
+        "review.md",
+        "---\nname: review\ndescription: Reviews\nharness: copilot\ntriggers:\n  - schedule: \"0 9 * * 1\"\n    timezone: Europe/Berlin\n  - on: push\n---\nPrompt.\n",
+    );
+    f.user("plain.md", PLAIN);
+    let list = f.list(&TrustedScripts::new());
+    assert!(list.errors.is_empty() && list.project_dir_exists);
+    assert_eq!(
+        list.project_dir,
+        Some(text(&f.repo.join(".agents/scripts")))
+    );
+    assert_eq!(list.user_dir, Some(text(&f.user)));
+    let review = &list.project[0];
+    assert_eq!(review.name, "review");
+    assert_eq!(review.file_name, "review.md");
+    assert_eq!(review.description.as_deref(), Some("Reviews"));
+    assert_eq!(review.harness.as_deref(), Some("copilot"));
+    assert_eq!(
+        review.triggers,
+        ["schedule 0 9 * * 1 (Europe/Berlin)", "unknown trigger"]
+    );
+    let plain = &list.user[0];
+    assert_eq!(plain.name, "plain");
+    assert_eq!(plain.harness.as_deref(), Some("claude"));
+    assert!(plain.triggers.is_empty() && plain.hidden.is_none() && plain.trust.is_none());
+}
+
+#[test]
+fn an_invalid_file_is_listed_with_its_reasons_and_the_others_load() {
+    let f = fixture("invalid");
+    f.project("bad.md", "---\ntimeout: 3h\n---\nPrompt.\n");
+    f.project("good.md", PLAIN);
+    f.user("broken.md", "no frontmatter");
+    let list = f.list(&TrustedScripts::new());
+    let names: Vec<_> = list.project.iter().map(|s| s.file_name.as_str()).collect();
+    assert_eq!(names, ["bad.md", "good.md"]);
+    assert_eq!(
+        list.project[0].errors,
+        ["timeout: \"3h\" is longer than 2h"]
+    );
+    assert!(list.project[1].errors.is_empty());
+    assert_eq!(list.user[0].file_name, "broken.md");
+    assert!(list.user[0].errors[0].starts_with("frontmatter: "));
+}
+
+#[test]
+fn a_user_script_is_hidden_by_a_project_script_of_its_name_even_an_invalid_one() {
+    let f = fixture("hidden");
+    f.project("a.md", PLAIN);
+    f.project(
+        "other-file.md",
+        "---\nname: b\ntimeout: never\n---\nPrompt.\n",
+    );
+    for file in ["a.md", "b.md", "c.md"] {
+        f.user(file, PLAIN);
+    }
+    let list = f.list(&TrustedScripts::new());
+    let hidden: BTreeMap<_, _> = list
+        .user
+        .iter()
+        .map(|s| (s.name.as_str(), s.hidden.as_deref()))
+        .collect();
+    assert_eq!(
+        hidden["a"],
+        Some("Hidden: the project script a.md has the same name and replaces it")
+    );
+    assert_eq!(
+        hidden["b"],
+        Some("Hidden: the project script other-file.md has the same name and replaces it")
+    );
+    assert_eq!(hidden["c"], None);
+}
+
+#[test]
+fn a_project_script_is_trusted_untrusted_or_changed_by_the_stored_hash() {
+    let f = fixture("trust");
+    for file in ["changed.md", "new.md", "trusted.md"] {
+        f.project(file, PLAIN);
+    }
+    f.user("mine.md", PLAIN);
+    let store = TrustedScripts::from([(
+        text(&f.repo),
+        BTreeMap::from([
+            (".agents/scripts/trusted.md".into(), PLAIN_SHA.into()),
+            (".agents/scripts/changed.md".into(), "0".repeat(64)),
+        ]),
+    )]);
+    let list = f.list(&store);
+    let trust: Vec<_> = list.project.iter().map(|s| s.trust).collect();
+    assert_eq!(
+        trust,
+        [
+            Some(ScriptTrust::Changed),
+            Some(ScriptTrust::Untrusted),
+            Some(ScriptTrust::Trusted),
+        ]
+    );
+    assert_eq!(list.user[0].trust, None);
+}
+
+#[test]
+fn a_subdirectory_of_the_space_lists_the_scripts_of_the_repository_root() {
+    let f = fixture("root");
+    f.project("a.md", PLAIN);
+    let sub = f.repo.join("src/deep");
+    std::fs::create_dir_all(&sub).unwrap();
+    let list = list_scripts(Some(&sub), None, &TrustedScripts::new());
+    assert_eq!(list.project.len(), 1);
+}
+
+#[test]
+fn without_a_space_or_a_script_directory_only_the_user_scripts_are_listed() {
+    let f = fixture("none");
+    f.user("mine.md", PLAIN);
+    let none = list_scripts(None, Some(&f.user), &TrustedScripts::new());
+    assert_eq!(none.project_dir, None);
+    assert!(none.project.is_empty() && none.user.len() == 1);
+    std::fs::remove_dir_all(f.repo.join(".agents")).unwrap();
+    let empty = f.list(&TrustedScripts::new());
+    assert!(!empty.project_dir_exists && empty.project.is_empty() && empty.errors.is_empty());
+    assert_eq!(
+        empty.project_dir,
+        Some(text(&f.repo.join(".agents/scripts")))
+    );
+}
+
+#[test]
+fn a_directory_that_cannot_be_read_is_reported_and_the_other_one_loads() {
+    let f = fixture("unreadable");
+    f.project("a.md", PLAIN);
+    let file = f.user.join("not-a-directory");
+    std::fs::write(&file, "").unwrap();
+    let list = list_scripts(Some(&f.repo), Some(&file), &TrustedScripts::new());
+    assert_eq!(list.project.len(), 1);
+    assert_eq!(list.errors.len(), 1);
+}
+
+#[test]
+fn the_wire_shape_is_camel_case_with_a_lowercase_trust() {
+    let f = fixture("wire");
+    f.project("a.md", PLAIN);
+    let json = serde_json::to_value(f.list(&TrustedScripts::new())).unwrap();
+    assert_eq!(json["projectDirExists"], serde_json::json!(true));
+    assert_eq!(json["project"][0]["fileName"], serde_json::json!("a.md"));
+    assert_eq!(json["project"][0]["trust"], serde_json::json!("untrusted"));
+}
+
+/// Waits for a change after which `done` holds; fails after a generous limit.
+fn until(rx: &Receiver<()>, done: impl Fn() -> bool) {
+    loop {
+        rx.recv_timeout(Duration::from_secs(10))
+            .expect("a change is reported");
+        if done() {
+            return;
+        }
+    }
+}
+
+fn watching(targets: &[PathBuf]) -> (Handle, Receiver<()>) {
+    let (tx, rx) = mpsc::channel();
+    let handle = watch(targets, move || {
+        let _ = tx.send(());
+    })
+    .expect("the directories can be watched");
+    (handle, rx)
+}
+
+#[test]
+fn an_added_changed_and_removed_file_is_reported_for_either_directory() {
+    let f = fixture("watch");
+    let project = f.repo.join(".agents/scripts");
+    let (_handle, rx) = watching(&[project.clone(), f.user.clone()]);
+    for dir in [&project, &f.user] {
+        let file = dir.join("a.md");
+        std::fs::write(&file, "one").unwrap();
+        until(&rx, || true);
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        std::fs::write(&file, "two").unwrap();
+        until(&rx, || true);
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        std::fs::remove_file(&file).unwrap();
+        until(&rx, || true);
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    }
+}
+
+#[test]
+fn a_directory_created_removed_and_created_again_is_followed() {
+    let f = fixture("create");
+    let agents = f.repo.join(".agents");
+    std::fs::remove_dir_all(&agents).unwrap();
+    let project = agents.join("scripts");
+    let (_handle, rx) = watching(std::slice::from_ref(&project));
+    for _ in 0..2 {
+        std::fs::create_dir(&agents).unwrap();
+        until(&rx, || true);
+        std::fs::create_dir(&project).unwrap();
+        until(&rx, || true);
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        std::fs::write(project.join("a.md"), "one").unwrap();
+        until(&rx, || true);
+        std::fs::remove_dir_all(&agents).unwrap();
+        until(&rx, || !agents.exists());
+        while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    }
+}
+
+#[test]
+fn reading_the_scripts_reports_no_change() {
+    let f = fixture("quiet");
+    f.project("a.md", PLAIN);
+    let (_handle, rx) = watching(&[f.repo.join(".agents/scripts")]);
+    f.list(&TrustedScripts::new());
+    assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+}

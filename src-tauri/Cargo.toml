@@ -5,7 +5,8 @@ description = "Desktop GUI to coordinate AI coding agent sessions"
 authors = ["Jerome Kaufmann"]
 license = "MIT"
 repository = "https://github.com/GravionLabs/poimen"
-rust-version = "1.98"
+# `agent-scripts` needs it; the other crates keep the workspace's version.
+rust-version = "1.100"
 publish = false
 edition = "2024"
 default-run = "poimen-app"
@@ -44,6 +45,8 @@ sha2 = "0.11"
 poimen-client = { path = "crates/poimen-client" }
 poimen-core = { path = "crates/poimen-core" }
 poimen-protocol = { path = "crates/poimen-protocol" }
+# The format and the listing of agent scripts (ADR 0019 "In the apps"); a git dependency pinned to a tag.
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.0" }
 
 [dev-dependencies]
 # Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
