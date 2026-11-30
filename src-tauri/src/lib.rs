@@ -17,6 +17,7 @@ mod deliver;
 mod deliver_command;
 mod deliver_start;
 mod editor;
+mod file_ops;
 mod file_preview;
 mod file_write;
 mod files;
@@ -71,7 +72,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
-use space_create::{create_space_with, remote_create_space};
+use space_create::{create_space_with, qualify_like, remote_create_space};
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
@@ -107,14 +108,6 @@ async fn on_routed<T: Send + 'static>(
 ) -> Result<T, String> {
     let routed = machines.route(local, id)?;
     on_backend(&routed.backend, move |b| f(b, &routed.id)).await
-}
-
-/// `new`, an id returned by a backend, in the form of `origin`, the id the request addressed.
-fn qualify_like(origin: &str, new: String) -> String {
-    match machines::split_id(origin).0 {
-        Some(machine) => format!("{machine}::{new}"),
-        None => new,
-    }
 }
 
 /// Workspaces, tabs and panes in one call; the frontend rebuilds its tree from it.
@@ -2370,6 +2363,9 @@ pub fn run() {
             files::fs_unwatch,
             files::fs_pane_root,
             files::fs_pane_file,
+            file_ops::fs_create,
+            file_ops::fs_rename,
+            file_ops::fs_trash,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,

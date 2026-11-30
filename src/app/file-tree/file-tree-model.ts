@@ -22,9 +22,16 @@ export const NO_MARKS: GitMarks = { files: new Map(), folders: new Map() };
 /** Entries of one directory shown before "Show more": what bounds the rows in the document. */
 export const PAGE = 200;
 
+/** The name being typed in a row: of a new entry in the directory `dir`, or of the entry `path`. */
+export type TreeEdit =
+  | { type: "new"; dir: string; kind: "file" | "dir" }
+  | { type: "rename"; path: string };
+
 /** What a row of the tree is. */
 export type RowData =
-  | { type: "entry"; entry: FsEntry; status?: FileStatus; mark?: FolderMark }
+  | { type: "entry"; entry: FsEntry; status?: FileStatus; mark?: FolderMark; editing?: boolean }
+  /** The row of an entry that does not exist yet. */
+  | { type: "new" }
   /** Shows the next entries of the directory `dir`. */
   | { type: "more"; dir: string };
 
@@ -109,6 +116,12 @@ export interface TreeInput {
   /** How many entries a directory shows, `PAGE` without one. */
   limits: ReadonlyMap<string, number>;
   marks: GitMarks;
+  /** Its row shows even when the filter or the page would hide it. */
+  edit?: TreeEdit | null;
+}
+
+function isEdited(row: RowData): boolean {
+  return row.type === "entry" && !!row.editing;
 }
 
 /** The nodes of the tree, keyed by the path relative to the root. */
@@ -121,7 +134,9 @@ export function treeNodes(input: TreeInput): HxTreeNode<RowData>[] {
       const folder = entry.kind === "dir";
       const expanded = folder && input.expanded.has(key);
       const children = expanded ? build(key) : [];
-      if (query && children.length === 0 && !entry.name.toLowerCase().includes(query)) continue;
+      const editing = input.edit?.type === "rename" && input.edit.path === key;
+      const matches = entry.name.toLowerCase().includes(query);
+      if (query && children.length === 0 && !matches && !editing) continue;
       nodes.push({
         key,
         label: entry.name,
@@ -133,17 +148,26 @@ export function treeNodes(input: TreeInput): HxTreeNode<RowData>[] {
           entry,
           status: folder ? undefined : input.marks.files.get(key),
           mark: folder ? input.marks.folders.get(key) : undefined,
+          editing,
         },
       });
     }
     const limit = input.limits.get(dir) ?? PAGE;
-    if (nodes.length <= limit) return nodes;
+    // The new entry leads its directory and takes no place of the page.
+    const added: HxTreeNode<RowData>[] =
+      input.edit?.type === "new" && input.edit.dir === dir
+        ? [{ key: childPath(dir, "\0new"), label: "", leaf: true, data: { type: "new" } }]
+        : [];
+    // A renamed row beyond the page shows with it.
+    const end = Math.max(limit, nodes.findIndex((n) => isEdited(n.data!)) + 1);
+    if (nodes.length <= end) return [...added, ...nodes];
     return [
-      ...nodes.slice(0, limit),
+      ...added,
+      ...nodes.slice(0, end),
       {
         // No file name holds a NUL, so the key is no path.
         key: childPath(dir, "\0more"),
-        label: `Show more (${nodes.length - limit} left)`,
+        label: `Show more (${nodes.length - end} left)`,
         leaf: true,
         data: { type: "more", dir },
       },

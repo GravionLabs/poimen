@@ -54,33 +54,54 @@
       (keydown)="treeKeydown($event)"
     >
       <ng-template hxTreeNode let-node>
-        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the focusable treeitem around it handles the keys (`treeKeydown`) -->
-        <span
-          class="entry"
-          [class.more]="node.data.type === 'more'"
-          [attr.data-path]="node.key"
-          (click)="activate(node)"
-          (dblclick)="pin(node)"
-        >
+        @if (node.data.type === "new" || node.data.editing) {
+          <hx-field class="name">
+            <input
+              #nameField
+              hx-input
+              appNameField
+              size="small"
+              class="name-field"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-label]="editing.label()"
+              [value]="editing.name()"
+              (input)="editing.name.set(nameField.value)"
+              (keydown)="nameKey($event)"
+              (blur)="nameBlur($event)"
+              (click)="$event.stopPropagation()"
+              (dblclick)="$event.stopPropagation()"
+            />
+          </hx-field>
+        } @else {
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the focusable treeitem around it handles the keys (`treeKeydown`) -->
           <span
-            class="hx-tree-node-label s-{{ node.data.status }}"
-            [class.ignored]="node.data.entry?.ignored"
-            >{{ node.label }}</span
+            class="entry"
+            [class.more]="node.data.type === 'more'"
+            [attr.data-path]="node.key"
+            (click)="activate(node)"
+            (dblclick)="pin(node)"
           >
-          @if (node.data.status; as status) {
-            <span class="letter s-{{ status }}" role="img" [attr.aria-label]="status">{{
-              letter(status)
-            }}</span>
-          }
-          @if (node.data.mark; as mark) {
             <span
-              class="mark s-{{ mark }}"
-              role="img"
-              [attr.aria-label]="'Contains ' + mark + ' files'"
-              >●</span
+              class="hx-tree-node-label s-{{ node.data.status }}"
+              [class.ignored]="node.data.entry?.ignored"
+              >{{ node.label }}</span
             >
-          }
-        </span>
+            @if (node.data.status; as status) {
+              <span class="letter s-{{ status }}" role="img" [attr.aria-label]="status">{{
+                letter(status)
+              }}</span>
+            }
+            @if (node.data.mark; as mark) {
+              <span
+                class="mark s-{{ mark }}"
+                role="img"
+                [attr.aria-label]="'Contains ' + mark + ' files'"
+                >●</span
+              >
+            }
+          </span>
+        }
       </ng-template>
     </hx-tree>
   }
@@ -89,4 +110,14 @@
       {{ state().query().trim() ? "No matching files" : "No files" }}
     </p>
   }
+}
+@if (menu(); as target) {
+  <app-file-tree-actions
+    [root]="rootDir()"
+    [target]="target"
+    [paneEditorEntry]="paneEntry()"
+    (edit)="startEdit($event)"
+    (paneEditorRequested)="paneEditorRequested.emit($event)"
+    (done)="menu.set(null)"
+  />
 }
