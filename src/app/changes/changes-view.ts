@@ -18,6 +18,7 @@ import { ExternalEditor, joinPath } from "../core/external-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import { UiState } from "../core/ui-state";
+import { formatSize } from "../file-preview/preview-model";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { sectionsOf, splitPath } from "./change-sections";
 import {
@@ -42,6 +43,7 @@ import {
   type IndexedFinding,
 } from "./findings";
 import { FindingsPanel } from "./findings-panel";
+import { ImageDiff } from "./image-diff";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
@@ -63,6 +65,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     DiffEditor,
     CommentsPanel,
     FindingsPanel,
+    ImageDiff,
     HxButton,
     HxSelectButton,
     ContextMenu,
@@ -347,6 +350,7 @@ export class ChangesView {
   }));
   protected readonly statusLetter = statusLetter;
   protected readonly split = splitPath;
+  protected readonly formatSize = formatSize;
   protected readonly sections = computed(() => sectionsOf(this.changes.files()));
   /** The files a Discard waits to confirm. */
   protected readonly discarding = signal<ChangedFile[] | null>(null);

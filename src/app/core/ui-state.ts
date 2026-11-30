@@ -3,6 +3,7 @@ import { idLists, withMark } from "./card-marks";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
 import { SpacePanelState, parseSpacePanel, type StoredSpacePanel } from "./space-panel-state";
+import { parseImageDiffMode, type ImageDiffMode } from "./image-diff-mode";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -79,6 +80,8 @@ export interface LayoutState {
   tabOrder?: Record<string, string[]>;
   /** How the Changes tab shows a diff: `inline` (unified) or `split` (side by side). */
   changesLayout?: string;
+  /** How the Changes tab compares a changed image; side by side when absent. */
+  imageDiffMode?: ImageDiffMode;
   /** Layout direction of the Flow tab: `TB` (top to bottom); left to right when absent. */
   flowDirection?: string;
   /** Widths in px of the resizable columns of the Events tab; absent ones use the defaults. */
@@ -205,6 +208,7 @@ export function parseLayout(raw: string | null): LayoutState {
       taskMachine,
       eventsAll,
       changesLayout,
+      imageDiffMode,
       flowDirection,
       eventColumns,
       lineComments,
@@ -237,6 +241,7 @@ export function parseLayout(raw: string | null): LayoutState {
     if (Object.keys(comments).length) state.lineComments = comments;
     if (changesLayout === "inline" || changesLayout === "split")
       state.changesLayout = changesLayout;
+    state.imageDiffMode = parseImageDiffMode(imageDiffMode);
     if (flowDirection === "TB" || flowDirection === "LR") state.flowDirection = flowDirection;
     const columns = parseEventColumns(eventColumns);
     if (columns) state.eventColumns = columns;
@@ -376,6 +381,8 @@ export class UiState {
   readonly changesLayout = signal<"inline" | "split">(
     this.initial.changesLayout === "inline" ? "inline" : "split",
   );
+  /** How the Changes tab compares a changed image (side by side by default). */
+  readonly imageDiffMode = signal<ImageDiffMode>(this.initial.imageDiffMode ?? "split");
   /** Layout direction of the Flow tab (left to right by default). */
   readonly flowDirection = signal<"LR" | "TB">(this.initial.flowDirection === "TB" ? "TB" : "LR");
   /** Widths in px of the resizable columns of the Events tab. */
@@ -427,6 +434,11 @@ export class UiState {
 
   setChangesLayout(layout: "inline" | "split"): void {
     this.changesLayout.set(layout);
+    this.save();
+  }
+
+  setImageDiffMode(mode: ImageDiffMode): void {
+    this.imageDiffMode.set(mode);
     this.save();
   }
 
@@ -760,6 +772,7 @@ export class UiState {
       githubPage: this.githubPage() === "inbox" ? undefined : this.githubPage(),
       githubShowEmpty: this.githubShowEmpty() ? true : undefined,
       changesLayout: this.changesLayout() === "inline" ? "inline" : undefined,
+      imageDiffMode: this.imageDiffMode() === "split" ? undefined : this.imageDiffMode(),
       flowDirection: this.flowDirection() === "TB" ? "TB" : undefined,
       eventColumns: this.customEventColumns(),
       lineComments: Object.keys(this.lineComments()).length ? this.lineComments() : undefined,

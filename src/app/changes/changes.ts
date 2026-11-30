@@ -50,6 +50,13 @@ export interface ChangeList {
   files: ChangedFile[];
 }
 
+/** One version of a changed image (`ImageSide` of `changes_content/image.rs`); `data` is base64. */
+export interface ImageSide {
+  mime: string;
+  data: string;
+  size: number;
+}
+
 /** The answer of `changes_file`. */
 export type FileContent =
   | { state: "text"; old: string; new: string }
@@ -57,7 +64,11 @@ export type FileContent =
   /** Above the soft limit: counts only, "Load diff" reads it with `force`. */
   | { state: "large"; additions: number; deletions: number }
   /** Above the hard limit: never offered. */
-  | { state: "too_large" };
+  | { state: "too_large" }
+  /** A PNG, JPEG, GIF or WebP file; `old` is `null` for an added one, `new` for a deleted one. */
+  | { state: "image"; old: ImageSide | null; new: ImageSide | null }
+  /** A side over the image cap of the file preview. */
+  | { state: "image_too_large"; size: number; limit: number };
 
 /** The one-letter mark of a status, as in `git status`. */
 export function statusLetter(status: ChangeStatus): string {

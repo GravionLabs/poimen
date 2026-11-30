@@ -317,6 +317,19 @@
             Too large to show a diff (over 120,000 changed lines or 1 MiB). Open the file in an
             external editor.
           </p>
+        } @else if (content?.state === "image") {
+          @defer {
+            <app-image-diff
+              [name]="changes.selected() ?? ''"
+              [old]="content.old"
+              [new]="content.new"
+            />
+          }
+        } @else if (content?.state === "image_too_large") {
+          <p class="note">
+            Image too large to show ({{ formatSize(content.size) }}, the limit is
+            {{ formatSize(content.limit) }}). Open the file in an external editor.
+          </p>
         } @else if (content?.state === "text") {
           @defer {
             <app-diff-editor
