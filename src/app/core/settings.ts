@@ -92,7 +92,7 @@ export const DEFAULT_TASKS: TaskModes = {
       cleanup: null,
     },
   ],
-  worktreeDir: "../{repo}-{nr}",
+  worktreeDir: ".worktrees",
 };
 
 /** An agent harness with its availability (`get_harnesses`, wire shape of `harness.rs`). */

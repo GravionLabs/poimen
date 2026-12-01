@@ -582,7 +582,7 @@ mod tests {
             r#"{"tasks": {"modes": [{"name": "echo", "worktree": true, "command": ["echo", "task {nr}"]}]}}"#,
         );
         let p = prepare_task(&app, Some(&home), &issue(), "echo", &[]).unwrap();
-        let path = t.0.join("app-12");
+        let path = t.0.join("app/.worktrees/feat-12-add-picker");
         assert!(
             same_dir(&p.create.cwd, &path.display().to_string()),
             "worktree cwd {} is not {}",

@@ -530,7 +530,12 @@ fn start_task_picks_an_issue_makes_the_worktree_and_a_space_on_it() {
     r.wait_for("Start task #12: mode");
     r.key(KeyCode::Down);
     r.key(KeyCode::Enter);
-    let worktree = f.dir.join("code").join("app-12");
+    let worktree = f
+        .dir
+        .join("code")
+        .join("app")
+        .join(".worktrees")
+        .join("issue-12-add-picker");
     wait_until("the task space exists", || {
         f.space_names().contains(&"#12 Add picker".to_owned())
     });

@@ -457,7 +457,7 @@ describe("sounds", () => {
 describe("parseTaskModes", () => {
   it("keeps harness modes, argv commands and deprecated string commands", () => {
     const got = parseTaskModes({
-      worktreeDir: "../{repo}-{nr}",
+      worktreeDir: ".worktrees",
       modes: [
         { name: "agent", harness: "copilot", model: "auto", prompt: "Fix #{nr}" },
         {
