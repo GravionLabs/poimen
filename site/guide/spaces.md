@@ -23,6 +23,17 @@ The sidebar lists **spaces**, one per project directory, with their terminals. E
 
 A space that lost its terminals, for example after a restart that could not adopt them, offers a **Rebuild** button that builds its layout again in its directory.
 
+## Worktree folder
+
+A worktree that poimen creates (a task, an agent, a branch or a pull request) lies in the repository, at `<main checkout>/.worktrees/<branch>`, with `/` in the branch written as `-`. Before the first one, poimen adds `/.worktrees/` to `.git/info/exclude` unless an ignore rule already covers it, so `git status` stays clean and nothing has to be committed. Worktrees you already have stay where they are and are reused.
+
+`tasks.worktreeDir` in `config.json` or the project file names another folder; an absolute path or a `..` path puts it outside the repository. A value with a placeholder, such as `../{repo}-{nr}`, is the template of the whole worktree path.
+
+Two things to watch with a folder inside the repository:
+
+- A tool that scans from the repository root without ignore rules sees the copies.
+- A worktree without its own `node_modules` resolves the one of the main checkout.
+
 ## Editor tabs and live terminals
 
 A pane opens as a tab above the terminal: a click opens a preview tab, a double click pins it. Tabs reorder by drag, and a tab can be split right or down into another group (`CmdOrCtrl+\`). Only the active tab of each group streams; the others keep running on the server.

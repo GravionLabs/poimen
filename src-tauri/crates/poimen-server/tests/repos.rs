@@ -308,7 +308,9 @@ fn worktree_create_matches_task_worktree() {
     let path = PathBuf::from(&wt.path);
     assert_eq!(
         path,
-        PathBuf::from(&repo.path).parent().unwrap().join("app-7")
+        PathBuf::from(&repo.path)
+            .join(".worktrees")
+            .join("feat-7-add-thing")
     );
     assert!(wt.created);
     // Branched from the base fetched in the same call.

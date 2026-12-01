@@ -1,16 +1,17 @@
 //! A worktree for a branch name (no issue): "New worktree space…" and the MCP `worktree` spec
 //! with a bare branch. [`add`] is the part `worktree::ensure` shares with it.
 
-use crate::tasks::{TaskVars, expand};
+use crate::tasks::TaskVars;
 use crate::worktree::parse_worktrees;
-use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree, normalize};
-use std::path::{Path, PathBuf};
+use crate::worktree::{Worktree, git, git_ok, listed_path, main_worktree};
+use crate::worktree_dir::{Target, target};
+use std::path::Path;
 
 /// Creates or reuses the worktree of `branch` in the repository of `repo_dir`. A new branch starts
 /// at `base` (any commit of the repository, not fetched); without one, at the freshly fetched
 /// `origin/release/next` or default branch. A worktree or a local branch of that name is used as
-/// it is, whatever `base` says. `worktree_dir` is the template of the task modes, relative to the
-/// main worktree.
+/// it is, whatever `base` says. `worktree_dir` is the setting of the task modes
+/// (`worktree_dir::target`), relative to the main worktree.
 pub fn for_branch(
     repo_dir: &str,
     branch: &str,
@@ -35,25 +36,22 @@ pub fn for_branch(
     // `{nr}` has no meaning without an issue: the directory is named after the branch.
     let dir = worktree_dir.replace("{nr}", "{title}");
     let title = branch.replace('/', "-");
-    let dir = PathBuf::from(expand(&dir, &TaskVars::new(0, &title, "", &repo), false));
-    let path = normalize(&if dir.is_absolute() {
-        dir
-    } else {
-        root.join(dir)
-    });
+    let target = target(&root, &dir, &TaskVars::new(0, &title, "", &repo), branch);
     let base = base.map(str::trim).filter(|b| !b.is_empty());
-    add(&root, branch.to_owned(), &path, base)
+    add(&root, branch.to_owned(), &target, base)
 }
 
-/// The worktree of `branch` at `path`: the one that has the branch, one added for the existing
+/// The worktree of `branch` at `target`: the one that has the branch, one added for the existing
 /// branch, else one with a new branch from `base` (see [`for_branch`]). A path that exists
-/// otherwise is an error, and an existing worktree is never modified.
+/// otherwise is an error, and an existing worktree is never modified. A new worktree inside the
+/// repository is excluded from `git status` first.
 pub(crate) fn add(
     root: &Path,
     branch: String,
-    path: &Path,
+    target: &Target,
     base: Option<&str>,
 ) -> Result<Worktree, String> {
+    let path = &target.path;
     let path_str = path.to_string_lossy().into_owned();
     let listed = parse_worktrees(&git(root, &["worktree", "list", "--porcelain"])?);
     if let Some((existing, _)) = listed
@@ -73,8 +71,9 @@ pub(crate) fn add(
     }
 
     let local = format!("refs/heads/{branch}");
-    if git_ok(root, &["show-ref", "--verify", "--quiet", &local]) {
-        git(root, &["worktree", "add", &path_str, &branch])?;
+    let fetched;
+    let args: Vec<&str> = if git_ok(root, &["show-ref", "--verify", "--quiet", &local]) {
+        vec!["worktree", "add", &path_str, &branch]
     } else if let Some(base) = base {
         let commit = format!("{base}^{{commit}}");
         if base.starts_with('-') || !git_ok(root, &["rev-parse", "--verify", "--quiet", &commit]) {
@@ -83,25 +82,24 @@ pub(crate) fn add(
             ));
         }
         // The new branch does not track its base.
-        git(
-            root,
-            &[
-                "worktree",
-                "add",
-                "--no-track",
-                "-b",
-                &branch,
-                &path_str,
-                base,
-            ],
-        )?;
+        vec![
+            "worktree",
+            "add",
+            "--no-track",
+            "-b",
+            &branch,
+            &path_str,
+            base,
+        ]
     } else {
         git(root, &["fetch", "origin"])?;
-        let base = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
+        fetched = crate::git::base_ref(&root.to_string_lossy()).ok_or_else(|| {
             "origin has no release/next and no default branch (refs/remotes/origin/HEAD)".to_owned()
         })?;
-        git(root, &["worktree", "add", "-b", &branch, &path_str, &base])?;
-    }
+        vec!["worktree", "add", "-b", &branch, &path_str, &fetched]
+    };
+    target.exclude(root)?;
+    git(root, &args)?;
     Ok(Worktree {
         path: path_str,
         branch,
@@ -112,6 +110,7 @@ pub(crate) fn add(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use tempfile::TempDir;
 
     const DIR: &str = "../{repo}-{nr}";

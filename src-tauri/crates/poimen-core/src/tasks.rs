@@ -7,7 +7,7 @@
 use serde::Serialize;
 
 pub const DEFAULT_BRANCH: &str = "{type}/{nr}-{slug}";
-pub const DEFAULT_WORKTREE_DIR: &str = "../{repo}-{nr}";
+pub const DEFAULT_WORKTREE_DIR: &str = ".worktrees";
 pub const DEFAULT_PROMPT: &str = "Work on GitHub issue #{nr}: {title} ({url})";
 
 /// Placeholders allowed in `branch` and `worktreeDir`.

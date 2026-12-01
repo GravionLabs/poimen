@@ -20,6 +20,7 @@ pub mod layout;
 pub mod machines;
 pub mod notify;
 pub mod order;
+mod pr_worktree;
 pub mod project;
 pub mod project_env;
 pub mod project_runner;
@@ -41,6 +42,7 @@ pub mod transcripts;
 pub mod trust;
 pub mod usage;
 pub mod worktree;
+mod worktree_dir;
 
 #[cfg(test)]
 mod test_dir;

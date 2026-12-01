@@ -1,4 +1,4 @@
-//! The commands that make a worktree for new work: for an issue and for a branch name.
+//! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
 use crate::{get_settings, git, tasks, trust, worktree};
 
@@ -38,7 +38,7 @@ pub async fn task_worktree(
 }
 
 /// Creates or reuses the worktree of the branch `branch`, new from `base` (see
-/// `poimen_core::branch_worktree::for_branch`); the directory follows `tasks.worktreeDir`.
+/// `poimen_core::branch_worktree::for_branch`); the place follows `tasks.worktreeDir`.
 #[tauri::command]
 pub async fn branch_worktree(
     repo_dir: String,
@@ -48,6 +48,22 @@ pub async fn branch_worktree(
     tauri::async_runtime::spawn_blocking(move || {
         let dir = task_modes(&repo_dir).modes.worktree_dir;
         poimen_core::branch_worktree::for_branch(&repo_dir, &branch, base.as_deref(), &dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Creates or reuses a worktree with the head of pull request `nr` checked out (see
+/// `worktree::pr_worktree`); the place follows `tasks.worktreeDir`.
+#[tauri::command]
+pub async fn pr_worktree(
+    repo_dir: String,
+    nr: u64,
+    head_ref: Option<String>,
+) -> Result<worktree::Worktree, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = task_modes(&repo_dir).modes.worktree_dir;
+        worktree::pr_worktree(&repo_dir, nr, head_ref.as_deref(), &dir)
     })
     .await
     .map_err(|e| e.to_string())?

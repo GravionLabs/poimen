@@ -1226,7 +1226,7 @@ mod tests {
         );
         assert_eq!(m.branch, "{type}/{nr}-{slug}");
         assert_eq!(m.cleanup, None);
-        assert_eq!(s.tasks.worktree_dir, "../{repo}-{nr}");
+        assert_eq!(s.tasks.worktree_dir, ".worktrees");
         assert_eq!(resolve(Some(r#"{"tasks":{}}"#), || None).tasks, s.tasks);
     }
 
