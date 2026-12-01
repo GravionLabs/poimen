@@ -18,7 +18,7 @@ poimen is a window. The terminals, and the agents running in them, belong to `po
    - **Space**: finish, or finish and open **New space**.
 
    **Set up later** closes it; **Open Setup** in the command palette or under **Settings > General > Setup** brings it back.
-3. Create your first space: the **+** button in the Spaces header takes a directory (completes as you type, or use *Browse*) and a label.
+3. Create your first space. While there is none, a start page offers *Add repository...*, *Start task from issue...*, *Set up agents* and the command palette. The **+** button in the Spaces header takes a directory (completes as you type, or use *Browse*) and a label.
 
 A space is one project directory with its terminals. If a repository has a project file (`.poimen/config.json`), poimen asks before it runs anything the file contains, see [Spaces and layouts](/guide/spaces#project-files-and-trust).
 
@@ -31,6 +31,7 @@ Leave the tab and do something else. When the agent needs you, its tab and sideb
 ## Where to go next
 
 - [Spaces and layouts](/guide/spaces): sidebar, tabs, splits, templates and the project file.
+- [Files and editor](/guide/files): the space panel, the pane editor and file preview.
 - [Agents](/guide/agents): status, attention, prompts, subagents, tokens and hibernation.
 - [GitHub and tasks](/guide/github): pull requests, issues, milestones and starting a task from an issue.
 - [Runs](/guide/runs): the deliver loop and other agent runs.

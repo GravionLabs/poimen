@@ -37,6 +37,8 @@ export default defineConfig({
           { text: "Getting started", link: "/guide/getting-started" },
           { text: "Spaces and layouts", link: "/guide/spaces" },
           { text: "Agents", link: "/guide/agents" },
+          { text: "Files and editor", link: "/guide/files" },
+          { text: "Agent scripts", link: "/guide/scripts" },
           { text: "GitHub and tasks", link: "/guide/github" },
           { text: "Runs", link: "/guide/runs" },
           { text: "Objective runs", link: "/guide/objective-runs" },

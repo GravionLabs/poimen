@@ -24,6 +24,8 @@ features:
     details: A pane opens as an editor tab with a real terminal. Closing a tab never closes the pane or its agent.
   - title: Agent status and attention
     details: Blocked and done agents ring on their tab and sidebar row, with unread counts, notifications and a dock badge.
+  - title: Files and editor
+    details: The files, changes and checks of a space in a side panel, and an editor beside each agent's pane.
   - title: Subagents and Flow
     details: Read-only view of the subagents of Claude Code and GitHub Copilot CLI, and the run drawn as a graph.
   - title: GitHub and tasks
@@ -66,6 +68,12 @@ Statuses come from the agent hooks that report to `poimen-server`. A pane that t
 
 <Screenshot src="blocked-dark.png" light="blocked-light.png" alt="A blocked agent: the space card is marked waiting: permission and the terminal shows the question Claude Code asks, with a 1 waiting count in the status bar" caption="A blocked agent is marked on its space card and row; the status bar counts the waiting agents (demo data, follows the site theme)." />
 
+### Files beside the agent
+
+The space panel shows the files, the changes and the pull request checks of the active space. A pane editor opens the files of a pane beside it, so you can read and edit what the agent works on. See [Files and editor](/guide/files).
+
+<Screenshot src="pane-editor-dark.png" light="pane-editor-light.png" alt="A Claude Code pane with its editor beside it: a file tree with git status letters and an open TypeScript file" caption="An agent's pane with its editor (demo data, follows the site theme)." />
+
 ### Subagents and the Flow tab
 
 The Output panel (`Cmd/Ctrl+J`) reads the session transcripts of Claude Code and GitHub Copilot CLI, read-only, and lists what the subagents of the active agent are doing. The **Flow** tab draws the run as a graph, laid out automatically: the main agent, every skill call and every subagent, nested under the one that called them, with status per node.
@@ -84,6 +92,6 @@ Light, dark or follow the system. Choose a bundled scheme, or drop WezTerm color
 
 ## Learn more
 
-- [Getting started](/guide/getting-started), then the guide pages for [spaces](/guide/spaces), [agents](/guide/agents), [GitHub](/guide/github), [runs](/guide/runs), [remote machines](/guide/remote-machines), the [console and MCP](/guide/console) and [settings](/guide/settings)
+- [Getting started](/guide/getting-started), then the guide pages for [spaces](/guide/spaces), [agents](/guide/agents), [files](/guide/files), [agent scripts](/guide/scripts), [GitHub](/guide/github), [runs](/guide/runs), [remote machines](/guide/remote-machines), the [console and MCP](/guide/console) and [settings](/guide/settings)
 - [Installation](/guide/installation) per platform
 - [Source and issues on GitHub](https://github.com/GravionLabs/poimen)

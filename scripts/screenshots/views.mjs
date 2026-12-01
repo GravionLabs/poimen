@@ -157,6 +157,53 @@ export const VIEWS = [
     },
   },
   {
+    name: "space-panel",
+    ui: { spacePanel: { open: true, width: 300 } },
+    run: async (page) => {
+      await ready(page);
+      await openPane(page, "claude");
+      await terminalShows(page, "t1", "t2");
+      await page.locator("app-space-panel").getByText("angular.json").first().waitFor();
+    },
+  },
+  {
+    name: "pane-editor",
+    ui: {
+      paneEditors: {
+        t1: {
+          root: "/Users/demo/code/poimen",
+          files: [
+            { path: "angular.json", pinned: true },
+            { path: "src/demo/kit/backend.ts", pinned: true },
+          ],
+          active: "src/demo/kit/backend.ts",
+          expanded: ["src", "src/demo", "src/demo/kit"],
+          treeWidth: 220,
+          scroll: {},
+        },
+      },
+    },
+    run: async (page) => {
+      await ready(page);
+      await openPane(page, "claude");
+      await terminalShows(page, "t1", "t2");
+      await page.getByText("claude", { exact: true }).first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Open editor" }).click();
+      await page.locator("app-pane-editor .cm-content").getByText("DemoBackend").first().waitFor();
+      await scrollSidebarUp(page);
+    },
+  },
+  {
+    name: "scripts",
+    run: async (page) => {
+      await ready(page);
+      await openPane(page, "claude");
+      await terminalShows(page, "t1", "t2");
+      await button(page, "Scripts").click();
+      await page.getByText("release-notes").first().waitFor();
+    },
+  },
+  {
     name: "github",
     run: async (page) => {
       await ready(page);
