@@ -35,14 +35,8 @@ import {
   type Pick,
 } from "./run-events";
 import { TaskLog } from "../core/task-log";
-import {
-  EVENT_COLUMN_MAX,
-  EVENT_COLUMN_MIN,
-  PANEL_MAX_HEIGHT,
-  PANEL_MIN_HEIGHT,
-  UiState,
-  type EventColumn,
-} from "../core/ui-state";
+import { EVENT_COLUMN_MAX, EVENT_COLUMN_MIN, type EventColumn } from "../core/event-columns";
+import { PANEL_MAX_HEIGHT, PANEL_MIN_HEIGHT, UiState } from "../core/ui-state";
 import {
   Subagents,
   atBottom,

@@ -1,14 +1,7 @@
 import { Injector } from "@angular/core";
 import { describe, expect, it } from "vitest";
-import {
-  EVENT_COLUMN_DEFAULTS,
-  EVENT_COLUMN_MIN,
-  UI_STATE_KEY,
-  UI_STORAGE,
-  UiState,
-  parseLayout,
-  type UiStorage,
-} from "./ui-state";
+import { EVENT_COLUMN_DEFAULTS, EVENT_COLUMN_MIN } from "./event-columns";
+import { UI_STATE_KEY, UI_STORAGE, UiState, parseLayout, type UiStorage } from "./ui-state";
 
 function fakeStorage(initial?: string): UiStorage & { data: Map<string, string> } {
   const data = new Map<string, string>();

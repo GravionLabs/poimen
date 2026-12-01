@@ -95,6 +95,13 @@ export class SourceView {
   /** The `history` of an earlier `edited` of this file; read when the view is built. */
   @Input() history: unknown;
   @Output() readonly edited = new EventEmitter<SourceEdit>();
+  private readonly top = signal<number | null>(null);
+  /** The scroll position (px) to restore once the text is shown; `null` for the top. */
+  @Input() set scroll(value: number | null) {
+    this.top.set(value);
+  }
+  /** The scroll position (px) after a scroll; not reported before a restore is applied. */
+  @Output() readonly scrolled = new EventEmitter<number>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
@@ -165,6 +172,24 @@ export class SourceView {
       },
     });
     this.view = view;
+    const top = this.top();
+    let restored = top === null;
+    view.scrollDOM.addEventListener(
+      "scroll",
+      () => {
+        if (restored) this.scrolled.emit(view.scrollDOM.scrollTop);
+      },
+      { passive: true },
+    );
+    if (top !== null) {
+      view.requestMeasure({
+        read: () => null,
+        write: () => {
+          view.scrollDOM.scrollTop = top;
+          restored = true;
+        },
+      });
+    }
     view.dispatch({
       effects: [access.reconfigure(accessOf(editable)), theme.reconfigure(themeOf(dark))],
     });

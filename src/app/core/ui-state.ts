@@ -1,5 +1,12 @@
 import { Injectable, InjectionToken, inject, signal, type WritableSignal } from "@angular/core";
 import { idLists, withMark } from "./card-marks";
+import {
+  clampEventColumn,
+  EVENT_COLUMN_DEFAULTS,
+  parseEventColumns,
+  type EventColumn,
+} from "./event-columns";
+import { PaneEditorLayouts, parsePaneEditors, type StoredPaneEditor } from "./pane-editor-layouts";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
 import { SpacePanelState, parseSpacePanel, type StoredSpacePanel } from "./space-panel-state";
@@ -67,6 +74,8 @@ export interface LayoutState {
   panelTab: string;
   /** The space panel on the right; absent when never stored. */
   spacePanel?: StoredSpacePanel;
+  /** The pane editors by pane id: their root, file tabs, folders and scroll positions (#1407). */
+  paneEditors?: Record<string, StoredPaneEditor>;
   /** Keys of the last command palette entries run, newest first. */
   recentCommands?: string[];
   /** The user's order of the spaces (`space_id`s); spaces not listed follow by number. */
@@ -120,33 +129,6 @@ export interface LayoutState {
   machinesHidden?: boolean;
   /** The first-run setup (ADR 0022). */
   onboarding?: OnboardingState;
-}
-
-/** Columns of the Events tab whose width the user can change, in px. */
-export type EventColumn = "time" | "task" | "result";
-export const EVENT_COLUMN_MIN = 40;
-export const EVENT_COLUMN_MAX = 600;
-export const EVENT_COLUMN_DEFAULTS: Readonly<Record<EventColumn, number>> = {
-  time: 66,
-  task: 140,
-  result: 90,
-};
-
-export function clampEventColumn(width: number, fallback: number): number {
-  if (!Number.isFinite(width)) return fallback;
-  return Math.min(EVENT_COLUMN_MAX, Math.max(EVENT_COLUMN_MIN, Math.round(width)));
-}
-
-function parseEventColumns(value: unknown): Partial<Record<EventColumn, number>> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const out: Partial<Record<EventColumn, number>> = {};
-  for (const key of Object.keys(EVENT_COLUMN_DEFAULTS) as EventColumn[]) {
-    const width = (value as Record<string, unknown>)[key];
-    if (typeof width === "number" && Number.isFinite(width)) {
-      out[key] = clampEventColumn(width, EVENT_COLUMN_DEFAULTS[key]);
-    }
-  }
-  return Object.keys(out).length ? out : undefined;
 }
 
 export function clampPanelHeight(height: number): number {
@@ -228,11 +210,14 @@ export function parseLayout(raw: string | null): LayoutState {
       machinesHidden,
       onboarding,
       spacePanel,
+      paneEditors,
     } = data as Record<string, unknown>;
     const setup = parseOnboarding(onboarding);
     if (setup) state.onboarding = setup;
     const side = parseSpacePanel(spacePanel);
     if (side) state.spacePanel = side;
+    const panes = parsePaneEditors(paneEditors);
+    if (panes) state.paneEditors = panes;
     const runGroups = parseKeys(expandedRunGroups);
     if (runGroups) state.expandedRunGroups = runGroups;
     const runs = parseKeys(expandedRuns);
@@ -351,6 +336,7 @@ export class UiState {
   readonly panelHeight = signal(this.initial.panelHeight);
   readonly panelTab = signal(this.initial.panelTab);
   readonly spacePanel = new SpacePanelState(this.initial.spacePanel, () => this.save());
+  readonly paneEditors = new PaneEditorLayouts(this.initial.paneEditors, () => this.save());
   /** Keys of the last command palette entries run, newest first (at most 5). */
   /** The user's space order (`space_id`s, persisted). */
   readonly spaceOrder = signal<readonly string[]>(this.initial.spaceOrder ?? []);
@@ -755,6 +741,7 @@ export class UiState {
       panelHeight: this.panelHeight(),
       panelTab: this.panelTab(),
       spacePanel: this.spacePanel.stored(),
+      paneEditors: this.paneEditors.saved(),
       recentCommands: this.recentCommands().length ? [...this.recentCommands()] : undefined,
       spaceOrder: this.spaceOrder().length ? [...this.spaceOrder()] : undefined,
       pinnedSpaces: this.pinnedSpaces().length ? [...this.pinnedSpaces()] : undefined,

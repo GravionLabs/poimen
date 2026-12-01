@@ -56,6 +56,8 @@
       (edited)="session.edit($event)"
       [position]="target()"
       (positioned)="positioned.emit()"
+      [scroll]="top()"
+      (scrolled)="scrolled.emit($event)"
     />
   }
 } @else if (session.imageData(); as image) {

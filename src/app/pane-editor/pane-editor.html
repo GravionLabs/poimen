@@ -83,6 +83,8 @@
           [root]="root"
           [position]="editor.position()"
           (positioned)="editor.position.set(null)"
+          [scroll]="editor.scrollOf(file)"
+          (scrolled)="setScroll(file, $event)"
         />
       </div>
     } @else {
