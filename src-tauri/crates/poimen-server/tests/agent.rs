@@ -61,8 +61,12 @@ impl Env {
             Some(d) => format!("sleep {d}\n{}", report("SessionStart", "")),
             None => "sleep 60".into(),
         };
+        // A hook that does not get through says why in the hook log: keep it with the test, not
+        // in the state directory of the user (see `hooks_log`).
+        let state = self.dir.join("state");
+        let state = state.display();
         let script = format!(
-            "#!/bin/sh\n{start}\nwhile IFS= read -r line; do\n  {}\n  echo \"$line\" >> '{}'\n  sleep 0.3\n  if [ \"$line\" = block ]; then {}; else {}; fi\ndone\n",
+            "#!/bin/sh\nexport POIMEN_STATE_DIR='{state}'\n{start}\nwhile IFS= read -r line; do\n  {}\n  echo \"$line\" >> '{}'\n  sleep 0.3\n  if [ \"$line\" = block ]; then {}; else {}; fi\ndone\n",
             report("UserPromptSubmit", ""),
             log.display(),
             report(
@@ -82,6 +86,11 @@ impl Env {
         std::fs::read_to_string(self.dir.join("prompts.log")).unwrap_or_default()
     }
 
+    /// Why reports of the fake agent did not get through, empty when all did.
+    fn hooks_log(&self) -> String {
+        std::fs::read_to_string(self.dir.join("state").join("hooks.log")).unwrap_or_default()
+    }
+
     fn terminal(&self, client: &Client) -> String {
         let work = self.dir.join("work").canonicalize().unwrap();
         let space = client
@@ -98,10 +107,14 @@ impl Env {
     }
 }
 
-fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
+fn wait_until(env: &Env, what: &str, mut ok: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !ok() {
-        assert!(Instant::now() < deadline, "{what} never happened");
+        assert!(
+            Instant::now() < deadline,
+            "{what} never happened; hook log:\n{}",
+            env.hooks_log()
+        );
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -131,8 +144,8 @@ fn start_resolves_with_the_session_start_report_then_a_prompt_reaches_the_agent(
 
     let result = client.prompt_agent(&id, "fix the bug", LONG).unwrap();
     assert_eq!(result, PromptResult::Started(AgentStatus::Working));
-    wait_until("the prompt", || env.prompts() == "fix the bug\n");
-    wait_until("done after the turn", || {
+    wait_until(&env, "the prompt", || env.prompts() == "fix the bug\n");
+    wait_until(&env, "done after the turn", || {
         status(&client, &id) == Some(AgentStatus::Done)
     });
 }
@@ -151,7 +164,7 @@ fn a_prompt_is_refused_while_the_agent_works_or_is_blocked() {
         client.prompt_agent(&id, "block", LONG).unwrap(),
         PromptResult::Started(AgentStatus::Working)
     );
-    wait_until("blocked", || {
+    wait_until(&env, "blocked", || {
         status(&client, &id) == Some(AgentStatus::Blocked)
     });
     assert_eq!(
@@ -211,7 +224,7 @@ fn an_agent_without_hooks_is_started_without_waiting_and_shows_no_status() {
         .start_unreported(&id, "touch", &[marker.display().to_string()])
         .unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
-    wait_until("the typed command", || marker.exists());
+    wait_until(&env, "the typed command", || marker.exists());
     assert_eq!(status(&client, &id), None);
     // Hook kinds and plain shells stay refused ...
     assert!(matches!(
@@ -223,7 +236,7 @@ fn an_agent_without_hooks_is_started_without_waiting_and_shows_no_status() {
     client
         .prompt_unreported(&id, &format!("touch {}", typed.display()))
         .unwrap();
-    wait_until("the prompt typed", || typed.exists());
+    wait_until(&env, "the prompt typed", || typed.exists());
 }
 
 #[test]
