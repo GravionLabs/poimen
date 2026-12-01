@@ -5,6 +5,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.45.0] — 2026-12-01
+
+### Documentation
+- **readme**: Align the summary with the repository description (#1550) (#1551)
+- **site**: Guide pages and screenshots for the space panel, pane editor and agent scripts (#1552) (#1553)
+
+
+### Features
+- **file-preview**: Edit and save a text file in the preview tab (#1337) (#1536)
+- **files**: List, search and watch the files of a pane root (#1401) (#1539)
+- **pane-editor**: Editor tab per pane with file tree, read-only (#1402) (#1540)
+- **space-panel**: File tree of the active space with git status (#1425) (#1541)
+- **pane-editor**: Quick open in the files of the pane root (#1403) (#1542)
+- **terminal-view**: File links open the pane editor (#1404) (#1543)
+- **pane-editor**: File tabs, editing and close guard in the pane editor (#1406) (#1544)
+- **pane-editor**: Change marks, agent bar and one writer view per file (#1405) (#1546)
+- **space-panel**: File and folder context menu (#1426) (#1545)
+- **pane-editor**: Restore open files and tree state per pane (#1407) (#1547)
+- **mcp**: A worker in a worktree opens in the calling space, not in a new space (#1515) (#1548)
+
+
+### Refactoring
+- **pane-editor**: File tabs, editing and close guard in the pane editor (#1406) (#1544)
+
+
 ## [0.44.0] — 2026-11-30
 
 ### Bug Fixes
@@ -14,6 +39,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **adr**: Space panel on the right beside the pane editor (#1423) (#1529)
 - **adr**: Edit files in poimen with CodeMirror 6 (#1336) (#1535)
+- Update CHANGELOG.md for v0.44.0 [skip ci]
 
 
 ### Features
