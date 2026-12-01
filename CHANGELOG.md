@@ -13,6 +13,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **terminal**: The search bar fits a narrow pane (#1561) (#1565)
 
 
+### Documentation
+- Update CHANGELOG.md for v0.47.0 [skip ci]
+
+
 ### Features
 - **worktree**: Poimen removes the worktree and closes the terminals of a finished worker (#1556) (#1559)
 - **mcp**: A worktree start needs no confirmation, in the caller's own space and in any other (#1554) (#1557)
