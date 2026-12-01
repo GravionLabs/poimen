@@ -58,7 +58,7 @@ Terminal output can hold secrets: `read_terminal` shows what the terminal shows,
 
 | Tool | Parameters | Does |
 | :-- | :-- | :-- |
-| `start_agent` | `harness`, `space?`, `model?`, `prompt?`, `name?`, `worktree?` | Starts a [harness](/guide/agents) (for example `claude`, `copilot`) in a new terminal, in your own space when `space` is absent. With `worktree: {issue, title?, mode?}` or `{branch}` it first creates the task worktree and a new space on it; an existing worktree of that branch is reused unchanged. Under a grant with `worktrees` that holds `space`, it needs no dialog and the new space joins the grant. Reusing an existing worktree is covered only when every space open on it is already in the grant; any other reuse (for example a worktree you opened yourself) asks, and its space joins no grant. Returns the terminal, with a `prompt` its `dispatch` id, and for a worktree its space, path and branch. |
+| `start_agent` | `harness`, `space?`, `model?`, `prompt?`, `name?`, `worktree?` | Starts a [harness](/guide/agents) (for example `claude`, `copilot`) in a new terminal, in your own space when `space` is absent. With `worktree: {issue, title?, mode?}` or `{branch}` it first creates the task worktree and opens the agent on it in a tab of its own (with `new_space`, in a new space); an existing worktree of that branch is reused unchanged. Under a grant with `worktrees` that holds `space`, it needs no dialog and the new space joins the grant. Reusing an existing worktree is covered only when every space open on it is already in the grant; any other reuse (for example a worktree you opened yourself) asks, and its space joins no grant. Once you allowed [agents on new worktrees](#agents-on-new-worktrees), a new worktree needs no confirmation and no grant. Returns the terminal, with a `prompt` its `dispatch` id, and for a worktree its space, path and branch. A worktree it created is [removed when its work is over](/guide/agents#keeping-agents-running), and `wait_any` then answers `gone` for its terminal. |
 | `start_shell` | `command`, `cwd?`, `name?`, `space?`, `env?` | Runs a long-running command, such as a scripted run (`["node", "run.mts"]`), in a new shell pane. `command` is an argument list, never a shell string; `cwd` defaults to the directory of the space, `space` to your own space. Returns the terminal id. The pane stays after the command ends, so you can read the output with `read_terminal` and `get_terminal` (exit code) and follow the work with `get_events` and `list_runs`. Not for short commands: use your own shell for those. |
 | `create_space` | `directory`, `name?` | Makes a space for an existing directory, for example a checkout from `list_repositories`, so that `start_agent` and `start_shell` can use it (`space`). A space that already has the directory is returned unchanged (`created: false`) and nothing is asked. A project file with commands you have not trusted yet is refused and nothing is made: trust it in the app first. |
 | `stop_terminal` | `terminal`, `mode?`, `force?` | Ends what a terminal runs, for example a scripted run you started with `start_shell`. `mode` `interrupt` (default) sends Ctrl-C to the foreground process and waits a few seconds; `close` closes the pane and ends its processes. `close` of a terminal with a running agent is refused unless `force` is true. The answer's `outcome` is `ended`, `running` (it ignored Ctrl-C; try `close`) or `gone` (it had exited already). `get_terminal` shows the state afterwards. |
@@ -86,9 +86,24 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 ### Confirmation
 
 - In the **calling agent's own space**, `start_agent` (without `worktree`), `start_shell`, `stop_terminal` and `prompt_agent` just run.
-- In **any other space**, and for every **new worktree space** and every **`create_space`**, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
+- A **start on a new worktree** needs no confirmation in any space once you allowed that, see [Agents on new worktrees](#agents-on-new-worktrees).
+- In **any other space**, for every **`create_space`**, and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
 - Every write shows in the notification center with the terminal that made it.
+
+### Agents on new worktrees
+
+The first time an agent starts an agent on a worktree, poimen asks once: **Allow agents to start agents on new worktrees without asking?** with the limit shown and editable. The answer is saved; no answer in 60 seconds counts as no. Change both at any time in **Settings > Agents** (`agents.worktreeStarts`, `agents.worktreeStartLimit`).
+
+With a yes:
+
+- a start that creates a new worktree needs no confirmation and no grant, in your own space and in any other;
+- the agent that started it prompts and stops that worker without a confirmation;
+- at most the limit (default 4) of agents started this way by one agent run at once, counting the agents those workers start; a start over it is refused;
+- every such start shows in the notification center with the caller, the repository and the prompt;
+- reusing a worktree that is not the caller's own worker (for example one you opened) still asks.
+
+An agent that was misled by a text it read can use this up to the limit: it can start an agent with a prompt of its choice in any repository open in poimen. With a no, every worktree start asks, unless a grant with `worktrees` covers it. Every other write into another space is unchanged.
 
 ## Leading other agents
 
@@ -108,7 +123,7 @@ The short `poimen-lead` skill of [GravionLabs/skills](https://github.com/Gravion
 A lead agent that drives work in several repositories (for example one scripted run per repository) uses these steps:
 
 1. **Find and create spaces.** `list_repositories` gives the checkouts poimen knows; `create_space` makes a space for one that has none (you confirm each in the app).
-2. **Request a grant.** `request_grant` with the plan, the spaces, the tools and `max_agents` asks you once. Inside the grant the listed write tools need no dialog per call; every write still shows in the notification center. Anything outside it (another space, `write_terminal`, a worktree start without `worktrees`) still asks. With `worktrees`, a worktree start from a granted space needs no dialog and the new space joins the grant, so the lead prompts and stops that worker without one.
+2. **Request a grant.** `request_grant` with the plan, the spaces, the tools and `max_agents` asks you once. Inside the grant the listed write tools need no dialog per call; every write still shows in the notification center. Anything outside it (another space, `write_terminal`, a worktree start without `worktrees` that you did not allow without asking) still asks. With `worktrees`, a worktree start from a granted space needs no dialog and the new space joins the grant, so the lead prompts and stops that worker without one.
 3. **Start the runs.** `start_shell` per repository, for example `["node", "run.mts"]` with `space` set. Record each with `record_run` `member` (`deliver_run` is the run id of the member's run).
 4. **Wait.** `wait_any` on the run terminals and their runs; it returns at the first that is done, blocked, failed or finished. Watch details with `read_terminal`, `get_terminal`, `list_runs` and `get_events`.
 5. **Handle a blocked session.** Read the question, answer it with `prompt_agent` (or ask you), write `record_run` `decision`, and wait again. Write a `note` at least every 20 minutes so the run is not shown as abandoned.

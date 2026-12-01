@@ -1,3 +1,4 @@
+import { keptWorktree } from "../core/kept-worktree";
 import {
   isWarning,
   paneWarning,
@@ -22,10 +23,12 @@ export function stateLabel(status: AgentStatus, details?: StateDetails): string 
 
 /**
  * Step or title of an agent pane: the `deliver_step` token, else the stripped terminal title.
- * A plain terminal has none: its title is `user@host:~/path`, which herdr does not show.
+ * A plain terminal has none: its title is `user@host:~/path`, which herdr does not show. Why its
+ * finished worktree stays (#1556) comes before both, also on a plain terminal.
  */
 export function paneDetail(row: PaneRow): string | undefined {
-  if (!row.agent) return undefined;
+  const kept = keptWorktree(row.pane);
+  if (kept || !row.agent) return kept;
   const step = row.pane.tokens?.["deliver_step"]?.trim();
   return step || row.pane.terminal_title_stripped?.trim() || undefined;
 }

@@ -9,8 +9,8 @@ use poimen_client::protocol::AgentWriteAction;
 use serde_json::{Value, json};
 
 use super::{
-    Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, is_final, report,
-    server_error, text_arg,
+    Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, is_final, owns,
+    report, server_error, text_arg,
 };
 
 /// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused while
@@ -26,15 +26,16 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
         .find(|t| t.id == terminal)
         .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
     let space_id = target.space_id.clone();
-    let confirmed = authorize(
-        client,
-        env,
-        &space_id,
-        AgentWriteAction::PromptAgent,
-        Some(terminal),
-        text,
-        false,
-    )?;
+    let confirmed = !owns(client, env, terminal)
+        && authorize(
+            client,
+            env,
+            &space_id,
+            AgentWriteAction::PromptAgent,
+            Some(terminal),
+            text,
+            false,
+        )?;
     // The dispatch is made only once the agent can take the prompt: a refused prompt leaves the
     // running assignment current. A slash command is typed as it is and is no assignment.
     let mut dispatch = None;

@@ -22,6 +22,24 @@
   </hx-field>
 </ng-template>
 
+<ng-template #worktreeLimitField>
+  <hx-field label="Agents on new worktrees at once, per starting agent">
+    <input
+      hx-input
+      size="small"
+      type="number"
+      min="1"
+      step="1"
+      class="history-limit worktree-limit"
+      [value]="worktreeRule.rule().limit"
+      (change)="setWorktreeLimit($event)"
+    />
+  </hx-field>
+  @if (worktreeRule.error(); as reason) {
+    <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+  }
+</ng-template>
+
 <ng-template #hookTable>
   <div class="page-content">
     <table class="integrations" aria-label="Agent hooks and MCP">

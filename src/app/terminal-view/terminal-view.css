@@ -50,10 +50,15 @@ app-prompt-bar[hidden] {
 
 .search-bar {
   position: absolute;
-  top: 6px;
+  /* Over the first row, so the mark and outline of a match there do not stick out above it. */
+  top: calc(var(--h-space-1) * 0.5);
   right: 18px;
-  z-index: 5;
+  /* Above xterm's match marks (6 and 7) and the other layers of its view (up to 11). */
+  z-index: 12;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 24px);
   gap: var(--h-space-1);
   align-items: center;
   padding: var(--h-space-1) calc(var(--h-space-1) * 1.5);
@@ -85,8 +90,18 @@ app-prompt-bar[hidden] {
   border-color: var(--term-ansi-8, currentColor);
 }
 
+/* The field gives up width in a narrow pane; below 4rem the controls wrap (#1561). */
+.search-bar hx-field {
+  flex: 1 1 4rem;
+  min-width: 0;
+  max-width: 180px;
+}
+
 .search-input {
+  box-sizing: border-box;
   width: 180px;
+  min-width: 0;
+  max-width: 100%;
   box-shadow: none;
   padding: calc(var(--h-space-1) * 0.5) var(--h-space-1);
   font: inherit;

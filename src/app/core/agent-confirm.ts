@@ -4,6 +4,7 @@ import { plainText } from "./snapshot";
 import { AgentGrants } from "./agent-grants";
 import { NotificationCenter } from "./notification-center";
 import { TauriBridge } from "./tauri";
+import { WorktreeRuleAsks } from "./worktree-rule";
 
 /** What an agent does through `poimen mcp`. */
 export type AgentWriteAction =
@@ -32,6 +33,8 @@ interface WriteData {
   space_name?: string;
   text?: string;
   confirmed?: boolean;
+  /** A worktree start nobody was asked about (ADR 0026): the directory of the repository. */
+  repository?: string;
   /** `terminal.resume_failed` (#904). */
   reason?: string;
 }
@@ -70,9 +73,14 @@ export function writeMessage(
   return `${caller} ${what}${action === "create_space" ? "" : ` in ${space}`}${confirmed ? " (you allowed it)" : ""}`;
 }
 
+/** The line of a worktree start the user's setting allowed without a question (ADR 0026). */
+export function ruleStartMessage(caller: string, repository: string): string {
+  return `${caller} started an agent on a worktree of ${repository} without asking`;
+}
+
 /**
  * The questions of agents that want to write into another space (ADR 0012, #615) and the list of
- * what agents wrote; it also feeds the grants of lead agents (`AgentGrants`, ADR 0018). The server holds the agent's call until `answer`, or until it times out,
+ * what agents wrote; it also feeds the grants of lead agents (`AgentGrants`, ADR 0018) and the worktree start question (`WorktreeRuleAsks`, ADR 0026). The server holds the agent's call until `answer`, or until it times out,
  * which settles the question without us (`agent.confirm_resolved`). In memory only.
  */
 @Injectable({ providedIn: "root" })
@@ -80,6 +88,7 @@ export class AgentConfirm {
   private readonly bridge = inject(TauriBridge);
   private readonly center = inject(NotificationCenter);
   private readonly grants = inject(AgentGrants);
+  private readonly worktreeRule = inject(WorktreeRuleAsks);
 
   private readonly queue = signal<readonly ConfirmRequest[]>([]);
   /** The question on screen: the oldest open one. */
@@ -93,6 +102,7 @@ export class AgentConfirm {
     const stop = this.bridge.listen<BackendEvent>("backend", (event) => {
       this.handle(event);
       this.grants.handle(event);
+      this.worktreeRule.handle(event);
     });
     return () => void stop.then((f) => f());
   }
@@ -115,7 +125,9 @@ export class AgentConfirm {
         if (!data?.caller_name || !data.action || !data.space_name) return;
         this.center.recordAgentWrite(
           data.caller_name,
-          writeMessage(data.caller_name, data.action, data.space_name, data.confirmed === true),
+          data.repository
+            ? ruleStartMessage(data.caller_name, data.repository)
+            : writeMessage(data.caller_name, data.action, data.space_name, data.confirmed === true),
           data.text ?? "",
           now,
         );

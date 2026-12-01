@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AgentConfirm, type ConfirmRequest } from "../core/agent-confirm";
 import { AgentGrantDialog } from "../agent-grant-dialog/agent-grant-dialog";
 import { AgentConfirmDialog } from "./agent-confirm-dialog";
+import { WorktreeRuleDialog } from "../worktree-rule-dialog/worktree-rule-dialog";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 
 function setup(request: ConfirmRequest | null) {
@@ -25,7 +26,10 @@ function setup(request: ConfirmRequest | null) {
       template: readFileSync("src/app/agent-confirm-dialog/agent-confirm-dialog.html", "utf8"),
     },
   });
-  // The grant dialog is its own spec; here it only has to exist.
+  // The worktree rule and grant dialogs have specs of their own; here they only have to exist.
+  TestBed.overrideComponent(WorktreeRuleDialog, {
+    set: { templateUrl: undefined, styleUrl: undefined, template: "" },
+  });
   TestBed.overrideComponent(AgentGrantDialog, {
     set: { templateUrl: undefined, styleUrl: undefined, template: "" },
   });

@@ -69,6 +69,7 @@ export function createPoimenDemo(): DemoBackend {
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
     agent_grants: { grants: [] },
+    get_worktree_rule: { mode: "unset", limit: 4 },
     set_terminal_colors: null,
     get_color_schemes: { schemes: [], warnings: [] },
     list_machines: MACHINES,

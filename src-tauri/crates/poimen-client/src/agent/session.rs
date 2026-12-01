@@ -14,12 +14,12 @@ use std::time::{Duration, Instant};
 
 use poimen_core::{harness, settings};
 use poimen_protocol::{
-    AgentConfirm, AgentGrantCheck, AgentStatus, AgentWriteAction, ConfirmReason, Event,
-    GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement, TerminalCreate,
+    AgentConfirm, AgentGrantCheck, AgentStatus, AgentWorktreeRuleAsk, AgentWriteAction,
+    ConfirmReason, Event, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement, TerminalCreate,
 };
 use serde_json::Value;
 
-use super::{AgentError, PromptResult, START_TIMEOUT};
+use super::{AgentError, PromptResult, START_TIMEOUT, worktree_rule};
 use crate::{Client, ClientError};
 
 /// How long a write into another space waits for the user by default.
@@ -64,7 +64,8 @@ pub struct WriteAsk<'a> {
     /// Ask even in the caller's own space.
     pub always_ask: bool,
     /// A `start_agent` in a new worktree of `space_id` (#1452): asked as with `always_ask`,
-    /// unless a grant of the caller with `worktrees` covers it.
+    /// unless a grant of the caller with `worktrees` covers it or the user allowed worktree
+    /// starts without asking (ADR 0026).
     pub worktree: bool,
     /// The grant id the caller's lead run records (#1454), if any; an unknown one refuses with
     /// [`WriteError::GrantLost`] instead of asking.
@@ -80,6 +81,8 @@ pub enum Authorized {
     Confirmed,
     /// The caller's grant covers it (ADR 0018); nobody was asked.
     Covered { grant: String },
+    /// A worktree start the user's setting allows (ADR 0026); nobody was asked.
+    Rule,
 }
 
 /// Allows a write into `space_id` for the agent in `caller`: freely in the caller's own space
@@ -131,6 +134,7 @@ pub fn authorize_write_as(
     // refuses, also in the caller's own space; no grant, or a server that does not know grants,
     // falls back to the question (or, in the own space, to free). Of the `always_ask` writes only
     // a worktree start is checked: the server covers it only with `worktrees` (#1452).
+    let mut verdict = None;
     if !always_ask || worktree {
         let check = AgentGrantCheck {
             caller_terminal_id: caller.to_owned(),
@@ -139,33 +143,52 @@ pub fn authorize_write_as(
             worktree,
             grant: grant.map(str::to_owned),
         };
-        match client.check_agent_grant(&check) {
-            // An older server ignores `worktree` and may cover a worktree start it does not
-            // know: that answer is not trusted, the start asks (#1452).
-            Ok(GrantVerdict::Covered { grant })
-                if !worktree || server_knows_worktree_grants(client) =>
-            {
-                return Ok(Authorized::Covered { grant });
-            }
-            Ok(GrantVerdict::Covered { .. }) => {}
-            Ok(GrantVerdict::Refused { reason }) => return Err(WriteError::Refused(reason)),
-            // Only a write that would ask: one in the own space stays free (#1454).
-            Ok(GrantVerdict::Lost { .. }) if own_space => return Ok(Authorized::Free),
-            Ok(GrantVerdict::Lost { grant }) => {
-                return Err(WriteError::GrantLost {
-                    message: format!(
-                        "grant_lost: the grant {grant} your lead run records is not known to \
-                         poimen-server (its state was not kept, for example after a restart); \
-                         the write was not made and nobody was asked: call request_grant again"
-                    ),
-                    grant,
-                });
-            }
-            Ok(GrantVerdict::Ended { grant, reason }) => {
-                ended = Some((grant, reason.as_str()));
-            }
-            Ok(GrantVerdict::NeedsConfirmation) | Err(_) => {}
+        verdict = client.check_agent_grant(&check).ok();
+    }
+    match &verdict {
+        // An older server ignores `worktree` and may cover a worktree start it does not know:
+        // that answer is not trusted, the start asks (#1452).
+        Some(GrantVerdict::Covered { grant })
+            if !worktree || server_knows_worktree_grants(client) =>
+        {
+            return Ok(Authorized::Covered {
+                grant: grant.clone(),
+            });
         }
+        Some(GrantVerdict::Refused { reason }) => {
+            return Err(WriteError::Refused(reason.clone()));
+        }
+        _ => {}
+    }
+    // A worktree start no grant covers needs none once the user allowed it (ADR 0026).
+    if worktree {
+        let rule = AgentWorktreeRuleAsk {
+            caller_terminal_id: caller.to_owned(),
+            space_id: space_id.to_owned(),
+            text: text.to_owned(),
+            wait_ms: None,
+        };
+        if worktree_rule::allows_start(client, &rule, confirm_wait).map_err(WriteError::Refused)? {
+            return Ok(Authorized::Rule);
+        }
+    }
+    match verdict {
+        // Only a write that would ask: one in the own space stays free (#1454).
+        Some(GrantVerdict::Lost { .. }) if own_space => return Ok(Authorized::Free),
+        Some(GrantVerdict::Lost { grant }) => {
+            return Err(WriteError::GrantLost {
+                message: format!(
+                    "grant_lost: the grant {grant} your lead run records is not known to \
+                     poimen-server (its state was not kept, for example after a restart); \
+                     the write was not made and nobody was asked: call request_grant again"
+                ),
+                grant,
+            });
+        }
+        Some(GrantVerdict::Ended { grant, reason }) => {
+            ended = Some((grant, reason.as_str()));
+        }
+        _ => {}
     }
     if own_space {
         return Ok(Authorized::Free);
@@ -565,6 +588,15 @@ pub fn run_session(
             ..Default::default()
         })
         .map_err(failed)?;
+    // An agent a worker of the worktree rule starts counts against that chain (ADR 0026); a
+    // server without the rule refuses, which changes nothing.
+    if let Some(caller) = ctx.caller.filter(|i| !i.is_empty()) {
+        let _ = client.register_worktree_worker(&poimen_protocol::AgentWorktreeRegister {
+            caller_terminal_id: caller.to_owned(),
+            terminal_id: terminal.id.clone(),
+            by_rule: false,
+        });
+    }
     if let Err(e) = client.start_agent(&terminal.id, program, rest, START_TIMEOUT) {
         // The agent never started: the empty terminal is not left behind.
         let _ = client.close_terminal(&terminal.id);
@@ -579,6 +611,7 @@ pub fn run_session(
             terminal_id: Some(terminal.id.clone()),
             text: command_line,
             confirmed,
+            repository: None,
         });
     }
     on_event(SessionEvent::Started {

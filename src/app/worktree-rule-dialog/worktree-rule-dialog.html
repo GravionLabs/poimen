@@ -1,0 +1,58 @@
+@if (rules.current(); as request) {
+  <app-dialog-shell
+    size="md"
+    label="Allow agents to start agents on new worktrees without asking?"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="rules.answer(false)"
+  >
+    <ng-container dialogHeading>
+      Allow agents to start agents on new worktrees without asking?
+    </ng-container>
+    <p class="hint">
+      <strong>{{ request.callerName }}</strong> wants to start the first one, in the repository
+      <span class="path">{{ request.repository }}</span>
+    </p>
+    <pre class="text">{{ request.text }}</pre>
+    <div class="limit">
+      At most
+      <hx-field
+        ><input
+          hx-input
+          aria-label="At most agents on new worktrees at once"
+          size="small"
+          type="number"
+          min="1"
+          step="1"
+          [value]="limit(request)"
+          (input)="setLimit(request, $any($event.target).value)"
+      /></hx-field>
+      agents started this way by one agent at once
+    </div>
+    <p class="hint">
+      With a yes, any agent in poimen starts agents on new worktrees of any repository open here,
+      and prompts and stops them, with no question. An agent misled by a text it read could use that
+      up to the limit. Each start shows in the notification center. With no, every such start asks.
+      The answer is saved and can be changed in Settings, Agents. It waits up to 60 seconds; no
+      answer counts as no.
+    </p>
+    @if (rules.error(); as error) {
+      <hx-message class="error" severity="error" size="small">{{ error }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="deny"
+        (click)="rules.answer(false)"
+      >
+        No, ask each time
+      </button>
+      <button type="button" hx-button class="allow" (click)="allow(request)">
+        Allow without asking
+      </button>
+    </div>
+  </app-dialog-shell>
+}

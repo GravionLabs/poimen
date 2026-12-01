@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Issues: #1515, Feature #1516, Objective #1517, GravionLabs/skills#1304
 - Builds on: [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
+- Superseded in part by: [ADR 0026](0026-worktree-starts-need-no-confirmation.md) (a worktree start needs no grant or confirmation once the user allowed it)
 
 ## Context
 
@@ -30,7 +31,7 @@
 ### Cleanup
 
 - The run that started the workers closes their terminals at the end (`stop_terminal` with `mode: close`; for `deliver-lead`: GravionLabs/skills#1304). Its tab closes with it; no space is left.
-- poimen does not yet close the terminals of a worktree when the worktree is removed. That stays a follow-up of #1516.
+- poimen does not yet close the terminals of a worktree when the worktree is removed. That stays a follow-up of #1516 (done: [ADR 0027](0027-remove-the-worktrees-of-finished-workers.md)).
 
 ## Consequences
 

@@ -119,6 +119,12 @@ const STROKES = {
     "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
     "M7 11V7a5 5 0 0 1 10 0v4",
   ],
+  // Lucide "triangle-alert": why a finished worker's worktree stays (#1556).
+  warning: [
+    "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+    "M12 9v4",
+    "M12 17h.01",
+  ],
   // Lucide "bot": an agent.
   agent: [
     "M12 8V4H8",

@@ -306,21 +306,6 @@ async fn agent_rename(
     .await
 }
 
-/// Sends a prompt to an agent without focusing its terminal; no controller needed. Stalled,
-/// timed-out and blocked agents are results, not errors.
-#[tauri::command]
-async fn agent_prompt(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    target: String,
-    text: String,
-) -> Result<agent_session::PromptOutcome, String> {
-    on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
-        Ok(b.agent_prompt(id, &text))
-    })
-    .await
-}
-
 /// Renames a pane; an empty label clears it.
 #[tauri::command]
 async fn pane_rename(
@@ -1444,14 +1429,6 @@ fn get_settings() -> settings::Settings {
     home_dir().map(|h| settings::load(&h)).unwrap_or_default()
 }
 
-/// The worktrees of the repository of `dir` with their branches.
-#[tauri::command]
-async fn worktree_branches(dir: String) -> Result<Vec<worktree::Checkout>, String> {
-    tauri::async_runtime::spawn_blocking(move || worktree::list_worktrees(&dir))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 /// The expanded command, space label and tab name of `issue` in the task mode `mode` of the
 /// repository of `repo_dir` (see `task_start::plan`).
 #[tauri::command]
@@ -2210,11 +2187,14 @@ pub fn run() {
             space_close,
             agent_start,
             agent_rename,
-            agent_prompt,
+            agent_session::agent_prompt,
             agent_grants::agent_confirm_answer,
             agent_grants::agent_grant_answer,
             agent_grants::agent_grant_revoke,
             agent_grants::agent_grants,
+            agent_grants::agent_worktree_rule_answer,
+            agent_grants::get_worktree_rule,
+            agent_grants::set_worktree_rule,
             pane_rename,
             space_rename,
             terminal_create,
@@ -2275,7 +2255,7 @@ pub fn run() {
             git_pull,
             git_fetch_all,
             worktree_commands::pr_worktree,
-            worktree_branches,
+            worktree_commands::worktree_branches,
             task_plan,
             task_start::task_tab,
             task_cleanup,
@@ -2288,6 +2268,7 @@ pub fn run() {
             settings_write::set_explorer_show_hidden,
             agent_settings::set_claude_classic_renderer,
             agent_settings::set_keep_awake,
+            agent_settings::set_remove_finished_worktrees,
             notify_settings::notify_test,
             settings::set_sound,
             agent_settings::set_terminal_history,
