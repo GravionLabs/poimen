@@ -1,0 +1,38 @@
+@if (shown(); as target) {
+  @if (confirming()) {
+    <app-dialog-shell
+      [heading]="target.kind === 'dir' ? 'Delete folder?' : 'Delete file?'"
+      size="sm"
+      [alert]="true"
+      [cancelDefault]="true"
+      (cancelled)="done.emit()"
+    >
+      <p>
+        <strong>{{ target.path }}</strong>
+        {{ target.kind === "dir" ? "and everything in it move" : "moves" }} to the trash.
+      </p>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          (click)="done.emit()"
+        >
+          Cancel
+        </button>
+        <button type="button" hx-button severity="danger" class="confirm" (click)="remove()">
+          Delete
+        </button>
+      </div>
+    </app-dialog-shell>
+  } @else {
+    <app-context-menu
+      [at]="target.at"
+      [groups]="groups()"
+      label="File actions"
+      (picked)="pick($event.id)"
+      (closed)="closed()"
+    />
+  }
+}

@@ -1,5 +1,5 @@
 //! The files below a pane root (#1401): the entries of one directory, a fuzzy search of the file
-//! names and a watch of a directory's entries. Nothing here writes, and every listing, search and
+//! names and a watch of a directory's entries. Nothing here writes (`file_ops.rs` does), and every listing, search and
 //! watch is refused outside the directories of the open spaces and the roots of their panes.
 
 use crate::file_preview::{Handle, watch_events};
@@ -90,7 +90,7 @@ fn canonical(path: &str) -> Option<PathBuf> {
 }
 
 /// `root` resolved, when it is the directory of a space or the root of a pane.
-fn allowed_root(root: &str, snapshot: &Snapshot) -> Result<PathBuf, String> {
+pub(crate) fn allowed_root(root: &str, snapshot: &Snapshot) -> Result<PathBuf, String> {
     let root = canonical(root).ok_or(OUTSIDE_ROOTS)?;
     let space = snapshot
         .spaces
@@ -109,7 +109,7 @@ fn allowed_root(root: &str, snapshot: &Snapshot) -> Result<PathBuf, String> {
     }
 }
 
-fn is_git(name: &std::ffi::OsStr) -> bool {
+pub(crate) fn is_git(name: &std::ffi::OsStr) -> bool {
     name.eq_ignore_ascii_case(".git")
 }
 

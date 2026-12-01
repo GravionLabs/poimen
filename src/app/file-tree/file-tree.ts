@@ -5,6 +5,7 @@ import {
   ElementRef,
   EventEmitter,
   HostListener,
+  Injector,
   Input,
   Output,
   ViewChild,
@@ -31,9 +32,19 @@ import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { DirListings } from "./dir-listings";
-import { PAGE, fileLetter, treeNodes, wantedDirs, type RowData } from "./file-tree-model";
+import { FileTreeActions, type MenuTarget } from "./file-tree-actions";
+import {
+  PAGE,
+  fileLetter,
+  treeNodes,
+  wantedDirs,
+  type RowData,
+  type TreeEdit,
+} from "./file-tree-model";
 import { TreeView } from "./file-tree-state";
 import { GitStatus } from "./git-status";
+import { NameField } from "./name-field";
+import { TreeEditing } from "./tree-editing";
 
 /** A file the user picked: one click (or Enter) previews it, a double click (Ctrl+Enter) pins it. */
 export interface OpenedFile {
@@ -45,12 +56,14 @@ export interface OpenedFile {
 /**
  * The files below a root (ADR 0023: the one tree of the space panel, #1425, and the pane editor,
  * #1402): children load on expand, listings follow the disk, files carry their git status and
- * folders a roll-up mark, ignored files show dimmed, and a filter narrows the loaded names. It
- * opens nothing itself: it reports the picked file in `opened`.
+ * folders a roll-up mark, ignored files show dimmed, and a filter narrows the loaded names. A
+ * click opens nothing itself: it reports the picked file in `opened`. The context menu (#1426)
+ * creates, renames and deletes entries and holds the open actions.
  */
 @Component({
   selector: "app-file-tree",
   imports: [
+    FileTreeActions,
     HxButton,
     HxField,
     HxInput,
@@ -59,6 +72,7 @@ export interface OpenedFile {
     HxTree,
     HxTreeNodeTemplate,
     LoadingRows,
+    NameField,
   ],
   templateUrl: "./file-tree.html",
   styleUrl: "./file-tree.css",
@@ -84,6 +98,8 @@ export class FileTree {
   @Input() set gitState(value: string) {
     this.revision.set(value);
   }
+  /** Offers "Open in pane editor" on files, in a pane of this space. */
+  @Input() paneSpace?: string;
   /** The git marks of a host that shows them too; the tree reads them itself without one. */
   @Input() set status(value: GitStatus) {
     this.git.set(value);
@@ -91,12 +107,14 @@ export class FileTree {
   @Output() readonly opened = new EventEmitter<OpenedFile>();
 
   @ViewChild(HxTree) private tree?: HxTree;
+  protected readonly menu = signal<MenuTarget | null>(null);
 
   private readonly git = signal(new GitStatus(this.bridge));
   private readonly listings = new DirListings(
     this.bridge,
     () => void this.git().refresh(this.rootDir()),
   );
+  protected readonly editing = new TreeEditing(this.bridge, inject(Injector));
   /** The listing of the root itself; `undefined` until it arrived. */
   protected readonly rootListing = computed(() => this.listings.dirs().get(""));
   protected readonly error = computed(() => {
@@ -112,6 +130,7 @@ export class FileTree {
       query: view.query(),
       limits: view.limits(),
       marks: this.git().marks(this.rootDir()),
+      edit: this.editing.edit(),
     });
   });
   protected readonly letter = fileLetter;
@@ -123,6 +142,15 @@ export class FileTree {
       const wanted = wantedDirs(this.listings.dirs(), view.expanded(), view.showIgnored());
       untracked(() => {
         if (root) this.listings.sync(root, wanted);
+      });
+    });
+    // A name typed for one tree never goes to another.
+    effect(() => {
+      this.rootDir();
+      this.state();
+      untracked(() => {
+        this.editing.cancel();
+        this.menu.set(null);
       });
     });
     effect(() => {
@@ -165,6 +193,7 @@ export class FileTree {
   /** A click on a row: a file opens, a folder opens or closes, "Show more" shows more. */
   protected activate(node: HxTreeNode, pinned = false): void {
     const data = node.data as RowData;
+    if (data.type === "new") return;
     if (data.type === "more") {
       this.state().limits.update((limits) =>
         new Map(limits).set(data.dir, (limits.get(data.dir) ?? PAGE) + PAGE),
@@ -192,6 +221,59 @@ export class FileTree {
     event.preventDefault();
     this.state().selected.set(node.key);
     this.activate(node, event.ctrlKey || event.metaKey);
+  }
+
+  /** The menu of the row under the pointer, or of the root beside the rows. */
+  @HostListener("contextmenu", ["$event"])
+  protected openMenu(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    // A text field keeps the menu of the system.
+    if (!this.rootListing() || this.error() || target.closest("input, .bar")) return;
+    const item = target.closest("[role=treeitem]");
+    const key = item?.getAttribute("data-key");
+    const node = key == null ? undefined : find(this.nodes(), key);
+    const data = node?.data as RowData | undefined;
+    if (data && data.type !== "entry") return;
+    event.preventDefault();
+    if (node) this.state().selected.set(node.key);
+    // The keyboard (Shift+F10) reports no point: the menu opens at the row.
+    const box = event.clientX || event.clientY ? null : item?.getBoundingClientRect();
+    this.menu.set({
+      path: node?.key ?? "",
+      kind: data?.entry.kind ?? "dir",
+      changed: !!data?.status,
+      at: box ? { x: box.left, y: box.bottom } : { x: event.clientX, y: event.clientY },
+    });
+  }
+
+  protected startEdit(edit: TreeEdit): void {
+    // A new entry shows inside its folder.
+    if (edit.type === "new" && edit.dir) {
+      this.state().setExpanded(edit.dir, true);
+      // `hx-tree` reads `expanded` of a node only the first time it sees it.
+      this.tree?.expand(edit.dir);
+    }
+    this.editing.start(edit);
+  }
+
+  /** The keys of the name field are its own, not the tree's. */
+  protected nameKey(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void this.editing.submit(this.rootDir(), this.state());
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      this.editing.cancel();
+    }
+  }
+
+  /**
+   * Focus that moved elsewhere ends the edit. Without a new target the row was only moved in the
+   * document (a change on disk), and the field stays.
+   */
+  protected nameBlur(event: FocusEvent): void {
+    if (event.relatedTarget) this.editing.cancel();
   }
 
   protected setQuery(event: Event): void {
