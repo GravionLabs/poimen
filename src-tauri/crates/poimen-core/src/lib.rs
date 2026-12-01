@@ -11,6 +11,7 @@ pub mod branch_worktree;
 pub mod check_log;
 pub mod copilot;
 pub mod detect;
+pub mod finished_worktree;
 pub mod git;
 pub mod github;
 pub mod gui_path;

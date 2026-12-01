@@ -163,6 +163,7 @@ describe("parseSettings", () => {
       explorerShowHidden: false,
       claudeClassicRenderer: false,
       keepAwake: false,
+      removeFinishedWorktrees: true,
       palette: { scripts: true, skills: true, hidden: {} },
       terminalHistory: { enabled: true, perTerminalMib: 8, totalMib: 256 },
       notify: {
@@ -222,6 +223,8 @@ describe("parseSettings", () => {
     expect(parseSettings({ claudeClassicRenderer: true }).claudeClassicRenderer).toBe(true);
     expect(parseSettings({ claudeClassicRenderer: "yes" }).claudeClassicRenderer).toBe(false);
     expect(parseSettings({}).keepAwake).toBe(false);
+    expect(parseSettings({}).removeFinishedWorktrees).toBe(true);
+    expect(parseSettings({ removeFinishedWorktrees: false }).removeFinishedWorktrees).toBe(false);
     expect(parseSettings({ keepAwake: true }).keepAwake).toBe(true);
     expect(parseSettings({ keepAwake: "yes" }).keepAwake).toBe(false);
   });

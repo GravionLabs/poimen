@@ -146,6 +146,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         tokens: Vec::new(),
         resuming: false,
         last_input_ms: None,
+        last_typed_ms: None,
         last_agent: t.last_agent.clone(),
     })
 }
@@ -266,6 +267,7 @@ fn adopted(
         tokens,
         resuming: false,
         last_input_ms: None,
+        last_typed_ms: None,
         last_agent: t.last_agent,
     }
 }

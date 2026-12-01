@@ -1444,14 +1444,6 @@ fn get_settings() -> settings::Settings {
     home_dir().map(|h| settings::load(&h)).unwrap_or_default()
 }
 
-/// The worktrees of the repository of `dir` with their branches.
-#[tauri::command]
-async fn worktree_branches(dir: String) -> Result<Vec<worktree::Checkout>, String> {
-    tauri::async_runtime::spawn_blocking(move || worktree::list_worktrees(&dir))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 /// The expanded command, space label and tab name of `issue` in the task mode `mode` of the
 /// repository of `repo_dir` (see `task_start::plan`).
 #[tauri::command]
@@ -2275,7 +2267,7 @@ pub fn run() {
             git_pull,
             git_fetch_all,
             worktree_commands::pr_worktree,
-            worktree_branches,
+            worktree_commands::worktree_branches,
             task_plan,
             task_start::task_tab,
             task_cleanup,
@@ -2288,6 +2280,7 @@ pub fn run() {
             settings_write::set_explorer_show_hidden,
             agent_settings::set_claude_classic_renderer,
             agent_settings::set_keep_awake,
+            agent_settings::set_remove_finished_worktrees,
             notify_settings::notify_test,
             settings::set_sound,
             agent_settings::set_terminal_history,

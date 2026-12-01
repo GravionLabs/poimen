@@ -9,6 +9,9 @@
   ></span>
 }
 <app-icon [name]="icon" [size]="16" [label]="kind" />
+@if (kept; as reason) {
+  <app-icon class="kept" name="warning" [size]="12" [label]="reason" />
+}
 @if (readOnly) {
   <app-icon class="lock" name="lock" [size]="10" />
 }

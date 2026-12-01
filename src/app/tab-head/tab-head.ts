@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
+import { keptWorktree } from "../core/kept-worktree";
 import { paneKindLabel } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
 import { stateText } from "../core/state-text";
@@ -39,6 +40,11 @@ export class TabHead {
     const status = this.pane.agent_status;
     const text = stateText(status, { tone: this.pane.agent_tone }) ?? status;
     return `Status: ${text}${this.silent ? ", silent" : ""}`;
+  }
+
+  /** Why the finished worktree of this terminal stays (#1556). */
+  protected get kept(): string | undefined {
+    return keptWorktree(this.pane);
   }
 
   protected get kind(): string {
