@@ -16,6 +16,7 @@ mod confirm;
 pub mod copilot;
 mod create;
 mod emulator;
+mod finished;
 pub mod gemini;
 mod hex_color;
 mod hibernate;
@@ -46,6 +47,8 @@ mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
 mod typing;
+mod worktree_requests;
+use worktree_requests::{worktree_cleanup, worktree_create};
 
 use std::collections::HashMap;
 use std::fmt;
@@ -61,8 +64,7 @@ use typing::{Kind, Typing, type_commands};
 
 use emulator::Colors;
 use poimen_core::agent_events::{self, RepoCache};
-use poimen_core::snapshot::{self, Snapshot};
-use poimen_core::{repos, worktree};
+use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
@@ -70,8 +72,7 @@ use poimen_protocol::{
     SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, SpaceRename, TabClose, TabCreate,
     TabPlace, TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClearTokens,
     TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalRename,
-    TerminalReportAgent, TerminalReportTokens, TerminalResize, TerminalStatus, WorktreeCleanup,
-    WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
+    TerminalReportAgent, TerminalReportTokens, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -185,6 +186,8 @@ struct TerminalEntry {
     /// When input last reached the terminal through `terminal.input` (#988), in ms; in memory,
     /// not persisted. Hibernation skips an agent that got input after its `done`.
     last_input_ms: Option<u64>,
+    /// When input a person or an agent typed last reached it ([`finished::is_typed`]).
+    last_typed_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
 }
@@ -404,6 +407,8 @@ pub(crate) struct Shared {
     events_dir: Mutex<Option<PathBuf>>,
     /// The transcript readers of `agent.transcript`, per terminal and follower.
     transcripts: Mutex<HashMap<(String, String), Followed>>,
+    /// The worktrees of workers that are removed when their work is over (#1556).
+    finished: finished::Finished,
     /// The open `agent.confirm` requests (#615): the answer of the app goes to the waiting one.
     confirms: confirm::Confirms,
     next_id: AtomicU64,
@@ -450,6 +455,7 @@ impl Shared {
     /// `inner` lock held, so events arrive in the order the changes happened.
     fn publish(&self, event: Event) {
         self.notify_event(&event);
+        self.finished.observe(&event);
         lock(&self.subscribers).retain(|s| s.tx.send(event.clone()).is_ok());
     }
 
@@ -713,6 +719,7 @@ impl Server {
             run_repos: Mutex::default(),
             events_dir: Mutex::new(agent_events::shared_dir_here()),
             transcripts: Mutex::default(),
+            finished: finished::Finished::load(&config.state_file),
             confirms: confirm::Confirms::default(),
             next_id: AtomicU64::new(next_id),
             socket: config.socket,
@@ -807,6 +814,7 @@ impl Server {
             }
         });
         awake::spawn_sweeper(&self.shared);
+        finished::spawn_sweeper(&self.shared);
         scheduler::spawn_sweeper(&self.shared);
         reports::spawn_sweeper(&self.shared);
         let runs = Arc::clone(&self.shared);
@@ -1271,147 +1279,6 @@ fn repo_ensure(shared: &Arc<Shared>, p: RepoEnsure) -> ApiResult {
     }
 }
 
-/// `worktree.create` (#282): `task_worktree` of #190 through `poimen_core::worktree`, with the
-/// task modes of the user config and the trusted project file.
-fn worktree_create(shared: &Arc<Shared>, p: WorktreeCreate) -> ApiResult {
-    if !Path::new(&p.repo_dir).is_dir() {
-        return Err((
-            ErrorCode::InvalidParams,
-            format!("{} is not a directory", p.repo_dir),
-        ));
-    }
-    let issue = worktree::Issue {
-        nr: p.issue.nr,
-        title: p.issue.title,
-        url: p.issue.url,
-    };
-    match worktree::task_worktree(shared.home.as_deref(), &p.repo_dir, &issue, &p.mode) {
-        Ok(wt) => Ok(json!(WorktreeCreateResult {
-            path: wt.path,
-            branch: wt.branch,
-            created: wt.created,
-        })),
-        Err(worktree::TaskWorktreeError::UnknownMode(m)) => Err((ErrorCode::InvalidParams, m)),
-        Err(worktree::TaskWorktreeError::Failed(m)) => Err((ErrorCode::Internal, m)),
-    }
-}
-
-/// `worktree.cleanup` (#284): "Clean up merged tasks" of #192 in the clone of `owner/repo` under
-/// `reposDir`, through `poimen_core::worktree::cleanup_merged` with the task modes and trusted
-/// projects of the user config of this machine. Spaces of this server inside a removed worktree
-/// are closed like `space.close`. No clone is `{path: null}` and nothing happens; anything else at
-/// the path is `conflict`. Runs on the connection's thread, the server lock taken only to read or
-/// close spaces.
-fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiResult {
-    let home = shared.home.as_deref();
-    let template = repos::user_repos_dir(home);
-    let path = match repos::locate(home, &template, p.owner.trim(), p.repo.trim()) {
-        Ok(Some(path)) => path,
-        Ok(None) => return Ok(json!(WorktreeCleanupResult::default())),
-        Err(repos::EnsureError::Invalid(m)) => return Err((ErrorCode::InvalidParams, m)),
-        Err(repos::EnsureError::Occupied(m)) => return Err((ErrorCode::Conflict, m)),
-        Err(repos::EnsureError::Failed(m)) => return Err((ErrorCode::Internal, m)),
-    };
-    let root = worktree::main_worktree(&path).map_err(|e| (ErrorCode::Internal, e))?;
-    let config = home
-        .and_then(|h| std::fs::read_to_string(poimen_core::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .unwrap_or(Value::Null);
-    let user = poimen_core::tasks::user_modes(&config, &mut Vec::new());
-    let trusted = home
-        .map(poimen_core::settings::trusted_projects)
-        .unwrap_or_default();
-    let merged: Vec<worktree::MergedPr> = p
-        .merged
-        .into_iter()
-        .map(|m| worktree::MergedPr {
-            branch: m.branch,
-            number: m.number,
-        })
-        .collect();
-    let report = worktree::cleanup_merged(
-        &root,
-        &merged,
-        &user,
-        &trusted,
-        &ServerSpaces(shared),
-        p.focused_space.as_deref(),
-        p.skip_teardown,
-    )
-    .map_err(|e| (ErrorCode::Internal, e))?;
-    Ok(json!(WorktreeCleanupResult {
-        path: Some(path.to_string_lossy().into_owned()),
-        removed: report
-            .removed
-            .into_iter()
-            .map(|r| proto::CleanupRemoved {
-                path: r.path,
-                branch: r.branch,
-                pr: r.pr,
-                branch_deleted: r.branch_deleted,
-                note: r.note,
-            })
-            .collect(),
-        left: report
-            .left
-            .into_iter()
-            .map(|l| proto::CleanupLeft {
-                path: l.path,
-                branch: l.branch,
-                pr: l.pr,
-                reason: l.reason,
-                command: l.command,
-            })
-            .collect(),
-        teardown_untrusted: report.teardown_untrusted,
-    }))
-}
-
-/// The spaces of this server as the cleanup sees them: every terminal with its space and start
-/// directory, every space with its own `cwd`.
-struct ServerSpaces<'a>(&'a Shared);
-
-impl worktree::Spaces for ServerSpaces<'_> {
-    fn view(&self) -> Result<Snapshot, String> {
-        let inner = lock(&self.0.inner);
-        let terminals = inner
-            .terminals
-            .iter()
-            .map(|t| snapshot::Terminal {
-                space_id: t.info.space_id.clone(),
-                cwd: Some(t.info.cwd.clone()),
-                ..snapshot::Terminal::default()
-            })
-            .collect();
-        let spaces = inner
-            .layout
-            .spaces
-            .iter()
-            .map(|s| snapshot::Space {
-                space_id: s.id.clone(),
-                cwd: Some(s.cwd.clone()),
-                ..snapshot::Space::default()
-            })
-            .collect();
-        Ok(Snapshot {
-            spaces,
-            terminals,
-            tabs: Vec::new(),
-        })
-    }
-
-    fn close_space(&self, id: &str) -> Result<(), String> {
-        space_close(
-            self.0,
-            SpaceClose {
-                space_id: id.to_owned(),
-            },
-        )
-        .map(|_| ())
-        .map_err(|(_, m)| m)
-    }
-}
-
 /// `space.apply_layout`: the resolved layout of the space (or a preset of its project file)
 /// built into the existing space as new tabs, or the trust question with nothing created.
 fn space_apply_layout(shared: &Arc<Shared>, p: SpaceApplyLayout) -> ApiResult {
@@ -1808,6 +1675,7 @@ fn server_set_colors(shared: &Shared, p: SetColors) -> ApiResult {
 /// `terminal.create`: the terminal gets a tab of its own at the end of its space (named like
 /// the terminal), so callers that know nothing of tabs keep working.
 fn terminal_create(shared: &Arc<Shared>, p: TerminalCreate) -> ApiResult {
+    let worktree = p.worker_worktree.clone();
     let mut inner = lock(&shared.inner);
     let terminal = spawn_terminal(shared, &mut inner, p)?;
     let events = inner.layout.add_tab(
@@ -1817,6 +1685,10 @@ fn terminal_create(shared: &Arc<Shared>, p: TerminalCreate) -> ApiResult {
         &terminal.id,
     )?;
     shared.apply(&inner, events);
+    drop(inner);
+    if let Some(worktree) = worktree {
+        shared.worker_started(&terminal.id, &terminal.space_id, &worktree);
+    }
     Ok(json!({ "terminal": terminal }))
 }
 
@@ -1922,6 +1794,7 @@ fn spawn_terminal(
         tokens: Vec::new(),
         resuming: false,
         last_input_ms: None,
+        last_typed_ms: None,
         last_agent: None,
     });
     shared.publish(Event::TerminalCreated {

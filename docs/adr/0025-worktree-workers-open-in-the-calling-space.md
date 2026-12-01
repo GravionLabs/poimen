@@ -31,7 +31,7 @@
 ### Cleanup
 
 - The run that started the workers closes their terminals at the end (`stop_terminal` with `mode: close`; for `deliver-lead`: GravionLabs/skills#1304). Its tab closes with it; no space is left.
-- poimen does not yet close the terminals of a worktree when the worktree is removed. That stays a follow-up of #1516.
+- poimen does not yet close the terminals of a worktree when the worktree is removed. That stays a follow-up of #1516 (done: [ADR 0027](0027-remove-the-worktrees-of-finished-workers.md)).
 
 ## Consequences
 

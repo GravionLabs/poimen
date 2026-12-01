@@ -11,7 +11,9 @@ use poimen_client::{Client, ClientError};
 use poimen_core::harness;
 use serde_json::{Value, json};
 
-use super::worktree::{WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered};
+use super::worktree::{
+    WorktreeSpace, WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered,
+};
 use super::{
     Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
 };
@@ -173,6 +175,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             cwd: in_place.map(|m| m.path.clone()),
             name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
             started_by: env.terminal_id.map(str::to_owned),
+            worker_worktree: made.as_ref().map(WorktreeSpace::worker),
             ..Default::default()
         })
         .map_err(|e| {

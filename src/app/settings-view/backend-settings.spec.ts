@@ -111,6 +111,7 @@ describe("registered Backend pages", () => {
           "toggle:keep-awake",
           "toggle:worktree-starts",
           "custom:worktree-limit",
+          "toggle:remove-worktrees",
         ],
       ],
       ["Agent actions", ["custom:agent-actions"]],

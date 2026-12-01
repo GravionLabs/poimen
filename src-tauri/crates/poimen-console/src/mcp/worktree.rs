@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use poimen_client::Client;
+use poimen_client::protocol::WorkerWorktree;
 use serde_json::Value;
 
 use super::{Env, Fail, server_error};
@@ -120,6 +121,17 @@ pub(super) fn make_worktree_space(
         branch,
         created,
     })
+}
+
+impl WorktreeSpace {
+    /// What the server needs to clean the worktree up after the worker (#1556).
+    pub(super) fn worker(&self) -> WorkerWorktree {
+        WorkerWorktree {
+            path: self.path.clone(),
+            created: self.created,
+            new_space: self.space.is_some(),
+        }
+    }
 }
 
 fn same_dir(a: &str, b: &str) -> bool {

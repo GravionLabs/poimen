@@ -73,6 +73,9 @@ fn terminal_input(shared: &Shared, p: TerminalInput, ctx: Option<&Attachment>) -
         authorize(&entry.stream, ctx, &p.terminal_id, false)?;
         let writer = running_host(entry, &p.terminal_id)?.writer();
         entry.last_input_ms = Some(now_millis());
+        if crate::finished::is_typed(&p.data) {
+            entry.last_typed_ms = entry.last_input_ms;
+        }
         reset_error_on_input(shared, &mut inner, &p.terminal_id, &p.data);
         writer
     };

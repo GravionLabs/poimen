@@ -1,0 +1,306 @@
+//! The git side of removing the worktree of a finished worker (#1556, ADR 0027): which worktree
+//! poimen created, whether it may go, and removing it. Nothing is forced: every doubt is a reason
+//! to keep it. The terminals are the server's business.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::project;
+use crate::worktree::{canonical, git, git_ok, is_protected, listed_path, parse_worktrees};
+
+/// The file in a worktree's own git directory that says poimen created it. Removing the worktree
+/// removes it, so another worktree later made at the same path does not carry it.
+const MARKER: &str = "poimen-worker";
+
+/// `agents.removeFinishedWorktrees`: absent and `null` are on; anything but a boolean is an error
+/// with the reason (the setting then counts as off).
+pub fn enabled(root: &Value) -> Result<bool, String> {
+    match root
+        .get("agents")
+        .and_then(|a| a.get("removeFinishedWorktrees"))
+    {
+        None | Some(Value::Null) => Ok(true),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err("agents.removeFinishedWorktrees must be true or false".into()),
+    }
+}
+
+/// [`enabled`] of the user config below `home`. No file is the default (on); a file that cannot be
+/// read or parsed is off, so a half-edited config never removes anything.
+pub fn enabled_in(home: &Path) -> bool {
+    match std::fs::read_to_string(crate::settings::config_path(home)) {
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        Ok(text) => serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|root| enabled(&root).ok())
+            .unwrap_or(false),
+    }
+}
+
+/// A linked worktree poimen created, as it was marked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marked {
+    /// The branch it was created on; `None` for a detached one.
+    pub branch: Option<String>,
+    /// The commit it was created at.
+    pub start: String,
+}
+
+fn own_git_dir(worktree: &Path) -> Result<PathBuf, String> {
+    git(
+        worktree,
+        &["rev-parse", "--path-format=absolute", "--git-dir"],
+    )
+    .map(PathBuf::from)
+}
+
+fn common_git_dir(worktree: &Path) -> Result<PathBuf, String> {
+    git(
+        worktree,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .map(PathBuf::from)
+}
+
+fn head_branch(worktree: &Path) -> Option<String> {
+    git(worktree, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()
+}
+
+/// Marks the linked worktree at `path` with `id` and returns what it was created as. The main
+/// worktree and a directory that is not the top of a worktree are an error.
+pub fn mark(path: &Path, id: &str) -> Result<Marked, String> {
+    let top = crate::worktree::toplevel(path)?;
+    if canonical(&top) != canonical(path) {
+        return Err(format!("{} is not the top of a worktree", path.display()));
+    }
+    let dir = own_git_dir(path)?;
+    if canonical(&dir) == canonical(&common_git_dir(path)?) {
+        return Err(format!("{} is the main worktree", path.display()));
+    }
+    let start = git(path, &["rev-parse", "HEAD"])?;
+    std::fs::write(dir.join(MARKER), id)
+        .map_err(|e| format!("could not mark the worktree: {e}"))?;
+    Ok(Marked {
+        branch: head_branch(path),
+        start,
+    })
+}
+
+/// Whether the worktree at `path` is still the one marked with `id`.
+pub fn is_marked(path: &Path, id: &str) -> bool {
+    path.is_dir()
+        && own_git_dir(path)
+            .ok()
+            .and_then(|dir| std::fs::read_to_string(dir.join(MARKER)).ok())
+            .is_some_and(|text| text.trim() == id)
+}
+
+/// The commit of `origin/<branch>` as the last fetch or push left it.
+pub fn tracking_head(path: &Path, branch: &str) -> Option<String> {
+    let tracking = format!("refs/remotes/origin/{branch}^{{commit}}");
+    git(path, &["rev-parse", "--verify", "--quiet", &tracking]).ok()
+}
+
+/// What a worktree has to be checked against.
+#[derive(Debug, Clone, Copy)]
+pub struct Check<'a> {
+    pub path: &'a Path,
+    /// As [`mark`] returned it.
+    pub branch: Option<&'a str>,
+    pub start: &'a str,
+    /// The last commit seen on `origin/<branch>`: the branch was pushed.
+    pub pushed: Option<&'a str>,
+}
+
+/// A worktree that may be removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removable {
+    /// The main worktree of its repository.
+    pub root: PathBuf,
+    /// The local branch to delete with it, and the commit it was checked at.
+    pub branch: Option<(String, String)>,
+}
+
+/// Everything that is read from the worktree itself: not locked, no other worktree inside it, its
+/// own branch (or none) checked out, nothing uncommitted and every commit on a remote branch.
+/// `Err` is why it stays.
+pub fn check_local(check: &Check<'_>) -> Result<Removable, String> {
+    let path = check.path;
+    let root = crate::worktree::main_worktree(path)?;
+    let here = canonical(path);
+    let listing = git(&root, &["worktree", "list", "--porcelain"])?;
+    for (other, _) in parse_worktrees(&listing) {
+        let other = canonical(Path::new(&listed_path(&other)));
+        if other != here && other.starts_with(&here) {
+            return Err("it contains another worktree".into());
+        }
+    }
+    if own_git_dir(path)?.join("locked").exists() {
+        return Err("it is locked".into());
+    }
+    let current = head_branch(path);
+    if let Some(current) = current.as_deref()
+        && check.branch != Some(current)
+    {
+        return Err(format!("it has another branch checked out: {current}"));
+    }
+    let status = git(
+        path,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=none",
+        ],
+    )?;
+    if !status.is_empty() {
+        return Err("it has uncommitted or untracked changes".into());
+    }
+    let default = git(
+        &root,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )
+    .ok()
+    .and_then(|h| h.strip_prefix("origin/").map(str::to_owned));
+    let branch = match check.branch {
+        Some(branch) => {
+            let local = format!("refs/heads/{branch}^{{commit}}");
+            git(path, &["rev-parse", "--verify", "--quiet", &local])
+                .ok()
+                .map(|sha| (branch.to_owned(), sha))
+        }
+        None => None,
+    };
+    if let Some((name, _)) = &branch
+        && is_protected(name, default.as_deref())
+    {
+        return Err(format!("{name} is a protected branch"));
+    }
+    // A commit of a branch the remote has deleted since (a squash merge) was pushed: the last
+    // commit seen on the remote counts as a remote branch.
+    let pushed = check
+        .pushed
+        .filter(|sha| git_ok(path, &["cat-file", "-e", &format!("{sha}^{{commit}}")]));
+    let mut args = vec!["rev-list", "--count", "HEAD"];
+    if let Some((_, sha)) = &branch {
+        args.push(sha);
+    }
+    args.extend(["--not", "--remotes"]);
+    args.extend(pushed);
+    match git(path, &args)?.parse::<u64>() {
+        Ok(0) => Ok(Removable { root, branch }),
+        Ok(n) => Err(format!("{n} commit(s) are on no remote branch")),
+        Err(_) => Err("its commits could not be checked".into()),
+    }
+}
+
+/// Whether the work of the worktree is over: it is detached, or its branch is merged into the base
+/// (`release/next` or the default branch of `origin`, fetched now) or deleted on the remote after
+/// it was there. Asks `origin`. `Err` is why it stays.
+pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
+    let path = check.path;
+    let Some(branch) = check.branch.filter(|_| head_branch(path).is_some()) else {
+        return Ok(());
+    };
+    let heads = git(path, &["ls-remote", "--heads", "origin"])
+        .map_err(|e| format!("origin could not be asked: {e}"))?;
+    let on_remote: Vec<&str> = heads
+        .lines()
+        .filter_map(|l| l.split_once("refs/heads/").map(|(_, name)| name.trim()))
+        .collect();
+    if !on_remote.contains(&branch) && check.pushed.is_some() {
+        return Ok(());
+    }
+    let head = git(path, &["rev-parse", "HEAD"])?;
+    // A branch without a commit of its own is an ancestor of its base, not merged into it.
+    if head != check.start {
+        let default = git(
+            path,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        )
+        .ok()
+        .and_then(|h| h.strip_prefix("origin/").map(str::to_owned));
+        for base in ["release/next"].into_iter().chain(default.as_deref()) {
+            if base == branch || !on_remote.contains(&base) {
+                continue;
+            }
+            let spec = format!("+refs/heads/{base}:refs/remotes/origin/{base}");
+            git(path, &["fetch", "--no-tags", "origin", &spec])
+                .map_err(|e| format!("origin/{base} could not be fetched: {e}"))?;
+            let tracking = format!("refs/remotes/origin/{base}");
+            if git_ok(path, &["merge-base", "--is-ancestor", &head, &tracking]) {
+                return Ok(());
+            }
+        }
+    }
+    Err(format!(
+        "branch {branch} is neither merged into the base nor deleted on the remote"
+    ))
+}
+
+/// The project's `teardown` for the worktree, as "Clean up merged tasks" runs it: only when the
+/// project file is trusted. A project whose task modes replace the removal with a `cleanup`
+/// command, and an untrusted teardown, keep the worktree.
+pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), String> {
+    let config = home
+        .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or(Value::Null);
+    let user = crate::tasks::user_modes(&config, &mut Vec::new());
+    let trusted = home
+        .map(crate::settings::trusted_projects)
+        .unwrap_or_default();
+    let sources = crate::trust::Sources::read(&root.to_string_lossy());
+    let modes = crate::tasks::for_project(&user, &sources, &trusted).modes;
+    if modes.modes.iter().any(|m| m.cleanup.is_some()) {
+        return Err("a task mode has its own cleanup command: use Clean up merged tasks".into());
+    }
+    match project::teardown_plan(&sources, &trusted) {
+        project::TeardownPlan::Run(command) => {
+            let result = project::run_teardown(&project::SystemRunner, &command, path)?;
+            if result.success() {
+                Ok(())
+            } else {
+                Err(result.failure_text())
+            }
+        }
+        project::TeardownPlan::Untrusted => {
+            Err("the project has a teardown command but is not trusted".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `git worktree remove` (never forced), then the local branch, only while it is still at the
+/// commit that was checked. The error is why the worktree stays; a branch that could not be
+/// deleted is the `Ok` note.
+pub fn remove(path: &Path, removable: &Removable) -> Result<Option<String>, String> {
+    let root = &removable.root;
+    git(root, &["worktree", "remove", &path.to_string_lossy()])?;
+    let Some((branch, sha)) = &removable.branch else {
+        return Ok(None);
+    };
+    let local = format!("refs/heads/{branch}");
+    let elsewhere = parse_worktrees(&git(root, &["worktree", "list", "--porcelain"])?)
+        .iter()
+        .any(|(_, b)| b.as_deref() == Some(branch.as_str()));
+    if elsewhere {
+        return Ok(Some(format!(
+            "branch {branch} kept: another worktree has it checked out"
+        )));
+    }
+    if let Err(e) = git(root, &["update-ref", "-d", &local, sha]) {
+        return Ok(Some(format!("branch {branch} kept: {e}")));
+    }
+    // Its upstream settings go with it; there may be none.
+    let _ = git(
+        root,
+        &["config", "--remove-section", &format!("branch.{branch}")],
+    );
+    Ok(None)
+}
+
+#[cfg(test)]
+#[path = "finished_worktree_tests.rs"]
+mod tests;

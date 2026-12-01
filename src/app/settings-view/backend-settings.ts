@@ -68,6 +68,7 @@ export interface BackendValues {
   readonly classicRenderer: Toggle;
   readonly keepAwake: Toggle;
   readonly worktreeStarts: Toggle;
+  readonly removeWorktrees: Toggle;
 }
 
 /** The ids of the two limits of the terminal history, with the setting each one writes. */
@@ -209,6 +210,16 @@ export function backendPages(
           ...values.worktreeStarts,
         },
         custom("worktree-limit", ["Agents on new worktrees"], () => templates().worktreeLimit),
+        {
+          id: "remove-worktrees",
+          kind: "toggle",
+          label: "Remove the worktree of a finished worker",
+          description:
+            "When the agents in a worktree that start_agent created are done, and it is detached or " +
+            "its branch is merged or deleted on the remote, the server closes its terminals and " +
+            "removes it with the local branch. Uncommitted or unpushed work stays.",
+          ...values.removeWorktrees,
+        },
       ],
     },
     block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
@@ -323,6 +334,10 @@ export class BackendSettings {
       worktreeStarts: {
         get: () => this.worktreeRule.rule().mode === "allow",
         set: async (on) => void (await this.worktreeRule.setAllowed(on)),
+      },
+      removeWorktrees: {
+        get: () => this.settings().removeFinishedWorktrees,
+        set: (on) => this.store.setRemoveFinishedWorktrees(on),
       },
     });
     const undo = [
