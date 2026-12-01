@@ -71,3 +71,18 @@ describe("Agents page keep awake switch", () => {
     expect(toggleOf(agentsPage(true).host, LABEL).checked).toBe(true);
   });
 });
+
+describe("Agents page worktree cleanup switch", () => {
+  const LABEL = "Remove the worktree of a finished worker";
+
+  it("is on by default and writes agents.removeFinishedWorktrees when switched off", () => {
+    const { fixture, host } = agentsPage(false);
+    tauri.answer("set_remove_finished_worktrees", () => null);
+    const box = toggleOf(host, LABEL);
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(tauri.calls("set_remove_finished_worktrees")).toEqual([{ on: false }]);
+  });
+});

@@ -238,6 +238,9 @@ pub struct Settings {
     pub claude_classic_renderer: bool,
     /// `agents.keepAwake`: the server holds a sleep inhibitor while an agent works (#987).
     pub keep_awake: bool,
+    /// `agents.removeFinishedWorktrees`: the server removes the worktree of a finished worker
+    /// (#1556, default true).
+    pub remove_finished_worktrees: bool,
     /// `paneEditor.placement`: where a pane editor tab opens (#1402).
     pub pane_editor_placement: pane_editor::Placement,
     /// `fileLinks.open`: what opens a file link of a terminal (#1404).
@@ -296,6 +299,7 @@ impl Default for Settings {
             repo_colors: BTreeMap::new(),
             claude_classic_renderer: false,
             keep_awake: false,
+            remove_finished_worktrees: true,
             terminal_history: Default::default(),
             pane_editor_placement: Default::default(),
             file_links_open: Default::default(),
@@ -319,38 +323,6 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
     let hex = value.trim().trim_start_matches('#');
     (matches!(hex.len(), 3 | 6) && hex.chars().all(|c| c.is_ascii_hexdigit()))
         .then(|| format!("#{hex}"))
-}
-
-/// `agents.claude.classicRenderer`; anything but a boolean warns and keeps the default.
-fn resolve_agents(value: &Value, s: &mut Settings) {
-    let Some(agents) = value.as_object() else {
-        s.warnings.push("agents must be an object".into());
-        return;
-    };
-    s.silent_after = poimen_core::settings::resolve_silent_after(value, &mut s.warnings);
-    if let Err(e) =
-        poimen_core::settings::hibernate_after_minutes(&serde_json::json!({ "agents": value }))
-    {
-        s.warnings.push(e);
-    }
-    match poimen_core::keep_awake::keep_awake(&serde_json::json!({ "agents": value })) {
-        Ok(on) => s.keep_awake = on,
-        Err(e) => s.warnings.push(e),
-    }
-    let Some(claude) = agents.get("claude") else {
-        return;
-    };
-    let Some(claude) = claude.as_object() else {
-        s.warnings.push("agents.claude must be an object".into());
-        return;
-    };
-    match claude.get("classicRenderer") {
-        None => {}
-        Some(Value::Bool(b)) => s.claude_classic_renderer = *b,
-        Some(_) => s
-            .warnings
-            .push("agents.claude.classicRenderer must be true or false".into()),
-    }
 }
 
 /// `spaces.layout` (the layout-bootstrap schema); an invalid one warns and keeps the default.
@@ -507,7 +479,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
         s.usage = resolve_usage(value, &mut s.warnings);
     }
     if let Some(value) = root.get("agents") {
-        resolve_agents(value, &mut s);
+        crate::agent_settings::resolve_agents(value, &mut s);
     }
     s.terminal_history = poimen_core::terminal_history::from_root(&root, &mut s.warnings);
     s.notify = poimen_core::notify::from_root(&root, &mut s.warnings);

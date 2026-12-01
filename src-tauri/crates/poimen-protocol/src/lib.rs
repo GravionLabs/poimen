@@ -20,6 +20,7 @@ mod schedule;
 mod space_issue;
 mod space_trust;
 pub mod status;
+mod terminal_create;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
 pub use confirm::{
@@ -36,6 +37,7 @@ pub use schedule::*;
 pub use space_issue::SpaceIssue;
 pub use space_trust::*;
 pub use status::{AgentInfo, ChildRecord, Hibernated, MAX_STATUS_HISTORY, StatusChange};
+pub use terminal_create::{TerminalCreate, WorkerWorktree};
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
 pub const PROTOCOL_VERSION: u32 = 12;
@@ -1094,39 +1096,6 @@ pub struct TerminalList {
     /// Only the terminals of this space.
     #[serde(default)]
     pub space_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalCreate {
-    pub space_id: String,
-    /// Defaults to the cwd of the space.
-    #[serde(default)]
-    pub cwd: Option<String>,
-    #[serde(default)]
-    pub name: Option<String>,
-    /// Program and arguments, never through a shell; defaults to the user's `$SHELL`.
-    #[serde(default)]
-    pub command: Option<Vec<String>>,
-    #[serde(default)]
-    pub cols: Option<u16>,
-    #[serde(default)]
-    pub rows: Option<u16>,
-    /// Extra environment, added after the server's own variables (`POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` stay).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-    /// Becomes `Terminal.started_by` (#982).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_by: Option<String>,
-    /// Becomes `Terminal.run` (#744): the agent-events run of a scripted session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run: Option<String>,
-    /// Becomes `Terminal.task` (#744): the task of that run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
-    /// Where the client wants the terminal's tab (#744, ADR 0010). Reserved: the server accepts
-    /// it and keeps no placement yet.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placement: Option<Placement>,
 }
 
 /// `tab.create`: a new tab at the end of the space, with `terminal_id` (moved out of its tab) or

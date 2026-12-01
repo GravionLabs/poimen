@@ -62,6 +62,17 @@ describe("tab header state (#1505)", () => {
     },
   );
 
+  it("marks a terminal whose finished worktree stays with the reason (#1556)", () => {
+    expect(render({ agent_status: "done" }).querySelector(".kept")).toBeNull();
+    const el = render({
+      agent_status: "done",
+      tokens: { worktree_kept: "2 commit(s) are on no remote branch" },
+    });
+    expect(el.querySelector(".kept")?.getAttribute("aria-label")).toBe(
+      "Worktree kept: 2 commit(s) are on no remote branch",
+    );
+  });
+
   it("shows the kind icon, and the lock only when read-only", () => {
     expect(render({ agent_status: "idle" }).querySelector(".lock")).toBeNull();
     const el = render({ agent_status: "idle" }, true);

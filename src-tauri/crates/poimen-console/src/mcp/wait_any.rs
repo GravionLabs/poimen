@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 pub(super) fn tool() -> Value {
     json!({
         "name": "wait_any",
-        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (closed or exited terminal), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
+        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a closed or exited terminal, also one closed before the wait started, which has a `note`), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
         "inputSchema": {"type": "object", "properties": {
             "terminals": {"type": "array", "items": {"type": "string"}, "description": "Terminal ids."},
             "runs": {"type": "array", "items": {"type": "object", "properties": {
@@ -41,6 +41,8 @@ struct TerminalTarget {
     id: String,
     status: AgentStatus,
     message: Option<String>,
+    /// The server listed no terminal with this id when the wait started.
+    unlisted: bool,
 }
 
 /// A run to wait for: where it may be and what was read of it.
@@ -172,8 +174,20 @@ impl TerminalTarget {
         ) {
             o.insert("message".into(), json!(m));
         }
+        if let Some(o) = v.as_object_mut().filter(|_| self.unlisted) {
+            o.insert(
+                "note".into(),
+                json!("no terminal with this id: it was closed already or never existed"),
+            );
+        }
         v
     }
+}
+
+/// Whether `id` has the shape of an id the server gives a terminal (`t` and a number).
+fn is_terminal_id(id: &str) -> bool {
+    id.strip_prefix('t')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn string_list(args: &Value, key: &str) -> Result<Vec<String>, Fail> {
@@ -316,15 +330,18 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         });
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
-            let t = listed
-                .iter()
-                .find(|t| &t.id == id)
-                .ok_or_else(|| Fail::Tool(format!("terminal {id} not found")))?;
-            let status = t.agent.as_ref().map_or(AgentStatus::Gone, |a| a.status);
+            // A terminal that is not listed is gone: poimen closes those of a finished worker
+            // itself (#1556), so a wait may start after that.
+            let t = listed.iter().find(|t| &t.id == id);
+            if t.is_none() && !is_terminal_id(id) {
+                return Err(Fail::Tool(format!("terminal {id} not found")));
+            }
+            let agent = t.and_then(|t| t.agent.as_ref());
             terminals.push(TerminalTarget {
                 id: id.clone(),
-                status,
-                message: t.agent.as_ref().and_then(|a| a.message.clone()),
+                status: agent.map_or(AgentStatus::Gone, |a| a.status),
+                message: agent.and_then(|a| a.message.clone()),
+                unlisted: t.is_none(),
             });
         }
     }

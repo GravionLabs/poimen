@@ -264,6 +264,11 @@ app-tab-head .spinner {
   color: var(--status-working);
 }
 
+/* Why the worktree of a finished worker stays (#1556). */
+app-tab-head .kept {
+  color: var(--status-warning);
+}
+
 /* Silent (#1149): still working, nothing reported for a while. A dashed arc that stands still, so it differs from working by shape, not by color or motion alone. */
 app-tab-head .spinner.silent svg {
   stroke-dasharray: 1 5;

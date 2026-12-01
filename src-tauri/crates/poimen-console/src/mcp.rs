@@ -31,7 +31,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 use terminal::{terminal_detail, terminal_json};
-use worktree::{WorktreeSpec, make_worktree_space, reuse_is_covered};
+use worktree::{WorktreeSpace, WorktreeSpec, make_worktree_space, reuse_is_covered};
 
 use poimen_client::Client;
 use poimen_client::agent::{
@@ -238,7 +238,7 @@ fn tools() -> Value {
                 "model": {"type": "string", "description": "A model of the harness."},
                 "prompt": {"type": "string", "description": "The first prompt of the agent."},
                 "name": {"type": "string", "description": "The name of the new terminal; the harness id by default."},
-                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A worktree start needs the user's confirmation in the poimen app, also from your own space, unless your grant (request_grant with `worktrees`) covers worktree starts in `space`: then it needs none, and a new space joins that grant, so prompt_agent and stop_terminal there need none either. Reusing an existing worktree is covered only when everything open on it (spaces on it, terminals working in it) is already in your grant (your own worker); any other reuse asks per call and a new space joins no grant. Close the agent's terminal with stop_terminal when its work is done: nothing closes it when the worktree is removed. The answer names the space, the worktree path and the branch.",
+                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A worktree start needs the user's confirmation in the poimen app, also from your own space, unless your grant (request_grant with `worktrees`) covers worktree starts in `space`: then it needs none, and a new space joins that grant, so prompt_agent and stop_terminal there need none either. Reusing an existing worktree is covered only when everything open on it (spaces on it, terminals working in it) is already in your grant (your own worker); any other reuse asks per call and a new space joins no grant. Close the agent's terminal with stop_terminal when its work is done. A worktree this start created is also cleaned up by poimen (setting agents.removeFinishedWorktrees): two minutes after its agents are done and it is detached, or its branch is merged or deleted on the remote, its terminals are closed (wait_any answers `gone`) and it is removed with the local branch, so read a report_done report right away; with uncommitted changes, unpushed commits or a terminal that still works it stays. The answer names the space, the worktree path and the branch.",
                     "properties": {
                         "issue": {"type": "integer"},
                         "title": {"type": "string"},
@@ -617,6 +617,7 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
             cwd: in_place.map(|m| m.path.clone()),
             name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
             started_by: env.terminal_id.map(str::to_owned),
+            worker_worktree: made.as_ref().map(WorktreeSpace::worker),
             ..Default::default()
         })
         .map_err(|e| {

@@ -270,6 +270,8 @@ export interface Settings {
   explorerShowHidden: boolean;
   /** `agents.claude.classicRenderer`: new terminals set `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. */
   claudeClassicRenderer: boolean;
+  /** `agents.removeFinishedWorktrees`: the server removes a finished worker's worktree (#1556). */
+  removeFinishedWorktrees: boolean;
   /** `agents.keepAwake`: the server keeps the machine awake while an agent works (#987). */
   keepAwake: boolean;
   /** Lines of scrollback xterm.js keeps (`terminal.scrollback`). */
@@ -419,6 +421,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explorerShowHidden: false,
   claudeClassicRenderer: false,
   keepAwake: false,
+  removeFinishedWorktrees: true,
   scrollback: 10000,
   spacesLayout: null,
   layouts: [],
@@ -498,6 +501,7 @@ export function parseSettings(raw: unknown): Settings {
     explorerShowHidden: r["explorerShowHidden"] === true,
     claudeClassicRenderer: r["claudeClassicRenderer"] === true,
     keepAwake: r["keepAwake"] === true,
+    removeFinishedWorktrees: r["removeFinishedWorktrees"] !== false,
     scrollback:
       typeof r["scrollback"] === "number" &&
       Number.isInteger(r["scrollback"]) &&
@@ -610,6 +614,13 @@ export class SettingsStore {
       "set_claude_classic_renderer",
       { on: claudeClassicRenderer },
     );
+  }
+
+  async setRemoveFinishedWorktrees(on: boolean): Promise<void> {
+    const change = { removeFinishedWorktrees: on };
+    await this.write(change, "the worktree cleanup option", "set_remove_finished_worktrees", {
+      on,
+    });
   }
 
   /** Writes `agents.keepAwake` of config.json; the server reads it and holds or releases. */

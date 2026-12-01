@@ -3,6 +3,68 @@
 
 use std::path::Path;
 
+use serde_json::Value;
+
+use crate::settings::Settings;
+
+/// `agents.claude.classicRenderer`; anything but a boolean warns and keeps the default.
+pub(crate) fn resolve_agents(value: &Value, s: &mut Settings) {
+    let Some(agents) = value.as_object() else {
+        s.warnings.push("agents must be an object".into());
+        return;
+    };
+    s.silent_after = poimen_core::settings::resolve_silent_after(value, &mut s.warnings);
+    if let Err(e) =
+        poimen_core::settings::hibernate_after_minutes(&serde_json::json!({ "agents": value }))
+    {
+        s.warnings.push(e);
+    }
+    match poimen_core::keep_awake::keep_awake(&serde_json::json!({ "agents": value })) {
+        Ok(on) => s.keep_awake = on,
+        Err(e) => s.warnings.push(e),
+    }
+    let root = serde_json::json!({ "agents": value });
+    match poimen_core::finished_worktree::enabled(&root) {
+        Ok(on) => s.remove_finished_worktrees = on,
+        Err(e) => {
+            // The server takes an invalid value as off.
+            s.remove_finished_worktrees = false;
+            s.warnings.push(e);
+        }
+    }
+    let Some(claude) = agents.get("claude") else {
+        return;
+    };
+    let Some(claude) = claude.as_object() else {
+        s.warnings.push("agents.claude must be an object".into());
+        return;
+    };
+    match claude.get("classicRenderer") {
+        None => {}
+        Some(Value::Bool(b)) => s.claude_classic_renderer = *b,
+        Some(_) => s
+            .warnings
+            .push("agents.claude.classicRenderer must be true or false".into()),
+    }
+}
+
+/// Writes only `agents.removeFinishedWorktrees` (#1556); the server reads it from the file itself.
+pub fn save_remove_finished_worktrees(home: &Path, on: bool) -> Result<(), String> {
+    poimen_core::settings::save_with(home, |text| {
+        poimen_core::settings::set_path_text(
+            text,
+            &["agents", "removeFinishedWorktrees"],
+            &on.to_string(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn set_remove_finished_worktrees(on: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    save_remove_finished_worktrees(&home, on)
+}
+
 /// Returns `text` with `agents.keepAwake` set, touching nothing else.
 pub fn set_keep_awake_text(text: &str, on: bool) -> Result<String, String> {
     poimen_core::settings::set_path_text(text, &["agents", "keepAwake"], &on.to_string())
@@ -100,6 +162,20 @@ mod tests {
         let out = set_keep_awake_text("{\"theme\": \"dark\"}", true).unwrap();
         assert!(rows(&out).keep_awake);
         assert!(out.contains("\"theme\""));
+    }
+
+    #[test]
+    fn removing_finished_worktrees_defaults_on_and_is_written_alone() {
+        assert!(resolve(None, || None).remove_finished_worktrees);
+        assert!(!rows(r#"{"agents":{"removeFinishedWorktrees":false}}"#).remove_finished_worktrees);
+        let bad = rows(r#"{"agents":{"removeFinishedWorktrees":"no"}}"#);
+        assert!(!bad.remove_finished_worktrees);
+        assert_eq!(bad.warnings.len(), 1);
+        let home = tempfile::tempdir().unwrap();
+        save_remove_finished_worktrees(home.path(), false).unwrap();
+        let path = poimen_core::settings::config_path(home.path());
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(!rows(&text).remove_finished_worktrees);
     }
 
     #[test]
