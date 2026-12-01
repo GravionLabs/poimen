@@ -5,7 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.47.0] — 2026-12-01
+
+### Bug Fixes
+- **sidebar**: Cut the state word before the space name (#1560) (#1564)
+- **terminal**: The search bar fits a narrow pane (#1561) (#1565)
+- **terminal**: The search bar fits a narrow pane (#1561) (#1565)
+
+
+### Features
+- **worktree**: Poimen removes the worktree and closes the terminals of a finished worker (#1556) (#1559)
+- **mcp**: A worktree start needs no confirmation, in the caller's own space and in any other (#1554) (#1557)
+
+
 ## [0.46.0] — 2026-12-01
+
+### Documentation
+- Update CHANGELOG.md for v0.46.0 [skip ci]
+
 
 ### Features
 - **worktree**: New worktrees are created below .worktrees/ of the repository (#1555)
