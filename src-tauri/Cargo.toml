@@ -52,6 +52,8 @@ poimen-protocol = { path = "crates/poimen-protocol" }
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.0" }
 # The atomic file write of the preview editor (`file_write.rs`) and the test directories.
 tempfile = "3"
+# The trash of the system for "Delete" in the file tree (`file_ops.rs`).
+trash = "5"
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -59,6 +59,16 @@ hx-tree ::ng-deep .hx-tree-node-content {
   white-space: nowrap;
 }
 
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.name-field {
+  width: 100%;
+  height: var(--control-height);
+}
+
 .ignored {
   opacity: 0.55;
 }
