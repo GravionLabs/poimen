@@ -17,7 +17,7 @@
       "properties": {
         "worktreeDir": {
           "type": "string",
-          "description": "Template of the worktree directory, relative to the repository root (placeholders: nr, title, url, repo, slug, type)."
+          "description": "Where new worktrees go, relative to the main checkout: a folder (default .worktrees; the worktree is <folder>/<branch with / as ->), or, with a placeholder (nr, title, url, repo, slug, type), the template of the whole worktree path."
         },
         "modes": {
           "type": "array",

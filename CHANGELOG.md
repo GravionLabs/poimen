@@ -5,11 +5,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.46.0] — 2026-12-01
+
+### Features
+- **worktree**: New worktrees are created below .worktrees/ of the repository (#1555)
+- **worktree**: New worktrees are created below .worktrees/ of the repository (#1555) (#1558)
+- **worktree**: New worktrees are created below .worktrees/ of the repository (#1555)
+
+
 ## [0.45.0] — 2026-12-01
 
 ### Documentation
 - **readme**: Align the summary with the repository description (#1550) (#1551)
 - **site**: Guide pages and screenshots for the space panel, pane editor and agent scripts (#1552) (#1553)
+- Update CHANGELOG.md for v0.45.0 [skip ci]
 
 
 ### Features

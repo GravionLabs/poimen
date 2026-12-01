@@ -2,6 +2,7 @@
 //! base, or reused when the branch already has one. No herdr call, so it works on every backend.
 //! Existing worktrees are never modified: no checkout, reset or file change.
 
+pub use crate::pr_worktree::pr_worktree;
 use crate::snapshot::Snapshot;
 use crate::tasks::{TaskVars, expand};
 use serde::{Deserialize, Serialize};
@@ -114,8 +115,9 @@ pub fn parse_worktrees(output: &str) -> Vec<(String, Option<String>)> {
     list
 }
 
-/// Creates or reuses the worktree of `issue`: `branch_template` and `worktree_dir` are expanded
-/// for it, `worktree_dir` relative to the main worktree of the repository of `repo_dir`.
+/// Creates or reuses the worktree of `issue`: the branch from `branch_template`, the place from
+/// `worktree_dir` (`worktree_dir::target`), relative to the main worktree of the repository of
+/// `repo_dir`.
 pub fn ensure(
     repo_dir: &str,
     issue: &Issue,
@@ -132,13 +134,8 @@ pub fn ensure(
     if branch.trim().is_empty() || git(&root, &["check-ref-format", "--branch", &branch]).is_err() {
         return Err(format!("{branch:?} is not a valid branch name"));
     }
-    let dir = PathBuf::from(expand(worktree_dir, &vars, false));
-    let path = normalize(&if dir.is_absolute() {
-        dir
-    } else {
-        root.join(dir)
-    });
-    crate::branch_worktree::add(&root, branch, &path, None)
+    let target = crate::worktree_dir::target(&root, worktree_dir, &vars, &branch);
+    crate::branch_worktree::add(&root, branch, &target, None)
 }
 
 /// Why [`task_worktree`] made no worktree.
@@ -194,104 +191,6 @@ pub fn list_worktrees(dir: &str) -> Result<Vec<Checkout>, String> {
             .map(|(path, branch)| Checkout { path, branch })
             .collect(),
     )
-}
-
-/// Creates or reuses a worktree with the head of pull request `nr` checked out, also for forks.
-///
-/// The head is fetched from `origin` (`refs/pull/<nr>/head`). The branch is `head_ref` itself when
-/// that branch exists on `origin` at the same commit (an own pull request), else `pr/<nr>`. A
-/// branch already checked out in a worktree returns that worktree; the path is `../<repo>-pr<nr>`
-/// next to the main worktree. Never touches an existing worktree, and a local `pr/<nr>` is only
-/// moved forward (fast-forward to the fetched head), never reset.
-pub fn pr_worktree(repo_dir: &str, nr: u64, head_ref: Option<&str>) -> Result<Worktree, String> {
-    let root = main_worktree(Path::new(repo_dir))?;
-    let repo = root
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let parent = root
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", root.display()))?;
-    let path = normalize(&parent.join(format!("{repo}-pr{nr}")));
-    let path_str = path.to_string_lossy().into_owned();
-
-    git(&root, &["fetch", "origin", &format!("refs/pull/{nr}/head")])
-        .map_err(|e| format!("pull request #{nr} could not be fetched from origin: {e}"))?;
-    let head = git(&root, &["rev-parse", "FETCH_HEAD^{commit}"])?;
-
-    // An own pull request: its head branch exists on origin at the same commit.
-    let own = match head_ref.map(str::trim).filter(|h| !h.is_empty()) {
-        Some(h)
-            if git(&root, &["check-ref-format", "--branch", h]).is_ok()
-                && git(
-                    &root,
-                    &[
-                        "fetch",
-                        "origin",
-                        &format!("+refs/heads/{h}:refs/remotes/origin/{h}"),
-                    ],
-                )
-                .is_ok()
-                && git(
-                    &root,
-                    &["rev-parse", &format!("refs/remotes/origin/{h}^{{commit}}")],
-                )
-                .is_ok_and(|sha| sha == head) =>
-        {
-            Some(h.to_owned())
-        }
-        _ => None,
-    };
-    let branch = own.clone().unwrap_or_else(|| format!("pr/{nr}"));
-
-    let listed = parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?);
-    if let Some((existing, _)) = listed
-        .iter()
-        .find(|(_, b)| b.as_deref() == Some(branch.as_str()))
-    {
-        return Ok(Worktree {
-            path: listed_path(existing),
-            branch,
-            created: false,
-        });
-    }
-    if path.exists() {
-        let same = |p: &str| canonical(Path::new(p)) == canonical(&path);
-        return match listed.iter().find(|(p, _)| same(p)) {
-            Some((existing, other)) => Ok(Worktree {
-                path: listed_path(existing),
-                branch: other.clone().unwrap_or(branch),
-                created: false,
-            }),
-            None => Err(format!(
-                "{path_str} already exists and is not a worktree of this repository"
-            )),
-        };
-    }
-
-    let local = format!("refs/heads/{branch}");
-    if git_ok(&root, &["show-ref", "--verify", "--quiet", &local]) {
-        // Only forward: a local branch with commits of its own stays as it is.
-        if git_ok(&root, &["merge-base", "--is-ancestor", &local, &head]) {
-            git(&root, &["update-ref", &local, &head])?;
-        }
-        git(&root, &["worktree", "add", &path_str, &branch])?;
-    } else if own.is_some() {
-        let remote = format!("origin/{branch}");
-        git(
-            &root,
-            &[
-                "worktree", "add", "--track", "-b", &branch, &path_str, &remote,
-            ],
-        )?;
-    } else {
-        git(&root, &["worktree", "add", "-b", &branch, &path_str, &head])?;
-    }
-    Ok(Worktree {
-        path: path_str,
-        branch,
-        created: true,
-    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -443,7 +342,7 @@ pub fn manual_command(path: &str, branch: &str) -> String {
     )
 }
 
-fn canonical(path: &Path) -> PathBuf {
+pub(crate) fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| normalize(path))
 }
 
@@ -1705,7 +1604,7 @@ mod tests {
         }
 
         fn pr(&self, dir: &Path, nr: u64, head: Option<&str>) -> Result<Worktree, String> {
-            pr_worktree(dir.to_str().unwrap(), nr, head)
+            pr_worktree(dir.to_str().unwrap(), nr, head, "../{repo}-{nr}")
         }
     }
 

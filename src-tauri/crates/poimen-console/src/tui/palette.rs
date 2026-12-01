@@ -697,13 +697,12 @@ impl Palette {
             ),
             View::Confirm { text, .. } => (text.clone(), None, rows(Vec::new(), 0)),
             View::Trust(p) => {
-                let mut v = vec![format!("hash {}", p.hash)];
+                // The directory is a row: in the title a long one would cut off the keys.
+                let mut v = vec![p.root.clone(), format!("hash {}", p.hash)];
                 v.extend(p.commands.iter().cloned());
                 (
-                    format!(
-                        "Trust {}? It runs these commands. [t] trust  [w] without commands  [Esc] cancel",
-                        p.root
-                    ),
+                    "Trust? It runs these commands. [t] trust  [w] without commands  [Esc] cancel"
+                        .to_owned(),
                     None,
                     rows(v, usize::MAX),
                 )
@@ -1108,8 +1107,8 @@ mod tests {
         };
         let mut p = ask();
         let lines = p.lines();
-        assert!(lines.title.contains("/work/app"));
-        assert_eq!(lines.rows, ["hash ab12", "setup: make deps"]);
+        assert!(lines.title.contains("[t] trust"));
+        assert_eq!(lines.rows, ["/work/app", "hash ab12", "setup: make deps"]);
         assert_eq!(press(&mut p, KeyCode::Char('x')), None);
         assert_eq!(
             press(&mut p, KeyCode::Char('t')),
