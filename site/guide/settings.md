@@ -20,6 +20,8 @@ Settings are optional. They live in `~/.config/poimen/config.json` (comments are
 
 - `spaces.layout`, `layouts` and `spaceTemplates`: what a new space contains, see [Spaces and layouts](/guide/spaces#layouts-and-templates).
 - `explorer.roots` and `explorer.showHidden`.
+- `paneEditor.placement`: where the [pane editor](/guide/files#the-pane-editor) opens, `beside` (default) or `same-group`.
+- `fileLinks.open`: what Cmd+click or Ctrl+click on a file path in a terminal does, `external` (default, a menu) or `pane-editor`.
 - `sidebar.sort` (`manual`, `name`, `attention`, `recent`), `sidebar.groupWorktrees` and `sidebar.rows`, which says per row which tokens it shows (`state_icon`, `name`, `agent`, `branch`, `dirty`, `sync`, `pr`, `dir` and tokens your scripts set with `poimen-server report tokens`).
 
 ## Agents

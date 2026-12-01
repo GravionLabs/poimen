@@ -3,6 +3,8 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import {
+  BRANCH_PULL,
+  PULL_CHECKS,
   scriptFile,
   scriptList,
   CHANGED_FILE,
@@ -10,6 +12,7 @@ import {
   CLOSED_ISSUES,
   DETECTED,
   FILES,
+  FILE_TEXTS,
   HARNESSES,
   MAIN_CALLS,
   MILESTONES,
@@ -58,7 +61,6 @@ export function createPoimenDemo(): DemoBackend {
     repo_prefix: "",
     preview_watch: null,
     preview_unwatch: null,
-    preview_read: { state: "text", text: '{\n  "name": "poimen"\n}\n', size: 22, hash: "demo" },
     fs_watch: null,
     fs_unwatch: null,
     server_socket_path: `${HOME}/Library/Application Support/poimen/server.sock`,
@@ -74,7 +76,7 @@ export function createPoimenDemo(): DemoBackend {
     ssh_config_hosts: [{ host: "build-box", configured: true }],
     subagents_unwatch: null,
     tokens_unwatch: null,
-    branch_pulls: {},
+    github_pull_detail: { ...BRANCH_PULL, checks: PULL_CHECKS },
     hooks_status: [
       { agent: "claude", state: "installed", mcp: "installed" },
       { agent: "copilot", state: "installed", mcp: "installed" },
@@ -104,6 +106,12 @@ export function createPoimenDemo(): DemoBackend {
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
     repo_root: (args) => text(args, "dir"),
     fs_list: (args) => FILES[text(args, "dir")] ?? [],
+    fs_pane_root: () => POIMEN,
+    preview_read: (args) => {
+      const path = text(args, "path").replace(`${POIMEN}/`, "");
+      const content = FILE_TEXTS[path] ?? '{\n  "name": "poimen"\n}\n';
+      return { state: "text", text: content, size: content.length, hash: "demo" };
+    },
     github_pulls: (args) =>
       ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)
@@ -149,20 +157,27 @@ export function createPoimenDemo(): DemoBackend {
       }
       return dirs.filter((d) => d === root);
     },
-    repo_info: (args) => {
-      const repo = REPOS[text(args, "dir")];
-      return repo
-        ? {
+    repo_info: (args) =>
+      Object.fromEntries(
+        ((args?.["dirs"] as string[] | undefined) ?? []).flatMap((dir) => {
+          const repo = REPOS[dir];
+          if (!repo) return [];
+          const info = {
             branch: repo.branch,
             worktree: repo.worktree ?? false,
             dirty: repo.dirty,
             ahead: repo.ahead,
             behind: repo.behind,
             on_base: repo.branch === "main",
-            common_dir: `${text(args, "dir")}/.git`,
-          }
-        : { branch: null, worktree: false };
-    },
+            common_dir: `${dir}/.git`,
+          };
+          return [[dir, info]];
+        }),
+      ),
+    branch_pulls: (args) =>
+      ((args?.["dirs"] as string[] | undefined) ?? []).includes(POIMEN)
+        ? { [POIMEN]: BRANCH_PULL }
+        : {},
     open_terminal: (args) => {
       const channel = args?.["onRecord"] as DemoChannel;
       const id = text(args, "target");

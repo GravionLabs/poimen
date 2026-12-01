@@ -5,6 +5,8 @@
 The sidebar lists **spaces**, one per project directory, with their terminals. Each card and row shows what you configure it to show: the agent and its status, the git branch (`wt` for a linked worktree), the directory, a pull request badge with its checks, and counts such as changed files or commits ahead and behind. A filter field matches name, agent, branch, tab and directory. The arrow keys, Home and End, and type-ahead move through the rows; Enter opens one.
 
 - **Cards.** Each space is a collapsible card; `sidebar.rows` defines what its lines show. An old `sidebar.layout` or `sidebar.agents` entry in the config is ignored.
+- **Repository color.** A card of a space in a git repository carries a color mark; a checkout and its worktrees share it. *Change color...* in the space menu picks another one.
+- **Linked issue.** A space started from an issue shows it as a chip on its card.
 - **Order.** Drag spaces and tabs to arrange them, or sort by name, attention or most recently used (`sidebar.sort`). Pin a space from its menu to keep it on top. Spaces in linked git worktrees sit below the space of their main checkout.
 - **Explorer.** The second item of the activity bar browses directories. Double-click a folder or pick *Create space here* to open it as a space.
 - **Notifications.** The bell lists the last 100 status changes (blocked, done) with time and tab. A click opens the tab.
@@ -44,9 +46,15 @@ Named layouts (`layouts`) can be shared by templates and edited under **Settings
 
 `.poimen/config.json` in a repository can hold a layout, presets, a `setup` and `teardown` command and named commands that show up in the command palette as *Project: ...* and *Preset: ...*. Because these run commands, poimen runs them only after you **trust** the exact file: a dialog lists every command and offers *Trust and run*, *Run without project commands* and *Cancel*. A changed file revokes the trust. **Settings > Workspace > Trusted projects** lists the trusted roots with a *Revoke* button. The format is in [docs/project-config.md](https://github.com/GravionLabs/poimen/blob/main/docs/project-config.md).
 
+## Files of a space
+
+The panel on the right and the editor beside a pane are described in [Files and editor](/guide/files).
+
 ## Changes view
 
 *Show changes* in a space's menu opens the diff of the working tree against the base branch (or against `HEAD`): files with counts, side by side or inline, with syntax highlighting. You can comment on lines and send the comments to an agent of the space, stage files, commit and push from there. Push is never forced and is refused on `main` and `release/*`.
+
+<Screenshot src="changes-dark.png" light="changes-light.png" alt="The Changes tab with the changed files of the branch and the diff of angular.json" caption="The Changes view against the base branch (demo data)." />
 
 - **Sections and actions per file.** Against `HEAD` the list has the sections *Conflicts*, *Staged* and *Changes* with a count each. Empty sections are hidden, a section collapses, and its header offers *Stage all* or *Unstage all*. A row shows the file name, the directory in muted text, the status and the added and removed lines. On hover or focus it offers *Stage* or *Unstage* and *Discard*; discarding asks first, names the file and cannot be undone. Shift-click selects a range, Escape clears it, and the actions then apply to the selection. Against the base branch the list stays flat.
 - **Large diffs.** A file above a size limit shows its counts and a *Load diff* button instead of the diff, so a lock file does not slow the view. Above a hard limit the diff is not offered and the row says why.
