@@ -332,7 +332,8 @@ fn a_controller_attach_resumes_the_hibernated_agent_once() {
     thread::sleep(Duration::from_millis(500));
     assert_eq!(env.starts(), 2, "one resume only");
     drop((first, second));
-    let third = env.client.attach(&id, AttachMode::Control, false).unwrap();
+    // A takeover: the server notices the dropped connections some time later.
+    let third = env.client.attach(&id, AttachMode::Control, true).unwrap();
     thread::sleep(Duration::from_millis(500));
     assert_eq!(env.starts(), 2, "nothing is hibernated any more");
     drop(third);

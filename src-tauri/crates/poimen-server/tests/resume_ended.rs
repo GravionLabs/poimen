@@ -261,9 +261,10 @@ fn an_ended_terminal_with_a_session_is_resumable_and_a_control_attach_resumes_it
     // The history stays in the grid; the new output follows.
     let s = wait_for_screen(&b, &id, "$\r");
     assert!(s.contains("earlier work") && s.contains("$\r"), "{s:?}");
-    // One resume: a second control attach (takeover) types nothing again.
+    // One resume: a second control attach (takeover) types nothing again. The takeover flag
+    // matters: the server notices the dropped connection of the first one some time later.
     drop(a);
-    let _again = b.attach(&id, AttachMode::Control, false).unwrap();
+    let _again = b.attach(&id, AttachMode::Control, true).unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());
 }
 
