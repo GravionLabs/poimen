@@ -80,6 +80,8 @@
             [class.warning]="seg.warning"
             [class.bold]="seg.bold"
             [class.dim]="seg.dim"
+            [hx-tooltip]="edit?.kind === 'space' ? seg.text : ''"
+            [hxTooltipWhenTruncated]="true"
             >{{ seg.text }}</span
           >
         }

@@ -264,6 +264,17 @@
   font-size: var(--h-font-size-xs);
 }
 
+/* In the header the state word only takes what the name leaves, so it is cut first (#1560). A
+   zero basis: a name that shrank by a fraction of a pixel would already show an ellipsis. */
+.head .state {
+  flex: 1 1 0;
+  max-width: max-content;
+  min-width: 2.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .state-idle {
   color: var(--h-text-muted-color);
 }
