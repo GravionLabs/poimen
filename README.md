@@ -1,6 +1,6 @@
 # poimen
 
-A desktop app for AI coding agent sessions: watch and steer your terminals and agents with editor tabs, menus and a status sidebar. poimen ships its own terminal server (`poimen-server`), so no other tool is needed.
+A desktop app and console client to coordinate AI coding agent sessions. Watch and steer your terminals and agents with editor tabs, menus and a status sidebar, or from the console with `poimen`. poimen ships its own terminal server (`poimen-server`), so no other tool is needed.
 
 *Poimen* (ποιμήν) is Greek for shepherd. `poimen-server` keeps the herd; poimen is the window you watch it through.
 
