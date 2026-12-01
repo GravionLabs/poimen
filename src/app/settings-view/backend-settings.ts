@@ -31,6 +31,7 @@ import {
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
+import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
 import { MachinesPage } from "../machines-page/machines-page";
 import { NotificationsPage } from "./notifications-page";
 
@@ -40,6 +41,7 @@ export const BACKEND_GROUP: HxSettingsGroup = { id: "backend", title: "Backend",
 export interface BackendTemplates {
   readonly writeError: TemplateRef<unknown>;
   readonly historyLimit: TemplateRef<unknown>;
+  readonly worktreeLimit: TemplateRef<unknown>;
   readonly hooks: TemplateRef<unknown>;
   readonly harnesses: TemplateRef<unknown>;
   readonly models: TemplateRef<unknown>;
@@ -65,6 +67,7 @@ export interface BackendValues {
   readonly keepHistory: Toggle;
   readonly classicRenderer: Toggle;
   readonly keepAwake: Toggle;
+  readonly worktreeStarts: Toggle;
   readonly removeWorktrees: Toggle;
 }
 
@@ -196,6 +199,18 @@ export function backendPages(
           ...values.keepAwake,
         },
         {
+          id: "worktree-starts",
+          kind: "toggle",
+          label: "Start agents on new worktrees without asking",
+          description:
+            "An agent starts agents on new worktrees of any repository open here, and prompts and " +
+            "stops them, with no question; each start shows in the notification center. Off, " +
+            "every such start asks, unless a grant covers it. Until you choose, the first one " +
+            "asks. For agents on this computer.",
+          ...values.worktreeStarts,
+        },
+        custom("worktree-limit", ["Agents on new worktrees"], () => templates().worktreeLimit),
+        {
           id: "remove-worktrees",
           kind: "toggle",
           label: "Remove the worktree of a finished worker",
@@ -263,6 +278,8 @@ export class BackendSettings {
   private writeErrorTemplate!: TemplateRef<unknown>;
   @ViewChild("historyLimit", { static: true })
   private historyLimitTemplate!: TemplateRef<unknown>;
+  @ViewChild("worktreeLimitField", { static: true })
+  private worktreeLimitTemplate!: TemplateRef<unknown>;
   @ViewChild("hookTable", { static: true })
   private hooksTemplate!: TemplateRef<unknown>;
   @ViewChild("harnessTable", { static: true })
@@ -278,6 +295,7 @@ export class BackendSettings {
   @ViewChild("machinesPage", { static: true })
   private machinesTemplate!: TemplateRef<unknown>;
 
+  protected readonly worktreeRule = inject(WorktreeRuleSetting);
   protected readonly writeError = this.store.writeError;
   protected readonly settings = this.store.settings;
   protected readonly harnesses = signal<HarnessInfo[]>([]);
@@ -313,6 +331,10 @@ export class BackendSettings {
         get: () => this.settings().keepAwake,
         set: (on) => this.store.setKeepAwake(on),
       },
+      worktreeStarts: {
+        get: () => this.worktreeRule.rule().mode === "allow",
+        set: async (on) => void (await this.worktreeRule.setAllowed(on)),
+      },
       removeWorktrees: {
         get: () => this.settings().removeFinishedWorktrees,
         set: (on) => this.store.setRemoveFinishedWorktrees(on),
@@ -334,6 +356,7 @@ export class BackendSettings {
     // The harnesses come from config.json, so they are read again when the settings change.
     effect(() => {
       this.settings();
+      untracked(() => void this.worktreeRule.load());
       void this.bridge
         .invoke<unknown>("get_harnesses")
         .then((raw) => this.harnesses.set(parseHarnesses(raw)))
@@ -361,6 +384,7 @@ export class BackendSettings {
     return {
       writeError: this.writeErrorTemplate,
       historyLimit: this.historyLimitTemplate,
+      worktreeLimit: this.worktreeLimitTemplate,
       hooks: this.hooksTemplate,
       harnesses: this.harnessesTemplate,
       models: this.modelsTemplate,
@@ -369,6 +393,14 @@ export class BackendSettings {
       notifications: this.notificationsTemplate,
       machines: this.machinesTemplate,
     };
+  }
+
+  /** Writes the limit; a refused value is replaced by the stored one. */
+  protected setWorktreeLimit(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    void this.worktreeRule.setLimit(Number(input.value)).then((ok) => {
+      if (!ok) input.value = String(this.worktreeRule.rule().limit);
+    });
   }
 
   protected limitValue(id: HistoryLimit): number {

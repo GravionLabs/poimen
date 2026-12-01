@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { AgentGrantDialog } from "../agent-grant-dialog/agent-grant-dialog";
 import { AgentConfirm } from "../core/agent-confirm";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { WorktreeRuleDialog } from "../worktree-rule-dialog/worktree-rule-dialog";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 
 /**
@@ -10,7 +11,7 @@ import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
  */
 @Component({
   selector: "app-agent-confirm-dialog",
-  imports: [AgentGrantDialog, DialogShell, HxButton, HxMessage],
+  imports: [AgentGrantDialog, DialogShell, HxButton, HxMessage, WorktreeRuleDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./agent-confirm-dialog.html",
   styleUrl: "./agent-confirm-dialog.css",

@@ -306,21 +306,6 @@ async fn agent_rename(
     .await
 }
 
-/// Sends a prompt to an agent without focusing its terminal; no controller needed. Stalled,
-/// timed-out and blocked agents are results, not errors.
-#[tauri::command]
-async fn agent_prompt(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    target: String,
-    text: String,
-) -> Result<agent_session::PromptOutcome, String> {
-    on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
-        Ok(b.agent_prompt(id, &text))
-    })
-    .await
-}
-
 /// Renames a pane; an empty label clears it.
 #[tauri::command]
 async fn pane_rename(
@@ -2202,11 +2187,14 @@ pub fn run() {
             space_close,
             agent_start,
             agent_rename,
-            agent_prompt,
+            agent_session::agent_prompt,
             agent_grants::agent_confirm_answer,
             agent_grants::agent_grant_answer,
             agent_grants::agent_grant_revoke,
             agent_grants::agent_grants,
+            agent_grants::agent_worktree_rule_answer,
+            agent_grants::get_worktree_rule,
+            agent_grants::set_worktree_rule,
             pane_rename,
             space_rename,
             terminal_create,

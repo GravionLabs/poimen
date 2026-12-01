@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Issues: #1515, Feature #1516, Objective #1517, GravionLabs/skills#1304
 - Builds on: [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
+- Superseded in part by: [ADR 0026](0026-worktree-starts-need-no-confirmation.md) (a worktree start needs no grant or confirmation once the user allowed it)
 
 ## Context
 

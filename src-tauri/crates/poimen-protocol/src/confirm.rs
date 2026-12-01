@@ -81,6 +81,10 @@ pub struct AgentWriteNotice {
     /// The user approved it in the app; false for a write in the caller's own space.
     #[serde(default)]
     pub confirmed: bool,
+    /// A `start_agent` on a new worktree that the rule allowed without a question (ADR 0026):
+    /// the directory of the repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
 }
 
 /// The place of a terminal's tab in the app (ADR 0010).

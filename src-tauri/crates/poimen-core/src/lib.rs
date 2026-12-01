@@ -44,6 +44,7 @@ pub mod trust;
 pub mod usage;
 pub mod worktree;
 mod worktree_dir;
+pub mod worktree_rule;
 
 #[cfg(test)]
 mod test_dir;

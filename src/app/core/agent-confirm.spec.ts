@@ -106,6 +106,25 @@ describe("agent confirmations", () => {
       read: false,
     });
     confirm.handle(
+      {
+        kind: "agent.wrote",
+        data: {
+          caller_name: "lead",
+          action: "start_agent",
+          space_name: "web",
+          repository: "/w/web",
+          text: "claude fix it",
+          confirmed: false,
+        },
+      } as never,
+      5,
+    );
+    expect(center.entries()[0]).toMatchObject({
+      label: "lead",
+      message: "lead started an agent on a worktree of /w/web without asking",
+      detail: "claude fix it",
+    });
+    confirm.handle(
       { kind: "terminal.resume_failed", data: { terminal_id: "t1", reason: "no report" } } as never,
       6,
     );

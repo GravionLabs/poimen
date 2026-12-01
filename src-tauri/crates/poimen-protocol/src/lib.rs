@@ -20,7 +20,9 @@ mod schedule;
 mod space_issue;
 mod space_trust;
 pub mod status;
+mod tab_requests;
 mod terminal_create;
+mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
 pub use confirm::{
@@ -37,10 +39,12 @@ pub use schedule::*;
 pub use space_issue::SpaceIssue;
 pub use space_trust::*;
 pub use status::{AgentInfo, ChildRecord, Hibernated, MAX_STATUS_HISTORY, StatusChange};
+pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
+pub use worktree_rule::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
-pub const PROTOCOL_VERSION: u32 = 12;
+pub const PROTOCOL_VERSION: u32 = 13;
 
 /// Environment variable that overrides the socket path (and is set in every terminal).
 pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
@@ -1098,79 +1102,6 @@ pub struct TerminalList {
     pub space_id: Option<String>,
 }
 
-/// `tab.create`: a new tab at the end of the space, with `terminal_id` (moved out of its tab) or
-/// a new terminal (the space's cwd, the default shell).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabCreate {
-    pub space_id: String,
-    /// Defaults to the name of the terminal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terminal_id: Option<String>,
-    /// Extra environment, added after the server's own variables (`POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` stay).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabRename {
-    pub tab_id: String,
-    pub name: String,
-}
-
-/// `tab.close`: closes the tab and its terminals.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabClose {
-    pub tab_id: String,
-}
-
-/// `tab.move`: moves the tab to `index` of its space's order (past the end: the last place).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabMove {
-    pub tab_id: String,
-    pub index: usize,
-}
-
-/// `tab.split`: creates a terminal and splits the leaf of `terminal_id` into the old leaf (first
-/// child) and the new terminal (second child).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TabSplit {
-    pub terminal_id: String,
-    pub direction: SplitDirection,
-    /// The share of the old leaf; [`DEFAULT_SPLIT_RATIO`] when absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ratio: Option<f64>,
-    /// Defaults to the cwd of the split terminal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Program and arguments, never through a shell; defaults to the user's `$SHELL`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<Vec<String>>,
-    /// Extra environment, added after the server's own variables (`POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` stay).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-}
-
-/// `tab.resize_split`: sets the ratio of one split; an unknown `split_id` is `not_found`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TabResizeSplit {
-    pub tab_id: String,
-    pub split_id: String,
-    pub ratio: f64,
-}
-
-/// `tab.focus`: makes the tab the space's active tab and, with `terminal_id`, that leaf the
-/// tab's active terminal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TabFocus {
-    pub tab_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terminal_id: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalRename {
     pub terminal_id: String,
@@ -1350,6 +1281,24 @@ pub enum Event {
     /// The grant request `id` is settled (answered, timed out or abandoned).
     #[serde(rename = "agent.grant_resolved")]
     AgentGrantResolved { id: String },
+    /// The first worktree start of an agent asks once (ADR 0026); only to `app`, answered by
+    /// `agent.worktree_rule_answer`.
+    #[serde(rename = "agent.worktree_rule_requested")]
+    AgentWorktreeRuleRequested {
+        id: String,
+        caller_terminal_id: String,
+        caller_name: String,
+        space_name: String,
+        /// The directory of the repository the start targets.
+        repository: String,
+        text: String,
+        limit: u32,
+        /// How long the request stays open.
+        wait_ms: u64,
+    },
+    /// The question `id` is settled (answered, timed out or abandoned).
+    #[serde(rename = "agent.worktree_rule_resolved")]
+    AgentWorktreeRuleResolved { id: String },
     /// The active grants changed (given, revoked, expired, lead gone); all of them, only to `app`.
     #[serde(rename = "agent.grants_changed")]
     AgentGrantsChanged { grants: Vec<GrantInfo> },
@@ -1365,6 +1314,9 @@ pub enum Event {
         terminal_id: Option<String>,
         text: String,
         confirmed: bool,
+        /// The repository of a worktree start the rule allowed (ADR 0026).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<String>,
     },
     #[serde(rename = "agent.status_changed")]
     AgentStatusChanged {

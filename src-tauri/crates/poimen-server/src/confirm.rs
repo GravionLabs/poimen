@@ -16,6 +16,7 @@ use serde_json::json;
 use crate::{ApiResult, Shared, lock, not_found, parsed};
 
 mod grants;
+mod worktree_rule;
 
 /// The open `agent.confirm` requests (#615): the answer of the app goes to the waiting one; and
 /// the scoped write grants (ADR 0018, #1211).
@@ -23,6 +24,7 @@ mod grants;
 pub(crate) struct Confirms {
     asks: Mutex<HashMap<String, Sender<bool>>>,
     grants: grants::Grants,
+    rules: worktree_rule::Rules,
 }
 
 /// Whether `method` is one of this module's.
@@ -31,6 +33,7 @@ pub(crate) fn handles(method: &str) -> bool {
         method,
         "agent.confirm" | "agent.confirm_answer" | "agent.write_notice" | "agent.grants"
     ) || method.starts_with("agent.grant_")
+        || method.starts_with("agent.worktree_")
 }
 
 /// `agent.confirm*`, `agent.write_notice` and the grant methods.
@@ -39,6 +42,9 @@ pub(crate) fn dispatch(shared: &Shared, request: &poimen_protocol::Request) -> A
         "agent.confirm" => agent_confirm(shared, parsed(request)?),
         "agent.confirm_answer" => agent_confirm_answer(shared, parsed(request)?),
         "agent.write_notice" => agent_write_notice(shared, parsed(request)?),
+        other if other.starts_with("agent.worktree_") => {
+            worktree_rule::dispatch(shared, other, request)
+        }
         other => grants::dispatch(shared, other, request),
     }
 }
@@ -151,6 +157,7 @@ pub(crate) fn agent_write_notice(shared: &Shared, p: AgentWriteNotice) -> ApiRes
         terminal_id: p.terminal_id,
         text: p.text,
         confirmed: p.confirmed,
+        repository: p.repository,
     });
     Ok(json!({ "delivered": delivered }))
 }

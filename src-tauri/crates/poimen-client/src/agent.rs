@@ -5,6 +5,7 @@
 
 mod grant;
 mod session;
+mod worktree_rule;
 
 use std::fmt;
 use std::time::{Duration, Instant};

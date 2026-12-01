@@ -21,26 +21,24 @@ mod runs;
 mod screen;
 mod shell;
 mod space;
+mod start;
 mod stop;
 mod terminal;
 mod wait_any;
 mod worktree;
 mod write;
 
+use start::start_agent;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 use terminal::{terminal_detail, terminal_json};
-use worktree::{WorktreeSpace, WorktreeSpec, make_worktree_space, reuse_is_covered};
 
 use poimen_client::Client;
 use poimen_client::agent::{
     self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_as,
 };
-use poimen_client::protocol::{
-    AgentGrantAddWorktreeSpace, AgentStatus, AgentWriteAction, AgentWriteNotice, TerminalCreate,
-    TranscriptState,
-};
+use poimen_client::protocol::{AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState};
 use poimen_core::{agent_events, harness};
 use serde_json::{Value, json};
 
@@ -49,9 +47,6 @@ const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// How long a write into another space waits for the user.
 pub const CONFIRM_WAIT: Duration = agent::CONFIRM_WAIT;
-
-/// How long `start_agent` waits for the agent's first report.
-const START_WAIT: Duration = Duration::from_secs(30);
 
 /// How long `wait_agent` waits when the caller gives no `timeout_s`, and the longest it waits.
 const WAIT_DEFAULT_S: f64 = 300.0;
@@ -231,14 +226,14 @@ fn tools() -> Value {
         },
         {
             "name": "start_agent",
-            "description": "Starts an agent in a new terminal of a space. A harness without hooks (opencode) returns once its command is typed, with status `unknown`, and always asks where a grant would cover it. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open).",
+            "description": "Starts an agent in a new terminal of a space. A harness without hooks (opencode) returns once its command is typed, with status `unknown`, and always asks where a grant would cover it. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. Without `worktree`, in your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open). With `worktree` see there: a new worktree needs no confirmation once the user allowed that.",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; your own space when absent."},
                 "harness": {"type": "string", "description": "A harness id of the user's config, e.g. claude or copilot."},
                 "model": {"type": "string", "description": "A model of the harness."},
                 "prompt": {"type": "string", "description": "The first prompt of the agent."},
                 "name": {"type": "string", "description": "The name of the new terminal; the harness id by default."},
-                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A worktree start needs the user's confirmation in the poimen app, also from your own space, unless your grant (request_grant with `worktrees`) covers worktree starts in `space`: then it needs none, and a new space joins that grant, so prompt_agent and stop_terminal there need none either. Reusing an existing worktree is covered only when everything open on it (spaces on it, terminals working in it) is already in your grant (your own worker); any other reuse asks per call and a new space joins no grant. Close the agent's terminal with stop_terminal when its work is done. A worktree this start created is also cleaned up by poimen (setting agents.removeFinishedWorktrees): two minutes after its agents are done and it is detached, or its branch is merged or deleted on the remote, its terminals are closed (wait_any answers `gone`) and it is removed with the local branch, so read a report_done report right away; with uncommitted changes, unpushed commits or a terminal that still works it stays. The answer names the space, the worktree path and the branch.",
+                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A start that creates a new worktree needs no confirmation and no grant, in any space, once the user allowed it: the first worktree start asks the user once (the answer is saved; a setting of poimen changes it and the limit). Such a worker counts as yours: prompt_agent and stop_terminal on it need no confirmation. At most the set number (default 4) of agents started this way, with the agents those workers start, run at once; a start over the limit is refused, wait for one to finish or close its terminal. Every such start shows in the user's notification center. A start your grant (request_grant with `worktrees`) covers follows the grant instead, and its new space joins the grant. Reusing an existing worktree needs no question only when everything open on it is your own worker (or, under a grant, already in the grant); any other reuse asks per call. When the user did not allow it, a worktree start asks per call, also from your own space. Close the agent's terminal with stop_terminal when its work is done. A worktree this start created is also cleaned up by poimen (setting agents.removeFinishedWorktrees): two minutes after its agents are done and it is detached, or its branch is merged or deleted on the remote, its terminals are closed (wait_any answers `gone`) and it is removed with the local branch, so read a report_done report right away; with uncommitted changes, unpushed commits or a terminal that still works it stays. The answer names the space, the worktree path and the branch.",
                     "properties": {
                         "issue": {"type": "integer"},
                         "title": {"type": "string"},
@@ -269,7 +264,7 @@ fn tools() -> Value {
         lead::read_tool(),
         {
             "name": "prompt_agent",
-            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
+            "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s), unless your grant covers it or you started that agent on a new worktree without asking (see start_agent). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id. Give this or `to`."},
                 "to": {"type": "string", "description": "A group in your own space: `@all`, `@idle` or `@<agent kind>`."},
@@ -447,6 +442,14 @@ fn authorize_as(client: &Client, env: &Env, ask: &WriteAsk<'_>) -> Result<Author
     })
 }
 
+/// Whether the caller started `terminal` on a new worktree without a question (ADR 0026): it
+/// prompts and stops that one without one.
+fn owns(client: &Client, env: &Env, terminal: &str) -> bool {
+    env.terminal_id
+        .filter(|i| !i.is_empty())
+        .is_some_and(|caller| client.owns_worktree_worker(caller, terminal))
+}
+
 /// Tells the apps about a write that happened; a failure does not undo the write.
 fn announce(
     client: &Client,
@@ -467,6 +470,7 @@ fn announce(
         terminal_id: terminal_id.map(str::to_owned),
         text: text.to_owned(),
         confirmed,
+        repository: None,
     });
 }
 
@@ -476,239 +480,6 @@ fn harnesses_of(env: &Env) -> Vec<harness::Harness> {
 
 fn agent_error(e: AgentError) -> Fail {
     Fail::Tool(e.to_string())
-}
-
-/// `start_agent {space?, harness, model?, prompt?, name?, worktree?}`: a new terminal in the space (the
-/// caller's by default) running the harness.
-fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
-    let id =
-        text_arg(args, "harness").ok_or_else(|| Fail::Tool("missing argument `harness`".into()))?;
-    let harnesses = harnesses_of(env);
-    let found = harnesses.iter().find(|h| h.id == id).ok_or_else(|| {
-        let known: Vec<_> = harnesses.iter().map(|h| h.id.as_str()).collect();
-        Fail::Tool(format!(
-            "unknown harness `{id}`; known: {}",
-            known.join(", ")
-        ))
-    })?;
-    let prompt = text_arg(args, "prompt");
-    // What the user is asked about: the dispatch exists only once there is a terminal.
-    let argv = harness::build_argv(found, text_arg(args, "model"), prompt);
-    if argv.is_empty() {
-        return Err(Fail::Tool(format!("harness `{id}` has no command")));
-    }
-    let worktree = WorktreeSpec::parse(args.get("worktree"))?;
-    let new_space = match args.get("new_space") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(_) => return Err(Fail::Tool("`new_space` is true or false".into())),
-    };
-    if new_space && worktree.is_none() {
-        return Err(Fail::Tool("`new_space` needs `worktree`".into()));
-    }
-    let spaces = client.list_spaces().map_err(server_error)?;
-    let space_id = match text_arg(args, "space") {
-        Some(s) => s.to_owned(),
-        None => {
-            let caller = env.terminal_id.filter(|i| !i.is_empty()).ok_or_else(|| {
-                Fail::Tool(
-                    "refused: no `space` given and no calling terminal to take it from".into(),
-                )
-            })?;
-            let terminals = client.list_terminals(None).map_err(server_error)?;
-            terminals
-                .iter()
-                .find(|t| t.id == caller)
-                .map(|t| t.space_id.clone())
-                .ok_or_else(|| {
-                    Fail::Tool(format!("terminal {caller} is not known to the server"))
-                })?
-        }
-    };
-    if !spaces.iter().any(|s| s.id == space_id) {
-        return Err(Fail::Tool(format!("space {space_id} not found")));
-    }
-    let command_line = argv.join(" ");
-    let confirm_text = match &worktree {
-        Some(spec) if new_space => format!(
-            "{command_line} (in a new space on a worktree: {})",
-            spec.describe()
-        ),
-        Some(spec) => format!("{command_line} (in a worktree: {})", spec.describe()),
-        None => command_line.clone(),
-    };
-    // A worktree start asks per call, also in the own space, unless a grant with `worktrees`
-    // covers it (#1452).
-    let first = WriteAsk {
-        space_id: &space_id,
-        action: AgentWriteAction::StartAgent,
-        terminal_id: None,
-        text: &confirm_text,
-        always_ask: false,
-        worktree: worktree.is_some(),
-        grant: None,
-    };
-    let mut allowed = authorize_as(client, env, &first)?;
-    // A grant's limit counts reporting agents only, so it cannot cover one that never reports.
-    let unreported = agent::never_reports(&argv[0]);
-    if unreported && matches!(allowed, Authorized::Covered { .. }) {
-        let text = format!("{confirm_text} (reports no status, so a grant cannot count it)");
-        let again = WriteAsk {
-            text: &text,
-            always_ask: true,
-            worktree: false,
-            ..first
-        };
-        allowed = authorize_as(client, env, &again)?;
-    }
-    let (space_id, made) = match &worktree {
-        Some(spec) => {
-            let source = spaces
-                .iter()
-                .find(|s| s.id == space_id)
-                .ok_or_else(|| Fail::Tool(format!("space {space_id} not found")))?;
-            // A covered start reuses an existing worktree without a question only when it is
-            // already the grant's; else it asks per call and the space joins no grant.
-            let made = make_worktree_space(
-                client,
-                env,
-                &source.cwd,
-                spec,
-                new_space,
-                |path, created| {
-                    if let Authorized::Covered { grant } = &allowed
-                        && !created
-                        && !reuse_is_covered(client, grant, path)
-                    {
-                        let text = format!("{confirm_text} (reuses the existing worktree {path})");
-                        let again = WriteAsk {
-                            text: &text,
-                            always_ask: true,
-                            worktree: false,
-                            ..first
-                        };
-                        allowed = authorize_as(client, env, &again)?;
-                    }
-                    Ok(())
-                },
-            )?;
-            // Only a new space joins the grant; the source space is in it already (#1515).
-            if let (Authorized::Covered { grant }, Some(space)) = (allowed.clone(), &made.space) {
-                join_grant(client, env, grant, &space_id, &space.id)?;
-            }
-            let target = made.space.as_ref().map_or(space_id, |s| s.id.clone());
-            (target, Some(made))
-        }
-        None => (space_id, None),
-    };
-    let confirmed = allowed == Authorized::Confirmed;
-    // A space made for this start does not outlive a failed start (the worktree stays).
-    let drop_new_space = || {
-        if made.as_ref().is_some_and(|m| m.space.is_some()) {
-            let _ = client.close_space(&space_id);
-        }
-    };
-    // In the source space a worker gets a tab of its own with the worktree as its directory
-    // (#1515, ADR 0025).
-    let in_place = made.as_ref().filter(|m| m.space.is_none());
-    let terminal = client
-        .create_terminal(&TerminalCreate {
-            space_id: space_id.clone(),
-            cwd: in_place.map(|m| m.path.clone()),
-            name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
-            started_by: env.terminal_id.map(str::to_owned),
-            worker_worktree: made.as_ref().map(WorktreeSpace::worker),
-            ..Default::default()
-        })
-        .map_err(|e| {
-            drop_new_space();
-            server_error(e)
-        })?;
-    let started = prompt
-        .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
-        .transpose()
-        .map_err(server_error)
-        .and_then(|dispatched| {
-            let (dispatch, prompt) = dispatched.unzip();
-            let argv = harness::build_argv(found, text_arg(args, "model"), prompt.as_deref());
-            let (program, rest) = argv
-                .split_first()
-                .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
-            if unreported {
-                client
-                    .start_unreported(&terminal.id, program, rest)
-                    .map(|()| (None, dispatch))
-            } else {
-                client
-                    .start_agent(&terminal.id, program, rest, START_WAIT)
-                    .map(|agent| (Some(agent), dispatch))
-            }
-            .map_err(agent_error)
-        });
-    match started {
-        Ok((agent, dispatch)) => {
-            announce(
-                client,
-                env,
-                &space_id,
-                AgentWriteAction::StartAgent,
-                Some(&terminal.id),
-                &command_line,
-                confirmed,
-            );
-            let mut answer = json!({
-                "terminal": terminal.id,
-                "space": space_id,
-                "agent": agent.as_ref().map_or(Some(id), |a| a.agent.as_deref()),
-                "status": agent.as_ref().map_or(json!("unknown"), |a| json!(a.status)),
-                "dispatch": dispatch,
-            });
-            if unreported {
-                answer["note"] = json!(
-                    "this harness reports no status: wait_agent and prompt_agent do not work \
-                     for it; watch it with read_terminal"
-                );
-            }
-            if let Some(made) = &made {
-                answer["worktree"] = json!({
-                    "path": made.path,
-                    "branch": made.branch,
-                    "created": made.created,
-                });
-            }
-            Ok(answer)
-        }
-        Err(e) => {
-            // The agent never started: the empty terminal is not left behind.
-            let _ = client.close_terminal(&terminal.id);
-            drop_new_space();
-            Err(e)
-        }
-    }
-}
-
-/// Adds the space made for a covered worktree start to the grant that covered it; when the server
-/// refuses, the new space is closed (the worktree stays) and the start fails (#1452).
-fn join_grant(
-    client: &Client,
-    env: &Env,
-    grant: String,
-    source: &str,
-    space: &str,
-) -> Result<(), Fail> {
-    let add = AgentGrantAddWorktreeSpace {
-        caller_terminal_id: env.terminal_id.unwrap_or_default().to_owned(),
-        grant,
-        source_space_id: source.to_owned(),
-        space_id: space.to_owned(),
-    };
-    client.add_worktree_space_to_grant(&add).map_err(|e| {
-        let _ = client.close_space(space);
-        Fail::Tool(format!(
-            "refused: the new worktree space could not join your grant, so it was closed (the \
-             worktree stays): {e}"
-        ))
-    })
 }
 
 /// The agent status a wait ends on: the agent finished a turn, needs the user, failed or ended.
