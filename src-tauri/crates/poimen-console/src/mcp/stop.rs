@@ -7,7 +7,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, AgentWriteAction, Terminal, TerminalStatus};
 use serde_json::{Value, json};
 
-use super::{Env, Fail, announce, authorize, runs, server_error, text_arg};
+use super::{Env, Fail, announce, authorize, owns, runs, server_error, text_arg};
 
 /// How long an interrupt may take to end the process before the answer says it still runs.
 const INTERRUPT_WAIT: Duration = Duration::from_secs(3);
@@ -31,7 +31,7 @@ pub(super) fn has_running_agent(t: &Terminal) -> bool {
 pub(super) fn tool() -> Value {
     json!({
         "name": "stop_terminal",
-        "description": "Ends what a terminal runs, e.g. a scripted run you started with start_shell. `interrupt` (default) sends Ctrl-C (SIGINT) to the foreground process and waits a few seconds; `close` closes the pane and ends its processes. Refuses `close` of a terminal with a running agent unless `force` is true. The answer's `outcome` is `ended`, `running` (still alive, e.g. it ignored Ctrl-C) or `gone` (it had exited already). Afterwards `get_terminal` shows the state. Use it to stop a run or agent that you started (start_shell, start_agent); to wait for one to end use wait_any or wait_agent instead, and record the result with record_run `member_done`. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s).",
+        "description": "Ends what a terminal runs, e.g. a scripted run you started with start_shell. `interrupt` (default) sends Ctrl-C (SIGINT) to the foreground process and waits a few seconds; `close` closes the pane and ends its processes. Refuses `close` of a terminal with a running agent unless `force` is true. The answer's `outcome` is `ended`, `running` (still alive, e.g. it ignored Ctrl-C) or `gone` (it had exited already). Afterwards `get_terminal` shows the state. Use it to stop a run or agent that you started (start_shell, start_agent); to wait for one to end use wait_any or wait_agent instead, and record the result with record_run `member_done`. In your own space it just runs, as for a worker you started on a new worktree without asking (see start_agent); in any other space the user must confirm in the poimen app (waits up to 60 s).",
         "inputSchema": {"type": "object", "properties": {
             "terminal": {"type": "string", "description": "Terminal id."},
             "mode": {"type": "string", "enum": ["interrupt", "close"], "description": "`interrupt` (default) or `close`."},
@@ -69,15 +69,16 @@ pub(super) fn stop_terminal(client: &Client, env: &Env, args: &Value) -> Result<
             "refused: terminal {id} runs an agent; closing it ends the agent. Set `force` to close it anyway"
         )));
     }
-    let confirmed = authorize(
-        client,
-        env,
-        &target.space_id,
-        AgentWriteAction::StopTerminal,
-        Some(id),
-        mode,
-        false,
-    )?;
+    let confirmed = !owns(client, env, id)
+        && authorize(
+            client,
+            env,
+            &target.space_id,
+            AgentWriteAction::StopTerminal,
+            Some(id),
+            mode,
+            false,
+        )?;
     let outcome = if close {
         client.close_terminal(id).map_err(server_error)?;
         if target.status == TerminalStatus::Exited {

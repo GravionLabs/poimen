@@ -1,0 +1,327 @@
+//! `start_agent` (#615): a new terminal running a harness, in a space or on a task worktree.
+
+use std::time::Duration;
+
+use poimen_client::agent::{self, Authorized, WriteAsk};
+use poimen_client::protocol::{
+    AgentGrantAddWorktreeSpace, AgentWorktreeRegister, AgentWriteAction, AgentWriteNotice,
+    TerminalCreate, WorktreeStartMode,
+};
+use poimen_client::{Client, ClientError};
+use poimen_core::harness;
+use serde_json::{Value, json};
+
+use super::worktree::{WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered};
+use super::{
+    Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
+};
+
+/// How long `start_agent` waits for the agent's first report.
+const START_WAIT: Duration = Duration::from_secs(30);
+
+/// `start_agent {space?, harness, model?, prompt?, name?, worktree?}`: a new terminal in the space (the
+/// caller's by default) running the harness.
+pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+    let id =
+        text_arg(args, "harness").ok_or_else(|| Fail::Tool("missing argument `harness`".into()))?;
+    let harnesses = harnesses_of(env);
+    let found = harnesses.iter().find(|h| h.id == id).ok_or_else(|| {
+        let known: Vec<_> = harnesses.iter().map(|h| h.id.as_str()).collect();
+        Fail::Tool(format!(
+            "unknown harness `{id}`; known: {}",
+            known.join(", ")
+        ))
+    })?;
+    let prompt = text_arg(args, "prompt");
+    // What the user is asked about: the dispatch exists only once there is a terminal.
+    let argv = harness::build_argv(found, text_arg(args, "model"), prompt);
+    if argv.is_empty() {
+        return Err(Fail::Tool(format!("harness `{id}` has no command")));
+    }
+    let worktree = WorktreeSpec::parse(args.get("worktree"))?;
+    let new_space = match args.get("new_space") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(Fail::Tool("`new_space` is true or false".into())),
+    };
+    if new_space && worktree.is_none() {
+        return Err(Fail::Tool("`new_space` needs `worktree`".into()));
+    }
+    let spaces = client.list_spaces().map_err(server_error)?;
+    let space_id = match text_arg(args, "space") {
+        Some(s) => s.to_owned(),
+        None => {
+            let caller = env.terminal_id.filter(|i| !i.is_empty()).ok_or_else(|| {
+                Fail::Tool(
+                    "refused: no `space` given and no calling terminal to take it from".into(),
+                )
+            })?;
+            let terminals = client.list_terminals(None).map_err(server_error)?;
+            terminals
+                .iter()
+                .find(|t| t.id == caller)
+                .map(|t| t.space_id.clone())
+                .ok_or_else(|| {
+                    Fail::Tool(format!("terminal {caller} is not known to the server"))
+                })?
+        }
+    };
+    if !spaces.iter().any(|s| s.id == space_id) {
+        return Err(Fail::Tool(format!("space {space_id} not found")));
+    }
+    let command_line = argv.join(" ");
+    let confirm_text = match &worktree {
+        Some(spec) if new_space => format!(
+            "{command_line} (in a new space on a worktree: {})",
+            spec.describe()
+        ),
+        Some(spec) => format!("{command_line} (in a worktree: {})", spec.describe()),
+        None => command_line.clone(),
+    };
+    // A worktree start asks per call, also in the own space, unless a grant with `worktrees`
+    // covers it (#1452) or the user allowed worktree starts without asking (ADR 0026).
+    let first = WriteAsk {
+        space_id: &space_id,
+        action: AgentWriteAction::StartAgent,
+        terminal_id: None,
+        text: &confirm_text,
+        always_ask: false,
+        worktree: worktree.is_some(),
+        grant: None,
+    };
+    let mut allowed = authorize_as(client, env, &first)?;
+    // A grant's limit counts reporting agents only, so it cannot cover one that never reports.
+    let unreported = agent::never_reports(&argv[0]);
+    if unreported && matches!(allowed, Authorized::Covered { .. }) {
+        // The rule's limit counts such a terminal, so a worktree start it allows stays free.
+        if worktree.is_some() && rule_has_room(client, env) {
+            allowed = Authorized::Rule;
+        }
+    }
+    if unreported && matches!(allowed, Authorized::Covered { .. }) {
+        let text = format!("{confirm_text} (reports no status, so a grant cannot count it)");
+        let again = WriteAsk {
+            text: &text,
+            always_ask: true,
+            worktree: false,
+            ..first
+        };
+        allowed = authorize_as(client, env, &again)?;
+    }
+    // The directory of the repository of a worktree start.
+    let repository = worktree
+        .as_ref()
+        .and_then(|_| spaces.iter().find(|s| s.id == space_id))
+        .map(|s| s.cwd.clone());
+    let (space_id, made) = match &worktree {
+        Some(spec) => {
+            let source = spaces
+                .iter()
+                .find(|s| s.id == space_id)
+                .ok_or_else(|| Fail::Tool(format!("space {space_id} not found")))?;
+            // A start nobody is asked about reuses an existing worktree only when it is already
+            // the grant's, or under the rule the caller's own workers'; else it asks per call
+            // and the space joins no grant.
+            let made = make_worktree_space(
+                client,
+                env,
+                &source.cwd,
+                spec,
+                new_space,
+                |path, created| {
+                    let free = match &allowed {
+                        _ if created => true,
+                        Authorized::Covered { grant } => reuse_is_covered(client, grant, path),
+                        Authorized::Rule => own_worker_worktree(client, env, path),
+                        Authorized::Free | Authorized::Confirmed => true,
+                    };
+                    if !free {
+                        let text = format!("{confirm_text} (reuses the existing worktree {path})");
+                        let again = WriteAsk {
+                            text: &text,
+                            always_ask: true,
+                            worktree: false,
+                            ..first
+                        };
+                        allowed = authorize_as(client, env, &again)?;
+                    }
+                    Ok(())
+                },
+            )?;
+            // Only a new space joins the grant; the source space is in it already (#1515).
+            if let (Authorized::Covered { grant }, Some(space)) = (allowed.clone(), &made.space) {
+                join_grant(client, env, grant, &space_id, &space.id)?;
+            }
+            let target = made.space.as_ref().map_or(space_id, |s| s.id.clone());
+            (target, Some(made))
+        }
+        None => (space_id, None),
+    };
+    let confirmed = allowed == Authorized::Confirmed;
+    // A space made for this start does not outlive a failed start (the worktree stays).
+    let drop_new_space = || {
+        if made.as_ref().is_some_and(|m| m.space.is_some()) {
+            let _ = client.close_space(&space_id);
+        }
+    };
+    // In the source space a worker gets a tab of its own with the worktree as its directory
+    // (#1515, ADR 0025).
+    let in_place = made.as_ref().filter(|m| m.space.is_none());
+    let terminal = client
+        .create_terminal(&TerminalCreate {
+            space_id: space_id.clone(),
+            cwd: in_place.map(|m| m.path.clone()),
+            name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
+            started_by: env.terminal_id.map(str::to_owned),
+            ..Default::default()
+        })
+        .map_err(|e| {
+            drop_new_space();
+            server_error(e)
+        })?;
+    // The server counts the terminal against the limit of the chain before its agent starts;
+    // over the limit a start under the rule is refused (ADR 0026).
+    let by_rule = allowed == Authorized::Rule;
+    let counted = env.terminal_id.filter(|i| !i.is_empty()).map(|caller| {
+        client.register_worktree_worker(&AgentWorktreeRegister {
+            caller_terminal_id: caller.to_owned(),
+            terminal_id: terminal.id.clone(),
+            by_rule,
+        })
+    });
+    if by_rule && let Some(Err(e)) = counted {
+        let _ = client.close_terminal(&terminal.id);
+        drop_new_space();
+        return Err(match e {
+            ClientError::Server { message, .. } => Fail::Tool(message),
+            other => server_error(other),
+        });
+    }
+    let started = prompt
+        .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
+        .transpose()
+        .map_err(server_error)
+        .and_then(|dispatched| {
+            let (dispatch, prompt) = dispatched.unzip();
+            let argv = harness::build_argv(found, text_arg(args, "model"), prompt.as_deref());
+            let (program, rest) = argv
+                .split_first()
+                .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
+            if unreported {
+                client
+                    .start_unreported(&terminal.id, program, rest)
+                    .map(|()| (None, dispatch))
+            } else {
+                client
+                    .start_agent(&terminal.id, program, rest, START_WAIT)
+                    .map(|agent| (Some(agent), dispatch))
+            }
+            .map_err(agent_error)
+        });
+    match started {
+        Ok((agent, dispatch)) => {
+            match &repository {
+                // The user was not asked: the notification names the repository (ADR 0026).
+                Some(repository) if by_rule => {
+                    // A harness may type the prompt instead of taking it as an argument.
+                    let text = match prompt {
+                        Some(p) if !command_line.contains(p) => format!("{command_line}\n{p}"),
+                        _ => command_line.clone(),
+                    };
+                    announce_rule_start(client, env, &space_id, &terminal.id, &text, repository)
+                }
+                _ => announce(
+                    client,
+                    env,
+                    &space_id,
+                    AgentWriteAction::StartAgent,
+                    Some(&terminal.id),
+                    &command_line,
+                    confirmed,
+                ),
+            }
+            let mut answer = json!({
+                "terminal": terminal.id,
+                "space": space_id,
+                "agent": agent.as_ref().map_or(Some(id), |a| a.agent.as_deref()),
+                "status": agent.as_ref().map_or(json!("unknown"), |a| json!(a.status)),
+                "dispatch": dispatch,
+            });
+            if unreported {
+                answer["note"] = json!(
+                    "this harness reports no status: wait_agent and prompt_agent do not work \
+                     for it; watch it with read_terminal"
+                );
+            }
+            if let Some(made) = &made {
+                answer["worktree"] = json!({
+                    "path": made.path,
+                    "branch": made.branch,
+                    "created": made.created,
+                });
+            }
+            Ok(answer)
+        }
+        Err(e) => {
+            // The agent never started: the empty terminal is not left behind.
+            let _ = client.close_terminal(&terminal.id);
+            drop_new_space();
+            Err(e)
+        }
+    }
+}
+
+/// Adds the space made for a covered worktree start to the grant that covered it; when the server
+/// refuses, the new space is closed (the worktree stays) and the start fails (#1452).
+fn join_grant(
+    client: &Client,
+    env: &Env,
+    grant: String,
+    source: &str,
+    space: &str,
+) -> Result<(), Fail> {
+    let add = AgentGrantAddWorktreeSpace {
+        caller_terminal_id: env.terminal_id.unwrap_or_default().to_owned(),
+        grant,
+        source_space_id: source.to_owned(),
+        space_id: space.to_owned(),
+    };
+    client.add_worktree_space_to_grant(&add).map_err(|e| {
+        let _ = client.close_space(space);
+        Fail::Tool(format!(
+            "refused: the new worktree space could not join your grant, so it was closed (the \
+             worktree stays): {e}"
+        ))
+    })
+}
+
+/// Whether the user allowed worktree starts without asking and the caller's limit has room.
+fn rule_has_room(client: &Client, env: &Env) -> bool {
+    env.terminal_id
+        .filter(|i| !i.is_empty())
+        .and_then(|caller| client.worktree_rule(caller).ok())
+        .is_some_and(|s| s.mode == WorktreeStartMode::Allow && s.running < s.limit)
+}
+
+/// The notification of a worktree start nobody was asked about.
+fn announce_rule_start(
+    client: &Client,
+    env: &Env,
+    space_id: &str,
+    terminal_id: &str,
+    text: &str,
+    repository: &str,
+) {
+    let Some(caller) = env.terminal_id.filter(|i| !i.is_empty()) else {
+        return;
+    };
+    let _ = client.notice_agent_write(&AgentWriteNotice {
+        caller_terminal_id: caller.to_owned(),
+        action: AgentWriteAction::StartAgent,
+        space_id: space_id.to_owned(),
+        terminal_id: Some(terminal_id.to_owned()),
+        text: text.to_owned(),
+        confirmed: false,
+        repository: Some(repository.to_owned()),
+    });
+}

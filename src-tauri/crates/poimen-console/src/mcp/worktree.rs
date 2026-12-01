@@ -159,3 +159,28 @@ pub(super) fn reuse_is_covered(client: &Client, grant: &str, path: &str) -> bool
         .peekable();
     open.peek().is_some() && open.all(in_grant)
 }
+
+/// Whether a start under the rule (ADR 0026) may reuse the existing worktree at `path` without a
+/// question: something is open on it, every terminal working in it or in a space on it is a
+/// worker the caller started that way, and no space on it is without one. A worktree the user
+/// opened, or one with nothing open, asks per call.
+pub(super) fn own_worker_worktree(client: &Client, env: &Env, path: &str) -> bool {
+    let Some(caller) = env.terminal_id.filter(|i| !i.is_empty()) else {
+        return false;
+    };
+    let (Ok(spaces), Ok(terminals)) = (client.list_spaces(), client.list_terminals(None)) else {
+        return false;
+    };
+    let on_path: Vec<_> = spaces.iter().filter(|s| same_dir(&s.cwd, path)).collect();
+    if on_path
+        .iter()
+        .any(|s| !terminals.iter().any(|t| t.space_id == s.id))
+    {
+        return false;
+    }
+    let mut open = terminals
+        .iter()
+        .filter(|t| same_dir(&t.cwd, path) || on_path.iter().any(|s| s.id == t.space_id))
+        .peekable();
+    open.peek().is_some() && open.all(|t| client.owns_worktree_worker(caller, &t.id))
+}

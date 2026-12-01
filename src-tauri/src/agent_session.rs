@@ -2,6 +2,7 @@
 //! happened to a prompt sent to an agent.
 
 use serde::Serialize;
+use tauri::State;
 
 pub use poimen_core::transcripts::is_safe_session_id;
 
@@ -85,6 +86,21 @@ pub(crate) async fn list_agent_sessions(
     })
     .await
     .unwrap_or_default()
+}
+
+/// Sends a prompt to an agent without focusing its terminal; no controller needed. Stalled,
+/// timed-out and blocked agents are results, not errors.
+#[tauri::command]
+pub async fn agent_prompt(
+    backend: State<'_, crate::Shared>,
+    machines: State<'_, crate::SharedMachines>,
+    target: String,
+    text: String,
+) -> Result<PromptOutcome, String> {
+    crate::on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
+        Ok(b.agent_prompt(id, &text))
+    })
+    .await
 }
 
 #[cfg(test)]

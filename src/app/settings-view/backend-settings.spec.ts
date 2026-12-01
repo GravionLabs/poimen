@@ -104,7 +104,15 @@ describe("registered Backend pages", () => {
     expect(shape("agents")).toEqual([
       ["Harnesses", ["custom:harnesses"]],
       ["Models", ["custom:models"]],
-      ["", ["toggle:classic-renderer", "toggle:keep-awake"]],
+      [
+        "",
+        [
+          "toggle:classic-renderer",
+          "toggle:keep-awake",
+          "toggle:worktree-starts",
+          "custom:worktree-limit",
+        ],
+      ],
       ["Agent actions", ["custom:agent-actions"]],
       ["Supported agents", ["custom:agent-kinds"]],
     ]);

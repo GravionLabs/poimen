@@ -41,6 +41,7 @@ pub mod transcripts;
 pub mod trust;
 pub mod usage;
 pub mod worktree;
+pub mod worktree_rule;
 
 #[cfg(test)]
 mod test_dir;
