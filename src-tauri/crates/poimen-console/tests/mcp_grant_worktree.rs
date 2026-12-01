@@ -221,14 +221,102 @@ fn grant(
 
 const ALL: &[&str] = &["start_agent", "prompt_agent", "stop_terminal"];
 
+/// A worker on `branch` in a new space on its worktree (`new_space`).
 fn start_in_worktree(f: &Fixture, from: &str, space: &str, branch: &str) -> Value {
     call(
         f,
         from,
         "start_agent",
         json!({"space": space, "harness": "worker", "name": branch,
+               "worktree": {"branch": branch}, "new_space": true}),
+    )
+}
+
+/// A worker on `branch` in `space` itself, the default placement (#1515).
+fn start_in_place(f: &Fixture, from: &str, space: &str, branch: &str, name: &str) -> Value {
+    call(
+        f,
+        from,
+        "start_agent",
+        json!({"space": space, "harness": "worker", "name": name,
                "worktree": {"branch": branch}}),
     )
+}
+
+fn terminal_of(f: &Fixture, id: &str) -> poimen_client::protocol::Terminal {
+    let all = f.client.list_terminals(None).unwrap();
+    all.into_iter().find(|t| t.id == id).expect("the terminal")
+}
+
+/// The tab of `space` that holds `terminal`.
+fn tab_of(f: &Fixture, space: &str, terminal: &str) -> String {
+    let layout = f.client.list_layout().unwrap();
+    let tab = layout
+        .tabs
+        .iter()
+        .find(|t| t.space_id == space && serde_json::to_string(&t.root).unwrap().contains(terminal))
+        .expect("a tab with the terminal");
+    tab.tab_id.clone()
+}
+
+#[test]
+fn worktree_workers_open_in_the_leads_space_each_in_a_tab() {
+    let f = fixture("in-place");
+    let (_, seen) = grant(&f, &[&f.repo], ALL, true);
+    let before = space_count(&f);
+    let implement = start_in_place(&f, &f.lead, &f.repo, "w1", "#1 implement");
+    assert_eq!(implement["isError"], Value::Null, "{implement}");
+    assert_eq!(implement["structuredContent"]["space"], f.repo.as_str());
+    let path = implement["structuredContent"]["worktree"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let first = implement["structuredContent"]["terminal"].as_str().unwrap();
+    assert_eq!(
+        std::fs::canonicalize(terminal_of(&f, first).cwd).unwrap(),
+        std::fs::canonicalize(&path).unwrap()
+    );
+    assert_eq!(
+        next_write(&seen),
+        (AgentWriteAction::StartAgent, f.repo.clone(), false)
+    );
+
+    // A second worker of the same worktree reuses it without a question, in a tab of its own.
+    let review = start_in_place(&f, &f.lead, &f.repo, "w1", "#1 review");
+    assert_eq!(review["isError"], Value::Null, "{review}");
+    assert_eq!(review["structuredContent"]["worktree"]["created"], false);
+    let second = review["structuredContent"]["terminal"].as_str().unwrap();
+    assert_ne!(tab_of(&f, &f.repo, first), tab_of(&f, &f.repo, second));
+    assert_eq!(
+        terminal_of(&f, second).started_by.as_deref(),
+        Some(f.lead.as_str())
+    );
+
+    assert_eq!(space_count(&f), before, "no space was made");
+    assert_eq!(granted_spaces(&f), std::slice::from_ref(&f.repo));
+    no_question(&seen);
+}
+
+#[test]
+fn new_space_is_refused_without_a_worktree_and_when_not_a_boolean() {
+    let f = fixture("new-space-args");
+    let r = call(
+        &f,
+        &f.lead,
+        "start_agent",
+        json!({"space": f.repo, "harness": "worker", "new_space": true}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("needs `worktree`"), "{}", text(&r));
+    let r = call(
+        &f,
+        &f.lead,
+        "start_agent",
+        json!({"space": f.repo, "harness": "worker", "worktree": {"branch": "w1"},
+               "new_space": "yes"}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(text(&r).contains("true or false"), "{}", text(&r));
 }
 
 /// The next `agent.wrote` the app sees; a question before it fails the test.
