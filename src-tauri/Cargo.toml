@@ -41,6 +41,8 @@ serde_json = "1"
 toml = "1"
 tauri-plugin-dialog = "2"
 notify = "8"
+# The ignore rules of git for the file list and search (`files.rs`).
+ignore = "0.4"
 base64 = "0.23"
 sha2 = "0.11"
 poimen-client = { path = "crates/poimen-client" }
@@ -48,10 +50,10 @@ poimen-core = { path = "crates/poimen-core" }
 poimen-protocol = { path = "crates/poimen-protocol" }
 # The format and the listing of agent scripts (ADR 0019 "In the apps"); a git dependency pinned to a tag.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.0" }
-
-[dev-dependencies]
-# Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
+# The atomic file write of the preview editor (`file_write.rs`) and the test directories.
 tempfile = "3"
+# The trash of the system for "Delete" in the file tree (`file_ops.rs`).
+trash = "5"
 
 [lints.rust]
 unsafe_code = "forbid"

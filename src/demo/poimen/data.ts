@@ -166,6 +166,21 @@ export const REPOS: Record<
   [`${HOME}/code/infra`]: { branch: "main", dirty: 0, ahead: 0, behind: 2 },
 };
 
+/** The pull request of the poimen branch (`branch_pulls`) and its check runs (`github_pull_detail`). */
+export const BRANCH_PULL = {
+  number: 1112,
+  title: "feat(demo): a demo backend for the screenshots",
+  url: "https://github.com/acme/poimen/pull/1112",
+  state: "open",
+  isDraft: false,
+  checks: { state: "failing", passed: 2, failed: 1, pending: 0 },
+};
+export const PULL_CHECKS = [
+  { name: "frontend", state: "passing", url: null },
+  { name: "ratchets", state: "passing", url: null },
+  { name: "e2e", state: "failing", url: "https://github.com/acme/poimen/actions/runs/1" },
+];
+
 /** The text a terminal shows once opened (ANSI), by terminal id. */
 export const SCREENS: Record<string, string[]> = {
   t1: [
@@ -558,6 +573,56 @@ export const CHANGES = {
     staged: false,
     conflicted: false,
   })),
+};
+
+/** What `preview_read` answers for the files the pane editor opens, by path below the repository. */
+export const FILE_TEXTS: Record<string, string> = {
+  "src/demo/kit/backend.ts": [
+    "/** Answers the commands of the app without Tauri. */",
+    "export class DemoBackend {",
+    "  private readonly answers = new Map<string, Answer>();",
+    "",
+    "  /** Commands that always answer with the same value. */",
+    "  fixed(values: Record<string, unknown>): void {",
+    "    for (const [command, value] of Object.entries(values)) {",
+    "      this.answers.set(command, () => value);",
+    "    }",
+    "  }",
+    "",
+    "  /** A command without an answer fails with its name. */",
+    "  invoke(command: string, args?: Args): unknown {",
+    "    const answer = this.answers.get(command);",
+    "    if (!answer) throw new Error(`no demo answer for ${command}`);",
+    "    return answer(args, this);",
+    "  }",
+    "}",
+    "",
+  ].join("\n"),
+  "angular.json":
+    '{\n  "serve": {\n    "configurations": {\n      "demo": { "port": 1422 }\n    }\n  }\n}\n',
+};
+
+/** What `fs_list` answers for the tree of the space panel, by directory. */
+export const FILES: Record<string, { name: string; kind: "dir" | "file"; ignored: boolean }[]> = {
+  "": [
+    { name: "src", kind: "dir", ignored: false },
+    { name: "node_modules", kind: "dir", ignored: true },
+    { name: "angular.json", kind: "file", ignored: false },
+    { name: "package.json", kind: "file", ignored: false },
+    { name: "README.md", kind: "file", ignored: false },
+  ],
+  src: [
+    { name: "demo", kind: "dir", ignored: false },
+    { name: "main.ts", kind: "file", ignored: false },
+  ],
+  "src/demo": [
+    { name: "kit", kind: "dir", ignored: false },
+    { name: "tauri.demo.ts", kind: "file", ignored: false },
+  ],
+  "src/demo/kit": [
+    { name: "backend.ts", kind: "file", ignored: false },
+    { name: "bridge.ts", kind: "file", ignored: false },
+  ],
 };
 
 export const CHANGED_FILE = {

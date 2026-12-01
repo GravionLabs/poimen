@@ -10,7 +10,10 @@ export interface ShortcutGroup {
 
 /** The groups of the overview; every `ShortcutAction` belongs to one (tested). */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
-  { title: "General", actions: ["commandPalette", "jump", "showShortcuts", "refresh"] },
+  {
+    title: "General",
+    actions: ["commandPalette", "jump", "showShortcuts", "refresh"],
+  },
   {
     title: "Tabs and panes",
     actions: [
@@ -21,6 +24,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "previousTab",
       "recentTab",
       "recentTabBack",
+      "openPaneEditor",
+      "quickOpen",
       "splitRight",
       "splitDown",
       "find",
@@ -43,6 +48,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 /** The title of an action, from the same list as the command palette (which does not list itself). */
 export function shortcutTitle(action: ShortcutAction): string {
   if (action === "commandPalette") return "Command Palette";
+  if (action === "quickOpen") return "Quick Open (in a Pane Editor)";
   if (action === "recentTab") return "Recent Tab";
   if (action === "recentTabBack") return "Recent Tab (Back)";
   return POIMEN_COMMANDS.find((c) => c.id === action)?.title ?? action;

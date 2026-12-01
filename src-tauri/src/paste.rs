@@ -6,6 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::Manager;
 
 /// The largest image accepted.
 pub const MAX_BYTES: usize = 20 * 1024 * 1024;
@@ -72,6 +73,30 @@ pub fn write(dir: &Path, bytes: &[u8], mime: &str, now: SystemTime) -> Result<Pa
             Err(e) => return Err(format!("cannot write {}: {e}", path.display())),
         }
     }
+}
+
+/// Writes a pasted image to `<app cache dir>/paste/<unix ms>.<ext>` and returns the path (#906).
+/// The bytes are the raw request body, the type is the `x-mime` header.
+#[tauri::command]
+pub fn paste_image(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("the image bytes are missing".into());
+    };
+    let mime = request
+        .headers()
+        .get("x-mime")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("the image type is missing")?;
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("paste");
+    let path = write(&dir, bytes, mime, SystemTime::now())?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

@@ -238,13 +238,14 @@ fn tools() -> Value {
                 "model": {"type": "string", "description": "A model of the harness."},
                 "prompt": {"type": "string", "description": "The first prompt of the agent."},
                 "name": {"type": "string", "description": "The name of the new terminal; the harness id by default."},
-                "worktree": {"type": "object", "description": "Start in a new space on a task worktree of the repository of `space` (or your own space) instead: {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. A new space needs the user's confirmation in the poimen app, also from your own space, unless your grant (request_grant with `worktrees`) covers worktree starts in `space`: then it needs none and the new space joins that grant, so prompt_agent and stop_terminal there need none either. Reusing an existing worktree is covered only when every space open on it is already in your grant (your own worker); any other reuse asks per call and its space joins no grant. The answer names the space, the worktree path and the branch.",
+                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A worktree start needs the user's confirmation in the poimen app, also from your own space, unless your grant (request_grant with `worktrees`) covers worktree starts in `space`: then it needs none, and a new space joins that grant, so prompt_agent and stop_terminal there need none either. Reusing an existing worktree is covered only when everything open on it (spaces on it, terminals working in it) is already in your grant (your own worker); any other reuse asks per call and a new space joins no grant. Close the agent's terminal with stop_terminal when its work is done: nothing closes it when the worktree is removed. The answer names the space, the worktree path and the branch.",
                     "properties": {
                         "issue": {"type": "integer"},
                         "title": {"type": "string"},
                         "mode": {"type": "string"},
                         "branch": {"type": "string"}
-                    }}
+                    }},
+                "new_space": {"type": "boolean", "default": false, "description": "With `worktree`: open the agent in a new space on the worktree instead of in `space`."}
             }, "required": ["harness"]},
         },
         {
@@ -497,6 +498,14 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
         return Err(Fail::Tool(format!("harness `{id}` has no command")));
     }
     let worktree = WorktreeSpec::parse(args.get("worktree"))?;
+    let new_space = match args.get("new_space") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(Fail::Tool("`new_space` is true or false".into())),
+    };
+    if new_space && worktree.is_none() {
+        return Err(Fail::Tool("`new_space` needs `worktree`".into()));
+    }
     let spaces = client.list_spaces().map_err(server_error)?;
     let space_id = match text_arg(args, "space") {
         Some(s) => s.to_owned(),
@@ -521,7 +530,11 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
     }
     let command_line = argv.join(" ");
     let confirm_text = match &worktree {
-        Some(spec) => format!("{command_line} (in a new worktree: {})", spec.describe()),
+        Some(spec) if new_space => format!(
+            "{command_line} (in a new space on a worktree: {})",
+            spec.describe()
+        ),
+        Some(spec) => format!("{command_line} (in a worktree: {})", spec.describe()),
         None => command_line.clone(),
     };
     // A worktree start asks per call, also in the own space, unless a grant with `worktrees`
@@ -548,7 +561,7 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
         };
         allowed = authorize_as(client, env, &again)?;
     }
-    let (space_id, new_space) = match &worktree {
+    let (space_id, made) = match &worktree {
         Some(spec) => {
             let source = spaces
                 .iter()
@@ -556,39 +569,52 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
                 .ok_or_else(|| Fail::Tool(format!("space {space_id} not found")))?;
             // A covered start reuses an existing worktree without a question only when it is
             // already the grant's; else it asks per call and the space joins no grant.
-            let made = make_worktree_space(client, env, &source.cwd, spec, |path, created| {
-                if let Authorized::Covered { grant } = &allowed
-                    && !created
-                    && !reuse_is_covered(client, grant, path)
-                {
-                    let text = format!("{confirm_text} (reuses the existing worktree {path})");
-                    let again = WriteAsk {
-                        text: &text,
-                        always_ask: true,
-                        worktree: false,
-                        ..first
-                    };
-                    allowed = authorize_as(client, env, &again)?;
-                }
-                Ok(())
-            })?;
-            if let Authorized::Covered { grant } = allowed.clone() {
-                join_grant(client, env, grant, &space_id, &made.space.id)?;
+            let made = make_worktree_space(
+                client,
+                env,
+                &source.cwd,
+                spec,
+                new_space,
+                |path, created| {
+                    if let Authorized::Covered { grant } = &allowed
+                        && !created
+                        && !reuse_is_covered(client, grant, path)
+                    {
+                        let text = format!("{confirm_text} (reuses the existing worktree {path})");
+                        let again = WriteAsk {
+                            text: &text,
+                            always_ask: true,
+                            worktree: false,
+                            ..first
+                        };
+                        allowed = authorize_as(client, env, &again)?;
+                    }
+                    Ok(())
+                },
+            )?;
+            // Only a new space joins the grant; the source space is in it already (#1515).
+            if let (Authorized::Covered { grant }, Some(space)) = (allowed.clone(), &made.space) {
+                join_grant(client, env, grant, &space_id, &space.id)?;
             }
-            (made.space.id.clone(), Some(made))
+            let target = made.space.as_ref().map_or(space_id, |s| s.id.clone());
+            (target, Some(made))
         }
         None => (space_id, None),
     };
     let confirmed = allowed == Authorized::Confirmed;
     // A space made for this start does not outlive a failed start (the worktree stays).
     let drop_new_space = || {
-        if new_space.is_some() {
+        if made.as_ref().is_some_and(|m| m.space.is_some()) {
             let _ = client.close_space(&space_id);
         }
     };
+    // In the source space a worker gets a tab of its own with the worktree as its directory
+    // (#1515, ADR 0025).
+    let in_place = made.as_ref().filter(|m| m.space.is_none());
     let terminal = client
         .create_terminal(&TerminalCreate {
             space_id: space_id.clone(),
+            cwd: in_place.map(|m| m.path.clone()),
             name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
             started_by: env.terminal_id.map(str::to_owned),
             ..Default::default()
@@ -642,7 +668,7 @@ fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> 
                      for it; watch it with read_terminal"
                 );
             }
-            if let Some(made) = &new_space {
+            if let Some(made) = &made {
                 answer["worktree"] = json!({
                     "path": made.path,
                     "branch": made.branch,

@@ -71,12 +71,20 @@ impl Serialize for SoundSetting {
     }
 }
 
+#[path = "settings_explorer.rs"]
+mod explorer;
+use explorer::resolve_explorer;
+#[path = "settings_file_links.rs"]
+mod file_links;
 #[path = "settings_palette.rs"]
 mod palette_setting;
+#[path = "settings_pane_editor.rs"]
+mod pane_editor;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
 #[path = "settings_usage.rs"]
 mod usage_setting;
+pub use file_links::{Open as FileLinksOpen, set_text as set_file_links_open_text};
 pub use palette_setting::set_text as set_palette_text;
 pub use repo_colors::set_text as set_repo_colors_text;
 pub use usage_setting::Usage;
@@ -230,6 +238,10 @@ pub struct Settings {
     pub claude_classic_renderer: bool,
     /// `agents.keepAwake`: the server holds a sleep inhibitor while an agent works (#987).
     pub keep_awake: bool,
+    /// `paneEditor.placement`: where a pane editor tab opens (#1402).
+    pub pane_editor_placement: pane_editor::Placement,
+    /// `fileLinks.open`: what opens a file link of a terminal (#1404).
+    pub file_links_open: FileLinksOpen,
     /// `agents.silentAfter`: minutes of `working` without an agent report before the server marks
     /// the agent silent; `0` is off (default 10, #898).
     pub silent_after: u64,
@@ -285,6 +297,8 @@ impl Default for Settings {
             claude_classic_renderer: false,
             keep_awake: false,
             terminal_history: Default::default(),
+            pane_editor_placement: Default::default(),
+            file_links_open: Default::default(),
             notify: Default::default(),
             silent_after: poimen_core::settings::DEFAULT_SILENT_AFTER_MIN,
             home: None,
@@ -336,46 +350,6 @@ fn resolve_agents(value: &Value, s: &mut Settings) {
         Some(_) => s
             .warnings
             .push("agents.claude.classicRenderer must be true or false".into()),
-    }
-}
-
-/// `explorer.roots` (non-empty list of absolute or `~` paths) and `explorer.showHidden`; invalid
-/// entries warn and keep the default.
-fn resolve_explorer(value: &Value, s: &mut Settings) {
-    let Some(obj) = value.as_object() else {
-        s.warnings.push("explorer must be an object".into());
-        return;
-    };
-    match obj.get("roots") {
-        None => {}
-        Some(Value::Array(items)) => {
-            let roots: Option<Vec<String>> = items
-                .iter()
-                .map(|v| {
-                    v.as_str()
-                        .map(str::trim)
-                        .filter(|p| is_root_path(p))
-                        .map(str::to_owned)
-                })
-                .collect();
-            match roots {
-                Some(r) if !r.is_empty() => s.explorer_roots = r,
-                _ => s.warnings.push(
-                    "explorer.roots must be a non-empty list of absolute paths (or ~); using the home directory"
-                        .into(),
-                ),
-            }
-        }
-        Some(_) => s
-            .warnings
-            .push("explorer.roots must be a list; using the home directory".into()),
-    }
-    match obj.get("showHidden") {
-        None => {}
-        Some(Value::Bool(b)) => s.explorer_show_hidden = *b,
-        Some(_) => s
-            .warnings
-            .push("explorer.showHidden must be true or false".into()),
     }
 }
 
@@ -490,6 +464,9 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     if let Some(value) = root.get("explorer") {
         resolve_explorer(value, &mut s);
     }
+
+    s.pane_editor_placement = pane_editor::from_root(&root, &mut s.warnings);
+    s.file_links_open = file_links::from_root(&root, &mut s.warnings);
 
     if let Some(value) = root.get("trustedProjects") {
         resolve_trusted_projects(value, &mut s);
@@ -1502,21 +1479,6 @@ mod tests {
         assert!(s.usage.claude);
         assert_eq!(s.warnings.len(), 1);
         assert_eq!(rows(r#"{"usage":3}"#).warnings.len(), 1);
-    }
-
-    #[test]
-    fn explorer_settings_invalid_warn_and_keep_defaults() {
-        for json in [
-            r#"{"explorer":{"roots":[]}}"#,
-            r#"{"explorer":{"roots":["relative"]}}"#,
-            r#"{"explorer":{"roots":"/srv"}}"#,
-            r#"{"explorer":"x"}"#,
-        ] {
-            let s = rows(json);
-            assert_eq!(s.explorer_roots, ["~"], "{json}");
-            assert_eq!(s.warnings.len(), 1, "{json}");
-        }
-        assert_eq!(rows(r#"{"explorer":{"showHidden":1}}"#).warnings.len(), 1);
     }
 
     #[test]

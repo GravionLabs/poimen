@@ -6,6 +6,8 @@ export const SHORTCUT_ACTIONS = [
   "toggleSidebar",
   "toggleOutput",
   "toggleSpacePanel",
+  "openPaneEditor",
+  "quickOpen",
   "splitRight",
   "splitDown",
   "zoomIn",
@@ -34,6 +36,8 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   toggleSidebar: "CmdOrCtrl+B",
   toggleOutput: "CmdOrCtrl+J",
   toggleSpacePanel: "CmdOrCtrl+L",
+  openPaneEditor: "CmdOrCtrl+Shift+E",
+  quickOpen: "CmdOrCtrl+P",
   splitRight: "CmdOrCtrl+\\",
   splitDown: "CmdOrCtrl+Shift+\\",
   zoomIn: "CmdOrCtrl+=",
@@ -100,7 +104,13 @@ export function parseChord(accelerator: string, mac: boolean): Chord | null {
   const parts = accelerator.split("+").map((p) => p.trim());
   const key = parts.pop();
   if (!key) return null;
-  const chord: Chord = { meta: false, ctrl: false, alt: false, shift: false, key: "" };
+  const chord: Chord = {
+    meta: false,
+    ctrl: false,
+    alt: false,
+    shift: false,
+    key: "",
+  };
   for (const part of parts) {
     switch (part.toLowerCase()) {
       case "cmdorctrl":
@@ -200,6 +210,18 @@ export function ariaShortcut(accelerator: string, mac: boolean): string {
 /** Actions a focused terminal yields although they have no Cmd (the program has no use for them). */
 const TERMINAL_KEYS: readonly ShortcutAction[] = ["recentTab", "recentTabBack"];
 
+/** Actions a view matches itself while it has the focus; the window never runs them (#1403). */
+const VIEW_ACTIONS: readonly ShortcutAction[] = ["quickOpen"];
+
+/**
+ * Whether `event` is the chord of `accelerator`. For a view's own action: also a Cmd chord on
+ * macOS, which no menu item carries.
+ */
+export function matchesAccelerator(event: KeyLike, accelerator: string, mac: boolean): boolean {
+  const chord = parseChord(accelerator, mac);
+  return chord !== null && matches(event, chord);
+}
+
 export interface MatchContext {
   mac: boolean;
   /** The key event happened inside a terminal that has focus. */
@@ -218,6 +240,7 @@ export function matchShortcut(
 ): ShortcutAction | null {
   if (context.mac && event.metaKey) return null;
   for (const action of SHORTCUT_ACTIONS) {
+    if (VIEW_ACTIONS.includes(action)) continue;
     const chord = parseChord(shortcuts[action], context.mac);
     if (!chord || !matches(event, chord)) continue;
     // The recent-tab keys must reach the app also from a terminal (#1006).

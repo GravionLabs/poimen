@@ -114,3 +114,11 @@ pub(crate) fn remote_create_space(
         },
     }
 }
+
+/// `new`, an id returned by a backend, in the form of `origin`, the id the request addressed.
+pub fn qualify_like(origin: &str, new: String) -> String {
+    match crate::machines::split_id(origin).0 {
+        Some(machine) => format!("{machine}::{new}"),
+        None => new,
+    }
+}

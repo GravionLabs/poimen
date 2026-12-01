@@ -1,0 +1,67 @@
+<header>
+  <span class="name">{{ name() }}</span>
+  @if (session.text() !== null && !session.elsewhere()) {
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="edit"
+      [attr.aria-pressed]="session.editing()"
+      (click)="toggleEdit()"
+    >
+      Edit
+    </button>
+    @if (session.editing() || session.dirty()) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        class="save"
+        [disabled]="!session.dirty() || !!session.doc()?.conflict || !!session.doc()?.saving"
+        (click)="session.save()"
+      >
+        Save
+      </button>
+    }
+  }
+</header>
+@if (session.elsewhere()) {
+  <app-writer-bar [session]="session" />
+} @else {
+  <app-conflict-bar [session]="session" />
+}
+@if (session.comparison(); as versions) {
+  @defer (on immediate) {
+    <app-diff-editor
+      [old]="versions.disk"
+      [new]="versions.buffer"
+      [path]="filePath()"
+      [commentable]="false"
+      layout="split"
+    />
+  }
+} @else if (session.problem(); as message) {
+  <hx-message class="note problem" severity="error" size="small">{{ message }}</hx-message>
+} @else if (session.notice(); as message) {
+  <p class="note">{{ message }}</p>
+} @else if (session.text() !== null) {
+  @defer (on immediate) {
+    <app-source-view
+      [path]="filePath()"
+      [text]="session.text()!"
+      [editable]="session.editing()"
+      [history]="session.history()"
+      (edited)="session.edit($event)"
+      [position]="target()"
+      (positioned)="positioned.emit()"
+      [scroll]="top()"
+      (scrolled)="scrolled.emit($event)"
+    />
+  }
+} @else if (session.imageData(); as image) {
+  <app-image-view [name]="name()" [mime]="image.mime" [data]="image.data" />
+} @else {
+  <p class="note">Loading…</p>
+}

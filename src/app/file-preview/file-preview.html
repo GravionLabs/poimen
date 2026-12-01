@@ -20,6 +20,32 @@
       (valueChange)="view.set($any($event))"
     />
   }
+  @if (session.text() !== null && !session.elsewhere()) {
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="edit"
+      [attr.aria-pressed]="session.editing() && !rendered()"
+      (click)="toggleEdit()"
+    >
+      Edit
+    </button>
+    @if (session.editing() || session.dirty()) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        class="save"
+        [disabled]="!session.dirty() || !!session.doc()?.conflict || !!session.doc()?.saving"
+        (click)="session.save()"
+      >
+        Save
+      </button>
+    }
+  }
   <button
     type="button"
     hx-button
@@ -32,25 +58,44 @@
     Open in editor
   </button>
 </header>
+@if (session.elsewhere()) {
+  <app-writer-bar [session]="session" (taken)="takeOver()" />
+} @else {
+  <app-conflict-bar [session]="session" />
+}
 <section class="body">
-  @if (error(); as message) {
+  @if (session.comparison(); as versions) {
+    @defer (on immediate) {
+      <app-diff-editor
+        [old]="versions.disk"
+        [new]="versions.buffer"
+        [path]="filePath()"
+        [commentable]="false"
+        layout="split"
+      />
+    }
+  } @else if (session.problem(); as message) {
     <hx-message class="note problem" severity="error" size="small">{{ message }}</hx-message>
-  } @else if (data(); as shown) {
-    @if (notice(); as text) {
-      <p class="note">{{ text }}</p>
-    } @else if (shown.state === "image") {
-      <app-image-view [name]="name()" [mime]="shown.mime" [data]="shown.data" />
-    } @else if (shown.state === "text") {
-      @if (table(); as rows) {
-        <app-csv-view [table]="rows" />
-      } @else if (rendered()) {
-        <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
-      } @else {
-        @defer {
-          <app-source-view [path]="filePath()" [text]="shown.text" />
-        }
+  } @else if (session.notice(); as message) {
+    <p class="note">{{ message }}</p>
+  } @else if (session.text() !== null) {
+    @if (table(); as rows) {
+      <app-csv-view [table]="rows" />
+    } @else if (rendered()) {
+      <div #markdown class="markdown" data-testid="rendered" [innerHTML]="html()"></div>
+    } @else {
+      @defer {
+        <app-source-view
+          [path]="filePath()"
+          [text]="session.text()!"
+          [editable]="session.editing()"
+          [history]="session.history()"
+          (edited)="session.edit($event)"
+        />
       }
     }
+  } @else if (session.imageData(); as image) {
+    <app-image-view [name]="name()" [mime]="image.mime" [data]="image.data" />
   } @else {
     <p class="note">Loading…</p>
   }

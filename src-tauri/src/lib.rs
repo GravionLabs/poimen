@@ -17,7 +17,10 @@ mod deliver;
 mod deliver_command;
 mod deliver_start;
 mod editor;
+mod file_ops;
 mod file_preview;
+mod file_write;
+mod files;
 mod git_sync;
 mod github_branches;
 mod github_issues;
@@ -34,6 +37,7 @@ mod poimen_server;
 mod project;
 mod project_edit;
 mod pull_request;
+mod quit;
 mod remote_runs;
 mod remote_transcripts;
 mod schedules;
@@ -64,11 +68,11 @@ use std::sync::Mutex;
 
 use serde_json::json;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
-use space_create::{create_space_with, remote_create_space};
+use space_create::{create_space_with, qualify_like, remote_create_space};
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
@@ -104,14 +108,6 @@ async fn on_routed<T: Send + 'static>(
 ) -> Result<T, String> {
     let routed = machines.route(local, id)?;
     on_backend(&routed.backend, move |b| f(b, &routed.id)).await
-}
-
-/// `new`, an id returned by a backend, in the form of `origin`, the id the request addressed.
-fn qualify_like(origin: &str, new: String) -> String {
-    match machines::split_id(origin).0 {
-        Some(machine) => format!("{machine}::{new}"),
-        None => new,
-    }
 }
 
 /// Workspaces, tabs and panes in one call; the frontend rebuilds its tree from it.
@@ -1022,16 +1018,6 @@ async fn list_dirs(input: String) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())
 }
 
-/// The subdirectories of a directory for the explorer tree; unreadable ones have none.
-#[tauri::command]
-async fn list_child_dirs(path: String, hidden: bool) -> Result<Vec<spaces::DirEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        spaces::child_dirs(&path, home_dir().as_deref(), hidden)
-    })
-    .await
-    .map_err(|e| e.to_string())
-}
-
 type SharedMachines = std::sync::Arc<machines::Machines>;
 
 /// The machines of the settings with their connection state (#279).
@@ -1425,24 +1411,6 @@ async fn restart_server(
     .await
 }
 
-/// The confirmed "Quit poimen and stop server": stops the server (ending every terminal), then
-/// quits the app. When the server cannot be stopped the app stays open and the error is returned.
-#[tauri::command]
-async fn quit_and_stop_server(
-    app: AppHandle,
-    backend: State<'_, Shared>,
-    lock: State<'_, StartLock>,
-) -> Result<(), String> {
-    let lock = lock.0.clone();
-    on_backend(backend.inner(), move |b| {
-        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        b.stop_server().map_err(|e| e.to_string())
-    })
-    .await?;
-    app.exit(0);
-    Ok(())
-}
-
 /// The running poimen build's version (Tauri app version).
 #[tauri::command]
 fn app_version(app: AppHandle) -> String {
@@ -1678,13 +1646,6 @@ fn set_explorer_roots(roots: Vec<String>) -> Result<(), String> {
     settings::save_explorer_roots(&home, &roots)
 }
 
-/// Writes only `explorer.showHidden`; the settings watcher emits the change.
-#[tauri::command]
-fn set_explorer_show_hidden(show: bool) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_explorer_show_hidden(&home, show)
-}
-
 /// The Claude limit windows for the status bar (#784). With `usage.claude` off nothing is read
 /// and nothing is sent; any failure is an error text (without the token) the frontend shows once.
 #[tauri::command]
@@ -1706,27 +1667,6 @@ async fn usage_claude() -> Result<Vec<poimen_core::usage::Window>, String> {
 fn sound_file(kind: String) -> Result<tauri::ipc::Response, String> {
     let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
     settings::read_sound_file(&home, &kind).map(tauri::ipc::Response::new)
-}
-
-/// Writes a pasted image to `<app cache dir>/paste/<unix ms>.<ext>` and returns the path (#906).
-/// The bytes are the raw request body, the type is the `x-mime` header.
-#[tauri::command]
-fn paste_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("the image bytes are missing".into());
-    };
-    let mime = request
-        .headers()
-        .get("x-mime")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("the image type is missing")?;
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
-        .join("paste");
-    let path = paste::write(&dir, bytes, mime, std::time::SystemTime::now())?;
-    Ok(path.to_string_lossy().into_owned())
 }
 
 /// Writes only `terminal.fontFamily`; the settings watcher emits the change.
@@ -1815,14 +1755,6 @@ async fn changes_write_comments(dir: String, content: String) -> Result<String, 
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-/// The review findings of the worktree `dir` (`.agents/state/findings.json`, read only).
-#[tauri::command]
-async fn changes_findings(dir: String) -> Result<changes::FindingsResult, String> {
-    tauri::async_runtime::spawn_blocking(move || changes::findings(&dir, home_dir().as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 /// `git fetch --prune` of the repository containing `dir`.
@@ -2189,6 +2121,9 @@ pub fn run() {
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())
         .manage(file_preview::Watches::default())
+        .manage(files::Watches::default())
+        .manage(quit::Unsaved::default())
+        .on_window_event(quit::on_window_event)
         .manage(scripts::Watches::default())
         .manage(StartLock::default())
         .manage(terminal_colors::TerminalColors::default())
@@ -2206,7 +2141,9 @@ pub fn run() {
                 .unwrap_or_else(settings::default_shortcuts);
             app.set_menu(build_menu(&handle, &shortcuts)?)?;
             app.on_menu_event(|app, event| {
-                let _ = app.emit("menu", event.id().0.clone());
+                if !quit::on_menu(app, &event.id().0) {
+                    let _ = app.emit("menu", event.id().0.clone());
+                }
             });
             if let Some(home) = home_dir() {
                 let handle = handle.clone();
@@ -2250,7 +2187,9 @@ pub fn run() {
             backend_info,
             ensure_backend,
             restart_server,
-            quit_and_stop_server,
+            quit::quit_and_stop_server,
+            quit::set_unsaved,
+            quit::app_quit,
             list_machines,
             reconnect_machine,
             machine_save,
@@ -2318,7 +2257,7 @@ pub fn run() {
             create_space,
             rebuild_space,
             list_dirs,
-            list_child_dirs,
+            files::list_child_dirs,
             app_version,
             app_channel,
             agent_scripts_bin::agent_scripts_program,
@@ -2337,7 +2276,7 @@ pub fn run() {
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
-            changes_findings,
+            changes_files::changes_findings,
             changes_git::changes_stage,
             changes_git::changes_discard,
             changes_git::changes_commit,
@@ -2361,7 +2300,7 @@ pub fn run() {
             set_color_schema,
             settings_write::set_sidebar_sort,
             set_explorer_roots,
-            set_explorer_show_hidden,
+            settings_write::set_explorer_show_hidden,
             agent_settings::set_claude_classic_renderer,
             agent_settings::set_keep_awake,
             notify_settings::notify_test,
@@ -2370,7 +2309,7 @@ pub fn run() {
             sound_file,
             editor::open_in_editor,
             editor::resolve_file_links,
-            paste_image,
+            paste::paste_image,
             usage_claude,
             set_spaces_layout,
             settings_write::set_layouts,
@@ -2396,6 +2335,8 @@ pub fn run() {
             project::project_run,
             project::detected_entries,
             project::repo_root,
+            project::repo_prefix,
+            settings_write::set_file_links_open,
             settings_write::set_palette,
             settings_write::set_repo_colors,
             schedules::schedules_list,
@@ -2415,6 +2356,16 @@ pub fn run() {
             file_preview::preview_read,
             file_preview::preview_watch,
             file_preview::preview_unwatch,
+            file_write::preview_write,
+            files::fs_list,
+            files::fs_search,
+            files::fs_watch,
+            files::fs_unwatch,
+            files::fs_pane_root,
+            files::fs_pane_file,
+            file_ops::fs_create,
+            file_ops::fs_rename,
+            file_ops::fs_trash,
             scripts::scripts_list,
             scripts::scripts_watch,
             scripts::scripts_unwatch,
@@ -2430,12 +2381,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                // Release controllers; the terminals keep running.
-                app.state::<Shared>().close_streams();
-            }
-        });
+        .run(quit::on_run_event);
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ import { GithubPulls } from "../github/pulls";
 import { CommandPalette, POIMEN_COMMANDS } from "./command-palette";
 import { EditorTabs } from "./editor-tabs";
 import { NEW_SPACE_REMOTE_REASON } from "./new-space";
+import { PANE_EDITOR_REMOTE_REASON } from "./pane-editor";
 import { PaletteVisibility } from "./palette-visibility";
 import { ProjectEntries } from "./project-entries";
 import { SpaceActions } from "./space-actions";
@@ -112,6 +113,20 @@ describe("CommandPalette", () => {
     // The list is a computed over its sources: a changed active tab recomputes it.
     active.set("w1:p2");
     expect(titles()).not.toContain("Deliver milestone…");
+  });
+
+  it("offers Open Pane Editor with its shortcut, disabled with the reason on a machine", () => {
+    const entry = () =>
+      palette
+        .items()
+        .filter((i) => i.command === "openPaneEditor")
+        .map((i) => [i.title, i.shortcut, i.disabled]);
+    palette.open();
+    expect(entry()).toEqual([["Open Pane Editor", "Ctrl+Shift+E", undefined]]);
+    const local = palette.activePane();
+    vi.spyOn(palette, "activePane").mockReturnValue({ ...local!, terminal_id: "box::p1" });
+    active.set("w1:p2");
+    expect(entry()).toEqual([["Open Pane Editor", "Ctrl+Shift+E", PANE_EDITOR_REMOTE_REASON]]);
   });
 
   it("offers New Space… and New Worktree Space…, disabled with the reason on a machine", () => {

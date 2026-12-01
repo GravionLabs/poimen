@@ -22,6 +22,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the backdrop: a full-window dismiss surface, not a visible action",
   },
+  "src/app/pane-editor/quick-open.html": {
+    count: 1,
+    reason: "the backdrop: a dismiss surface over the pane editor, not a visible action",
+  },
   "src/app/notifications/notifications.html": {
     count: 1,
     reason:

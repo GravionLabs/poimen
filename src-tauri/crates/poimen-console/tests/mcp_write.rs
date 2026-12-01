@@ -511,7 +511,7 @@ fn repo_with_topic(f: &Fixture) -> PathBuf {
 }
 
 #[test]
-fn start_agent_in_a_worktree_asks_even_in_the_own_space_and_reuses_the_branch() {
+fn start_agent_in_a_worktree_asks_and_opens_in_the_space_and_reuses_the_branch() {
     let f = fixture("worktree");
     let home = sleeper_home(&f);
     let repo = repo_with_topic(&f);
@@ -538,10 +538,25 @@ fn start_agent_in_a_worktree_asks_even_in_the_own_space_and_reuses_the_branch() 
     assert_eq!(wt["created"], true);
     let path = wt["path"].as_str().unwrap();
     assert!(std::path::Path::new(path).join(".git").exists(), "{path}");
-    let new_space = r["structuredContent"]["space"].as_str().unwrap();
-    assert_ne!(new_space, repo_space);
-    let spaces = f.client.list_spaces().unwrap();
-    assert_eq!(spaces.iter().find(|s| s.id == new_space).unwrap().cwd, path);
+    // The worker opens in the repository's space with the worktree as its directory (#1515).
+    assert_eq!(r["structuredContent"]["space"], repo_space.as_str());
+    assert_eq!(
+        f.client.list_spaces().unwrap().len(),
+        3,
+        "no space was made"
+    );
+    let first = r["structuredContent"]["terminal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let cwd_of = |id: &str| {
+        let all = f.client.list_terminals(None).unwrap();
+        all.into_iter().find(|t| t.id == id).unwrap().cwd
+    };
+    assert_eq!(
+        std::fs::canonicalize(cwd_of(&first)).unwrap(),
+        std::fs::canonicalize(path).unwrap()
+    );
     let (asked, rx) = answered.join().unwrap();
     let Event::AgentConfirmRequested { text, .. } = asked else {
         unreachable!()

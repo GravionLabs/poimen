@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from "@angular/core";
+import { PaneCloseGuard } from "./quit-guard";
 import {
   agentKind,
   orderSpaces,
@@ -125,6 +126,7 @@ export function closeSpaceWarning(snapshot: Snapshot, workspaceId: string): stri
 @Injectable({ providedIn: "root" })
 export class SpaceActions {
   private readonly bridge = inject(TauriBridge);
+  private readonly closeGuard = inject(PaneCloseGuard, { optional: true });
   private readonly messages = injectMessages();
   private readonly store = inject(SpacesStore);
   private readonly ui = inject(UiState);
@@ -505,6 +507,7 @@ export class SpaceActions {
     const paneIds = snapshot.terminals
       .filter((p) => p.space_id === workspaceId)
       .map((p) => p.terminal_id);
+    if (this.closeGuard && !(await this.closeGuard.confirm(paneIds))) return undefined;
     this.markClosing(workspaceId, true);
     try {
       await this.bridge.invoke("space_close", {

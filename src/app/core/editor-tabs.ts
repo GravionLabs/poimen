@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -12,6 +12,7 @@ import type { Mode } from "./backend";
 import {
   groupIds,
   removeGroup,
+  rightGroup,
   setSplitSizes,
   splitGroup,
   type LayoutNode,
@@ -62,6 +63,12 @@ export function changesDir(id: string): string | null {
 /** Prefix of a file preview tab id; the rest is the absolute path of the file (#1004). */
 const PREVIEW_TAB_PREFIX = "preview:";
 
+/** What `of` reads from the id of a group's active tab; `null` without a tab. */
+export function ofActiveTab(of: (id: string) => string | null) {
+  return (group: EditorGroup): string | null =>
+    group.activeId === null ? null : of(group.activeId);
+}
+
 /** The id of the preview tab of the file `path` (at most one per file). */
 export function previewTab(path: string): string {
   return PREVIEW_TAB_PREFIX + path;
@@ -70,6 +77,19 @@ export function previewTab(path: string): string {
 /** The file a preview tab shows; `null` for any other tab. */
 export function previewPath(id: string): string | null {
   return id.startsWith(PREVIEW_TAB_PREFIX) ? id.slice(PREVIEW_TAB_PREFIX.length) : null;
+}
+
+/** Prefix of a pane editor tab id; the rest is the id of the pane whose files it shows (#1402). */
+const PANE_EDITOR_TAB_PREFIX = "editor:";
+
+/** The id of the editor tab of `paneId` (at most one per pane). */
+export function paneEditorTab(paneId: string): string {
+  return PANE_EDITOR_TAB_PREFIX + paneId;
+}
+
+/** The pane a pane editor tab belongs to; `null` for any other tab. */
+export function paneEditorPane(id: string): string | null {
+  return id.startsWith(PANE_EDITOR_TAB_PREFIX) ? id.slice(PANE_EDITOR_TAB_PREFIX.length) : null;
 }
 
 /** Prefix of a space overview tab id; the rest is the id of the space it shows. */
@@ -87,7 +107,8 @@ export function spaceOfTab(id: string): string | null {
 
 /**
  * What a tab shows: a herdr pane (live terminal), the settings view, GitHub, the flow of a
- * pane's agent run, the changes of a directory, a file preview or the overview of a space.
+ * pane's agent run, the changes of a directory, a file preview, the files of a pane or the overview
+ * of a space.
  */
 export type TabKind =
   | "pane"
@@ -98,6 +119,7 @@ export type TabKind =
   | "flow"
   | "changes"
   | "preview"
+  | "editor"
   | "space";
 
 export function tabKind(id: string): TabKind {
@@ -107,6 +129,7 @@ export function tabKind(id: string): TabKind {
   if (id === SCRIPTS_TAB) return "scripts";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
+  if (paneEditorPane(id) !== null) return "editor";
   if (spaceOfTab(id) !== null) return "space";
   return flowPane(id) !== null ? "flow" : "pane";
 }
@@ -118,6 +141,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   scripts: "scripts",
   flow: "flow",
   changes: "changes",
+  editor: "folderTree",
   space: "space",
 };
 
@@ -160,11 +184,11 @@ export function withKindIcons<T extends { id: string; icon?: IconName }>(
   );
 }
 
-/** The herdr pane a tab is about: the pane itself or the pane of a flow tab; else `null`. */
+/** The pane a tab is about: the pane itself or that of a flow or editor tab; else `null`. */
 export function tabPaneId(id: string): string | null {
   const kind = tabKind(id);
   if (kind === "pane") return id;
-  return kind === "flow" ? flowPane(id) : null;
+  return kind === "flow" ? flowPane(id) : paneEditorPane(id);
 }
 
 /** An open editor tab. A preview tab (not pinned) is replaced by the next preview, as in VS Code. */
@@ -326,11 +350,24 @@ export class EditorTabs {
   /** The titles of the open preview tabs by tab id: the tab bar, the "All tabs" menu and the recent tabs agree (#1466). */
   readonly previewTitles = computed(() => previewTitlesOf([...this.openIds()]));
 
+  /** The ids of the tabs with unsaved changes; the tab bar marks them. */
+  readonly unsaved = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Asked before tabs close (#1337): `null` closes them at once, else the answer says whether they
+   * close.
+   */
+  closeGuard: ((ids: readonly string[]) => Promise<boolean> | null) | null = null;
+
   constructor() {
     effect(() => {
       const id = this.activeId();
       if (id !== null && (tabPaneId(id) !== null || spaceOfTab(id) !== null))
         this.lastSpaceTab.set(id);
+    });
+    // An edit pins its preview tab (ADR 0023), so the next preview does not replace it.
+    effect(() => {
+      const ids = this.unsaved();
+      untracked(() => ids.forEach((id) => this.pin(id)));
     });
     effect(() =>
       this.ui.saveEditor({
@@ -371,11 +408,13 @@ export class EditorTabs {
     }
     const group = this.focused();
     const tab: EditorTab = { paneId, pinned: pin };
-    const previewAt = group.tabs.findIndex((t) => !t.pinned);
+    const previewAt = group.tabs.findIndex((t) => !t.pinned && !this.unsaved().has(t.paneId));
     let tabs: readonly EditorTab[];
     if (previewAt >= 0) {
       const replaced = group.tabs[previewAt].paneId;
       tabs = group.tabs.map((t, i) => (i === previewAt ? tab : t));
+      // Replacing closes the tab: the guard drops what belongs to it (it has nothing unsaved).
+      void this.closeGuard?.([replaced]);
       this.forget(replaced);
     } else {
       tabs = [...group.tabs, tab];
@@ -445,14 +484,56 @@ export class EditorTabs {
     return true;
   }
 
-  /** Opens the preview tab of the file `path` (at most one per file) as a pinned tab, or activates it. */
-  openPreview(path: string): void {
-    this.openPinned(previewTab(path));
+  /**
+   * Opens the preview tab of the file `path` (at most one per file), or activates it. `pin` makes it
+   * a pinned tab; without it, it takes the place of the group's preview tab (see [`open`](#open)).
+   */
+  openPreview(path: string, pin = true): void {
+    const id = previewTab(path);
+    if (!pin) this.open(id);
+    else {
+      this.openPinned(id);
+      this.pin(id);
+    }
   }
 
   /** Opens the overview tab of `spaceId` (at most one per space) as a pinned tab, or activates it. */
   openSpace(spaceId: string): void {
     this.openPinned(spaceTab(spaceId));
+  }
+
+  /**
+   * Opens the editor tab of `paneId` (at most one per pane), or activates it. It goes into the
+   * group to the right of the one that shows the pane (the tab `shownAs`, opened first when no
+   * group has it), splitting that group when it has none; with `sameGroup` into that group.
+   */
+  openPaneEditor(paneId: string, shownAs = paneId, sameGroup = false): void {
+    const id = paneEditorTab(paneId);
+    if (this.groupOf(id)) {
+      this.activate(id);
+      return;
+    }
+    this.open(shownAs, true);
+    const base = this.groupOf(shownAs)!;
+    const target = sameGroup ? base.id : rightGroup(this.layout(), base.id);
+    const group = this.groups().find((g) => g.id === target);
+    const tab = { paneId: id, pinned: true };
+    if (!group) {
+      this.splitOff(base.id, tab, "row");
+      return;
+    }
+    this.patch(group.id, { tabs: [...group.tabs, tab], activeId: id });
+    this.focusedId.set(group.id);
+  }
+
+  /** Puts `tab` into a new group split off `baseId`, focuses it and returns its id. */
+  private splitOff(baseId: number, tab: EditorTab, dir: SplitDirection, ratio?: number): number {
+    const id = this.nextId++;
+    const splitId = this.nextId++;
+    this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: tab.paneId }]);
+    this.layout.update((l) => splitGroup(l, baseId, id, dir, splitId, ratio));
+    this.focusedId.set(id);
+    return id;
   }
 
   /** Appends a pinned tab to the focused group, or activates it when it is open anywhere. */
@@ -467,7 +548,7 @@ export class EditorTabs {
 
   pin(paneId: string): void {
     const group = this.groupOf(paneId);
-    if (!group) return;
+    if (!group || group.tabs.some((t) => t.paneId === paneId && t.pinned)) return;
     this.patch(group.id, {
       tabs: group.tabs.map((t) => (t.paneId === paneId ? { ...t, pinned: true } : t)),
     });
@@ -499,7 +580,15 @@ export class EditorTabs {
    * tab of a group removes the group, unless it is the only one.
    */
   close(paneId: string): void {
-    if (this.detach(paneId)) this.forget(paneId);
+    this.guarded([paneId], () => {
+      if (this.detach(paneId)) this.forget(paneId);
+    });
+  }
+
+  private guarded(ids: readonly string[], close: () => void): void {
+    const answer = this.closeGuard?.(ids);
+    if (!answer) close();
+    else void answer.then((proceed) => proceed && close());
   }
 
   /**
@@ -522,16 +611,33 @@ export class EditorTabs {
   }
 
   /**
-   * A closed pane: its flow tab goes, and its tab passes to `successor` (another leaf of its split
+   * A closed pane: its flow tab and its editor go, and its tab passes to `successor` (another leaf of its split
    * tab, see `paneSuccessor`) when there is one, else it closes too.
    */
   closePane(paneId: string, successor?: string): void {
     if (successor) this.replace(paneId, successor);
     else this.close(paneId);
     this.close(flowTab(paneId));
+    this.close(paneEditorTab(paneId));
+  }
+
+  /**
+   * Asked before panes end (#1406): unsaved files of their editor tabs need a choice first. A "yes"
+   * closes those tabs; `false` keeps the panes.
+   */
+  async releasePaneEditors(paneIds: readonly string[]): Promise<boolean> {
+    const ids = paneIds.map(paneEditorTab).filter((id) => this.unsaved().has(id));
+    if (ids.length === 0) return true;
+    const proceed = (await this.closeGuard?.(ids)) ?? true;
+    if (proceed) ids.forEach((id) => this.detach(id) && this.forget(id));
+    return proceed;
   }
 
   closeAll(): void {
+    this.guarded([...this.openIds()], () => this.removeAll());
+  }
+
+  private removeAll(): void {
     this.groups.set([{ id: 1, tabs: [], activeId: null }]);
     this.layout.set({ kind: "group", id: 1 });
     this.focusedId.set(1);
@@ -556,11 +662,7 @@ export class EditorTabs {
     if (!group || group.tabs.length < 2) return;
     const tab = { ...group.tabs.find((t) => t.paneId === paneId)!, pinned: true };
     this.detach(paneId);
-    const id = this.nextId++;
-    const splitId = this.nextId++;
-    this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: paneId }]);
-    this.layout.update((l) => splitGroup(l, group.id, id, dir, splitId));
-    this.focusedId.set(id);
+    this.splitOff(group.id, tab, dir);
   }
 
   /**
@@ -581,14 +683,8 @@ export class EditorTabs {
       const shared = this.sharedGroups.get(at.place.key);
       if (shared !== undefined && this.groups().some((g) => g.id === shared)) target = shared;
       else if (base) {
-        const id = this.nextId++;
-        const splitId = this.nextId++;
-        this.groups.update((gs) => [...gs, { id, tabs: [tab], activeId: paneId }]);
-        this.layout.update((l) =>
-          splitGroup(l, base.id, id, at.place!.dir, splitId, at.place!.ratio),
-        );
+        const id = this.splitOff(base.id, tab, at.place.dir, at.place.ratio);
         this.sharedGroups.set(at.place.key, id);
-        this.focusedId.set(id);
         return;
       }
     } else if (at.besidePaneId) target = this.groupOf(at.besidePaneId)?.id;

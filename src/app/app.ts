@@ -69,7 +69,9 @@ import { TerminalView } from "./terminal-view/terminal-view";
 import {
   EditorTabs,
   changesDir,
+  ofActiveTab,
   previewPath,
+  paneEditorPane,
   flowPane,
   spaceOfTab,
   spaceTab,
@@ -92,7 +94,9 @@ import type { LayoutNode } from "./core/editor-layout";
 import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesView } from "./changes/changes-view";
 import { FilePreview } from "./file-preview/file-preview";
-import { specialTabItem } from "./tab-bar-special";
+import { paneViewItem, specialTabItem } from "./tab-bar-special";
+import { PaneEditor } from "./pane-editor/pane-editor";
+import { PaneEditorOpener } from "./core/pane-editor";
 import { SpaceOverview } from "./space-overview/space-overview";
 import { FlowTab } from "./flow-tab/flow-tab";
 import { Subagents } from "./core/transcripts";
@@ -125,6 +129,7 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
+import { UnsavedDialog } from "./unsaved-dialog/unsaved-dialog";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
 import { IssueTasks } from "./github/issue-task";
@@ -175,6 +180,7 @@ import {
     FlowTab,
     ChangesView,
     FilePreview,
+    PaneEditor,
     SpaceOverview,
     NgTemplateOutlet,
     PaneDialog,
@@ -185,6 +191,7 @@ import {
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
+    UnsavedDialog,
     ResultDialog,
     AgentPickerView,
     TaskDialog,
@@ -234,6 +241,7 @@ export class App {
   protected readonly claudeLimits = inject(ClaudeLimits);
   private readonly spaceRebuild = inject(SpaceRebuild);
   private readonly onboarding = inject(Onboarding);
+  private readonly paneEditors = inject(PaneEditorOpener);
 
   private readonly spacesIcon = viewChild.required<TemplateRef<unknown>>("spacesIcon");
   private readonly explorerIcon = viewChild.required<TemplateRef<unknown>>("explorerIcon");
@@ -291,10 +299,9 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor.previewTitles());
-          if (special) return special;
-          const flowOf = flowPane(tab.paneId);
-          const paneId = flowOf ?? tab.paneId;
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor);
+          if (special) return { ...special, preview: !tab.pinned };
+          const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
           const pane = this.pane(paneId);
           const tabLabel = pane
             ? snap.tabs.find((t) => t.tab_id === pane.tab_id)?.label
@@ -305,14 +312,8 @@ export class App {
           const header = tabHeader(workspace, pane ? rowName(pane, tabLabel) : paneId);
           if (pane?.machine)
             header.group = `${pane.machine}: ${header.group ?? ""}`.replace(/: $/, "");
-          if (flowOf !== null) {
-            return {
-              id: tab.paneId,
-              label: `Flow: ${header.label}`,
-              group: header.group,
-              title: `Agent flow of ${header.title}`,
-            };
-          }
+          const view = paneViewItem(tab.paneId, header, this.editor);
+          if (view) return view;
           const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;
           return {
             id: tab.paneId,
@@ -551,6 +552,7 @@ export class App {
       else this.spaceActions.notify("Mark as unread: the active pane is not an idle or done agent");
       return;
     }
+    if (id === "openPaneEditor") return this.paneEditors.openActive();
     if (id === "showChanges") {
       this.showChangesOfActiveSpace();
       return;
@@ -776,7 +778,9 @@ export class App {
   }
 
   protected paneAction(paneId: string, action: string): void {
-    if (action === "mark-unread") {
+    if (action === "open-editor") {
+      this.paneEditors.open(paneId);
+    } else if (action === "mark-unread") {
       this.attention.markUnread(paneId);
     } else if (action === "split-right" || action === "split-down") {
       const direction = action === "split-right" ? "right" : "down";
@@ -908,26 +912,16 @@ export class App {
     return id !== null && tabKind(id) === "settings";
   }
 
-  /** The pane of the group's active tab when that is a flow tab. */
-  protected flowOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : flowPane(group.activeId);
-  }
-
   /** A subagent node of a flow tab was clicked: show its transcript in the Output tab. */
   protected openAgentOutput(agentId: string): void {
     this.subagents.pick(agentId);
     this.ui.selectPanelTab("output");
   }
 
-  /** The directory of the group's active tab when that is a changes tab. */
-  protected changesOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : changesDir(group.activeId);
-  }
-
-  /** The file of the group's active tab when that is a preview tab. */
-  protected previewOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : previewPath(group.activeId);
-  }
+  protected readonly flowOf = ofActiveTab(flowPane);
+  protected readonly changesOf = ofActiveTab(changesDir);
+  protected readonly previewOf = ofActiveTab(previewPath);
+  protected readonly paneEditorOf = ofActiveTab(paneEditorPane);
 
   protected isView(id: string | null, kind: TabKind): boolean {
     return id !== null && tabKind(id) === kind;

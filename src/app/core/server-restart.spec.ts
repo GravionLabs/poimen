@@ -5,6 +5,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
 import { Schedules } from "./schedules";
+import { QuitGuard } from "./quit-guard";
 import { ServerRestart, serverNotice } from "./server-restart";
 import { TauriBridge } from "./tauri";
 
@@ -142,6 +143,16 @@ describe("ServerRestart", () => {
     expect(invoke).not.toHaveBeenCalled();
     await restart.confirm();
     expect(invoke).toHaveBeenCalledWith("quit_and_stop_server");
+  });
+
+  it("does not quit while the question about unsaved files is declined", async () => {
+    const { restart, invoke } = setup(outdated);
+    TestBed.inject(QuitGuard).check = async () => false;
+    restart.askQuit();
+    await restart.confirm();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(restart.action()).toBe("quit");
+    expect(restart.busy()).toBe(false);
   });
 
   it("says on a quit how many schedules stop, not on a restart", () => {

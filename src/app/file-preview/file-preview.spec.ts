@@ -59,7 +59,12 @@ async function source(f: { detectChanges(): void; nativeElement: HTMLElement }) 
 }
 
 const root = (f: { nativeElement: HTMLElement }) => f.nativeElement;
-const text = (data: string): FilePreviewData => ({ state: "text", text: data, size: data.length });
+const text = (data: string): FilePreviewData => ({
+  state: "text",
+  text: data,
+  size: data.length,
+  hash: `hash of ${data}`,
+});
 const button = (f: { nativeElement: HTMLElement }, label: string) =>
   [...root(f).querySelectorAll("button")].find((b) => b.textContent!.trim() === label);
 

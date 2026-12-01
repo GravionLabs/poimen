@@ -1,6 +1,6 @@
 /** What `preview_read` (`src-tauri/src/file_preview.rs`) sends for one file. */
 export type FilePreviewData =
-  | { state: "text"; text: string; size: number }
+  | { state: "text"; text: string; size: number; hash: string }
   | { state: "image"; mime: string; data: string; size: number }
   | { state: "binary"; size: number }
   | { state: "too_large"; size: number; limit: number };

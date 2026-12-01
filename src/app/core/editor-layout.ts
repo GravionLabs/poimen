@@ -17,6 +17,20 @@ export function groupIds(node: LayoutNode): number[] {
   return node.kind === "group" ? [node.id] : node.children.flatMap(groupIds);
 }
 
+/**
+ * The group to the right of `groupId`: the first one of the next child in the nearest `row` split
+ * that has one; `null` when there is none.
+ */
+export function rightGroup(node: LayoutNode, groupId: number): number | null {
+  if (node.kind === "group") return null;
+  const at = node.children.findIndex((child) => groupIds(child).includes(groupId));
+  if (at < 0) return null;
+  const inner = rightGroup(node.children[at], groupId);
+  if (inner !== null) return inner;
+  const next = node.dir === "row" ? node.children[at + 1] : undefined;
+  return next ? groupIds(next)[0] : null;
+}
+
 function normalize(sizes: readonly number[]): number[] {
   const total = sizes.reduce((a, b) => a + b, 0);
   return total > 0 ? sizes.map((s) => s / total) : sizes.map(() => 1 / sizes.length);

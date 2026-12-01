@@ -10,6 +10,8 @@ import {
   flowTab,
   moveItem,
   parseEditor,
+  paneEditorPane,
+  paneEditorTab,
   previewPath,
   previewTab,
   spaceOfTab,
@@ -75,6 +77,18 @@ describe("flow tab ids", () => {
   });
 });
 
+describe("pane editor tab ids", () => {
+  it("map a pane to its editor tab and back, with the icon of the kind", () => {
+    expect(paneEditorTab("w1:p2")).toBe("editor:w1:p2");
+    expect(paneEditorPane(paneEditorTab("w1:p2"))).toBe("w1:p2");
+    expect(paneEditorPane("w1:p2")).toBeNull();
+    expect(paneEditorPane(flowTab("w1:p2"))).toBeNull();
+    expect(tabKind(paneEditorTab("w1:p2"))).toBe("editor");
+    expect(tabPaneId(paneEditorTab("w1:p2"))).toBe("w1:p2");
+    expect(tabKindIcon(paneEditorTab("w1:p2"))).toBe("folderTree");
+  });
+});
+
 describe("space overview tab ids", () => {
   it("map a space to its overview tab and back", () => {
     expect(spaceOfTab(spaceTab("w1"))).toBe("w1");
@@ -121,6 +135,99 @@ describe("EditorTabs", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
     tabs = TestBed.inject(EditorTabs);
+  });
+
+  describe("pane editor placement (#1402)", () => {
+    const layoutOf = () =>
+      tabs.groups().map((g) => ({ tabs: g.tabs.map((t) => t.paneId), active: g.activeId }));
+
+    it("splits right when there is only one group", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a");
+      expect(layoutOf()).toEqual([
+        { tabs: ["a"], active: "a" },
+        { tabs: ["editor:a"], active: "editor:a" },
+      ]);
+      const layout = tabs.layout();
+      expect(layout.kind === "split" && layout.dir).toBe("row");
+      expect(tabs.focusedId()).toBe(tabs.groups()[1].id);
+    });
+
+    it("goes into the group to the right of the pane's group", () => {
+      tabs.open("a", true);
+      tabs.open("b", true);
+      tabs.split("b", "row");
+      tabs.openPaneEditor("a");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["a"], ["b", "editor:a"]]);
+      expect(tabs.activeId()).toBe("editor:a");
+    });
+
+    it("splits right of the rightmost group, also when other groups exist", () => {
+      tabs.open("a", true);
+      tabs.open("b", true);
+      tabs.split("b", "row");
+      tabs.openPaneEditor("b");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["a"], ["b"], ["editor:b"]]);
+    });
+
+    it("takes the group right of the whole column the pane is in", () => {
+      tabs.open("a", true);
+      tabs.open("b", true);
+      tabs.open("c", true);
+      tabs.split("c", "row");
+      tabs.activate("a");
+      tabs.split("b", "column");
+      tabs.openPaneEditor("b");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["a"], ["c", "editor:b"], ["b"]]);
+    });
+
+    it("stays in the pane's group with same-group", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a", "a", true);
+      expect(layoutOf()).toEqual([{ tabs: ["a", "editor:a"], active: "editor:a" }]);
+    });
+
+    it("opens a pane that is not open, and goes beside the tab that shows it", () => {
+      tabs.openPaneEditor("a");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["a"], ["editor:a"]]);
+      tabs.closeAll();
+      tabs.open("leaf1", true);
+      tabs.openPaneEditor("leaf2", "leaf1");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["leaf1"], ["editor:leaf2"]]);
+    });
+
+    it("has one editor per pane; opening again focuses it", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a");
+      tabs.activate("a");
+      tabs.openPaneEditor("a");
+      expect(layoutOf().map((g) => g.tabs)).toEqual([["a"], ["editor:a"]]);
+      expect(tabs.activeId()).toBe("editor:a");
+    });
+
+    it("closes with its pane, and closing it leaves the pane", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a");
+      tabs.close("editor:a");
+      expect(ids()).toEqual(["a"]);
+      tabs.openPaneEditor("a");
+      tabs.closePane("a");
+      expect([...tabs.openIds()]).toEqual([]);
+    });
+
+    it("closes when the pane of a split tab closes and its tab passes on", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a");
+      tabs.closePane("a", "sibling");
+      expect([...tabs.openIds()]).toEqual(["sibling"]);
+    });
+
+    it("stays while the pane exists and is pruned with it", () => {
+      tabs.open("a", true);
+      tabs.openPaneEditor("a");
+      expect(tabs.prune(new Set(["a"]))).toEqual([]);
+      expect(tabs.prune(new Set())).toEqual(["a", "editor:a"]);
+    });
   });
 
   describe("openAt (#657)", () => {
@@ -245,6 +352,36 @@ describe("EditorTabs", () => {
     expect(ids()).toEqual(["a", previewTab("/r/PLAN.md"), previewTab("/r/other.md")]);
     expect(tabs.tabs().every((t) => t.pinned)).toBe(true);
     expect(tabs.prune(new Set(["a"]))).toEqual([]);
+  });
+
+  it("replaces an unpinned preview tab with the next one and drops what it held", () => {
+    const dropped: string[][] = [];
+    tabs.closeGuard = (ids) => (dropped.push([...ids]), null);
+    tabs.openPreview("/r/a.md", false);
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/b.md")]);
+    expect(tabs.tabs()[0].pinned).toBe(false);
+    expect(dropped).toEqual([[previewTab("/r/a.md")]]);
+  });
+
+  it("pins an unpinned preview tab when the file is opened pinned", () => {
+    tabs.openPreview("/r/a.md", false);
+    tabs.openPreview("/r/a.md");
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/a.md"), previewTab("/r/b.md")]);
+    tabs.openPreview("/r/a.md", false);
+    expect(tabs.activeId()).toBe(previewTab("/r/a.md"));
+    expect(tabs.tabs().map((t) => t.pinned)).toEqual([true, false]);
+  });
+
+  it("pins a preview tab once it has unsaved changes", () => {
+    tabs.openPreview("/r/a.md", false);
+    tabs.unsaved.set(new Set([previewTab("/r/a.md")]));
+    // Before the effect ran, the next preview must not take its place either.
+    tabs.openPreview("/r/b.md", false);
+    expect(ids()).toEqual([previewTab("/r/a.md"), previewTab("/r/b.md")]);
+    TestBed.tick();
+    expect(tabs.tabs().map((t) => t.pinned)).toEqual([true, false]);
   });
 
   it("remembers the selected file of a changes tab until it is cleared", () => {

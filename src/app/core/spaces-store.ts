@@ -390,6 +390,7 @@ export class SpacesStore {
         this.ui?.pruneCollapsedCards(keptCardIds([...ids, ...remote], this.ui.collapsedCards()));
         this.ui?.pruneHiddenDetails(keptCardIds([...ids, ...remote], this.ui.hiddenDetails()));
         this.ui?.pruneRecentSpaces(ids);
+        this.ui?.paneEditors.prune(snapshot.terminals.map((t) => t.terminal_id));
       }
       if (snapshot.spaces.length) {
         const alive = new Map<string, string[]>();

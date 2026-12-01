@@ -7,23 +7,12 @@
   font-weight: 600;
 }
 
-.s-added,
-.s-untracked,
 .add {
   color: var(--term-ansi-2);
 }
 
-.s-deleted,
 .del {
   color: var(--term-ansi-1);
-}
-
-.s-renamed {
-  color: var(--term-ansi-4);
-}
-
-.s-modified {
-  color: var(--term-ansi-3);
 }
 
 .dir {

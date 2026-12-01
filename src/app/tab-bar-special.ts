@@ -1,4 +1,12 @@
-import { changesDir, previewPath, spaceOfTab, tabKind } from "./core/editor-tabs";
+import {
+  changesDir,
+  flowPane,
+  paneEditorPane,
+  previewPath,
+  spaceOfTab,
+  tabKind,
+  type EditorTabs,
+} from "./core/editor-tabs";
 import type { Space } from "./core/snapshot";
 import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
@@ -10,7 +18,7 @@ import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 export function specialTabItem(
   id: string,
   spaces: readonly Space[],
-  previews: ReadonlyMap<string, string> = new Map(),
+  editor?: Pick<EditorTabs, "previewTitles" | "unsaved">,
 ): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
@@ -31,7 +39,32 @@ export function specialTabItem(
   }
   const previewOf = previewPath(id);
   if (previewOf !== null) {
-    return { id, label: previews.get(id) ?? fileName(previewOf), title: `Preview of ${previewOf}` };
+    return {
+      id,
+      label: editor?.previewTitles().get(id) ?? fileName(previewOf),
+      title: `Preview of ${previewOf}`,
+      dirty: editor?.unsaved().has(id) ?? false,
+    };
+  }
+  return null;
+}
+
+/**
+ * The tab bar item of a flow or pane editor tab, from the header of its pane; `null` for any other
+ * tab.
+ */
+export function paneViewItem(
+  id: string,
+  header: { label: string; group?: string; title: string },
+  editor?: Pick<EditorTabs, "unsaved">,
+): TabBarItem | null {
+  const { label, group, title } = header;
+  if (flowPane(id) !== null) {
+    return { id, label: `Flow: ${label}`, group, title: `Agent flow of ${title}` };
+  }
+  if (paneEditorPane(id) !== null) {
+    const dirty = editor?.unsaved().has(id) ?? false;
+    return { id, label: `Editor: ${label}`, group, title: `Editor of ${title}`, dirty };
   }
   return null;
 }

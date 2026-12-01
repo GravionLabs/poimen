@@ -179,6 +179,20 @@ pub fn toplevel(dir: &str) -> Option<String> {
     (!top.is_empty()).then_some(top)
 }
 
+/// `dir` relative to the top level of its repository, with a trailing `/` (git resolves symlinks);
+/// empty at the top level, `None` outside a repository.
+pub fn prefix(dir: &str) -> Option<String> {
+    let out = crate::gui_path::command("git")
+        .args(["-C", dir, "rev-parse", "--show-prefix"])
+        .output()
+        .ok()?;
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .trim_end_matches(['\n', '\r'])
+            .to_owned()
+    })
+}
+
 /// The common git dir (absolute) of the repository containing `dir`, shared by its linked
 /// worktrees; `None` outside a repository.
 pub fn common_dir(dir: &str) -> Option<String> {
@@ -685,6 +699,15 @@ mod tests {
             let i = info(f.dir()).unwrap();
             assert_eq!(i.branch, None);
             assert!(!i.on_base);
+        }
+
+        #[test]
+        fn the_prefix_is_the_directory_below_the_top_level() {
+            let f = Fixture::new(false);
+            let below = f.repo.join("a/b c");
+            std::fs::create_dir_all(&below).unwrap();
+            assert_eq!(prefix(f.dir()).as_deref(), Some(""));
+            assert_eq!(prefix(below.to_str().unwrap()).as_deref(), Some("a/b c/"));
         }
 
         #[test]

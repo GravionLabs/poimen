@@ -275,7 +275,7 @@ export class TerminalView implements OnDestroy, Searchable {
     return true;
   }
 
-  /** Cmd/Ctrl+click on a file path opens the editor (#1003); not on a remote pane (the file is not here). */
+  /** Cmd/Ctrl+click on a file path (#1003, #1404); not on a remote pane (the file is not here). */
   private registerFileLinks(term: XTerm): void {
     if (!offersFileLinks(this.pane())) return;
     const actions = this.injector.get(FileLinkActions);
@@ -287,8 +287,8 @@ export class TerminalView implements OnDestroy, Searchable {
         (event, target) => {
           if (!holdsLinkModifier(event)) return;
           const at = { x: event.clientX, y: event.clientY };
-          void actions.isChanged(target).then((changed) => {
-            if (!this.destroyed) this.fileMenu.set({ at, target, changed });
+          void actions.click(this.pane().terminal_id, target).then((changed) => {
+            if (changed !== null && !this.destroyed) this.fileMenu.set({ at, target, changed });
           });
         },
       ),
@@ -299,7 +299,7 @@ export class TerminalView implements OnDestroy, Searchable {
     const target = this.fileMenu()?.target;
     this.fileMenu.set(null);
     if (!target) return;
-    this.injector.get(FileLinkActions).pick(id, target);
+    this.injector.get(FileLinkActions).pick(id, target, this.pane().terminal_id);
   }
 
   private createTerminal(): void {

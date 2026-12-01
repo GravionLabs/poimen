@@ -39,6 +39,7 @@ describe("settings page styles", () => {
     const toggles: WorkspaceToggles = {
       showHidden: toggle,
       paletteSource: () => toggle,
+      fileLinksOpen: { get: () => "external", set: () => Promise.resolve() },
       schedulesPaused: toggle,
     };
     const pages = [

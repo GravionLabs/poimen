@@ -5,6 +5,7 @@ import {
   formatShortcut,
   shortcutKeys,
   matchShortcut,
+  matchesAccelerator,
   parseChord,
   parseShortcuts,
 } from "./shortcuts";
@@ -32,8 +33,14 @@ describe("parseShortcuts", () => {
 
 describe("parseChord", () => {
   it("resolves CmdOrCtrl per platform", () => {
-    expect(parseChord("CmdOrCtrl+Shift+W", true)).toMatchObject({ meta: true, ctrl: false });
-    expect(parseChord("CmdOrCtrl+Shift+W", false)).toMatchObject({ meta: false, ctrl: true });
+    expect(parseChord("CmdOrCtrl+Shift+W", true)).toMatchObject({
+      meta: true,
+      ctrl: false,
+    });
+    expect(parseChord("CmdOrCtrl+Shift+W", false)).toMatchObject({
+      meta: false,
+      ctrl: true,
+    });
   });
 
   it("is null for an unbound or unreadable shortcut", () => {
@@ -57,6 +64,15 @@ describe("matchShortcut", () => {
     expect(
       matchShortcut(key("ArrowRight", { ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS, other),
     ).toBe("nextTab");
+  });
+
+  it("leaves quick open to the pane editor, which matches it also with Cmd (#1403)", () => {
+    const ctrl = key("p", { ctrlKey: true });
+    expect(matchShortcut(ctrl, DEFAULT_SHORTCUTS, other)).toBeNull();
+    expect(matchesAccelerator(ctrl, DEFAULT_SHORTCUTS.quickOpen, false)).toBe(true);
+    const cmd = key("p", { metaKey: true });
+    expect(matchesAccelerator(cmd, DEFAULT_SHORTCUTS.quickOpen, true)).toBe(true);
+    expect(matchesAccelerator(cmd, "", true)).toBe(false);
   });
 
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {
