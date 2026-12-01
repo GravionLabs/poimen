@@ -62,23 +62,25 @@ impl WorktreeSpec {
     }
 }
 
-/// A worktree and the space made on it.
+/// A worktree of `spec` and, when it was asked for, the space made on it.
 pub(super) struct WorktreeSpace {
-    pub(super) space: poimen_client::protocol::Space,
+    /// The new space on the worktree; `None` when the worker opens in the source space (#1515).
+    pub(super) space: Option<poimen_client::protocol::Space>,
     pub(super) path: String,
     pub(super) branch: String,
     pub(super) created: bool,
 }
 
 /// Creates or reuses the worktree of `spec` for the repository of `repo_dir` (the rules of
-/// `task_worktree`; an existing worktree of the branch is returned as is) and a space on it.
-/// `before_space` sees the worktree path and whether this call created it before the space is
-/// made; its error makes no space.
+/// `task_worktree`; an existing worktree of the branch is returned as is) and, with `new_space`,
+/// a space on it. `before_space` sees the worktree path and whether this call created it before
+/// any space is made; its error makes no space.
 pub(super) fn make_worktree_space(
     client: &Client,
     env: &Env,
     repo_dir: &str,
     spec: &WorktreeSpec,
+    new_space: bool,
     before_space: impl FnOnce(&str, bool) -> Result<(), Fail>,
 ) -> Result<WorktreeSpace, Fail> {
     let (path, branch, created) = match spec {
@@ -103,11 +105,15 @@ pub(super) fn make_worktree_space(
         }
     };
     before_space(&path, created)?;
-    let name = Path::new(&path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| branch.clone());
-    let space = client.create_space(&name, &path).map_err(server_error)?;
+    let space = if new_space {
+        let name = Path::new(&path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| branch.clone());
+        Some(client.create_space(&name, &path).map_err(server_error)?)
+    } else {
+        None
+    };
     Ok(WorktreeSpace {
         space,
         path,
@@ -116,21 +122,40 @@ pub(super) fn make_worktree_space(
     })
 }
 
-/// Whether a covered start may reuse the existing worktree at `path` without a question (#1452):
-/// only when spaces are open on it and every one of them is already in the caller's grant `grant`
-/// (a lead starting again in its own worker's worktree). A worktree with no space, or with a
-/// space the user opened, is not a new worktree of the grant: the start asks per call.
-pub(super) fn reuse_is_covered(client: &Client, grant: &str, path: &str) -> bool {
-    let same = |a: &str| match (std::fs::canonicalize(a), std::fs::canonicalize(path)) {
+fn same_dir(a: &str, b: &str) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
-        _ => a == path,
-    };
-    let (Ok(spaces), Ok(grants)) = (client.list_spaces(), client.agent_grants()) else {
+        _ => a == b,
+    }
+}
+
+/// Whether a covered start may reuse the existing worktree at `path` without a question (#1452,
+/// #1515): only when something is open on it (a space on it or a terminal working in it) and all
+/// of it is already in the caller's grant `grant` (a lead starting again in its own worker's
+/// worktree). A worktree with nothing open, or with a space the user opened, is not a new
+/// worktree of the grant: the start asks per call.
+pub(super) fn reuse_is_covered(client: &Client, grant: &str, path: &str) -> bool {
+    let (Ok(spaces), Ok(terminals), Ok(grants)) = (
+        client.list_spaces(),
+        client.list_terminals(None),
+        client.agent_grants(),
+    ) else {
         return false;
     };
     let Some(granted) = grants.grants.into_iter().find(|g| g.id == grant) else {
         return false;
     };
-    let mut on_dir = spaces.iter().filter(|s| same(&s.cwd)).peekable();
-    on_dir.peek().is_some() && on_dir.all(|s| granted.spaces.iter().any(|g| g.id == s.id))
+    let in_grant = |space: &str| granted.spaces.iter().any(|g| g.id == space);
+    let mut open = spaces
+        .iter()
+        .filter(|s| same_dir(&s.cwd, path))
+        .map(|s| s.id.as_str())
+        .chain(
+            terminals
+                .iter()
+                .filter(|t| same_dir(&t.cwd, path))
+                .map(|t| t.space_id.as_str()),
+        )
+        .peekable();
+    open.peek().is_some() && open.all(in_grant)
 }
