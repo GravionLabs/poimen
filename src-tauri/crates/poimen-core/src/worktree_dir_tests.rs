@@ -1,7 +1,7 @@
 use super::*;
 use crate::branch_worktree::for_branch;
 use crate::tasks::DEFAULT_WORKTREE_DIR;
-use crate::worktree::{Issue, Worktree, ensure, pr_worktree};
+use crate::worktree::{Issue, Worktree, ensure, main_worktree, pr_worktree};
 use tempfile::TempDir;
 
 fn run(dir: &Path, args: &[&str]) -> String {
@@ -10,13 +10,15 @@ fn run(dir: &Path, args: &[&str]) -> String {
     git(dir, &all).unwrap()
 }
 
-/// A repository `app` with one commit; the temporary directory is canonical, as git reports it.
+/// A repository `app` with one commit; its path is the one git reports, so that created paths
+/// compare equal (a canonical Windows path would be a `\\?\` one).
 fn repo() -> (TempDir, PathBuf) {
     let tmp = TempDir::new().unwrap();
-    let repo = tmp.path().canonicalize().unwrap().join("app");
+    let repo = tmp.path().join("app");
     std::fs::create_dir(&repo).unwrap();
     run(&repo, &["init", "-b", "main"]);
     run(&repo, &["commit", "--allow-empty", "-m", "init"]);
+    let repo = normalize(&main_worktree(&repo).unwrap());
     (tmp, repo)
 }
 
@@ -121,8 +123,8 @@ fn a_worktree_made_from_a_worktree_lands_below_the_main_checkout() {
 
 #[test]
 fn an_existing_sibling_worktree_of_the_branch_is_reused_and_nothing_is_written() {
-    let (tmp, repo) = repo();
-    let sibling = tmp.path().canonicalize().unwrap().join("app-one");
+    let (_tmp, repo) = repo();
+    let sibling = repo.with_file_name("app-one");
     let at = sibling.to_str().unwrap();
     run(&repo, &["worktree", "add", "-b", "one", at]);
     let wt = make(&repo, "one", ".worktrees");
@@ -154,8 +156,8 @@ fn the_repository_itself_as_the_folder_excludes_only_the_worktree() {
 
 #[test]
 fn a_dot_dot_or_absolute_folder_is_outside_and_writes_no_entry() {
-    let (tmp, repo) = repo();
-    let base = tmp.path().canonicalize().unwrap();
+    let (_tmp, repo) = repo();
+    let base = repo.parent().unwrap().to_path_buf();
     let wt = make(&repo, "one", "../trees");
     assert_eq!(PathBuf::from(wt.path), base.join("trees").join("one"));
     let far = base.join("far");
@@ -166,12 +168,9 @@ fn a_dot_dot_or_absolute_folder_is_outside_and_writes_no_entry() {
 
 #[test]
 fn a_template_gives_the_whole_path_as_before() {
-    let (tmp, repo) = repo();
+    let (_tmp, repo) = repo();
     let wt = make(&repo, "feat/x", "../{repo}-{nr}");
-    assert_eq!(
-        PathBuf::from(wt.path),
-        tmp.path().canonicalize().unwrap().join("app-feat-x")
-    );
+    assert_eq!(PathBuf::from(wt.path), repo.with_file_name("app-feat-x"));
     assert!(excludes(&repo).is_empty());
     // Inside the repository, only that worktree is excluded.
     make(&repo, "two", "docs/{slug}");
@@ -192,17 +191,17 @@ fn a_refused_start_writes_no_entry() {
 }
 
 /// A clone of `repo` whose `origin` has pull request `1` at the head of `main`.
-fn clone_with_pull_request(tmp: &TempDir, origin: &Path) -> PathBuf {
+fn clone_with_pull_request(origin: &Path) -> PathBuf {
     run(origin, &["update-ref", "refs/pull/1/head", "main"]);
-    let base = tmp.path().canonicalize().unwrap();
-    run(&base, &["clone", origin.to_str().unwrap(), "clone"]);
+    let base = origin.parent().unwrap();
+    run(base, &["clone", origin.to_str().unwrap(), "clone"]);
     base.join("clone")
 }
 
 #[test]
 fn a_pull_request_worktree_lands_below_the_folder_or_next_to_the_repository_for_a_template() {
-    let (tmp, origin) = repo();
-    let clone = clone_with_pull_request(&tmp, &origin);
+    let (_tmp, origin) = repo();
+    let clone = clone_with_pull_request(&origin);
     let dir = clone.to_str().unwrap();
     let wt = pr_worktree(dir, 1, None, DEFAULT_WORKTREE_DIR).unwrap();
     assert_eq!(
@@ -220,8 +219,8 @@ fn a_pull_request_worktree_lands_below_the_folder_or_next_to_the_repository_for_
 
 #[test]
 fn a_sibling_pull_request_worktree_on_another_branch_is_still_returned() {
-    let (tmp, origin) = repo();
-    let clone = clone_with_pull_request(&tmp, &origin);
+    let (_tmp, origin) = repo();
+    let clone = clone_with_pull_request(&origin);
     let sibling = clone.parent().unwrap().join("clone-pr1");
     let at = sibling.to_str().unwrap();
     run(&clone, &["worktree", "add", "-b", "mine", at]);
