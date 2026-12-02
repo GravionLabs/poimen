@@ -496,8 +496,16 @@ fn read_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let known = client.list_terminals(None).map_err(server_error)?;
-    if !known.iter().any(|t| t.id == terminal) {
+    let Some(info) = known.iter().find(|t| t.id == terminal) else {
         return Err(Fail::Tool(format!("terminal {terminal} not found")));
+    };
+    // A report of the current dispatch counts as read from here on (#1574).
+    if info
+        .report
+        .as_ref()
+        .is_some_and(|r| r.dispatch == info.dispatch)
+    {
+        report::mark_read(client, terminal, info.dispatch.as_deref());
     }
     // One reader per terminal and process; `restart` makes every answer start at the beginning.
     let follower = format!("mcp-{}", std::process::id());
