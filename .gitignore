@@ -36,6 +36,7 @@ src-tauri/binaries/
 # local agent runtime data
 /.agents/deliver-loop/
 /.agents/deliver-loop*.log
+/.agents/proof/
 /.claude/worktrees/
 
 # component fixture and app screenshots (pnpm fixtures:shot)
