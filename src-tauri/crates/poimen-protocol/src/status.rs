@@ -101,6 +101,18 @@ pub struct AgentInfo {
     pub silent_since: Option<u64>,
 }
 
+/// Params of `terminal.report_model` (#1396): the agent of the terminal now runs `model` (Claude
+/// Code `PostModelSwitch`). A separate method, not a flag of `terminal.report_agent`: a server
+/// that does not know it answers `unknown_method` and the hook ignores that, where a flag it
+/// does not know would apply a stand-in status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalReportModel {
+    pub terminal_id: String,
+    /// The `seq` of `terminal.report_agent`: one counter per reporter, a stale one is dropped.
+    pub seq: u64,
+    pub model: String,
+}
+
 /// Params of `terminal.report_agent`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalReportAgent {
@@ -117,11 +129,6 @@ pub struct TerminalReportAgent {
     /// same session, a new session id without one clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    /// The report only says the model (Claude Code `PostModelSwitch`): `status` is a stand-in,
-    /// the status, the text and the session of the agent stay as they are, and a terminal
-    /// without an agent ignores it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub model_only: bool,
     /// Notification text of the agent; optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,

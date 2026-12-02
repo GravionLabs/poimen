@@ -129,7 +129,6 @@ pub fn request_for(
         agent: Some("copilot".into()),
         session_id: report.session_id,
         model: None,
-        model_only: false,
         message: report.message,
         message_fallback: report.fallback_message,
     })

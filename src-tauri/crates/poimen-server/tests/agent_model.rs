@@ -70,6 +70,17 @@ impl Env {
             .unwrap();
     }
 
+    /// A `terminal.report_model` with a new `seq`.
+    fn report_model(&self, model: &str) {
+        self.seq.set(self.seq.get() + 1);
+        self.client
+            .request(
+                "terminal.report_model",
+                json!({"terminal_id": self.terminal, "seq": self.seq.get(), "model": model}),
+            )
+            .unwrap();
+    }
+
     fn agent(&self) -> Option<poimen_client::protocol::AgentInfo> {
         self.client.list_terminals(None).unwrap().remove(0).agent
     }
@@ -133,12 +144,7 @@ fn a_model_switch_changes_the_model_and_nothing_else() {
         "session_id": "s1", "model": "claude-opus-5-5", "agent": "claude", "message": "Allow Bash?"
     }));
     let before = env.agent().unwrap();
-    env.report(
-        "idle",
-        json!({
-            "session_id": "s1", "model": "claude-sonnet-5-5", "model_only": true
-        }),
-    );
+    env.report_model("claude-sonnet-5-5");
     let after = env.agent().unwrap();
     assert_eq!(after.model.as_deref(), Some("claude-sonnet-5-5"));
     assert_eq!(after.status, AgentStatus::Blocked);
@@ -151,10 +157,7 @@ fn a_model_switch_changes_the_model_and_nothing_else() {
 #[test]
 fn a_model_switch_without_an_agent_creates_none() {
     let env = Env::new("noagent");
-    env.report(
-        "idle",
-        json!({"session_id": "s1", "model": "claude-opus-5-5", "model_only": true}),
-    );
+    env.report_model("claude-opus-5-5");
     assert!(env.agent().is_none());
 }
 

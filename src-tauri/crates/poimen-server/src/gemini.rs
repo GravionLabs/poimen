@@ -77,7 +77,6 @@ pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<Termi
         agent: Some("gemini".into()),
         session_id: report.session_id,
         model: None,
-        model_only: false,
         message: report.message,
         message_fallback: false,
     })

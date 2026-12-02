@@ -20,7 +20,9 @@ use std::time::Duration;
 use crate::log::append;
 use poimen_client::{Client, ClientError};
 use poimen_protocol::files::{now_secs, utc};
-use poimen_protocol::{ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, TerminalReportAgent};
+use poimen_protocol::{
+    ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, TerminalReportAgent, TerminalReportModel,
+};
 use serde_json::Value;
 
 /// How long a hook may take in all, well inside the agents' hook timeouts.
@@ -63,6 +65,20 @@ pub fn log_path(state_file: &Path) -> PathBuf {
     state_file.with_file_name(LOG_NAME)
 }
 
+/// What a hook sends: a state report, or only the model (`terminal.report_model`, #1396). The
+/// model has a method of its own so that a server which does not know it refuses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HookRequest {
+    Agent(TerminalReportAgent),
+    Model(TerminalReportModel),
+}
+
+impl From<TerminalReportAgent> for HookRequest {
+    fn from(r: TerminalReportAgent) -> Self {
+        Self::Agent(r)
+    }
+}
+
 /// What became of one hook run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -80,11 +96,11 @@ pub enum Outcome {
 /// a report with `build` and sends it, all within [`HOOK_BUDGET`]. `what` names the hook in the
 /// log (`hook copilot agentStop`). A failure is written to the log and stderr; nothing else is
 /// ever printed.
-pub fn run(
+pub fn run<R: Into<HookRequest>>(
     stdin: impl Read + Send + 'static,
     env: &HookEnv,
     what: &str,
-    build: impl FnOnce(&str, u64, &Value) -> Option<TerminalReportAgent> + Send + 'static,
+    build: impl FnOnce(&str, u64, &Value) -> Option<R> + Send + 'static,
 ) -> Outcome {
     let outcome = report(stdin, env, build);
     if let Outcome::Failed(why) = &outcome {
@@ -97,10 +113,10 @@ pub fn run(
     outcome
 }
 
-fn report(
+fn report<R: Into<HookRequest>>(
     stdin: impl Read + Send + 'static,
     env: &HookEnv,
-    build: impl FnOnce(&str, u64, &Value) -> Option<TerminalReportAgent> + Send + 'static,
+    build: impl FnOnce(&str, u64, &Value) -> Option<R> + Send + 'static,
 ) -> Outcome {
     if env.foreign {
         return Outcome::Outside;
@@ -127,7 +143,7 @@ fn report(
                 Err(why) => Outcome::Failed(why),
                 Ok(payload) => match build(&terminal_id, crate::claude::now_nanos(), &payload) {
                     None => Outcome::Ignored,
-                    Some(request) => send(&socket, request),
+                    Some(request) => send(&socket, request.into()),
                 },
             };
             let _ = done.send(outcome);
@@ -157,10 +173,27 @@ fn read_payload(stdin: impl Read) -> Result<Value, String> {
     }
 }
 
-fn send(socket: &Path, request: TerminalReportAgent) -> Outcome {
-    let terminal_id = request.terminal_id.clone();
-    let params = serde_json::to_value(request).unwrap_or(Value::Null);
-    match Client::new(socket).request("terminal.report_agent", params) {
+fn send(socket: &Path, request: HookRequest) -> Outcome {
+    let (method, terminal_id, params) = match request {
+        HookRequest::Agent(r) => (
+            "terminal.report_agent",
+            r.terminal_id.clone(),
+            serde_json::to_value(r),
+        ),
+        HookRequest::Model(r) => (
+            "terminal.report_model",
+            r.terminal_id.clone(),
+            serde_json::to_value(r),
+        ),
+    };
+    let params = params.unwrap_or(Value::Null);
+    match Client::new(socket).request(method, params) {
+        // A server one release behind has no `terminal.report_model`: nothing to report to,
+        // and no stand-in status is better than a wrong one.
+        Err(ClientError::Server {
+            code: ErrorCode::UnknownMethod,
+            ..
+        }) if method == "terminal.report_model" => Outcome::Ignored,
         Ok(result) if result.get("accepted") == Some(&Value::Bool(false)) => Outcome::Failed(
             "the server dropped the report as stale (its seq is not above the last one)".into(),
         ),
@@ -239,7 +272,6 @@ mod tests {
             agent: Some("copilot".into()),
             session_id: None,
             model: None,
-            model_only: false,
             message: None,
             message_fallback: false,
         })
@@ -322,7 +354,7 @@ mod tests {
             payload("{}"),
             &env(Some("t1"), true, Some(log.clone())),
             "hook claude",
-            |_, _, _| None,
+            |_, _, _| None::<TerminalReportAgent>,
         );
         assert_eq!(outcome, Outcome::Ignored);
         assert!(!log.exists());
@@ -354,7 +386,7 @@ mod tests {
             "hook claude",
             |t, _, p| {
                 assert_eq!((t, p), ("t1", &json!({"sessionId": "s1"})));
-                None
+                None::<TerminalReportAgent>
             },
         );
         assert_eq!(outcome, Outcome::Ignored);

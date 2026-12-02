@@ -14,6 +14,14 @@ fn event(name: &str) -> Value {
     json!({"session_id": "abc", "hook_event_name": name, "cwd": "/w"})
 }
 
+/// The report of the agent a payload makes; `None` for a model switch, which has its own request.
+fn agent_request(t: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
+    match request_for(t, seq, payload)? {
+        HookRequest::Agent(r) => Some(r),
+        HookRequest::Model(_) => None,
+    }
+}
+
 fn status_of(payload: &Value) -> Option<AgentStatus> {
     map_hook(payload).map(|r| r.status)
 }
@@ -81,9 +89,23 @@ fn events_of_subagents_report_no_model() {
 fn the_request_carries_the_model() {
     let mut switch = event("PostModelSwitch");
     switch["to_model"] = json!("claude-sonnet-5-5");
-    let req = request_for("t1", 4, &switch).unwrap();
-    assert_eq!(req.model.as_deref(), Some("claude-sonnet-5-5"));
-    assert!(req.model_only);
+    // A switch is its own request, with no status an older server could apply.
+    assert_eq!(
+        request_for("t1", 4, &switch),
+        Some(HookRequest::Model(TerminalReportModel {
+            terminal_id: "t1".into(),
+            seq: 4,
+            model: "claude-sonnet-5-5".into(),
+        }))
+    );
+    let mut start = event("SessionStart");
+    start["model"] = json!("claude-opus-5-5");
+    let Some(HookRequest::Agent(req)) = request_for("t1", 5, &start) else {
+        panic!("a session start is a report of the agent");
+    };
+    assert_eq!(req.model.as_deref(), Some("claude-opus-5-5"));
+    // No model, nothing to report.
+    assert_eq!(request_for("t1", 6, &event("PostModelSwitch")), None);
 }
 
 #[test]
@@ -128,7 +150,7 @@ fn a_permission_notification_carries_its_text_other_events_do_not() {
     let mut stop = event("Stop");
     stop["message"] = json!("ignored");
     assert_eq!(map_hook(&stop).unwrap().message, None);
-    let request = request_for("t1", 5, &fixture).unwrap();
+    let request = agent_request("t1", 5, &fixture).unwrap();
     assert_eq!(request.message, r.message);
 }
 
@@ -153,12 +175,12 @@ fn subagent_and_unknown_events_are_ignored() {
 
 #[test]
 fn the_request_names_claude_and_the_terminal() {
-    let r = request_for("t4", 9, &event("Stop")).unwrap();
+    let r = agent_request("t4", 9, &event("Stop")).unwrap();
     assert_eq!(
         serde_json::to_value(r).unwrap(),
         json!({"terminal_id":"t4","seq":9,"status":"done","agent":"claude","session_id":"abc"})
     );
-    assert!(request_for("t4", 9, &event("PreToolUse")).is_none());
+    assert!(agent_request("t4", 9, &event("PreToolUse")).is_none());
 }
 
 fn env(terminal_id: Option<&str>, in_poimen: bool) -> HookEnv {
@@ -567,7 +589,7 @@ fn failed_turns_and_tool_events_map_to_error_and_working() {
         sub["agent_id"] = json!("a1");
         assert_eq!(status_of(&sub), None, "{name} of a subagent");
     }
-    let request = request_for("t1", 3, &event("StopFailure")).unwrap();
+    let request = agent_request("t1", 3, &event("StopFailure")).unwrap();
     assert_eq!(request.status, AgentStatus::Error);
     assert!(!request.message_fallback);
 }

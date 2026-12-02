@@ -1,8 +1,13 @@
 //! Agent status events and the reset of a failed turn (#1110).
 
-use poimen_protocol::{AgentInfo, AgentStatus, Event, TerminalReportAgent, TerminalStatus};
+use std::time::Instant;
 
-use crate::{Inner, Shared, TerminalEntry, lock, now_millis};
+use poimen_protocol::{
+    AgentInfo, AgentStatus, Event, TerminalReportAgent, TerminalReportModel, TerminalStatus,
+};
+use serde_json::json;
+
+use crate::{ApiResult, Inner, Shared, TerminalEntry, lock, now_millis, terminal_mut};
 
 impl TerminalEntry {
     /// `info.hook_agent` (#1314): the kind of the hook agent behind a program status; true when
@@ -168,7 +173,7 @@ pub(crate) fn reset_error_on_input(
 }
 
 /// The model after a report (#1396): the one it names (cleaned), else the known one of the same
-/// session (a report without a session id, or a model-only one, is the same session); a new
+/// session (a report without a session id is the same session); a new
 /// session id without a model clears it.
 pub(crate) fn reported_model(
     previous: Option<&AgentInfo>,
@@ -179,21 +184,49 @@ pub(crate) fn reported_model(
         .and_then(poimen_protocol::clean_message)
         .or_else(|| {
             previous
-                .filter(|a| p.model_only || p.session_id.is_none() || a.session_id == p.session_id)
+                .filter(|a| p.session_id.is_none() || a.session_id == p.session_id)
                 .and_then(|a| a.model.clone())
         })
 }
 
-/// A model-only report (`PostModelSwitch`): the agent as it was with the new model; `None`
-/// without an agent.
-pub(crate) fn with_model(
-    previous: Option<&AgentInfo>,
-    model: Option<String>,
-    now_ms: u64,
-) -> Option<AgentInfo> {
-    previous.map(|a| AgentInfo {
-        model,
-        reported_at: Some(now_ms),
-        ..a.clone()
-    })
+impl Shared {
+    /// `terminal.report_model` (`PostModelSwitch`, #1396): the agent as it was with the new model.
+    /// Status, text, times and session stay; a terminal without an agent ignores it. A stale
+    /// `seq` is dropped like a report of `terminal.report_agent`.
+    pub(crate) fn terminal_report_model(&self, p: TerminalReportModel) -> ApiResult {
+        let mut inner = lock(&self.inner);
+        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+        if entry.agent_seq.is_some_and(|last| p.seq <= last) {
+            return Ok(json!({ "accepted": false }));
+        }
+        entry.agent_seq = Some(p.seq);
+        let Some(model) = poimen_protocol::clean_message(&p.model) else {
+            return Ok(json!({ "accepted": true }));
+        };
+        if entry.info.status == TerminalStatus::Exited {
+            return Ok(json!({ "accepted": true }));
+        }
+        let current = if entry.osc.is_some() {
+            entry.hook_agent.as_ref()
+        } else {
+            entry.info.agent.as_ref()
+        };
+        let Some(current) = current.filter(|a| a.model.as_deref() != Some(model.as_str())) else {
+            return Ok(json!({ "accepted": true }));
+        };
+        let next = Some(AgentInfo {
+            model: Some(model),
+            ..current.clone()
+        });
+        if entry.osc.is_some() {
+            self.keep_hook_agent(entry, next);
+        } else {
+            entry.info.agent = next;
+            self.publish(agent_event(&p.terminal_id, entry.info.agent.as_ref()));
+        }
+        // The new `seq` and the model are written.
+        entry.agent_persisted = Some(Instant::now());
+        self.persist(&inner);
+        Ok(json!({ "accepted": true }))
+    }
 }

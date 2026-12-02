@@ -8,10 +8,12 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use poimen_protocol::{AgentStatus, Channel, ENV_TERMINAL_ID, TerminalReportAgent};
+use poimen_protocol::{
+    AgentStatus, Channel, ENV_TERMINAL_ID, TerminalReportAgent, TerminalReportModel,
+};
 use serde_json::{Map, Value, json};
 
-use crate::hook::{HookEnv, Outcome};
+use crate::hook::{HookEnv, HookRequest, Outcome};
 
 /// Marks the command of our entries in `settings.json`; install and uninstall find them by it.
 /// One per channel, so the hooks of a stable and an rc installation live side by side: neither
@@ -133,7 +135,8 @@ pub struct Report {
     pub session_id: Option<String>,
     /// The model id (`model` of `SessionStart`, `to_model` of `PostModelSwitch`), cleaned.
     pub model: Option<String>,
-    /// Only the model: the report leaves the status of the agent as it is (`PostModelSwitch`).
+    /// Only the model (`PostModelSwitch`): `request_for` sends `terminal.report_model`, and
+    /// `status` is a stand-in that is never sent.
     pub model_only: bool,
     /// Notification text (`message` of a permission `Notification`), cleaned and truncated.
     pub message: Option<String>,
@@ -156,7 +159,7 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
     let model_only = event == "PostModelSwitch";
     let status = match event {
         "SessionStart" => AgentStatus::Idle,
-        // A stand-in: `model_only` keeps the real status.
+        // A stand-in: never sent, the model goes in `terminal.report_model`.
         "PostModelSwitch" => AgentStatus::Idle,
         "Stop" => AgentStatus::Done,
         "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" | "PostToolBatch" => {
@@ -237,19 +240,26 @@ pub(crate) fn permission_message(tool: Option<&str>, input: Option<&Value>) -> O
 }
 
 /// The report request for a payload in the terminal `terminal_id`.
-pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
+pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookRequest> {
     let report = map_hook(payload)?;
-    Some(TerminalReportAgent {
+    if report.model_only {
+        // `PostModelSwitch` without a model says nothing.
+        return Some(HookRequest::Model(TerminalReportModel {
+            terminal_id: terminal_id.to_owned(),
+            seq,
+            model: report.model?,
+        }));
+    }
+    Some(HookRequest::Agent(TerminalReportAgent {
         terminal_id: terminal_id.to_owned(),
         seq,
         status: report.status,
         agent: Some("claude".into()),
         session_id: report.session_id,
         model: report.model,
-        model_only: report.model_only,
         message: report.message,
         message_fallback: report.fallback_message,
-    })
+    }))
 }
 
 /// Runs the hook: reads the payload from `stdin` and reports it (see [`crate::hook::run`]). It

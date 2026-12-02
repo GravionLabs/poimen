@@ -1131,6 +1131,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "server.shutdown" => server_shutdown(shared, parsed(request)?),
         "server.set_colors" => server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
+        "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
         "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
@@ -1879,21 +1880,17 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         Some(a) if a.status == p.status => a.status_since.or(Some(now_ms)),
         _ => Some(now_ms),
     };
-    let next = if p.model_only {
-        agent_state::with_model(previous, agent_state::reported_model(previous, &p), now_ms)
-    } else {
-        (p.status != AgentStatus::Gone).then(|| AgentInfo {
-            status: p.status,
-            agent: p.agent.clone(),
-            session_id: p.session_id.clone(),
-            model: agent_state::reported_model(previous, &p),
-            message: message.clone(),
-            message_at,
-            reported_at: Some(now_ms),
-            status_since,
-            ..Default::default()
-        })
-    };
+    let next = (p.status != AgentStatus::Gone).then(|| AgentInfo {
+        status: p.status,
+        agent: p.agent.clone(),
+        session_id: p.session_id.clone(),
+        model: agent_state::reported_model(previous, &p),
+        message: message.clone(),
+        message_at,
+        reported_at: Some(now_ms),
+        status_since,
+        ..Default::default()
+    });
     // Everything but `reported_at` decides whether something changed.
     let same_but_time = |a: &Option<AgentInfo>, b: &Option<AgentInfo>| {
         let strip = |x: &Option<AgentInfo>| {
