@@ -1133,7 +1133,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "server.set_colors" => server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
-        "terminal.dispatch" => reports::terminal_dispatch(shared, parsed(request)?),
+        m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
         m if input::METHODS.contains(&m) => input::dispatch(m, shared, request, ctx),

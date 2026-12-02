@@ -6,17 +6,20 @@
 //! the reporting terminal and the outcome, never the summary (the starter reads that with
 //! `wait_agent`/`read_agent`). While the starter works or waits for the user the line waits; the
 //! sweeper types it once the starter is idle or done. A starter that is gone or has no agent is
-//! not told.
+//! not told. A report the starter already read (`terminal.report_read`, #1574) is `notified`: its
+//! line is never typed.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use poimen_protocol::report::{AgentReport, DispatchResult, TerminalDispatch, TerminalReportDone};
+use poimen_protocol::report::{
+    AgentReport, DispatchResult, TerminalDispatch, TerminalReportDone, TerminalReportRead,
+};
 use poimen_protocol::{AgentStatus, TerminalStatus};
 use serde_json::json;
 
-use crate::{ApiResult, Shared, invalid, lock, now_millis, terminal_mut};
+use crate::{ApiResult, Request, Shared, invalid, lock, now_millis, parsed, terminal_mut};
 
 /// How often a waiting line is tried again.
 const SWEEP: Duration = Duration::from_secs(1);
@@ -28,7 +31,18 @@ const MAX_FILE: usize = 500;
 
 /// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
 /// apart from the ids of an earlier server run, the counter from those of the same millisecond.
-pub(crate) fn terminal_dispatch(shared: &Shared, p: TerminalDispatch) -> ApiResult {
+/// The requests about the dispatch of a terminal and the reading of its report.
+pub(crate) const METHODS: [&str; 2] = ["terminal.dispatch", "terminal.report_read"];
+
+/// Handles one of [`METHODS`].
+pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
+    match method {
+        "terminal.dispatch" => terminal_dispatch(shared, parsed(request)?),
+        _ => terminal_report_read(shared, parsed(request)?),
+    }
+}
+
+fn terminal_dispatch(shared: &Shared, p: TerminalDispatch) -> ApiResult {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let mut inner = lock(&shared.inner);
     let entry = terminal_mut(&mut inner, &p.terminal_id)?;
@@ -96,6 +110,25 @@ pub(crate) fn terminal_report_done(shared: &Shared, p: TerminalReportDone) -> Ap
     };
     shared.deliver_reports();
     Ok(json!(report))
+}
+
+/// The starter read the report (`wait_agent`, `wait_any`, `read_agent`): its line is never typed.
+/// Answers `{marked}`: whether a report on the asked dispatch (default: the latest) is stored.
+fn terminal_report_read(shared: &Shared, p: TerminalReportRead) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+    let wanted = p.dispatch.or_else(|| entry.info.dispatch.clone());
+    let marked = match entry.info.report.as_mut() {
+        Some(report) if report.dispatch == wanted => {
+            if !report.notified {
+                report.notified = true;
+                shared.persist(&inner);
+            }
+            true
+        }
+        _ => false,
+    };
+    Ok(json!({ "marked": marked }))
 }
 
 /// One line without control characters, so a terminal name cannot type a second command.

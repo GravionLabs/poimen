@@ -542,3 +542,130 @@ fn outside_a_repository_and_for_the_run_the_server_gave_the_terminal() {
     std::fs::write(events.join("script-1.jsonl"), format!("{line}\n")).unwrap();
     assert_eq!(done(&f, &scripted), "script-1");
 }
+
+/// A starter that cats what is typed into it and a helper started by it, both working.
+fn lead_and_helper(f: &Fixture) -> (String, String, PathBuf) {
+    let typed = f.dir.join("typed-read.txt");
+    let lead = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            command: Some(vec![
+                "sh".into(),
+                "-c".into(),
+                format!("cat > {}", typed.display()),
+            ]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let helper = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            name: Some("helper".into()),
+            command: Some(vec!["sh".into(), "-c".into(), "sleep 60".into()]),
+            started_by: Some(lead.clone()),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    agent_status(&f.client, &lead, 1, AgentStatus::Working);
+    agent_status(&f.client, &helper, 1, AgentStatus::Working);
+    (lead, helper, typed)
+}
+
+#[test]
+fn a_report_read_with_wait_any_wait_agent_or_read_agent_is_never_typed() {
+    for (tool, key) in [
+        ("wait_any", "terminals"),
+        ("wait_agent", "terminal"),
+        ("read_agent", "terminal"),
+    ] {
+        let f = fixture(&format!("read-{tool}"));
+        let (lead, helper, typed) = lead_and_helper(&f);
+        let r = call(
+            &f,
+            Some(&helper),
+            None,
+            "report_done",
+            json!({"outcome": "succeeded", "summary": "Fixed it."}),
+        );
+        assert_eq!(r["isError"], Value::Null, "{r}");
+        agent_status(&f.client, &helper, 2, AgentStatus::Done);
+        // read_agent has no transcript here and says so; it marks the report all the same.
+        let target = if key == "terminals" {
+            json!([helper])
+        } else {
+            json!(helper)
+        };
+        call(
+            &f,
+            Some(&lead),
+            None,
+            tool,
+            json!({ key: target, "timeout_s": 5 }),
+        );
+        let stored = f
+            .client
+            .list_terminals(None)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.id == helper)
+            .and_then(|t| t.report)
+            .expect("a stored report");
+        assert!(stored.notified, "{tool} marks the report as read");
+        // A second helper reports and nobody reads it: its line, typed once the starter is idle,
+        // shows that the sweeper ran, and the line of the read report is not among them.
+        let other = f
+            .client
+            .create_terminal(&TerminalCreate {
+                space_id: f.space.clone(),
+                name: Some("unread".into()),
+                command: Some(vec!["sh".into(), "-c".into(), "sleep 60".into()]),
+                started_by: Some(lead.clone()),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        agent_status(&f.client, &other, 1, AgentStatus::Working);
+        call(
+            &f,
+            Some(&other),
+            None,
+            "report_done",
+            json!({"outcome": "failed", "summary": "Nope."}),
+        );
+        agent_status(&f.client, &lead, 2, AgentStatus::Idle);
+        eventually("the line of the unread report", || {
+            std::fs::read_to_string(&typed)
+                .is_ok_and(|t| t.contains(&format!("terminal {other} (unread) reported failed")))
+        });
+        let text = std::fs::read_to_string(&typed).unwrap();
+        assert!(
+            !text.contains(&format!("terminal {helper} ")),
+            "{tool}: {text}"
+        );
+    }
+}
+
+#[test]
+fn reading_a_report_of_an_earlier_dispatch_does_not_mark_the_latest() {
+    let f = fixture("read-stale");
+    let (_lead, helper, _typed) = lead_and_helper(&f);
+    call(
+        &f,
+        Some(&helper),
+        None,
+        "report_done",
+        json!({"outcome": "succeeded", "summary": "Ok."}),
+    );
+    let marked = f
+        .client
+        .request(
+            "terminal.report_read",
+            json!({"terminal_id": helper, "dispatch": "d-other"}),
+        )
+        .unwrap();
+    assert_eq!(marked["marked"], false);
+}

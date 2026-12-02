@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use poimen_client::protocol::Terminal;
-use poimen_client::protocol::report::TerminalReportDone;
+use poimen_client::protocol::report::{TerminalReportDone, TerminalReportRead};
 use poimen_client::{Client, ClientError};
 use poimen_core::agent_events::{self, RepoRef};
 use poimen_protocol::files::{now_secs, utc};
@@ -120,9 +120,14 @@ pub(super) fn report_done(client: &Client, env: &Env, args: &Value) -> Result<Va
 /// not the result of this one.
 pub(super) fn with_report(client: &Client, answer: Value) -> Value {
     let mut answer = answer;
-    let Some(id) = answer.get("terminal").and_then(Value::as_str) else {
+    let Some(id) = answer
+        .get("terminal")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+    else {
         return answer;
     };
+    let id = id.as_str();
     let waited = answer
         .get("dispatch")
         .map(|d| d.as_str().map(str::to_owned));
@@ -135,9 +140,22 @@ pub(super) fn with_report(client: &Client, answer: Value) -> Value {
             t.report.filter(|r| r.dispatch == dispatch)
         });
     if let (Some(report), Some(o)) = (report, answer.as_object_mut()) {
+        mark_read(client, id, report.dispatch.as_deref());
         o.insert("report".into(), json!(report));
     }
     answer
+}
+
+/// Tells the server that the report of the terminal was read, so its line is never typed (#1574).
+/// A server without `terminal.report_read` answers `unknown_method`: the line is typed as before.
+pub(super) fn mark_read(client: &Client, terminal: &str, dispatch: Option<&str>) {
+    let _ = client.request(
+        "terminal.report_read",
+        json!(TerminalReportRead {
+            terminal_id: terminal.to_owned(),
+            dispatch: dispatch.map(str::to_owned),
+        }),
+    );
 }
 
 /// The `run.finished` for the run of the terminal: appended to its running run, else a new run

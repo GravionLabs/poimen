@@ -156,3 +156,13 @@ fn the_dispatch_shapes_parse_and_are_optional() {
             .is_none()
     );
 }
+
+#[test]
+fn the_report_read_params_parse_with_an_optional_dispatch() {
+    use poimen_protocol::report::TerminalReportRead;
+    let p: TerminalReportRead = serde_json::from_str(r#"{"terminal_id":"t1"}"#).unwrap();
+    assert_eq!(p.dispatch, None);
+    let p: TerminalReportRead =
+        serde_json::from_str(r#"{"terminal_id":"t1","dispatch":"d5-1"}"#).unwrap();
+    assert_eq!(p.dispatch.as_deref(), Some("d5-1"));
+}
