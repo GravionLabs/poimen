@@ -61,7 +61,16 @@ describe("agents started by another agent (#982)", () => {
       row,
       spaceContext(nodes[1]),
     );
-    expect(lines.flat().map((seg) => seg.text)).toContain("↳ lead (space-s1)");
+    // A worker shows one line (#1575): the starter moved from a token into its tooltip.
+    expect(lines).toHaveLength(1);
+    expect(lines.flat().map((seg) => seg.text)).not.toContain("↳ lead (space-s1)");
+    const custom = renderRow(
+      "agent",
+      [[{ token: "name" }], [{ token: "started_by" }]],
+      { ...row, pane: { ...row.pane, started_by: undefined } },
+      spaceContext(nodes[1]),
+    );
+    expect(custom.flat().map((seg) => seg.text)).toContain("↳ lead (space-s1)");
   });
 
   it("leaves a start cycle and a missing starter flat", () => {

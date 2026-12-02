@@ -358,7 +358,9 @@ export function renderRow(
     }
   };
   const seen = new Set([same(name)]);
-  return lines
+  // A worker started by a lead (#1575) shows its header line only; the rest is in its tooltip.
+  const shown = pane?.pane.started_by ? lines.slice(0, 1) : lines;
+  return shown
     .map((spec) => {
       const out: Line = [];
       for (const { token, bold, dim } of spec) {

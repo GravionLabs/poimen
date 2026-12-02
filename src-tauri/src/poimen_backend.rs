@@ -31,6 +31,7 @@ use streams::Stream;
 mod answers;
 mod stream_closed;
 mod streams;
+mod worker;
 use crate::poimen_server;
 #[cfg(test)]
 use crate::trust;
@@ -314,8 +315,7 @@ fn snapshot_terminal(terminal: &Terminal, space_id: &str, tab_id: &str) -> snap:
             })
             .collect(),
         cwd: Some(terminal.cwd.clone()),
-        // The name of a terminal is its label only once it was renamed: the default is the
-        // directory name, which the sidebar already shows for a terminal without a label.
+        // The label is set only once renamed: the default is the directory name the sidebar shows.
         label: (terminal.name != default_name(&terminal.cwd)).then(|| terminal.name.clone()),
         tokens: terminal.tokens.clone(),
         // The restart confirmation names only the terminals a restart ends.
@@ -331,7 +331,7 @@ fn snapshot_terminal(terminal: &Terminal, space_id: &str, tab_id: &str) -> snap:
             .host_version
             .as_ref()
             .and(terminal.host_bundled_version.clone()),
-        ..snap::Terminal::default()
+        ..worker::fields(terminal)
     }
 }
 

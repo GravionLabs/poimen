@@ -645,9 +645,8 @@ export function flowSession(pane: Terminal | undefined): string | null {
 }
 
 /**
- * Row text of an agent pane: its state label (`agent_status`, as `herdr pane list` reports it)
- * plus the `deliver_step` token when an integration set one. herdr reports no free-form status
- * message, so plain terminals and agents with an unknown state have no text.
+ * Row text of an agent pane: its state label (`agent_status`) plus the `deliver_step` token when
+ * an integration set one; plain terminals and agents with an unknown state have no text.
  */
 export function statusText(pane: Terminal): string | undefined {
   if (pane.hibernated) return pane.ended ? "ended, can resume" : "hibernated";
@@ -679,6 +678,7 @@ export interface PaneRow {
   branch?: string;
   worktree: boolean;
   startedBy?: string;
+  starter?: string;
   /** The branch is the repository's base branch. */
   onBase?: boolean;
   dirty?: number;

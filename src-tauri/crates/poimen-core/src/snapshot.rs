@@ -107,6 +107,15 @@ pub struct Tab {
     pub place: Option<TabPlace>,
 }
 
+/// The part of an agent's `report_done` the app shows (#1575).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReportView {
+    /// `succeeded`, `failed` or `cancelled`.
+    pub outcome: String,
+    pub summary: String,
+}
+
 /// A child record of a terminal (OSC 7501 with an `id`, #684): one row below the terminal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -186,6 +195,15 @@ pub struct Terminal {
     pub run: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// The latest assignment of the terminal's agent (#1347), shown in the tooltip of a worker row (#1575).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<String>,
+    /// What the agent reported with `report_done` (#980): `outcome` and `summary`, for the tooltip of a worker row (#1575).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<ReportView>,
+    /// The model the agent was started with (`--model`), when its command line says so (#1575).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// The child records of the terminal, least recently updated first (#684).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<ChildRecord>,

@@ -1,4 +1,4 @@
-//! `terminal.report_done` (#980) and `terminal.dispatch` (#1347).
+//! `terminal.report_done` (#980), `terminal.dispatch` (#1347) and `terminal.report_read` (#1574).
 
 use serde::{Deserialize, Serialize};
 
@@ -46,4 +46,14 @@ pub struct TerminalDispatch {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DispatchResult {
     pub dispatch: String,
+}
+
+/// Params of `terminal.report_read` (#1574): the starter has read the terminal's report, so its
+/// line is never typed. `dispatch` names the assignment that was read (default: the latest); a
+/// report on another one is left alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalReportRead {
+    pub terminal_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<String>,
 }
