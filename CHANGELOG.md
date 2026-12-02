@@ -5,6 +5,23 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.48.0] — 2026-12-02
+
+### Bug Fixes
+- **mcp**: A report already read with wait_agent, wait_any or read_agent is typed into the lead (#1574) (#1578)
+- **deps**: Update the yanked pin-project-lite to 0.2.19 (#1582) (#1583)
+
+
+### Features
+- **ui**: A worker pane shows one line #<n> <role>, details in a tooltip (#1575) (#1579)
+
+
+## [0.47.1] — 2026-12-01
+
+### Documentation
+- Update CHANGELOG.md for v0.47.1 [skip ci]
+
+
 ## [0.47.0] — 2026-12-01
 
 ### Bug Fixes
