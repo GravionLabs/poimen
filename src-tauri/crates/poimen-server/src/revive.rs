@@ -11,6 +11,9 @@ use super::*;
 impl TerminalEntry {
     /// Keeps the latest agent session a report names: it survives `/clear` and `gone`.
     pub(crate) fn note_session(&mut self, p: &TerminalReportAgent) {
+        if p.model_only {
+            return;
+        }
         let (Some(agent), Some(session)) = (
             p.agent.as_deref().filter(|a| !a.is_empty()),
             p.session_id.as_deref().filter(|s| !s.is_empty()),

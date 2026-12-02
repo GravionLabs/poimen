@@ -29,6 +29,64 @@ fn session_start_is_idle_and_carries_the_session_id() {
 }
 
 #[test]
+fn session_start_and_post_model_switch_carry_the_model() {
+    let mut start = event("SessionStart");
+    start["model"] = json!("claude-opus-5-5");
+    let r = map_hook(&start).unwrap();
+    assert_eq!(r.model.as_deref(), Some("claude-opus-5-5"));
+    assert!(!r.model_only);
+    // `model` is optional (omitted after /clear).
+    assert_eq!(map_hook(&event("SessionStart")).unwrap().model, None);
+    let mut switch = event("PostModelSwitch");
+    switch["to_model"] = json!("claude-sonnet-5-5");
+    switch["from_model"] = json!("claude-opus-5-5");
+    let r = map_hook(&switch).unwrap();
+    assert_eq!(r.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert!(r.model_only, "a model switch leaves the status alone");
+    assert_eq!(r.session_id.as_deref(), Some("abc"));
+    // No other event reads a model.
+    let mut stop = event("Stop");
+    stop["model"] = json!("claude-opus-5-5");
+    assert_eq!(map_hook(&stop).unwrap().model, None);
+}
+
+#[test]
+fn the_model_is_cleaned_and_limited() {
+    let mut start = event("SessionStart");
+    start["model"] = json!("  claude\u{1b}[31m-opus\n5  ");
+    let model = map_hook(&start).unwrap().model.unwrap();
+    assert!(
+        !model.contains('\u{1b}') && !model.contains('\n'),
+        "{model:?}"
+    );
+    start["model"] = json!("m".repeat(5000));
+    assert!(map_hook(&start).unwrap().model.unwrap().chars().count() <= 300);
+    start["model"] = json!("   ");
+    assert_eq!(map_hook(&start).unwrap().model, None);
+}
+
+#[test]
+fn events_of_subagents_report_no_model() {
+    let mut switch = event("PostModelSwitch");
+    switch["to_model"] = json!("claude-haiku-5-5");
+    switch["agent_id"] = json!("sub1");
+    assert!(map_hook(&switch).is_none());
+    let mut start = event("SessionStart");
+    start["model"] = json!("claude-haiku-5-5");
+    start["agent_id"] = json!("sub1");
+    assert!(map_hook(&start).is_none());
+}
+
+#[test]
+fn the_request_carries_the_model() {
+    let mut switch = event("PostModelSwitch");
+    switch["to_model"] = json!("claude-sonnet-5-5");
+    let req = request_for("t1", 4, &switch).unwrap();
+    assert_eq!(req.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert!(req.model_only);
+}
+
+#[test]
 fn prompt_and_tool_events_are_working_and_stop_is_done() {
     let mut tool = event("PostToolUse");
     tool["tool_name"] = json!("Bash");
@@ -534,8 +592,14 @@ fn the_events_follow_the_cli_version() {
     assert_eq!(later(Some((2, 1, 78))), 3);
     assert_eq!(later(Some((2, 1, 117))), 3);
     assert_eq!(later(Some((2, 1, 118))), 4);
-    assert_eq!(later(Some((3, 0, 0))), 4);
+    assert_eq!(later(Some((2, 1, 250))), 4);
+    assert_eq!(later(Some((2, 1, 251))), 5);
+    assert_eq!(later(Some((3, 0, 0))), 5);
     assert!(events_for(Some((2, 1, 118))).contains(&"PostToolBatch"));
+    // PostModelSwitch (#1396) comes with 2.1.251; an older or unknown CLI does not get it.
+    assert!(events_for(Some((2, 1, 251))).contains(&"PostModelSwitch"));
+    assert!(!events_for(Some((2, 1, 250))).contains(&"PostModelSwitch"));
+    assert!(!events_for(None).contains(&"PostModelSwitch"));
 }
 
 fn installed_events(path: &Path) -> Vec<String> {
@@ -582,7 +646,8 @@ fn status_reports_the_events_missing_for_the_installed_cli() {
             "PermissionRequest",
             "PostToolUseFailure",
             "StopFailure",
-            "PostToolBatch"
+            "PostToolBatch",
+            "PostModelSwitch"
         ]
     );
     // An unknown version needs only the six.
@@ -604,7 +669,7 @@ fn status_reports_the_events_missing_for_the_installed_cli() {
     cleanup(&path);
     let none = temp("missing-none");
     let s = super::status(&none, Channel::Stable, new).unwrap();
-    assert!(s.installed.is_empty() && s.missing.len() == 10);
+    assert!(s.installed.is_empty() && s.missing.len() == 11);
     cleanup(&none);
 }
 
@@ -658,7 +723,7 @@ fn uninstall_removes_the_new_entries_and_leaves_other_channels_and_the_user_alon
             .unwrap()
             .installed
             .len(),
-        10
+        11
     );
     assert!(uninstall(&path, Channel::Rc).unwrap());
     assert_eq!(read(&path), herdr_settings());

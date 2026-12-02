@@ -38,7 +38,9 @@ pub use grant::{
 pub use schedule::*;
 pub use space_issue::SpaceIssue;
 pub use space_trust::*;
-pub use status::{AgentInfo, ChildRecord, Hibernated, MAX_STATUS_HISTORY, StatusChange};
+pub use status::{
+    AgentInfo, ChildRecord, Hibernated, MAX_STATUS_HISTORY, StatusChange, TerminalReportAgent,
+};
 pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
 pub use worktree_rule::*;
@@ -575,9 +577,10 @@ pub struct Terminal {
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the
 /// agent ended, the terminal then has no [`AgentInfo`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentStatus {
+    #[default]
     Idle,
     Working,
     Blocked,
@@ -663,26 +666,6 @@ pub struct SetColors {
     /// The 16 ANSI colors; when absent the previous ones stay.
     #[serde(default)]
     pub palette: Option<Vec<String>>,
-}
-
-/// Params of `terminal.report_agent`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalReportAgent {
-    pub terminal_id: String,
-    /// Increases with every report of a reporter (e.g. nanoseconds since the epoch); a report
-    /// whose `seq` is not above the last accepted one is dropped.
-    pub seq: u64,
-    pub status: AgentStatus,
-    #[serde(default)]
-    pub agent: Option<String>,
-    #[serde(default)]
-    pub session_id: Option<String>,
-    /// Notification text of the agent; optional.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-    /// `message` is a stand-in (a permission request's tool): a `blocked` agent keeps its text.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub message_fallback: bool,
 }
 
 /// Most tokens in one `terminal.report_tokens` (as herdr).

@@ -1,6 +1,6 @@
 //! Agent status events and the reset of a failed turn (#1110).
 
-use poimen_protocol::{AgentInfo, AgentStatus, Event, TerminalStatus};
+use poimen_protocol::{AgentInfo, AgentStatus, Event, TerminalReportAgent, TerminalStatus};
 
 use crate::{Inner, Shared, TerminalEntry, lock, now_millis};
 
@@ -165,4 +165,35 @@ pub(crate) fn reset_error_on_input(
     entry.track_status(now);
     shared.publish(agent_event(terminal_id, entry.info.agent.as_ref()));
     shared.persist(inner);
+}
+
+/// The model after a report (#1396): the one it names (cleaned), else the known one of the same
+/// session (a report without a session id, or a model-only one, is the same session); a new
+/// session id without a model clears it.
+pub(crate) fn reported_model(
+    previous: Option<&AgentInfo>,
+    p: &TerminalReportAgent,
+) -> Option<String> {
+    p.model
+        .as_deref()
+        .and_then(poimen_protocol::clean_message)
+        .or_else(|| {
+            previous
+                .filter(|a| p.model_only || p.session_id.is_none() || a.session_id == p.session_id)
+                .and_then(|a| a.model.clone())
+        })
+}
+
+/// A model-only report (`PostModelSwitch`): the agent as it was with the new model; `None`
+/// without an agent.
+pub(crate) fn with_model(
+    previous: Option<&AgentInfo>,
+    model: Option<String>,
+    now_ms: u64,
+) -> Option<AgentInfo> {
+    previous.map(|a| AgentInfo {
+        model,
+        reported_at: Some(now_ms),
+        ..a.clone()
+    })
 }

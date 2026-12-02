@@ -308,7 +308,6 @@ impl TerminalEntry {
                 let next = AgentInfo {
                     status,
                     agent: report.app,
-                    session_id: None,
                     message,
                     message_at,
                     progress: report.progress,
@@ -324,7 +323,7 @@ impl TerminalEntry {
                         Some(b) if b.status == status => b.status_since.or(Some(now_ms)),
                         _ => Some(now_ms),
                     },
-                    silent_since: None,
+                    ..Default::default()
                 };
                 self.osc = Some(next.clone());
                 self.info.agent = Some(next);
@@ -1880,20 +1879,21 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         Some(a) if a.status == p.status => a.status_since.or(Some(now_ms)),
         _ => Some(now_ms),
     };
-    let next = (p.status != AgentStatus::Gone).then(|| AgentInfo {
-        status: p.status,
-        agent: p.agent.clone(),
-        session_id: p.session_id.clone(),
-        message: message.clone(),
-        message_at,
-        progress: None,
-        kind: None,
-        tone: None,
-        title: None,
-        reported_at: Some(now_ms),
-        status_since,
-        silent_since: None,
-    });
+    let next = if p.model_only {
+        agent_state::with_model(previous, agent_state::reported_model(previous, &p), now_ms)
+    } else {
+        (p.status != AgentStatus::Gone).then(|| AgentInfo {
+            status: p.status,
+            agent: p.agent.clone(),
+            session_id: p.session_id.clone(),
+            model: agent_state::reported_model(previous, &p),
+            message: message.clone(),
+            message_at,
+            reported_at: Some(now_ms),
+            status_since,
+            ..Default::default()
+        })
+    };
     // Everything but `reported_at` decides whether something changed.
     let same_but_time = |a: &Option<AgentInfo>, b: &Option<AgentInfo>| {
         let strip = |x: &Option<AgentInfo>| {

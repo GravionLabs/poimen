@@ -319,6 +319,7 @@ fn error_state_progress_kind_and_title_are_additive() {
         status: AgentStatus::Error,
         agent: None,
         session_id: None,
+        model: None,
         message: None,
         message_at: None,
         progress: Some(40),

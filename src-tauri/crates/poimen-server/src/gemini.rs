@@ -60,6 +60,8 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
     Some(Report {
         status,
         session_id,
+        model: None,
+        model_only: false,
         message,
         fallback_message: false,
     })
@@ -74,6 +76,8 @@ pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<Termi
         status: report.status,
         agent: Some("gemini".into()),
         session_id: report.session_id,
+        model: None,
+        model_only: false,
         message: report.message,
         message_fallback: false,
     })

@@ -238,6 +238,8 @@ mod tests {
             status: AgentStatus::Done,
             agent: Some("copilot".into()),
             session_id: None,
+            model: None,
+            model_only: false,
             message: None,
             message_fallback: false,
         })
