@@ -134,3 +134,34 @@ fn the_linked_issue_of_a_space_reaches_the_snapshot() {
     );
     assert!(snapshot["spaces"][1].get("issue").is_none());
 }
+
+#[test]
+fn the_model_dispatch_and_report_of_a_worker_reach_the_snapshot() {
+    let mut worker = terminal("t1", "s1", "a");
+    worker.args = vec!["--resume".into(), "--model".into(), "opus".into()];
+    worker.dispatch = Some("d1".into());
+    worker.report = Some(poimen_client::protocol::report::AgentReport {
+        outcome: "succeeded".into(),
+        summary: "done".into(),
+        files: vec!["a.rs".into()],
+        at: 5,
+        notified: true,
+        dispatch: Some("d1".into()),
+    });
+    let mut inline = terminal("t2", "s1", "b");
+    inline.args = vec!["--model=sonnet".into()];
+    let snapshot = snap(
+        &[space("s1", "api")],
+        &[worker, inline, terminal("t3", "s1", "c")],
+    );
+    assert_eq!(snapshot["terminals"][0]["model"], "opus");
+    assert_eq!(snapshot["terminals"][0]["dispatch"], "d1");
+    assert_eq!(
+        snapshot["terminals"][0]["report"],
+        json!({"outcome": "succeeded", "summary": "done"})
+    );
+    assert_eq!(snapshot["terminals"][1]["model"], "sonnet");
+    for key in ["model", "dispatch", "report"] {
+        assert!(snapshot["terminals"][2].get(key).is_none(), "{key}");
+    }
+}
