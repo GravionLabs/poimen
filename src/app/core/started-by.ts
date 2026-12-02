@@ -29,5 +29,10 @@ export function markStarters(nodes: readonly SpaceNode[], snapshot: Snapshot): v
   for (const row of nodes.flatMap((n) => n.rows)) {
     const by = startedByOtherSpace(snapshot, row.pane);
     if (by) row.startedBy = by;
+    const id = starterId(row.pane);
+    if (id) {
+      const starter = starterOf(snapshot.terminals, row.pane);
+      row.starter = starter ? rowName(starter) : id;
+    }
   }
 }

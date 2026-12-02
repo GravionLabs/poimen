@@ -30,6 +30,7 @@ import { UiState } from "../core/ui-state";
 import { isGithubUrl } from "../github/pulls";
 import type { SpaceData } from "./sidebar";
 import { SpaceEditFocus } from "./space-edit-focus";
+import { workerTip } from "./worker-tip";
 import type { SidebarMenuAction } from "./sidebar-menu";
 import {
   RECORDS_SHOWN,
@@ -515,7 +516,9 @@ export class SpaceCard {
   }
 
   protected title(row: PaneRow): string {
-    return [row.pane.terminal_id, row.dir, row.branch].filter(Boolean).join(" · ");
+    return (
+      workerTip(row) ?? [row.pane.terminal_id, row.dir, row.branch].filter(Boolean).join(" · ")
+    );
   }
 
   protected hostNote(row: PaneRow): string | null {
