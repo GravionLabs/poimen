@@ -3,7 +3,7 @@ import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import type { GithubPage } from "./ui-state";
 
 /** The tabs the activity bar opens. */
-type ActivityTab = "github" | "deliver" | "scripts" | "settings";
+type ActivityTab = "agents" | "github" | "deliver" | "scripts" | "settings";
 
 /** What a click on an item of the activity bar does. */
 export type ActivityTarget =
@@ -24,6 +24,7 @@ export const ACTIVITY_ENTRIES: readonly ActivityEntry[] = [
   { id: "spaces", label: "Spaces", position: "top", target: { kind: "view" } },
   { id: "explorer", label: "Explorer", position: "top", target: { kind: "view" } },
   { id: "notifications", label: "Notifications", position: "top", target: { kind: "view" } },
+  { id: "agents", label: "Agents", position: "top", target: { kind: "tab", tab: "agents" } },
   { id: "github", label: "GitHub", position: "top", target: { kind: "tab", tab: "github" } },
   { id: "deliver", label: "Runs", position: "top", target: { kind: "tab", tab: "deliver" } },
   { id: "scripts", label: "Scripts", position: "top", target: { kind: "tab", tab: "scripts" } },
@@ -58,9 +59,13 @@ export function githubPageOf(command: string): GithubPage | undefined {
   return GITHUB_COMMANDS[command];
 }
 
-/** The items of `hx-activity-bar`; `icons` has the SVG template of each id. */
+/**
+ * The items of `hx-activity-bar`; `icons` has the SVG template of each id, `labels` replaces the
+ * label (the tooltip and the accessible name) of an entry, e.g. with the counts of the Agents board.
+ */
 export function activityItems(
   icons: Readonly<Record<string, TemplateRef<unknown>>>,
+  labels: Readonly<Record<string, string>> = {},
 ): HxActivityBarItem[] {
   return ACTIVITY_ENTRIES.flatMap((entry) => {
     const icon = icons[entry.id];
@@ -68,7 +73,7 @@ export function activityItems(
     return [
       {
         id: entry.id,
-        label: entry.label,
+        label: labels[entry.id] ?? entry.label,
         icon,
         position: entry.position,
         kind: entry.target.kind === "view" ? ("view" as const) : ("action" as const),

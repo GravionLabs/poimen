@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use poimen_protocol::status::TerminalMarkSeen as MarkSeen;
 use poimen_protocol::{
     AgentInfo, AgentStatus, Event, TerminalReportAgent, TerminalReportModel, TerminalStatus,
 };
@@ -112,6 +113,30 @@ impl Shared {
             self.persist(&inner);
         }
     }
+}
+
+/// `terminal.mark_seen` (#1369): a client saw the status of the agent. Sets `seen_at` (always
+/// after `status_since`), which the next status change makes stale; a terminal without an agent
+/// or one already seen answers without a change and an event.
+pub(crate) fn mark_seen(shared: &Shared, p: MarkSeen) -> crate::ApiResult {
+    let mut inner = lock(&shared.inner);
+    let entry = crate::terminal_mut(&mut inner, &p.terminal_id)?;
+    let Some(agent) = entry.info.agent.as_mut() else {
+        return Ok(serde_json::json!({ "marked": false }));
+    };
+    let since = agent.status_since.unwrap_or(0);
+    if agent.seen_at.is_some_and(|at| at > since) {
+        return Ok(serde_json::json!({ "marked": false }));
+    }
+    let at = now_millis().max(since + 1);
+    agent.seen_at = Some(at);
+    if let Some(osc) = entry.osc.as_mut() {
+        osc.seen_at = Some(at);
+    }
+    let event = agent_event(&p.terminal_id, entry.info.agent.as_ref());
+    shared.publish(event);
+    shared.persist(&inner);
+    Ok(serde_json::json!({ "marked": true }))
 }
 
 /// The event for the agent of a terminal; no agent is `gone`.

@@ -240,6 +240,14 @@ pub trait Backend: Send + Sync {
     }
     /// A blank label clears the name.
     fn rename_terminal(&self, terminal_id: &str, label: Option<&str>) -> Result<(), String>;
+    /// Acknowledges the status of the agent in a terminal (the agent board's "seen", #1369).
+    /// Not supported by a backend without a server client.
+    fn mark_seen(&self, terminal_id: &str) -> Result<(), String> {
+        let client = self
+            .agent_client()
+            .ok_or("this backend cannot mark a terminal as seen")?;
+        client.mark_seen(terminal_id).map_err(|e| e.to_string())
+    }
     /// Closes a tab with all its terminals. Not supported by every backend.
     fn close_tab(&self, _tab_id: &str) -> Result<(), String> {
         Err("this backend cannot close a tab".into())

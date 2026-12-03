@@ -26,9 +26,11 @@ use crate::backend::{
     StreamRequest,
 };
 use answers::{applied, laid_out, trust_answer};
+use snapshot_terminal::snapshot_terminal;
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
 mod answers;
+mod snapshot_terminal;
 mod stream_closed;
 mod streams;
 mod worker;
@@ -268,71 +270,6 @@ fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> {
 /// The status of the most urgent terminal, `unknown` for none.
 fn most_urgent<'a>(terminals: impl Iterator<Item = &'a Terminal>) -> snap::AgentStatus {
     snap::AgentStatus::most_urgent(terminals.map(status_of))
-}
-
-/// A server terminal in the snapshot: `agent` (`claude`, `copilot`) and `agent_session.value` only when known.
-fn snapshot_terminal(terminal: &Terminal, space_id: &str, tab_id: &str) -> snap::Terminal {
-    let agent = terminal.agent.as_ref();
-    let message = agent.and_then(|a| a.message.clone());
-    snap::Terminal {
-        terminal_id: terminal.id.clone(),
-        tab_id: tab_id.to_owned(),
-        space_id: space_id.to_owned(),
-        agent: agent
-            .and_then(|a| a.agent.clone())
-            .filter(|a| !a.is_empty()),
-        hook_agent: terminal.hook_agent_kind().map(str::to_owned),
-        agent_session: agent
-            .and_then(|a| a.session_id.clone())
-            .map(|value| snap::AgentSessionRef { value: Some(value) }),
-        agent_status: status_of(terminal),
-        hibernated: terminal.hibernated.is_some(),
-        ended: terminal.from_history,
-        started_by: terminal.started_by.clone(),
-        run: terminal.run.clone(),
-        task: terminal.task.clone(),
-        agent_message_at: message.as_ref().and(agent.and_then(|a| a.message_at)),
-        agent_message: message,
-        agent_reported_at: agent.and_then(|a| a.reported_at),
-        agent_status_since: agent.and_then(|a| a.status_since),
-        agent_silent_since: agent.and_then(|a| a.silent_since),
-        agent_progress: agent.and_then(|a| a.progress),
-        agent_kind: agent.and_then(|a| a.kind.clone()),
-        agent_tone: agent.and_then(|a| a.tone.clone()),
-        agent_title: agent.and_then(|a| a.title.clone()),
-        records: terminal
-            .records
-            .iter()
-            .map(|r| snap::ChildRecord {
-                id: r.id.clone(),
-                status: snap_status(r.status),
-                app: r.app.clone(),
-                message: r.message.clone(),
-                progress: r.progress,
-                kind: r.kind.clone(),
-                tone: r.tone.clone(),
-                title: r.title.clone(),
-            })
-            .collect(),
-        cwd: Some(terminal.cwd.clone()),
-        // The label is set only once renamed: the default is the directory name the sidebar shows.
-        label: (terminal.name != default_name(&terminal.cwd)).then(|| terminal.name.clone()),
-        tokens: terminal.tokens.clone(),
-        // The restart confirmation names only the terminals a restart ends.
-        survives_restart: terminal.survives_restart,
-        memory_bytes: terminal.memory_bytes,
-        program: terminal.program.clone(),
-        // The mark on a terminal whose host is older than the bundled one (#606).
-        host_version: terminal
-            .host_bundled_version
-            .as_ref()
-            .and(terminal.host_version.clone()),
-        host_bundled_version: terminal
-            .host_version
-            .as_ref()
-            .and(terminal.host_bundled_version.clone()),
-        ..worker::fields(terminal)
-    }
 }
 
 /// The `agent_status` of the snapshot for a terminal.
@@ -1115,6 +1052,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Working,
             agent: Some("claude".into()),
             session_id: Some("abc-1".into()),
@@ -1142,6 +1080,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Blocked,
             agent: Some("claude".into()),
             session_id: None,
@@ -1411,6 +1350,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Working,
             agent: Some("claude".into()),
             session_id: None,
@@ -1421,6 +1361,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Blocked,
             agent: None,
             session_id: None,
@@ -1496,6 +1437,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Blocked,
             agent: None,
             session_id: None,
@@ -2318,6 +2260,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Idle,
             agent: Some("copilot".into()),
             session_id: Some("s-9".into()),

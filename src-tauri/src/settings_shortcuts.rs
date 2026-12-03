@@ -24,6 +24,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("commandPalette", "CmdOrCtrl+Shift+P"),
     ("jump", "CmdOrCtrl+K"),
     ("nextWaiting", "CmdOrCtrl+Shift+A"),
+    ("openAgents", "CmdOrCtrl+Shift+B"),
     ("nextTab", "CmdOrCtrl+Alt+Right"),
     ("previousTab", "CmdOrCtrl+Alt+Left"),
     ("recentTab", "Ctrl+Tab"),

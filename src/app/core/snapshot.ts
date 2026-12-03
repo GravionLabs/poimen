@@ -175,6 +175,8 @@ export interface Terminal extends SessionLink {
   /** Poimen backend: last accepted agent report and last status change, epoch ms (#897). */
   agent_reported_at?: number;
   agent_status_since?: number;
+  /** Poimen backend: when a client acknowledged the status (`terminal.mark_seen`, #1369), epoch ms. */
+  agent_seen_at?: number;
   /** Poimen backend: since when a working agent reported nothing, epoch ms (server `agents.silentAfter`, #898). */
   agent_silent_since?: number;
   /** Progress 0 to 100, why the agent is blocked (`permission`, `question`, `auth`) and the program's own title (OSC 7501, #682). */
@@ -391,36 +393,6 @@ export interface SortKeys {
 
 /** Rank of a space without an agent, and of one the map does not know. */
 export const NO_AGENT_RANK = 4;
-
-/** Rank for `sidebar.sort: attention`: blocked 0, done and unread 1, working 2, idle or read 3, none 4. */
-export function attentionRank(terminal: Terminal, unread: ReadonlySet<string>): number {
-  switch (terminal.agent_status) {
-    case "blocked":
-    case "error":
-      return 0;
-    case "done":
-      return unread.has(terminal.terminal_id) ? 1 : 3;
-    case "working":
-      return 2;
-    case "idle":
-      return 3;
-    default:
-      return agentKind(terminal) ? 3 : NO_AGENT_RANK;
-  }
-}
-
-/** The rank of each space: its most urgent terminal (`attentionRank`). */
-export function spaceAttentionRanks(
-  terminals: readonly Terminal[],
-  unread: ReadonlySet<string>,
-): Map<string, number> {
-  const ranks = new Map<string, number>();
-  for (const t of terminals) {
-    const rank = attentionRank(t, unread);
-    ranks.set(t.space_id, Math.min(ranks.get(t.space_id) ?? NO_AGENT_RANK, rank));
-  }
-  return ranks;
-}
 
 /**
  * The spaces in the user's order: ids of `order` first (in that order), then the others in backend

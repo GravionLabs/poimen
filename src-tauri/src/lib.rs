@@ -31,6 +31,7 @@ mod layout;
 mod layout_file;
 mod machines;
 mod notify_settings;
+mod pane_commands;
 mod paste;
 mod poimen_backend;
 mod poimen_server;
@@ -303,23 +304,6 @@ async fn agent_rename(
     on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
         b.agent_rename(id, name.as_deref())
     })
-    .await
-}
-
-/// Renames a pane; an empty label clears it.
-#[tauri::command]
-async fn pane_rename(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    terminal_id: String,
-    label: Option<String>,
-) -> Result<(), String> {
-    on_routed(
-        backend.inner(),
-        machines.inner(),
-        &terminal_id,
-        move |b, id| b.rename_terminal(id, label.as_deref()),
-    )
     .await
 }
 
@@ -2195,7 +2179,8 @@ pub fn run() {
             agent_grants::agent_worktree_rule_answer,
             agent_grants::get_worktree_rule,
             agent_grants::set_worktree_rule,
-            pane_rename,
+            pane_commands::pane_rename,
+            pane_commands::pane_mark_seen,
             space_rename,
             terminal_create,
             github_pulls,

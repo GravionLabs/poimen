@@ -229,6 +229,7 @@ mod tests {
             reported_at: None,
             status_since: None,
             silent_since: None,
+            seen_at: None,
             status: AgentStatus::Working,
             agent: Some("rootapp".into()),
             session_id: None,

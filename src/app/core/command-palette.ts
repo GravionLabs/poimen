@@ -102,6 +102,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "zoomReset", title: "Reset Zoom" },
   { id: "jump", title: "Jump to…" },
   { id: "nextWaiting", title: "Next Waiting Agent" },
+  { id: "openAgents", title: "Open Agents" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
   { id: "toggleSpacePanel", title: "Toggle Space Panel" },
   { id: "nextTab", title: "Next Tab" },

@@ -3,9 +3,9 @@
 
 use serde_json::json;
 
-use poimen_protocol::{TabFocus, TabMove, TabRename};
+use poimen_protocol::{TabFocus, TabMove, TabRename, TerminalRename};
 
-use crate::{ApiResult, Inner, Shared, close_entry, lock, require_name, tab_json};
+use crate::{ApiResult, Inner, Shared, close_entry, lock, require_name, tab_json, terminal_mut};
 use poimen_protocol::Event;
 
 pub(super) fn tab_rename(shared: &Shared, p: TabRename) -> ApiResult {
@@ -14,6 +14,19 @@ pub(super) fn tab_rename(shared: &Shared, p: TabRename) -> ApiResult {
     let events = inner.layout.rename(&p.tab_id, name)?;
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &p.tab_id) }))
+}
+
+pub(super) fn terminal_rename(shared: &Shared, p: TerminalRename) -> ApiResult {
+    let name = require_name(&p.name)?;
+    let mut inner = lock(&shared.inner);
+    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+    entry.info.name = name;
+    let terminal = entry.info.clone();
+    shared.publish(Event::TerminalRenamed {
+        terminal: terminal.clone(),
+    });
+    shared.persist(&inner);
+    Ok(json!({ "terminal": terminal }))
 }
 
 pub(super) fn tab_move(shared: &Shared, p: TabMove) -> ApiResult {
