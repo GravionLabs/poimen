@@ -274,6 +274,22 @@ describe("ScriptRuns", () => {
     },
   );
 
+  it("reports an exit that arrives before the start resolves", async () => {
+    let resolve: (v: unknown) => void = () => undefined;
+    tauri.answer("scripts_run", () => new Promise((r) => (resolve = r)));
+    runs.start(row(), "user", "s1", "/r");
+    await flush();
+    tauri.emit("backend", {
+      kind: "terminal.exited",
+      data: { terminal_id: "s1:t2", exit_code: 6 },
+    });
+    expect(notifications.entries()).toEqual([]);
+    resolve(started);
+    await flush();
+    const [entry] = notifications.entries();
+    expect(entry).toMatchObject({ paneId: "s1:t2", message: "Script review was refused" });
+  });
+
   it("ignores the exit of a pane that is not a script run, and each run once", async () => {
     runs.start(row(), "user", "s1", "/r");
     await flush();

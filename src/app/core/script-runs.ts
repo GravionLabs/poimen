@@ -68,6 +68,8 @@ export class ScriptRuns {
   readonly trust = this._trust.asReadonly();
   /** Panes of runs that are on, by terminal id, with the script's name. */
   private readonly running = new Map<string, string>();
+  /** Exits seen for a terminal not yet known as a run: the end can come before the start resolves. */
+  private readonly early = new Map<string, number | null | undefined>();
 
   /**
    * The file of the active file preview tab and the text selected in it. The Scripts tab is an
@@ -86,6 +88,7 @@ export class ScriptRuns {
     return { file, selection: this.selections.of(file) };
   });
 
+  private starting = 0;
   private listening = false;
 
   /** Follows the ends of the runs; only once a run started, so the service costs nothing before. */
@@ -160,6 +163,7 @@ export class ScriptRuns {
   private async submit(pending: Pending, trustedHash: string | null): Promise<void> {
     const { row, place, spaceId, dir, inputs, context } = pending;
     let outcome: ScriptRunOutcome;
+    this.starting++;
     // Before the first start, so a run that ends at once is still reported.
     this.listen();
     try {
@@ -174,15 +178,23 @@ export class ScriptRuns {
         trustedHash,
       });
     } catch (err) {
+      this.starting--;
+      if (this.starting === 0) this.early.clear();
       const reason = err && typeof err === "object" && "message" in err ? err.message : err;
       this.spaces.fail(`Script: ${row.name} did not start: ${String(reason)}`);
       return;
     }
+    this.starting--;
     if (outcome.status === "ask") {
+      if (this.starting === 0) this.early.clear();
       this._trust.set({ ...pending, ...outcome });
       return;
     }
-    this.running.set(outcome.terminalId, outcome.name);
+    if (this.early.has(outcome.terminalId)) {
+      const end = runEnd(this.early.get(outcome.terminalId));
+      this.notifications.recordScriptRun(outcome.terminalId, outcome.name, end, Date.now());
+    } else this.running.set(outcome.terminalId, outcome.name);
+    if (this.starting === 0) this.early.clear();
     await this.store.refresh();
   }
 
@@ -190,7 +202,12 @@ export class ScriptRuns {
     if (event.kind !== "terminal.exited") return;
     const id = event.data?.terminal_id;
     const name = id === undefined ? undefined : this.running.get(id);
-    if (id === undefined || name === undefined) return;
+    if (id === undefined) return;
+    if (name === undefined) {
+      // Kept while a start is in flight; `submit` matches it when the start resolves.
+      if (this.starting > 0) this.early.set(id, event.data?.exit_code);
+      return;
+    }
     this.running.delete(id);
     this.notifications.recordScriptRun(id, name, runEnd(event.data?.exit_code), Date.now());
   }

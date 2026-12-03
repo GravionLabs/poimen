@@ -67,5 +67,12 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     repo_root: "/repo",
     schedules_list: { paused: false, schedules: [] },
     schedules_alerts: { alerts: [] },
+    scripts_list: {
+      projectDir: null,
+      projectDirExists: false,
+      userDir: "/home/u/scripts",
+      project: [],
+      user: [],
+    },
   };
 }

@@ -86,7 +86,7 @@ export function runEnd(code: number | null | undefined): { ok: boolean; text: st
       return { ok: true, text: "was cancelled" };
     case null:
     case undefined:
-      return { ok: true, text: "was cancelled" };
+      return { ok: true, text: "ended by a signal" };
     default:
       return { ok: false, text: `ended with exit code ${code}` };
   }

@@ -97,7 +97,7 @@ describe("runEnd", () => {
     [6, false, "was refused"],
     [130, true, "was cancelled"],
     [143, true, "was cancelled"],
-    [null, true, "was cancelled"],
+    [null, true, "ended by a signal"],
     [1, false, "ended with exit code 1"],
   ])("exit code %s", (code, ok, text) => {
     expect(runEnd(code)).toEqual({ ok, text });
