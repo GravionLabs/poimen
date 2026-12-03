@@ -43,6 +43,7 @@ const input = (name: string, more: Partial<ScriptInput> = {}): ScriptInput => ({
 });
 
 const active = signal<string | null>(null);
+const groupActives = signal<(string | null)[]>([]);
 const notices = { notify: vi.fn(), fail: vi.fn() };
 const spaces = signal<Space[]>([]);
 const store = {
@@ -83,6 +84,7 @@ beforeEach(() => {
   notices.notify.mockClear();
   notices.fail.mockClear();
   active.set(null);
+  groupActives.set([]);
   spaces.set([space("s1")]);
   const injector = Injector.create({
     providers: [
@@ -95,7 +97,11 @@ beforeEach(() => {
       { provide: SpacesStore, useValue: store },
       {
         provide: EditorTabs,
-        useValue: { activeId: active, lastSpaceTab: signal<string | null>("p1"), groups: () => [] },
+        useValue: {
+          activeId: active,
+          lastSpaceTab: signal<string | null>("p1"),
+          groups: () => groupActives().map((activeId) => ({ activeId })),
+        },
       },
     ],
   });
@@ -105,7 +111,10 @@ beforeEach(() => {
   tauri.answer("scripts_run", () => started);
 });
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Lets the pending promise chains settle (microtasks only, no timer). */
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 
 describe("ScriptRuns", () => {
   it("starts a script without inputs at once in the space and directory", async () => {
@@ -171,6 +180,26 @@ describe("ScriptRuns", () => {
       ["/r/a.rs", null],
       ["/r/a.rs", "fn a() {}"],
     ]);
+  });
+
+  it("takes {file} and {selection} of a preview beside the Scripts tab while it is the active tab", async () => {
+    active.set("poimen:scripts");
+    groupActives.set(["poimen:scripts", "preview:/r/b.rs"]);
+    selections.set("/r/b.rs", "fn b() {}");
+    runs.start(row({ usesFile: true, usesSelection: true }), "user", "s1", "/r");
+    await flush();
+    expect(calls().map((c) => [c["activeFile"], c["selection"]])).toEqual([
+      ["/r/b.rs", "fn b() {}"],
+    ]);
+  });
+
+  it("still needs an open file when the Scripts tab is active and no group shows a preview", async () => {
+    active.set("poimen:scripts");
+    groupActives.set(["poimen:scripts", "editor:p1"]);
+    runs.start(row({ usesFile: true }), "user", "s1", "/r");
+    await flush();
+    expect(calls()).toEqual([]);
+    expect(notices.notify).toHaveBeenCalledWith("Script: review: needs an open file");
   });
 
   it("starts nothing and says why while the file or selection is missing", async () => {

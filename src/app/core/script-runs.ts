@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import type { BackendEvent } from "./backend";
-import { EditorTabs, previewPath } from "./editor-tabs";
+import { EditorTabs, SCRIPTS_TAB, previewPath } from "./editor-tabs";
 import { NotificationCenter } from "./notification-center";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { PreviewSelections } from "./preview-selection";
@@ -69,9 +69,19 @@ export class ScriptRuns {
   /** Panes of runs that are on, by terminal id, with the script's name. */
   private readonly running = new Map<string, string>();
 
-  /** The file of the active file preview tab and the text selected in it. */
+  /**
+   * The file of the active file preview tab and the text selected in it. The Scripts tab is an
+   * editor tab itself, so while it is the active tab the active preview of another group stands in.
+   */
   readonly context = computed<RunContext>(() => {
-    const id = this.tabs?.activeId() ?? null;
+    let id = this.tabs?.activeId() ?? null;
+    if (id === SCRIPTS_TAB) {
+      id =
+        this.tabs
+          ?.groups()
+          .map((g) => g.activeId)
+          .find((a) => a !== null && previewPath(a) !== null) ?? id;
+    }
     const file = id === null ? null : previewPath(id);
     return { file, selection: this.selections.of(file) };
   });
@@ -150,6 +160,8 @@ export class ScriptRuns {
   private async submit(pending: Pending, trustedHash: string | null): Promise<void> {
     const { row, place, spaceId, dir, inputs, context } = pending;
     let outcome: ScriptRunOutcome;
+    // Before the first start, so a run that ends at once is still reported.
+    this.listen();
     try {
       outcome = await this.bridge.invoke<ScriptRunOutcome>("scripts_run", {
         spaceId,
@@ -170,7 +182,6 @@ export class ScriptRuns {
       this._trust.set({ ...pending, ...outcome });
       return;
     }
-    this.listen();
     this.running.set(outcome.terminalId, outcome.name);
     await this.store.refresh();
   }
