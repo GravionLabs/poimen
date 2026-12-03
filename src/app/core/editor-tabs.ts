@@ -34,6 +34,9 @@ export const DELIVER_TAB = "poimen:deliver";
 /** The id of the Scripts tab (the agent scripts of the focused space, #1093); no terminal either. */
 export const SCRIPTS_TAB = "poimen:scripts";
 
+/** The id of the Agents tab (the board of every agent terminal, #1369); no terminal either. */
+export const AGENTS_TAB = "poimen:agents";
+
 /** Prefix of a flow tab id; the rest is the id of the pane whose agent run the tab shows. */
 const FLOW_TAB_PREFIX = "poimen:flow:";
 
@@ -116,6 +119,7 @@ export type TabKind =
   | "github"
   | "deliver"
   | "scripts"
+  | "agents"
   | "flow"
   | "changes"
   | "preview"
@@ -127,6 +131,7 @@ export function tabKind(id: string): TabKind {
   if (id === GITHUB_TAB) return "github";
   if (id === DELIVER_TAB) return "deliver";
   if (id === SCRIPTS_TAB) return "scripts";
+  if (id === AGENTS_TAB) return "agents";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
   if (paneEditorPane(id) !== null) return "editor";
@@ -139,6 +144,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   github: "github",
   deliver: "runs",
   scripts: "scripts",
+  agents: "agents",
   flow: "flow",
   changes: "changes",
   editor: "folderTree",
@@ -441,6 +447,11 @@ export class EditorTabs {
   /** Opens the Scripts tab (at most one) as a pinned tab, or activates it. */
   openScripts(): void {
     this.openPinned(SCRIPTS_TAB);
+  }
+
+  /** Opens the Agents tab (at most one) as a pinned tab, or activates it. */
+  openAgents(): void {
+    this.openPinned(AGENTS_TAB);
   }
 
   /** Opens the flow tab of `paneId` (at most one per pane) as a pinned tab, or activates it. */

@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
+import { spaceAttentionRanks } from "./attention-rank";
 import {
   applyStatus,
   buildSpaces,
@@ -6,7 +7,6 @@ import {
   type SpaceNode,
   NO_AGENT_RANK,
   orderSpaces,
-  spaceAttentionRanks,
   type SortKeys,
   paneDir,
   nextWaiting,

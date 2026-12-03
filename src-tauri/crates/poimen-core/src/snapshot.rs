@@ -165,6 +165,10 @@ pub struct Terminal {
     /// When the agent status last changed, epoch ms (#897).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_status_since: Option<u64>,
+    /// When a client acknowledged the status (`terminal.mark_seen`, #1369), epoch ms; seen while
+    /// after `agent_status_since`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_seen_at: Option<u64>,
     /// Since when a working agent reported nothing, epoch ms (#898, #899).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_silent_since: Option<u64>,

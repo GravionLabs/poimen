@@ -26,6 +26,7 @@ fn error_progress_kind_and_title_reach_the_pane_and_its_event() {
         reported_at: None,
         status_since: None,
         silent_since: None,
+        seen_at: None,
         status: AgentStatus::Error,
         agent: None,
         session_id: None,

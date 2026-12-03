@@ -42,7 +42,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "zoomReset",
     ],
   },
-  { title: "Agents", actions: ["nextWaiting"] },
+  { title: "Agents", actions: ["nextWaiting", "openAgents"] },
 ];
 
 /** The title of an action, from the same list as the command palette (which does not list itself). */

@@ -59,7 +59,7 @@ function setup(shortcuts: Record<string, string> = {}) {
 describe("ShortcutsEditor", () => {
   it("lists every action with its shortcut", () => {
     const { host } = setup({ closeTab: "" });
-    expect(host.querySelectorAll("li[data-action]").length).toBe(23);
+    expect(host.querySelectorAll("li[data-action]").length).toBe(24);
     expect(host.querySelector('[data-action="jump"]')?.textContent).toContain("K");
     expect(host.querySelector('[data-action="closeTab"]')?.textContent).toContain("Unbound");
   });

@@ -35,6 +35,18 @@ describe("activityItems", () => {
     expect(tabOf("scripts")).toBe("scripts");
   });
 
+  it("offers Agents as an action that opens the agents tab, with the counts as its label", () => {
+    expect(items.find((i) => i.id === "agents")).toMatchObject({
+      label: "Agents",
+      kind: "action",
+      position: "top",
+    });
+    expect(tabOf("agents")).toBe("agents");
+    const counted = activityItems(icons, { agents: "Agents: 1 needs you · 0 working" });
+    expect(counted.find((i) => i.id === "agents")?.label).toBe("Agents: 1 needs you · 0 working");
+    expect(counted.find((i) => i.id === "github")?.label).toBe("GitHub");
+  });
+
   it("puts Settings at the bottom as an action", () => {
     expect(items.at(-1)).toMatchObject({ id: "settings", kind: "action", position: "bottom" });
   });

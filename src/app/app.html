@@ -190,6 +190,9 @@
         @if (isView(g.activeId, "deliver")) {
           <app-deliver-view (paneChosen)="openPaneById($event)" />
         }
+        @if (isView(g.activeId, "agents")) {
+          <app-agent-board (paneChosen)="openPaneById($event)" />
+        }
         @if (isView(g.activeId, "scripts")) {
           <!-- Loaded when the tab is opened: its editor brings the YAML library (#1315). -->
           @defer (on immediate) {
@@ -281,6 +284,11 @@
 <ng-template #notificationsIcon>
   <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3.5 11.5h9l-1.2-1.8V7a3.3 3.3 0 00-6.6 0v2.7zM6.5 13.5a1.5 1.5 0 003 0" />
+  </svg>
+</ng-template>
+<ng-template #agentsIcon>
+  <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M2.5 2.5h11v11h-11zM5.5 5v4.5M8 5v2.5M10.5 5v5.5" />
   </svg>
 </ng-template>
 <ng-template #githubIcon>

@@ -218,6 +218,10 @@ impl Backend for FakeBackend {
         .map(drop)
     }
 
+    fn mark_seen(&self, terminal_id: &str) -> Result<(), String> {
+        self.record(format!("mark_seen {terminal_id}")).map(drop)
+    }
+
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String> {
         self.record(format!("agent_rename {target} {}", name.unwrap_or("-")))
             .map(drop)

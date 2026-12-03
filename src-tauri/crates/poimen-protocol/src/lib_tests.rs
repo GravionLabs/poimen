@@ -305,6 +305,22 @@ fn silent_since_is_additive() {
 }
 
 #[test]
+fn seen_at_and_mark_seen_parse() {
+    let old: AgentInfo = serde_json::from_value(json!({"status":"done"})).unwrap();
+    assert_eq!(old.seen_at, None);
+    assert_eq!(
+        serde_json::to_value(&old).unwrap(),
+        json!({"status":"done"})
+    );
+    let info: AgentInfo =
+        serde_json::from_value(json!({"status":"done","seen_at":1700000000000u64})).unwrap();
+    assert_eq!(info.seen_at, Some(1_700_000_000_000));
+    let mark: crate::status::TerminalMarkSeen =
+        serde_json::from_value(json!({"terminal_id":"t1"})).unwrap();
+    assert_eq!(mark.terminal_id, "t1");
+}
+
+#[test]
 fn error_state_progress_kind_and_title_are_additive() {
     let old: AgentInfo = serde_json::from_value(serde_json::json!({"status":"blocked"})).unwrap();
     assert_eq!((old.progress, &old.kind, &old.title), (None, &None, &None));
@@ -316,6 +332,7 @@ fn error_state_progress_kind_and_title_are_additive() {
         reported_at: None,
         status_since: None,
         silent_since: None,
+        seen_at: None,
         status: AgentStatus::Error,
         agent: None,
         session_id: None,

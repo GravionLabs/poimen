@@ -146,6 +146,7 @@ The menu bar has File (new terminal, close tab), Edit, View (sidebar, output pan
 | Zoom in / out / actual size (terminal font) | `zoomIn` / `zoomOut` / `zoomReset` | CmdOrCtrl+= / CmdOrCtrl+- / CmdOrCtrl+0 |
 | Command palette (poimen commands) | `commandPalette` | CmdOrCtrl+Shift+P |
 | Next waiting agent | `nextWaiting` | CmdOrCtrl+Shift+A |
+| Open the agent board (Needs you, Working, Done, Idle) | `openAgents` | CmdOrCtrl+Shift+B |
 | Next / previous tab | `nextTab` / `previousTab` | CmdOrCtrl+Alt+Right / CmdOrCtrl+Alt+Left |
 | Recent tab / back (hold Ctrl: a list shows the most-recently-used order, release selects; works in a terminal) | `recentTab` / `recentTabBack` | Ctrl+Tab / Ctrl+Shift+Tab |
 | Keyboard shortcuts overview (also the ? button in the status bar) | `showShortcuts` | CmdOrCtrl+/ |

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { spaceAttentionRanks } from "./attention-rank";
 import {
   buildSpaces,
   naturalCompare,
@@ -7,7 +8,6 @@ import {
   filterSpaces,
   groupWorktrees,
   orderSpaces,
-  spaceAttentionRanks,
   reorderGrouped,
   applyStatus,
   buildTree,
