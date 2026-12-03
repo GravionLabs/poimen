@@ -4,6 +4,7 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsStore } from "../core/settings";
 import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
@@ -40,6 +41,9 @@ const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
   errors: [],
   hidden: null,
   trust: null,
+  inputs: [],
+  usesFile: false,
+  usesSelection: false,
   ...more,
 });
 
@@ -70,7 +74,10 @@ async function render(list: ScriptList = listOf(), focus: string | null = "app")
   TestBed.configureTestingModule({
     providers: [
       { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
-      { provide: SpacesStore, useValue: { all: () => ({ spaces: spaces() }), panes } },
+      {
+        provide: SpacesStore,
+        useValue: { all: () => ({ spaces: spaces() }), panes, refresh: async () => undefined },
+      },
     ],
   });
   TestBed.overrideComponent(ScriptsView, {
@@ -249,5 +256,131 @@ describe("ScriptsView", () => {
     expect(tauri.calls("scripts_watch")).toEqual([{ dir: "/work/other" }]);
     fixture.destroy();
     expect(tauri.calls("scripts_unwatch").at(-1)).toEqual({ dir: "/work/other" });
+  });
+
+  describe("Run (#1094)", () => {
+    const run = (el: Element) => el.querySelector<HTMLButtonElement>("[data-testid=run]")!;
+
+    it("has a Run button per valid script that starts it in the focused space", async () => {
+      tauri.answer("scripts_run", () => ({ status: "started", terminalId: "app:t9", name: "a" }));
+      const { el, show } = await render(
+        listOf({
+          project: [row("a", { fileName: "a.md" }), row("bad", { errors: ["body: empty"] })],
+          user: [row("u")],
+        }),
+      );
+      const [a, bad] = rows(group(el, "project"));
+      expect(bad.querySelector("[data-testid=run]")).toBeNull();
+      expect(run(a).disabled).toBe(false);
+      run(a).click();
+      await show();
+      expect(tauri.calls("scripts_run")).toEqual([
+        {
+          spaceId: "app",
+          dir: "/work/app",
+          place: "project",
+          file: "a.md",
+          inputs: {},
+          activeFile: null,
+          selection: null,
+          trustedHash: null,
+        },
+      ]);
+      run(rows(group(el, "user"))[0]).click();
+      await show();
+      expect(tauri.calls("scripts_run").at(-1)).toMatchObject({ place: "user", file: "u.md" });
+    });
+
+    it("disables Run with the reason while the script needs a file or a selection", async () => {
+      const { el, show } = await render(
+        listOf({ user: [row("f", { usesFile: true }), row("s", { usesSelection: true })] }),
+      );
+      const [f, s] = rows(group(el, "user"));
+      expect(run(f).disabled).toBe(true);
+      expect(run(s).disabled).toBe(true);
+      expect(run(f).dataset["reason"]).toBe("needs an open file");
+      expect(run(s).dataset["reason"]).toBe("needs a selection");
+      run(f).click();
+      await show();
+      expect(tauri.calls("scripts_run")).toEqual([]);
+    });
+
+    it("runs nothing for a remote space", async () => {
+      const { el } = await render(listOf({ user: [row("u")] }), "box::far");
+      expect(run(rows(group(el, "user"))[0]).disabled).toBe(true);
+      expect(tauri.calls("scripts_run")).toEqual([]);
+    });
+  });
+
+  describe("pinning to the toolbar (#1317)", () => {
+    const button = (el: Element, id: "pin" | "unpin") =>
+      el.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
+
+    it("pins a script per repository root, in the order of the pins, and unpins it", async () => {
+      const { el, show } = await render(listOf({ project: [row("a"), row("b")] }));
+      const [a, b] = rows(group(el, "project"));
+      expect(text(button(a, "pin"))).toBe("Pin to toolbar");
+      button(b, "pin")!.click();
+      await show();
+      button(a, "pin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts")).toEqual([
+        { pinned: { "/work/app": ["b"] } },
+        { pinned: { "/work/app": ["b", "a"] } },
+      ]);
+      expect(button(a, "pin")).toBeNull();
+      button(b, "unpin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({
+        pinned: { "/work/app": ["a"] },
+      });
+    });
+
+    it("offers no pin for an invalid script and drops the root when its last pin goes", async () => {
+      const { el, show } = await render(
+        listOf({ project: [row("a"), row("bad", { errors: ["body: empty"] })] }),
+      );
+      const [a, bad] = rows(group(el, "project"));
+      expect(button(bad, "pin")).toBeNull();
+      button(a, "pin")!.click();
+      await show();
+      button(a, "unpin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({ pinned: {} });
+    });
+
+    it("lists a pinned script that is gone once as pinned, missing, with Unpin", async () => {
+      const { el, show } = await render(listOf({ project: [row("a")] }));
+      await TestBed.inject(SettingsStore).write(
+        { pinnedScripts: { "/work/app": ["a", "gone"] } },
+        "pins",
+        "set_pinned_scripts",
+        {},
+      );
+      await show();
+      const missing = [...el.querySelectorAll("[data-testid=missing]")];
+      expect(missing.map((m) => text(m.querySelector("[data-testid=missing-name]")))).toEqual([
+        "gone",
+      ]);
+      expect(text(missing[0])).toContain("pinned, missing");
+      button(missing[0], "unpin")!.click();
+      await show();
+      expect(el.querySelector("[data-testid=missing]")).toBeNull();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({
+        pinned: { "/work/app": ["a"] },
+      });
+    });
+
+    it("keeps the pins of another repository out of the list", async () => {
+      const { el, show } = await render(listOf({ project: [row("a")] }));
+      await TestBed.inject(SettingsStore).write(
+        { pinnedScripts: { "/other": ["x"] } },
+        "pins",
+        "set_pinned_scripts",
+        {},
+      );
+      await show();
+      expect(el.querySelector("[data-testid=missing]")).toBeNull();
+    });
   });
 });

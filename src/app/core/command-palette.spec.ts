@@ -15,6 +15,11 @@ import { NEW_SPACE_REMOTE_REASON } from "./new-space";
 import { PANE_EDITOR_REMOTE_REASON } from "./pane-editor";
 import { PaletteVisibility } from "./palette-visibility";
 import { ProjectEntries } from "./project-entries";
+import { NotificationCenter } from "./notification-center";
+import { PreviewSelections } from "./preview-selection";
+import { ScriptEntries } from "./script-entries";
+import { ScriptRuns } from "./script-runs";
+import type { ScriptList, ScriptRow } from "./scripts";
 import { SpaceActions } from "./space-actions";
 import type { Snapshot } from "./snapshot";
 import { SpacesStore } from "./spaces-store";
@@ -52,6 +57,8 @@ describe("CommandPalette", () => {
   let palette: CommandPalette;
   let project: ProjectEntries;
   let settings: SettingsStore;
+  let scriptEntries: ScriptEntries;
+  let selections: PreviewSelections;
   const active = signal<string | null>("w1:p1");
 
   beforeEach(async () => {
@@ -70,6 +77,10 @@ describe("CommandPalette", () => {
         AgentPrompts,
         AgentPicker,
         ProjectEntries,
+        ScriptEntries,
+        ScriptRuns,
+        PreviewSelections,
+        NotificationCenter,
         PaletteVisibility,
         GithubFilter,
         GithubMilestones,
@@ -77,7 +88,10 @@ describe("CommandPalette", () => {
         GithubIssues,
         AgentRuns,
         AgentActions,
-        { provide: EditorTabs, useValue: { activeId: active } },
+        {
+          provide: EditorTabs,
+          useValue: { activeId: active, lastSpaceTab: active, groups: () => [] },
+        },
         { provide: IssueTasks, useValue: { load: async () => {}, label: () => "Start task…" } },
         CommandPalette,
       ],
@@ -86,6 +100,8 @@ describe("CommandPalette", () => {
     palette = injector.get(CommandPalette);
     project = injector.get(ProjectEntries);
     settings = injector.get(SettingsStore);
+    scriptEntries = injector.get(ScriptEntries);
+    selections = injector.get(PreviewSelections);
   });
 
   it("lists snippets as Snippet: <label>, an agent one only while the active pane is an agent", () => {
@@ -392,6 +408,91 @@ describe("CommandPalette", () => {
       const titles = palette.items().map((i) => i.title);
       expect(titles).toContain("Project: test");
       expect(titles).not.toContain("Script: test");
+    });
+  });
+
+  describe("agent scripts (#1094)", () => {
+    const script = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
+      path: `/a/.agents/scripts/${name}.md`,
+      fileName: `${name}.md`,
+      name,
+      description: `Does ${name}`,
+      harness: "claude",
+      triggers: [],
+      errors: [],
+      hidden: null,
+      trust: "trusted",
+      inputs: [],
+      usesFile: false,
+      usesSelection: false,
+      ...more,
+    });
+    const list = (more: Partial<ScriptList>): ScriptList => ({
+      projectDir: "/a/.agents/scripts",
+      projectDirExists: true,
+      userDir: "/u/scripts",
+      project: [],
+      user: [],
+      errors: [],
+      ...more,
+    });
+    async function load(scripts: Partial<ScriptList>) {
+      tauri.answer("scripts_list", () => list(scripts));
+      palette.open();
+      await scriptEntries.reload();
+    }
+    it("lists every valid script of the project and the user as Script: <name>", async () => {
+      await load({
+        project: [script("review"), script("broken", { errors: ["body: empty"] })],
+        user: [script("notes"), script("review", { hidden: "Hidden: the project script" })],
+      });
+      palette.selectTab("scripts");
+      const items = palette.items().filter((i) => i.agentScript);
+      expect(items.map((i) => [i.title, i.agentScript?.place, i.description])).toEqual([
+        ["Script: notes", "user", "Does notes"],
+        ["Script: review", "project", "Does review"],
+      ]);
+      expect(items[0].command).toBe("agentScript");
+      expect(items[0].disabled).toBeUndefined();
+    });
+
+    it("disables a script that needs a file or a selection while no file preview is active", async () => {
+      await load({
+        user: [
+          script("explain", { usesFile: true }),
+          script("rewrite", { usesSelection: true }),
+          script("both", { usesFile: true, usesSelection: true }),
+        ],
+      });
+      palette.selectTab("scripts");
+      const disabled = () =>
+        Object.fromEntries(palette.items().map((i) => [i.title, i.disabled ?? null]));
+      expect(disabled()).toEqual({
+        "Script: both": "needs an open file",
+        "Script: explain": "needs an open file",
+        "Script: rewrite": "needs a selection",
+      });
+      // A preview tab with a selection in it satisfies both.
+      active.set("preview:/a/main.rs");
+      selections.set("/a/main.rs", "fn main() {}");
+      expect(disabled()).toEqual({
+        "Script: both": null,
+        "Script: explain": null,
+        "Script: rewrite": null,
+      });
+      // Without a selection only the one that needs it stays disabled.
+      selections.set("/a/main.rs", "");
+      expect(disabled()).toEqual({
+        "Script: both": "needs a selection",
+        "Script: explain": null,
+        "Script: rewrite": "needs a selection",
+      });
+    });
+
+    it("lists no script while no space is focused", async () => {
+      active.set(null);
+      await load({ user: [script("notes")] });
+      expect(palette.items().some((i) => i.agentScript)).toBe(false);
     });
   });
 

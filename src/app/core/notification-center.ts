@@ -227,6 +227,23 @@ export class NotificationCenter {
     this.entries.update((list) => prependCapped(list, [entry]));
   }
 
+  /**
+   * Records how a script run ended (#1094): `ok` is a finish or a cancel, the entry opens the pane
+   * that ran it. Quiet, like the other entries: no toast (AGENTS.md "Feedback").
+   */
+  recordScriptRun(paneId: string, name: string, end: { ok: boolean; text: string }, now: number) {
+    const entry: NotificationEntry = {
+      id: this.nextId++,
+      paneId,
+      label: name,
+      status: end.ok ? "done" : "error",
+      message: `Script ${name} ${end.text}`,
+      time: now,
+      read: false,
+    };
+    this.entries.update((list) => prependCapped(list, [entry]));
+  }
+
   private silentPrevious: ReadonlyMap<string, number | undefined> = new Map();
 
   /**

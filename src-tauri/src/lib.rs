@@ -31,6 +31,7 @@ mod layout;
 mod layout_file;
 mod machines;
 mod notify_settings;
+mod pane_commands;
 mod paste;
 mod poimen_backend;
 mod poimen_server;
@@ -303,23 +304,6 @@ async fn agent_rename(
     on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
         b.agent_rename(id, name.as_deref())
     })
-    .await
-}
-
-/// Renames a pane; an empty label clears it.
-#[tauri::command]
-async fn pane_rename(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    terminal_id: String,
-    label: Option<String>,
-) -> Result<(), String> {
-    on_routed(
-        backend.inner(),
-        machines.inner(),
-        &terminal_id,
-        move |b, id| b.rename_terminal(id, label.as_deref()),
-    )
     .await
 }
 
@@ -1594,13 +1578,6 @@ fn set_theme(theme: String) -> Result<(), String> {
     settings::save_theme(&home, &theme)
 }
 
-/// Writes only the `colorSchema` setting (the settings view): a name or a `{light, dark}` pair.
-#[tauri::command]
-fn set_color_schema(schema: serde_json::Value) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_color_schema(&home, &schema)
-}
-
 /// Writes only `explorer.roots` (paths under the home directory as `~/…`); the watcher emits it.
 #[tauri::command]
 fn set_explorer_roots(roots: Vec<String>) -> Result<(), String> {
@@ -2195,7 +2172,8 @@ pub fn run() {
             agent_grants::agent_worktree_rule_answer,
             agent_grants::get_worktree_rule,
             agent_grants::set_worktree_rule,
-            pane_rename,
+            pane_commands::pane_rename,
+            pane_commands::pane_mark_seen,
             space_rename,
             terminal_create,
             github_pulls,
@@ -2262,7 +2240,7 @@ pub fn run() {
             project_teardown,
             get_color_schemes,
             set_theme,
-            set_color_schema,
+            settings_write::set_color_schema,
             settings_write::set_sidebar_sort,
             set_explorer_roots,
             settings_write::set_explorer_show_hidden,
@@ -2305,6 +2283,7 @@ pub fn run() {
             settings_write::set_file_links_open,
             settings_write::set_palette,
             settings_write::set_repo_colors,
+            settings_write::set_pinned_scripts,
             schedules::schedules_list,
             schedules::schedules_alerts,
             schedules::schedules_ack_alerts,
@@ -2340,6 +2319,7 @@ pub fn run() {
             scripts::edit::scripts_create,
             scripts::edit::scripts_duplicate,
             scripts::edit::scripts_delete,
+            scripts::run::scripts_run,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,
@@ -3141,8 +3121,7 @@ mod build_layout_tests {
         assert_eq!(rc["bundle"]["createUpdaterArtifacts"], false);
         assert_eq!(rc["plugins"]["updater"]["endpoints"], json!([]));
         // The sidecars are the names the app of each channel looks for beside itself: the server,
-        // the PTY host the server looks for beside itself, the console (`poimen`, `poimen-cli-rc`
-        // on rc so it can sit beside the stable one) and the agent-scripts runner (#1316).
+        // its PTY host, the console (`poimen-cli-rc` on rc) and the agent-scripts runner (#1316).
         for (config, channel, cli) in [
             (&bundle, Channel::Stable, "poimen"),
             (&rc, Channel::Rc, "poimen-cli-rc"),

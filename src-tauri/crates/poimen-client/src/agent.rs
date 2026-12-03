@@ -167,6 +167,15 @@ fn quote(word: &str, kind: ShellKind) -> String {
 }
 
 impl Client {
+    /// Acknowledges the status of the agent in a terminal (`terminal.mark_seen`, #1369).
+    pub fn mark_seen(&self, terminal_id: &str) -> Result<(), crate::ClientError> {
+        let params = poimen_protocol::status::TerminalMarkSeen {
+            terminal_id: terminal_id.into(),
+        };
+        let params = serde_json::to_value(params).unwrap_or_default();
+        self.request("terminal.mark_seen", params).map(drop)
+    }
+
     fn find_terminal(&self, terminal_id: &str) -> Result<Terminal, AgentError> {
         self.list_terminals(None)?
             .into_iter()

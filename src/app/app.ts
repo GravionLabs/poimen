@@ -87,6 +87,9 @@ import { ClaudeLimits } from "./core/claude-limits";
 import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
 import { ScriptsView } from "./scripts/scripts-view";
+import { AgentBoard } from "./agent-board/agent-board";
+import { AgentSeen } from "./core/agent-seen";
+import { boardLanes, laneCounts } from "./core/agent-board";
 import { Keymap } from "./core/keymap";
 import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
@@ -168,6 +171,7 @@ import {
     SettingsView,
     GithubView,
     DeliverView,
+    AgentBoard,
     ScriptsView,
     TabBar,
     TabHead,
@@ -247,6 +251,7 @@ export class App {
   private readonly explorerIcon = viewChild.required<TemplateRef<unknown>>("explorerIcon");
   private readonly notificationsIcon =
     viewChild.required<TemplateRef<unknown>>("notificationsIcon");
+  private readonly agentsIcon = viewChild.required<TemplateRef<unknown>>("agentsIcon");
   private readonly githubIcon = viewChild.required<TemplateRef<unknown>>("githubIcon");
   private readonly deliverIcon = viewChild.required<TemplateRef<unknown>>("deliverIcon");
   private readonly scriptsIcon = viewChild.required<TemplateRef<unknown>>("scriptsIcon");
@@ -254,21 +259,26 @@ export class App {
 
   /** The items of the activity bar, with the SVG templates of app.html. */
   protected readonly activityItems = computed(() =>
-    activityItems({
-      spaces: this.spacesIcon(),
-      explorer: this.explorerIcon(),
-      notifications: this.notificationsIcon(),
-      github: this.githubIcon(),
-      deliver: this.deliverIcon(),
-      scripts: this.scriptsIcon(),
-      settings: this.settingsIcon(),
-    }),
+    activityItems(
+      {
+        spaces: this.spacesIcon(),
+        explorer: this.explorerIcon(),
+        notifications: this.notificationsIcon(),
+        agents: this.agentsIcon(),
+        github: this.githubIcon(),
+        deliver: this.deliverIcon(),
+        scripts: this.scriptsIcon(),
+        settings: this.settingsIcon(),
+      },
+      { agents: `Agents: ${laneCounts(boardLanes(this.store.all()))}` },
+    ),
   );
 
   /** A click on the activity bar: switch the view; the active one collapses the sidebar. */
   protected selectView(id: string): void {
     const tab = tabOf(id);
-    if (tab === "github") this.editor.openGithub();
+    if (tab === "agents") this.editor.openAgents();
+    else if (tab === "github") this.editor.openGithub();
     else if (tab === "deliver") this.editor.openDeliver();
     else if (tab === "scripts") this.editor.openScripts();
     else if (tab === "settings") this.openSettings();
@@ -282,6 +292,7 @@ export class App {
   private readonly attention = inject(Attention);
   private readonly remoteSpaces = inject(RemoteSpaces);
   private readonly agentRuns = inject(AgentRuns);
+  private readonly agentSeen = inject(AgentSeen);
   private readonly center = inject(NotificationCenter);
   protected readonly schedules = inject(Schedules);
   private readonly tokenTotals = inject(TokenTotalsService);
@@ -388,6 +399,8 @@ export class App {
       untracked(() => {
         const observed = this.attention.observe(statuses, viewed, Date.now(), warningIds(panes));
         this.agentRuns.observe(statuses);
+        // A done agent the user looks at is acknowledged on the server (#1369).
+        this.agentSeen.observe(panes, viewed);
         this.center.record(observed, (id) => this.tabTitle(id), Date.now());
         this.center.observeSilent(
           new Map([...panes].map(([id, pane]) => [id, pane.agent_silent_since] as const)),
@@ -515,19 +528,13 @@ export class App {
 
   /** Runs a menu or shortcut action; ids come from the native menu and the shortcut table. */
   protected run(id: string): void {
-    if (id === "openSettings") {
-      this.openSettings();
-      return;
-    }
+    if (id === "openSettings") return this.openSettings();
     if (id === "addMachine" || id === "openMachines") {
       if (id === "addMachine") this.machines.openForm();
       this.editor.openSettings("machines");
       return;
     }
-    if (id === "openGithub") {
-      this.editor.openGithub();
-      return;
-    }
+    if (id === "openGithub") return this.editor.openGithub();
     if (id === "openSetup") return this.onboarding.open();
     const githubPage = githubPageOf(id);
     if (githubPage) {
@@ -535,10 +542,8 @@ export class App {
       this.editor.openGithub();
       return;
     }
-    if (id === "openDeliver") {
-      this.editor.openDeliver();
-      return;
-    }
+    if (id === "openAgents") return this.editor.openAgents();
+    if (id === "openDeliver") return this.editor.openDeliver();
     if (id === "showSpaceOverview") {
       const spaceId = this.focusedSpace();
       if (spaceId) this.editor.openSpace(spaceId);
@@ -553,10 +558,7 @@ export class App {
       return;
     }
     if (id === "openPaneEditor") return this.paneEditors.openActive();
-    if (id === "showChanges") {
-      this.showChangesOfActiveSpace();
-      return;
-    }
+    if (id === "showChanges") return this.showChangesOfActiveSpace();
     if (id === "previewFile") {
       if (!this.editor.previewSelectedFile()) {
         this.spaceActions.notify("Preview File: select a file in a Changes tab first");
@@ -572,10 +574,7 @@ export class App {
     if (id === "deliverMilestone")
       return void this.deliverLauncher.openMilestone(this.activeRepo());
     if (id === "resumeSession") return this.sessionResume.openActive(this.activePaneId());
-    if (id === "openInEditor") {
-      this.externalEditor.openDir(this.activeDir());
-      return;
-    }
+    if (id === "openInEditor") return this.externalEditor.openDir(this.activeDir());
     if (id === "openTerminalHere") return this.openTerminalInSelectedDir();
     if (id === "cleanupTasks") return this.cleanupInActiveRepo();
     if (id === "quitAndStopServer") return this.serverRestart.askQuit();

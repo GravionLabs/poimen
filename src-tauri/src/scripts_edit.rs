@@ -37,10 +37,10 @@ impl Places {
 }
 
 /// A script file inside one of the directories.
-struct Target {
-    path: PathBuf,
+pub(super) struct Target {
+    pub(super) path: PathBuf,
     /// Repository root and relative path, the key in `trustedScripts`; project scripts only.
-    trust: Option<(String, String)>,
+    pub(super) trust: Option<(String, String)>,
 }
 
 /// The answer of `scripts_read`.
@@ -84,7 +84,7 @@ pub enum Created {
 
 /// `file` in the directory of `place`. Anything but a plain `*.md` name is refused, as is a
 /// directory or file that links out of where it belongs.
-fn target(places: &Places, place: Place, file: &str) -> Result<Target, String> {
+pub(super) fn target(places: &Places, place: Place, file: &str) -> Result<Target, String> {
     let mut parts = Path::new(file).components();
     let plain = matches!(
         (parts.next(), parts.next()),

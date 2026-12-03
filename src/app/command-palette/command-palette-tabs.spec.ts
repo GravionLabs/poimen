@@ -27,7 +27,7 @@ describe("command palette keyboard", () => {
       ],
     });
     TestBed.overrideComponent(CommandPalette, {
-      set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [] },
+      set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [], imports: [] },
     });
     const component = TestBed.createComponent(CommandPalette).componentInstance as unknown as {
       key(event: KeyboardEvent): void;

@@ -71,8 +71,8 @@ use poimen_protocol::{
     ServerShutdown, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
     SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, SpaceRename, TabClose, TabCreate,
     TabPlace, TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClearTokens,
-    TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalRename,
-    TerminalReportAgent, TerminalReportTokens, TerminalResize, TerminalStatus,
+    TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent,
+    TerminalReportTokens, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -323,6 +323,7 @@ impl TerminalEntry {
                         Some(b) if b.status == status => b.status_since.or(Some(now_ms)),
                         _ => Some(now_ms),
                     },
+                    seen_at: before.as_ref().and_then(|a| a.seen_at),
                     ..Default::default()
                 };
                 self.osc = Some(next.clone());
@@ -1119,7 +1120,8 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
-        "terminal.rename" => terminal_rename(shared, parsed(request)?),
+        "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
+        "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
         "terminal.close" => terminal_close(shared, parsed(request)?),
         "tab.create" => tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
@@ -1814,19 +1816,6 @@ fn terminal_mut<'a>(
         .ok_or_else(|| not_found("terminal", id))
 }
 
-fn terminal_rename(shared: &Shared, p: TerminalRename) -> ApiResult {
-    let name = require_name(&p.name)?;
-    let mut inner = lock(&shared.inner);
-    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-    entry.info.name = name;
-    let terminal = entry.info.clone();
-    shared.publish(Event::TerminalRenamed {
-        terminal: terminal.clone(),
-    });
-    shared.persist(&inner);
-    Ok(json!({ "terminal": terminal }))
-}
-
 /// Applies an agent report unless it is stale (`seq` not above the last accepted one). The event
 /// is published only when the agent state actually changed.
 /// The least time between two writes of the terminal list for reports that change nothing but
@@ -1889,6 +1878,8 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         message_at,
         reported_at: Some(now_ms),
         status_since,
+        // Kept: it counts only while it is after `status_since`.
+        seen_at: previous.and_then(|a| a.seen_at),
         ..Default::default()
     });
     // Everything but `reported_at` decides whether something changed.

@@ -76,6 +76,8 @@ export class RecentTabs {
         return "Runs";
       case "scripts":
         return "Scripts";
+      case "agents":
+        return "Agents";
       case "space":
         return `Space: ${spaceOfTab(id)}`;
       case "changes":

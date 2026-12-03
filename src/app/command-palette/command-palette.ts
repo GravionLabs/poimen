@@ -17,6 +17,8 @@ import type { PrAction } from "../github/pulls";
 import { EditorTabs } from "../core/editor-tabs";
 import { SnippetRunner } from "../core/snippets";
 import type { PaletteEntry } from "../core/project-entries";
+import { ScriptRuns } from "../core/script-runs";
+import { ScriptInputsDialog } from "../script-inputs-dialog/script-inputs-dialog";
 import {
   HxButton,
   HxTag,
@@ -32,7 +34,7 @@ import { titleParts } from "./title-parts";
 /** The command palette dialog: type to filter, arrows to move, Enter to run, Escape to close. */
 @Component({
   selector: "app-command-palette",
-  imports: [HxButton, HxTag, HxField, HxInput, HxList, HxListRow, HxTooltip],
+  imports: [ScriptInputsDialog, HxButton, HxTag, HxField, HxInput, HxList, HxListRow, HxTooltip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./command-palette.html",
   styleUrl: "./command-palette.css",
@@ -41,6 +43,7 @@ export class CommandPalette {
   protected readonly palette = inject(Palette);
   private readonly tabs = inject(EditorTabs);
   private readonly snippets = inject(SnippetRunner);
+  private readonly scriptRuns = inject(ScriptRuns);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** A poimen command was chosen; the host runs it. */
   readonly commandChosen = output<PoimenCommand["id"]>();
@@ -133,6 +136,7 @@ export class CommandPalette {
     if (item.snippet) void this.snippets.run(item.snippet, this.palette.activePane());
     else if (item.prAction) this.prActionChosen.emit(item.prAction);
     else if (item.agentActionId) this.agentActionChosen.emit(item.agentActionId);
+    else if (item.agentScript) this.scriptRuns.startFocused(item.agentScript);
     else if (item.entry) this.entryChosen.emit(item.entry);
     else if (item.detected) this.entryChosen.emit(item.detected);
     else this.commandChosen.emit(item.command);

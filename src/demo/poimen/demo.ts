@@ -87,6 +87,7 @@ export function createPoimenDemo(): DemoBackend {
     setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
     terminal_input: null,
     tab_focus: null,
+    pane_mark_seen: null,
     project_entries: { commands: [], presets: [], locked: false },
     terminal_resize: null,
     close_terminal: null,

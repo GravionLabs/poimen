@@ -99,6 +99,19 @@ pub struct AgentInfo {
     /// by the next report; never present for another status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silent_since: Option<u64>,
+    /// When a client acknowledged the status (`terminal.mark_seen`, #1369), milliseconds since
+    /// the epoch. The status counts as seen while this is after `status_since`, so a later
+    /// status change needs no reset. The agent board keeps a `done` agent in its Done lane until
+    /// then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at: Option<u64>,
+}
+
+/// `terminal.mark_seen` (#1369): a client acknowledges the status of the agent of a terminal, so
+/// a `done` agent leaves the Done lane of the agent board (`AgentInfo.seen_at`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalMarkSeen {
+    pub terminal_id: String,
 }
 
 /// Params of `terminal.report_model` (#1396): the agent of the terminal now runs `model` (Claude

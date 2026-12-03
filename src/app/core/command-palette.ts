@@ -9,6 +9,9 @@ import { fuzzyRank } from "./fuzzy";
 import { Keymap } from "./keymap";
 import { PaletteVisibility } from "./palette-visibility";
 import { isHidden, sourceShown } from "./palette-settings";
+import { ScriptEntries, type ScriptEntry } from "./script-entries";
+import { ScriptRuns } from "./script-runs";
+import { runBlock } from "./scripts";
 import { ProjectEntries, isSkill, type DetectedEntry, type ProjectEntry } from "./project-entries";
 import type { Terminal } from "./snapshot";
 import type { ShortcutAction } from "./shortcuts";
@@ -69,6 +72,7 @@ export interface PoimenCommand {
     | "quitAndStopServer"
     | "projectEntry"
     | "detectedEntry"
+    | "agentScript"
     | "agentAction"
     | "snippet"
     | "prAction";
@@ -102,6 +106,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "zoomReset", title: "Reset Zoom" },
   { id: "jump", title: "Jump to…" },
   { id: "nextWaiting", title: "Next Waiting Agent" },
+  { id: "openAgents", title: "Open Agents" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
   { id: "toggleSpacePanel", title: "Toggle Space Panel" },
   { id: "nextTab", title: "Next Tab" },
@@ -144,6 +149,8 @@ export interface PaletteItem {
   entry?: ProjectEntry;
   /** A detected script (`command` is `detectedEntry`). */
   detected?: DetectedEntry;
+  /** An agent script of the space or the user (`command` is `agentScript`, #1094). */
+  agentScript?: ScriptEntry;
   /** The line under the title: the command line a detected entry runs. */
   description?: string;
   /** An agent action of the GitHub view (`command` is `agentAction`). */
@@ -195,6 +202,8 @@ export class CommandPalette {
   private readonly pulls = inject(GithubPulls);
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly store = inject(SpacesStore);
+  private readonly scripts = inject(ScriptEntries);
+  private readonly scriptRuns = inject(ScriptRuns);
 
   private readonly _open = signal(false);
   private readonly _query = signal("");
@@ -253,6 +262,7 @@ export class CommandPalette {
         c.id === "quitAndStopServer" ||
         c.id === "projectEntry" ||
         c.id === "detectedEntry" ||
+        c.id === "agentScript" ||
         c.id === "agentAction" ||
         c.id === "snippet" ||
         c.id === "startIssueTask" ||
@@ -265,6 +275,7 @@ export class CommandPalette {
     })),
     ...this.projectItems(),
     ...this.detectedItems(),
+    ...this.scriptItems(),
     ...this.snippetItems(),
     ...this.issueTaskItems(),
     ...this.agentActions.entries().map((e): PaletteItem => ({
@@ -337,6 +348,27 @@ export class CommandPalette {
         detected: d,
         description: d.description,
       }));
+  }
+
+  /**
+   * "Script: <name>" per agent script of the focused space and the user (#1094). One that needs
+   * `{file}` or `{selection}` without an open file preview is disabled with the reason.
+   */
+  private scriptItems(): PaletteItem[] {
+    const context = this.scriptRuns.context();
+    return this.scripts.entries().map((entry) => {
+      const disabled = runBlock(entry.row, context);
+      return {
+        key: `agentScript:${entry.place}:${entry.row.path}`,
+        title: `Script: ${entry.row.name}`,
+        shortcut: "",
+        command: "agentScript",
+        source: "scripts",
+        agentScript: entry,
+        description: entry.row.description ?? undefined,
+        ...(disabled ? { disabled } : {}),
+      };
+    });
   }
 
   /** The pane of the active tab, or `undefined` (no tab, or not a pane). */
@@ -444,6 +476,7 @@ export class CommandPalette {
   /** Opens the palette with an empty query. */
   open(): void {
     void this.project.reload();
+    void this.scripts.reload();
     void this.agentActions.reload();
     this._query.set("");
     this._selected.set(0);

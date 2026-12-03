@@ -1,4 +1,38 @@
 <hx-app-toolbar>
+  @for (script of split().inline; track script.name) {
+    <span slot="end" class="script" [hx-tooltip]="tip(script)">
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        class="item script-button"
+        data-testid="pinned-script"
+        [disabled]="script.reason !== null"
+        (click)="run(script.name)"
+      >
+        {{ script.name }}
+      </button>
+    </span>
+  }
+  @if (split().overflow.length > 0) {
+    <button
+      slot="end"
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="item script-more"
+      data-testid="pinned-more"
+      aria-haspopup="menu"
+      aria-label="More pinned scripts"
+      (click)="openMore($event)"
+    >
+      +{{ split().overflow.length }}
+    </button>
+  }
   <button
     slot="end"
     hx-button
@@ -61,3 +95,12 @@
     <span>{{ theme() }}</span>
   </button>
 </hx-app-toolbar>
+@if (moreAt(); as at) {
+  <app-context-menu
+    label="More pinned scripts"
+    [at]="at"
+    [groups]="moreGroups()"
+    (picked)="pickMore($event.id)"
+    (closed)="moreAt.set(null)"
+  />
+}

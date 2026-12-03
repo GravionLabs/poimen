@@ -67,6 +67,22 @@ pub fn set_repo_colors(colors: serde_json::Value) -> Result<(), String> {
     })
 }
 
+/// Writes only the `colorSchema` setting (the settings view): a name or a `{light, dark}` pair.
+#[tauri::command]
+pub fn set_color_schema(schema: serde_json::Value) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    crate::settings::save_color_schema(&home, &schema)
+}
+
+/// Writes only `pinnedScripts` (the scripts pinned to the toolbar per repository, #1317).
+#[tauri::command]
+pub fn set_pinned_scripts(pinned: serde_json::Value) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::set_pinned_scripts_text(text, &pinned)
+    })
+}
+
 /// Writes only `sidebar.sort` (`manual`, `name`, `attention` or `recent`); the settings watcher
 /// emits the change.
 #[tauri::command]

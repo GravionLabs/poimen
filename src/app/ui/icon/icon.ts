@@ -55,6 +55,13 @@ const STROKES = {
     "M9 18c-4.51 2-5-2-7-2",
   ],
   runs: ["M6 3l14 9-14 9z"],
+  // Lucide "kanban": the Agents tab.
+  agents: [
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+    "M8 7v7",
+    "M12 7v4",
+    "M16 7v9",
+  ],
   // Lucide "scroll-text": the Scripts tab.
   scripts: [
     "M15 12h-5",

@@ -46,3 +46,43 @@
     </div>
   </app-dialog-shell>
 }
+
+@if (scripts.trust(); as script) {
+  <app-dialog-shell
+    size="lg"
+    heading="Trust this script?"
+    label="Trust script"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="answerScript(false)"
+  >
+    <p class="hint" data-testid="script-hint">
+      @if (script.changed) {
+        The script <strong>{{ script.name }}</strong> changed since you trusted it.
+      } @else {
+        The script <strong>{{ script.name }}</strong> of this repository has not been trusted.
+      }
+      It starts an agent with the prompt below. Only trust a repository you know. The trust ends
+      when the file changes.
+    </p>
+    <p class="hint">
+      <code>{{ script.path }}</code>
+    </p>
+    <pre class="script-text" data-testid="script-text">{{ script.text }}</pre>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="cancel"
+        (click)="answerScript(false)"
+      >
+        Cancel
+      </button>
+      <button type="button" hx-button class="confirm" (click)="answerScript(true)">
+        Trust and run
+      </button>
+    </div>
+  </app-dialog-shell>
+}

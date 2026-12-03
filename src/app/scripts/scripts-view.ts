@@ -9,10 +9,28 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxField,
+  HxInput,
+  HxMessage,
+  HxSelect,
+  HxTag,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
 import {
+  missingPinned,
+  type PinnedScriptsMap,
+  scriptRoot,
+  withPinned,
+  withoutPinned,
+} from "../core/pinned-scripts-model";
+import { ScriptRuns } from "../core/script-runs";
+import { SettingsStore } from "../core/settings";
+import {
   focusedScriptSpace,
+  runBlock,
   type ScriptList,
   type ScriptPlace,
   type ScriptRow,
@@ -50,6 +68,7 @@ interface NewScript {
     HxMessage,
     HxSelect,
     HxTag,
+    HxTooltip,
     LoadingRows,
     NgTemplateOutlet,
     ScriptEditor,
@@ -62,6 +81,8 @@ export class ScriptsView {
   private readonly bridge = inject(TauriBridge);
   private readonly editor = inject(EditorTabs);
   private readonly store = inject(SpacesStore);
+  private readonly runs = inject(ScriptRuns);
+  private readonly settings = inject(SettingsStore);
   protected readonly state = inject(ScriptEditorState);
 
   protected readonly creating = signal<NewScript | null>(null);
@@ -86,6 +107,22 @@ export class ScriptsView {
   });
 
   protected readonly list = signal<ScriptList | null>(null);
+
+  /** The repository root the pins of this list belong to; `null` without a project directory. */
+  protected readonly root = computed(() => scriptRoot(this.list()?.projectDir));
+  /** The scripts pinned for `root`, in order. */
+  private readonly pinned = computed(() => {
+    const root = this.root();
+    return root ? (this.settings.settings().pinnedScripts[root] ?? []) : [];
+  });
+  /** Pinned names that are gone, invalid or hidden: shown once with Unpin (#1317). */
+  protected readonly missing = computed(() => {
+    const list = this.list();
+    if (!list) return [];
+    const counts = (row: ScriptRow) => row.errors.length === 0 && row.hidden === null;
+    const available = [...list.project, ...list.user].filter(counts).map((row) => row.name);
+    return missingPinned(this.pinned(), available);
+  });
   protected readonly error = signal<string | null>(null);
 
   private run = 0;
@@ -142,6 +179,50 @@ export class ScriptsView {
 
   protected open(place: ScriptPlace, row: ScriptRow): void {
     void this.state.open({ dir: this.dir(), place, file: row.fileName, path: row.path });
+  }
+
+  /** Why Run is disabled for `row`; `null` when it can run. */
+  protected runReason(row: ScriptRow): string | null {
+    const space = this.space();
+    if (!space || space.remote || !space.dir) return "no space on this machine is focused";
+    return runBlock(row, this.runs.context());
+  }
+
+  /** Run of a row (#1094): in the focused space, in a new pane. */
+  protected runScript(place: ScriptPlace, row: ScriptRow): void {
+    const space = this.space();
+    if (!space?.dir || space.remote || this.runReason(row)) return;
+    this.runs.start(row, place, space.spaceId, space.dir);
+  }
+
+  /** Writes `pinnedScripts` whole; the backend validates it again. */
+  private save(pinned: PinnedScriptsMap): void {
+    void this.settings.write(
+      { pinnedScripts: pinned },
+      "the pinned scripts",
+      "set_pinned_scripts",
+      {
+        pinned,
+      },
+    );
+  }
+
+  private allPinned() {
+    return this.settings.settings().pinnedScripts;
+  }
+
+  protected isPinned(row: ScriptRow): boolean {
+    return this.pinned().includes(row.name);
+  }
+
+  protected pin(row: ScriptRow): void {
+    const root = this.root();
+    if (root) void this.save(withPinned(this.allPinned(), root, row.name));
+  }
+
+  protected unpin(name: string): void {
+    const root = this.root();
+    if (root) void this.save(withoutPinned(this.allPinned(), root, name));
   }
 
   protected askNew(): void {

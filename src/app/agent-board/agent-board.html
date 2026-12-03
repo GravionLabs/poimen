@@ -1,0 +1,33 @@
+<div class="board">
+  @for (column of columns; track column.id) {
+    <section class="lane lane-{{ column.id }}" [attr.aria-labelledby]="'lane-' + column.id">
+      <header class="lane-head">
+        <h2 class="lane-title" [id]="'lane-' + column.id">{{ column.title }}</h2>
+        <span class="lane-count" [attr.aria-label]="lanes()[column.id].length + ' agents'">{{
+          lanes()[column.id].length
+        }}</span>
+      </header>
+      @if (lanes()[column.id].length === 0) {
+        <p class="hint">{{ column.empty }}</p>
+      } @else {
+        <hx-list [attr.aria-label]="column.title">
+          @for (card of lanes()[column.id]; track card.paneId) {
+            <button hx-list-row type="button" class="card" (click)="paneChosen.emit(card.paneId)">
+              <span class="hx-list-row-label card-name">
+                <span class="card-title">{{ card.name }}</span>
+                @if (card.warning) {
+                  <span class="warning">with a warning</span>
+                }
+              </span>
+              <span class="hx-list-row-meta card-age">{{ age(card) }}</span>
+              <span class="card-meta">{{ card.agent }} · {{ card.space }}</span>
+              @if (card.message && (column.id === "needs" || column.id === "done")) {
+                <span class="card-message">{{ card.message }}</span>
+              }
+            </button>
+          }
+        </hx-list>
+      }
+    </section>
+  }
+</div>

@@ -61,6 +61,33 @@
           </ul>
         }
       </section>
+      @if (missing().length > 0) {
+        <section data-testid="pinned-missing" aria-labelledby="scripts-missing">
+          <h2 id="scripts-missing">Pinned scripts</h2>
+          <ul>
+            @for (name of missing(); track name) {
+              <li data-testid="missing">
+                <div class="title">
+                  <span data-testid="missing-name">{{ name }}</span>
+                  <hx-tag severity="warn">pinned, missing</hx-tag>
+                  <span class="spacer"></span>
+                  <button
+                    type="button"
+                    hx-button
+                    variant="outlined"
+                    severity="secondary"
+                    size="small"
+                    data-testid="unpin"
+                    (click)="unpin(name)"
+                  >
+                    Unpin
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
       <section data-testid="user" aria-labelledby="scripts-user">
         <h2 id="scripts-user">User scripts</h2>
         @if (l.user.length === 0) {
@@ -161,6 +188,49 @@
       <hx-tag severity="warn" data-testid="trust">Not trusted</hx-tag>
     } @else if (row.trust === "changed") {
       <hx-tag severity="warn" data-testid="trust">Changed</hx-tag>
+    }
+    @if (row.errors.length === 0) {
+      <span class="spacer"></span>
+      @if (root()) {
+        @if (isPinned(row)) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            data-testid="unpin"
+            (click)="unpin(row.name)"
+          >
+            Unpin
+          </button>
+        } @else if (!row.hidden) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            data-testid="pin"
+            (click)="pin(row)"
+          >
+            Pin to toolbar
+          </button>
+        }
+      }
+      <span [hx-tooltip]="runReason(row) ?? ''">
+        <button
+          type="button"
+          hx-button
+          size="small"
+          data-testid="run"
+          [attr.data-reason]="runReason(row)"
+          [disabled]="runReason(row) !== null"
+          (click)="runScript(place, row)"
+        >
+          Run
+        </button>
+      </span>
     }
   </div>
   @if (row.description) {
