@@ -4,6 +4,7 @@
 //! `scripts_edit.rs`; nothing here runs a script.
 
 use agent_scripts::dir::{self, Entry, Source};
+use agent_scripts::expand;
 use notify::{EventKind, RecursiveMode, Watcher};
 use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trusted_scripts};
 use serde::Serialize;
@@ -32,6 +33,22 @@ pub struct ScriptRow {
     pub hidden: Option<String>,
     /// Project scripts only; user scripts need no trust.
     pub trust: Option<ScriptTrust>,
+    /// The declared inputs, by name; a run asks for them first (#1094).
+    pub inputs: Vec<ScriptInput>,
+    /// The prompt uses `{file}`: a run needs a file.
+    pub uses_file: bool,
+    /// The prompt uses `{selection}`: a run needs selected text.
+    pub uses_selection: bool,
+}
+
+/// One declared input of a script.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptInput {
+    pub name: String,
+    pub description: Option<String>,
+    pub default: Option<String>,
+    pub required: bool,
 }
 
 /// The answer of `scripts_list`.
@@ -54,6 +71,8 @@ pub(crate) fn text(path: &Path) -> String {
 
 fn row(entry: Entry) -> ScriptRow {
     let name = entry.name().to_owned();
+    let mut inputs = Vec::new();
+    let (mut uses_file, mut uses_selection) = (false, false);
     let (file, description, harness, triggers, errors) = match entry.script {
         Ok(s) => {
             // `{ schedule, timezone }` (ADR 0020); the library keeps the entries as written.
@@ -69,6 +88,19 @@ fn row(entry: Entry) -> ScriptRow {
                     }
                 })
                 .collect();
+            inputs = s
+                .inputs
+                .iter()
+                .map(|(name, input)| ScriptInput {
+                    name: name.clone(),
+                    description: input.description.clone(),
+                    default: input.default.clone(),
+                    required: input.required,
+                })
+                .collect();
+            let used = expand::placeholders(&s.prompt);
+            uses_file = used.contains(&"file");
+            uses_selection = used.contains(&"selection");
             (s.file, s.description, Some(s.harness), triggers, Vec::new())
         }
         Err(i) => {
@@ -89,6 +121,9 @@ fn row(entry: Entry) -> ScriptRow {
         errors,
         hidden: None,
         trust: None,
+        inputs,
+        uses_file,
+        uses_selection,
     }
 }
 
@@ -316,6 +351,9 @@ pub fn scripts_unwatch(watches: State<'_, Watches>, dir: Option<String>) {
 
 #[path = "scripts_edit.rs"]
 pub mod edit;
+
+#[path = "scripts_run.rs"]
+pub mod run;
 
 #[cfg(test)]
 #[path = "scripts_tests.rs"]

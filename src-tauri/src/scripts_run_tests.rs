@@ -1,0 +1,338 @@
+use super::*;
+use crate::test_dir::TestDir;
+use poimen_core::script_trust::trusted_scripts;
+
+/// SHA-256 of [`PLAIN`], computed outside the code under test (`sha256sum`).
+const PLAIN_SHA: &str = "0351d2555d09c4b5ee814cec42c151625ee3c988683a6512b8928ee5443d5f87";
+const PLAIN: &str = "---\ndescription: Does it\n---\nPrompt.\n";
+const RUNNER: &str = "/opt/poimen/agent-scripts";
+
+struct Fixture {
+    _dir: TestDir,
+    home: PathBuf,
+    repo: PathBuf,
+    user: PathBuf,
+    selections: PathBuf,
+}
+
+fn fixture(name: &str) -> Fixture {
+    let dir = TestDir::new(&format!("poimen-scripts-run-{name}-"));
+    let repo = dir.join("repo");
+    let user = dir.join("user/scripts");
+    let home = dir.join("home");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(repo.join(".agents/scripts")).unwrap();
+    std::fs::create_dir_all(&user).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let selections = dir.join("selections");
+    Fixture {
+        _dir: dir,
+        home,
+        repo,
+        user,
+        selections,
+    }
+}
+
+impl Fixture {
+    fn project(&self, file: &str, text: &str) {
+        std::fs::write(self.repo.join(".agents/scripts").join(file), text).unwrap();
+    }
+
+    fn user(&self, file: &str, text: &str) {
+        std::fs::write(self.user.join(file), text).unwrap();
+    }
+
+    fn prepare(&self, place: Place, request: Request) -> Result<Prepared, String> {
+        let request = Request {
+            place: Some(place),
+            ..request
+        };
+        prepare(
+            &Places::new(Some(&self.repo), Some(self.user.clone())),
+            Some(&self.home),
+            &trusted_scripts(&self.home),
+            Path::new(RUNNER),
+            &text(&self.repo),
+            &request,
+            &self.selections,
+        )
+    }
+}
+
+fn request(file: &str) -> Request {
+    Request {
+        file: file.into(),
+        ..Request::default()
+    }
+}
+
+fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect()
+}
+
+fn argv_of(prepared: Result<Prepared, String>) -> Vec<String> {
+    match prepared {
+        Ok(Prepared::Ready { argv, .. }) => argv,
+        other => panic!("expected a run, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_argv_has_the_hash_the_directory_inputs_the_file_and_the_selection_file() {
+    let argv = run_argv(
+        Path::new(RUNNER),
+        "/r/.agents/scripts/a.md",
+        "abc123",
+        "/r",
+        &map(&[("focus", "security"), ("scope", "a b")]),
+        Some("src/main.rs"),
+        Some(Path::new("/tmp/selection.txt")),
+    );
+    assert_eq!(
+        argv,
+        [
+            RUNNER,
+            "run",
+            "/r/.agents/scripts/a.md",
+            "--expect-sha256=abc123",
+            "--dir=/r",
+            "--input=focus=security",
+            "--input=scope=a b",
+            "--file=src/main.rs",
+            "--selection-file=/tmp/selection.txt",
+        ]
+    );
+}
+
+#[test]
+fn values_stay_single_arguments_whatever_they_contain() {
+    let argv = run_argv(
+        Path::new(RUNNER),
+        "/r/a.md",
+        "h",
+        "/my repo",
+        &map(&[("x", "$(touch pwned); `id` \"q\" 'q' && -rf\nnext")]),
+        Some("-weird file.rs"),
+        None,
+    );
+    // One element per value, and a value that starts with `-` stays attached to its flag.
+    assert_eq!(argv.len(), 7);
+    assert_eq!(argv[4], "--dir=/my repo");
+    assert_eq!(
+        argv[5],
+        "--input=x=$(touch pwned); `id` \"q\" 'q' && -rf\nnext"
+    );
+    assert_eq!(argv[6], "--file=-weird file.rs");
+}
+
+#[test]
+fn a_user_script_runs_without_trust_and_with_the_hash_of_its_read() {
+    let f = fixture("user");
+    f.user("plain.md", PLAIN);
+    let argv = argv_of(f.prepare(Place::User, request("plain.md")));
+    assert_eq!(argv[3], format!("--expect-sha256={PLAIN_SHA}"));
+    assert_eq!(argv[2], text(&f.user.join("plain.md")));
+    assert!(trusted_scripts(&f.home).is_empty());
+}
+
+#[test]
+fn an_untrusted_project_script_asks_with_the_text_and_the_hash_and_stores_nothing() {
+    let f = fixture("ask");
+    f.project("plain.md", PLAIN);
+    let prepared = f.prepare(Place::Project, request("plain.md")).unwrap();
+    let Prepared::Ask(ask) = prepared else {
+        panic!("expected a question");
+    };
+    assert_eq!(ask.name, "plain");
+    assert_eq!(ask.text, PLAIN);
+    assert_eq!(ask.hash, PLAIN_SHA);
+    assert!(!ask.changed);
+    assert!(trusted_scripts(&f.home).is_empty());
+}
+
+#[test]
+fn trusting_the_hash_of_the_dialog_stores_it_and_runs_with_it() {
+    let f = fixture("trust");
+    f.project("plain.md", PLAIN);
+    let argv = argv_of(f.prepare(
+        Place::Project,
+        Request {
+            trusted_hash: Some(PLAIN_SHA.into()),
+            ..request("plain.md")
+        },
+    ));
+    assert_eq!(argv[3], format!("--expect-sha256={PLAIN_SHA}"));
+    let stored = trusted_scripts(&f.home);
+    assert_eq!(
+        stored[&text(&f.repo)][".agents/scripts/plain.md"],
+        PLAIN_SHA
+    );
+    // Trusted now: the next run needs no answer.
+    argv_of(f.prepare(Place::Project, request("plain.md")));
+}
+
+#[test]
+fn a_file_changed_after_the_dialog_asks_again_and_stores_nothing() {
+    let f = fixture("stale");
+    f.project("plain.md", "---\ndescription: Edited\n---\nOther prompt.\n");
+    let prepared = f
+        .prepare(
+            Place::Project,
+            Request {
+                trusted_hash: Some(PLAIN_SHA.into()),
+                ..request("plain.md")
+            },
+        )
+        .unwrap();
+    let Prepared::Ask(ask) = prepared else {
+        panic!("expected a question");
+    };
+    assert_ne!(ask.hash, PLAIN_SHA);
+    assert!(ask.text.contains("Other prompt."));
+    assert!(trusted_scripts(&f.home).is_empty());
+}
+
+#[test]
+fn a_trusted_script_that_changed_asks_again_and_says_it_changed() {
+    let f = fixture("changed");
+    f.project("plain.md", PLAIN);
+    argv_of(f.prepare(
+        Place::Project,
+        Request {
+            trusted_hash: Some(PLAIN_SHA.into()),
+            ..request("plain.md")
+        },
+    ));
+    f.project("plain.md", "---\ndescription: Does more\n---\nPrompt.\n");
+    let Ok(Prepared::Ask(ask)) = f.prepare(Place::Project, request("plain.md")) else {
+        panic!("expected a question");
+    };
+    assert!(ask.changed);
+}
+
+#[test]
+fn a_required_input_without_a_value_or_default_refuses_the_start() {
+    let f = fixture("inputs");
+    f.user(
+        "ask.md",
+        "---\ninputs:\n  topic:\n    description: What\n  tone:\n    default: calm\n---\nWrite about {topic} in a {tone} way.\n",
+    );
+    let refused = f.prepare(Place::User, request("ask.md")).unwrap_err();
+    assert!(refused.contains("topic"), "{refused}");
+    // A default needs no value; an input the script does not declare is not passed on.
+    let argv = argv_of(f.prepare(
+        Place::User,
+        Request {
+            inputs: map(&[("topic", "rust"), ("other", "x")]),
+            ..request("ask.md")
+        },
+    ));
+    assert!(argv.contains(&"--input=topic=rust".to_owned()));
+    assert!(!argv.iter().any(|a| a.contains("other")));
+}
+
+#[test]
+fn file_and_selection_are_needed_only_where_the_prompt_uses_them() {
+    let f = fixture("builtins");
+    f.user("plain.md", PLAIN);
+    f.user("file.md", "---\ndescription: d\n---\nLook at {file}.\n");
+    f.user("sel.md", "---\ndescription: d\n---\nExplain {selection}.\n");
+    assert_eq!(
+        f.prepare(Place::User, request("file.md")).unwrap_err(),
+        "needs an open file"
+    );
+    assert_eq!(
+        f.prepare(Place::User, request("sel.md")).unwrap_err(),
+        "needs a selection"
+    );
+    // An empty selection is none.
+    let empty = Request {
+        selection: Some(String::new()),
+        ..request("sel.md")
+    };
+    assert_eq!(
+        f.prepare(Place::User, empty).unwrap_err(),
+        "needs a selection"
+    );
+    // A script that does not use them gets neither.
+    let argv = argv_of(f.prepare(
+        Place::User,
+        Request {
+            active_file: Some("a.rs".into()),
+            selection: Some("text".into()),
+            ..request("plain.md")
+        },
+    ));
+    assert_eq!(argv.len(), 5);
+    assert!(!f.selections.exists());
+}
+
+#[test]
+fn a_selection_goes_to_a_private_file_the_runner_reads() {
+    let f = fixture("selection");
+    f.user(
+        "sel.md",
+        "---\ndescription: d\n---\nExplain {selection} of {file}.\n",
+    );
+    let argv = argv_of(f.prepare(
+        Place::User,
+        Request {
+            active_file: Some("src/a.rs".into()),
+            selection: Some("fn main() {}\n".into()),
+            ..request("sel.md")
+        },
+    ));
+    let file = argv
+        .iter()
+        .find_map(|a| a.strip_prefix("--selection-file="))
+        .expect("a selection file");
+    assert!(Path::new(file).starts_with(&f.selections));
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "fn main() {}\n");
+    assert!(argv.contains(&"--file=src/a.rs".to_owned()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{mode:o}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_selection_directory_open_to_others_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture("open-dir");
+    std::fs::create_dir_all(&f.selections).unwrap();
+    std::fs::set_permissions(&f.selections, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let err = write_selection(&f.selections, "text").unwrap_err();
+    assert!(err.contains("not private"), "{err}");
+    assert_eq!(std::fs::read_dir(&f.selections).unwrap().count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_as_selection_directory_is_refused() {
+    let f = fixture("link-dir");
+    let target = f.home.join("elsewhere");
+    std::fs::create_dir_all(&target).unwrap();
+    std::os::unix::fs::symlink(&target, &f.selections).unwrap();
+    let err = write_selection(&f.selections, "text").unwrap_err();
+    assert!(err.contains("not a directory"), "{err}");
+}
+
+#[test]
+fn an_invalid_script_and_a_foreign_file_name_start_nothing() {
+    let f = fixture("invalid");
+    f.user("broken.md", "no frontmatter\n");
+    let invalid = f.prepare(Place::User, request("broken.md")).unwrap_err();
+    assert!(invalid.contains("not a valid script"), "{invalid}");
+    let outside = f.prepare(Place::User, request("../x.md")).unwrap_err();
+    assert!(
+        outside.contains("not the file name of a script"),
+        "{outside}"
+    );
+}

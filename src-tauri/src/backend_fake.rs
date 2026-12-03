@@ -145,6 +145,20 @@ impl Backend for FakeBackend {
         Ok(Some(format!("{space_id}:t{n}")))
     }
 
+    fn create_program_terminal(
+        &self,
+        space_id: &str,
+        cwd: &str,
+        name: &str,
+        argv: &[String],
+    ) -> Result<Option<String>, String> {
+        let n = self.record(format!(
+            "create_program_terminal {space_id} {cwd} {name} {}",
+            argv.join(" ")
+        ))?;
+        Ok(Some(format!("{space_id}:t{n}")))
+    }
+
     fn split(
         &self,
         target: &str,

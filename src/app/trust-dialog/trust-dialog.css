@@ -23,3 +23,16 @@ code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.script-text {
+  margin: calc(var(--h-space-1) * 1.5) 0 0;
+  padding: var(--h-space-2);
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--h-font-size-xs);
+}

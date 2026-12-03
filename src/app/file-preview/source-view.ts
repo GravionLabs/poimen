@@ -23,6 +23,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { diffThemeRules } from "../changes/diff-editor";
 import { diffHighlight, loadLanguage } from "../changes/diff-language";
+import { PreviewSelections } from "../core/preview-selection";
 
 /** The user's or a reload's change of the text, with the editor state that holds the history. */
 export interface SourceEdit {
@@ -105,6 +106,7 @@ export class SourceView {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
+  private readonly selections = inject(PreviewSelections);
   private view: EditorView | null = null;
   private builtFor: string | null = null;
   private generation = 0;
@@ -164,6 +166,7 @@ export class SourceView {
       // Not an extension: the state outlives this component.
       dispatchTransactions: (transactions, target) => {
         target.update(transactions);
+        if (transactions.some((t) => t.selection || t.docChanged)) this.reportSelection(target);
         if (transactions.some((t) => t.docChanged)) {
           const next = target.state.doc.toString();
           this.source.set(next);
@@ -202,6 +205,12 @@ export class SourceView {
     });
   }
 
+  /** Tells `PreviewSelections` what is selected (`{selection}` of an agent script, #1094). */
+  private reportSelection(view: EditorView): void {
+    const { from, to } = view.state.selection.main;
+    this.selections.set(this.filePath(), from === to ? "" : view.state.sliceDoc(from, to));
+  }
+
   private show(text: string): void {
     const view = this.view;
     if (!view) return;
@@ -228,6 +237,7 @@ export class SourceView {
 
   private dispose(): void {
     this.generation++;
+    if (this.builtFor !== null) this.selections.set(this.builtFor, "");
     this.view?.destroy();
     this.view = null;
     this.builtFor = null;

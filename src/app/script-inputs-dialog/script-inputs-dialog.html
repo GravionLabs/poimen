@@ -1,0 +1,45 @@
+@if (runs.inputs(); as request) {
+  <app-dialog-shell
+    size="md"
+    [heading]="'Run script ' + request.row.name"
+    (cancelled)="runs.cancelInputs()"
+  >
+    <form (submit)="$event.preventDefault(); runs.submitInputs()" aria-label="Inputs of the script">
+      @if (request.row.description) {
+        <p class="hint">{{ request.row.description }}</p>
+      }
+      @for (input of request.row.inputs; track input.name) {
+        <hx-field
+          [label]="input.name + (input.required && input.default === null ? ' *' : '')"
+          [hint]="input.description ?? ''"
+          [error]="request.missing.includes(input.name) ? input.name + ' is required' : null"
+        >
+          <input
+            hx-input
+            size="small"
+            type="text"
+            [name]="input.name"
+            [value]="request.inputs[input.name]"
+            [placeholder]="input.default ?? ''"
+            [attr.data-dialog-focus]="$first ? '' : null"
+            [attr.data-testid]="'input-' + input.name"
+            (input)="type(input.name, $event)"
+          />
+        </hx-field>
+      }
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="cancel"
+          (click)="runs.cancelInputs()"
+        >
+          Cancel
+        </button>
+        <button type="submit" hx-button class="confirm">Run</button>
+      </div>
+    </form>
+  </app-dialog-shell>
+}

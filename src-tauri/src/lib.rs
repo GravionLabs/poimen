@@ -2325,6 +2325,7 @@ pub fn run() {
             scripts::edit::scripts_create,
             scripts::edit::scripts_duplicate,
             scripts::edit::scripts_delete,
+            scripts::run::scripts_run,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,
@@ -3126,8 +3127,7 @@ mod build_layout_tests {
         assert_eq!(rc["bundle"]["createUpdaterArtifacts"], false);
         assert_eq!(rc["plugins"]["updater"]["endpoints"], json!([]));
         // The sidecars are the names the app of each channel looks for beside itself: the server,
-        // the PTY host the server looks for beside itself, the console (`poimen`, `poimen-cli-rc`
-        // on rc so it can sit beside the stable one) and the agent-scripts runner (#1316).
+        // its PTY host, the console (`poimen-cli-rc` on rc) and the agent-scripts runner (#1316).
         for (config, channel, cli) in [
             (&bundle, Channel::Stable, "poimen"),
             (&rc, Channel::Rc, "poimen-cli-rc"),

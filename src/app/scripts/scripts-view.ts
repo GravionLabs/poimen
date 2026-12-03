@@ -9,10 +9,20 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxField,
+  HxInput,
+  HxMessage,
+  HxSelect,
+  HxTag,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
+import { ScriptRuns } from "../core/script-runs";
 import {
   focusedScriptSpace,
+  runBlock,
   type ScriptList,
   type ScriptPlace,
   type ScriptRow,
@@ -50,6 +60,7 @@ interface NewScript {
     HxMessage,
     HxSelect,
     HxTag,
+    HxTooltip,
     LoadingRows,
     NgTemplateOutlet,
     ScriptEditor,
@@ -62,6 +73,7 @@ export class ScriptsView {
   private readonly bridge = inject(TauriBridge);
   private readonly editor = inject(EditorTabs);
   private readonly store = inject(SpacesStore);
+  private readonly runs = inject(ScriptRuns);
   protected readonly state = inject(ScriptEditorState);
 
   protected readonly creating = signal<NewScript | null>(null);
@@ -142,6 +154,20 @@ export class ScriptsView {
 
   protected open(place: ScriptPlace, row: ScriptRow): void {
     void this.state.open({ dir: this.dir(), place, file: row.fileName, path: row.path });
+  }
+
+  /** Why Run is disabled for `row`; `null` when it can run. */
+  protected runReason(row: ScriptRow): string | null {
+    const space = this.space();
+    if (!space || space.remote || !space.dir) return "no space on this machine is focused";
+    return runBlock(row, this.runs.context());
+  }
+
+  /** Run of a row (#1094): in the focused space, in a new pane. */
+  protected runScript(place: ScriptPlace, row: ScriptRow): void {
+    const space = this.space();
+    if (!space?.dir || space.remote || this.runReason(row)) return;
+    this.runs.start(row, place, space.spaceId, space.dir);
   }
 
   protected askNew(): void {
