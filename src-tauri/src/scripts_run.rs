@@ -90,14 +90,54 @@ pub fn run_argv(
 static SELECTIONS: AtomicU64 = AtomicU64::new(0);
 const SELECTION_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Writes `selection` to a new private file in `dir` and drops the files of older runs there.
-fn write_selection(dir: &Path, selection: &str) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+/// Makes sure `dir` exists and is a private directory (no symlink, mode 0700). A directory
+/// somebody else made, or one open to others, is refused: another user could swap the file
+/// between its write and the runner's read. Nothing is repaired in a directory we did not create.
+fn private_dir(dir: &Path) -> Result<(), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", dir.display());
+    if let Some(parent) = dir.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
+    }
+    match std::fs::create_dir(dir) {
+        Ok(()) => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                    .map_err(|e| fail(&e))?;
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(fail(&e)),
+    }
+    let meta = std::fs::symlink_metadata(dir).map_err(|e| fail(&e))?;
+    if !meta.is_dir() {
+        return Err(fail(&"not a directory"));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        if meta.permissions().mode() & 0o077 != 0 {
+            return Err(fail(&"not private (needs mode 0700)"));
+        }
     }
+    Ok(())
+}
+
+/// The per-user directory of the selection files: the runtime dir of the session, else the cache
+/// under the home directory. Never the shared temp dir.
+fn selections_dir(home: Option<&Path>) -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join(".cache")))
+        .ok_or("no per-user directory for the selection")?;
+    Ok(base.join("poimen-script-selections"))
+}
+
+/// Writes `selection` to a new private file in `dir` and drops the files of older runs there.
+fn write_selection(dir: &Path, selection: &str) -> Result<PathBuf, String> {
+    private_dir(dir)?;
     for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let aged = old
             .metadata()
@@ -247,7 +287,7 @@ pub async fn scripts_run(
             selection,
             trusted_hash,
         };
-        let selections = std::env::temp_dir().join("poimen-script-selections");
+        let selections = selections_dir(home.as_deref())?;
         match prepare(
             &places,
             home.as_deref(),

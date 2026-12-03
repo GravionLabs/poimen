@@ -301,6 +301,29 @@ fn a_selection_goes_to_a_private_file_the_runner_reads() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_selection_directory_open_to_others_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture("open-dir");
+    std::fs::create_dir_all(&f.selections).unwrap();
+    std::fs::set_permissions(&f.selections, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let err = write_selection(&f.selections, "text").unwrap_err();
+    assert!(err.contains("not private"), "{err}");
+    assert_eq!(std::fs::read_dir(&f.selections).unwrap().count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_as_selection_directory_is_refused() {
+    let f = fixture("link-dir");
+    let target = f.home.join("elsewhere");
+    std::fs::create_dir_all(&target).unwrap();
+    std::os::unix::fs::symlink(&target, &f.selections).unwrap();
+    let err = write_selection(&f.selections, "text").unwrap_err();
+    assert!(err.contains("not a directory"), "{err}");
+}
+
 #[test]
 fn an_invalid_script_and_a_foreign_file_name_start_nothing() {
     let f = fixture("invalid");
