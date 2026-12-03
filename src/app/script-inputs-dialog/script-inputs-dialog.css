@@ -1,0 +1,9 @@
+.hint {
+  margin: 0 0 var(--h-space-2);
+  opacity: 0.8;
+}
+
+hx-field {
+  display: block;
+  margin-bottom: var(--h-space-2);
+}

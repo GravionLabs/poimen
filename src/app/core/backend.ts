@@ -20,6 +20,8 @@ export interface BackendEvent {
     agent_title?: string;
     reason?: string;
     awake?: boolean;
+    /** `terminal.exited`: how the process ended; absent when a signal ended it. */
+    exit_code?: number | null;
   } | null;
 }
 

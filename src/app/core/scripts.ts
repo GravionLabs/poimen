@@ -28,6 +28,83 @@ export interface ScriptRow {
   hidden: string | null;
   /** Project scripts only. */
   trust: "trusted" | "untrusted" | "changed" | null;
+  /** The declared inputs; a run asks for them first. */
+  inputs: readonly ScriptInput[];
+  /** The prompt uses `{file}`. */
+  usesFile: boolean;
+  /** The prompt uses `{selection}`. */
+  usesSelection: boolean;
+}
+
+/** One declared input of a script (#1094). */
+export interface ScriptInput {
+  name: string;
+  description: string | null;
+  default: string | null;
+  required: boolean;
+}
+
+/** What the active file preview gives a run: `{file}` and `{selection}` (#1094). */
+export interface RunContext {
+  file: string | null;
+  selection: string | null;
+}
+
+/** The answer of `scripts_run` (`src-tauri/src/scripts_run.rs`). */
+export type ScriptRunOutcome =
+  | { status: "started"; terminalId: string; name: string }
+  | { status: "ask"; name: string; path: string; text: string; hash: string; changed: boolean };
+
+/**
+ * Why `row` cannot run with `context` (shown as the tooltip of its disabled entry); `null` when it
+ * can. A script that does not use `{file}` or `{selection}` needs neither.
+ */
+export function runBlock(row: ScriptRow, context: RunContext): string | null {
+  if (row.errors.length > 0) return "the script is invalid";
+  if (row.usesFile && !context.file) return "needs an open file";
+  if (row.usesSelection && !context.selection) return "needs a selection";
+  return null;
+}
+
+/** How a run ended, from the exit code of its pane (ADR 0019 exit codes); `null`: a signal. */
+export function runEnd(code: number | null | undefined): { ok: boolean; text: string } {
+  switch (code) {
+    case 0:
+      return { ok: true, text: "finished" };
+    case 2:
+      return { ok: false, text: "was refused: invalid script or arguments" };
+    case 3:
+      return { ok: false, text: "failed: the agent could not be started" };
+    case 4:
+      return { ok: false, text: "failed" };
+    case 5:
+      return { ok: false, text: "timed out" };
+    case 6:
+      return { ok: false, text: "was refused" };
+    case 130:
+    case 143:
+      return { ok: true, text: "was cancelled" };
+    case null:
+    case undefined:
+      return { ok: true, text: "was cancelled" };
+    default:
+      return { ok: false, text: `ended with exit code ${code}` };
+  }
+}
+
+/** The value a field starts with: the default of the input, else empty. */
+export function inputStart(input: ScriptInput): string {
+  return input.default ?? "";
+}
+
+/** The inputs that need a value: required, without a default and still empty. */
+export function missingInputs(
+  inputs: readonly ScriptInput[],
+  values: Readonly<Record<string, string>>,
+): string[] {
+  return inputs
+    .filter((i) => i.required && i.default === null && !(values[i.name] ?? "").trim())
+    .map((i) => i.name);
 }
 
 /** The directory a script lives in. */
@@ -63,6 +140,7 @@ export interface ScriptsChanged {
 
 /** The space whose scripts are listed, with its directory (`undefined` when unknown). */
 export interface ScriptSpace {
+  spaceId: string;
   label: string;
   dir: string | undefined;
   /** The space lives on another machine (#280). */
@@ -89,6 +167,7 @@ export function focusedScriptSpace(
       (paneId === null ? undefined : terminals.get(paneId)) ??
       [...terminals.values()].find((t) => t.space_id === space.space_id);
     return {
+      spaceId: space.space_id,
       label: space.label,
       dir: space.cwd || (pane && paneDir(pane)),
       remote: space.machine !== undefined,

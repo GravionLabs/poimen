@@ -223,6 +223,31 @@ pub trait Backend: Send + Sync {
     fn rename_space(&self, space_id: &str, label: &str) -> Result<(), String>;
     /// A new terminal in a space (a new tab); returns its id.
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String>;
+    /// A new terminal in a space that runs `argv` (a program and its arguments, never through a
+    /// shell) in `cwd`, named `name`, for the terminal panel (ADR 0010, ADR 0019); returns its id.
+    /// Only a backend with a poimen-server client can.
+    fn create_program_terminal(
+        &self,
+        space_id: &str,
+        cwd: &str,
+        name: &str,
+        argv: &[String],
+    ) -> Result<Option<String>, String> {
+        let client = self
+            .agent_client()
+            .ok_or("this backend cannot run a program in a terminal")?;
+        let created = client
+            .create_terminal(&poimen_client::protocol::TerminalCreate {
+                space_id: space_id.into(),
+                cwd: Some(cwd.to_owned()),
+                name: Some(name.to_owned()),
+                command: Some(argv.to_vec()),
+                placement: Some(poimen_client::protocol::Placement::Panel),
+                ..Default::default()
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Some(created.id))
+    }
     /// A split is a new terminal next to `target`; `ratio` is the share the target keeps.
     fn split(
         &self,

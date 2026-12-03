@@ -260,3 +260,35 @@ fn reading_the_scripts_reports_no_change() {
     f.list(&TrustedScripts::new());
     assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
 }
+
+#[test]
+fn a_row_lists_the_inputs_and_whether_the_prompt_needs_a_file_or_a_selection() {
+    let f = fixture("needs");
+    f.user(
+        "ask.md",
+        "---\ninputs:\n  topic:\n    description: What to write about\n  tone:\n    default: calm\n---\nWrite about {topic} in {tone}: {selection}\n",
+    );
+    f.user("plain.md", PLAIN);
+    let list = f.list(&TrustedScripts::new());
+    let ask = list.user.iter().find(|r| r.name == "ask").unwrap();
+    assert_eq!(
+        ask.inputs,
+        [
+            ScriptInput {
+                name: "tone".into(),
+                description: None,
+                default: Some("calm".into()),
+                required: false,
+            },
+            ScriptInput {
+                name: "topic".into(),
+                description: Some("What to write about".into()),
+                default: None,
+                required: true,
+            },
+        ]
+    );
+    assert!(ask.uses_selection && !ask.uses_file);
+    let plain = list.user.iter().find(|r| r.name == "plain").unwrap();
+    assert!(plain.inputs.is_empty() && !plain.uses_selection && !plain.uses_file);
+}

@@ -162,6 +162,22 @@
     } @else if (row.trust === "changed") {
       <hx-tag severity="warn" data-testid="trust">Changed</hx-tag>
     }
+    @if (row.errors.length === 0) {
+      <span class="spacer"></span>
+      <span [hx-tooltip]="runReason(row) ?? ''">
+        <button
+          type="button"
+          hx-button
+          size="small"
+          data-testid="run"
+          [attr.data-reason]="runReason(row)"
+          [disabled]="runReason(row) !== null"
+          (click)="runScript(place, row)"
+        >
+          Run
+        </button>
+      </span>
+    }
   </div>
   @if (row.description) {
     <p data-testid="description">{{ row.description }}</p>

@@ -44,7 +44,7 @@ function placeWith(openTabs: string[]) {
     ],
   });
   TestBed.overrideComponent(CommandPalette, {
-    set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [] },
+    set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [], imports: [] },
   });
   const fixture = TestBed.createComponent(CommandPalette);
   fixture.detectChanges();
@@ -74,7 +74,7 @@ describe("CommandPalette run", () => {
       ],
     });
     TestBed.overrideComponent(CommandPalette, {
-      set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [] },
+      set: { template: "", templateUrl: undefined, styleUrl: undefined, styles: [], imports: [] },
     });
     const component = TestBed.createComponent(CommandPalette).componentInstance;
     const chosen: string[] = [];
