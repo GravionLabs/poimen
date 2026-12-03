@@ -5,7 +5,27 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.50.0] — 2026-12-03
+
+### Bug Fixes
+- **ci**: Issues runs on pull_request instead of pull_request_target (#1618)
+
+
+### Documentation
+- **adr**: User-defined status of a space and a space board (#1373) (#1588)
+
+
+### Features
+- **board**: Agent board with the lanes Needs you, Working, Done and Idle (#1369) (#1587)
+- **scripts**: Run an agent script from the palette and the Scripts tab (#1094) (#1592)
+- **scripts**: Pin agent scripts as buttons in the space toolbar (#1317) (#1616)
+
+
 ## [0.49.0] — 2026-12-03
+
+### Documentation
+- Update CHANGELOG.md for v0.49.0 [skip ci]
+
 
 ### Features
 - **server**: Report the model of an agent from the Claude Code hooks (#1396) (#1585)
