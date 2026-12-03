@@ -7,6 +7,8 @@ import { layoutConfig, parseNamedLayouts, type NamedLayout } from "./named-layou
 import { parseSpaceTemplates, templateConfig, type SpaceTemplate } from "./space-templates";
 import { parseTrusted } from "./trusted-projects";
 import { DEFAULT_PALETTE, parsePalette, type PaletteSettings } from "./palette-settings";
+import { parsePinnedScripts, type PinnedScriptsMap } from "./pinned-scripts-model";
+import { parseColorSchema } from "./color-scheme";
 import { parseRepoColors, type RepoColors } from "./repo-color";
 import { parseSidebarRows } from "./sidebar-rows-settings";
 import { parseSnippets, type Snippet } from "./snippets-model";
@@ -298,6 +300,8 @@ export interface Settings {
   palette: PaletteSettings;
   /** `repoColors`: the chosen color mark per git common dir (#1433). */
   repoColors: RepoColors;
+  /** `pinnedScripts`: repository root to the scripts pinned to the space toolbar (#1317). */
+  pinnedScripts: PinnedScriptsMap;
   /** `paneEditor.placement`: where a pane editor tab opens (#1402). */
   paneEditorPlacement: "beside" | "same-group";
   /** `fileLinks.open`: what a click on a file link of a terminal opens (#1404). */
@@ -434,6 +438,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usage: { claude: true },
   palette: DEFAULT_PALETTE,
   repoColors: {},
+  pinnedScripts: {},
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
@@ -447,16 +452,6 @@ function parseRoots(raw: unknown): string[] {
     ? raw.filter((p): p is string => typeof p === "string" && p !== "")
     : [];
   return roots.length ? roots : DEFAULT_SETTINGS.explorerRoots;
-}
-
-function parseColorSchema(raw: unknown): ColorSchemeSetting | null {
-  const name = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
-  if (typeof raw === "object" && raw !== null) {
-    const light = name((raw as Record<string, unknown>)["light"]);
-    const dark = name((raw as Record<string, unknown>)["dark"]);
-    return light && dark ? { light, dark } : null;
-  }
-  return name(raw);
 }
 
 /** Accepts a payload from the backend; anything malformed falls back to the defaults. */
@@ -521,6 +516,7 @@ export function parseSettings(raw: unknown): Settings {
     usage: parseUsage(r["usage"]),
     palette: parsePalette(r["palette"]),
     repoColors: parseRepoColors(r["repoColors"]),
+    pinnedScripts: parsePinnedScripts(r["pinnedScripts"]),
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
     paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",

@@ -29,6 +29,8 @@ export class ScriptEntries {
   private readonly store = inject(SpacesStore);
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly list = signal<ScriptList | null>(null);
+  /** The list of the focused space as last read; `null` before the first read or without a space. */
+  readonly listing = this.list.asReadonly();
   private dir: string | undefined;
   private listening = false;
   private seq = 0;

@@ -365,3 +365,14 @@ export function deriveTokens(scheme: ColorScheme): Record<string, string> {
 
   return { ...t, ...chrome };
 }
+
+/** A `colorSchema` value of config.json: a name, or a light/dark pair; anything else is `null`. */
+export function parseColorSchema(raw: unknown): ColorSchemeSetting | null {
+  const name = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+  if (typeof raw === "object" && raw !== null) {
+    const light = name((raw as Record<string, unknown>)["light"]);
+    const dark = name((raw as Record<string, unknown>)["dark"]);
+    return light && dark ? { light, dark } : null;
+  }
+  return name(raw);
+}

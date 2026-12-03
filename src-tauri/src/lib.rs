@@ -1578,13 +1578,6 @@ fn set_theme(theme: String) -> Result<(), String> {
     settings::save_theme(&home, &theme)
 }
 
-/// Writes only the `colorSchema` setting (the settings view): a name or a `{light, dark}` pair.
-#[tauri::command]
-fn set_color_schema(schema: serde_json::Value) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_color_schema(&home, &schema)
-}
-
 /// Writes only `explorer.roots` (paths under the home directory as `~/…`); the watcher emits it.
 #[tauri::command]
 fn set_explorer_roots(roots: Vec<String>) -> Result<(), String> {
@@ -2247,7 +2240,7 @@ pub fn run() {
             project_teardown,
             get_color_schemes,
             set_theme,
-            set_color_schema,
+            settings_write::set_color_schema,
             settings_write::set_sidebar_sort,
             set_explorer_roots,
             settings_write::set_explorer_show_hidden,
@@ -2290,6 +2283,7 @@ pub fn run() {
             settings_write::set_file_links_open,
             settings_write::set_palette,
             settings_write::set_repo_colors,
+            settings_write::set_pinned_scripts,
             schedules::schedules_list,
             schedules::schedules_alerts,
             schedules::schedules_ack_alerts,
