@@ -56,7 +56,7 @@ pub struct StatusChange {
 }
 
 /// The agent of a terminal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentInfo {
     pub status: AgentStatus,
     /// Which agent, e.g. `claude`.
@@ -64,6 +64,10 @@ pub struct AgentInfo {
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// The model id of the main agent, as its hooks last reported it (#1396); absent when no
+    /// hook said (Copilot CLI, Gemini CLI, a program with OSC 7501 only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// The latest notification text of the agent (see [`clean_message`]); cleared when the agent
     /// turns `working` again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -108,6 +112,42 @@ pub struct AgentInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalMarkSeen {
     pub terminal_id: String,
+}
+
+/// Params of `terminal.report_model` (#1396): the agent of the terminal now runs `model` (Claude
+/// Code `PostModelSwitch`). A separate method, not a flag of `terminal.report_agent`: a server
+/// that does not know it answers `unknown_method` and the hook ignores that, where a flag it
+/// does not know would apply a stand-in status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalReportModel {
+    pub terminal_id: String,
+    /// The `seq` of `terminal.report_agent`: one counter per reporter, a stale one is dropped.
+    pub seq: u64,
+    pub model: String,
+}
+
+/// Params of `terminal.report_agent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalReportAgent {
+    pub terminal_id: String,
+    /// Increases with every report of a reporter (e.g. nanoseconds since the epoch); a report
+    /// whose `seq` is not above the last accepted one is dropped.
+    pub seq: u64,
+    pub status: AgentStatus,
+    #[serde(default)]
+    pub agent: Option<String>,
+    #[serde(default)]
+    pub session_id: Option<String>,
+    /// The model id of the agent (#1396); optional. A report without one keeps the model of the
+    /// same session, a new session id without one clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Notification text of the agent; optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// `message` is a stand-in (a permission request's tool): a `blocked` agent keeps its text.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub message_fallback: bool,
 }
 
 impl crate::Terminal {

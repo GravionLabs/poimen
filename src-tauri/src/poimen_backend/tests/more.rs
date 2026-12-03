@@ -30,6 +30,7 @@ fn error_progress_kind_and_title_reach_the_pane_and_its_event() {
         status: AgentStatus::Error,
         agent: None,
         session_id: None,
+        model: None,
         message: None,
         message_at: None,
         progress: Some(40),

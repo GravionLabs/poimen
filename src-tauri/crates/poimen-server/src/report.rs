@@ -157,6 +157,7 @@ pub fn plan(args: &[String], env_terminal: Option<String>, nanos: u64) -> Result
                     status,
                     agent: Some(agent.clone()),
                     session_id: None,
+                    model: None,
                     message: None,
                     message_fallback: false,
                 })

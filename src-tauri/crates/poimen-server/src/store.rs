@@ -581,6 +581,7 @@ mod tests {
                 status: poimen_protocol::AgentStatus::Blocked,
                 agent: Some("claude".into()),
                 session_id: Some("abc".into()),
+                model: Some("claude-opus-5-5".into()),
                 message: Some("Allow Bash?".into()),
                 message_at: Some(1_700_000_000_000),
                 progress: Some(40),
