@@ -3,8 +3,6 @@
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentInfo, TerminalCreate};
@@ -32,15 +30,7 @@ impl Env {
             home: None,
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let server = loop {
-            match Server::bind(config.clone()) {
-                Ok(s) => break s,
-                Err(e) => assert!(Instant::now() < deadline, "bind: {e}"),
-            }
-            thread::sleep(Duration::from_millis(20));
-        };
-        dir.serve(server);
+        dir.serve(Server::bind(config.clone()).expect("bind"));
         let client = Client::new(&config.socket);
         let work = dir.join("work").canonicalize().unwrap();
         let space = client
