@@ -192,6 +192,7 @@ describe("parseSettings", () => {
       sounds: { blocked: false, done: false },
       usage: { claude: true },
       repoColors: {},
+      pinnedScripts: {},
       paneEditorPlacement: "beside",
       fileLinksOpen: "external",
       home: "/Users/x",

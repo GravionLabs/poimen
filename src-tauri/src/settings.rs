@@ -80,12 +80,15 @@ mod file_links;
 mod palette_setting;
 #[path = "settings_pane_editor.rs"]
 mod pane_editor;
+#[path = "settings_pinned_scripts.rs"]
+mod pinned_scripts;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
 #[path = "settings_usage.rs"]
 mod usage_setting;
 pub use file_links::{Open as FileLinksOpen, set_text as set_file_links_open_text};
 pub use palette_setting::set_text as set_palette_text;
+pub use pinned_scripts::set_text as set_pinned_scripts_text;
 pub use repo_colors::set_text as set_repo_colors_text;
 pub use usage_setting::Usage;
 use usage_setting::resolve_usage;
@@ -233,6 +236,8 @@ pub struct Settings {
     pub palette: palette_setting::Palette,
     /// `repoColors`: git common dir to the chosen color mark (#1433).
     pub repo_colors: BTreeMap<String, String>,
+    /// `pinnedScripts`: repository root to the names of the scripts pinned to the toolbar (#1317).
+    pub pinned_scripts: BTreeMap<String, Vec<String>>,
     /// `agents.claude.classicRenderer`: new poimen terminals set
     /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (default false).
     pub claude_classic_renderer: bool,
@@ -297,6 +302,7 @@ impl Default for Settings {
             usage: Usage::default(),
             palette: Default::default(),
             repo_colors: BTreeMap::new(),
+            pinned_scripts: BTreeMap::new(),
             claude_classic_renderer: false,
             keep_awake: false,
             remove_finished_worktrees: true,
@@ -474,6 +480,9 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     }
     if let Some(value) = root.get("repoColors") {
         s.repo_colors = repo_colors::resolve(value, &mut s.warnings);
+    }
+    if let Some(value) = root.get("pinnedScripts") {
+        s.pinned_scripts = pinned_scripts::resolve(value, &mut s.warnings);
     }
     if let Some(value) = root.get("usage") {
         s.usage = resolve_usage(value, &mut s.warnings);
@@ -971,6 +980,10 @@ mod templates_tests;
 #[cfg(test)]
 #[path = "settings_sounds_tests.rs"]
 mod sounds_tests;
+
+#[cfg(test)]
+#[path = "settings_color_schema_tests.rs"]
+mod color_schema_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2090,52 +2103,6 @@ mod tests {
             "{\"theme\": \"dark\"}"
         );
         assert_eq!(resolve(Some(&out), none).theme, "light");
-    }
-
-    #[test]
-    fn set_color_schema_replaces_a_name_with_a_pair_and_keeps_comments() {
-        let text =
-            "{\n  // scheme\n  \"colorSchema\": \"dracula\", /* c */\n  \"theme\": \"dark\"\n}";
-        let pair = serde_json::json!({"light": "one-light", "dark": "one-dark"});
-        let out = set_color_schema_text(text, &pair).unwrap();
-        assert_eq!(
-            out,
-            "{\n  // scheme\n  \"colorSchema\": {\"dark\":\"one-dark\",\"light\":\"one-light\"}, /* c */\n  \"theme\": \"dark\"\n}"
-        );
-        let back = set_color_schema_text(&out, &serde_json::json!("vesper")).unwrap();
-        assert_eq!(
-            back,
-            "{\n  // scheme\n  \"colorSchema\": \"vesper\", /* c */\n  \"theme\": \"dark\"\n}"
-        );
-        let plain = set_color_schema_text("{}", &pair).unwrap();
-        assert_eq!(
-            resolve(Some(&plain), none).color_schema,
-            Some(ColorSchema::Pair {
-                light: "one-light".into(),
-                dark: "one-dark".into()
-            })
-        );
-        assert!(back.contains("// scheme"));
-    }
-
-    #[test]
-    fn set_color_schema_inserts_when_missing() {
-        let out =
-            set_color_schema_text("{\"theme\":\"dark\"}", &serde_json::json!("vesper")).unwrap();
-        assert_eq!(out, "{\n  \"colorSchema\": \"vesper\",\"theme\":\"dark\"}");
-    }
-
-    #[test]
-    fn set_color_schema_rejects_bad_input() {
-        for bad in [
-            serde_json::json!(""),
-            serde_json::json!(3),
-            serde_json::json!({"light": "a"}),
-            serde_json::json!({"light": "a", "dark": "b", "x": "c"}),
-        ] {
-            assert!(set_color_schema_text("{}", &bad).is_err(), "{bad}");
-        }
-        assert!(set_color_schema_text("[1]", &serde_json::json!("a")).is_err());
     }
 
     #[test]

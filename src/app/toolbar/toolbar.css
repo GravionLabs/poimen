@@ -34,3 +34,12 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+.item.hx-button.script-button,
+.item.hx-button.script-more {
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.script {
+  display: inline-flex;
+}

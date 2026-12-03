@@ -4,6 +4,7 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsStore } from "../core/settings";
 import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
@@ -308,6 +309,78 @@ describe("ScriptsView", () => {
       const { el } = await render(listOf({ user: [row("u")] }), "box::far");
       expect(run(rows(group(el, "user"))[0]).disabled).toBe(true);
       expect(tauri.calls("scripts_run")).toEqual([]);
+    });
+  });
+
+  describe("pinning to the toolbar (#1317)", () => {
+    const button = (el: Element, id: "pin" | "unpin") =>
+      el.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
+
+    it("pins a script per repository root, in the order of the pins, and unpins it", async () => {
+      const { el, show } = await render(listOf({ project: [row("a"), row("b")] }));
+      const [a, b] = rows(group(el, "project"));
+      expect(text(button(a, "pin"))).toBe("Pin to toolbar");
+      button(b, "pin")!.click();
+      await show();
+      button(a, "pin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts")).toEqual([
+        { pinned: { "/work/app": ["b"] } },
+        { pinned: { "/work/app": ["b", "a"] } },
+      ]);
+      expect(button(a, "pin")).toBeNull();
+      button(b, "unpin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({
+        pinned: { "/work/app": ["a"] },
+      });
+    });
+
+    it("offers no pin for an invalid script and drops the root when its last pin goes", async () => {
+      const { el, show } = await render(
+        listOf({ project: [row("a"), row("bad", { errors: ["body: empty"] })] }),
+      );
+      const [a, bad] = rows(group(el, "project"));
+      expect(button(bad, "pin")).toBeNull();
+      button(a, "pin")!.click();
+      await show();
+      button(a, "unpin")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({ pinned: {} });
+    });
+
+    it("lists a pinned script that is gone once as pinned, missing, with Unpin", async () => {
+      const { el, show } = await render(listOf({ project: [row("a")] }));
+      await TestBed.inject(SettingsStore).write(
+        { pinnedScripts: { "/work/app": ["a", "gone"] } },
+        "pins",
+        "set_pinned_scripts",
+        {},
+      );
+      await show();
+      const missing = [...el.querySelectorAll("[data-testid=missing]")];
+      expect(missing.map((m) => text(m.querySelector("[data-testid=missing-name]")))).toEqual([
+        "gone",
+      ]);
+      expect(text(missing[0])).toContain("pinned, missing");
+      button(missing[0], "unpin")!.click();
+      await show();
+      expect(el.querySelector("[data-testid=missing]")).toBeNull();
+      expect(tauri.calls("set_pinned_scripts").at(-1)).toEqual({
+        pinned: { "/work/app": ["a"] },
+      });
+    });
+
+    it("keeps the pins of another repository out of the list", async () => {
+      const { el, show } = await render(listOf({ project: [row("a")] }));
+      await TestBed.inject(SettingsStore).write(
+        { pinnedScripts: { "/other": ["x"] } },
+        "pins",
+        "set_pinned_scripts",
+        {},
+      );
+      await show();
+      expect(el.querySelector("[data-testid=missing]")).toBeNull();
     });
   });
 });
