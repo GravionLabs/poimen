@@ -5,11 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.49.0] — 2026-12-03
+
+### Features
+- **server**: Report the model of an agent from the Claude Code hooks (#1396) (#1585)
+
+
 ## [0.48.0] — 2026-12-02
 
 ### Bug Fixes
 - **mcp**: A report already read with wait_agent, wait_any or read_agent is typed into the lead (#1574) (#1578)
 - **deps**: Update the yanked pin-project-lite to 0.2.19 (#1582) (#1583)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.48.0 [skip ci]
 
 
 ### Features
