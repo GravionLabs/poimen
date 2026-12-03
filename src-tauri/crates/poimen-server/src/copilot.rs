@@ -107,6 +107,8 @@ pub fn map_hook(event_hint: Option<&str>, payload: &Value) -> Option<Report> {
     Some(Report {
         status,
         session_id,
+        model: None,
+        model_only: false,
         message,
         fallback_message: permission,
     })
@@ -126,6 +128,7 @@ pub fn request_for(
         status: report.status,
         agent: Some("copilot".into()),
         session_id: report.session_id,
+        model: None,
         message: report.message,
         message_fallback: report.fallback_message,
     })

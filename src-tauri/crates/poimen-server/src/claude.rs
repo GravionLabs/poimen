@@ -8,10 +8,12 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use poimen_protocol::{AgentStatus, Channel, ENV_TERMINAL_ID, TerminalReportAgent};
+use poimen_protocol::{
+    AgentStatus, Channel, ENV_TERMINAL_ID, TerminalReportAgent, TerminalReportModel,
+};
 use serde_json::{Map, Value, json};
 
-use crate::hook::{HookEnv, Outcome};
+use crate::hook::{HookEnv, HookRequest, Outcome};
 
 /// Marks the command of our entries in `settings.json`; install and uninstall find them by it.
 /// One per channel, so the hooks of a stable and an rc installation live side by side: neither
@@ -38,11 +40,13 @@ pub type Version = (u32, u32, u32);
 /// the installed CLI is at least this version. Versions from the table of
 /// stablyai/orca (`claude-hook-event-versions.ts`, 2026-11-19), which follows the release notes
 /// of Claude Code and its hooks reference (code.claude.com/docs/en/hooks).
-pub const LATER_EVENTS: [(&str, Version); 4] = [
+pub const LATER_EVENTS: [(&str, Version); 5] = [
     ("PermissionRequest", (2, 0, 45)),
     ("PostToolUseFailure", (2, 0, 56)),
     ("StopFailure", (2, 1, 78)),
     ("PostToolBatch", (2, 1, 118)),
+    // Release notes of 2.1.251: "Added `PreModelSwitch` and `PostModelSwitch` hook events".
+    ("PostModelSwitch", (2, 1, 251)),
 ];
 
 /// The events to register for the installed CLI `cli`: the six of [`EVENTS`] and every one of
@@ -129,6 +133,11 @@ pub(crate) const WINDOWS_HOOK_TIMEOUT_SECS: u64 = 5;
 pub struct Report {
     pub status: AgentStatus,
     pub session_id: Option<String>,
+    /// The model id (`model` of `SessionStart`, `to_model` of `PostModelSwitch`), cleaned.
+    pub model: Option<String>,
+    /// Only the model (`PostModelSwitch`): `request_for` sends `terminal.report_model`, and
+    /// `status` is a stand-in that is never sent.
+    pub model_only: bool,
     /// Notification text (`message` of a permission `Notification`), cleaned and truncated.
     pub message: Option<String>,
     /// The message is a stand-in (the tool of a `PermissionRequest`): the server keeps the text
@@ -139,14 +148,19 @@ pub struct Report {
 /// Maps a hook payload to a report: `SessionStart` idle, `Stop` done (the turn finished),
 /// `UserPromptSubmit`/`PostToolUse`/`PostToolUseFailure`/`PostToolBatch` working (the last two
 /// end a permission the user denied), a permission `Notification` or a `PermissionRequest`
-/// blocked, `StopFailure` error, `SessionEnd` gone. Events of subagents (the payload has an
+/// blocked, `StopFailure` error, `SessionEnd` gone. `PostModelSwitch` only reports the model and
+/// leaves the status alone; `SessionStart` reports its `model` too. Events of subagents (the payload has an
 /// `agent_id`) and everything else give `None`.
 pub fn map_hook(payload: &Value) -> Option<Report> {
     if payload.get("agent_id").is_some_and(|v| !v.is_null()) {
         return None;
     }
-    let status = match payload.get("hook_event_name")?.as_str()? {
+    let event = payload.get("hook_event_name")?.as_str()?;
+    let model_only = event == "PostModelSwitch";
+    let status = match event {
         "SessionStart" => AgentStatus::Idle,
+        // A stand-in: never sent, the model goes in `terminal.report_model`.
+        "PostModelSwitch" => AgentStatus::Idle,
         "Stop" => AgentStatus::Done,
         "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" | "PostToolBatch" => {
             AgentStatus::Working
@@ -165,8 +179,14 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
-    let permission =
-        payload.get("hook_event_name").and_then(Value::as_str) == Some("PermissionRequest");
+    let model = match event {
+        "SessionStart" => payload.get("model"),
+        "PostModelSwitch" => payload.get("to_model"),
+        _ => None,
+    }
+    .and_then(Value::as_str)
+    .and_then(poimen_protocol::clean_message);
+    let permission = event == "PermissionRequest";
     let message = if permission {
         permission_message(
             payload.get("tool_name").and_then(Value::as_str),
@@ -185,6 +205,8 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
     Some(Report {
         status,
         session_id,
+        model,
+        model_only,
         message,
         fallback_message: permission,
     })
@@ -218,17 +240,26 @@ pub(crate) fn permission_message(tool: Option<&str>, input: Option<&Value>) -> O
 }
 
 /// The report request for a payload in the terminal `terminal_id`.
-pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
+pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookRequest> {
     let report = map_hook(payload)?;
-    Some(TerminalReportAgent {
+    if report.model_only {
+        // `PostModelSwitch` without a model says nothing.
+        return Some(HookRequest::Model(TerminalReportModel {
+            terminal_id: terminal_id.to_owned(),
+            seq,
+            model: report.model?,
+        }));
+    }
+    Some(HookRequest::Agent(TerminalReportAgent {
         terminal_id: terminal_id.to_owned(),
         seq,
         status: report.status,
         agent: Some("claude".into()),
         session_id: report.session_id,
+        model: report.model,
         message: report.message,
         message_fallback: report.fallback_message,
-    })
+    }))
 }
 
 /// Runs the hook: reads the payload from `stdin` and reports it (see [`crate::hook::run`]). It
