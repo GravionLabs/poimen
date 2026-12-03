@@ -232,6 +232,7 @@ mod tests {
             status: AgentStatus::Working,
             agent: Some("rootapp".into()),
             session_id: None,
+            model: None,
             message: None,
             message_at: None,
             progress: None,

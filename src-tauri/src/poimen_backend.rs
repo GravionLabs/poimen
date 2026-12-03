@@ -1118,12 +1118,7 @@ mod tests {
             status: AgentStatus::Working,
             agent: Some("claude".into()),
             session_id: Some("abc-1".into()),
-            message: None,
-            message_at: None,
-            progress: None,
-            kind: None,
-            tone: None,
-            title: None,
+            ..Default::default()
         });
         let mut exited = terminal("t5", "s1", "build");
         exited.status = TerminalStatus::Exited;
@@ -1150,12 +1145,7 @@ mod tests {
             status: AgentStatus::Blocked,
             agent: Some("claude".into()),
             session_id: None,
-            message: None,
-            message_at: None,
-            progress: None,
-            kind: None,
-            tone: None,
-            title: None,
+            ..Default::default()
         });
         let terminals = [
             terminal("t1", "s1", "agent"),
@@ -1424,12 +1414,7 @@ mod tests {
             status: AgentStatus::Working,
             agent: Some("claude".into()),
             session_id: None,
-            message: None,
-            message_at: None,
-            progress: None,
-            kind: None,
-            tone: None,
-            title: None,
+            ..Default::default()
         });
         let mut blocked = terminal("t2", "s1", "b");
         blocked.agent = Some(AgentInfo {
@@ -1439,12 +1424,7 @@ mod tests {
             status: AgentStatus::Blocked,
             agent: None,
             session_id: None,
-            message: None,
-            message_at: None,
-            progress: None,
-            kind: None,
-            tone: None,
-            title: None,
+            ..Default::default()
         });
         let snapshot = snap(
             &[space("s1", "api"), space("s2", "web")],
@@ -1519,6 +1499,7 @@ mod tests {
             status: AgentStatus::Blocked,
             agent: None,
             session_id: None,
+            model: None,
             message: Some("Allow Bash?".into()),
             message_at: Some(1700),
             progress: None,
@@ -2340,12 +2321,7 @@ mod tests {
             status: AgentStatus::Idle,
             agent: Some("copilot".into()),
             session_id: Some("s-9".into()),
-            message: None,
-            message_at: None,
-            progress: None,
-            kind: None,
-            tone: None,
-            title: None,
+            ..Default::default()
         });
         let plain = terminal("t2", "s1", "zsh");
         let panes = snap(&[space("s1", "api")], &[with, plain])["terminals"].clone();
