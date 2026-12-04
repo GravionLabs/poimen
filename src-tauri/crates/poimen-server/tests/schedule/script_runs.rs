@@ -178,7 +178,8 @@ fn a_missed_due_time_runs_once_within_the_grace_time_and_is_skipped_beyond_it() 
     let path = d.tidy(SCRIPT, json!({}));
     {
         let env = registered(&d, &path, SCRIPT);
-        env.tick(BEFORE + MINUTE);
+        // Not yet due: `BEFORE + MINUTE` is the due time itself, which would run it here.
+        env.tick(NINE - 1);
     }
     // Three due times passed; only the newest, exactly 12 hours old, runs.
     d.at(NINE + 2 * DAY + 12 * HOUR);
