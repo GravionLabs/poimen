@@ -185,16 +185,28 @@
           <app-settings-view />
         }
         @if (isView(g.activeId, "github")) {
-          <app-github-view />
+          <!-- Loaded when the tab is opened: keeps the view out of the first bundle. -->
+          @defer (on immediate) {
+            <app-github-view />
+          }
         }
         @if (isView(g.activeId, "deliver")) {
-          <app-deliver-view (paneChosen)="openPaneById($event)" />
+          <!-- Loaded when the tab is opened: keeps the view out of the first bundle. -->
+          @defer (on immediate) {
+            <app-deliver-view (paneChosen)="openPaneById($event)" />
+          }
         }
         @if (isView(g.activeId, "agents")) {
-          <app-agent-board (paneChosen)="openPaneById($event)" />
+          <!-- Loaded when the tab is opened: keeps the board out of the first bundle. -->
+          @defer (on immediate) {
+            <app-agent-board (paneChosen)="openPaneById($event)" />
+          }
         }
         @if (isView(g.activeId, "board")) {
-          <app-space-board />
+          <!-- Loaded when the tab is opened: keeps the board out of the first bundle. -->
+          @defer (on immediate) {
+            <app-space-board />
+          }
         }
         @if (isView(g.activeId, "scripts")) {
           <!-- Loaded when the tab is opened: its editor brings the YAML library (#1315). -->
