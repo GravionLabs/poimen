@@ -12,13 +12,14 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
 import { paneKindLabel, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
+import { portName, portTags, portUrl } from "../core/ports";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
 import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
@@ -110,7 +111,7 @@ export interface SpaceOrigin {
  */
 @Component({
   selector: "app-space-card",
-  imports: [HxButton, HxTooltip, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
+  imports: [HxButton, HxTag, HxTooltip, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
   templateUrl: "./space-card.html",
   styleUrl: "./space-card.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -282,7 +283,12 @@ export class SpaceCard {
     if (!repo) return null;
     const label = `Repository color: ${repoColorLabel(repo.color)}`;
     const background = repoColorToken(repo.color);
-    return { color: repo.color, background, label, tip: `${label} (${repo.commonDir})` };
+    return {
+      color: repo.color,
+      background,
+      label,
+      tip: `${label} (${repo.commonDir})`,
+    };
   });
   /** The accessible name of the card: the label, then where it runs. */
   protected readonly cardName = computed(() => {
@@ -546,6 +552,25 @@ export class SpaceCard {
       if (!next.delete(terminalId)) next.add(terminalId);
       return next;
     });
+  }
+
+  /** The ports the terminals of the space listen on (#1376); a space without any shows nothing. */
+  protected readonly ports = computed(() => {
+    const panes: PaneRow["pane"][] = [];
+    const walk = (nodes: readonly HxTreeNode[]) => {
+      for (const n of nodes) {
+        panes.push(this.row(n).row.pane);
+        walk(n.children ?? []);
+      }
+    };
+    walk(this.rows());
+    return portTags(panes);
+  });
+  protected portName = portName;
+
+  protected openPort(port: number, event: Event): void {
+    event.stopPropagation();
+    void this.bridge.openUrl(portUrl(port));
   }
 
   protected openPull(url: string, event: Event): void {

@@ -649,3 +649,17 @@
   letter-spacing: 0.04em;
   font-size: var(--h-font-size-xs);
 }
+
+.ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-1);
+  padding: 0 var(--h-space-2);
+}
+
+.ports .open-port {
+  min-height: 0;
+  height: 16px;
+  padding: 0 var(--h-space-1);
+  line-height: 16px;
+}

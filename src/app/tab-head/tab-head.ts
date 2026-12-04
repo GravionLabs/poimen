@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, inject } from "@angular/core";
+import { HxButton, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
+import { portName, portTags, portUrl } from "../core/ports";
+import { TauriBridge } from "../core/tauri";
 import { keptWorktree } from "../core/kept-worktree";
 import { paneKindLabel } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
@@ -11,7 +14,7 @@ import { Icon, type IconName } from "../ui/icon/icon";
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon],
+  imports: [Icon, HxButton, HxTag, HxTooltip],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `
@@ -26,6 +29,19 @@ export class TabHead {
   @Input({ required: true }) pane!: Terminal;
   @Input({ required: true }) icon!: IconName;
   @Input() readOnly = false;
+
+  private readonly bridge = inject(TauriBridge);
+
+  protected get ports() {
+    return portTags([this.pane]);
+  }
+
+  protected portName = portName;
+
+  protected openPort(port: number, event: Event): void {
+    event.stopPropagation();
+    void this.bridge.openUrl(portUrl(port));
+  }
 
   protected get silent(): boolean {
     return this.pane.agent_silent_since !== undefined;
