@@ -4,8 +4,9 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { AgentStatus, Snapshot, Terminal } from "../core/snapshot";
+import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { TauriBridge } from "../core/tauri";
 import { AgentBoard } from "./agent-board";
 
 const pane = (id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal =>
@@ -30,11 +31,27 @@ describe("AgentBoard", () => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  const setup = (snapshot: Snapshot) => {
+  const setup = (snapshot: Snapshot, nodes: SpaceNode[] = []) => {
     TestBed.resetTestingModule();
     const all = signal(snapshot);
+    const spaces = signal(nodes);
+    let deliver: (raw: unknown) => void = () => undefined;
+    const watched: string[] = [];
+    const bridge = {
+      listen: (_event: string, handler: (raw: unknown) => void) => {
+        deliver = handler;
+        return Promise.resolve(() => undefined);
+      },
+      invoke: (command: string, args?: { key?: string }) => {
+        if (command === "subagents_watch") watched.push(args?.key ?? "");
+        return Promise.resolve(true);
+      },
+    };
     TestBed.configureTestingModule({
-      providers: [{ provide: SpacesStore, useValue: { all } }],
+      providers: [
+        { provide: SpacesStore, useValue: { all, spaces } },
+        { provide: TauriBridge, useValue: bridge },
+      ],
     });
     TestBed.overrideComponent(AgentBoard, {
       set: {
@@ -50,7 +67,16 @@ describe("AgentBoard", () => {
     const lane = (name: string) => el.querySelector<HTMLElement>(`.lane-${name}`)!;
     const names = (name: string) =>
       [...lane(name).querySelectorAll(".card-title")].map((n) => n.textContent?.trim());
-    return { fixture, all, el, lane, names, chosen };
+    return {
+      fixture,
+      all,
+      el,
+      lane,
+      names,
+      chosen,
+      deliver: (raw: unknown) => deliver(raw),
+      watched,
+    };
   };
 
   it("shows the four lanes with a hint in each empty one", async () => {
@@ -117,5 +143,98 @@ describe("AgentBoard", () => {
     await fixture.whenStable();
     el.querySelector<HTMLButtonElement>(".card")!.click();
     expect(chosen).toEqual(["a"]);
+  });
+
+  const main = (key: string, last_prompt?: string, last_message?: string) => ({
+    key,
+    session: "sess-1",
+    update: { kind: "main", calls: [], tools: 0, usage: [], last_prompt, last_message },
+  });
+
+  it("shows the last prompt and answer of a card with a transcript", async () => {
+    const { fixture, el, deliver, watched } = setup(
+      snapshotOf(
+        pane("a", "working", {
+          agent: "claude",
+          agent_session: { value: "sess-1" },
+          agent_message: "Running tests",
+        }),
+      ),
+    );
+    await fixture.whenStable();
+    expect(watched).toEqual(["glance-a"]);
+    deliver(main("glance-a", "Fix the\nbuild", "Done.\nAll green."));
+    await fixture.whenStable();
+    expect(el.querySelector(".card-prompt")?.textContent?.trim()).toBe("You: Fix the build");
+    expect(el.querySelector(".card-answer")?.textContent?.trim()).toBe("Done. All green.");
+    expect(el.querySelector(".card-message")).toBeNull();
+  });
+
+  it("shows the status text of a card without a transcript", async () => {
+    const { fixture, el, watched } = setup(
+      snapshotOf(pane("a", "working", { agent_message: "Running tests" })),
+    );
+    await fixture.whenStable();
+    expect(watched).toEqual([]);
+    expect(el.querySelector(".card-prompt")).toBeNull();
+    expect(el.querySelector(".card-message")?.textContent?.trim()).toBe("Running tests");
+  });
+
+  it("puts an open question in a box of its own", async () => {
+    const { fixture, el, lane } = setup(
+      snapshotOf(pane("a", "blocked", { agent_message: "Allow Bash?" })),
+    );
+    await fixture.whenStable();
+    expect(lane("needs").querySelector(".card-question")?.textContent).toContain("Allow Bash?");
+    expect(el.querySelector(".card-message")).toBeNull();
+  });
+
+  it("shows the machine, repository, branch and pull request in the footer", async () => {
+    const remote = pane("m::t", "working", { machine: "box", space_id: "m::s" });
+    const local = pane("l", "working", { agent_status_since: 1 });
+    const snapshot: Snapshot = {
+      spaces: [
+        { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
+        { space_id: "m::s", label: "web", number: 2, agent_status: "idle", machine: "box" },
+      ],
+      tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
+      terminals: [local, remote],
+    };
+    const node = {
+      workspace: snapshot.spaces[0],
+      repo: { branch: "feat/x", worktree: true, common_dir: "/src/poimen/.git" },
+      rows: [
+        {
+          pane: local,
+          branch: "feat/x",
+          worktree: true,
+          pr: {
+            number: 7,
+            title: "T",
+            url: "u",
+            state: "open",
+            isDraft: false,
+            checks: { state: "none" },
+          },
+        },
+      ],
+    } as unknown as SpaceNode;
+    const { fixture, el } = setup(snapshot, [node]);
+    await fixture.whenStable();
+    const foots = [...el.querySelectorAll(".card-foot")].map((f) =>
+      f.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(foots[0]).toContain("poimen");
+    expect(foots[0]).toContain("local");
+    expect(foots[0]).toContain("feat/x (worktree)");
+    expect(foots[0]).toContain("#7");
+    expect(foots[1]).toContain("box");
+    expect(foots[1]).not.toContain("#");
+  });
+
+  it("makes the name of an unseen finished agent bold", async () => {
+    const { fixture, el } = setup(snapshotOf(pane("a", "done", { agent_status_since: 100 })));
+    await fixture.whenStable();
+    expect(el.querySelector(".card-title")?.classList.contains("unseen")).toBe(true);
   });
 });

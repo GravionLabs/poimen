@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { agentSeen, boardLanes, enteredAt, laneCounts, laneOf } from "./agent-board";
+import {
+  agentSeen,
+  boardLanes,
+  enteredAt,
+  laneCounts,
+  laneOf,
+  repositoryName,
+} from "./agent-board";
 import type { AgentStatus, Snapshot, Terminal } from "./snapshot";
 
 function pane(id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal {
@@ -102,7 +109,7 @@ describe("boardLanes", () => {
   it("fills the lanes from local and remote terminals and leaves shells out", () => {
     const lanes = boardLanes(snapshot);
     expect(lanes.needs.map((c) => c.paneId)).toEqual(["t4"]);
-    expect(lanes.needs[0].message).toBe("Allow Bash?");
+    expect(lanes.needs[0].question).toBe("Allow Bash?");
     expect(lanes.done.map((c) => c.paneId)).toEqual(["m::t6"]);
     expect(lanes.done[0]).toMatchObject({
       space: "m: web",
@@ -119,6 +126,57 @@ describe("boardLanes", () => {
       done: [],
       idle: [],
     });
+  });
+});
+
+describe("boardLanes cards", () => {
+  const one = (p: Terminal, ...rest: [Map<string, never>?, Map<string, never>?]) =>
+    boardLanes(
+      {
+        spaces: [{ space_id: "s1", label: "api", number: 1, agent_status: "idle" }],
+        tabs: [],
+        terminals: [p],
+      },
+      ...rest,
+    );
+
+  it("takes prompt and answer from the transcript and the session from the pane", () => {
+    const p = pane("t1", "working", { agent_session: { value: "s" } });
+    const glances = new Map([["t1", { prompt: "a\n b", answer: "c" }]]);
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
+    expect(card).toMatchObject({ prompt: "a b", answer: "c", session: "s" });
+  });
+
+  it("has no transcript text and no session without a transcript", () => {
+    const [card] = one(pane("t1", "working", { agent: "codex", hook_agent: "codex" })).working;
+    expect(card.session).toBeNull();
+    expect(card.prompt).toBeUndefined();
+    expect(card.answer).toBeUndefined();
+  });
+
+  it("moves a blocked text to the question", () => {
+    const [card] = one(pane("t1", "blocked", { agent_message: "Allow?" })).needs;
+    expect(card).toMatchObject({ question: "Allow?", message: "" });
+  });
+
+  it("names a remote card by its machine and an unnamed one by its space", () => {
+    const [card] = one(pane("t1", "working", { machine: "box" })).working;
+    expect(card).toMatchObject({ machine: "box", name: "api" });
+    expect(one(pane("t2", "working")).working[0].machine).toBe("local");
+  });
+
+  it("is unseen until acknowledged", () => {
+    expect(one(pane("t1", "done", { agent_status_since: 5 })).done[0].unseen).toBe(true);
+    expect(one(pane("t1", "blocked")).needs[0].unseen).toBe(true);
+    expect(one(pane("t1", "working")).working[0].unseen).toBe(false);
+  });
+});
+
+describe("repositoryName", () => {
+  it("names the directory of the common dir", () => {
+    expect(repositoryName("/src/poimen/.git")).toBe("poimen");
+    expect(repositoryName("/src/poimen.git")).toBe("poimen");
+    expect(repositoryName(undefined)).toBeUndefined();
   });
 });
 
