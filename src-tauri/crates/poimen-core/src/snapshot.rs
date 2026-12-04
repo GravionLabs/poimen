@@ -228,6 +228,9 @@ pub struct Terminal {
     /// Resident memory in bytes of the terminal's process tree (#971); absent where unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// The TCP ports the terminal's process tree listens on, sorted (#1375); absent where unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listening_ports: Option<Vec<u16>>,
     /// The program the terminal runs (poimen-server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,

@@ -4,6 +4,7 @@ import { HOOK_AGENTS, agentName, hasTranscripts } from "./backend";
 import type { SessionLink } from "./session-link";
 import type { BranchPull } from "./branch-pull";
 import type { ChildRecord } from "./child-record";
+import type { RepoInfo } from "./repo-info";
 import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
 import { naturalCompare } from "./natural-compare";
@@ -203,6 +204,8 @@ export interface Terminal extends SessionLink {
   survives_restart?: boolean;
   /** Resident memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
   memory_bytes?: number;
+  /** TCP ports the terminal's process tree listens on, sorted (poimen backend, #1375); absent where unknown. */
+  listening_ports?: number[];
   /** The program the terminal runs (poimen backend). */
   program?: string;
   /** Version of the PTY host the terminal runs in, and of the one the server ships with (#606). */
@@ -214,23 +217,9 @@ export interface Terminal extends SessionLink {
   machine?: string;
 }
 
-/** Branch and worktree flag of a directory (answer of the `repo_info` command). */
-export interface RepoInfo {
-  branch: string | null;
-  worktree: boolean;
-  /** Canonical git common dir: the same for a repository's main checkout and its worktrees. */
-  common_dir?: string;
-  /** Changed plus untracked files; null/absent when unknown. */
-  dirty?: number | null;
-  /** Commits ahead of / behind the upstream; null/absent without upstream. */
-  ahead?: number | null;
-  behind?: number | null;
-  /** The branch is the base branch of the repository (`git::base_ref`). */
-  on_base?: boolean;
-}
-
 export type { BranchPull } from "./branch-pull";
 export type { ChildRecord } from "./child-record";
+export type { RepoInfo } from "./repo-info";
 
 /** The backend-neutral state: spaces hold tabs hold terminals (a terminal is identified by `terminal_id`). */
 export interface Snapshot {
