@@ -393,3 +393,20 @@ fn watch_reports_events_written_afterwards() {
     assert!(matches!(update, Update::List { .. }));
     drop(handle);
 }
+
+#[test]
+fn the_last_main_user_message_is_the_last_prompt() {
+    let text = concat!(
+        r#"{"type":"user.message","data":{"content":"First"},"id":"1","timestamp":"t1"}"#,
+        "\n",
+        r#"{"type":"user.message","data":{"content":"Second"},"id":"2","timestamp":"t2"}"#,
+        "\n",
+    );
+    let dir = session("last-prompt", text);
+    let updates = Tracker::new(&dir).refresh();
+    let last = updates.iter().find_map(|u| match u {
+        Update::Main { last_prompt, .. } => Some(last_prompt.clone()),
+        _ => None,
+    });
+    assert_eq!(last, Some(Some("Second".to_owned())));
+}

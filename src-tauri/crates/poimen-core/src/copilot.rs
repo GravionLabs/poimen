@@ -148,7 +148,8 @@ pub struct Tracker {
     usage: Vec<UsageSample>,
     sent_usage: usize,
     last_message: Option<String>,
-    sent_last: Option<String>,
+    last_prompt: Option<String>,
+    sent_last: (Option<String>, Option<String>),
 }
 
 /// The usage record of one `events.jsonl` line of the main session: its event id and counts.
@@ -200,6 +201,7 @@ fn relevant(line: &str) -> bool {
         || line.contains("\"subagent.")
         || line.contains("\"session.usage_record\"")
         || line.contains("\"assistant.message\"")
+        || line.contains("\"user.message\"")
 }
 
 impl Tracker {
@@ -216,7 +218,8 @@ impl Tracker {
             usage: Vec::new(),
             sent_usage: 0,
             last_message: None,
-            sent_last: None,
+            last_prompt: None,
+            sent_last: (None, None),
         }
     }
 
@@ -259,17 +262,18 @@ impl Tracker {
         }
         let tools = u32::try_from(self.plain.len()).unwrap_or(u32::MAX);
         if self.usage.len() != self.sent_usage
-            || self.last_message != self.sent_last
+            || (&self.last_message, &self.last_prompt) != (&self.sent_last.0, &self.sent_last.1)
             || (&self.calls, tools) != (&self.sent_main.0, self.sent_main.1)
         {
             self.sent_usage = self.usage.len();
-            self.sent_last = self.last_message.clone();
+            self.sent_last = (self.last_message.clone(), self.last_prompt.clone());
             self.sent_main = (self.calls.clone(), tools);
             updates.push(Update::Main {
                 calls: self.calls.clone(),
                 tools,
                 usage: self.usage.clone(),
                 last_message: self.last_message.clone(),
+                last_prompt: self.last_prompt.clone(),
             });
         }
         updates
@@ -316,6 +320,8 @@ impl Tracker {
                 if !content.trim().is_empty() {
                     self.last_message = Some(truncate(content, TEXT_LIMIT));
                 }
+            } else if kind == "user.message" && !text(data, "content").trim().is_empty() {
+                self.last_prompt = Some(truncate(text(data, "content"), TEXT_LIMIT));
             }
             self.apply_main(kind, data, call_id, timestamp);
             return;
