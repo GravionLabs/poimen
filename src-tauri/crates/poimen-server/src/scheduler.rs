@@ -5,7 +5,8 @@
 //! time, two runs of a schedule never overlap, and the global pause and the runs per day limit
 //! hold. Only the user config is read: nothing of a project starts anything.
 //!
-//! Agent script schedules (#1096) use this scheduler too; they are not built yet.
+//! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
+//! (`scripts.rs`); they do not fire yet.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -26,8 +27,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod scripts;
 pub(crate) use alerts::Alerts;
 use alerts::Subject;
+use scripts::Registrations;
+pub(crate) use scripts::ScriptRegistration;
 
 use crate::{
     ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal,
@@ -105,6 +109,8 @@ impl StoredSchedule {
 pub(crate) struct Persisted {
     pub(crate) list: Vec<StoredSchedule>,
     pub(crate) alerts: Alerts,
+    /// The registered script schedules (#1096).
+    pub(crate) scripts: Vec<ScriptRegistration>,
 }
 
 /// Schedules without alerts.
@@ -112,7 +118,7 @@ impl From<Vec<StoredSchedule>> for Persisted {
     fn from(list: Vec<StoredSchedule>) -> Self {
         Self {
             list,
-            alerts: Alerts::default(),
+            ..Self::default()
         }
     }
 }
@@ -128,16 +134,26 @@ pub(crate) struct State {
     halted: bool,
     /// What no app has acknowledged yet.
     alerts: Alerts,
+    /// The registered script schedules (#1096).
+    scripts: Registrations,
 }
 
 impl State {
     pub(crate) fn load(stored: Persisted) -> Self {
-        let Persisted { list, alerts } = stored;
+        let Persisted {
+            list,
+            alerts,
+            scripts,
+        } = stored;
         Self {
             entries: list.into_iter().map(|s| (s.key.clone(), s)).collect(),
             starting: HashSet::new(),
             halted: false,
             alerts,
+            scripts: scripts
+                .into_iter()
+                .map(|r| ((r.root.clone(), r.path.clone()), r))
+                .collect(),
         }
     }
 
@@ -149,6 +165,7 @@ impl State {
         Persisted {
             list: self.entries.values().cloned().collect(),
             alerts: self.alerts.clone(),
+            scripts: self.scripts.values().cloned().collect(),
         }
     }
 
@@ -557,10 +574,26 @@ fn end_lost_runs(inner: &mut Inner, now: u64) -> bool {
     !lost.is_empty()
 }
 
-/// `schedule.list`: the schedules of the user config with what the server keeps of them.
+/// `schedule.list`: the schedules of the user config with what the server keeps of them, then
+/// the registered script schedules (#1096).
 fn list(shared: &Shared) -> ApiResult {
     let config = configured(shared.home.as_deref()).unwrap_or_default();
+    let trusted = shared
+        .home
+        .as_deref()
+        .map(poimen_core::script_trust::trusted_scripts)
+        .unwrap_or_default();
     let now = shared.clock_ms();
+    let registrations: Vec<ScriptRegistration> = lock(&shared.inner)
+        .schedules
+        .scripts
+        .values()
+        .cloned()
+        .collect();
+    // Read outside the lock: each lists by reading its file.
+    let scripts = registrations
+        .iter()
+        .flat_map(|r| scripts::infos(r, &config, &trusted, now));
     let inner = lock(&shared.inner);
     let schedules = config
         .list
@@ -580,8 +613,10 @@ fn list(shared: &Shared) -> ApiResult {
                     .flatten(),
                 last: entry.and_then(|e| e.last.clone()),
                 runs: entry.map(|e| e.runs.clone()).unwrap_or_default(),
+                ..ScheduleInfo::default()
             }
         })
+        .chain(scripts)
         .collect();
     Ok(json!(ScheduleList {
         paused: config.paused,
@@ -595,6 +630,8 @@ pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
         "schedule.list" => list(shared),
         "schedule.alerts" => alerts(shared),
         "schedule.ack_alerts" => ack_alerts(shared, parsed(request)?),
+        "schedule.register" => scripts::register(shared, parsed(request)?),
+        "schedule.unregister" => scripts::unregister(shared, parsed(request)?),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
 }

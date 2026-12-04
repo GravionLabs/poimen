@@ -10,7 +10,7 @@ pub use poimen_protocol::files::state_file_path;
 use poimen_protocol::{AgentInfo, AgentWriteAction, GrantEndReason, Space, Tab};
 use serde::{Deserialize, Serialize};
 
-use crate::scheduler::{Alerts, Persisted, StoredSchedule};
+use crate::scheduler::{Alerts, Persisted, ScriptRegistration, StoredSchedule};
 use crate::tabs::Layout;
 
 fn current_version() -> u64 {
@@ -40,6 +40,9 @@ struct File {
     /// The unacknowledged alerts of the scheduler (#1308); absent while there never was one.
     #[serde(default, skip_serializing_if = "Alerts::is_unused")]
     schedule_alerts: Alerts,
+    /// The registered schedules of agent scripts (#1096); absent without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    script_schedules: Vec<ScriptRegistration>,
     /// The active scoped write grants (ADR 0018, #1453); absent without one. Kept as raw values
     /// so a grant that does not parse costs only the grants, never the spaces and terminals.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -384,6 +387,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
         schedules: Persisted {
             list: file.schedules,
             alerts: file.schedule_alerts,
+            scripts: file.script_schedules,
         },
         grants,
     })
@@ -400,7 +404,7 @@ pub(crate) fn save(
     schedules: impl Into<Persisted>,
     grants: &[StoredGrant],
 ) -> io::Result<()> {
-    let Persisted { list, alerts } = schedules.into();
+    let schedules: Persisted = schedules.into();
     if let Some(dir) = path.parent() {
         create_private_dir(dir)?;
     }
@@ -410,8 +414,9 @@ pub(crate) fn save(
         tabs: layout.tabs.clone(),
         next_id: Some(next_id),
         terminals,
-        schedules: list,
-        schedule_alerts: alerts,
+        schedules: schedules.list,
+        schedule_alerts: schedules.alerts,
+        script_schedules: schedules.scripts,
         grants: grants
             .iter()
             .map(serde_json::to_value)

@@ -130,6 +130,37 @@ fn the_limits_come_from_triggers_and_an_unclear_pause_pauses() {
 }
 
 #[test]
+fn disabled_scripts_switch_off_script_schedules_and_wrong_values_warn() {
+    let root = repo();
+    let (s, warnings) = parsed(&json!({"triggers": {"disabledScripts": {
+        root.clone(): [".agents/scripts/a.md", "./.agents/scripts/b.md", 3],
+        "/other": "a.md",
+    }}}));
+    assert!(!s.script_enabled(&root, ".agents/scripts/a.md"));
+    assert!(!s.script_enabled(&root, ".agents/scripts/b.md"));
+    assert!(!s.script_enabled(&root, "./.agents/scripts/a.md"));
+    assert!(s.script_enabled(&root, ".agents/scripts/c.md"));
+    assert!(s.script_enabled("/other", "a.md"));
+    assert_eq!(
+        warnings,
+        [
+            "triggers.disabledScripts./other must be an array of script paths; ignored".to_owned(),
+            format!("triggers.disabledScripts.{root}: 3 is not a script path; ignored"),
+        ]
+    );
+
+    let (s, warnings) = parsed(&json!({"triggers": {"disabledScripts": []}}));
+    assert!(s.disabled_scripts.is_empty());
+    assert_eq!(
+        warnings,
+        ["triggers.disabledScripts must be an object; ignored"]
+    );
+    let (s, warnings) = parsed(&json!({"triggers": {"paused": false}}));
+    assert!(s.script_enabled(&root, ".agents/scripts/a.md"));
+    assert!(warnings.is_empty());
+}
+
+#[test]
 fn a_leading_tilde_is_the_home() {
     let mut item = one("loop");
     item["dir"] = json!("~/work");

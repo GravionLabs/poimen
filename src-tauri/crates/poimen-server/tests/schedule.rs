@@ -1,10 +1,13 @@
 //! Schedules of command task modes (#1000, ADR 0020) against the server with a fake clock and a
 //! fake command: a shell script that writes a line and ends with the code the test chose.
 //!
-//! Unix-only like `agent.rs`: the fake command is a shell script.
+//! Unix-only like `agent.rs`: the fake command is a shell script. The schedules of agent scripts
+//! (#1096) are in `schedule/scripts.rs`.
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/scripts.rs"]
+mod scripts;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
