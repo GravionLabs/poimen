@@ -12,6 +12,7 @@ mod attach;
 mod channel;
 mod codec;
 mod confirm;
+mod event;
 pub mod files;
 mod grant;
 pub mod host;
@@ -33,6 +34,7 @@ pub use confirm::{
     AgentConfirm, AgentConfirmAnswer, AgentWriteAction, AgentWriteNotice, CONFIRM_WAIT_MS,
     ConfirmReason, ConfirmResult, Placement,
 };
+pub use event::Event;
 pub use files::windows_dir_from;
 pub use grant::{
     AgentGrantAddWorktreeSpace, AgentGrantAnswer, AgentGrantCheck, AgentGrantRequest,
@@ -578,6 +580,11 @@ pub struct Terminal {
     /// an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// The TCP ports the child of the terminal's host and its descendants listen on, sorted
+    /// (#1375); only in `terminal.list`, read at most every 10 s. Empty when none; absent where
+    /// they cannot be read (Windows, an exited terminal, an older server).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listening_ports: Option<Vec<u16>>,
     /// The process is gone (a reboot, a vanished host) and what is left is the history rebuilt
     /// from the terminal's log on disk (#1195, ADR 0015): `status` is `exited`, `exit_code`
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
@@ -1091,210 +1098,6 @@ pub struct TerminalAttach {
 }
 
 // --- events ------------------------------------------------------------------------------------
-
-/// An event line: `{"event": "<name>", "data": {...}}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "event", content = "data")]
-pub enum Event {
-    #[serde(rename = "space.created")]
-    SpaceCreated { space: Space },
-    #[serde(rename = "space.renamed")]
-    SpaceRenamed { space: Space },
-    #[serde(rename = "space.closed")]
-    SpaceClosed { space_id: String },
-    /// The order of the space's tabs or its `active_tab` changed.
-    #[serde(rename = "space.changed")]
-    SpaceChanged { space: Space },
-    #[serde(rename = "tab.created")]
-    TabCreated { tab: Tab },
-    /// The tab after any change of its tree, name, place in the order or focus.
-    #[serde(rename = "tab.changed")]
-    TabChanged { tab: Tab },
-    #[serde(rename = "tab.closed")]
-    TabClosed { tab_id: String, space_id: String },
-    #[serde(rename = "terminal.created")]
-    TerminalCreated { terminal: Terminal },
-    #[serde(rename = "terminal.renamed")]
-    TerminalRenamed { terminal: Terminal },
-    #[serde(rename = "terminal.closed")]
-    TerminalClosed {
-        terminal_id: String,
-        space_id: String,
-    },
-    #[serde(rename = "terminal.exited")]
-    TerminalExited {
-        terminal_id: String,
-        exit_code: Option<u32>,
-    },
-    /// Stream record of an attached connection: raw PTY bytes (base64).
-    #[serde(rename = "terminal.output")]
-    TerminalOutput {
-        terminal_id: String,
-        seq: u64,
-        data: String,
-    },
-    /// Stream record of an attached connection: the controller changed the size.
-    #[serde(rename = "terminal.resized")]
-    TerminalResized {
-        terminal_id: String,
-        seq: u64,
-        cols: u16,
-        rows: u16,
-    },
-    /// Stream record: the server ended this attachment (the process did not exit).
-    #[serde(rename = "terminal.detached")]
-    TerminalDetached {
-        terminal_id: String,
-        reason: DetachReason,
-    },
-    /// A controller attached (subscribers).
-    #[serde(rename = "terminal.controller_attached")]
-    TerminalControllerAttached { terminal_id: String },
-    /// The controller detached or was dropped (subscribers).
-    #[serde(rename = "terminal.controller_detached")]
-    TerminalControllerDetached { terminal_id: String },
-    /// The tokens of a terminal changed (reported, cleared or expired); carries all of them.
-    #[serde(rename = "terminal.tokens_changed")]
-    TerminalTokensChanged {
-        terminal_id: String,
-        tokens: BTreeMap<String, String>,
-    },
-    /// A subscribed client connected or went away (subscribers, except the one that joined);
-    /// carries the kinds now connected, sorted.
-    #[serde(rename = "server.clients_changed")]
-    ServerClientsChanged { clients: Vec<ClientKind> },
-    /// The server started or stopped holding a sleep inhibitor (`agents.keepAwake`, #987).
-    #[serde(rename = "server.awake_changed")]
-    ServerAwakeChanged { awake: bool },
-    /// Progress events of a run (agent-events, jsonl-file binding) in the repository at `root`,
-    /// from `<run>.jsonl` of the shared event directory and `<git-common-dir>/.agents/events`:
-    /// complete lines, JSON objects, unchanged, each `seq` once. Only with `run_events`.
-    #[serde(rename = "run.events")]
-    RunEvents {
-        root: String,
-        run: String,
-        events: Vec<Value>,
-    },
-    /// An agent asks to write into another space (#615); only to subscriptions of kind `app`.
-    /// Answered by `agent.confirm_answer`; gone with [`Event::AgentConfirmResolved`].
-    #[serde(rename = "agent.confirm_requested")]
-    AgentConfirmRequested {
-        id: String,
-        caller_terminal_id: String,
-        caller_name: String,
-        action: AgentWriteAction,
-        space_id: String,
-        space_name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        terminal_id: Option<String>,
-        text: String,
-        /// How long the request stays open.
-        wait_ms: u64,
-    },
-    /// The confirmation `id` is settled (answered, timed out or abandoned).
-    #[serde(rename = "agent.confirm_resolved")]
-    AgentConfirmResolved { id: String },
-    /// A lead asks for a write grant (ADR 0018); only to `app`, answered by `agent.grant_answer`.
-    #[serde(rename = "agent.grant_requested")]
-    AgentGrantRequested {
-        id: String,
-        lead_terminal_id: String,
-        lead_name: String,
-        plan: String,
-        spaces: Vec<GrantSpace>,
-        tools: Vec<AgentWriteAction>,
-        max_agents: u32,
-        #[serde(default)]
-        worktrees: bool,
-        /// How long the grant lasts once confirmed.
-        duration_s: u64,
-        /// How long the request stays open.
-        wait_ms: u64,
-    },
-    /// The grant request `id` is settled (answered, timed out or abandoned).
-    #[serde(rename = "agent.grant_resolved")]
-    AgentGrantResolved { id: String },
-    /// The first worktree start of an agent asks once (ADR 0026); only to `app`, answered by
-    /// `agent.worktree_rule_answer`.
-    #[serde(rename = "agent.worktree_rule_requested")]
-    AgentWorktreeRuleRequested {
-        id: String,
-        caller_terminal_id: String,
-        caller_name: String,
-        space_name: String,
-        /// The directory of the repository the start targets.
-        repository: String,
-        text: String,
-        limit: u32,
-        /// How long the request stays open.
-        wait_ms: u64,
-    },
-    /// The question `id` is settled (answered, timed out or abandoned).
-    #[serde(rename = "agent.worktree_rule_resolved")]
-    AgentWorktreeRuleResolved { id: String },
-    /// The active grants changed (given, revoked, expired, lead gone); all of them, only to `app`.
-    #[serde(rename = "agent.grants_changed")]
-    AgentGrantsChanged { grants: Vec<GrantInfo> },
-    /// An agent wrote through `poimen mcp` (#615); only to subscriptions of kind `app`.
-    #[serde(rename = "agent.wrote")]
-    AgentWrote {
-        caller_terminal_id: String,
-        caller_name: String,
-        action: AgentWriteAction,
-        space_id: String,
-        space_name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        terminal_id: Option<String>,
-        text: String,
-        confirmed: bool,
-        /// The repository of a worktree start the rule allowed (ADR 0026).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        repository: Option<String>,
-    },
-    #[serde(rename = "agent.status_changed")]
-    AgentStatusChanged {
-        terminal_id: String,
-        status: AgentStatus,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        agent: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        session_id: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message_at: Option<u64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        progress: Option<u8>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        kind: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tone: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        title: Option<String>,
-        /// Set while the server marks the agent silent (#898).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        silent_since: Option<u64>,
-    },
-    /// The child records of a terminal changed (#684); `records` is the whole list.
-    #[serde(rename = "terminal.records_changed")]
-    TerminalRecordsChanged {
-        terminal_id: String,
-        records: Vec<ChildRecord>,
-    },
-    /// A terminal's agent was hibernated, or the hibernation ended (`hibernated` absent), #903.
-    #[serde(rename = "terminal.hibernated_changed")]
-    TerminalHibernatedChanged {
-        terminal_id: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        hibernated: Option<Hibernated>,
-    },
-    /// Resuming a hibernated agent failed (#904): the hibernation ended and the shell stays.
-    #[serde(rename = "terminal.resume_failed")]
-    TerminalResumeFailed { terminal_id: String, reason: String },
-    /// A file of `.agents/scripts/` of the repository `root` changed (#1097), after a `scripts.list`.
-    #[serde(rename = "scripts.changed")]
-    ScriptsChanged { root: String },
-}
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

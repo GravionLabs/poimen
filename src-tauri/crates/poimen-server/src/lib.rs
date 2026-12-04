@@ -32,6 +32,7 @@ pub mod mcp_config;
 mod memory;
 mod notify;
 mod outbox;
+mod ports;
 mod pty;
 mod records;
 pub mod report;
@@ -47,7 +48,9 @@ pub mod stdio;
 mod store;
 mod stream;
 mod tab_ops;
+mod tokens;
 use tab_ops::{drop_terminal, publish_all};
+use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
@@ -75,9 +78,8 @@ use poimen_protocol::{
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
     ServerShutdown, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
     SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace,
-    TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClearTokens, TerminalClose,
-    TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent, TerminalReportTokens,
-    TerminalResize, TerminalStatus,
+    TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate,
+    TerminalDetach, TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -435,6 +437,8 @@ pub(crate) struct Shared {
     me: std::sync::OnceLock<std::sync::Weak<Shared>>,
     /// The process table `terminal.list` reads the memory of terminals from (#971).
     processes: Mutex<memory::Cache>,
+    /// The listening ports of terminals and the ones each was last listed with (#1375).
+    ports: Mutex<ports::Cache>,
     pty_host: PtyHost,
     /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
     gh: RwLock<Arc<dyn repos::Gh>>,
@@ -740,6 +744,7 @@ impl Server {
             notified: Mutex::new(Default::default()),
             me: std::sync::OnceLock::new(),
             processes: Mutex::new(memory::Cache::default()),
+            ports: Mutex::default(),
             pty_host: config.pty_host,
             gh: RwLock::new(Arc::new(repos::SystemGh)),
             clock: RwLock::new(Arc::new(now_millis)),
@@ -1745,6 +1750,7 @@ fn spawn_terminal(
         hook_agent: None,
         status_history: Vec::new(),
         memory_bytes: None,
+        listening_ports: None,
         from_history: false,
     };
     inner.terminals.push(TerminalEntry {
@@ -1893,89 +1899,6 @@ fn records_event(entry: &TerminalEntry) -> Event {
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {
     (ErrorCode::InvalidParams, message.into())
-}
-
-fn tokens_changed(shared: &Shared, entry: &TerminalEntry) {
-    shared.publish(Event::TerminalTokensChanged {
-        terminal_id: entry.info.id.clone(),
-        tokens: entry.info.tokens.clone(),
-    });
-}
-
-/// Sets and removes the tokens of one source (herdr's `pane report-metadata` semantics: names per
-/// [`proto::valid_token_name`], at most [`proto::MAX_TOKENS_PER_REPORT`], a TTL per report).
-/// The event is published only when the visible tokens changed.
-fn terminal_report_tokens(shared: &Shared, p: TerminalReportTokens) -> ApiResult {
-    if p.source.trim().is_empty() {
-        return Err(invalid("source must not be empty"));
-    }
-    if p.tokens.len() > proto::MAX_TOKENS_PER_REPORT {
-        return Err(invalid(format!(
-            "at most {} tokens per report",
-            proto::MAX_TOKENS_PER_REPORT
-        )));
-    }
-    if let Some(name) = p.tokens.keys().find(|n| !proto::valid_token_name(n)) {
-        return Err(invalid(format!(
-            "invalid token name {name:?}: 1 to {} ASCII letters, digits, _ or -",
-            proto::MAX_TOKEN_NAME
-        )));
-    }
-    if p.ttl_s == Some(0) {
-        return Err(invalid("ttl_s must be above 0"));
-    }
-    let now = Instant::now();
-    let expires = p.ttl_s.map(|s| now + Duration::from_secs(s));
-    let mut inner = lock(&shared.inner);
-    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-    if entry.info.status == TerminalStatus::Exited {
-        return Ok(json!({ "accepted": true }));
-    }
-    let before = entry.info.tokens.clone();
-    entry.expire_tokens(now);
-    for (name, value) in p.tokens {
-        entry.tokens.retain(|t| t.name != name);
-        match value {
-            Some(value) => {
-                entry.info.tokens.insert(name.clone(), value);
-                entry.tokens.push(TokenEntry {
-                    name,
-                    source: p.source.clone(),
-                    expires,
-                });
-            }
-            None => {
-                entry.info.tokens.remove(&name);
-            }
-        }
-    }
-    if entry.info.tokens != before {
-        tokens_changed(shared, entry);
-    }
-    // Also an unchanged value may have a new owner or TTL.
-    shared.persist(&inner);
-    Ok(json!({ "accepted": true }))
-}
-
-/// Removes every token the source set on the terminal.
-fn terminal_clear_tokens(shared: &Shared, p: TerminalClearTokens) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-    let info = &mut entry.info;
-    let before = entry.tokens.len();
-    entry.tokens.retain(|t| {
-        let keep = t.source != p.source;
-        if !keep {
-            info.tokens.remove(&t.name);
-        }
-        keep
-    });
-    let cleared = before - entry.tokens.len();
-    if cleared > 0 {
-        tokens_changed(shared, entry);
-        shared.persist(&inner);
-    }
-    Ok(json!({ "cleared": cleared }))
 }
 
 fn terminal_close(shared: &Shared, p: TerminalClose) -> ApiResult {

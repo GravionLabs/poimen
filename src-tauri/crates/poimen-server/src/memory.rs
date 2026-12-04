@@ -8,9 +8,9 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use poimen_core::gui_path;
-use poimen_protocol::{Terminal, TerminalList, TerminalStatus};
+use poimen_protocol::{Event, Terminal, TerminalList, TerminalStatus};
 
-use crate::{ApiResult, Shared, lock};
+use crate::{ApiResult, Shared, lock, ports};
 
 /// How old the process table may be before `terminal.list` reads it again.
 pub(crate) const MAX_AGE: Duration = Duration::from_secs(30);
@@ -37,27 +37,62 @@ impl Cache {
     }
 }
 
-/// `terminal.list`: the terminals with the memory of the running ones (the table is read at
-/// most every [`MAX_AGE`]).
+/// `terminal.list`: the terminals with the memory (the table is read at most every
+/// [`MAX_AGE`]) and the listening ports (#1375, at most every [`ports::MAX_AGE`]) of the running
+/// ones. A terminal whose ports differ from the last list publishes `terminal.ports_changed`.
 pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
     shared.expire_tokens();
-    let inner = lock(&shared.inner);
-    let mut cache = lock(&shared.processes);
-    let table = cache.table(Instant::now(), read_table);
-    let terminals: Vec<Terminal> = inner
-        .terminals
-        .iter()
-        .filter(|t| p.space_id.as_ref().is_none_or(|id| &t.info.space_id == id))
-        .map(|t| {
-            let mut info = t.info.clone();
-            if info.status == TerminalStatus::Running {
-                info.memory_bytes = table
-                    .zip(t.host.as_ref().and_then(|h| h.child_pid()))
-                    .and_then(|(table, pid)| tree_bytes(table, pid));
+    let mut events = Vec::new();
+    let terminals: Vec<Terminal> = {
+        let inner = lock(&shared.inner);
+        let mut cache = lock(&shared.processes);
+        let table = cache.table(Instant::now(), read_table);
+        let running: Vec<(&str, u32)> = inner
+            .terminals
+            .iter()
+            .filter(|t| t.info.status == TerminalStatus::Running)
+            .filter_map(|t| Some((t.info.id.as_str(), t.host.as_ref()?.child_pid()?)))
+            .collect();
+        let mut seen = lock(&shared.ports);
+        let roots: Vec<u32> = running.iter().map(|(_, pid)| *pid).collect();
+        let ports = seen
+            .ports(Instant::now(), || ports::read_ports(&roots))
+            .cloned();
+        // Every running terminal is checked, also those outside `space_id`, so a change is
+        // published once whichever list sees it.
+        for (id, pid) in &running {
+            let now = ports.as_ref().and_then(|p| p.get(pid));
+            if seen.changed(id, now.map(Vec::as_slice)) {
+                events.push(Event::TerminalPortsChanged {
+                    terminal_id: (*id).to_owned(),
+                    listening_ports: now.cloned().unwrap_or_default(),
+                });
             }
-            info
-        })
-        .collect();
+        }
+        seen.retain(&running.iter().map(|(id, _)| *id).collect());
+        inner
+            .terminals
+            .iter()
+            .filter(|t| p.space_id.as_ref().is_none_or(|id| &t.info.space_id == id))
+            .map(|t| {
+                let mut info = t.info.clone();
+                if info.status == TerminalStatus::Running {
+                    let pid = t.host.as_ref().and_then(|h| h.child_pid());
+                    info.memory_bytes = table
+                        .zip(pid)
+                        .and_then(|(table, pid)| tree_bytes(table, pid));
+                    info.listening_ports = ports
+                        .as_ref()
+                        .zip(pid)
+                        .and_then(|(ports, pid)| ports.get(&pid).cloned());
+                }
+                info
+            })
+            .collect()
+    };
+    for event in events {
+        shared.publish(event);
+    }
     Ok(serde_json::json!({ "terminals": terminals }))
 }
 
@@ -88,23 +123,29 @@ pub(crate) fn parse(text: &str) -> Table {
 
 /// The resident bytes of `root` and all its descendants; `None` when `root` is not in the table.
 pub(crate) fn tree_bytes(table: &Table, root: u32) -> Option<u64> {
-    let (_, own) = table.get(&root)?;
+    let total: u64 = tree(table, root)?.iter().map(|pid| table[pid].1).sum();
+    Some(total * 1024)
+}
+
+/// `root` and all its descendants, `root` first; `None` when `root` is not in the table.
+pub(crate) fn tree(table: &Table, root: u32) -> Option<Vec<u32>> {
+    table.get(&root)?;
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
     for (pid, (ppid, _)) in table {
         children.entry(*ppid).or_default().push(*pid);
     }
-    let mut total = *own;
+    let mut out = vec![root];
     let mut stack = vec![root];
     let mut seen = std::collections::HashSet::from([root]);
     while let Some(pid) = stack.pop() {
         for child in children.get(&pid).into_iter().flatten() {
             if seen.insert(*child) {
-                total += table[child].1;
+                out.push(*child);
                 stack.push(*child);
             }
         }
     }
-    Some(total * 1024)
+    Some(out)
 }
 
 #[cfg(test)]
