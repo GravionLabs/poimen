@@ -2,8 +2,8 @@
 //! trusted project script (repository root, relative path, trusted hash) after the schedule
 //! consent, and the server keeps the registration in `server.json`. A registration whose hash is
 //! not stored with the consent in `trustedScripts` (#1357) waits. `schedule.list` reads the
-//! script once per listing for its `triggers` and says why it cannot run. Nothing fires yet: the
-//! firing re-reads the file at each due time (sibling of #1096).
+//! script once per listing for its `triggers` and says why it cannot run. The firing (#1597) is
+//! `script_runs.rs`: it reads the file again at each due time.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path};
@@ -13,8 +13,8 @@ use poimen_core::schedules::{Schedules, Timing, script_path};
 use poimen_core::script_trust::TrustedScripts;
 use poimen_core::trust::sha256_hex;
 use poimen_protocol::{
-    ErrorCode, ScheduleInfo, ScheduleKind, ScheduleRegister, ScheduleUnregister,
-    ScheduleUnregistered,
+    ErrorCode, ScheduleInfo, ScheduleKind, ScheduleRegister, ScheduleResult, ScheduleRun,
+    ScheduleUnregister, ScheduleUnregistered,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ use crate::{ApiResult, Shared, lock};
 const UNATTENDED: [&str; 2] = ["file", "selection"];
 
 /// What `server.json` keeps of a registered script schedule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ScriptRegistration {
     /// The repository root, absolute.
     pub(crate) root: String,
@@ -36,6 +36,33 @@ pub(crate) struct ScriptRegistration {
     /// Every due time up to here is handled: a registration counts from the time it was made
     /// (or its hash replaced) and has nothing to catch up.
     pub(crate) handled_ms: u64,
+    /// Switched off in `triggers.disabledScripts`: nothing is caught up when it is switched on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) off: bool,
+    /// The triggers of the last read that matched the registration (#1597): they tell the due
+    /// times while the file is gone, changed or invalid, so such a due time is recorded as
+    /// skipped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) triggers: Vec<StoredTrigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last: Option<ScheduleResult>,
+    /// The triggered runs, newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) runs: Vec<ScheduleRun>,
+}
+
+/// A trigger of a script as `server.json` keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredTrigger {
+    pub(crate) cron: String,
+    pub(crate) timezone: String,
+}
+
+impl ScriptRegistration {
+    /// The key of its runs, starts and alerts: `script|<root>|<path>`.
+    pub(crate) fn key(&self) -> String {
+        format!("script|{}|{}", self.root, self.path)
+    }
 }
 
 /// The registrations by root and path.
@@ -76,6 +103,9 @@ pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
     if before.as_ref().is_some_and(|r| r.sha256 == sha256) {
         return Ok(json!({}));
     }
+    // A new hash counts from now; its runs, last result and switch stay (a running run still
+    // keeps the next one from overlapping).
+    let kept = before.clone().unwrap_or_default();
     inner.schedules.scripts.insert(
         key.clone(),
         ScriptRegistration {
@@ -83,6 +113,8 @@ pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
             path,
             sha256,
             handled_ms: now,
+            triggers: Vec::new(),
+            ..kept
         },
     );
     if !shared.persist(&inner) {
@@ -119,14 +151,14 @@ pub(super) fn unregister(shared: &Shared, params: ScheduleUnregister) -> ApiResu
 
 /// One trigger of a script: its cron expression and time zone as written, and the timing or why
 /// it has none.
-struct Trigger {
-    cron: String,
-    timezone: String,
-    timing: Result<Timing, String>,
+pub(super) struct Trigger {
+    pub(super) cron: String,
+    pub(super) timezone: String,
+    pub(super) timing: Result<Timing, String>,
 }
 
 /// The trigger `i` of the frontmatter: `{schedule: "<cron>", timezone: "<tz>"}` (ADR 0020).
-fn trigger(i: usize, value: &Value) -> Trigger {
+pub(super) fn trigger(i: usize, value: &Value) -> Trigger {
     let text = |key: &str| {
         value
             .get(key)
@@ -149,7 +181,7 @@ fn trigger(i: usize, value: &Value) -> Trigger {
 }
 
 /// Why the script itself cannot be scheduled, whatever its triggers say.
-fn script_reason(script: &format::Script) -> Option<String> {
+pub(super) fn script_reason(script: &format::Script) -> Option<String> {
     if let Some((name, _)) = script
         .inputs
         .iter()
@@ -207,9 +239,27 @@ pub(super) fn infos(
             enabled,
             reason,
             next_ms,
+            last: reg.last.clone(),
             ..ScheduleInfo::default()
         }
     };
+    let mut out = infos_of(reg, config, trusted, now, enabled, info);
+    // The runs belong to the script, not to one trigger: listed once, so the Runs view shows each
+    // run once.
+    if let Some(first) = out.first_mut() {
+        first.runs = reg.runs.clone();
+    }
+    out
+}
+
+fn infos_of(
+    reg: &ScriptRegistration,
+    config: &Schedules,
+    trusted: &TrustedScripts,
+    now: u64,
+    enabled: bool,
+    info: impl Fn(&str, &str, Option<String>, Option<u64>) -> ScheduleInfo,
+) -> Vec<ScheduleInfo> {
     let script = match read(reg, trusted) {
         Ok(script) => script,
         Err(reason) => return vec![info("", "", Some(reason), None)],
@@ -240,7 +290,10 @@ pub(super) fn infos(
 }
 
 /// The script of a registration, read once; `Err` says why it cannot be scheduled.
-fn read(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Result<format::Script, String> {
+pub(super) fn read(
+    reg: &ScriptRegistration,
+    trusted: &TrustedScripts,
+) -> Result<format::Script, String> {
     let root = Path::new(&reg.root);
     let user = dir::user_scripts_dir().is_some_and(|d| d == root);
     if user || !root.join(".git").exists() {
@@ -249,7 +302,10 @@ fn read(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Result<format::Sc
         );
     }
     let file = root.join(&reg.path);
-    let bytes = std::fs::read(&file).map_err(|e| format!("the script cannot be read: {e}"))?;
+    let bytes = std::fs::read(&file).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => "the script was removed".to_owned(),
+        _ => format!("the script cannot be read: {e}"),
+    })?;
     if sha256_hex(&bytes) != reg.sha256 {
         return Err("the script changed since it was registered; it waits for trust".into());
     }

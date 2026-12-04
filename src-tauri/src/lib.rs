@@ -3133,7 +3133,7 @@ mod build_layout_tests {
                 channel.server_program(false),
                 channel.host_program(false),
                 cli.to_owned(),
-                agent_scripts_bin::beside_name(false, channel),
+                poimen_core::agent_scripts_bin::beside_name(false, channel),
             ];
             let names: Vec<_> = names.iter().map(|n| format!("binaries/{n}")).collect();
             assert_eq!(config["bundle"]["externalBin"], json!(names));

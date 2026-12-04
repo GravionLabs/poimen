@@ -6,6 +6,7 @@
 
 pub mod agent_actions;
 pub mod agent_events;
+pub mod agent_scripts_bin;
 pub mod agent_sessions;
 pub mod branch_worktree;
 pub mod check_log;

@@ -1,6 +1,6 @@
 //! Registered schedules of agent scripts (#1096): `schedule.register`, `schedule.unregister`, the
 //! registrations in `server.json` and `schedule.list` with kind `script` and the reasons a script
-//! cannot be scheduled. Nothing fires yet.
+//! cannot be scheduled. The firing is in `script_runs.rs` (#1597).
 
 use poimen_client::ClientError;
 use poimen_client::protocol::{ErrorCode, ScheduleKind, ScheduleUnregistered};
@@ -8,13 +8,13 @@ use poimen_core::trust::sha256_hex;
 
 use super::*;
 
-const SCRIPT: &str = "---\nformat: 1\ntools: [Read, Edit]\n\
+pub(super) const SCRIPT: &str = "---\nformat: 1\ntools: [Read, Edit]\n\
                       triggers:\n  - schedule: \"0 9 * * *\"\n    timezone: UTC\n---\n\
                       Tidy the notes in {dir}.\n";
 
 impl Dirs {
     /// Writes the script `name` below `.agents/scripts` of the repository; its relative path.
-    fn script(&self, name: &str, text: &str) -> String {
+    pub(super) fn script(&self, name: &str, text: &str) -> String {
         let scripts = self.root.join("repo/.agents/scripts");
         std::fs::create_dir_all(&scripts).unwrap();
         std::fs::write(scripts.join(name), text).unwrap();
@@ -22,13 +22,13 @@ impl Dirs {
     }
 
     /// Makes the repository a git checkout (the server only looks for `.git`).
-    fn git(&self) {
+    pub(super) fn git(&self) {
         std::fs::create_dir_all(self.root.join("repo/.git")).unwrap();
     }
 
     /// The user config with the scripts `trusted` (path and content) with the schedule consent
     /// and `triggers`.
-    fn trusting(&self, trusted: &[(&str, &str)], triggers: Value) {
+    pub(super) fn trusting(&self, trusted: &[(&str, &str)], triggers: Value) {
         let files: serde_json::Map<String, Value> = trusted
             .iter()
             .map(|(path, text)| {
@@ -49,7 +49,7 @@ impl Dirs {
 }
 
 impl Env<'_> {
-    fn register(&self, path: &str, text: &str) -> Result<Value, ClientError> {
+    pub(super) fn register(&self, path: &str, text: &str) -> Result<Value, ClientError> {
         let params = json!({"root": self.dirs.repo(), "path": path, "sha256": sha256_hex(text)});
         self.client.request("schedule.register", params)
     }
@@ -106,15 +106,18 @@ fn a_registered_script_is_listed_with_kind_script_and_unregistering_removes_it()
     assert_eq!(stored["handled_ms"], json!(BEFORE));
     assert_eq!(stored["sha256"], json!(sha256_hex(SCRIPT)));
 
-    // Registering again with the same hash keeps the registration time; nothing fires.
+    // The due time is handled; registering again with the same hash does not move the handled
+    // time back to the registration, so nothing runs twice.
     env.tick(NINE + MINUTE);
+    env.finished(1);
     env.register(&path, SCRIPT).unwrap();
     assert_eq!(
         dirs.state()["script_schedules"][0]["handled_ms"],
-        json!(BEFORE)
+        json!(NINE)
     );
     assert_eq!(env.only().next_ms, Some(NINE + DAY));
-    assert!(dirs.runs_log().is_empty());
+    env.tick(NINE + 2 * MINUTE);
+    assert_eq!(env.only().runs.len(), 1);
 
     assert!(env.unregister(&path));
     assert!(env.list().schedules.is_empty());
@@ -133,15 +136,13 @@ fn registrations_survive_a_restart_without_an_open_space() {
         env.register(&path, SCRIPT).unwrap();
         assert!(env.client.list_spaces().unwrap().is_empty());
     }
+    // The registration of 08:59 is still there after the restart, so 09:00 is caught up.
     dirs.at(NINE + HOUR);
     let env = dirs.start();
-    let s = env.only();
+    let s = env.finished(1);
     assert_eq!(s.path.as_deref(), Some(path.as_str()));
+    assert_eq!(s.runs[0].due_ms, NINE);
     assert_eq!(s.next_ms, Some(NINE + DAY));
-    assert_eq!(
-        dirs.state()["script_schedules"][0]["handled_ms"],
-        json!(BEFORE)
-    );
 }
 
 #[test]
