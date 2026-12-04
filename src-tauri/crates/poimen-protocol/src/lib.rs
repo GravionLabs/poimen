@@ -10,6 +10,7 @@ use serde_json::Value;
 
 mod attach;
 mod channel;
+mod codec;
 mod confirm;
 pub mod files;
 mod grant;
@@ -17,6 +18,7 @@ pub mod host;
 pub mod lead;
 pub mod report;
 mod schedule;
+mod scripts;
 mod space_issue;
 mod space_trust;
 pub mod status;
@@ -25,6 +27,7 @@ mod terminal_create;
 mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
+pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::{
     AgentConfirm, AgentConfirmAnswer, AgentWriteAction, AgentWriteNotice, CONFIRM_WAIT_MS,
     ConfirmReason, ConfirmResult, Placement,
@@ -36,6 +39,7 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use schedule::*;
+pub use scripts::*;
 pub use space_issue::SpaceIssue;
 pub use space_trust::*;
 pub use status::*;
@@ -1126,18 +1130,6 @@ pub struct TerminalAttach {
     pub take_over: bool,
 }
 
-/// Encodes bytes for the wire (standard base64).
-pub fn encode_bytes(data: &[u8]) -> String {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.encode(data)
-}
-
-/// Decodes [`encode_bytes`].
-pub fn decode_bytes(data: &str) -> Result<Vec<u8>, base64::DecodeError> {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.decode(data)
-}
-
 // --- events ------------------------------------------------------------------------------------
 
 /// An event line: `{"event": "<name>", "data": {...}}`.
@@ -1339,6 +1331,9 @@ pub enum Event {
     /// Resuming a hibernated agent failed (#904): the hibernation ended and the shell stays.
     #[serde(rename = "terminal.resume_failed")]
     TerminalResumeFailed { terminal_id: String, reason: String },
+    /// A file of `.agents/scripts/` of the repository `root` changed (#1097), after a `scripts.list`.
+    #[serde(rename = "scripts.changed")]
+    ScriptsChanged { root: String },
 }
 
 #[cfg(test)]

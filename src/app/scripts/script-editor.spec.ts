@@ -6,6 +6,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { choose, optionLabels, shown } from "../../testing/select";
 import { EditorTabs } from "../core/editor-tabs";
+import { Machines } from "../core/machines";
 import type { FieldError, ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
@@ -433,7 +434,20 @@ describe("new script", () => {
   });
 
   it("offers only the user directory for a remote space", async () => {
+    tauri.answer("list_machines", () => [
+      { name: "box", ssh: "box", reposDir: "~/x", state: "connected", serverVersion: "1" },
+    ]);
+    tauri.answer("scripts_remote_list", (): ScriptList => ({
+      projectDir: "/srv/app/.agents/scripts",
+      projectDirExists: true,
+      userDir: null,
+      project: [],
+      user: [],
+      errors: [],
+    }));
     const view = await render([{ ...space, space_id: "box::far", machine: "box" }]);
+    await TestBed.inject(Machines).refresh();
+    await view.show();
     await view.click("[data-testid=new-script]");
     expect(await optionLabels(view.$("hx-select[name=place]"), view.show)).toEqual([
       "User directory",

@@ -10,7 +10,7 @@ use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -18,6 +18,7 @@ pub mod agent;
 #[cfg(test)]
 mod connector_tests;
 pub mod pipe;
+mod scripts;
 pub mod ssh;
 #[cfg(test)]
 mod test_socket;
@@ -33,7 +34,6 @@ use poimen_protocol::{
     WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
-use std::sync::Arc;
 
 /// How long a request waits for its response.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);

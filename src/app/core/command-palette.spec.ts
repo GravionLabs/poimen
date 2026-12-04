@@ -24,6 +24,7 @@ import { SpaceActions } from "./space-actions";
 import type { Snapshot } from "./snapshot";
 import { SpacesStore } from "./spaces-store";
 import { Keymap } from "./keymap";
+import { Machines } from "./machines";
 import { UI_STORAGE, UiState } from "./ui-state";
 import { DEFAULT_SETTINGS, SettingsStore } from "./settings";
 import type { Snippet } from "./snippets-model";
@@ -79,6 +80,7 @@ describe("CommandPalette", () => {
         ProjectEntries,
         ScriptEntries,
         ScriptRuns,
+        Machines,
         PreviewSelections,
         NotificationCenter,
         PaletteVisibility,

@@ -50,3 +50,9 @@ li p {
   font-size: var(--h-font-size-xs);
   color: var(--status-error);
 }
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
+}

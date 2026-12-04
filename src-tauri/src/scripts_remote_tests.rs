@@ -1,0 +1,203 @@
+use super::*;
+use poimen_client::protocol::ScriptInputInfo;
+use serde_json::json;
+
+const RUNNER: &str = "/home/u/.local/bin/agent-scripts";
+const HASH: &str = "abc123";
+
+fn info(name: &str) -> ScriptInfo {
+    ScriptInfo {
+        path: format!(".agents/scripts/{name}.md"),
+        file_name: format!("{name}.md"),
+        name: name.to_owned(),
+        description: Some("Does it".into()),
+        harness: Some("claude".into()),
+        triggers: Vec::new(),
+        sha256: HASH.into(),
+        errors: Vec::new(),
+        inputs: Vec::new(),
+        uses_file: false,
+        uses_selection: false,
+    }
+}
+
+fn read(script: ScriptInfo) -> ScriptReadResult {
+    ScriptReadResult {
+        root: "/srv/app".into(),
+        frontmatter: "name: review\n".into(),
+        prompt: "Review it.\n".into(),
+        script,
+        runner: Some(RUNNER.into()),
+    }
+}
+
+fn trusted(key: &str, hash: &str) -> TrustedScripts {
+    poimen_core::script_trust::parse_trusted_scripts(
+        &json!({ key: { ".agents/scripts/review.md": hash } }),
+    )
+}
+
+fn ready(prepared: Prepared) -> (Vec<String>, bool) {
+    match prepared {
+        Prepared::Ready { argv, trust, .. } => (argv, trust),
+        Prepared::Ask(ask) => panic!("asked: {ask:?}"),
+    }
+}
+
+#[test]
+fn a_trusted_script_runs_the_runner_of_the_machine_with_the_hash_of_the_read() {
+    let mut script = info("review");
+    script.uses_file = true;
+    script.inputs = vec![ScriptInputInfo {
+        name: "topic".into(),
+        description: None,
+        default: None,
+        required: true,
+    }];
+    let request = Request {
+        inputs: BTreeMap::from([
+            ("topic".into(), "-x".into()),
+            ("undeclared".into(), "y".into()),
+        ]),
+        active_file: Some("/srv/app/src/a.rs".into()),
+        trusted_hash: None,
+    };
+    let store = trusted("build::/srv/app", HASH);
+    let (argv, trust) =
+        ready(prepare("build", &read(script), "/srv/app/sub", &store, &request).unwrap());
+    assert!(!trust, "already trusted: nothing to store");
+    assert_eq!(
+        argv,
+        [
+            RUNNER,
+            "run",
+            "/srv/app/.agents/scripts/review.md",
+            "--expect-sha256=abc123",
+            "--dir=/srv/app/sub",
+            "--input=topic=-x",
+            "--file=/srv/app/src/a.rs",
+        ]
+    );
+}
+
+#[test]
+fn only_the_trust_of_that_machine_and_root_counts() {
+    let read = read(info("review"));
+    for store in [
+        trusted("/srv/app", HASH),
+        trusted("other::/srv/app", HASH),
+        TrustedScripts::new(),
+    ] {
+        match prepare("build", &read, "/srv/app", &store, &Request::default()).unwrap() {
+            Prepared::Ask(ask) => {
+                assert_eq!(ask.hash, HASH);
+                assert_eq!(ask.path, "/srv/app/.agents/scripts/review.md");
+                assert_eq!(ask.text, "---\nname: review\n---\nReview it.\n");
+                assert!(!ask.changed);
+            }
+            other => panic!("expected a question, got {other:?}"),
+        }
+    }
+    let changed = prepare(
+        "build",
+        &read,
+        "/srv/app",
+        &trusted("build::/srv/app", "old"),
+        &Request::default(),
+    )
+    .unwrap();
+    assert!(matches!(changed, Prepared::Ask(Ask { changed: true, .. })));
+    // The answer of the dialog is the hash of this read: it runs and is stored.
+    let answered = Request {
+        trusted_hash: Some(HASH.into()),
+        ..Request::default()
+    };
+    let (_, trust) = ready(
+        prepare(
+            "build",
+            &read,
+            "/srv/app",
+            &TrustedScripts::new(),
+            &answered,
+        )
+        .unwrap(),
+    );
+    assert!(trust);
+    // An answer for another content asks again.
+    let stale = Request {
+        trusted_hash: Some("other".into()),
+        ..Request::default()
+    };
+    assert!(matches!(
+        prepare("build", &read, "/srv/app", &TrustedScripts::new(), &stale).unwrap(),
+        Prepared::Ask(_)
+    ));
+}
+
+#[test]
+fn a_run_that_cannot_start_is_refused_before_anything_is_created() {
+    let store = trusted("build::/srv/app", HASH);
+    let refused = |script: ScriptInfo, runner: Option<&str>, request: &Request| {
+        let mut r = read(script);
+        r.runner = runner.map(str::to_owned);
+        prepare("build", &r, "/srv/app", &store, request).unwrap_err()
+    };
+    let mut selection = info("review");
+    selection.uses_selection = true;
+    assert_eq!(
+        refused(selection, Some(RUNNER), &Request::default()),
+        SELECTION_REFUSED
+    );
+    assert_eq!(
+        refused(info("review"), None, &Request::default()),
+        "agent-scripts was not found on build"
+    );
+    let mut invalid = info("review");
+    invalid.errors = vec!["harness: missing".into()];
+    assert!(refused(invalid, Some(RUNNER), &Request::default()).contains("harness: missing"));
+    let mut file = info("review");
+    file.uses_file = true;
+    assert_eq!(
+        refused(file, Some(RUNNER), &Request::default()),
+        "needs an open file"
+    );
+    let mut input = info("review");
+    input.inputs = vec![ScriptInputInfo {
+        name: "topic".into(),
+        description: None,
+        default: None,
+        required: true,
+    }];
+    assert_eq!(
+        refused(input, Some(RUNNER), &Request::default()),
+        "the input topic is required"
+    );
+}
+
+#[test]
+fn the_list_has_the_project_scripts_with_the_trust_of_the_machine_only() {
+    let listing = ScriptListing {
+        root: "/srv/app".into(),
+        dir_exists: true,
+        scripts: vec![info("review"), info("other")],
+        errors: Vec::new(),
+    };
+    let list = list_rows("build", listing, &trusted("build::/srv/app", HASH));
+    assert_eq!(
+        list.project_dir.as_deref(),
+        Some("/srv/app/.agents/scripts")
+    );
+    assert!(list.project_dir_exists && list.user.is_empty() && list.user_dir.is_none());
+    assert_eq!(list.project[0].path, "/srv/app/.agents/scripts/review.md");
+    assert_eq!(list.project[0].trust, Some(ScriptTrust::Trusted));
+    assert_eq!(list.project[1].trust, Some(ScriptTrust::Untrusted));
+}
+
+#[test]
+fn a_server_without_the_requests_is_reported_as_too_old() {
+    let e = ClientError::Server {
+        code: ErrorCode::UnknownMethod,
+        message: "unknown method scripts.list".into(),
+    };
+    assert_eq!(error_text("build", e), too_old("build"));
+}

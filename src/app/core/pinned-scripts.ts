@@ -1,8 +1,7 @@
 import { Injectable, computed, effect, inject, untracked } from "@angular/core";
-import { scriptRoot, type PinnedButton } from "./pinned-scripts-model";
+import { pinKey, type PinnedButton } from "./pinned-scripts-model";
 import { ScriptEntries } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
-import { runBlock } from "./scripts";
 import { SettingsStore } from "./settings";
 
 /**
@@ -15,8 +14,13 @@ export class PinnedScripts {
   private readonly entries = inject(ScriptEntries);
   private readonly runs = inject(ScriptRuns);
 
-  /** The repository root of the focused space; `null` without a project directory. */
-  readonly root = computed(() => scriptRoot(this.entries.listing()?.projectDir));
+  /**
+   * The repository root of the focused space, `<machine>::<root>` for a space of a machine
+   * (#1097); `null` without a project directory.
+   */
+  readonly root = computed(() =>
+    pinKey(this.entries.space()?.machine, this.entries.listing()?.projectDir),
+  );
 
   /** The names pinned for the focused space's repository. */
   readonly names = computed(() => {
@@ -26,7 +30,7 @@ export class PinnedScripts {
 
   /** One button per pinned script that exists and counts, in the pinned order. */
   readonly buttons = computed<PinnedButton[]>(() => {
-    const context = this.runs.context();
+    const spaceId = this.entries.space()?.spaceId ?? "";
     const entries = this.entries.entries();
     const out: PinnedButton[] = [];
     for (const name of this.names()) {
@@ -35,7 +39,7 @@ export class PinnedScripts {
       out.push({
         name,
         description: entry.row.description,
-        reason: runBlock(entry.row, context),
+        reason: this.runs.blockOf(entry.row, spaceId),
       });
     }
     return out;

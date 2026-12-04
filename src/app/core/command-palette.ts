@@ -11,7 +11,6 @@ import { PaletteVisibility } from "./palette-visibility";
 import { isHidden, sourceShown } from "./palette-settings";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
-import { runBlock } from "./scripts";
 import { ProjectEntries, isSkill, type DetectedEntry, type ProjectEntry } from "./project-entries";
 import type { Terminal } from "./snapshot";
 import type { ShortcutAction } from "./shortcuts";
@@ -352,12 +351,13 @@ export class CommandPalette {
 
   /**
    * "Script: <name>" per agent script of the focused space and the user (#1094). One that needs
-   * `{file}` or `{selection}` without an open file preview is disabled with the reason.
+   * `{file}` or `{selection}` without an open file preview is disabled with the reason, and so is
+   * every script of a machine that is not connected and one that needs `{selection}` there (#1097).
    */
   private scriptItems(): PaletteItem[] {
-    const context = this.scriptRuns.context();
+    const spaceId = this.scripts.space()?.spaceId ?? "";
     return this.scripts.entries().map((entry) => {
-      const disabled = runBlock(entry.row, context);
+      const disabled = this.scriptRuns.blockOf(entry.row, spaceId);
       return {
         key: `agentScript:${entry.place}:${entry.row.path}`,
         title: `Script: ${entry.row.name}`,

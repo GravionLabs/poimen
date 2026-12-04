@@ -141,13 +141,32 @@ pub fn trust_script(
     bytes: &[u8],
     schedule: bool,
 ) -> Result<(), String> {
+    trust_script_hash(home, root, relative, &sha256_hex(bytes), schedule)
+}
+
+/// Trusts the content whose SHA-256 is `hash`: a script read elsewhere (a machine's server, #1097),
+/// whose bytes this process never had.
+pub fn trust_script_hash(
+    home: &Path,
+    root: &str,
+    relative: &str,
+    hash: &str,
+    schedule: bool,
+) -> Result<(), String> {
     let entry = TrustedScript {
-        sha256: sha256_hex(bytes),
+        sha256: hash.to_string(),
         schedule,
     };
     save_with(home, |text| {
         set_script_trust_text(text, root, relative, Some(&entry))
     })
+}
+
+/// The `trustedScripts` key of the repository `root` on the machine `machine` (#1097):
+/// `<machine>::<root>`, the root as the machine names it. A local root never has `::`, so a local
+/// trust never trusts a script of a machine, nor the trust of one machine a script of another.
+pub fn machine_root(machine: &str, root: &str) -> String {
+    format!("{machine}::{root}")
 }
 
 /// Drops the trust of a script; without an entry (or a config file) nothing is written.
@@ -168,9 +187,19 @@ pub fn script_trust(
     relative: &str,
     content: &[u8],
 ) -> ScriptTrust {
+    script_trust_hash(store, root, relative, &sha256_hex(content))
+}
+
+/// [`script_trust`] of the content whose SHA-256 is `hash`.
+pub fn script_trust_hash(
+    store: &TrustedScripts,
+    root: &str,
+    relative: &str,
+    hash: &str,
+) -> ScriptTrust {
     match store.get(root).and_then(|files| files.get(relative)) {
         None => ScriptTrust::Untrusted,
-        Some(stored) if stored.sha256 == sha256_hex(content) => ScriptTrust::Trusted,
+        Some(stored) if stored.sha256 == hash => ScriptTrust::Trusted,
         Some(_) => ScriptTrust::Changed,
     }
 }
@@ -222,6 +251,38 @@ mod tests {
         );
         assert_eq!(
             script_trust(&store, "/work/other", FILE, b"abc"),
+            ScriptTrust::Untrusted
+        );
+    }
+
+    #[test]
+    fn a_trust_of_a_machine_is_keyed_by_machine_and_root_and_trusts_nothing_else() {
+        let home = tempfile::tempdir().unwrap();
+        let key = machine_root("build", ROOT);
+        assert_eq!(key, "build::/work/app");
+        trust_script_hash(home.path(), &key, FILE, ABC, false).unwrap();
+        let store = trusted_scripts(home.path());
+        assert_eq!(
+            script_trust_hash(&store, &key, FILE, ABC),
+            ScriptTrust::Trusted
+        );
+        assert_eq!(
+            script_trust_hash(&store, &key, FILE, "other"),
+            ScriptTrust::Changed
+        );
+        // The same root on this machine or on another machine is another repository.
+        assert_eq!(
+            script_trust(&store, ROOT, FILE, b"abc"),
+            ScriptTrust::Untrusted
+        );
+        assert_eq!(
+            script_trust_hash(&store, &machine_root("other", ROOT), FILE, ABC),
+            ScriptTrust::Untrusted
+        );
+        // And a local trust of that root trusts nothing on the machine.
+        let local = parse_trusted_scripts(&json!({ ROOT: { FILE: ABC } }));
+        assert_eq!(
+            script_trust_hash(&local, &key, FILE, ABC),
             ScriptTrust::Untrusted
         );
     }

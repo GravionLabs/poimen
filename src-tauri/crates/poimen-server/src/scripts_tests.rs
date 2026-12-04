@@ -1,0 +1,82 @@
+use super::*;
+
+const VALID: &str =
+    "---\nname: review\ndescription: Review it\nharness: claude\n---\nReview {file}\n";
+
+fn new_repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    std::fs::create_dir_all(dir.path().join(PROJECT_SCRIPTS)).unwrap();
+    dir
+}
+
+#[test]
+fn only_a_markdown_file_directly_in_the_script_directory_is_a_script_file() {
+    let repo = new_repo();
+    let root = repo.path();
+    std::fs::write(root.join(PROJECT_SCRIPTS).join("a.md"), VALID).unwrap();
+    std::fs::write(root.join("secret.md"), "x").unwrap();
+    assert!(script_file(root, ".agents/scripts/a.md").is_ok());
+    for path in [
+        "secret.md",
+        ".agents/scripts/../../secret.md",
+        ".agents/scripts/sub/a.md",
+        ".agents/scripts/a.txt",
+        ".agents/scripts/",
+        ".agents/scriptsa.md",
+        "/etc/passwd",
+        ".agents/scripts/..\\..\\secret.md",
+    ] {
+        let (code, _) = script_file(root, path).unwrap_err();
+        assert_eq!(code, ErrorCode::InvalidParams, "{path}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_leaves_the_script_directory_is_refused() {
+    let repo = new_repo();
+    let root = repo.path();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("x.md"), VALID).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("x.md"),
+        root.join(PROJECT_SCRIPTS).join("x.md"),
+    )
+    .unwrap();
+    assert!(script_file(root, ".agents/scripts/x.md").is_err());
+
+    // A script directory that is itself a link out of the repository.
+    let other = new_repo();
+    std::fs::remove_dir(other.path().join(PROJECT_SCRIPTS)).unwrap();
+    std::os::unix::fs::symlink(outside.path(), other.path().join(PROJECT_SCRIPTS)).unwrap();
+    assert!(script_file(other.path(), ".agents/scripts/x.md").is_err());
+}
+
+#[test]
+fn the_listing_has_valid_and_invalid_scripts_with_their_hash() {
+    let repo = new_repo();
+    let root = repo.path();
+    let scripts = root.join(PROJECT_SCRIPTS);
+    std::fs::write(scripts.join("a.md"), VALID).unwrap();
+    std::fs::write(scripts.join("b.md"), "no frontmatter").unwrap();
+    std::fs::write(scripts.join("notes.txt"), "not a script").unwrap();
+    let list = listing(root);
+    assert!(list.dir_exists);
+    assert_eq!(list.root, text(root));
+    assert_eq!(list.scripts.len(), 2);
+    let a = &list.scripts[0];
+    assert_eq!(a.path, ".agents/scripts/a.md");
+    assert_eq!(a.name, "review");
+    assert_eq!(a.description.as_deref(), Some("Review it"));
+    assert_eq!(a.harness.as_deref(), Some("claude"));
+    assert_eq!(a.sha256, sha256_hex(VALID));
+    assert!(a.errors.is_empty() && a.uses_file && !a.uses_selection);
+    let b = &list.scripts[1];
+    assert_eq!(b.file_name, "b.md");
+    assert!(!b.errors.is_empty());
+
+    let empty = tempfile::tempdir().unwrap();
+    let none = listing(empty.path());
+    assert!(!none.dir_exists && none.scripts.is_empty() && none.errors.is_empty());
+}

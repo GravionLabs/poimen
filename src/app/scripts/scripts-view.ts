@@ -19,24 +19,29 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
+import { Machines, type MachineStatus } from "../core/machines";
 import {
   missingPinned,
+  pinKey,
   type PinnedScriptsMap,
   scriptRoot,
   withPinned,
   withoutPinned,
 } from "../core/pinned-scripts-model";
+import type { MachineEvent } from "../core/remote-spaces";
 import { ScriptRuns } from "../core/script-runs";
 import { ScriptSchedules } from "../core/script-schedules";
 import { SettingsStore } from "../core/settings";
 import {
   focusedScriptSpace,
-  runBlock,
+  scriptsChangedRoot,
+  scriptsListCall,
   type ScriptList,
   type ScriptPlace,
   type ScriptRow,
   type ScriptsChanged,
 } from "../core/scripts";
+import { ServerInstall } from "../core/server-install";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
@@ -57,7 +62,8 @@ interface NewScript {
 /**
  * The Scripts tab (#1093): the agent scripts of the focused space and of the user (ADR 0019). It
  * follows the files through `scripts_watch` and its `scripts` event, and opens, creates and
- * deletes them in the editor (#1315). The project scripts of a remote space stay out of reach.
+ * deletes them in the editor (#1315). For a space of a machine it lists the project scripts that
+ * machine's server reads (#1097): read-only, without user scripts, run on that machine.
  */
 @Component({
   selector: "app-scripts-view",
@@ -85,6 +91,8 @@ export class ScriptsView {
   private readonly runs = inject(ScriptRuns);
   private readonly schedules = inject(ScriptSchedules);
   private readonly settings = inject(SettingsStore);
+  private readonly machines = inject(Machines);
+  private readonly install = inject(ServerInstall);
   protected readonly state = inject(ScriptEditorState);
 
   protected readonly creating = signal<NewScript | null>(null);
@@ -107,11 +115,33 @@ export class ScriptsView {
     const space = this.space();
     return space && !space.remote ? (space.dir ?? null) : null;
   });
+  /** The machine of the focused space (#1097); `null` for a space on this machine. */
+  protected readonly machine = computed(() => this.space()?.machine ?? null);
+  /** The focused space's machine with its state. */
+  private readonly machineStatus = computed<MachineStatus | null>(() => {
+    const name = this.machine();
+    return name === null ? null : (this.machines.machines().find((m) => m.name === name) ?? null);
+  });
+  /** Why the scripts of the machine cannot be read: not connected (#693); `null` when they can. */
+  protected readonly blocked = computed(() => {
+    const space = this.space();
+    return space && this.machine() !== null ? this.machines.blockedReason(space.spaceId) : null;
+  });
+  /** The machine's server is too old for `scripts.list`: the update offer of ADR 0013 (#865). */
+  protected readonly outdated = computed(() => {
+    const m = this.machineStatus();
+    return m?.state === "incompatible" ? m : null;
+  });
+  /** What is read: the directory, and the machine it is on. */
+  private readonly source = computed(
+    () => ({ dir: this.space()?.dir ?? null, machine: this.machine(), blocked: this.blocked() }),
+    { equal: (a, b) => a.dir === b.dir && a.machine === b.machine && a.blocked === b.blocked },
+  );
 
   protected readonly list = signal<ScriptList | null>(null);
 
-  /** The repository root the pins of this list belong to; `null` without a project directory. */
-  protected readonly root = computed(() => scriptRoot(this.list()?.projectDir));
+  /** The pin key of this list (`<machine>::<root>` on a machine); `null` without a project dir. */
+  protected readonly root = computed(() => pinKey(this.machine(), this.list()?.projectDir));
   /** The scripts pinned for `root`, in order. */
   private readonly pinned = computed(() => {
     const root = this.root();
@@ -134,7 +164,7 @@ export class ScriptsView {
     let destroyed = false;
     void this.bridge
       .listen<ScriptsChanged>("scripts", (event) => {
-        if (event.dir !== this.dir()) return;
+        if (this.machine() !== null || event.dir !== this.dir()) return;
         void this.read();
         // A changed or removed file loses its registration (#1357).
         const dir = this.dir();
@@ -142,15 +172,25 @@ export class ScriptsView {
         void this.state.check();
       })
       .then((stop) => (destroyed ? stop() : (unlisten = stop)));
+    let unlistenMachine: (() => void) | undefined;
+    void this.bridge
+      .listen<MachineEvent>("machine:event", (event) => {
+        const root = scriptsChangedRoot(event);
+        if (root === null || event.machine !== this.machine()) return;
+        if (scriptRoot(this.list()?.projectDir) === root) void this.read();
+      })
+      .then((stop) => (destroyed ? stop() : (unlistenMachine = stop)));
     effect((onCleanup) => {
-      const dir = this.dir();
+      const { machine, blocked } = this.source();
+      // The machine's server watches its own files and sends `scripts.changed`.
+      const dir = machine === null ? this.dir() : null;
       untracked(() => {
         this.list.set(null);
         this.error.set(null);
-        void this.bridge.invoke("scripts_watch", { dir });
-        void this.read();
+        if (machine === null) void this.bridge.invoke("scripts_watch", { dir });
+        if (blocked === null) void this.read();
       });
-      onCleanup(() => void this.bridge.invoke("scripts_unwatch", { dir }));
+      if (machine === null) onCleanup(() => void this.bridge.invoke("scripts_unwatch", { dir }));
     });
     let seen = this.state.written();
     effect(() => {
@@ -164,14 +204,15 @@ export class ScriptsView {
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
       unlisten?.();
+      unlistenMachine?.();
     });
   }
 
   private async read(): Promise<void> {
-    const dir = this.dir();
+    const call = scriptsListCall(this.space());
     const run = ++this.run;
     try {
-      const list = await this.bridge.invoke<ScriptList>("scripts_list", { dir });
+      const list = await this.bridge.invoke<ScriptList>(call.command, call.args);
       if (run !== this.run) return;
       this.list.set(list);
       this.error.set(null);
@@ -182,15 +223,21 @@ export class ScriptsView {
     }
   }
 
+  /** Why the title of `row` opens no editor: the scripts of a machine are read-only (#1315). */
+  protected readonly readOnly = computed(() =>
+    this.machine() === null ? null : "Scripts of a remote space are read-only",
+  );
+
   protected open(place: ScriptPlace, row: ScriptRow): void {
+    if (this.readOnly()) return;
     void this.state.open({ dir: this.dir(), place, file: row.fileName, path: row.path });
   }
 
   /** Why Run is disabled for `row`; `null` when it can run. */
   protected runReason(row: ScriptRow): string | null {
     const space = this.space();
-    if (!space || space.remote || !space.dir) return "no space on this machine is focused";
-    return runBlock(row, this.runs.context());
+    if (!space?.dir) return "no space is focused";
+    return this.runs.blockOf(row, space.spaceId);
   }
 
   /** "Review schedule": the trust dialog for the schedule consent, without a run. */
@@ -199,11 +246,19 @@ export class ScriptsView {
     if (dir) void this.runs.askSchedule(row, dir);
   }
 
-  /** Run of a row (#1094): in the focused space, in a new pane. */
+  /** Run of a row (#1094): in the focused space, in a new pane; on a machine there (#1097). */
   protected runScript(place: ScriptPlace, row: ScriptRow): void {
     const space = this.space();
-    if (!space?.dir || space.remote || this.runReason(row)) return;
+    if (!space?.dir || this.runReason(row)) return;
     this.runs.start(row, place, space.spaceId, space.dir);
+  }
+
+  /** "Update server…": the install dialog of the Machines page (ADR 0013, #865). */
+  protected updateServer(): void {
+    const m = this.outdated();
+    if (!m) return;
+    this.editor.openSettings("machines");
+    void this.install.open(m);
   }
 
   /** Writes `pinnedScripts` whole; the backend validates it again. */
