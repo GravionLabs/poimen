@@ -1,13 +1,28 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { AgentSeen } from "../core/agent-seen";
 import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
+import { HxButton } from "@gravionlabs/helix-ui";
+import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { dialogOf, expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { AgentBoard } from "./agent-board";
+import { AgentTerminalDialog } from "./agent-terminal-dialog";
+
+@Component({
+  selector: "app-terminal-view",
+  template: "",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class StubTerminalView {
+  @Input() pane?: Terminal;
+  @Input() wanted = "observe";
+}
 
 const pane = (id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal =>
   ({
@@ -31,8 +46,10 @@ describe("AgentBoard", () => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  const acknowledge = vi.fn();
   const setup = (snapshot: Snapshot, nodes: SpaceNode[] = []) => {
     TestBed.resetTestingModule();
+    acknowledge.mockClear();
     const all = signal(snapshot);
     const spaces = signal(nodes);
     let deliver: (raw: unknown) => void = () => undefined;
@@ -51,7 +68,16 @@ describe("AgentBoard", () => {
       providers: [
         { provide: SpacesStore, useValue: { all, spaces } },
         { provide: TauriBridge, useValue: bridge },
+        { provide: AgentSeen, useValue: { acknowledge } },
       ],
+    });
+    TestBed.overrideComponent(AgentTerminalDialog, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        imports: [DialogShell, StubTerminalView, HxButton],
+        template: readFileSync("src/app/agent-board/agent-terminal-dialog.html", "utf8"),
+      },
     });
     TestBed.overrideComponent(AgentBoard, {
       set: {
@@ -64,6 +90,7 @@ describe("AgentBoard", () => {
     const chosen: string[] = [];
     fixture.componentInstance.paneChosen.subscribe((id) => chosen.push(id));
     const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
     const lane = (name: string) => el.querySelector<HTMLElement>(`.lane-${name}`)!;
     const names = (name: string) =>
       [...lane(name).querySelectorAll(".card-title")].map((n) => n.textContent?.trim());
@@ -138,11 +165,92 @@ describe("AgentBoard", () => {
     expect(names("idle")).toEqual(["a"]);
   });
 
-  it("chooses the pane of a clicked card", async () => {
+  const button = (el: HTMLElement, text: string) =>
+    [...dialogOf(el).querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+
+  it("opens a dialog with the terminal, observing, and counts it as seen", async () => {
+    const { fixture, el, chosen } = setup(snapshotOf(pane("a", "done", { agent_status_since: 1 })));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    expect(dialogOf(el).querySelector("app-terminal-view")).not.toBeNull();
+    expect(acknowledge).toHaveBeenCalledWith(expect.objectContaining({ terminal_id: "a" }));
+    expect(chosen).toEqual([]);
+    expect(button(el, "Take control")).toBeDefined();
+  });
+
+  it("takes control only after the explicit action", async () => {
+    const { fixture, el } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    const wanted = () =>
+      fixture.debugElement.query((d) => d.name === "app-terminal-view").componentInstance.wanted;
+    expect(wanted()).toBe("observe");
+    button(el, "Take control")!.click();
+    await fixture.whenStable();
+    expect(wanted()).toBe("control");
+    expect(button(el, "Take control")).toBeUndefined();
+  });
+
+  it("closes the dialog without ending the terminal", async () => {
     const { fixture, el, chosen } = setup(snapshotOf(pane("a", "working")));
     await fixture.whenStable();
     el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    button(el, "Close")!.click();
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(chosen).toEqual([]);
+  });
+
+  it("opens the tab of the pane from the dialog", async () => {
+    const { fixture, el, chosen } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    button(el, "Open tab")!.click();
+    await fixture.whenStable();
     expect(chosen).toEqual(["a"]);
+    expect(el.querySelector("dialog")).toBeNull();
+  });
+
+  it("closes the dialog on Escape", async () => {
+    const { fixture, el } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    press("Escape");
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
+  });
+
+  const openFromCard = async (snapshot: Snapshot) => {
+    const ctx = setup(snapshot);
+    await ctx.fixture.whenStable();
+    const card = ctx.el.querySelector<HTMLButtonElement>(".card")!;
+    card.focus();
+    expect(document.activeElement).toBe(card);
+    card.click();
+    await ctx.fixture.whenStable();
+    return { ...ctx, card };
+  };
+
+  it("moves the focus into the dialog when it opens", async () => {
+    const { el } = await openFromCard(snapshotOf(pane("a", "working")));
+    expectFocusInside(el);
+  });
+
+  it.each([
+    ["Escape", () => void press("Escape")],
+    ["Close", (el: HTMLElement) => button(el, "Close")!.click()],
+    ["Open tab", (el: HTMLElement) => button(el, "Open tab")!.click()],
+  ])("gives the focus back to the card after %s", async (_name, close) => {
+    const { fixture, el, card } = await openFromCard(snapshotOf(pane("a", "working")));
+    close(el);
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(card);
   });
 
   const main = (key: string, last_prompt?: string, last_message?: string) => ({
