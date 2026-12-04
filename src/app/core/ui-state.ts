@@ -1,4 +1,5 @@
 import { Injectable, InjectionToken, inject, signal, type WritableSignal } from "@angular/core";
+import { cleanChips, NO_CHIPS, type AgentBoardChips } from "./agent-board-chips";
 import { idLists, withMark } from "./card-marks";
 import {
   clampEventColumn,
@@ -109,6 +110,7 @@ export interface LayoutState {
   githubPage?: string;
   /** The GitHub tab also lists repositories without matches. */
   githubShowEmpty?: boolean;
+  agentBoardChips?: AgentBoardChips;
   /** The page selected in the settings view (an id of its category list); may no longer exist. */
   settingsPage?: string;
   /** Ids of the collapsed groups of the settings category tree. */
@@ -199,6 +201,7 @@ export function parseLayout(raw: string | null): LayoutState {
       collapsedIssues,
       githubPage,
       githubShowEmpty,
+      agentBoardChips,
       settingsPage,
       settingsCollapsed,
       expandedRunGroups,
@@ -260,6 +263,7 @@ export function parseLayout(raw: string | null): LayoutState {
     }
     if (isGithubPage(githubPage)) state.githubPage = githubPage;
     if (githubShowEmpty === true) state.githubShowEmpty = true;
+    Object.assign(state, { agentBoardChips: cleanChips(agentBoardChips) });
     if (hooksOfferDismissed === true) state.hooksOfferDismissed = true;
     if (defaultsSeeded === true) state.defaultsSeeded = true;
     if (machinesHidden === true) state.machinesHidden = true;
@@ -360,6 +364,9 @@ export class UiState {
     this.initial.collapsedIssues ?? {},
   );
   /** The selected sub-page of the GitHub tab. */
+  readonly agentBoardChips = signal<AgentBoardChips>(
+    cleanChips(this.initial.agentBoardChips) ?? NO_CHIPS,
+  );
   readonly githubPage = signal<GithubPage>(
     isGithubPage(this.initial.githubPage) ? this.initial.githubPage : "inbox",
   );
@@ -457,6 +464,11 @@ export class UiState {
     if (set.pending.length || set.sent.length) next[dir] = set;
     else delete next[dir];
     this.lineComments.set(next);
+    this.save();
+  }
+
+  setAgentBoardChips(chips: AgentBoardChips): void {
+    this.agentBoardChips.set(chips);
     this.save();
   }
 
@@ -760,6 +772,7 @@ export class UiState {
         : undefined,
       githubPage: this.githubPage() === "inbox" ? undefined : this.githubPage(),
       githubShowEmpty: this.githubShowEmpty() ? true : undefined,
+      agentBoardChips: cleanChips(this.agentBoardChips()),
       changesLayout: this.changesLayout() === "inline" ? "inline" : undefined,
       imageDiffMode: this.imageDiffMode() === "split" ? undefined : this.imageDiffMode(),
       flowDirection: this.flowDirection() === "TB" ? "TB" : undefined,

@@ -1,3 +1,46 @@
+<div class="tools">
+  <hx-field
+    ><input
+      #search
+      hx-input
+      size="small"
+      type="search"
+      class="search"
+      placeholder="Search space, repository, agent, terminal, message or #pr"
+      aria-label="Search agents"
+      [value]="query()"
+      (input)="setQuery($event)"
+  /></hx-field>
+  @for (group of chips(); track group.key) {
+    <div class="chips" role="group" [attr.aria-label]="group.label">
+      @for (value of group.values; track value) {
+        <button
+          type="button"
+          hx-button
+          size="small"
+          severity="secondary"
+          [variant]="chipOn(group.key, value) ? 'outlined' : 'text'"
+          [attr.aria-pressed]="chipOn(group.key, value)"
+          (click)="toggleChip(group.key, value)"
+        >
+          {{ value }}
+        </button>
+      }
+    </div>
+  }
+  @if (filtered()) {
+    <button
+      type="button"
+      hx-button
+      size="small"
+      severity="secondary"
+      variant="text"
+      (click)="clearFilter()"
+    >
+      Clear
+    </button>
+  }
+</div>
 <div class="board">
   @for (column of columns; track column.id) {
     <section class="lane lane-{{ column.id }}" [attr.aria-labelledby]="'lane-' + column.id">
@@ -8,7 +51,7 @@
         }}</span>
       </header>
       @if (lanes()[column.id].length === 0) {
-        <p class="hint">{{ column.empty }}</p>
+        <p class="hint">{{ filtered() ? "No agent matches." : column.empty }}</p>
       } @else {
         <hx-list [attr.aria-label]="column.title">
           @for (card of lanes()[column.id]; track card.paneId) {
@@ -21,6 +64,9 @@
               </span>
               <span class="hx-list-row-meta card-age">{{ age(card) }}</span>
               <span class="card-meta">{{ card.agent }} · {{ card.space }}</span>
+              @if (stale(card); as late) {
+                <span class="card-stale">{{ late }}</span>
+              }
               @if (card.message && (column.id === "needs" || column.id === "done")) {
                 <span class="card-message">{{ card.message }}</span>
               }

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { agentSeen, boardLanes, enteredAt, laneCounts, laneOf } from "./agent-board";
+import {
+  NO_FILTER,
+  agentSeen,
+  boardLanes,
+  chipValues,
+  enteredAt,
+  filterLanes,
+  laneCounts,
+  laneOf,
+  matchesFilter,
+  repoName,
+  staleLabel,
+  type BoardCard,
+} from "./agent-board";
 import type { AgentStatus, Snapshot, Terminal } from "./snapshot";
 
 function pane(id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal {
@@ -32,7 +45,10 @@ describe("laneOf", () => {
   });
 
   it("counts an acknowledgement of an earlier turn as unseen", () => {
-    const next = pane("t1", "done", { agent_status_since: 3000, agent_seen_at: 1500 });
+    const next = pane("t1", "done", {
+      agent_status_since: 3000,
+      agent_seen_at: 1500,
+    });
     expect(agentSeen(next)).toBe(false);
     expect(laneOf(next)).toBe("done");
   });
@@ -74,14 +90,31 @@ describe("boardLanes", () => {
   const snapshot: Snapshot = {
     spaces: [
       { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
-      { space_id: "m::s2", label: "web", number: 2, agent_status: "idle", machine: "m" },
+      {
+        space_id: "m::s2",
+        label: "web",
+        number: 2,
+        agent_status: "idle",
+        machine: "m",
+      },
     ],
-    tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
+    tabs: [
+      {
+        tab_id: "tab1",
+        space_id: "s1",
+        label: "tab",
+        number: 1,
+        agent_status: "idle",
+      },
+    ],
     terminals: [
       pane("t1", "working", { agent_status_since: 100, label: "old" }),
       pane("t2", "working", { agent_status_since: 300, label: "new" }),
       pane("t3", "working", { agent_status_since: 200, label: "mid" }),
-      pane("t4", "blocked", { agent_status_since: 50, agent_message: "Allow Bash?" }),
+      pane("t4", "blocked", {
+        agent_status_since: 50,
+        agent_message: "Allow Bash?",
+      }),
       pane("t5", "idle", { hook_agent: undefined, agent: undefined }),
       pane("m::t6", "done", {
         space_id: "m::s2",
@@ -130,6 +163,145 @@ describe("laneCounts", () => {
       terminals: [pane("t1", "blocked"), pane("t2", "idle"), pane("t3", "idle")],
     });
     expect(laneCounts(lanes)).toBe("1 needs you · 0 working · 0 done · 2 idle");
+  });
+});
+
+describe("a terminal whose process ended (#1372)", () => {
+  it.each<AgentStatus>(["working", "blocked", "done", "unknown"])("puts %s in Idle", (status) => {
+    expect(laneOf(pane("t1", status, { ended: true }))).toBe("idle");
+  });
+
+  it("still gives a shell no lane", () => {
+    expect(laneOf(pane("t1", "idle", { ended: true, hook_agent: undefined }))).toBeUndefined();
+  });
+});
+
+describe("stale cards (#1372)", () => {
+  const stale = (status: AgentStatus, extra: Partial<Terminal> = {}) => {
+    const lanes = boardLanes(
+      {
+        spaces: [],
+        tabs: [],
+        terminals: [pane("t1", status, { agent_silent_since: 1000, ...extra })],
+      },
+      {},
+    );
+    return Object.values(lanes).flat()[0]?.silentSince;
+  };
+
+  it("marks a Working and a Needs you card with the silence mark of the server", () => {
+    expect(stale("working")).toBe(1000);
+    expect(stale("blocked")).toBe(1000);
+    expect(stale("error")).toBe(1000);
+  });
+
+  it("marks no Done or Idle card, nor a card whose process ended", () => {
+    expect(stale("done")).toBeUndefined();
+    expect(stale("idle")).toBeUndefined();
+    expect(stale("working", { ended: true })).toBeUndefined();
+  });
+
+  it("marks a card the server did not call silent as fresh", () => {
+    expect(stale("working", { agent_silent_since: undefined })).toBeUndefined();
+  });
+
+  it("says the minutes, then the hours", () => {
+    expect(staleLabel(undefined, 9e6)).toBe("");
+    expect(staleLabel(0, 5 * 60_000 + 30_000)).toBe("no update for 5 min");
+    expect(staleLabel(0, 1000)).toBe("no update for 1 min");
+    expect(staleLabel(0, 3 * 3_600_000)).toBe("no update for 3 h");
+  });
+});
+
+describe("repository and pull request of a card (#1372)", () => {
+  it("reads them from the directory of the pane", () => {
+    const snapshot: Snapshot = {
+      spaces: [],
+      tabs: [],
+      terminals: [pane("t1", "working", { cwd: "/w/app" })],
+    };
+    const repos = new Map([
+      ["/w/app", { branch: "x", worktree: true, common_dir: "/r/poimen/.git" }],
+    ]);
+    const pulls = new Map([["/w/app", { number: 42, state: "open" }]]) as never;
+    const [card] = boardLanes(snapshot, { repos, pulls }).working;
+    expect(card?.repository).toBe("poimen");
+    expect(card?.pr).toBe(42);
+  });
+
+  it("names a repository from its git directory", () => {
+    expect(repoName("/r/poimen/.git")).toBe("poimen");
+    expect(repoName("/r/poimen.git")).toBe("poimen");
+    expect(repoName(undefined)).toBe("");
+  });
+});
+
+describe("the filter of the board (#1372)", () => {
+  const card = (extra: Partial<BoardCard>): BoardCard => ({
+    paneId: "t",
+    lane: "working",
+    name: "worker",
+    agent: "Claude Code",
+    space: "api",
+    spaceName: "api",
+    message: "",
+    warning: false,
+    enteredAt: 0,
+    repository: "poimen",
+    machine: "",
+    ...extra,
+  });
+  const q = (query: string) => ({ ...NO_FILTER, query });
+
+  it("keeps every card without a query and chips", () => {
+    expect(matchesFilter(card({}), NO_FILTER)).toBe(true);
+  });
+
+  it.each([
+    ["space", "API"],
+    ["repository", "poimen"],
+    ["agent", "claude"],
+    ["terminal name", "work"],
+    ["message", "which file"],
+    ["pull request", "#42"],
+  ])("finds a card by its %s", (_, query) => {
+    const c = card({ message: "Which file should I change?", pr: 42 });
+    expect(matchesFilter(c, q(query))).toBe(true);
+  });
+
+  it("needs every word, and finds nothing for an unknown one", () => {
+    const c = card({ pr: 42 });
+    expect(matchesFilter(c, q("api #42"))).toBe(true);
+    expect(matchesFilter(c, q("api #43"))).toBe(false);
+    expect(matchesFilter(c, q("nope"))).toBe(false);
+  });
+
+  it("filters by the chips of a group, any value of it, and all groups together", () => {
+    const c = card({ machine: "box" });
+    expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web", "api"] })).toBe(true);
+    expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web"] })).toBe(false);
+    expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["box"] })).toBe(true);
+    expect(
+      matchesFilter(c, {
+        ...NO_FILTER,
+        repos: ["poimen"],
+        machines: ["other"],
+      }),
+    ).toBe(false);
+  });
+
+  it("filters the lanes and offers the chip values of every card", () => {
+    const lanes = {
+      needs: [card({ paneId: "a", spaceName: "web" })],
+      working: [card({ paneId: "b", machine: "box" })],
+      done: [],
+      idle: [],
+    };
+    expect(filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).working).toEqual([]);
+    expect(filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).needs).toHaveLength(1);
+    expect(filterLanes(lanes, NO_FILTER)).toBe(lanes);
+    expect(chipValues(lanes, "spaceName", ["gone"])).toEqual(["api", "gone", "web"]);
+    expect(chipValues(lanes, "machine", [])).toEqual(["box"]);
   });
 });
 
