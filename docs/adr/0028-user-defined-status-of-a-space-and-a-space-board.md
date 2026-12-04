@@ -1,6 +1,6 @@
 # ADR 0028: User-defined status of a space and a space board
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 - Issues: #1373
 - Builds on: [ADR 0010](0010-terminal-panel-for-shells-in-the-app.md), [ADR 0008](0008-remote-machines-over-ssh.md)
