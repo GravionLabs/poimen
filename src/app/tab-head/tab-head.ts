@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { keptWorktree } from "../core/kept-worktree";
-import { paneKindLabel } from "../core/pane-kind";
+import { paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
 import { stateText } from "../core/state-text";
 import { Icon, type IconName } from "../ui/icon/icon";
+import { ModelBars } from "../ui/model-bars/model-bars";
 
 /**
  * The marks before the label of a terminal tab: the state, the kind and the read-only lock. A
@@ -11,7 +13,7 @@ import { Icon, type IconName } from "../ui/icon/icon";
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon],
+  imports: [HxTooltip, Icon, ModelBars],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `
@@ -45,6 +47,10 @@ export class TabHead {
   /** Why the finished worktree of this terminal stays (#1556). */
   protected get kept(): string | undefined {
     return keptWorktree(this.pane);
+  }
+
+  protected get tier() {
+    return paneModelTier(this.pane);
   }
 
   protected get kind(): string {
