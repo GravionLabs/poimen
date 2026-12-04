@@ -11,6 +11,7 @@ import { naturalCompare } from "./natural-compare";
 import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
+import { tabHeader } from "./tab-header";
 
 export { naturalCompare, plainText };
 export { stateText, type StateDetails };
@@ -204,6 +205,8 @@ export interface Terminal extends SessionLink {
   survives_restart?: boolean;
   /** Resident memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
   memory_bytes?: number;
+  /** CPU load of the terminal's process tree in percent of one core (poimen backend, #1607); absent where unknown. */
+  cpu_percent?: number;
   /** TCP ports the terminal's process tree listens on, sorted (poimen backend, #1375); absent where unknown. */
   listening_ports?: number[];
   /** The program the terminal runs (poimen backend). */
@@ -511,15 +514,6 @@ export function rowName(pane: Terminal, tabLabel?: string): string {
     (paneDir(pane) ? basename(paneDir(pane)!) : "") ||
     pane.terminal_id
   );
-}
-
-/** Tab header of a pane: workspace (shown uppercase), a slash, the pane name last; `title` is the full text. */
-export function tabHeader(
-  workspace: string | undefined,
-  name: string,
-): { group?: string; label: string; title: string } {
-  const group = workspace?.trim() || undefined;
-  return { group, label: name, title: group ? `${group.toUpperCase()} / ${name}` : name };
 }
 
 /** Panes whose agent waits for the user. */

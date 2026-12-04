@@ -12,6 +12,19 @@ fn memory_bytes_of_a_terminal_is_optional() {
 }
 
 #[test]
+fn cpu_percent_of_a_terminal_is_optional() {
+    let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running"});
+    let old: Terminal = serde_json::from_value(base.clone()).unwrap();
+    assert_eq!(old.cpu_percent, None);
+    assert_eq!(serde_json::to_value(&old).unwrap(), base);
+    let mut with = base;
+    with["cpu_percent"] = json!(42);
+    let t: Terminal = serde_json::from_value(with.clone()).unwrap();
+    assert_eq!(t.cpu_percent, Some(42));
+    assert_eq!(serde_json::to_value(&t).unwrap(), with);
+}
+
+#[test]
 fn listening_ports_of_a_terminal_are_optional() {
     let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running"});
     let old: Terminal = serde_json::from_value(base.clone()).unwrap();

@@ -1,3 +1,4 @@
+import { tabHeader } from "./tab-header";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { spaceAttentionRanks } from "./attention-rank";
@@ -20,7 +21,6 @@ import {
   paneLabel,
   rowName,
   supportsFlow,
-  tabHeader,
   transcriptEmptyText,
   toSnapshot,
   waitingCount,

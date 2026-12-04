@@ -1,3 +1,4 @@
+import { tabHeader } from "./core/tab-header";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,6 @@ import {
   paneTitle,
   rowName,
   splitId,
-  tabHeader,
   treeTerminals,
   withMachine,
   type Tab,
