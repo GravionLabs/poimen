@@ -97,6 +97,7 @@ export function createPoimenDemo(): DemoBackend {
     changes_findings: { state: "none" },
     worktree_branches: [],
     scripts_watch: null,
+    scripts_schedules_reconcile: null,
     scripts_unwatch: null,
     changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
   });
