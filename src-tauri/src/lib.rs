@@ -73,7 +73,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
-use space_create::{create_space_with, qualify_like, remote_create_space};
+use space_create::qualify_like;
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
@@ -706,33 +706,6 @@ async fn resolve_space_template(cwd: String) -> Option<TemplateHint> {
     .flatten()
 }
 
-/// Creates a space for a directory and focuses it; when a space for the directory exists (a pane
-/// exactly in it, else one labelled with its name whose panes report no other directory) that one
-/// is focused.
-#[tauri::command]
-async fn create_space(
-    backend: State<'_, Shared>,
-    cwd: String,
-    label: Option<String>,
-    decision: Option<trust::Decision>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    on_backend(backend.inner(), move |b| {
-        create_space_with(
-            b,
-            home_dir().as_deref(),
-            &cwd,
-            label.as_deref(),
-            decision,
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
-}
-
 /// The template's agent command and the user layout (ADR 0011: the template's inline layout or the
 /// one it names, else `spaces.layout`) for a space of `dir`, with the warnings. Used by
 /// `rebuild_space`, which only needs them to tell what would need consent.
@@ -1139,30 +1112,6 @@ async fn machine_worktree_create(
     tauri::async_runtime::spawn_blocking(move || backend.create_worktree(&repo_dir, issue, &mode))
         .await
         .map_err(|e| e.to_string())?
-}
-
-/// Creates the space of a task on a machine, or focuses its existing space for `cwd`.
-#[tauri::command]
-async fn machine_create_space(
-    machines: State<'_, SharedMachines>,
-    name: String,
-    cwd: String,
-    label: Option<String>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    let backend: Shared = machines.backend(&name)?;
-    on_backend(&backend, move |b| {
-        remote_create_space(
-            b,
-            &cwd,
-            label.as_deref().unwrap_or_default(),
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
 }
 
 /// A tab with a command in a space of a machine (a task mode without a worktree).
@@ -2137,7 +2086,7 @@ pub fn run() {
             machine_snapshot,
             machine_repo_ensure,
             machine_worktree_create,
-            machine_create_space,
+            space_create::machine_create_space,
             machine_task_tab,
             machine_task_cleanup,
             setup_checks::machine_check,
@@ -2197,7 +2146,7 @@ pub fn run() {
             github_milestone_title,
             task_issues,
             github_repo,
-            create_space,
+            space_create::create_space,
             rebuild_space,
             list_dirs,
             files::list_child_dirs,
@@ -2343,6 +2292,7 @@ mod subagent_watches_tests;
 mod build_layout_tests {
     use super::*;
     use crate::backend_fake::FakeBackend;
+    use crate::space_create::{create_space_with, remote_create_space};
     use crate::spaces::is_agent_command;
     use backend::{Snapshot, StreamRecord};
     use serde_json::{Value, json};

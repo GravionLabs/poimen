@@ -81,6 +81,8 @@ pub struct LayoutRequest<'a> {
     pub env: Option<&'a std::collections::BTreeMap<String, String>>,
     /// The issue the new space is linked to (a task start, #1478).
     pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
+    /// The lane the new space starts in (a task start, #1605); an older server ignores it.
+    pub status: Option<&'a str>,
 }
 
 /// A layout the backend builds into an existing space itself (poimen-server's
