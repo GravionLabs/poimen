@@ -79,8 +79,10 @@ export interface BoardCard {
   machine: string;
   /** The number of the pull request of the branch, when there is one. */
   pr?: number;
-  /** Since when the agent of a Working or Needs you card reported nothing (the server's `agent_silent_since`). */
+  /** Set when the server marked the agent silent (`agent_silent_since`); the card is stale. */
   silentSince?: number;
+  /** The last report of the agent, from which the stale text counts (the mark comes `silentAfter` later). */
+  reportedAt?: number;
 }
 
 /** What `boardLanes` reads besides the snapshot: the repository and pull request per directory. */
@@ -103,10 +105,18 @@ export function silentSinceOf(pane: Terminal, lane: BoardLane): number | undefin
     : undefined;
 }
 
-/** "no update for 12 min" (from an hour on, in hours); empty for a card that is not stale. */
-export function staleLabel(silentSince: number | undefined, now: number): string {
+/**
+ * "no update for 12 min" (from an hour on, in hours); empty for a card that is not stale.
+ * The server sets `silentSince` when it detects the silence, `silentAfter` after the last
+ * report, so the time counts from `reportedAt` (the mark when the report time is unknown).
+ */
+export function staleLabel(
+  silentSince: number | undefined,
+  reportedAt: number | undefined,
+  now: number,
+): string {
   if (silentSince === undefined) return "";
-  const min = Math.max(1, Math.floor((now - silentSince) / 60_000));
+  const min = Math.max(1, Math.floor((now - (reportedAt ?? silentSince)) / 60_000));
   return min < 60 ? `no update for ${min} min` : `no update for ${Math.floor(min / 60)} h`;
 }
 
@@ -143,7 +153,10 @@ export function boardLanes(
       machine: pane.machine ?? "",
       ...(pr && pr.state === "open" ? { pr: pr.number } : {}),
       ...(silentSinceOf(pane, lane) !== undefined
-        ? { silentSince: silentSinceOf(pane, lane) }
+        ? {
+            silentSince: silentSinceOf(pane, lane),
+            ...(pane.agent_reported_at !== undefined ? { reportedAt: pane.agent_reported_at } : {}),
+          }
         : {}),
     });
   }

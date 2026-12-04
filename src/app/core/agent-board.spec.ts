@@ -206,10 +206,29 @@ describe("stale cards (#1372)", () => {
   });
 
   it("says the minutes, then the hours", () => {
-    expect(staleLabel(undefined, 9e6)).toBe("");
-    expect(staleLabel(0, 5 * 60_000 + 30_000)).toBe("no update for 5 min");
-    expect(staleLabel(0, 1000)).toBe("no update for 1 min");
-    expect(staleLabel(0, 3 * 3_600_000)).toBe("no update for 3 h");
+    expect(staleLabel(undefined, 0, 9e6)).toBe("");
+    expect(staleLabel(0, 0, 5 * 60_000 + 30_000)).toBe("no update for 5 min");
+    expect(staleLabel(0, 0, 1000)).toBe("no update for 1 min");
+    expect(staleLabel(0, 0, 3 * 3_600_000)).toBe("no update for 3 h");
+  });
+
+  it("counts from the last report, not from the server's mark", () => {
+    // the mark comes silentAfter (10 min) after the report; 11 min without a report is 11 min
+    const now = 20 * 60_000;
+    expect(staleLabel(now - 60_000, now - 11 * 60_000, now)).toBe("no update for 11 min");
+    expect(staleLabel(now - 60_000, undefined, now)).toBe("no update for 1 min");
+  });
+
+  it("carries the last report on the card", () => {
+    const lanes = boardLanes(
+      {
+        spaces: [],
+        tabs: [],
+        terminals: [pane("t1", "working", { agent_silent_since: 1000, agent_reported_at: 400 })],
+      },
+      {},
+    );
+    expect(lanes.working[0]?.reportedAt).toBe(400);
   });
 });
 

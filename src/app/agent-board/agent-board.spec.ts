@@ -186,11 +186,16 @@ describe("AgentBoard", () => {
 
   it("shows how long a Working card has had no update", async () => {
     const { fixture, lane } = setup(
-      snapshotOf(pane("t1", "working", { agent_silent_since: Date.now() - 7 * 60_000 })),
+      snapshotOf(
+        pane("t1", "working", {
+          agent_reported_at: Date.now() - 17 * 60_000,
+          agent_silent_since: Date.now() - 7 * 60_000,
+        }),
+      ),
     );
     await fixture.whenStable();
     expect(lane("working").querySelector(".card-stale")?.textContent).toContain(
-      "no update for 7 min",
+      "no update for 17 min",
     );
   });
 });

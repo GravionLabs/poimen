@@ -126,7 +126,7 @@ export class AgentBoard {
 
   /** "no update for 12 min" for a Working or Needs you card the server marked silent. */
   protected stale(card: BoardCard): string {
-    return staleLabel(card.silentSince, this.now());
+    return staleLabel(card.silentSince, card.reportedAt, this.now());
   }
 
   /** The time since the card entered its lane, "3m"; empty when the server did not say. */

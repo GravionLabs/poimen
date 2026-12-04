@@ -108,8 +108,7 @@ export interface LayoutState {
   taskMachine?: Record<string, string>;
   /** The selected sub-page of the GitHub tab (`pulls`, `issues` or `milestones`). */
   githubPage?: string;
-  /** The GitHub tab also lists repositories without matches. */
-  githubShowEmpty?: boolean;
+  githubShowEmpty?: boolean; // the GitHub tab also lists repositories without matches
   agentBoardChips?: AgentBoardChips;
   /** The page selected in the settings view (an id of its category list); may no longer exist. */
   settingsPage?: string;
@@ -363,10 +362,11 @@ export class UiState {
   readonly collapsedIssues = signal<Readonly<Record<string, readonly number[]>>>(
     this.initial.collapsedIssues ?? {},
   );
-  /** The selected sub-page of the GitHub tab. */
+  /** The filter chips of the agent board (space, repository, machine). */
   readonly agentBoardChips = signal<AgentBoardChips>(
     cleanChips(this.initial.agentBoardChips) ?? NO_CHIPS,
   );
+  /** The selected sub-page of the GitHub tab. */
   readonly githubPage = signal<GithubPage>(
     isGithubPage(this.initial.githubPage) ? this.initial.githubPage : "inbox",
   );
