@@ -15,6 +15,8 @@ import {
 } from "../core/command-palette";
 import type { PrAction } from "../github/pulls";
 import { EditorTabs } from "../core/editor-tabs";
+import { BOARD_TAB } from "../core/board-tab";
+import { SpaceBoardMove } from "../core/space-board-move";
 import { SnippetRunner } from "../core/snippets";
 import type { PaletteEntry } from "../core/project-entries";
 import { ScriptRuns } from "../core/script-runs";
@@ -44,6 +46,7 @@ export class CommandPalette {
   private readonly tabs = inject(EditorTabs);
   private readonly snippets = inject(SnippetRunner);
   private readonly scriptRuns = inject(ScriptRuns);
+  private readonly board = inject(SpaceBoardMove);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** A poimen command was chosen; the host runs it. */
   readonly commandChosen = output<PoimenCommand["id"]>();
@@ -134,6 +137,10 @@ export class CommandPalette {
     this.palette.recordRun(item);
     this.palette.close();
     if (item.snippet) void this.snippets.run(item.snippet, this.palette.activePane());
+    else if (item.moveToLane) {
+      const spaceId = this.palette.activePane()?.space_id;
+      if (spaceId) void this.board.moveSpace(spaceId, item.moveToLane);
+    } else if (item.command === "openSpaceBoard") this.tabs.openPinned(BOARD_TAB);
     else if (item.prAction) this.prActionChosen.emit(item.prAction);
     else if (item.agentActionId) this.agentActionChosen.emit(item.agentActionId);
     else if (item.agentScript) this.scriptRuns.startFocused(item.agentScript);

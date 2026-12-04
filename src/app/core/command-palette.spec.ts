@@ -19,6 +19,7 @@ import { NotificationCenter } from "./notification-center";
 import { PreviewSelections } from "./preview-selection";
 import { ScriptEntries } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
+import { SpaceBoardMove } from "./space-board-move";
 import type { ScriptList, ScriptRow } from "./scripts";
 import { SpaceActions } from "./space-actions";
 import type { Snapshot } from "./snapshot";
@@ -81,6 +82,7 @@ describe("CommandPalette", () => {
         ScriptEntries,
         ScriptRuns,
         Machines,
+        SpaceBoardMove,
         PreviewSelections,
         NotificationCenter,
         PaletteVisibility,
@@ -245,7 +247,35 @@ describe("CommandPalette", () => {
     palette.open();
     const items = palette.items();
     expect(items[0]).toMatchObject({ command: "newTerminal" });
-    expect(items.map((i) => i.command)).toEqual(POIMEN_COMMANDS.map((c) => c.id));
+    const commands = items.map((i) => i.command).filter((c) => c !== "moveSpaceToLane");
+    expect(commands).toEqual(POIMEN_COMMANDS.map((c) => c.id));
+  });
+
+  it("offers Move Space to <lane> for the space of the active pane, not into its own lane (#1603)", () => {
+    palette.open();
+    const lanes = () => palette.items().filter((i) => i.command === "moveSpaceToLane");
+    expect(lanes().map((i) => i.title)).toEqual([
+      "Move Space to Todo",
+      "Move Space to In progress",
+      "Move Space to In review",
+      "Move Space to Done",
+    ]);
+    // A space without a status is in the first lane already.
+    expect(lanes().map((i) => [i.moveToLane, !!i.disabled])).toEqual([
+      ["todo", true],
+      ["in-progress", false],
+      ["in-review", false],
+      ["done", false],
+    ]);
+    active.set(null);
+    expect(lanes()).toEqual([]);
+  });
+
+  it("offers Open Space Board", () => {
+    palette.open();
+    expect(palette.items().find((i) => i.command === "openSpaceBoard")).toMatchObject({
+      title: "Open Space Board",
+    });
   });
 
   it("offers the sort commands, and Move Space only in manual mode", async () => {

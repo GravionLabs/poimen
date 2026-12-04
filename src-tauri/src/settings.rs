@@ -84,6 +84,9 @@ mod pane_editor;
 mod pinned_scripts;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
+#[path = "settings_spaces.rs"]
+mod spaces_setting;
+use spaces_setting::resolve_spaces;
 #[path = "settings_usage.rs"]
 mod usage_setting;
 pub use file_links::{Open as FileLinksOpen, set_text as set_file_links_open_text};
@@ -210,6 +213,8 @@ pub struct Settings {
     pub scrollback: u32,
     /// The pane layout of a new space (`spaces.layout`); `None` uses the built-in default.
     pub spaces_layout: Option<crate::layout::Layout>,
+    /// `spaces.board.lanes[]`: the lanes of the space board (#1603), the defaults when absent.
+    pub board_lanes: Vec<spaces_setting::BoardLane>,
     /// The named layouts (`layouts[]`, ADR 0011); invalid entries are skipped with a warning.
     pub layouts: Vec<poimen_core::layout::NamedLayout>,
     /// The space templates (`spaceTemplates`); invalid entries are skipped with a warning.
@@ -290,6 +295,7 @@ impl Default for Settings {
             explorer_show_hidden: false,
             scrollback: DEFAULT_SCROLLBACK,
             spaces_layout: None,
+            board_lanes: spaces_setting::default_lanes(),
             layouts: Vec::new(),
             space_templates: Vec::new(),
             trusted_projects: BTreeMap::new(),
@@ -329,22 +335,6 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
     let hex = value.trim().trim_start_matches('#');
     (matches!(hex.len(), 3 | 6) && hex.chars().all(|c| c.is_ascii_hexdigit()))
         .then(|| format!("#{hex}"))
-}
-
-/// `spaces.layout` (the layout-bootstrap schema); an invalid one warns and keeps the default.
-fn resolve_spaces(value: &Value, s: &mut Settings) {
-    let Some(obj) = value.as_object() else {
-        s.warnings.push("spaces must be an object".into());
-        return;
-    };
-    if let Some(layout) = obj.get("layout") {
-        match crate::layout::parse_layout_value(layout) {
-            Ok(l) => s.spaces_layout = Some(l),
-            Err(e) => s
-                .warnings
-                .push(format!("spaces.layout: {e}; using the default layout")),
-        }
-    }
 }
 
 /// `trustedProjects`: root to hash; entries that are not strings are skipped with a warning.

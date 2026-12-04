@@ -181,7 +181,7 @@
             }
           </ng-template>
         </app-tab-bar>
-        @if (isSettings(g.activeId)) {
+        @if (isView(g.activeId, "settings")) {
           <app-settings-view />
         }
         @if (isView(g.activeId, "github")) {
@@ -192,6 +192,9 @@
         }
         @if (isView(g.activeId, "agents")) {
           <app-agent-board (paneChosen)="openPaneById($event)" />
+        }
+        @if (isView(g.activeId, "board")) {
+          <app-space-board />
         }
         @if (isView(g.activeId, "scripts")) {
           <!-- Loaded when the tab is opened: its editor brings the YAML library (#1315). -->

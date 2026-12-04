@@ -1,3 +1,4 @@
+import { BOARD_TAB } from "./board-tab";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
@@ -120,6 +121,7 @@ export type TabKind =
   | "deliver"
   | "scripts"
   | "agents"
+  | "board"
   | "flow"
   | "changes"
   | "preview"
@@ -132,6 +134,7 @@ export function tabKind(id: string): TabKind {
   if (id === DELIVER_TAB) return "deliver";
   if (id === SCRIPTS_TAB) return "scripts";
   if (id === AGENTS_TAB) return "agents";
+  if (id === BOARD_TAB) return "board";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
   if (paneEditorPane(id) !== null) return "editor";
@@ -145,6 +148,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   deliver: "runs",
   scripts: "scripts",
   agents: "agents",
+  board: "board",
   flow: "flow",
   changes: "changes",
   editor: "folderTree",
@@ -548,7 +552,7 @@ export class EditorTabs {
   }
 
   /** Appends a pinned tab to the focused group, or activates it when it is open anywhere. */
-  private openPinned(id: string): void {
+  openPinned(id: string): void {
     if (this.groupOf(id)) {
       this.activate(id);
       return;

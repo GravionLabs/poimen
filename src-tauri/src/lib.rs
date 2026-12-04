@@ -52,6 +52,7 @@ mod settings_write;
 mod setup_checks;
 mod snippets;
 mod space_create;
+mod space_status;
 mod spaces;
 mod stream_commands;
 mod task_start;
@@ -249,27 +250,6 @@ async fn space_close(
             }
             Ok(())
         },
-    )
-    .await
-}
-
-/// Renames a space. A blank label is rejected here too; the UI checks first.
-#[tauri::command]
-async fn space_rename(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    space_id: String,
-    label: String,
-) -> Result<(), String> {
-    let label = label.trim().to_owned();
-    if label.is_empty() {
-        return Err("The name of a space cannot be empty.".into());
-    }
-    on_routed(
-        backend.inner(),
-        machines.inner(),
-        &space_id,
-        move |b, id| b.rename_space(id, &label),
     )
     .await
 }
@@ -2174,7 +2154,8 @@ pub fn run() {
             agent_grants::set_worktree_rule,
             pane_commands::pane_rename,
             pane_commands::pane_mark_seen,
-            space_rename,
+            space_status::space_rename,
+            space_status::space_set_status,
             terminal_create,
             github_pulls,
             github_pull_detail,

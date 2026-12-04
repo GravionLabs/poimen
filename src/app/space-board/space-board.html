@@ -1,0 +1,125 @@
+<div class="toolbar" role="group" aria-label="Board filter">
+  <hx-field
+    ><input
+      hx-input
+      size="small"
+      type="search"
+      aria-label="Filter spaces"
+      placeholder="Space, repository, branch, machine or agent"
+      [value]="query()"
+      (input)="setQuery($event)"
+  /></hx-field>
+</div>
+<div class="board">
+  @for (column of columns(); track column.lane.id) {
+    <section
+      class="lane"
+      [class.over]="overLane() === column.lane.id"
+      [style.--lane-color]="column.lane.color ?? null"
+      [attr.aria-labelledby]="'board-lane-' + column.lane.id"
+      (dragover)="dragOver($event, column.lane.id)"
+      (drop)="drop($event, column.lane.id)"
+    >
+      <header class="lane-head">
+        <h2 class="lane-title" [id]="'board-lane-' + column.lane.id">{{ column.lane.name }}</h2>
+        <span class="lane-count" [attr.aria-label]="column.cards.length + ' spaces'">{{
+          column.cards.length
+        }}</span>
+      </header>
+      @if (column.cards.length === 0) {
+        <p class="hint">No spaces</p>
+      }
+      <ul class="cards" role="list">
+        @for (card of column.cards; track card.key; let i = $index) {
+          <li>
+            <div
+              #el
+              class="card"
+              role="group"
+              tabindex="0"
+              [class.held]="held() === card.key"
+              [class.offline]="offline(card)"
+              [class.locked]="reason(card)"
+              [attr.draggable]="reason(card) ? 'false' : 'true'"
+              [attr.data-key]="card.key"
+              [attr.aria-label]="'Space ' + card.name + ', in ' + column.lane.name"
+              [hx-tooltip]="reason(card)"
+              (dragstart)="dragStart($event, card)"
+              (dragend)="dragEnd()"
+              (dragover)="dragOver($event, column.lane.id)"
+              (drop)="drop($event, column.lane.id, i)"
+              (contextmenu)="openMenu($event, card)"
+              (keydown)="key($event, card, el)"
+            >
+              <span class="card-head">
+                <span class="card-title">{{ card.name }}</span>
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  aria-label="Move space to…"
+                  hx-tooltip="Move to…"
+                  (click)="openMenuAt(el, card)"
+                >
+                  <app-icon name="chevronDown" [size]="12" />
+                </button>
+              </span>
+              <span class="card-foot">
+                @if (card.repository) {
+                  <span class="foot-item">{{ card.repository }}</span>
+                }
+                @if (card.branch) {
+                  <span class="foot-item">
+                    <app-icon name="branch" [size]="11" />
+                    {{ card.branch }}
+                  </span>
+                }
+                <span class="foot-item foot-machine">{{ card.machine ?? "This Mac" }}</span>
+                @if (card.pr; as pr) {
+                  <span class="foot-item" [hx-tooltip]="prTooltip(pr)">
+                    <app-icon [name]="prChip(pr).icon" [size]="11" [label]="prChip(pr).label" />
+                    #{{ pr.number }}
+                  </span>
+                }
+              </span>
+              @if (card.agents.length) {
+                <ul class="agents" role="list" aria-label="Agents">
+                  @for (agent of card.agents; track agent.paneId) {
+                    <li class="agent">
+                      <span class="dot status-{{ agent.status }}" aria-hidden="true"></span>
+                      <span class="agent-name">{{ agent.name }}</span>
+                      <span class="agent-status">{{ agent.status }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (suggestion(card); as lane) {
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  size="small"
+                  [disabled]="!!reason(card)"
+                  (click)="move(card, lane.id)"
+                >
+                  Move to {{ lane.name }}?
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>
+@if (menu(); as open) {
+  <app-context-menu
+    label="Move space to"
+    [at]="{ x: open.x, y: open.y }"
+    [groups]="menuGroups()"
+    (picked)="pick($event.id)"
+    (closed)="menu.set(null)"
+  />
+}
