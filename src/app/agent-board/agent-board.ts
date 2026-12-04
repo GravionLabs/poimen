@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxList, HxListRow } from "@gravionlabs/helix-ui";
+import { HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   BOARD_LANES,
   LANE_TEXT,
@@ -32,7 +32,7 @@ import { prChip, prTooltip } from "../sidebar/pr-chip";
  */
 @Component({
   selector: "app-agent-board",
-  imports: [HxList, HxListRow, Icon],
+  imports: [HxList, HxListRow, HxTooltip, Icon],
   providers: [AgentGlance],
   templateUrl: "./agent-board.html",
   styleUrl: "./agent-board.css",
