@@ -1,7 +1,8 @@
 use super::*;
 use crate::test_dir::TestDir;
 use std::collections::BTreeMap;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 /// A repository with a project script directory, and a user script directory.
 struct Fixture {

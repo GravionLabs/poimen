@@ -24,6 +24,8 @@ pub mod history;
 pub mod hook;
 mod host;
 mod input;
+mod lock_file;
+use lock_file::open_lock;
 pub mod integration;
 pub mod log;
 pub mod mcp_config;
@@ -37,6 +39,7 @@ mod reports;
 mod revive;
 mod runs;
 mod scheduler;
+mod scripts;
 mod settings_reread;
 pub mod stdio;
 mod store;
@@ -448,6 +451,8 @@ pub(crate) struct Shared {
     /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
     /// only one to judge the socket entry stale.
     server_lock: Mutex<Option<std::fs::File>>,
+    /// The `.agents/scripts/` watches of `scripts.list`, by repository root (#1097).
+    script_watches: scripts::Watches,
 }
 
 impl Shared {
@@ -741,6 +746,7 @@ impl Server {
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
             server_lock: Mutex::new(lock_file),
+            script_watches: scripts::Watches::default(),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
         shared.refresh_history(Instant::now());
@@ -1048,36 +1054,6 @@ fn send<T: serde::Serialize>(writer: &mut Conn, value: &T) -> io::Result<()> {
     write_line(writer, &line_of(value))
 }
 
-/// Creates the socket directory and opens its `server.lock`. Unix: the directory is 0700 (an
-/// existing one is tightened if ours, refused otherwise) and the lock 0600.
-#[cfg(unix)]
-fn open_lock(dir: &Path) -> io::Result<std::fs::File> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
-    proto::check_private_dir(dir, true)?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(dir.join("server.lock"))
-}
-
-/// Creates the socket directory and opens its `server.lock`. Windows: no modes; the pipe's DACL
-/// and the per-user directory protect the server.
-#[cfg(not(unix))]
-fn open_lock(dir: &Path) -> io::Result<std::fs::File> {
-    std::fs::create_dir_all(dir)?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(dir.join("server.lock"))
-}
-
 fn parsed<T: for<'de> serde::Deserialize<'de>>(
     request: &Request,
 ) -> Result<T, (ErrorCode, String)> {
@@ -1107,6 +1083,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
+        m if m.starts_with("scripts.") => scripts::dispatch(shared, request),
         "space.list" => {
             let inner = lock(&shared.inner);
             Ok(json!(SpaceList {

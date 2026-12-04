@@ -2323,6 +2323,8 @@ pub fn run() {
             scripts::schedule::scripts_schedules_reconcile,
             scripts::schedule::scripts_trust_ask,
             scripts::schedule::scripts_trust,
+            scripts::remote::scripts_remote_list,
+            scripts::remote::scripts_remote_run,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,
@@ -3133,7 +3135,7 @@ mod build_layout_tests {
                 channel.server_program(false),
                 channel.host_program(false),
                 cli.to_owned(),
-                agent_scripts_bin::beside_name(false, channel),
+                poimen_core::script_runner::beside_name(false, channel),
             ];
             let names: Vec<_> = names.iter().map(|n| format!("binaries/{n}")).collect();
             assert_eq!(config["bundle"]["externalBin"], json!(names));

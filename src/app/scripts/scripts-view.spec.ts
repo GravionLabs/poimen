@@ -6,6 +6,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsStore } from "../core/settings";
 import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs";
+import { Machines, type MachineStatus } from "../core/machines";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
@@ -69,6 +70,17 @@ const space = (id: string, more: Partial<Space> = {}): Space => ({
 
 const spaces = signal<Space[]>([]);
 const panes = signal(new Map<string, Terminal>());
+/** The answer of `list_machines`. */
+let machineList: MachineStatus[] = [];
+const box = (more: Partial<MachineStatus> = {}): MachineStatus =>
+  ({
+    name: "box",
+    ssh: "box",
+    reposDir: "~/Source/{owner}/{repo}",
+    state: "connected",
+    serverVersion: "1",
+    ...more,
+  }) as MachineStatus;
 
 async function render(list: ScriptList = listOf(), focus: string | null = "app") {
   TestBed.resetTestingModule();
@@ -92,6 +104,9 @@ async function render(list: ScriptList = listOf(), focus: string | null = "app")
     set: { templateUrl: undefined, styleUrl: undefined, template: "" },
   });
   tauri.answer("scripts_list", () => list);
+  tauri.answer("scripts_remote_list", () => list);
+  tauri.answer("list_machines", () => machineList);
+  await TestBed.inject(Machines).refresh();
   const editor = TestBed.inject(EditorTabs);
   if (focus) editor.openSpace(focus);
   TestBed.tick();
@@ -114,6 +129,7 @@ const rows = (el: Element) => [...el.querySelectorAll("[data-testid=script]")];
 
 beforeEach(() => {
   tauri.reset();
+  machineList = [];
   spaces.set([space("app"), space("other"), space("box::far", { machine: "box" })]);
 });
 
@@ -225,17 +241,122 @@ describe("ScriptsView", () => {
     expect(tauri.calls("scripts_schedules_reconcile")).toEqual([{ dirs: ["/work/app"] }]);
   });
 
-  it("shows the hint for a remote space and the user scripts of this machine only", async () => {
-    const { el } = await render(
-      listOf({ projectDir: null, projectDirExists: false, user: [row("mine")] }),
-      "box::far",
-    );
-    expect(text(el.querySelector("[data-testid=remote]"))).toBe(
-      "Scripts of remote spaces come with #1097",
-    );
-    expect(rows(group(el, "user"))).toHaveLength(1);
-    expect(tauri.calls("scripts_list")).toEqual([{ dir: null }]);
-    expect(tauri.calls("scripts_watch")).toEqual([{ dir: null }]);
+  describe("a space of a machine (#1097)", () => {
+    const remoteList = (more: Partial<ScriptList> = {}) =>
+      listOf({ projectDir: "/srv/app/.agents/scripts", userDir: null, ...more });
+
+    it("lists the machine's project scripts read-only with their trust, no user scripts", async () => {
+      machineList = [box()];
+      const { el } = await render(
+        remoteList({ project: [row("r", { trust: "untrusted" }), row("s", { trust: "trusted" })] }),
+        "box::far",
+      );
+      expect(tauri.calls("scripts_remote_list")).toEqual([
+        { machine: "box", dir: "/work/box::far" },
+      ]);
+      expect(tauri.calls("scripts_list")).toEqual([]);
+      expect(tauri.calls("scripts_watch")).toEqual([]);
+      const [r, s] = rows(group(el, "project"));
+      expect(text(r.querySelector("[data-testid=trust]"))).toBe("Not trusted");
+      expect(s.querySelector("[data-testid=trust]")).toBeNull();
+      expect(r.querySelector<HTMLButtonElement>("[data-testid=title]")!.disabled).toBe(true);
+      expect(text(el.querySelector("[data-testid=user-remote]"))).toContain("box");
+      expect(el.querySelector("[data-testid=remote]")).toBeNull();
+    });
+
+    it("reads again on scripts.changed of its machine and root only", async () => {
+      machineList = [box()];
+      const { show } = await render(remoteList(), "box::far");
+      tauri.invoke.mockClear();
+      tauri.emit("machine:event", {
+        machine: "lab",
+        kind: "scripts.changed",
+        data: { root: "/srv/app" },
+      });
+      tauri.emit("machine:event", {
+        machine: "box",
+        kind: "scripts.changed",
+        data: { root: "/srv/x" },
+      });
+      await show();
+      expect(tauri.calls("scripts_remote_list")).toEqual([]);
+      tauri.emit("machine:event", {
+        machine: "box",
+        kind: "scripts.changed",
+        data: { root: "/srv/app" },
+      });
+      await show();
+      expect(tauri.calls("scripts_remote_list")).toHaveLength(1);
+    });
+
+    it("says why a machine that is not connected is not read", async () => {
+      machineList = [box({ state: "offline", error: "timed out" } as Partial<MachineStatus>)];
+      const { el } = await render(remoteList(), "box::far");
+      expect(text(el.querySelector("[data-testid=remote-blocked]"))).toBe(
+        "The scripts of box cannot be read: box is offline: timed out",
+      );
+      expect(tauri.calls("scripts_remote_list")).toEqual([]);
+      expect(el.querySelector("[data-testid=scripts-loading]")).toBeNull();
+    });
+
+    it("offers the update of a server too old for scripts", async () => {
+      machineList = [
+        box({
+          state: "incompatible",
+          serverVersion: "0.49.0",
+          serverProtocol: 13,
+          appVersion: "0.51.0",
+          appProtocol: 14,
+        } as Partial<MachineStatus>),
+      ];
+      tauri.answer("machine_install_plan", () => null);
+      const { el, show, editor } = await render(remoteList(), "box::far");
+      expect(text(el.querySelector("[data-testid=outdated]"))).toContain(
+        "The poimen-server on box is too old for agent scripts.",
+      );
+      el.querySelector<HTMLButtonElement>("[data-testid=update-server]")!.click();
+      await show();
+      expect(editor.activeId()).toContain("settings");
+      expect(tauri.calls("machine_install_plan")).toEqual([{ name: "box" }]);
+    });
+
+    it("runs a script there and refuses one that needs a selection", async () => {
+      machineList = [box()];
+      tauri.answer("scripts_remote_run", () => ({
+        status: "started",
+        terminalId: "box::t9",
+        name: "a",
+      }));
+      const { el, show } = await render(
+        remoteList({ project: [row("a"), row("s", { usesSelection: true })] }),
+        "box::far",
+      );
+      const run = (r: Element) => r.querySelector<HTMLButtonElement>("[data-testid=run]")!;
+      const [a, sel] = rows(group(el, "project"));
+      expect(run(sel).disabled).toBe(true);
+      expect(run(sel).dataset["reason"]).toBe("a selection cannot be passed to a remote run yet");
+      run(a).click();
+      await show();
+      expect(tauri.calls("scripts_remote_run")).toEqual([
+        {
+          spaceId: "box::far",
+          dir: "/work/box::far",
+          file: "a.md",
+          inputs: {},
+          activeFile: null,
+          trustedHash: null,
+        },
+      ]);
+      expect(tauri.calls("scripts_run")).toEqual([]);
+    });
+
+    it("pins under the machine and its root", async () => {
+      machineList = [box()];
+      const { el, show } = await render(remoteList({ project: [row("a")] }), "box::far");
+      el.querySelector<HTMLButtonElement>("[data-testid=pin]")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts")).toEqual([{ pinned: { "box::/srv/app": ["a"] } }]);
+    });
   });
 
   it("names the directory in the empty state of a space without scripts", async () => {
@@ -340,10 +461,12 @@ describe("ScriptsView", () => {
       expect(tauri.calls("scripts_run")).toEqual([]);
     });
 
-    it("runs nothing for a remote space", async () => {
-      const { el } = await render(listOf({ user: [row("u")] }), "box::far");
-      expect(run(rows(group(el, "user"))[0]).disabled).toBe(true);
+    it("runs nothing in a space of a machine that is not connected", async () => {
+      machineList = [box({ state: "connecting" } as Partial<MachineStatus>)];
+      const { el } = await render(listOf(), "box::far");
+      expect(rows(el)).toHaveLength(0);
       expect(tauri.calls("scripts_run")).toEqual([]);
+      expect(tauri.calls("scripts_remote_run")).toEqual([]);
     });
   });
 
