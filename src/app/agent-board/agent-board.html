@@ -52,7 +52,7 @@
       } @else {
         <hx-list [attr.aria-label]="column.title">
           @for (card of lanes()[column.id]; track card.paneId) {
-            <button hx-list-row type="button" class="card" (click)="paneChosen.emit(card.paneId)">
+            <button hx-list-row type="button" class="card" (click)="open(card.paneId)">
               <span class="hx-list-row-label card-name">
                 <app-icon
                   class="card-kind"
@@ -108,3 +108,10 @@
     </section>
   }
 </div>
+@if (preview(); as pane) {
+  <app-agent-terminal-dialog
+    [pane]="pane"
+    (closed)="previewId.set(null)"
+    (openTab)="openTab(pane.terminal_id)"
+  />
+}

@@ -38,10 +38,12 @@ import { AgentBoardFocus } from "../core/agent-board-focus";
 import type { AgentBoardChips } from "../core/agent-board-chips";
 import { UiState } from "../core/ui-state";
 import { shortAge } from "../core/jump-palette";
+import { AgentSeen } from "../core/agent-seen";
 import { flowSession } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { Icon } from "../ui/icon/icon";
 import { prChip, prTooltip } from "../sidebar/pr-chip";
+import { AgentTerminalDialog } from "./agent-terminal-dialog";
 
 /**
  * The Agents tab (#1369): every agent terminal of this Mac and of the connected machines as a card
@@ -50,7 +52,17 @@ import { prChip, prTooltip } from "../sidebar/pr-chip";
  */
 @Component({
   selector: "app-agent-board",
-  imports: [HxButton, HxField, HxInput, HxList, HxListRow, HxToggleButton, HxTooltip, Icon],
+  imports: [
+    HxButton,
+    HxField,
+    HxInput,
+    HxList,
+    HxListRow,
+    HxToggleButton,
+    HxTooltip,
+    Icon,
+    AgentTerminalDialog,
+  ],
   providers: [AgentGlance],
   templateUrl: "./agent-board.html",
   styleUrl: "./agent-board.css",
@@ -58,8 +70,16 @@ import { prChip, prTooltip } from "../sidebar/pr-chip";
 })
 export class AgentBoard {
   private readonly store = inject(SpacesStore);
-  /** A card was chosen: open the tab of its pane. */
+  private readonly seen = inject(AgentSeen);
+  /** "Open tab" of the preview: open the tab of the pane; the board stays as it was. */
   readonly paneChosen = output<string>();
+  /** The pane whose live terminal the dialog shows. */
+  protected readonly previewId = signal<string | null>(null);
+  /** The pane of the preview from the snapshot; none once the terminal is gone. */
+  protected readonly preview = computed(() => {
+    const id = this.previewId();
+    return id ? (this.store.all().terminals.find((t) => t.terminal_id === id) ?? null) : null;
+  });
 
   private readonly glance = inject(AgentGlance);
 
@@ -146,6 +166,18 @@ export class AgentBoard {
   /** "no update for 12 min" for a Working or Needs you card the server marked silent. */
   protected stale(card: BoardCard): string {
     return staleLabel(card.silentSince, card.reportedAt, this.now());
+  }
+
+  /** A card was chosen: show its terminal and count it as seen. */
+  protected open(paneId: string): void {
+    this.previewId.set(paneId);
+    this.seen.acknowledge(this.preview() ?? undefined);
+  }
+
+  /** The dialog's "Open tab": close the preview and open the tab. */
+  protected openTab(paneId: string): void {
+    this.previewId.set(null);
+    this.paneChosen.emit(paneId);
   }
 
   /** The time since the card entered its lane, "3m"; empty when the server did not say. */
