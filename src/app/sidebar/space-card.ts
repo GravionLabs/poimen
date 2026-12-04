@@ -12,14 +12,15 @@ import {
   inject,
   signal,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
 import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
 import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
-import { portName, portTags, portUrl } from "../core/ports";
+import { portTags } from "../core/ports";
+import { PortTags } from "../ui/port-tags/port-tags";
 import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
@@ -114,10 +115,10 @@ export interface SpaceOrigin {
   selector: "app-space-card",
   imports: [
     HxButton,
-    HxTag,
     HxTooltip,
     Icon,
     ModelBars,
+    PortTags,
     NgTemplateOutlet,
     SpaceEditFocus,
     HxField,
@@ -294,12 +295,7 @@ export class SpaceCard {
     if (!repo) return null;
     const label = `Repository color: ${repoColorLabel(repo.color)}`;
     const background = repoColorToken(repo.color);
-    return {
-      color: repo.color,
-      background,
-      label,
-      tip: `${label} (${repo.commonDir})`,
-    };
+    return { color: repo.color, background, label, tip: `${label} (${repo.commonDir})` };
   });
   /** The accessible name of the card: the label, then where it runs. */
   protected readonly cardName = computed(() => {
@@ -581,12 +577,6 @@ export class SpaceCard {
     walk(this.rows());
     return portTags(panes);
   });
-  protected portName = portName;
-
-  protected openPort(port: number, event: Event): void {
-    event.stopPropagation();
-    void this.bridge.openUrl(portUrl(port));
-  }
 
   protected openPull(url: string, event: Event): void {
     event.stopPropagation();

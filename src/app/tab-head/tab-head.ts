@@ -1,13 +1,13 @@
-import { ChangeDetectionStrategy, Component, Input, inject } from "@angular/core";
-import { HxButton, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
-import { portName, portTags, portUrl } from "../core/ports";
-import { TauriBridge } from "../core/tauri";
+import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
+import { HxTooltip } from "@gravionlabs/helix-ui";
+import { portTags, type PortTag } from "../core/ports";
 import { keptWorktree } from "../core/kept-worktree";
 import { paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
 import { stateText } from "../core/state-text";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { ModelBars } from "../ui/model-bars/model-bars";
+import { PortTags } from "../ui/port-tags/port-tags";
 
 /**
  * The marks before the label of a terminal tab: the state, the kind and the read-only lock. A
@@ -15,7 +15,7 @@ import { ModelBars } from "../ui/model-bars/model-bars";
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon, HxButton, HxTag, HxTooltip, ModelBars],
+  imports: [Icon, HxTooltip, ModelBars, PortTags],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `
@@ -31,17 +31,14 @@ export class TabHead {
   @Input({ required: true }) icon!: IconName;
   @Input() readOnly = false;
 
-  private readonly bridge = inject(TauriBridge);
+  private shown: { key: string; tags: PortTag[] } = { key: "", tags: [] };
 
-  protected get ports() {
-    return portTags([this.pane]);
-  }
-
-  protected portName = portName;
-
-  protected openPort(port: number, event: Event): void {
-    event.stopPropagation();
-    void this.bridge.openUrl(portUrl(port));
+  /** The ports of the pane; the same array while they are unchanged, for the bound input. */
+  protected get ports(): PortTag[] {
+    const tags = portTags([this.pane]);
+    const key = JSON.stringify(tags);
+    if (key !== this.shown.key) this.shown = { key, tags };
+    return this.shown.tags;
   }
 
   protected get silent(): boolean {

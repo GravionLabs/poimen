@@ -18,24 +18,4 @@
 @if (readOnly) {
   <app-icon class="lock" name="lock" [size]="10" />
 }
-@for (tag of ports; track tag.machine + ":" + tag.port) {
-  <hx-tag class="port" severity="info">
-    {{ tag.label }}
-    @if (tag.open; as open) {
-      <button
-        type="button"
-        hx-button
-        variant="text"
-        severity="secondary"
-        size="small"
-        class="open-port"
-        tabindex="-1"
-        [attr.aria-label]="open"
-        [hx-tooltip]="open"
-        (click)="openPort(tag.port, $event)"
-      >
-        Open
-      </button>
-    }
-  </hx-tag>
-}
+<app-port-tags [tags]="ports" />
