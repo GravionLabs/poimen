@@ -11,7 +11,14 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxList, HxListRow } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxField,
+  HxInput,
+  HxList,
+  HxListRow,
+  HxToggleButton,
+} from "@gravionlabs/helix-ui";
 import {
   BOARD_LANES,
   LANE_TEXT,
@@ -36,7 +43,7 @@ import { SpacesStore } from "../core/spaces-store";
  */
 @Component({
   selector: "app-agent-board",
-  imports: [HxButton, HxField, HxInput, HxList, HxListRow],
+  imports: [HxButton, HxField, HxInput, HxList, HxListRow, HxToggleButton],
   templateUrl: "./agent-board.html",
   styleUrl: "./agent-board.css",
   changeDetection: ChangeDetectionStrategy.OnPush,

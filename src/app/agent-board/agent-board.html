@@ -14,17 +14,14 @@
   @for (group of chips(); track group.key) {
     <div class="chips" role="group" [attr.aria-label]="group.label">
       @for (value of group.values; track value) {
-        <button
-          type="button"
-          hx-button
+        <hx-toggle-button
           size="small"
-          severity="secondary"
-          [variant]="chipOn(group.key, value) ? 'outlined' : 'text'"
-          [attr.aria-pressed]="chipOn(group.key, value)"
-          (click)="toggleChip(group.key, value)"
-        >
-          {{ value }}
-        </button>
+          [onLabel]="value"
+          [offLabel]="value"
+          [ariaLabel]="value"
+          [value]="chipOn(group.key, value)"
+          (valueChange)="toggleChip(group.key, value)"
+        />
       }
     </div>
   }
