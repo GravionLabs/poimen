@@ -5,8 +5,11 @@ import {
   missingInputs,
   runBlock,
   runEnd,
+  scriptsChangedRoot,
+  scriptsListCall,
   type ScriptInput,
   type ScriptRow,
+  type ScriptSpace,
 } from "./scripts";
 import type { Space, Terminal } from "./snapshot";
 
@@ -25,6 +28,32 @@ const panes = new Map([
 ]);
 const spaces = [space("a"), space("b", { cwd: "/b" }), space("c", { machine: "box" })];
 
+describe("scriptsListCall (#1097)", () => {
+  const of = (more: Partial<ScriptSpace>): ScriptSpace => ({
+    spaceId: "s",
+    label: "S",
+    dir: "/r",
+    remote: false,
+    machine: null,
+    ...more,
+  });
+
+  it("lists a local space through scripts_list and a machine's through scripts_remote_list", () => {
+    expect(scriptsListCall(of({}))).toEqual({ command: "scripts_list", args: { dir: "/r" } });
+    expect(scriptsListCall(null)).toEqual({ command: "scripts_list", args: { dir: null } });
+    expect(scriptsListCall(of({ spaceId: "box::s", remote: true, machine: "box" }))).toEqual({
+      command: "scripts_remote_list",
+      args: { machine: "box", dir: "/r" },
+    });
+  });
+
+  it("reads the root of a scripts.changed event only", () => {
+    expect(scriptsChangedRoot({ kind: "scripts.changed", data: { root: "/r" } })).toBe("/r");
+    expect(scriptsChangedRoot({ kind: "terminal.exited", data: { root: "/r" } })).toBeNull();
+    expect(scriptsChangedRoot({ kind: "scripts.changed", data: null })).toBeNull();
+  });
+});
+
 describe("focusedScriptSpace", () => {
   it("takes the space of the first tab that has one: pane, flow or overview", () => {
     expect(focusedScriptSpace([null, GITHUB_TAB, "p2", "p1"], spaces, panes)?.label).toBe("B");
@@ -34,7 +63,9 @@ describe("focusedScriptSpace", () => {
       label: "C",
       dir: undefined,
       remote: true,
+      machine: "box",
     });
+    expect(focusedScriptSpace([flowTab("p1")], spaces, panes)?.machine).toBeNull();
   });
 
   it("takes the directory of the space, else that of its terminal", () => {
@@ -71,6 +102,15 @@ describe("runBlock", () => {
 
   it("lets a script that uses neither {file} nor {selection} run anywhere", () => {
     expect(runBlock(script(), none)).toBeNull();
+    expect(runBlock(script(), none, true)).toBeNull();
+  });
+
+  it("refuses {selection} in a space of a machine, also with a selection (#1097)", () => {
+    const withSelection = { file: "/r/a.ts", selection: "x" };
+    expect(runBlock(script({ usesSelection: true }), withSelection, true)).toBe(
+      "a selection cannot be passed to a remote run yet",
+    );
+    expect(runBlock(script({ usesSelection: true }), withSelection)).toBeNull();
   });
 
   it("names what a script needs and the preview lacks", () => {

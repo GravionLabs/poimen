@@ -1,9 +1,11 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import type { BackendEvent } from "./backend";
 import { EditorTabs, SCRIPTS_TAB, previewPath } from "./editor-tabs";
+import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { PreviewSelections } from "./preview-selection";
+import type { MachineEvent } from "./remote-spaces";
 import {
   inputStart,
   missingInputs,
@@ -17,6 +19,7 @@ import {
   type ScriptTrustOutcome,
   type TrustAnswer,
 } from "./scripts";
+import { splitId } from "./snapshot";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
 import { TauriBridge } from "./tauri";
@@ -53,7 +56,8 @@ export interface ScriptTrustRequest extends ScriptAsk {
  * Runs agent scripts by hand (#1094, ADR 0019 "poimen as a host"): asks for the declared inputs,
  * asks for trust of a project script, starts the run in a new pane of the space and reports how it
  * ended in the notification center. Everything that decides (trust, the hash, the arguments) is
- * `scripts_run`'s; this only collects the answers and passes them on.
+ * `scripts_run`'s, for a space of a machine `scripts_remote_run`'s (#1097, the run is a terminal on
+ * that machine); this only collects the answers and passes them on.
  */
 @Injectable({ providedIn: "root" })
 export class ScriptRuns {
@@ -64,6 +68,7 @@ export class ScriptRuns {
   private readonly selections = inject(PreviewSelections);
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly entries = inject(ScriptEntries);
+  private readonly machines = inject(Machines);
 
   private readonly _inputs = signal<InputsRequest | null>(null);
   /** The inputs dialog; `null` when closed. */
@@ -71,7 +76,7 @@ export class ScriptRuns {
   private readonly _trust = signal<ScriptTrustRequest | null>(null);
   /** The trust question; `null` when none. */
   readonly trust = this._trust.asReadonly();
-  /** Panes of runs that are on, by terminal id, with the script's name. */
+  /** Panes of runs that are on, by terminal id (qualified for a machine), with the script's name. */
   private readonly running = new Map<string, string>();
   /** Exits seen for a terminal not yet known as a run: the end can come before the start resolves. */
   private readonly early = new Map<string, number | null | undefined>();
@@ -100,13 +105,22 @@ export class ScriptRuns {
   private listen(): void {
     if (this.listening) return;
     this.listening = true;
-    void this.bridge.listen<BackendEvent>("backend", (event) => this.onEvent(event));
+    void this.bridge.listen<BackendEvent>("backend", (event) => this.onEvent(event, null));
+    void this.bridge.listen<MachineEvent>("machine:event", (event) =>
+      this.onEvent(event, event.machine),
+    );
   }
 
-  /** Starts a script of the palette in the focused space; a remote space runs nothing (#1097). */
+  /** Why a run in `spaceId` cannot start: its machine is not connected (#693), or `runBlock`. */
+  blockOf(row: ScriptRow, spaceId: string): string | null {
+    const remote = splitId(spaceId).machine !== undefined;
+    return this.machines.blockedReason(spaceId) ?? runBlock(row, this.context(), remote);
+  }
+
+  /** Starts a script of the palette in the focused space, also one of a machine (#1097). */
   startFocused(entry: ScriptEntry): void {
     const space = this.entries.space();
-    if (space?.dir && !space.remote) {
+    if (space?.dir) {
       this.start(entry.row, entry.place, space.spaceId, space.dir);
     } else this.spaces.notify(`Script: ${entry.row.name}: there is no focused space`);
   }
@@ -117,7 +131,7 @@ export class ScriptRuns {
    */
   start(row: ScriptRow, place: ScriptPlace, spaceId: string, dir: string): void {
     const context = this.context();
-    const blocked = runBlock(row, context);
+    const blocked = this.blockOf(row, spaceId);
     if (blocked) {
       this.spaces.notify(`Script: ${row.name}: ${blocked}`);
       return;
@@ -223,18 +237,30 @@ export class ScriptRuns {
     this.starting++;
     // Before the first start, so a run that ends at once is still reported.
     this.listen();
+    const machine = splitId(spaceId).machine;
+    const activeFile = row.usesFile ? context.file : null;
     try {
-      outcome = await this.bridge.invoke<ScriptRunOutcome>("scripts_run", {
-        spaceId,
-        dir,
-        place,
-        file: row.fileName,
-        inputs,
-        activeFile: row.usesFile ? context.file : null,
-        selection: row.usesSelection ? context.selection : null,
-        trustedHash,
-        schedule,
-      });
+      outcome =
+        machine === undefined
+          ? await this.bridge.invoke<ScriptRunOutcome>("scripts_run", {
+              spaceId,
+              dir,
+              place,
+              file: row.fileName,
+              inputs,
+              activeFile,
+              selection: row.usesSelection ? context.selection : null,
+              trustedHash,
+              schedule,
+            })
+          : await this.bridge.invoke<ScriptRunOutcome>("scripts_remote_run", {
+              spaceId,
+              dir,
+              file: row.fileName,
+              inputs,
+              activeFile,
+              trustedHash,
+            });
     } catch (err) {
       this.starting--;
       if (this.starting === 0) this.early.clear();
@@ -248,26 +274,30 @@ export class ScriptRuns {
       return;
     }
     this.reportSchedule(outcome.name, outcome.scheduleError);
+    // The end notification names the machine of a remote run.
+    const name = machine === undefined ? outcome.name : `${outcome.name} on ${machine}`;
     if (this.early.has(outcome.terminalId)) {
       const end = runEnd(this.early.get(outcome.terminalId));
-      this.notifications.recordScriptRun(outcome.terminalId, outcome.name, end, Date.now());
-    } else this.running.set(outcome.terminalId, outcome.name);
+      this.notifications.recordScriptRun(outcome.terminalId, name, end, Date.now());
+    } else this.running.set(outcome.terminalId, name);
     if (this.starting === 0) this.early.clear();
     await this.store.refresh();
   }
 
-  private onEvent(event: BackendEvent): void {
+  /** An event of this machine's server (`machine` null) or of a machine's (#1097). */
+  private onEvent(event: BackendEvent | MachineEvent, machine: string | null): void {
     if (event.kind !== "terminal.exited") return;
-    const id = event.data?.terminal_id;
-    const name = id === undefined ? undefined : this.running.get(id);
-    if (id === undefined) return;
+    const own = event.data?.terminal_id;
+    if (own === undefined) return;
+    const id = machine === null ? own : `${machine}::${own}`;
+    const name = this.running.get(id);
     if (name === undefined) {
       // Kept while a start is in flight; `submit` matches it when the start resolves.
-      if (this.starting > 0) this.early.set(id, event.data?.exit_code);
+      if (this.starting > 0) this.early.set(id, exitCode(event));
       return;
     }
     this.running.delete(id);
-    this.notifications.recordScriptRun(id, name, runEnd(event.data?.exit_code), Date.now());
+    this.notifications.recordScriptRun(id, name, runEnd(exitCode(event)), Date.now());
   }
 }
 
@@ -275,4 +305,9 @@ export class ScriptRuns {
 function errorText(err: unknown): string {
   const reason = err && typeof err === "object" && "message" in err ? err.message : err;
   return String(reason);
+}
+
+/** The exit code of a `terminal.exited` event; `null`/`undefined`: ended by a signal. */
+function exitCode(event: BackendEvent | MachineEvent): number | null | undefined {
+  return (event.data as { exit_code?: number | null } | null)?.exit_code;
 }

@@ -1,16 +1,11 @@
-//! Where the app and `poimen-server` find the `agent-scripts` runner (ADR 0019 "In the apps",
-//! #1316; the server's scheduled runs, #1597): a script pane runs the binary, the app itself only
-//! uses the library. Releases ship it next to the app
-//! (`bundle.externalBin`, `agent-scripts-rc` on rc, built by `scripts/prepare-sidecar.sh` from the
-//! tag of the git dependency); `pnpm tauri dev` finds it in `target/debug/` after
-//! `scripts/prepare-sidecar.sh --dev`. Like `poimen-server` ([`crate::poimen_server`]) it is looked
-//! for beside the running executable first (the app, or the server sidecar next to it), then on
-//! the login-shell `PATH`.
+//! Where a host finds the `agent-scripts` runner (ADR 0019 "In the apps", #1316): beside its own
+//! executable first (the app's sidecar, the server's install directory), then on `PATH`. The app
+//! (`agent_scripts_bin.rs`) and `poimen-server` (`scripts.read`, #1097) use it.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use poimen_protocol::{CHANNEL, Channel};
+use poimen_protocol::Channel;
 
 use crate::gui_path;
 
@@ -59,15 +54,15 @@ pub fn locate_in(
         .ok_or(NotFound)
 }
 
-/// The runner of this build: beside the running executable, else on the login-shell `PATH`.
-pub fn locate() -> Result<PathBuf, NotFound> {
+/// The runner of `channel` for this process: beside its executable, else on the login-shell `PATH`.
+pub fn locate(channel: Channel) -> Result<PathBuf, NotFound> {
     let exe = std::env::current_exe().ok();
     let pathext = std::env::var("PATHEXT").ok();
     locate_in(
         exe.as_deref().and_then(Path::parent),
         &gui_path::child_path(),
         cfg!(windows),
-        CHANNEL,
+        channel,
         pathext.as_deref(),
     )
 }

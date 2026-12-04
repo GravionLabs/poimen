@@ -16,6 +16,18 @@ export function scriptRoot(projectDir: string | null | undefined): string | null
   return root === projectDir ? null : root;
 }
 
+/**
+ * The `pinnedScripts` key of a list: its repository root, for a space of a machine
+ * `<machine>::<root>` (the root as the machine names it, #1097); `null` without a project directory.
+ */
+export function pinKey(
+  machine: string | null | undefined,
+  projectDir: string | null | undefined,
+): string | null {
+  const root = scriptRoot(projectDir);
+  return root && machine ? `${machine}::${root}` : root;
+}
+
 /** The valid entries of `pinnedScripts`: lists of distinct, non-empty names. */
 export function parsePinnedScripts(raw: unknown): PinnedScriptsMap {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};

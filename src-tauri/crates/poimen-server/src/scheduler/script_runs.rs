@@ -263,7 +263,8 @@ impl Shared {
         let set = lock(&self.inner).schedules.runner.clone();
         match set {
             Some(runner) => Ok(runner),
-            None => poimen_core::agent_scripts_bin::locate().map_err(|e| e.to_string()),
+            None => poimen_core::script_runner::locate(poimen_protocol::CHANNEL)
+                .map_err(|e| e.to_string()),
         }
     }
 

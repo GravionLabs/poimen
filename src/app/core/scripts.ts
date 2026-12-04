@@ -103,12 +103,17 @@ export type ScriptTrustOutcome =
 /** The answer of the trust dialog of a script. */
 export type TrustAnswer = "cancel" | "manual" | "schedule";
 
+/** Why a script that uses `{selection}` does not run in a space of a machine (#1097). */
+export const REMOTE_SELECTION = "a selection cannot be passed to a remote run yet";
+
 /**
  * Why `row` cannot run with `context` (shown as the tooltip of its disabled entry); `null` when it
- * can. A script that does not use `{file}` or `{selection}` needs neither.
+ * can. A script that does not use `{file}` or `{selection}` needs neither. In a space of a machine
+ * (`remote`) a script that uses `{selection}` does not run.
  */
-export function runBlock(row: ScriptRow, context: RunContext): string | null {
+export function runBlock(row: ScriptRow, context: RunContext, remote = false): string | null {
   if (row.errors.length > 0) return "the script is invalid";
+  if (remote && row.usesSelection) return REMOTE_SELECTION;
   if (row.usesFile && !context.file) return "needs an open file";
   if (row.usesSelection && !context.selection) return "needs a selection";
   return null;
@@ -193,6 +198,26 @@ export interface ScriptSpace {
   dir: string | undefined;
   /** The space lives on another machine (#280). */
   remote: boolean;
+  /** The name of that machine; `null` for a space on this one. */
+  machine: string | null;
+}
+
+/** The Tauri command and arguments that list the scripts of `space` (#1097 for a machine's). */
+export function scriptsListCall(space: ScriptSpace | null): {
+  command: string;
+  args: Record<string, unknown>;
+} {
+  const dir = space?.dir ?? null;
+  return space?.machine && dir
+    ? { command: "scripts_remote_list", args: { machine: space.machine, dir } }
+    : { command: "scripts_list", args: { dir: space?.remote ? null : dir } };
+}
+
+/** The root of a `scripts.changed` event of a machine (`machine:event`), else `null`. */
+export function scriptsChangedRoot(event: { kind: string; data: unknown }): string | null {
+  if (event.kind !== "scripts.changed") return null;
+  const root = (event.data as { root?: unknown } | null)?.root;
+  return typeof root === "string" ? root : null;
 }
 
 /**
@@ -219,6 +244,7 @@ export function focusedScriptSpace(
       label: space.label,
       dir: space.cwd || (pane && paneDir(pane)),
       remote: space.machine !== undefined,
+      machine: space.machine ?? null,
     };
   }
   return null;

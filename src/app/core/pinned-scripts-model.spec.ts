@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   missingPinned,
   parsePinnedScripts,
+  pinKey,
   scriptRoot,
   withPinned,
   withoutPinned,
@@ -14,6 +15,12 @@ describe("pinned scripts model", () => {
     expect(scriptRoot("C:\\src\\app\\.agents\\scripts")).toBe("C:\\src\\app");
     expect(scriptRoot("/elsewhere")).toBeNull();
     expect(scriptRoot(null)).toBeNull();
+  });
+
+  it("keys the pins of a machine's repository by machine and root (#1097)", () => {
+    expect(pinKey("box", "/srv/app/.agents/scripts")).toBe("box::/srv/app");
+    expect(pinKey(null, "/srv/app/.agents/scripts")).toBe("/srv/app");
+    expect(pinKey("box", null)).toBeNull();
   });
 
   it("reads pinnedScripts of the settings and drops invalid entries", () => {
