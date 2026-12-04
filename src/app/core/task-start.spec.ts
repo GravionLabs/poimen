@@ -102,6 +102,7 @@ describe("TaskStarter", () => {
         command: "claude 'x'",
         env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
         issue: LINKED,
+        start: true,
       },
     ]);
     expect(tauri.calls("task_tab")).toEqual([]);
@@ -122,7 +123,14 @@ describe("TaskStarter", () => {
     expect(await starter.run("/work/app", { ...CHOICE, mode: "plain" })).toBe(true);
     expect(tauri.calls("task_worktree")).toEqual([]);
     expect(tauri.calls("create_space")).toEqual([
-      { cwd: "/work/app", label: null, decision: null, command: null, issue: LINKED },
+      {
+        cwd: "/work/app",
+        label: null,
+        decision: null,
+        command: null,
+        issue: LINKED,
+        start: true,
+      },
     ]);
     expect(tauri.calls("task_tab")).toEqual([
       {
@@ -150,7 +158,12 @@ describe("TaskStarter", () => {
 
   it("a number typed by hand links the issue of the directory's GitHub repository", async () => {
     tauri.answer("github_repo", () => ({ owner: "o", name: "r" }));
-    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    await starter.run("/work/app", {
+      number: 5,
+      title: null,
+      url: null,
+      mode: "agent",
+    });
     expect(tauri.calls("github_repo")).toEqual([{ dir: "/work/app" }]);
     expect(tauri.calls("create_space")[0]?.["issue"]).toEqual({
       number: 5,
@@ -160,7 +173,12 @@ describe("TaskStarter", () => {
 
   it("a number typed by hand without a GitHub repository links no issue", async () => {
     tauri.answer("github_repo", () => null);
-    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    await starter.run("/work/app", {
+      number: 5,
+      title: null,
+      url: null,
+      mode: "agent",
+    });
     expect(tauri.calls("create_space")[0]).not.toHaveProperty("issue");
   });
 
@@ -221,6 +239,7 @@ describe("TaskStarter", () => {
       command: "claude 'x'",
       env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
       issue: LINKED,
+      start: true,
     });
   });
 
@@ -285,6 +304,7 @@ describe("TaskStarter", () => {
           command: "claude 'x'",
           env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
           issue: LINKED,
+          start: true,
         },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([]);
@@ -299,7 +319,14 @@ describe("TaskStarter", () => {
       expect(await starter.run("/work/app", { ...REMOTE, mode: "plain" })).toBe(true);
       expect(tauri.calls("machine_worktree_create")).toEqual([]);
       expect(tauri.calls("machine_create_space")).toEqual([
-        { name: "dev", cwd: "/srv/o/r", label: null, command: null, issue: LINKED },
+        {
+          name: "dev",
+          cwd: "/srv/o/r",
+          label: null,
+          command: null,
+          issue: LINKED,
+          start: true,
+        },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([
         {
@@ -484,7 +511,12 @@ describe("TaskStarter without an issue", () => {
   });
 
   it("an untrusted project holds the space until the trust answer", async () => {
-    const request = { root: "/work/app-feat-x", files: ["f"], hash: "h1", commands: [] };
+    const request = {
+      root: "/work/app-feat-x",
+      files: ["f"],
+      hash: "h1",
+      commands: [],
+    };
     tauri.answer("create_space", (args) =>
       args?.["decision"]
         ? { space_id: "w2", created: true }

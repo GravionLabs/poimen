@@ -1,7 +1,77 @@
 //! The bodies of `create_space` and `machine_create_space`, against any backend.
 
+use tauri::State;
+
 use crate::backend::{self, Backend};
-use crate::{spaces, trust};
+use crate::{Shared, SharedMachines, home_dir, on_backend, spaces, trust};
+
+/// The lane id a started task's space begins in (#1605): the `start` lane of the user's board
+/// lanes when `start` is true, else none (a space made any other way has no status).
+fn start_lane_if(start: Option<bool>, home: Option<&std::path::Path>) -> Option<String> {
+    if start == Some(true) {
+        poimen_core::board_lanes::start_lane_of_home(home)
+    } else {
+        None
+    }
+}
+
+/// Creates a space for a directory and focuses it; when a space for the directory exists (a pane
+/// exactly in it, else one labelled with its name whose panes report no other directory) that one
+/// is focused.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_space(
+    backend: State<'_, Shared>,
+    cwd: String,
+    label: Option<String>,
+    decision: Option<trust::Decision>,
+    command: Option<String>,
+    env: Option<std::collections::BTreeMap<String, String>>,
+    issue: Option<poimen_client::protocol::SpaceIssue>,
+    start: Option<bool>,
+) -> Result<spaces::SpaceOutcome, String> {
+    on_backend(backend.inner(), move |b| {
+        let lane = start_lane_if(start, home_dir().as_deref());
+        create_space_with(
+            b,
+            home_dir().as_deref(),
+            &cwd,
+            label.as_deref(),
+            decision,
+            command.as_deref(),
+            spaces::NewSpace::of(&env, &issue).in_lane(lane.as_deref()),
+        )
+    })
+    .await
+}
+
+/// Creates the space of a task on a machine, or focuses its existing space for `cwd`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn machine_create_space(
+    machines: State<'_, SharedMachines>,
+    name: String,
+    cwd: String,
+    label: Option<String>,
+    command: Option<String>,
+    env: Option<std::collections::BTreeMap<String, String>>,
+    issue: Option<poimen_client::protocol::SpaceIssue>,
+    start: Option<bool>,
+) -> Result<spaces::SpaceOutcome, String> {
+    let backend: Shared = machines.backend(&name)?;
+    on_backend(&backend, move |b| {
+        // The lanes are this app's, also for a space on a machine (ADR 0028).
+        let lane = start_lane_if(start, home_dir().as_deref());
+        remote_create_space(
+            b,
+            &cwd,
+            label.as_deref().unwrap_or_default(),
+            command.as_deref(),
+            spaces::NewSpace::of(&env, &issue).in_lane(lane.as_deref()),
+        )
+    })
+    .await
+}
 
 /// The body of `create_space`, against any backend. `root_command` replaces the command of the
 /// layout's root pane in a new space (a task's command); an existing space runs nothing.
@@ -35,6 +105,7 @@ pub(crate) fn create_space_with(
         command: root_command,
         env: new.env,
         issue: new.issue,
+        status: new.status,
     };
     if let Some(result) = backend.create_space_with_layout(request) {
         return match result? {
@@ -94,6 +165,7 @@ pub(crate) fn remote_create_space(
         command,
         env: new.env,
         issue: new.issue,
+        status: new.status,
     };
     match backend.create_space_with_layout(request) {
         None => Err("the machine's server cannot build a layout".into()),

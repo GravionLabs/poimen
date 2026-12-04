@@ -196,6 +196,8 @@ export class TaskStarter {
         command: plan.worktree ? plan.command : null,
         ...(plan.worktree ? { env: taskEnv(issue.nr, branch) } : {}),
         ...(linked ? { issue: linked } : {}),
+        // The space of a started task begins in the start lane of the board (#1605).
+        start: true,
       });
     } catch (err) {
       return fail("space", err);
@@ -266,6 +268,7 @@ export class TaskStarter {
       undefined,
       taskEnv(issue.nr, worktree.branch),
       linked,
+      true,
     );
     if (outcome) return true;
     // Held for the trust question: the answer creates the space with the same command.
@@ -295,7 +298,7 @@ export class TaskStarter {
       }
       await this.store.refresh();
     };
-    const outcome = await this.spaces.create(dir, "", null, null, after, undefined, linked);
+    const outcome = await this.spaces.create(dir, "", null, null, after, undefined, linked, true);
     if (outcome) return !tabFailed;
     // Held for the trust question: the answer creates the space, then the tab.
     if (this.spaces.trust()) return true;
