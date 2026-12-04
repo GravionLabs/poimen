@@ -5,20 +5,38 @@ import {
   computed,
   effect,
   inject,
+  ElementRef,
   output,
+  viewChild,
   signal,
   untracked,
 } from "@angular/core";
-import { HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxField,
+  HxInput,
+  HxList,
+  HxListRow,
+  HxToggleButton,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import {
   BOARD_LANES,
   LANE_TEXT,
   boardLanes,
   cardDetails,
+  chipValues,
+  filterLanes,
+  filtering,
+  staleLabel,
+  type BoardFilter,
   laneOf,
   type BoardCard,
 } from "../core/agent-board";
 import { AgentGlance } from "../core/agent-glance";
+import { AgentBoardFocus } from "../core/agent-board-focus";
+import type { AgentBoardChips } from "../core/agent-board-chips";
+import { UiState } from "../core/ui-state";
 import { shortAge } from "../core/jump-palette";
 import { AgentSeen } from "../core/agent-seen";
 import { flowSession } from "../core/snapshot";
@@ -34,7 +52,17 @@ import { AgentTerminalDialog } from "./agent-terminal-dialog";
  */
 @Component({
   selector: "app-agent-board",
-  imports: [HxList, HxListRow, HxTooltip, Icon, AgentTerminalDialog],
+  imports: [
+    HxButton,
+    HxField,
+    HxInput,
+    HxList,
+    HxListRow,
+    HxToggleButton,
+    HxTooltip,
+    Icon,
+    AgentTerminalDialog,
+  ],
   providers: [AgentGlance],
   templateUrl: "./agent-board.html",
   styleUrl: "./agent-board.css",
@@ -55,9 +83,44 @@ export class AgentBoard {
 
   private readonly glance = inject(AgentGlance);
 
-  protected readonly lanes = computed(() =>
+  private readonly ui = inject(UiState);
+  private readonly focus = inject(AgentBoardFocus);
+  private readonly search = viewChild<ElementRef<HTMLInputElement>>("search");
+
+  /** Every card, before the search and the chips. */
+  private readonly all = computed(() =>
     boardLanes(this.store.all(), cardDetails(this.store.spaces()), this.glance.glances()),
   );
+  protected readonly query = signal("");
+  private readonly filter = computed<BoardFilter>(() => ({
+    query: this.query(),
+    ...this.ui.agentBoardChips(),
+  }));
+  protected readonly lanes = computed(() => filterLanes(this.all(), this.filter()));
+  protected readonly filtered = computed(() => filtering(this.filter()));
+  /** The chip groups: what the cards offer, with the chosen values (also those no card has now). */
+  protected readonly chips = computed(() => {
+    const chosen = this.ui.agentBoardChips();
+    return (
+      [
+        {
+          key: "spaces",
+          label: "Space",
+          values: chipValues(this.all(), "spaceName", chosen.spaces),
+        },
+        {
+          key: "repos",
+          label: "Repository",
+          values: chipValues(this.all(), "repository", chosen.repos),
+        },
+        {
+          key: "machines",
+          label: "Machine",
+          values: chipValues(this.all(), "machine", chosen.machines),
+        },
+      ] as const
+    ).filter((g) => g.values.length > 0);
+  });
   protected readonly columns = BOARD_LANES.map((id) => ({ id, ...LANE_TEXT[id] }));
   private readonly now = signal(Date.now());
 
@@ -72,6 +135,37 @@ export class AgentBoard {
     });
     const timer = setInterval(() => this.now.set(Date.now()), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // The shortcut of the view focuses the search, also when the tab was just opened.
+    effect(() => {
+      this.focus.asked();
+      untracked(() => queueMicrotask(() => this.search()?.nativeElement.focus()));
+    });
+  }
+
+  protected setQuery(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
+
+  protected clearFilter(): void {
+    this.query.set("");
+    this.ui.setAgentBoardChips({ spaces: [], repos: [], machines: [] });
+  }
+
+  protected chipOn(key: keyof AgentBoardChips, value: string): boolean {
+    return this.ui.agentBoardChips()[key].includes(value);
+  }
+
+  protected toggleChip(key: keyof AgentBoardChips, value: string): void {
+    const chips = this.ui.agentBoardChips();
+    const next = chips[key].includes(value)
+      ? chips[key].filter((v) => v !== value)
+      : [...chips[key], value];
+    this.ui.setAgentBoardChips({ ...chips, [key]: next });
+  }
+
+  /** "no update for 12 min" for a Working or Needs you card the server marked silent. */
+  protected stale(card: BoardCard): string {
+    return staleLabel(card.silentSince, card.reportedAt, this.now());
   }
 
   /** A card was chosen: show its terminal and count it as seen. */
