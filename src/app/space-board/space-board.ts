@@ -163,8 +163,9 @@ export class SpaceBoard {
     await this.board.move(card, lane, before);
     afterNextRender(
       () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(`[data-key="${CSS.escape(card.key)}"]`)
+        // Not a selector: the key holds U+0000, which CSS turns into U+FFFD.
+        Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>("[data-key]"))
+          .find((el) => el.getAttribute("data-key") === card.key)
           ?.focus(),
       { injector: this.injector },
     );

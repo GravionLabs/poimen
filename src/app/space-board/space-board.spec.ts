@@ -165,6 +165,8 @@ describe("SpaceBoard", () => {
       spaceId: "a",
       status: "in-progress",
     });
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(card("a"));
   });
 
   it("opens the card menu with a Move to… entry per lane and moves on a pick", async () => {
