@@ -1,0 +1,486 @@
+//! Firing the schedules of agent scripts (#1597, ADR 0020 "Scheduler"): at each due time of a
+//! registration the server reads the script file again; only the content of the registered hash,
+//! trusted with the schedule consent, starts `agent-scripts run <file> --expect-sha256=<hash>
+//! --triggered --dir=<root>` as the process of a new terminal (no shell) in the space of the root.
+//! A space that does not exist is created with only that terminal, no layout. The rules of the
+//! command schedules hold: the handled due time is on disk before the start, one catch-up within
+//! the grace time, no overlap, the runs per day and the global pause. The result is the runner's
+//! exit code (ADR 0019 "Output").
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+
+use poimen_core::gui_path;
+use poimen_core::schedules::{GRACE_MS, Schedules, Timing};
+use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
+use poimen_protocol::{
+    Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, Space, TerminalCreate,
+};
+use serde_json::Value;
+
+use super::alerts::{Alerts, Subject};
+use super::scripts::{self, ScriptRegistration, StoredTrigger};
+use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
+use crate::{Shared, lock, spawn_terminal};
+
+/// What a read of the script file at a sweep found.
+struct Reading {
+    /// The hash of the registration the read was made for.
+    sha256: String,
+    /// The valid triggers of a read that matched the registration; `None` when the read gives
+    /// none to trust (then the stored ones of the last good read tell the due times).
+    triggers: Option<Vec<StoredTrigger>>,
+    /// Why a due time starts nothing.
+    blocked: Option<String>,
+    /// The name of the script, for its terminal.
+    name: String,
+}
+
+/// A run the sweep decided to start.
+struct ScriptDue {
+    root: String,
+    path: String,
+    sha256: String,
+    name: String,
+    due_ms: u64,
+}
+
+impl ScriptDue {
+    fn key(&self) -> String {
+        format!("script|{}|{}", self.root, self.path)
+    }
+}
+
+fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
+    let fallback = Path::new(&reg.path)
+        .file_stem()
+        .map_or_else(|| reg.path.clone(), |n| n.to_string_lossy().into_owned());
+    let script = match scripts::read(reg, trusted) {
+        Ok(script) => script,
+        Err(reason) => {
+            return Reading {
+                sha256: reg.sha256.clone(),
+                triggers: None,
+                blocked: Some(reason),
+                name: fallback,
+            };
+        }
+    };
+    let parsed: Vec<scripts::Trigger> = script
+        .triggers
+        .iter()
+        .enumerate()
+        .map(|(i, v)| scripts::trigger(i, &serde_json::to_value(v).unwrap_or(Value::Null)))
+        .collect();
+    let invalid = parsed.iter().find_map(|t| t.timing.as_ref().err().cloned());
+    let blocked = if parsed.is_empty() {
+        Some("the script has no triggers".to_owned())
+    } else {
+        invalid
+            .map(|e| format!("the script is invalid: {e}"))
+            .or_else(|| scripts::script_reason(&script))
+    };
+    let triggers = parsed
+        .into_iter()
+        .filter(|t| t.timing.is_ok())
+        .map(|t| StoredTrigger {
+            cron: t.cron,
+            timezone: t.timezone,
+        })
+        .collect();
+    let name = if script.name.is_empty() {
+        fallback
+    } else {
+        script.name
+    };
+    Reading {
+        sha256: reg.sha256.clone(),
+        triggers: Some(triggers),
+        blocked,
+        name,
+    }
+}
+
+impl ScriptRegistration {
+    fn running(&self) -> bool {
+        self.runs
+            .iter()
+            .any(|r| r.outcome == ScheduleOutcome::Running)
+    }
+
+    fn skipped(&mut self, alerts: &mut Alerts, now: u64, reason: &str) {
+        let reason = Some(reason.to_owned());
+        self.record(alerts, ScheduleOutcome::Skipped, now, reason);
+    }
+
+    /// Sets the last result; a failure and a skip also give an alert (#1308).
+    pub(super) fn record(
+        &mut self,
+        alerts: &mut Alerts,
+        outcome: ScheduleOutcome,
+        at_ms: u64,
+        reason: Option<String>,
+    ) {
+        let key = self.key();
+        let subject = Subject {
+            key: &key,
+            dir: &self.root,
+            mode: &self.path,
+        };
+        alerts.add(subject, outcome, reason.as_deref(), at_ms);
+        self.last = Some(ScheduleResult {
+            outcome,
+            at_ms,
+            reason,
+        });
+    }
+
+    /// Records the end of the run in `terminal_id`; `false` when it is not one of these runs.
+    pub(super) fn ended(
+        &mut self,
+        alerts: &mut Alerts,
+        terminal_id: &str,
+        exit_code: Option<u32>,
+        now: u64,
+    ) -> bool {
+        let Some(run) = self
+            .runs
+            .iter_mut()
+            .find(|r| r.terminal_id == terminal_id && r.outcome == ScheduleOutcome::Running)
+        else {
+            return false;
+        };
+        let (outcome, reason) = outcome_of(exit_code);
+        run.outcome = outcome;
+        run.exit_code = exit_code;
+        run.ended_ms = Some(now);
+        self.record(alerts, outcome, now, reason);
+        true
+    }
+
+    /// Looks at the due times of the registration at `now`; the run to start, if any. `changed`
+    /// is set when something to persist changed.
+    fn decide(
+        &mut self,
+        reading: Reading,
+        config: &Schedules,
+        now: u64,
+        busy: bool,
+        alerts: &mut Alerts,
+        changed: &mut bool,
+    ) -> Option<ScriptDue> {
+        if let Some(triggers) = reading.triggers
+            && triggers != self.triggers
+        {
+            self.triggers = triggers;
+            *changed = true;
+        }
+        let enabled = config.script_enabled(&self.root, &self.path);
+        if self.off == enabled {
+            // Switched off or on: what was due meanwhile is not caught up.
+            self.off = !enabled;
+            if enabled {
+                self.handled_ms = self.handled_ms.max(now);
+            }
+            *changed = true;
+        }
+        if self.off {
+            return None;
+        }
+        let timings: Vec<Timing> = self
+            .triggers
+            .iter()
+            .filter_map(|t| Timing::parse(&t.cron, &t.timezone).ok())
+            .collect();
+        let oldest = now.saturating_sub(GRACE_MS + 1).max(self.handled_ms);
+        let Some(newest) = timings
+            .iter()
+            .filter_map(|t| t.latest_between(oldest, now))
+            .max()
+        else {
+            // Nothing within the grace time; was something missed before it?
+            let missed = timings
+                .iter()
+                .any(|t| t.next_after(self.handled_ms).is_some_and(|t| t <= now));
+            if oldest > self.handled_ms && missed {
+                self.handled_ms = oldest;
+                let reason = if config.paused {
+                    "paused"
+                } else {
+                    "missed by more than 12 hours"
+                };
+                self.skipped(alerts, now, reason);
+                *changed = true;
+            }
+            return None;
+        };
+        self.handled_ms = newest;
+        *changed = true;
+        let day = now.saturating_sub(DAY_MS);
+        let today = self.runs.iter().filter(|r| r.started_ms > day).count();
+        if config.paused {
+            self.skipped(alerts, now, "paused");
+        } else if let Some(reason) = &reading.blocked {
+            self.skipped(alerts, now, reason);
+        } else if busy {
+            self.skipped(alerts, now, "the last run is still running");
+        } else if today >= config.max_runs_per_day as usize {
+            self.skipped(alerts, now, "the limit of runs per day is reached");
+        } else {
+            return Some(ScriptDue {
+                root: self.root.clone(),
+                path: self.path.clone(),
+                sha256: self.sha256.clone(),
+                name: reading.name,
+                due_ms: newest,
+            });
+        }
+        None
+    }
+}
+
+/// The result of the runner's exit code (ADR 0019: 0 ok, 3 failed, 4 error, also a needed
+/// decision, 5 timeout, 6 refused, 130 and 143 cancelled).
+pub(super) fn outcome_of(exit_code: Option<u32>) -> (ScheduleOutcome, Option<String>) {
+    let reason = match exit_code {
+        Some(0) => return (ScheduleOutcome::Ok, None),
+        Some(3) => "the run failed (exit code 3)".to_owned(),
+        Some(4) => "the run ended with an error or needs a decision (exit code 4)".to_owned(),
+        Some(5) => "the run timed out (exit code 5)".to_owned(),
+        Some(6) => "the runner refused the run (exit code 6)".to_owned(),
+        Some(code @ (130 | 143)) => format!("the run was cancelled (exit code {code})"),
+        Some(code) => format!("exit code {code}"),
+        None => "the terminal ended, its exit code is not known".to_owned(),
+    };
+    (ScheduleOutcome::Failed, Some(reason))
+}
+
+impl Shared {
+    /// The `agent-scripts` runner: the one a test set, else the one beside the server or on
+    /// `PATH` (#1316).
+    fn script_runner(&self) -> Result<PathBuf, String> {
+        let set = lock(&self.inner).schedules.runner.clone();
+        match set {
+            Some(runner) => Ok(runner),
+            None => poimen_core::script_runner::locate(poimen_protocol::CHANNEL)
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    /// The script part of a sweep at `now`.
+    pub(super) fn sweep_scripts(self: &Arc<Self>, config: &Schedules, now: u64) {
+        let registrations: Vec<ScriptRegistration> = lock(&self.inner)
+            .schedules
+            .scripts
+            .values()
+            .cloned()
+            .collect();
+        if registrations.is_empty() {
+            return;
+        }
+        let trusted = self
+            .home
+            .as_deref()
+            .map(trusted_scripts)
+            .unwrap_or_default();
+        // Read outside the lock.
+        let readings: Vec<_> = registrations
+            .iter()
+            .map(|r| ((r.root.clone(), r.path.clone()), reading(r, &trusted)))
+            .collect();
+        let mut due = Vec::new();
+        {
+            let mut guard = lock(&self.inner);
+            let inner = &mut *guard;
+            if inner.schedules.halted {
+                return;
+            }
+            let state = &mut inner.schedules;
+            let mut changed = false;
+            for (key, reading) in readings {
+                let Some(reg) = state.scripts.get_mut(&key) else {
+                    continue;
+                };
+                // Registered again with another hash meanwhile: the next sweep reads that.
+                if reg.sha256 != reading.sha256 {
+                    continue;
+                }
+                let busy = state.starting.contains(&reg.key()) || reg.running();
+                if let Some(d) =
+                    reg.decide(reading, config, now, busy, &mut state.alerts, &mut changed)
+                {
+                    state.starting.insert(d.key());
+                    due.push(d);
+                }
+            }
+            // The handled due times are on disk before anything starts.
+            if changed && !self.persist(inner) {
+                let state = &mut inner.schedules;
+                for d in due.drain(..) {
+                    state.starting.remove(&d.key());
+                    if let Some(reg) = state.scripts.get_mut(&(d.root, d.path)) {
+                        let reason = "server.json could not be written";
+                        reg.skipped(&mut state.alerts, now, reason);
+                    }
+                }
+            }
+        }
+        for d in due {
+            let shared = Arc::clone(self);
+            thread::spawn(move || shared.run_script(d));
+        }
+    }
+
+    /// Starts a due script run, and records why when it does not start.
+    fn run_script(self: &Arc<Self>, due: ScriptDue) {
+        let Err(reason) = self.start_script(&due) else {
+            return;
+        };
+        self.log(
+            "scheduler",
+            &format!("script {} in {} did not run: {reason}", due.path, due.root),
+        );
+        let now = self.clock_ms();
+        let mut inner = lock(&self.inner);
+        let state = &mut inner.schedules;
+        state.starting.remove(&due.key());
+        if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {
+            reg.record(
+                &mut state.alerts,
+                ScheduleOutcome::Failed,
+                now,
+                Some(reason),
+            );
+        }
+        self.persist(&inner);
+    }
+
+    /// The space of `root`; without one it is created empty, so that no layout pane starts
+    /// anything unwatched (ADR 0020 "Where").
+    fn script_space(self: &Arc<Self>, root: &str) -> Result<String, String> {
+        let _one = SPACES.lock().unwrap_or_else(|e| e.into_inner());
+        let mut inner = lock(&self.inner);
+        let spaces = &inner.layout.spaces;
+        let found = spaces
+            .iter()
+            .find(|s| s.cwd == root)
+            .or_else(|| spaces.iter().find(|s| same_place(&s.cwd, root)));
+        if let Some(space) = found {
+            return Ok(space.id.clone());
+        }
+        if inner.schedules.halted {
+            return Err("the server is shutting down".into());
+        }
+        let name = Path::new(root)
+            .file_name()
+            .map_or_else(|| root.to_owned(), |n| n.to_string_lossy().into_owned());
+        let space = Space {
+            id: self.new_id("s"),
+            name,
+            cwd: root.to_owned(),
+            ..Space::default()
+        };
+        inner.layout.spaces.push(space.clone());
+        self.persist(&inner);
+        drop(inner);
+        let id = space.id.clone();
+        self.publish(Event::SpaceCreated { space });
+        Ok(id)
+    }
+
+    /// Starts the runner as the process of a new terminal in its own tab of the root's space.
+    fn start_script(self: &Arc<Self>, due: &ScriptDue) -> Result<(), String> {
+        let runner = self.script_runner()?;
+        if !Path::new(&due.root).is_dir() {
+            return Err(format!("{} is not a directory", due.root));
+        }
+        let space_id = self.script_space(&due.root)?;
+        let file = Path::new(&due.root).join(&due.path);
+        let command = vec![
+            runner.to_string_lossy().into_owned(),
+            "run".to_owned(),
+            file.to_string_lossy().into_owned(),
+            format!("--expect-sha256={}", due.sha256),
+            "--triggered".to_owned(),
+            format!("--dir={}", due.root),
+        ];
+        let now = self.clock_ms();
+        // Read before the lock: the first read asks the login shell.
+        let path = gui_path::child_path();
+        // Held until the run is recorded, so its exit cannot come first.
+        let mut inner = lock(&self.inner);
+        if inner.schedules.halted {
+            return Err("the server is shutting down".into());
+        }
+        let terminal = spawn_terminal(
+            self,
+            &mut inner,
+            TerminalCreate {
+                space_id,
+                name: Some(due.name.clone()),
+                cwd: Some(due.root.clone()),
+                command: Some(command),
+                env: [("PATH".to_owned(), path)].into(),
+                placement: Some(Placement::Panel),
+                ..TerminalCreate::default()
+            },
+        )
+        .map_err(|(_, message)| message)?;
+        let state = &mut inner.schedules;
+        state.starting.remove(&due.key());
+        if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {
+            reg.runs.push(ScheduleRun {
+                terminal_id: terminal.id.clone(),
+                due_ms: due.due_ms,
+                started_ms: now,
+                ended_ms: None,
+                exit_code: None,
+                outcome: ScheduleOutcome::Running,
+            });
+            let over = reg.runs.len().saturating_sub(KEEP_RUNS);
+            reg.runs.drain(..over);
+            reg.record(&mut state.alerts, ScheduleOutcome::Running, now, None);
+        }
+        let events = inner
+            .layout
+            .add_tab(
+                &terminal.space_id,
+                self.new_id("tab"),
+                terminal.name.clone(),
+                &terminal.id,
+            )
+            .map_err(|(_, message)| message)?;
+        self.apply(&inner, events);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_exit_codes_of_the_runner_give_the_result() {
+        let reason = |code| outcome_of(Some(code)).1.unwrap();
+        assert_eq!(outcome_of(Some(0)), (ScheduleOutcome::Ok, None));
+        assert_eq!(outcome_of(Some(3)).0, ScheduleOutcome::Failed);
+        assert_eq!(reason(3), "the run failed (exit code 3)");
+        assert_eq!(
+            reason(4),
+            "the run ended with an error or needs a decision (exit code 4)"
+        );
+        assert_eq!(reason(5), "the run timed out (exit code 5)");
+        assert_eq!(reason(6), "the runner refused the run (exit code 6)");
+        assert_eq!(reason(130), "the run was cancelled (exit code 130)");
+        assert_eq!(reason(143), "the run was cancelled (exit code 143)");
+        assert_eq!(reason(2), "exit code 2");
+        assert_eq!(
+            outcome_of(None),
+            (
+                ScheduleOutcome::Failed,
+                Some("the terminal ended, its exit code is not known".to_owned())
+            )
+        );
+    }
+}
