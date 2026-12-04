@@ -192,3 +192,8 @@
 .dot.status-unknown {
   background: var(--status-unknown);
 }
+
+.card-reason {
+  font-size: var(--h-font-size-xs);
+  opacity: 0.8;
+}

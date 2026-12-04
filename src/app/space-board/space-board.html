@@ -84,6 +84,9 @@
                   </span>
                 }
               </span>
+              @if (reason(card); as why) {
+                <span class="card-reason" role="note">{{ why }}</span>
+              }
               @if (card.agents.length) {
                 <ul class="agents" role="list" aria-label="Agents">
                   @for (agent of card.agents; track agent.paneId) {

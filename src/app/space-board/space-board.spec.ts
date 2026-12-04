@@ -226,6 +226,7 @@ describe("SpaceBoard", () => {
     fixture.detectChanges();
     expect(card("r").getAttribute("draggable")).toBe("false");
     expect(card("r").classList.contains("locked")).toBe(true);
+    expect(card("r").querySelector(".card-reason")?.textContent?.trim()).toBeTruthy();
     expect(lane("todo").contains(card("r"))).toBe(true);
     invoke.mockClear();
     fire(card("r"), "dragstart");
