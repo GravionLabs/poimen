@@ -35,9 +35,13 @@ const row = {
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
 } as const;
 
-async function setup(answer: (args: Record<string, unknown>) => unknown) {
+async function setup(
+  answer: (args: Record<string, unknown>) => unknown,
+  open: (runs: ScriptRuns) => unknown = (runs) => runs.start(row, "project", "s1", "/work/app"),
+) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -53,7 +57,9 @@ async function setup(answer: (args: Record<string, unknown>) => unknown) {
     },
   });
   bridge.invoke.mockImplementation(async (command: string, args: Record<string, unknown>) =>
-    command === "scripts_run" ? answer(args) : undefined,
+    command === "scripts_run" || command === "scripts_trust_ask" || command === "scripts_trust"
+      ? answer({ ...args, command })
+      : undefined,
   );
   const runs = TestBed.inject(ScriptRuns);
   const fixture = TestBed.createComponent(TrustDialog);
@@ -63,7 +69,7 @@ async function setup(answer: (args: Record<string, unknown>) => unknown) {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  runs.start(row, "project", "s1", "/work/app");
+  void open(runs);
   await vi.waitFor(() => expect(runs.trust()).not.toBeNull());
   await settle();
   const click = async (selector: string) => {
@@ -71,7 +77,8 @@ async function setup(answer: (args: Record<string, unknown>) => unknown) {
     await settle();
   };
   const runCalls = () => bridge.invoke.mock.calls.filter(([c]) => c === "scripts_run");
-  return { runs, root, click, runCalls, settle };
+  const trustCalls = () => bridge.invoke.mock.calls.filter(([c]) => c === "scripts_trust");
+  return { runs, root, click, runCalls, trustCalls, settle };
 }
 
 describe("TrustDialog for a script (#1094)", () => {
@@ -134,5 +141,96 @@ describe("TrustDialog for a script (#1094)", () => {
     await vi.waitFor(() => expect(runs.trust()).toBeNull());
     await settle();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+const SCHEDULE = {
+  triggers: [
+    {
+      cron: "0 9 * * *",
+      timezone: "UTC",
+      nextMs: new Date(2026, 0, 2, 9, 0).getTime(),
+      error: null,
+    },
+  ],
+  tools: ["Read", "Edit(docs/**)"],
+  dropped: ["Bash", "WebFetch"],
+  refused: null,
+};
+const timed = (more = {}) => ask({ schedule: SCHEDULE, trusted: false, ...more });
+
+describe("TrustDialog for a script with triggers (#1357)", () => {
+  beforeEach(() => bridge.invoke.mockReset());
+
+  it("shows the schedule, the statement and the tools a scheduled run keeps and drops", async () => {
+    const { root } = await setup(() => timed());
+    const text = (id: string) =>
+      root.querySelector(`[data-testid=${id}]`)?.textContent?.trim() ?? "";
+    expect(text("trigger")).toContain("0 9 * * * (UTC): next 2026-01-02 09:00");
+    expect(text("schedule-statement")).toContain("without a user action");
+    expect(text("schedule-statement")).toContain("also while poimen is closed");
+    expect(text("schedule-tools")).toBe("Read, Edit(docs/**)");
+    expect(text("schedule-dropped")).toBe("Bash, WebFetch");
+    expect(root.querySelector(".manual")?.textContent).toContain("Trust for manual runs only");
+    expect(root.querySelector(".confirm")?.textContent).toContain("Trust, schedule and run");
+  });
+
+  it("Trust for manual runs only runs it without the consent", async () => {
+    const { click, runCalls } = await setup((args) =>
+      args["trustedHash"] ? { status: "started", terminalId: "s1:t2", name: "review" } : timed(),
+    );
+    await click(".manual");
+    expect(runCalls().map(([, a]) => [a.trustedHash, a.schedule])).toEqual([
+      [null, false],
+      ["h1", false],
+    ]);
+  });
+
+  it("the consent goes with the trust of the run", async () => {
+    const { click, runCalls } = await setup((args) =>
+      args["trustedHash"] ? { status: "started", terminalId: "s1:t2", name: "review" } : timed(),
+    );
+    await click(".confirm");
+    expect(runCalls().at(-1)?.[1]).toMatchObject({
+      trustedHash: "h1",
+      schedule: true,
+    });
+  });
+
+  it("Cancel stores nothing", async () => {
+    const { root, click, runCalls, trustCalls } = await setup(() => timed());
+    await click(".cancel");
+    expect(runCalls()).toHaveLength(1);
+    expect(trustCalls()).toHaveLength(0);
+    expect(root.querySelector("dialog")).toBeNull();
+  });
+
+  it("opened from the Scripts tab it asks only the consent and runs nothing", async () => {
+    const { root, click, runCalls, trustCalls } = await setup(
+      (args) =>
+        args["command"] === "scripts_trust" ? { status: "trusted" } : timed({ trusted: true }),
+      (runs) => runs.askSchedule(row, "/work/app"),
+    );
+    expect(root.querySelector("[data-testid=script-hint]")?.textContent).toContain(
+      "trusted for manual runs only",
+    );
+    expect(root.querySelector(".confirm")?.textContent?.trim()).toBe("Trust and schedule");
+    await click(".confirm");
+    expect(trustCalls().map(([, a]) => a)).toEqual([
+      { dir: "/work/app", file: "review.md", hash: "h1", schedule: true },
+    ]);
+    expect(runCalls()).toHaveLength(0);
+    expect(root.querySelector("dialog")).toBeNull();
+  });
+
+  it("Cancel has the focus and Enter gives no consent", async () => {
+    const { root, trustCalls } = await setup(
+      () => timed({ trusted: true }),
+      (runs) => runs.askSchedule(row, "/work/app"),
+    );
+    expectFocusInside(root);
+    expect(document.activeElement?.textContent).toContain("Cancel");
+    press("Enter");
+    expect(trustCalls()).toHaveLength(0);
   });
 });

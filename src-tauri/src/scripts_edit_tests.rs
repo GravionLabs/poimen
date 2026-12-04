@@ -173,6 +173,38 @@ fn save_writes_a_valid_script_and_trusts_the_bytes_of_a_project_script() {
 }
 
 #[test]
+fn a_save_drops_the_schedule_consent_unless_the_content_stays_the_same() {
+    let f = fixture("save-consent");
+    f.put(&f.project("a.md"), GOOD);
+    let root = text(&f.repo);
+    let consent = |content: &str| {
+        poimen_core::script_trust::trust_script(
+            &f.home,
+            &root,
+            ".agents/scripts/a.md",
+            content.as_bytes(),
+            true,
+        )
+        .unwrap();
+    };
+    let consented = || trusted_scripts(&f.home)[&root][".agents/scripts/a.md"].schedule;
+    consent(GOOD);
+    // Saving what the file holds changes nothing, the consent stays.
+    assert_eq!(
+        f.save(Place::Project, "a.md", GOOD, Some(GOOD)),
+        Saved::Written
+    );
+    assert!(consented());
+    // A changed script is trusted for manual runs only: its schedule asks again.
+    assert_eq!(
+        f.save(Place::Project, "a.md", EDITED, Some(GOOD)),
+        Saved::Written
+    );
+    assert_eq!(f.trust("a.md"), Some(ScriptTrust::Trusted));
+    assert!(!consented());
+}
+
+#[test]
 fn save_of_a_user_script_stores_no_trust() {
     let f = fixture("save-user");
     assert_eq!(f.save(Place::User, "a.md", GOOD, None), Saved::Written);

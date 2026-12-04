@@ -62,6 +62,7 @@ const script = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
   ...more,
 });
 

@@ -6,7 +6,9 @@
 use agent_scripts::dir::{self, Entry, Source};
 use agent_scripts::expand;
 use notify::{EventKind, RecursiveMode, Watcher};
-use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trusted_scripts};
+use poimen_core::script_trust::{
+    ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -33,6 +35,9 @@ pub struct ScriptRow {
     pub hidden: Option<String>,
     /// Project scripts only; user scripts need no trust.
     pub trust: Option<ScriptTrust>,
+    /// A trusted project script with `triggers` whose content has no schedule consent (#1357): it
+    /// runs by hand, and its schedule waits for the consent.
+    pub needs_schedule_consent: bool,
     /// The declared inputs, by name; a run asks for them first (#1094).
     pub inputs: Vec<ScriptInput>,
     /// The prompt uses `{file}`: a run needs a file.
@@ -121,6 +126,7 @@ fn row(entry: Entry) -> ScriptRow {
         errors,
         hidden: None,
         trust: None,
+        needs_schedule_consent: false,
         inputs,
         uses_file,
         uses_selection,
@@ -180,7 +186,12 @@ pub fn list_scripts(
                 let relative = format!("{}/{}", dir::PROJECT_SCRIPTS, script.file_name);
                 // A file that cannot be read matches no stored hash.
                 let content = std::fs::read(&script.path).unwrap_or_default();
-                script.trust = Some(script_trust(trusted, &text(root), &relative, &content));
+                let trust = script_trust(trusted, &text(root), &relative, &content);
+                script.needs_schedule_consent = trust == ScriptTrust::Trusted
+                    && !script.triggers.is_empty()
+                    && script.errors.is_empty()
+                    && !schedule_consent(trusted, &text(root), &relative, &content);
+                script.trust = Some(trust);
             }
             script
         })
@@ -354,6 +365,9 @@ pub mod edit;
 
 #[path = "scripts_run.rs"]
 pub mod run;
+
+#[path = "scripts_schedule.rs"]
+pub mod schedule;
 
 #[cfg(test)]
 #[path = "scripts_tests.rs"]

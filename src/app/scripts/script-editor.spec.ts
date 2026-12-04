@@ -54,6 +54,7 @@ const row = (file: string): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
 });
 
 function backend(): void {

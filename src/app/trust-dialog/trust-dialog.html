@@ -50,14 +50,17 @@
 @if (scripts.trust(); as script) {
   <app-dialog-shell
     size="lg"
-    heading="Trust this script?"
+    [heading]="script.trusted ? 'Schedule this script?' : 'Trust this script?'"
     label="Trust script"
     [alert]="true"
     [cancelDefault]="true"
-    (cancelled)="answerScript(false)"
+    (cancelled)="answerScript('cancel')"
   >
     <p class="hint" data-testid="script-hint">
-      @if (script.changed) {
+      @if (script.trusted) {
+        The script <strong>{{ script.name }}</strong> is trusted for manual runs only. Its schedule
+        needs your consent.
+      } @else if (script.changed) {
         The script <strong>{{ script.name }}</strong> changed since you trusted it.
       } @else {
         The script <strong>{{ script.name }}</strong> of this repository has not been trusted.
@@ -68,6 +71,36 @@
     <p class="hint">
       <code>{{ script.path }}</code>
     </p>
+    @if (script.schedule; as schedule) {
+      <section class="schedule" data-testid="script-schedule" aria-label="Schedule">
+        <ul class="triggers" aria-label="Triggers">
+          @for (t of schedule.triggers; track $index) {
+            <li data-testid="trigger">{{ trigger(t) }}</li>
+          }
+        </ul>
+        <p class="hint" data-testid="schedule-statement">
+          Trusted with its schedule, this script runs without a user action, also while poimen is
+          closed, as long as poimen-server runs. A scheduled run has limited tools: it reads files
+          and writes only inside its directory, without a shell, network or MCP tools, even when the
+          script lists them.
+        </p>
+        <dl class="tools">
+          <dt>Tools of a scheduled run</dt>
+          <dd data-testid="schedule-tools">
+            {{ schedule.tools.join(", ") || "none" }}
+          </dd>
+          <dt>Dropped</dt>
+          <dd data-testid="schedule-dropped">
+            {{ schedule.dropped.join(", ") || "none" }}
+          </dd>
+        </dl>
+        @if (schedule.refused) {
+          <p class="hint" data-testid="schedule-refused">
+            It will not run on its schedule: {{ schedule.refused }}.
+          </p>
+        }
+      </section>
+    }
     <pre class="script-text" data-testid="script-text">{{ script.text }}</pre>
     <div class="dialog-buttons">
       <button
@@ -76,13 +109,29 @@
         variant="text"
         severity="secondary"
         class="cancel"
-        (click)="answerScript(false)"
+        (click)="answerScript('cancel')"
       >
         Cancel
       </button>
-      <button type="button" hx-button class="confirm" (click)="answerScript(true)">
-        Trust and run
-      </button>
+      @if (script.schedule) {
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="manual"
+          (click)="answerScript('manual')"
+        >
+          Trust for manual runs only
+        </button>
+        <button type="button" hx-button class="confirm" (click)="answerScript('schedule')">
+          {{ script.run ? "Trust, schedule and run" : "Trust and schedule" }}
+        </button>
+      } @else {
+        <button type="button" hx-button class="confirm" (click)="answerScript('manual')">
+          {{ script.run ? "Trust and run" : "Trust" }}
+        </button>
+      }
     </div>
   </app-dialog-shell>
 }

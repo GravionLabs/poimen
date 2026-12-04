@@ -44,6 +44,7 @@ const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
   ...more,
 });
 
@@ -191,6 +192,39 @@ describe("ScriptsView", () => {
     expect(tags).toEqual(["Not trusted", "Changed", "", ""]);
   });
 
+  it("tags a trusted script whose schedule needs consent and opens the dialog for it (#1357)", async () => {
+    const { el, show } = await render(
+      listOf({
+        project: [
+          row("timed", {
+            trust: "trusted",
+            needsScheduleConsent: true,
+            triggers: ["schedule x"],
+          }),
+          row("plain", { trust: "trusted" }),
+        ],
+      }),
+    );
+    const [timed, plain] = rows(el);
+    expect(text(timed.querySelector("[data-testid=schedule-consent]"))).toBe(
+      "Schedule needs consent",
+    );
+    expect(plain.querySelector("[data-testid=schedule-consent]")).toBeNull();
+    expect(plain.querySelector("[data-testid=review-schedule]")).toBeNull();
+    tauri.answer("scripts_trust_ask", () => ({}));
+    timed.querySelector<HTMLButtonElement>("[data-testid=review-schedule]")!.click();
+    await show();
+    expect(tauri.calls("scripts_trust_ask")).toEqual([{ dir: "/work/app", file: "timed.md" }]);
+    expect(tauri.calls("scripts_run")).toEqual([]);
+  });
+
+  it("brings the registrations in line when a file of its directory changes (#1357)", async () => {
+    const { show } = await render();
+    tauri.emit("scripts", { dir: "/work/app" });
+    await show();
+    expect(tauri.calls("scripts_schedules_reconcile")).toEqual([{ dirs: ["/work/app"] }]);
+  });
+
   it("shows the hint for a remote space and the user scripts of this machine only", async () => {
     const { el } = await render(
       listOf({ projectDir: null, projectDirExists: false, user: [row("mine")] }),
@@ -284,6 +318,7 @@ describe("ScriptsView", () => {
           activeFile: null,
           selection: null,
           trustedHash: null,
+          schedule: false,
         },
       ]);
       run(rows(group(el, "user"))[0]).click();

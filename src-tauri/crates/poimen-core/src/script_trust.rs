@@ -1,7 +1,9 @@
 //! Trust in the agent scripts of a repository (ADR 0019 "Storage and trust"): a project script may
 //! run from a host only while the SHA-256 of its content equals the hash stored for it in
 //! `trustedScripts` of the user `config.json`, which maps the repository root to the path of the
-//! script relative to it to the hash.
+//! script relative to it to the hash. The schedule consent of ADR 0020 "Limits and consent" (#1357)
+//! is stored with the hash as `{ "sha256": <hash>, "schedule": true }`; a plain hash string (the
+//! form before the consent, and the form of a trust for manual runs only) means no consent.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -12,8 +14,17 @@ use serde_json::{Map, Value};
 use crate::settings::{config_path, save_with, set_key_text, top_value};
 use crate::trust::sha256_hex;
 
-/// Repository root to relative script path (`/` separated) to trusted hash.
-pub type TrustedScripts = BTreeMap<String, BTreeMap<String, String>>;
+/// What is stored for one trusted script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedScript {
+    /// The SHA-256 of the content the user trusted.
+    pub sha256: String,
+    /// The user consented to its schedule (ADR 0020): it may run without a user action.
+    pub schedule: bool,
+}
+
+/// Repository root to relative script path (`/` separated) to what the user trusted.
+pub type TrustedScripts = BTreeMap<String, BTreeMap<String, TrustedScript>>;
 
 /// What the store says about one script file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -27,20 +38,47 @@ pub enum ScriptTrust {
     Changed,
 }
 
-/// The value of `trustedScripts`; anything that is not an object of objects of non-empty strings is
+/// One entry: a non-empty hash string (no consent), or an object with a non-empty `sha256` whose
+/// `schedule` counts only as `true`.
+fn parse_entry(value: &Value) -> Option<TrustedScript> {
+    let (hash, schedule) = match value {
+        Value::String(hash) => (hash.as_str(), false),
+        Value::Object(entry) => (
+            entry.get("sha256")?.as_str()?,
+            entry.get("schedule") == Some(&Value::Bool(true)),
+        ),
+        _ => return None,
+    };
+    (!hash.is_empty()).then(|| TrustedScript {
+        sha256: hash.to_owned(),
+        schedule,
+    })
+}
+
+/// The value of `trustedScripts`; anything that is not an object of objects of entries is
 /// skipped, so a broken entry trusts nothing.
 pub fn parse_trusted_scripts(value: &Value) -> TrustedScripts {
     let mut out = TrustedScripts::new();
     for (root, files) in value.as_object().into_iter().flatten() {
-        for (path, hash) in files.as_object().into_iter().flatten() {
-            if let Some(hash) = hash.as_str().filter(|h| !h.is_empty()) {
+        for (path, entry) in files.as_object().into_iter().flatten() {
+            if let Some(entry) = parse_entry(entry) {
                 out.entry(root.clone())
                     .or_default()
-                    .insert(path.clone(), hash.to_owned());
+                    .insert(path.clone(), entry);
             }
         }
     }
     out
+}
+
+/// The stored form of `entry`: the plain hash without a consent, so that an older app still reads
+/// a trust for manual runs.
+fn entry_value(entry: &TrustedScript) -> Value {
+    if entry.schedule {
+        serde_json::json!({ "sha256": entry.sha256, "schedule": true })
+    } else {
+        Value::String(entry.sha256.clone())
+    }
 }
 
 /// The `trustedScripts` of the config file under `home`; a missing or unreadable file or value
@@ -55,14 +93,14 @@ pub fn trusted_scripts(home: &Path) -> TrustedScripts {
     }
 }
 
-/// Returns the config `text` with the hash of `relative` in `root` set to `hash`, or removed with
+/// Returns the config `text` with the entry of `relative` in `root` set to `entry`, or removed with
 /// `None`; only `trustedScripts` changes. A value that cannot be read is an error, so a write never
 /// drops entries it did not understand.
 fn set_script_trust_text(
     text: &str,
     root: &str,
     relative: &str,
-    hash: Option<&str>,
+    entry: Option<&TrustedScript>,
 ) -> Result<String, String> {
     let unreadable =
         || "trustedScripts in config.json is not an object; it was not changed".to_owned();
@@ -71,13 +109,13 @@ fn set_script_trust_text(
         Some(Value::Object(map)) => map,
         Some(_) => return Err(unreadable()),
     };
-    match hash {
-        Some(hash) => {
+    match entry {
+        Some(entry) => {
             let files = store
                 .entry(root.to_owned())
                 .or_insert_with(|| Value::Object(Map::new()));
             let files = files.as_object_mut().ok_or_else(unreadable)?;
-            files.insert(relative.to_owned(), Value::String(hash.to_owned()));
+            files.insert(relative.to_owned(), entry_value(entry));
         }
         None => {
             let Some(files) = store.get_mut(root).and_then(Value::as_object_mut) else {
@@ -94,11 +132,21 @@ fn set_script_trust_text(
     set_key_text(text, "trustedScripts", &Value::Object(store).to_string())
 }
 
-/// Trusts the content `bytes` of the script at `relative` in the repository `root`.
-pub fn trust_script(home: &Path, root: &str, relative: &str, bytes: &[u8]) -> Result<(), String> {
-    let hash = sha256_hex(bytes);
+/// Trusts the content `bytes` of the script at `relative` in the repository `root`, with the
+/// schedule consent when `schedule` is set; without it a consent stored before is withdrawn.
+pub fn trust_script(
+    home: &Path,
+    root: &str,
+    relative: &str,
+    bytes: &[u8],
+    schedule: bool,
+) -> Result<(), String> {
+    let entry = TrustedScript {
+        sha256: sha256_hex(bytes),
+        schedule,
+    };
     save_with(home, |text| {
-        set_script_trust_text(text, root, relative, Some(&hash))
+        set_script_trust_text(text, root, relative, Some(&entry))
     })
 }
 
@@ -122,9 +170,23 @@ pub fn script_trust(
 ) -> ScriptTrust {
     match store.get(root).and_then(|files| files.get(relative)) {
         None => ScriptTrust::Untrusted,
-        Some(stored) if *stored == sha256_hex(content) => ScriptTrust::Trusted,
+        Some(stored) if stored.sha256 == sha256_hex(content) => ScriptTrust::Trusted,
         Some(_) => ScriptTrust::Changed,
     }
+}
+
+/// Whether the script at `relative` in `root` whose content is `content` may run on its schedule:
+/// that content is trusted with the schedule consent.
+pub fn schedule_consent(
+    store: &TrustedScripts,
+    root: &str,
+    relative: &str,
+    content: &[u8],
+) -> bool {
+    store
+        .get(root)
+        .and_then(|files| files.get(relative))
+        .is_some_and(|stored| stored.schedule && stored.sha256 == sha256_hex(content))
 }
 
 #[cfg(test)]
@@ -172,6 +234,9 @@ mod tests {
             json!({ ROOT: ABC }),
             json!({ ROOT: { FILE: 1 } }),
             json!({ ROOT: { FILE: "" } }),
+            json!({ ROOT: { FILE: { "schedule": true } } }),
+            json!({ ROOT: { FILE: { "sha256": "", "schedule": true } } }),
+            json!({ ROOT: { FILE: { "sha256": 1 } } }),
         ] {
             assert!(parse_trusted_scripts(&value).is_empty(), "{value}");
         }
@@ -183,15 +248,15 @@ mod tests {
         forget_script(home.path(), ROOT, FILE).unwrap();
         let path = config_path(home.path());
         assert!(!path.exists(), "nothing to forget writes nothing");
-        trust_script(home.path(), ROOT, FILE, b"abc").unwrap();
-        assert_eq!(trusted_scripts(home.path())[ROOT][FILE], ABC);
+        trust_script(home.path(), ROOT, FILE, b"abc", false).unwrap();
+        assert_eq!(trusted_scripts(home.path())[ROOT][FILE].sha256, ABC);
 
         let other = ".agents/scripts/b.md";
         let text = format!(
             "{{\n  // mine\n  \"theme\": \"dark\",\n  \"trustedScripts\": {{\"{ROOT}\": {{\"{other}\": \"h\"}}}}\n}}\n"
         );
         std::fs::write(&path, text).unwrap();
-        trust_script(home.path(), ROOT, FILE, b"abc").unwrap();
+        trust_script(home.path(), ROOT, FILE, b"abc", false).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
         assert!(written.contains("// mine") && written.contains("\"theme\": \"dark\""));
         assert_eq!(trusted_scripts(home.path())[ROOT].len(), 2);
@@ -211,7 +276,7 @@ mod tests {
             format!(r#"{{"trustedScripts": {{"{ROOT}": "x"}}}}"#),
         ] {
             std::fs::write(&path, &text).unwrap();
-            assert!(trust_script(home.path(), ROOT, FILE, b"abc").is_err());
+            assert!(trust_script(home.path(), ROOT, FILE, b"abc", true).is_err());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         }
     }
@@ -226,9 +291,73 @@ mod tests {
             "{{\n  // mine\n  \"theme\": \"dark\",\n  \"trustedScripts\": {{\"{ROOT}\": {{\"{FILE}\": \"{ABC}\"}}}}\n}}\n"
         );
         std::fs::write(&path, &text).unwrap();
-        assert_eq!(trusted_scripts(home.path())[ROOT][FILE], ABC);
+        assert_eq!(trusted_scripts(home.path())[ROOT][FILE].sha256, ABC);
         std::fs::write(&path, "not json").unwrap();
         assert!(trusted_scripts(home.path()).is_empty());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json");
+    }
+
+    #[test]
+    fn a_plain_hash_is_a_trust_without_the_schedule_consent() {
+        let store = parse_trusted_scripts(&json!({ ROOT: { FILE: ABC } }));
+        assert_eq!(
+            store[ROOT][FILE],
+            TrustedScript {
+                sha256: ABC.into(),
+                schedule: false
+            }
+        );
+        assert!(!schedule_consent(&store, ROOT, FILE, b"abc"));
+    }
+
+    #[test]
+    fn the_consent_form_holds_for_that_content_only() {
+        let store =
+            parse_trusted_scripts(&json!({ ROOT: { FILE: { "sha256": ABC, "schedule": true } } }));
+        assert_eq!(
+            script_trust(&store, ROOT, FILE, b"abc"),
+            ScriptTrust::Trusted
+        );
+        assert!(schedule_consent(&store, ROOT, FILE, b"abc"));
+        assert!(!schedule_consent(&store, ROOT, FILE, b"abd"));
+        assert_eq!(
+            script_trust(&store, ROOT, FILE, b"abd"),
+            ScriptTrust::Changed
+        );
+        assert!(!schedule_consent(
+            &store,
+            ROOT,
+            ".agents/scripts/b.md",
+            b"abc"
+        ));
+        // Only `true` consents; the trust for manual runs stays.
+        for schedule in [json!(false), json!("true"), json!(1), json!(null)] {
+            let store = parse_trusted_scripts(
+                &json!({ ROOT: { FILE: { "sha256": ABC, "schedule": schedule } } }),
+            );
+            assert_eq!(
+                script_trust(&store, ROOT, FILE, b"abc"),
+                ScriptTrust::Trusted
+            );
+            assert!(!schedule_consent(&store, ROOT, FILE, b"abc"), "{schedule}");
+        }
+    }
+
+    #[test]
+    fn the_consent_is_written_as_an_object_and_withdrawn_as_a_plain_hash() {
+        let home = tempfile::tempdir().unwrap();
+        trust_script(home.path(), ROOT, FILE, b"abc", true).unwrap();
+        let text = std::fs::read_to_string(config_path(home.path())).unwrap();
+        let stored = top_value(&text, "trustedScripts").unwrap().unwrap();
+        assert_eq!(
+            stored,
+            json!({ ROOT: { FILE: { "sha256": ABC, "schedule": true } } })
+        );
+        assert!(trusted_scripts(home.path())[ROOT][FILE].schedule);
+
+        trust_script(home.path(), ROOT, FILE, b"abc", false).unwrap();
+        let text = std::fs::read_to_string(config_path(home.path())).unwrap();
+        let stored = top_value(&text, "trustedScripts").unwrap().unwrap();
+        assert_eq!(stored, json!({ ROOT: { FILE: ABC } }));
     }
 }

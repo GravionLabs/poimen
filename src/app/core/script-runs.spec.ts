@@ -32,6 +32,7 @@ const row = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
   ...more,
 });
 const input = (name: string, more: Partial<ScriptInput> = {}): ScriptInput => ({
@@ -130,6 +131,7 @@ describe("ScriptRuns", () => {
         activeFile: null,
         selection: null,
         trustedHash: null,
+        schedule: false,
       },
     ]);
     expect(runs.inputs()).toBeNull();
@@ -218,7 +220,7 @@ describe("ScriptRuns", () => {
     runs.start(row({ trust: "untrusted" }), "project", "s1", "/r");
     await flush();
     expect(runs.trust()).toMatchObject({ name: "review", hash: "h1", text: asks().text });
-    await runs.answerTrust(true);
+    await runs.answerTrust("manual");
     expect(calls().map((c) => c["trustedHash"])).toEqual([null, "h1"]);
     expect(runs.trust()).toBeNull();
   });
@@ -227,7 +229,7 @@ describe("ScriptRuns", () => {
     tauri.answer("scripts_run", () => asks());
     runs.start(row({ trust: "changed" }), "project", "s1", "/r");
     await flush();
-    await runs.answerTrust(false);
+    await runs.answerTrust("cancel");
     expect(calls()).toHaveLength(1);
     expect(runs.trust()).toBeNull();
   });
@@ -236,7 +238,7 @@ describe("ScriptRuns", () => {
     tauri.answer("scripts_run", () => asks({ hash: "h2", changed: true }));
     runs.start(row(), "project", "s1", "/r");
     await flush();
-    await runs.answerTrust(true);
+    await runs.answerTrust("manual");
     expect(runs.trust()).toMatchObject({ hash: "h2", changed: true });
   });
 

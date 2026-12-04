@@ -26,11 +26,15 @@ impl Dirs {
         std::fs::create_dir_all(self.root.join("repo/.git")).unwrap();
     }
 
-    /// The user config with the scripts `trusted` (path and content) and `triggers`.
+    /// The user config with the scripts `trusted` (path and content) with the schedule consent
+    /// and `triggers`.
     fn trusting(&self, trusted: &[(&str, &str)], triggers: Value) {
         let files: serde_json::Map<String, Value> = trusted
             .iter()
-            .map(|(path, text)| ((*path).to_owned(), json!(sha256_hex(text))))
+            .map(|(path, text)| {
+                let entry = json!({"sha256": sha256_hex(text), "schedule": true});
+                ((*path).to_owned(), entry)
+            })
             .collect();
         self.config(
             json!([]),
@@ -214,6 +218,15 @@ fn a_changed_untrusted_or_triggerless_script_and_a_user_script_wait_with_a_reaso
         Some("the script changed since it was registered; it waits for trust")
     );
     dirs.script("tidy.md", SCRIPT);
+    // A plain hash is a trust for manual runs only (#1357).
+    dirs.config(
+        json!([]),
+        json!({"trustedScripts": {dirs.repo(): {path.clone(): sha256_hex(SCRIPT)}}}),
+    );
+    assert_eq!(
+        env.reason().as_deref(),
+        Some("the script is trusted for manual runs only; its schedule waits for consent")
+    );
     dirs.trusting(&[], json!({}));
     assert_eq!(
         env.reason().as_deref(),
@@ -300,4 +313,36 @@ fn a_registration_needs_an_absolute_root_a_path_below_it_and_a_sha256() {
         })
     ));
     assert!(env.list().schedules.is_empty());
+}
+
+#[test]
+fn neither_a_project_file_nor_a_script_sets_or_raises_the_limits() {
+    let dirs = Dirs::new();
+    dirs.git();
+    // The script and the project file of the repository both try to lift the pause and the limit.
+    let text = SCRIPT.replace(
+        "    timezone: UTC\n",
+        "    timezone: UTC\n    paused: false\n    maxRunsPerDay: 96\n",
+    );
+    let path = dirs.script("tidy.md", &text);
+    let project = dirs.root.join("repo/.poimen");
+    std::fs::create_dir_all(&project).unwrap();
+    let lifted = json!({"triggers": {"paused": false, "maxRunsPerDay": 96, "disabledScripts": {}}});
+    std::fs::write(project.join("config.json"), lifted.to_string()).unwrap();
+    dirs.trusting(
+        &[(&path, &text)],
+        json!({"paused": true, "disabledScripts": {dirs.repo(): [path.clone()]}}),
+    );
+    let env = dirs.start();
+    env.register(&path, &text).unwrap();
+    let list = env.list();
+    assert!(list.paused, "only the user config pauses");
+    assert!(!list.schedules[0].enabled, "only the user config switches");
+    assert_eq!(list.schedules[0].next_ms, None);
+    assert_eq!(list.schedules[0].reason, None);
+
+    // `triggers.*` of the user config alone counts: without its pause and switch the script runs.
+    dirs.trusting(&[(&path, &text)], json!({}));
+    assert!(!env.list().paused);
+    assert_eq!(env.only().next_ms, Some(NINE));
 }
