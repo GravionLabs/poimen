@@ -9,7 +9,7 @@ import type { AgentStatus, Snapshot, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { dialogOf, press } from "../ui/dialog-shell/dialog-contract";
+import { dialogOf, expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { AgentBoard } from "./agent-board";
 import { AgentTerminalDialog } from "./agent-terminal-dialog";
 
@@ -75,6 +75,7 @@ describe("AgentBoard", () => {
     const chosen: string[] = [];
     fixture.componentInstance.paneChosen.subscribe((id) => chosen.push(id));
     const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
     const lane = (name: string) => el.querySelector<HTMLElement>(`.lane-${name}`)!;
     const names = (name: string) =>
       [...lane(name).querySelectorAll(".card-title")].map((n) => n.textContent?.trim());
@@ -198,5 +199,33 @@ describe("AgentBoard", () => {
     press("Escape");
     await fixture.whenStable();
     expect(el.querySelector("dialog")).toBeNull();
+  });
+
+  const openFromCard = async (snapshot: Snapshot) => {
+    const ctx = setup(snapshot);
+    await ctx.fixture.whenStable();
+    const card = ctx.el.querySelector<HTMLButtonElement>(".card")!;
+    card.focus();
+    expect(document.activeElement).toBe(card);
+    card.click();
+    await ctx.fixture.whenStable();
+    return { ...ctx, card };
+  };
+
+  it("moves the focus into the dialog when it opens", async () => {
+    const { el } = await openFromCard(snapshotOf(pane("a", "working")));
+    expectFocusInside(el);
+  });
+
+  it.each([
+    ["Escape", () => void press("Escape")],
+    ["Close", (el: HTMLElement) => button(el, "Close")!.click()],
+    ["Open tab", (el: HTMLElement) => button(el, "Open tab")!.click()],
+  ])("gives the focus back to the card after %s", async (_name, close) => {
+    const { fixture, el, card } = await openFromCard(snapshotOf(pane("a", "working")));
+    close(el);
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(card);
   });
 });
