@@ -195,6 +195,17 @@ export function spaceMemory(space: SpaceNode | undefined): number | undefined {
   return known.length ? known.reduce((a, b) => a + b, 0) : undefined;
 }
 
+/** `12% CPU` for the load of a process tree in percent of one core (#1607); empty when unknown. */
+export function cpuText(percent: number | undefined): string | undefined {
+  return percent === undefined ? undefined : `${Math.round(percent)}% CPU`;
+}
+
+/** The CPU load of all terminals of a space that report one; `undefined` when none does. */
+export function spaceCpu(space: SpaceNode | undefined): number | undefined {
+  const known = (space?.rows ?? []).flatMap((r) => r.pane.cpu_percent ?? []);
+  return known.length ? known.reduce((a, b) => a + b, 0) : undefined;
+}
+
 /** Row types whose layout the user configures (`sidebar.rows`). */
 export type RowType = "workspace" | "agent" | "terminal";
 
@@ -220,15 +231,15 @@ const line = (...tokens: string[]): TokenSpec[] => tokens.map((token) => ({ toke
 export const DEFAULT_SIDEBAR_ROWS: SidebarRows = {
   workspace: [
     line("state_icon", "name", "state_text"),
-    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory"),
+    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory", "cpu"),
   ],
   agent: [
     line("state_icon", "name", "state_text"),
-    line("agent", "title", "started_by", "branch", "dir", "memory"),
+    line("agent", "title", "started_by", "branch", "dir", "memory", "cpu"),
   ],
   terminal: [
     line("state_icon", "name", "state_text"),
-    line("agent", "title", "started_by", "branch", "dir", "memory"),
+    line("agent", "title", "started_by", "branch", "dir", "memory", "cpu"),
   ],
 };
 
@@ -249,6 +260,7 @@ export const ROW_TOKENS = [
   "tab",
   "started_by",
   "memory",
+  "cpu",
 ] as const;
 
 /** Whether `name` is a built-in token or `$<name>` with a herdr token name. */
@@ -329,6 +341,8 @@ export function renderRow(
         return pane?.tab;
       case "memory":
         return memoryText(pane ? pane.pane.memory_bytes : spaceMemory(space));
+      case "cpu":
+        return cpuText(pane ? pane.pane.cpu_percent : spaceCpu(space));
       case "started_by":
         return pane?.startedBy ? `↳ ${pane.startedBy}` : undefined;
       case "notification":

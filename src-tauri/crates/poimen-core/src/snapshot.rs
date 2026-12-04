@@ -229,6 +229,10 @@ pub struct Terminal {
     /// Resident memory in bytes of the terminal's process tree (#971); absent where unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// The CPU load of the terminal's process tree in percent of one core (#1607); absent where
+    /// unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<u32>,
     /// The TCP ports the terminal's process tree listens on, sorted (#1375); absent where unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listening_ports: Option<Vec<u16>>,

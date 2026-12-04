@@ -1,9 +1,9 @@
-//! The small tab requests: `tab.rename`, `tab.move` and `tab.focus`, and two helpers that
+//! The small tab requests: `tab.rename`, `tab.move`, `tab.resize_split` and `tab.focus`, and two helpers that
 //! publish events and drop a terminal that has no leaf.
 
 use serde_json::json;
 
-use poimen_protocol::{TabFocus, TabMove, TabRename, TerminalRename};
+use poimen_protocol::{TabFocus, TabMove, TabRename, TabResizeSplit, TerminalRename};
 
 use crate::{ApiResult, Inner, Shared, close_entry, lock, require_name, tab_json, terminal_mut};
 use poimen_protocol::Event;
@@ -12,6 +12,13 @@ pub(super) fn tab_rename(shared: &Shared, p: TabRename) -> ApiResult {
     let name = require_name(&p.name)?;
     let mut inner = lock(&shared.inner);
     let events = inner.layout.rename(&p.tab_id, name)?;
+    shared.apply(&inner, events);
+    Ok(json!({ "tab": tab_json(&inner, &p.tab_id) }))
+}
+
+pub(super) fn tab_resize_split(shared: &Shared, p: TabResizeSplit) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let events = inner.layout.resize_split(&p.tab_id, &p.split_id, p.ratio)?;
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &p.tab_id) }))
 }
