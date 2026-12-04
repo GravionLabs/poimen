@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { TestBed, getTestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
+import { type ComponentFixture, TestBed, getTestBed } from "@angular/core/testing";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Terminal } from "../core/snapshot";
@@ -15,6 +17,11 @@ beforeAll(() => {
   }
 });
 
+let last: ComponentFixture<TabHead>;
+function tooltip(): string | null | undefined {
+  return last.debugElement.query(By.directive(HxTooltip)).injector.get(HxTooltip).text();
+}
+
 function render(pane: Partial<Terminal>, readOnly = false): HTMLElement {
   TestBed.resetTestingModule();
   inlineTabHead();
@@ -23,6 +30,7 @@ function render(pane: Partial<Terminal>, readOnly = false): HTMLElement {
   fixture.componentInstance.icon = "terminal";
   fixture.componentInstance.readOnly = readOnly;
   fixture.detectChanges();
+  last = fixture;
   return fixture.nativeElement as HTMLElement;
 }
 
@@ -32,7 +40,7 @@ describe("tab header model tier (#1397)", () => {
   it("shows the bars and the full tooltip of an agent with a model", () => {
     const el = render({ ...agent, model: "claude-sonnet-5-5" }, true);
     const bars = el.querySelector("app-model-bars")!;
-    expect(bars.getAttribute("title")).toBe("Claude Code · Sonnet 5.5 · medium · Read-only");
+    expect(tooltip()).toBe("Claude Code · Sonnet 5.5 · medium · Read-only");
     expect(bars.querySelectorAll("rect[fill='currentColor']").length).toBe(2);
     expect(bars.querySelectorAll("rect").length).toBe(3);
     expect(

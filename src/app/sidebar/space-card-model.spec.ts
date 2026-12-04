@@ -2,7 +2,8 @@
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import type { HxTreeNode } from "@gravionlabs/helix-ui";
+import { By } from "@angular/platform-browser";
+import { HxTooltip, type HxTreeNode } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Machines } from "../core/machines";
 import type { AgentStatus, PaneRow } from "../core/snapshot";
@@ -66,8 +67,19 @@ function setup(...children: HxTreeNode<SpaceData>[]) {
   } as unknown as HxTreeNode<SpaceData>;
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return (id: string) => el.querySelector(`.row[data-nav="${id}"]`)!;
+  const row = (id: string) => el.querySelector(`.row[data-nav="${id}"]`)!;
+  rowTooltip = (id) => {
+    const bars = fixture.debugElement.queryAll(By.directive(HxTooltip));
+    const host = bars.find(
+      (d) => row(id).contains(d.nativeElement) && d.nativeElement.localName === "app-model-bars",
+    );
+    return host?.injector.get(HxTooltip).text();
+  };
+  return row;
 }
+
+let rowTooltip: (id: string) => string | null | undefined;
+const tooltipOf = (id: string) => rowTooltip(id);
 
 describe("space card model tier (#1397)", () => {
   it("shows the bars of the tier with agent, model and tier as tooltip", () => {
@@ -79,9 +91,7 @@ describe("space card model tier (#1397)", () => {
     const filled = (id: string) =>
       row(id).querySelectorAll("app-model-bars rect[fill='currentColor']").length;
     expect([filled("p1"), filled("p2"), filled("p3")]).toEqual([3, 2, 1]);
-    expect(row("p1").querySelector("app-model-bars")!.getAttribute("title")).toBe(
-      "Claude Code · Opus 5.5 · large",
-    );
+    expect(tooltipOf("p1")).toBe("Claude Code · Opus 5.5 · large");
     expect(row("p1").querySelector("app-icon.icon")!.getAttribute("aria-label")).toBe(
       "Claude Code · Opus 5.5 · large",
     );

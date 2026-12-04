@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { keptWorktree } from "../core/kept-worktree";
 import { paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
@@ -12,7 +13,7 @@ import { ModelBars } from "../ui/model-bars/model-bars";
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon, ModelBars],
+  imports: [HxTooltip, Icon, ModelBars],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `

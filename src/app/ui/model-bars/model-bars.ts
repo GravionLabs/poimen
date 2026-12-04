@@ -4,11 +4,11 @@ import type { ModelTier } from "../../core/model-tier";
 /**
  * The model tier of an agent as three bars of rising height (#1397): filled bars for the tier,
  * outlined ones for the rest, so it reads without color. Information only; the accessible name is
- * on the kind icon beside it, `label` is the hover text.
+ * on the kind icon beside it, the hover text is an `hx-tooltip` set by the caller.
  */
 @Component({
   selector: "app-model-bars",
-  host: { "[attr.title]": "label || null", "aria-hidden": "true" },
+  host: { "aria-hidden": "true" },
   templateUrl: "./model-bars.html",
   styles: `
     :host {
@@ -23,6 +23,5 @@ import type { ModelTier } from "../../core/model-tier";
 })
 export class ModelBars {
   @Input({ required: true }) tier!: ModelTier;
-  @Input() label = "";
   protected readonly bars = [1, 2, 3] as const;
 }

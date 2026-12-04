@@ -157,7 +157,7 @@
   >
     <app-icon class="icon" [name]="kindIcon(d.row)" [size]="16" [label]="kindLabel(d.row)" />
     @if (modelTier(d.row); as t) {
-      <app-model-bars [tier]="t" [label]="kindLabel(d.row)" />
+      <app-model-bars [tier]="t" [hx-tooltip]="kindLabel(d.row)" />
     }
     <span class="main">
       @for (line of d.lines; track $index) {
