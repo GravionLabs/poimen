@@ -28,6 +28,11 @@ export interface ScriptRow {
   hidden: string | null;
   /** Project scripts only. */
   trust: "trusted" | "untrusted" | "changed" | null;
+  /**
+   * Trusted with `triggers`, but without the schedule consent (#1357): it runs by hand, its
+   * schedule waits for the consent.
+   */
+  needsScheduleConsent: boolean;
   /** The declared inputs; a run asks for them first. */
   inputs: readonly ScriptInput[];
   /** The prompt uses `{file}`. */
@@ -50,10 +55,53 @@ export interface RunContext {
   selection: string | null;
 }
 
+/** One trigger of a script as the trust dialog shows it (`src-tauri/src/scripts_schedule.rs`). */
+export interface TriggerAsk {
+  cron: string;
+  timezone: string;
+  /** The next due time; `null` when the trigger cannot be read or never matches. */
+  nextMs: number | null;
+  /** Why the trigger cannot be read. */
+  error: string | null;
+}
+
+/** The schedule of a script with `triggers`, for the schedule consent (#1357, ADR 0020). */
+export interface ScheduleAsk {
+  triggers: readonly TriggerAsk[];
+  /** The tool entries a triggered run keeps. */
+  tools: readonly string[];
+  /** The tool entries a triggered run drops. */
+  dropped: readonly string[];
+  /** Why the runner refuses a triggered run of the script's harness. */
+  refused: string | null;
+}
+
+/** What the trust dialog of a script shows: one read of the file, whose hash a yes stores. */
+export interface ScriptAsk {
+  name: string;
+  path: string;
+  text: string;
+  hash: string;
+  /** Trusted before, and the file changed. */
+  changed: boolean;
+  /** This content is trusted for manual runs; only the schedule consent is asked. */
+  trusted: boolean;
+  /** `null` for a script without `triggers`. */
+  schedule: ScheduleAsk | null;
+}
+
 /** The answer of `scripts_run` (`src-tauri/src/scripts_run.rs`). */
 export type ScriptRunOutcome =
-  | { status: "started"; terminalId: string; name: string }
-  | { status: "ask"; name: string; path: string; text: string; hash: string; changed: boolean };
+  | { status: "started"; terminalId: string; name: string; scheduleError?: string }
+  | ({ status: "ask" } & ScriptAsk);
+
+/** The answer of `scripts_trust` (`src-tauri/src/scripts_schedule.rs`). */
+export type ScriptTrustOutcome =
+  | { status: "trusted"; scheduleError?: string }
+  | ({ status: "ask" } & ScriptAsk);
+
+/** The answer of the trust dialog of a script. */
+export type TrustAnswer = "cancel" | "manual" | "schedule";
 
 /**
  * Why `row` cannot run with `context` (shown as the tooltip of its disabled entry); `null` when it

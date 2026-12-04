@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
 import { NotificationCenter } from "./notification-center";
+import { ScriptSchedules } from "./script-schedules";
 import {
   activeSchedules,
   scheduleHint,
@@ -22,6 +23,7 @@ export const SCHEDULES_POLL_MS = 5000;
 export class Schedules {
   private readonly bridge = inject(TauriBridge);
   private readonly center = inject(NotificationCenter);
+  private readonly scripts = inject(ScriptSchedules);
   private reading: Promise<void> | undefined;
   private readonly _list = signal<ScheduleList>({ paused: false, schedules: [] });
   private readonly _error = signal<string | null>(null);
@@ -52,10 +54,12 @@ export class Schedules {
 
   /**
    * For the life of the app: watches the list for the status bar and reads the alerts at the start
-   * of every server session, so also what happened while closed.
+   * of every server session, so also what happened while closed. At the same time the
+   * registrations of agent script schedules are brought in line with their consent (#1357).
    */
   follow(store: Pick<SpacesStore, "onSessionStart">, owner: DestroyRef): void {
     owner.onDestroy(store.onSessionStart(() => void this.readAlerts()));
+    this.scripts.follow(store, owner);
     this.watch(owner);
   }
 

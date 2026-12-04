@@ -10,9 +10,12 @@ import {
   runBlock,
   runEnd,
   type RunContext,
+  type ScriptAsk,
   type ScriptPlace,
   type ScriptRow,
   type ScriptRunOutcome,
+  type ScriptTrustOutcome,
+  type TrustAnswer,
 } from "./scripts";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
@@ -35,13 +38,15 @@ export interface InputsRequest extends Pending {
   busy: boolean;
 }
 
-/** The trust dialog of a script: what was read, whose hash a yes stores. */
-export interface ScriptTrustRequest extends Pending {
-  name: string;
-  path: string;
-  text: string;
-  hash: string;
-  changed: boolean;
+/**
+ * The trust dialog of a script: what was read, whose hash a yes stores. `run` is the run that
+ * asked; `null` when the Scripts tab opened it for the schedule consent (#1357).
+ */
+export interface ScriptTrustRequest extends ScriptAsk {
+  run: Pending | null;
+  /** The space directory and the file name of the project script. */
+  dir: string;
+  file: string;
 }
 
 /**
@@ -153,14 +158,66 @@ export class ScriptRuns {
     this._inputs.set(null);
   }
 
-  /** The answer to the trust dialog; a no starts nothing. */
-  async answerTrust(trust: boolean): Promise<void> {
+  /**
+   * The answer to the trust dialog. Cancel stores and starts nothing; "manual" trusts without the
+   * schedule consent, "schedule" with it (#1357). A run that asked starts after the trust.
+   */
+  async answerTrust(answer: TrustAnswer): Promise<void> {
     const request = this._trust();
     this._trust.set(null);
-    if (request && trust) await this.submit(request, request.hash);
+    if (!request || answer === "cancel") return;
+    const schedule = answer === "schedule" && request.schedule !== null;
+    if (request.run) await this.submit(request.run, request.hash, schedule);
+    else await this.storeTrust(request, schedule);
   }
 
-  private async submit(pending: Pending, trustedHash: string | null): Promise<void> {
+  /**
+   * The trust dialog for the schedule consent of a project script, opened from the Scripts tab
+   * ("Schedule needs consent"): no run follows the answer.
+   */
+  async askSchedule(row: ScriptRow, dir: string): Promise<void> {
+    try {
+      const ask = await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", {
+        dir,
+        file: row.fileName,
+      });
+      this._trust.set({ ...ask, run: null, dir, file: row.fileName });
+    } catch (err) {
+      this.spaces.fail(`Script: ${row.name}: ${errorText(err)}`);
+    }
+  }
+
+  private async storeTrust(request: ScriptTrustRequest, schedule: boolean): Promise<void> {
+    const { dir, file, hash, name } = request;
+    let outcome: ScriptTrustOutcome;
+    try {
+      outcome = await this.bridge.invoke<ScriptTrustOutcome>("scripts_trust", {
+        dir,
+        file,
+        hash,
+        schedule,
+      });
+    } catch (err) {
+      this.spaces.fail(`Script: ${name} was not trusted: ${errorText(err)}`);
+      return;
+    }
+    if (outcome.status === "ask") {
+      this._trust.set({ ...outcome, run: null, dir, file });
+      return;
+    }
+    this.reportSchedule(name, outcome.scheduleError);
+  }
+
+  /** A trust was stored, but the local server did not take the schedule. */
+  private reportSchedule(name: string, error: string | undefined): void {
+    if (error) this.spaces.fail(`Script: ${name}: the schedule could not be registered: ${error}`);
+  }
+
+  private async submit(
+    pending: Pending,
+    trustedHash: string | null,
+    schedule = false,
+  ): Promise<void> {
     const { row, place, spaceId, dir, inputs, context } = pending;
     let outcome: ScriptRunOutcome;
     this.starting++;
@@ -176,20 +233,21 @@ export class ScriptRuns {
         activeFile: row.usesFile ? context.file : null,
         selection: row.usesSelection ? context.selection : null,
         trustedHash,
+        schedule,
       });
     } catch (err) {
       this.starting--;
       if (this.starting === 0) this.early.clear();
-      const reason = err && typeof err === "object" && "message" in err ? err.message : err;
-      this.spaces.fail(`Script: ${row.name} did not start: ${String(reason)}`);
+      this.spaces.fail(`Script: ${row.name} did not start: ${errorText(err)}`);
       return;
     }
     this.starting--;
     if (outcome.status === "ask") {
       if (this.starting === 0) this.early.clear();
-      this._trust.set({ ...pending, ...outcome });
+      this._trust.set({ ...outcome, run: pending, dir, file: row.fileName });
       return;
     }
+    this.reportSchedule(outcome.name, outcome.scheduleError);
     if (this.early.has(outcome.terminalId)) {
       const end = runEnd(this.early.get(outcome.terminalId));
       this.notifications.recordScriptRun(outcome.terminalId, outcome.name, end, Date.now());
@@ -211,4 +269,10 @@ export class ScriptRuns {
     this.running.delete(id);
     this.notifications.recordScriptRun(id, name, runEnd(event.data?.exit_code), Date.now());
   }
+}
+
+/** The text of an error of a command. */
+function errorText(err: unknown): string {
+  const reason = err && typeof err === "object" && "message" in err ? err.message : err;
+  return String(reason);
 }

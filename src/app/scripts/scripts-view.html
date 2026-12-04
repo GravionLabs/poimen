@@ -189,6 +189,9 @@
     } @else if (row.trust === "changed") {
       <hx-tag severity="warn" data-testid="trust">Changed</hx-tag>
     }
+    @if (row.needsScheduleConsent && place === "project") {
+      <hx-tag severity="warn" data-testid="schedule-consent">Schedule needs consent</hx-tag>
+    }
     @if (row.errors.length === 0) {
       <span class="spacer"></span>
       @if (root()) {
@@ -217,6 +220,19 @@
             Pin to toolbar
           </button>
         }
+      }
+      @if (row.needsScheduleConsent && place === "project" && dir()) {
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          data-testid="review-schedule"
+          (click)="reviewSchedule(row)"
+        >
+          Review schedule
+        </button>
       }
       <span [hx-tooltip]="runReason(row) ?? ''">
         <button

@@ -168,11 +168,70 @@ fn trusting_the_hash_of_the_dialog_stores_it_and_runs_with_it() {
     assert_eq!(argv[3], format!("--expect-sha256={PLAIN_SHA}"));
     let stored = trusted_scripts(&f.home);
     assert_eq!(
-        stored[&text(&f.repo)][".agents/scripts/plain.md"],
+        stored[&text(&f.repo)][".agents/scripts/plain.md"].sha256,
         PLAIN_SHA
     );
     // Trusted now: the next run needs no answer.
     argv_of(f.prepare(Place::Project, request("plain.md")));
+}
+
+const TIMED: &str = "---\ntools: [Read, Bash]\ntriggers:\n  - schedule: \"0 9 * * *\"\n    timezone: UTC\n---\nTidy.\n";
+
+#[test]
+fn a_script_with_triggers_asks_with_its_schedule_and_stores_the_consent_only_when_given() {
+    let f = fixture("timed");
+    f.project("timed.md", TIMED);
+    let Ok(Prepared::Ask(ask)) = f.prepare(Place::Project, request("timed.md")) else {
+        panic!("expected a question");
+    };
+    let schedule = ask.schedule.clone().expect("the schedule of the script");
+    assert_eq!(schedule.triggers[0].cron, "0 9 * * *");
+    assert_eq!(schedule.tools, ["Read"]);
+    assert_eq!(schedule.dropped, ["Bash"]);
+    let key = (text(&f.repo), ".agents/scripts/timed.md");
+
+    // "Trust for manual runs only": it runs, without the consent.
+    argv_of(f.prepare(
+        Place::Project,
+        Request {
+            trusted_hash: Some(ask.hash.clone()),
+            ..request("timed.md")
+        },
+    ));
+    assert!(!trusted_scripts(&f.home)[&key.0][key.1].schedule);
+    // Trusted for manual runs, it runs without asking again.
+    argv_of(f.prepare(Place::Project, request("timed.md")));
+
+    let g = fixture("timed-consent");
+    g.project("timed.md", TIMED);
+    argv_of(g.prepare(
+        Place::Project,
+        Request {
+            trusted_hash: Some(ask.hash.clone()),
+            schedule: true,
+            ..request("timed.md")
+        },
+    ));
+    assert!(trusted_scripts(&g.home)[&text(&g.repo)][key.1].schedule);
+}
+
+#[test]
+fn a_script_without_triggers_asks_without_a_schedule_and_never_stores_a_consent() {
+    let f = fixture("plain-consent");
+    f.project("plain.md", PLAIN);
+    let Ok(Prepared::Ask(ask)) = f.prepare(Place::Project, request("plain.md")) else {
+        panic!("expected a question");
+    };
+    assert_eq!(ask.schedule, None);
+    argv_of(f.prepare(
+        Place::Project,
+        Request {
+            trusted_hash: Some(PLAIN_SHA.into()),
+            schedule: true,
+            ..request("plain.md")
+        },
+    ));
+    assert!(!trusted_scripts(&f.home)[&text(&f.repo)][".agents/scripts/plain.md"].schedule);
 }
 
 #[test]

@@ -27,6 +27,7 @@ import {
   withoutPinned,
 } from "../core/pinned-scripts-model";
 import { ScriptRuns } from "../core/script-runs";
+import { ScriptSchedules } from "../core/script-schedules";
 import { SettingsStore } from "../core/settings";
 import {
   focusedScriptSpace,
@@ -82,6 +83,7 @@ export class ScriptsView {
   private readonly editor = inject(EditorTabs);
   private readonly store = inject(SpacesStore);
   private readonly runs = inject(ScriptRuns);
+  private readonly schedules = inject(ScriptSchedules);
   private readonly settings = inject(SettingsStore);
   protected readonly state = inject(ScriptEditorState);
 
@@ -101,7 +103,7 @@ export class ScriptsView {
     ),
   );
   /** The space directory on this machine; `null` without one and for a remote space. */
-  private readonly dir = computed(() => {
+  protected readonly dir = computed(() => {
     const space = this.space();
     return space && !space.remote ? (space.dir ?? null) : null;
   });
@@ -134,6 +136,9 @@ export class ScriptsView {
       .listen<ScriptsChanged>("scripts", (event) => {
         if (event.dir !== this.dir()) return;
         void this.read();
+        // A changed or removed file loses its registration (#1357).
+        const dir = this.dir();
+        if (dir) void this.schedules.reconcile([dir]);
         void this.state.check();
       })
       .then((stop) => (destroyed ? stop() : (unlisten = stop)));
@@ -186,6 +191,12 @@ export class ScriptsView {
     const space = this.space();
     if (!space || space.remote || !space.dir) return "no space on this machine is focused";
     return runBlock(row, this.runs.context());
+  }
+
+  /** "Review schedule": the trust dialog for the schedule consent, without a run. */
+  protected reviewSchedule(row: ScriptRow): void {
+    const dir = this.dir();
+    if (dir) void this.runs.askSchedule(row, dir);
   }
 
   /** Run of a row (#1094): in the focused space, in a new pane. */

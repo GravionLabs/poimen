@@ -1,6 +1,7 @@
 //! Schedules of agent scripts (#1096, ADR 0020 "Scheduler"): the app registers the schedule of a
 //! trusted project script (repository root, relative path, trusted hash) after the schedule
-//! consent, and the server keeps the registration in `server.json`. `schedule.list` reads the
+//! consent, and the server keeps the registration in `server.json`. A registration whose hash is
+//! not stored with the consent in `trustedScripts` (#1357) waits. `schedule.list` reads the
 //! script once per listing for its `triggers` and says why it cannot run. Nothing fires yet: the
 //! firing re-reads the file at each due time (sibling of #1096).
 
@@ -255,8 +256,16 @@ fn read(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Result<format::Sc
     let stored = trusted
         .get(&reg.root)
         .and_then(|files| files.get(&reg.path));
-    if stored != Some(&reg.sha256) {
-        return Err("the script is not trusted with this content; it waits for trust".into());
+    match stored {
+        Some(s) if s.sha256 == reg.sha256 && s.schedule => {}
+        Some(s) if s.sha256 == reg.sha256 => {
+            return Err(
+                "the script is trusted for manual runs only; its schedule waits for consent".into(),
+            );
+        }
+        _ => {
+            return Err("the script is not trusted with this content; it waits for trust".into());
+        }
     }
     match dir::load_bytes(&file, bytes) {
         Err(e) => Err(format!("the script cannot be read: {e}")),
