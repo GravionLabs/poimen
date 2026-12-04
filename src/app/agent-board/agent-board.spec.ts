@@ -1,12 +1,27 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Input, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { AgentSeen } from "../core/agent-seen";
 import type { AgentStatus, Snapshot, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { HxButton } from "@gravionlabs/helix-ui";
+import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { dialogOf, press } from "../ui/dialog-shell/dialog-contract";
 import { AgentBoard } from "./agent-board";
+import { AgentTerminalDialog } from "./agent-terminal-dialog";
+
+@Component({
+  selector: "app-terminal-view",
+  template: "",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class StubTerminalView {
+  @Input() pane?: Terminal;
+  @Input() wanted = "observe";
+}
 
 const pane = (id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal =>
   ({
@@ -30,11 +45,24 @@ describe("AgentBoard", () => {
     getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  const acknowledge = vi.fn();
   const setup = (snapshot: Snapshot) => {
     TestBed.resetTestingModule();
+    acknowledge.mockClear();
     const all = signal(snapshot);
     TestBed.configureTestingModule({
-      providers: [{ provide: SpacesStore, useValue: { all } }],
+      providers: [
+        { provide: SpacesStore, useValue: { all } },
+        { provide: AgentSeen, useValue: { acknowledge } },
+      ],
+    });
+    TestBed.overrideComponent(AgentTerminalDialog, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        imports: [DialogShell, StubTerminalView, HxButton],
+        template: readFileSync("src/app/agent-board/agent-terminal-dialog.html", "utf8"),
+      },
     });
     TestBed.overrideComponent(AgentBoard, {
       set: {
@@ -112,10 +140,63 @@ describe("AgentBoard", () => {
     expect(names("idle")).toEqual(["a"]);
   });
 
-  it("chooses the pane of a clicked card", async () => {
+  const button = (el: HTMLElement, text: string) =>
+    [...dialogOf(el).querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+
+  it("opens a dialog with the terminal, observing, and counts it as seen", async () => {
+    const { fixture, el, chosen } = setup(snapshotOf(pane("a", "done", { agent_status_since: 1 })));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    expect(dialogOf(el).querySelector("app-terminal-view")).not.toBeNull();
+    expect(acknowledge).toHaveBeenCalledWith(expect.objectContaining({ terminal_id: "a" }));
+    expect(chosen).toEqual([]);
+    expect(button(el, "Take control")).toBeDefined();
+  });
+
+  it("takes control only after the explicit action", async () => {
+    const { fixture, el } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    const wanted = () =>
+      fixture.debugElement.query((d) => d.name === "app-terminal-view").componentInstance.wanted;
+    expect(wanted()).toBe("observe");
+    button(el, "Take control")!.click();
+    await fixture.whenStable();
+    expect(wanted()).toBe("control");
+    expect(button(el, "Take control")).toBeUndefined();
+  });
+
+  it("closes the dialog without ending the terminal", async () => {
     const { fixture, el, chosen } = setup(snapshotOf(pane("a", "working")));
     await fixture.whenStable();
     el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    button(el, "Close")!.click();
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(chosen).toEqual([]);
+  });
+
+  it("opens the tab of the pane from the dialog", async () => {
+    const { fixture, el, chosen } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    button(el, "Open tab")!.click();
+    await fixture.whenStable();
     expect(chosen).toEqual(["a"]);
+    expect(el.querySelector("dialog")).toBeNull();
+  });
+
+  it("closes the dialog on Escape", async () => {
+    const { fixture, el } = setup(snapshotOf(pane("a", "working")));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    press("Escape");
+    await fixture.whenStable();
+    expect(el.querySelector("dialog")).toBeNull();
   });
 });
