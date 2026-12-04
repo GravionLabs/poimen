@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { buildSpaces, type Snapshot } from "../core/snapshot";
-import { DEFAULT_SIDEBAR_ROWS, memoryText, renderRow, rowType, spaceContext } from "./spaces";
+import {
+  DEFAULT_SIDEBAR_ROWS,
+  memoryText,
+  memoryTip,
+  renderRow,
+  rowType,
+  spaceContext,
+} from "./spaces";
 
 const MB = 1024 * 1024;
 
-const pane = (id: string, memory?: number) => ({
+const pane = (id: string, memory?: number, kind?: "pss" | "rss") => ({
   terminal_id: id,
   tab_id: `tab-${id}`,
   space_id: "s1",
   agent_status: "idle" as const,
   label: id,
   ...(memory === undefined ? {} : { memory_bytes: memory }),
+  ...(kind === undefined ? {} : { memory_kind: kind }),
 });
 
 const snapshot = (terminals: object[]): Snapshot =>
@@ -65,5 +73,38 @@ describe("memory per terminal and space (#971)", () => {
       spaceContext(space),
     );
     expect(texts(lines)).toEqual([]);
+  });
+});
+
+describe("what the memory measures (#1606)", () => {
+  const tips = (terminals: object[]) => {
+    const [space] = buildSpaces(snapshot(terminals), new Map());
+    const ctx = spaceContext(space);
+    const tip = (lines: ReturnType<typeof renderRow>) =>
+      lines.flat().find((s) => s.token === "memory")?.tip;
+    return {
+      rows: space.rows.map((r) =>
+        tip(renderRow(rowType(r), DEFAULT_SIDEBAR_ROWS[rowType(r)], r, ctx)),
+      ),
+      space: tip(renderRow("workspace", DEFAULT_SIDEBAR_ROWS.workspace, space, ctx)),
+    };
+  };
+
+  it("says PSS or RSS on a terminal, and RSS when an older server sends no kind", () => {
+    const got = tips([pane("a", MB, "pss"), pane("b", MB, "rss"), pane("c", MB), pane("d")]);
+    expect(got.rows).toEqual([
+      "Memory (PSS): shared pages split among the processes",
+      "Memory (RSS): shared pages counted in each process",
+      "Memory (RSS): shared pages counted in each process",
+      undefined,
+    ]);
+    expect(got.space).toBe("Memory (PSS and RSS): some terminals report RSS");
+  });
+
+  it("says PSS on a space whose terminals all report PSS", () => {
+    expect(tips([pane("a", MB, "pss"), pane("b", MB, "pss"), pane("c")]).space).toBe(
+      "Memory (PSS): shared pages split among the processes",
+    );
+    expect(memoryTip([])).toBeUndefined();
   });
 });

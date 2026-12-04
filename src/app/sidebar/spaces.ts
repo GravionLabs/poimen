@@ -189,6 +189,24 @@ export function memoryText(bytes: number | undefined): string | undefined {
   return mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
 }
 
+const MEMORY_TIPS = {
+  pss: "Memory (PSS): shared pages split among the processes",
+  rss: "Memory (RSS): shared pages counted in each process",
+  mixed: "Memory (PSS and RSS): some terminals report RSS",
+} as const;
+
+/**
+ * Tooltip of the `memory` token (#1606): what the value measures, from the `memory_kind` of the
+ * panes that report memory (absent means `rss`, an older server); empty when none does.
+ */
+export function memoryTip(panes: readonly Terminal[]): string | undefined {
+  const kinds = new Set(
+    panes.filter((p) => p.memory_bytes !== undefined).map((p) => p.memory_kind ?? "rss"),
+  );
+  if (kinds.size === 0) return undefined;
+  return kinds.size > 1 ? MEMORY_TIPS.mixed : MEMORY_TIPS[[...kinds][0]];
+}
+
 /** The memory of all terminals of a space that report one; `undefined` when none does. */
 export function spaceMemory(space: SpaceNode | undefined): number | undefined {
   const known = (space?.rows ?? []).flatMap((r) => r.pane.memory_bytes ?? []);
@@ -267,7 +285,7 @@ export interface Segment {
   dim: boolean;
   /** Preceded by another text value on the line: shown after a " · ". */
   sep: boolean;
-  /** `pr` token: the pull request to open on a click; `tip`: tooltip (`pr`, `notification`). */
+  /** `pr` token: the pull request to open on a click; `tip`: tooltip (`pr`, `notification`, `memory`). */
   url?: string;
   tip?: string;
   /** `pr` token: icon, check tint and accessible name of the chip. */
@@ -423,6 +441,9 @@ export function renderRow(
           sep: out.at(-1)?.kind === "text",
           ...(token === "notification" && { tip: text }),
           ...(token === "dir" && { tip: dirPath(pane, ctx) }),
+          ...(token === "memory" && {
+            tip: memoryTip(pane ? [pane.pane] : (space?.rows ?? []).map((r) => r.pane)),
+          }),
         });
       }
       return out;

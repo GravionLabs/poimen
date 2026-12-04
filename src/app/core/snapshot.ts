@@ -11,8 +11,9 @@ import { naturalCompare } from "./natural-compare";
 import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
+import { qualifyId, splitId } from "./qualified-id";
 
-export { naturalCompare, plainText };
+export { naturalCompare, plainText, qualifyId, splitId };
 export { stateText, type StateDetails };
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error" | "unknown";
@@ -202,8 +203,10 @@ export interface Terminal extends SessionLink {
   tokens?: Record<string, string>;
   /** Runs in a PTY host that a restarted poimen-server adopts (poimen backend, #604). */
   survives_restart?: boolean;
-  /** Resident memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
+  /** Memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
   memory_bytes?: number;
+  /** What `memory_bytes` measures (#1606): PSS on Linux, RSS elsewhere; absent (read as `rss`) from older servers. */
+  memory_kind?: "pss" | "rss";
   /** TCP ports the terminal's process tree listens on, sorted (poimen backend, #1375); absent where unknown. */
   listening_ports?: number[];
   /** The program the terminal runs (poimen backend). */
@@ -276,19 +279,6 @@ function plainRecord(r: ChildRecord): ChildRecord {
   }
   if (isWarning(r.status, r.tone)) next.tone = WARNING_TONE;
   return next;
-}
-
-const QUALIFIER = "::";
-
-/** The id of `id` on `machine`: ids of two machines (and of this Mac) never collide. */
-export function qualifyId(machine: string, id: string): string {
-  return `${machine}${QUALIFIER}${id}`;
-}
-
-/** The machine and the machine's own id of an id from `qualifyId`; a local id has no machine. */
-export function splitId(id: string): { machine?: string; id: string } {
-  const at = id.lastIndexOf(QUALIFIER);
-  return at < 0 ? { id } : { machine: id.slice(0, at), id: id.slice(at + QUALIFIER.length) };
 }
 
 function qualifyTree(machine: string, tree: TabTree): TabTree {

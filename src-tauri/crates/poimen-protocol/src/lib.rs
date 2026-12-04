@@ -26,6 +26,7 @@ mod space_trust;
 pub mod status;
 mod tab_requests;
 mod terminal_create;
+mod worktree_cleanup;
 mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
@@ -49,6 +50,7 @@ pub use space_trust::*;
 pub use status::*;
 pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
+pub use worktree_cleanup::*;
 pub use worktree_rule::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
@@ -575,11 +577,16 @@ pub struct Terminal {
     /// The last status changes, newest last, in memory only (#1153).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub status_history: Vec<StatusChange>,
-    /// Resident memory in bytes of the child of the terminal's host and its descendants (#971);
-    /// only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows,
+    /// Memory in bytes of the child of the terminal's host and its descendants (#971): the sum of
+    /// PSS on Linux (#1606), of RSS elsewhere, see `memory_kind`; only in `terminal.list`, read at
+    /// most every 30 s. Absent where it cannot be read (Windows,
     /// an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// What `memory_bytes` measures (#1606): `pss` on Linux, `rss` elsewhere; set with every
+    /// value. Absent from older servers, which read it as `rss`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_kind: Option<MemoryKind>,
     /// The TCP ports the child of the terminal's host and its descendants listen on, sorted
     /// (#1375); only in `terminal.list`, read at most every 10 s. Empty when none; absent where
     /// they cannot be read (Windows, an exited terminal, an older server).
@@ -590,6 +597,16 @@ pub struct Terminal {
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_history: bool,
+}
+
+/// What [`Terminal::memory_bytes`] measures (#1606).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryKind {
+    /// Proportional set size: a shared page counts in each process by its share.
+    Pss,
+    /// Resident set size: a shared page counts fully in each process that maps it.
+    Rss,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the
@@ -859,66 +876,6 @@ pub struct AgentTranscriptResult {
     /// `list`, `entries` or `main`, see "Agent transcripts" in docs/protocol.md).
     #[serde(default)]
     pub updates: Vec<Value>,
-}
-
-/// A merged pull request of `worktree.cleanup`: its head branch and number.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MergedPull {
-    pub branch: String,
-    pub number: u64,
-}
-
-/// Params of `worktree.cleanup` (#284): "Clean up merged tasks" in the clone of `owner/repo`
-/// under `reposDir` of the server's user config. `merged` comes from the client's `gh`; only the
-/// git work runs on the server's machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorktreeCleanup {
-    pub owner: String,
-    pub repo: String,
-    pub merged: Vec<MergedPull>,
-    /// A space of this server that is never touched (the client's focused one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub focused_space: Option<String>,
-    /// Remove without the project's teardown when the project file is not trusted.
-    #[serde(default)]
-    pub skip_teardown: bool,
-}
-
-/// A worktree `worktree.cleanup` removed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CleanupRemoved {
-    pub path: String,
-    pub branch: String,
-    pub pr: u64,
-    pub branch_deleted: bool,
-    /// Why the branch was kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-}
-
-/// A worktree `worktree.cleanup` left, with the reason and the command to remove it by hand.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CleanupLeft {
-    pub path: String,
-    pub branch: String,
-    pub pr: u64,
-    pub reason: String,
-    pub command: String,
-}
-
-/// Result of `worktree.cleanup`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorktreeCleanupResult {
-    /// The clone on the server's machine; `None` when there is none (nothing to clean up).
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub removed: Vec<CleanupRemoved>,
-    #[serde(default)]
-    pub left: Vec<CleanupLeft>,
-    /// The project file has a teardown but is not trusted on that machine: nothing was removed.
-    #[serde(default)]
-    pub teardown_untrusted: bool,
 }
 
 /// What a client is, said on `events.subscribe` (ADR 0006).
