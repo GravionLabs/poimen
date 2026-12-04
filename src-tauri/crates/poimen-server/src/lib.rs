@@ -41,6 +41,8 @@ mod runs;
 mod scheduler;
 mod scripts;
 mod settings_reread;
+mod space_ops;
+use space_ops::{check_lane_id, push_space};
 pub mod stdio;
 mod store;
 mod stream;
@@ -72,10 +74,10 @@ use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
     ServerShutdown, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
-    SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, SpaceRename, TabClose, TabCreate,
-    TabPlace, TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClearTokens,
-    TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent,
-    TerminalReportTokens, TerminalResize, TerminalStatus,
+    SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace,
+    TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClearTokens, TerminalClose,
+    TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent, TerminalReportTokens,
+    TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -1093,7 +1095,8 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         }
         "space.create" => space_create(shared, parsed(request)?),
         "space.apply_layout" => space_apply_layout(shared, parsed(request)?),
-        "space.rename" => space_rename(shared, parsed(request)?),
+        "space.rename" => space_ops::space_rename(shared, parsed(request)?),
+        "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
@@ -1200,6 +1203,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
             "issue needs a number and a URL".into(),
         ));
     }
+    p.status.as_deref().map(check_lane_id).transpose()?;
     if !p.layout {
         let mut inner = lock(&shared.inner);
         let space = Space {
@@ -1209,7 +1213,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
             issue: p.issue,
             ..Default::default()
         };
-        inner.layout.spaces.push(space.clone());
+        let space = push_space(shared, &mut inner, space, p.status.as_deref());
         shared.persist(&inner);
         shared.publish(Event::SpaceCreated {
             space: space.clone(),
@@ -1233,6 +1237,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
     let build = create::Build {
         env: p.env,
         issue: p.issue,
+        status: p.status,
         ..build
     };
     let (mut created, typing) = build_space(shared, name, build)?;
@@ -1349,7 +1354,7 @@ fn build_space(
         issue: build.issue.clone(),
         ..Default::default()
     };
-    inner.layout.spaces.push(space.clone());
+    let space = push_space(shared, &mut inner, space, build.status.as_deref());
     shared.publish(Event::SpaceCreated { space });
     let built = match build_tabs(shared, &mut inner, &space_id, build) {
         Ok(built) => built,
@@ -1584,24 +1589,6 @@ fn build_tabs(
         setup_started,
         typing,
     })
-}
-
-fn space_rename(shared: &Shared, p: SpaceRename) -> ApiResult {
-    let name = require_name(&p.name)?;
-    let mut inner = lock(&shared.inner);
-    let space = inner
-        .layout
-        .spaces
-        .iter_mut()
-        .find(|s| s.id == p.space_id)
-        .ok_or_else(|| not_found("space", &p.space_id))?;
-    space.name = name;
-    let space = space.clone();
-    shared.persist(&inner);
-    shared.publish(Event::SpaceRenamed {
-        space: space.clone(),
-    });
-    Ok(json!({ "space": space }))
 }
 
 fn space_close(shared: &Shared, p: SpaceClose) -> ApiResult {

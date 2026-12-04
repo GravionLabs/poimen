@@ -1,0 +1,21 @@
+<app-dialog-shell [heading]="title" size="lg" (cancelled)="closed.emit()">
+  <div class="preview"><app-terminal-view [pane]="pane" [wanted]="wanted()" /></div>
+  <div class="dialog-buttons">
+    <button hx-button type="button" variant="outlined" severity="secondary" (click)="closed.emit()">
+      Close
+    </button>
+    @if (wanted() === "observe") {
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        class="take-control"
+        hx-tooltip="Send your input to this terminal"
+        (click)="wanted.set('control')"
+      >
+        Take control
+      </button>
+    }
+    <button hx-button type="button" class="open-tab" (click)="openTab.emit()">Open tab</button>
+  </div>
+</app-dialog-shell>
