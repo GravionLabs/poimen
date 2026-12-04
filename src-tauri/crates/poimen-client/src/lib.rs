@@ -19,6 +19,7 @@ pub mod agent;
 mod connector_tests;
 pub mod pipe;
 mod scripts;
+mod space_requests;
 pub mod ssh;
 #[cfg(test)]
 mod test_socket;
@@ -28,8 +29,8 @@ use poimen_protocol::{
     AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event,
     MachineCheckResult, PingResult, RepoEnsure, RepoEnsureResult, Request, ServerLine, SetColors,
     Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
-    SpaceList, SpaceRename, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit,
-    TabSplit, TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
+    TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
     TerminalInput, TerminalList, TerminalRename, TerminalResize, WorktreeCleanup,
     WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
 };
@@ -583,17 +584,6 @@ impl Client {
         params: &SpaceApplyLayout,
     ) -> Result<SpaceApplyLayoutResult, ClientError> {
         self.typed("space.apply_layout", to_value(params), None)
-    }
-
-    pub fn rename_space(&self, space_id: &str, name: &str) -> Result<Space, ClientError> {
-        self.typed(
-            "space.rename",
-            to_value(&SpaceRename {
-                space_id: space_id.into(),
-                name: name.into(),
-            }),
-            Some("space"),
-        )
     }
 
     pub fn close_space(&self, space_id: &str) -> Result<(), ClientError> {

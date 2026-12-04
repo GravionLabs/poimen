@@ -21,6 +21,7 @@ pub mod report;
 mod schedule;
 mod scripts;
 mod space_issue;
+mod space_status;
 mod space_trust;
 pub mod status;
 mod tab_requests;
@@ -43,6 +44,7 @@ pub use grant::{
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
+pub use space_status::{LANE_ID_MAX, SpaceSetStatus, is_lane_id};
 pub use space_trust::*;
 pub use status::*;
 pub use tab_requests::*;
@@ -368,6 +370,12 @@ pub struct Space {
     /// The linked issue (#1478, additive); absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<SpaceIssue>,
+    /// The board lane id (#1374, ADR 0028, additive); absent: the default lane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// The rank within the lane on this server, lowest first; set with `status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_order: Option<u64>,
 }
 
 /// How a split arranges its two children: `right` puts the second one right of the first,
@@ -971,6 +979,9 @@ pub struct SpaceCreate {
     /// The issue the new space is linked to (#1478, additive); an older server ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<SpaceIssue>,
+    /// The lane the new space starts in (#1374, a lane id); an older server ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 fn yes() -> bool {
@@ -988,6 +999,7 @@ impl SpaceCreate {
             command: None,
             env: BTreeMap::new(),
             issue: None,
+            status: None,
         }
     }
 
@@ -1022,58 +1034,6 @@ pub struct SpaceCreated {
 pub enum SpaceCreateResult {
     TrustRequired { trust_required: TrustRequired },
     Created(SpaceCreated),
-}
-
-/// `space.apply_layout` (protocol 6): builds a layout into an existing space as new tabs, after
-/// the same trust handshake as `space.create`. Without `preset` the layout is the one the server
-/// resolves for `cwd` like `space.create` does (rebuilding a space whose terminals are gone),
-/// with the project's `setup` tab; with `preset` it is that preset of the project file (one new
-/// tab, no setup).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpaceApplyLayout {
-    pub space_id: String,
-    /// Defaults to the space's `cwd`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
-    /// The name of a preset of the project file; absent: the resolved layout of the space.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset: Option<String>,
-    /// The user's answer to a `trust_required` result; absent on the first send.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trust: Option<TrustAnswer>,
-    /// Extra environment, added after the server's own variables (`POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` stay).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-}
-
-impl SpaceApplyLayout {
-    /// The resolved layout of the space, in its own directory, without a trust answer yet.
-    pub fn resolved(space_id: impl Into<String>) -> Self {
-        Self {
-            space_id: space_id.into(),
-            cwd: None,
-            preset: None,
-            trust: None,
-            env: BTreeMap::new(),
-        }
-    }
-
-    /// The preset `name` of the project file, without a trust answer yet.
-    pub fn preset(space_id: impl Into<String>, name: impl Into<String>) -> Self {
-        Self {
-            preset: Some(name.into()),
-            ..Self::resolved(space_id)
-        }
-    }
-}
-
-/// Result of `space.apply_layout`: the space with the tabs it built (only the new ones, in
-/// order), or the trust question (nothing created).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum SpaceApplyLayoutResult {
-    TrustRequired { trust_required: TrustRequired },
-    Applied(SpaceCreated),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

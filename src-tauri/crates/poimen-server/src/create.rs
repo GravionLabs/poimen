@@ -37,6 +37,8 @@ pub(crate) struct Build {
     pub(crate) env: std::collections::BTreeMap<String, String>,
     /// The issue a new space is linked to (#1478).
     pub(crate) issue: Option<poimen_protocol::SpaceIssue>,
+    /// The lane a new space starts in (#1374).
+    pub(crate) status: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -227,6 +229,7 @@ pub(crate) fn prepare(
         setup_wait,
         env: Default::default(),
         issue: None,
+        status: None,
     }))
 }
 
