@@ -75,7 +75,7 @@ export interface MainSnapshot {
 
 export type SubagentUpdate =
   | { kind: "list"; agents: SubagentInfo[] }
-  | ({ kind: "main" } & MainSnapshot)
+  | ({ kind: "main"; last_message?: string; last_prompt?: string } & MainSnapshot)
   | { kind: "entries"; agent_id: string; entries: TranscriptEntry[] };
 
 /** Payload of the `subagents` Tauri event. */
@@ -196,7 +196,19 @@ export function parseSubagentEvent(raw: unknown): SubagentEvent | null {
           : [];
       },
     );
-    return { session: raw["session"], update: { kind: "main", calls, tools, usage } };
+    const last_message = str(update["last_message"]);
+    const last_prompt = str(update["last_prompt"]);
+    return {
+      session: raw["session"],
+      update: {
+        kind: "main",
+        calls,
+        tools,
+        usage,
+        ...(last_message ? { last_message } : {}),
+        ...(last_prompt ? { last_prompt } : {}),
+      },
+    };
   }
   if (update["kind"] === "entries" && typeof update["agent_id"] === "string") {
     const list = Array.isArray(update["entries"]) ? update["entries"] : [];
