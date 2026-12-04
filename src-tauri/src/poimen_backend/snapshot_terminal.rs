@@ -66,6 +66,7 @@ pub(super) fn snapshot_terminal(
         survives_restart: terminal.survives_restart,
         memory_bytes: terminal.memory_bytes,
         memory_kind: terminal.memory_kind,
+        cpu_percent: terminal.cpu_percent,
         listening_ports: terminal.listening_ports.clone(),
         program: terminal.program.clone(),
         // The mark on a terminal whose host is older than the bundled one (#606).

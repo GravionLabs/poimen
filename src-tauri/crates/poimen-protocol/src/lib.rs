@@ -17,6 +17,7 @@ pub mod files;
 mod grant;
 pub mod host;
 pub mod lead;
+mod machine_check;
 pub mod report;
 mod schedule;
 mod scripts;
@@ -42,6 +43,7 @@ pub use grant::{
     AgentGrantRevoke, AgentGrants, GRANT_DEFAULT_SECS, GRANT_MAX_SECS, GRANT_WAIT_MS,
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
+pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
@@ -587,6 +589,12 @@ pub struct Terminal {
     /// value. Absent from older servers, which read it as `rss`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_kind: Option<MemoryKind>,
+    /// The CPU load of the child of the terminal's host and its descendants in percent of one
+    /// core, summed over the tree and rounded (#1607): `%cpu` of the same `ps` table as
+    /// `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot
+    /// be read (Windows, an exited terminal, an older server).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<u32>,
     /// The TCP ports the child of the terminal's host and its descendants listen on, sorted
     /// (#1375); only in `terminal.list`, read at most every 10 s. Empty when none; absent where
     /// they cannot be read (Windows, an exited terminal, an older server).
@@ -746,46 +754,6 @@ pub struct PingResult {
     /// sorted. Absent from older servers.
     #[serde(default)]
     pub clients: Vec<ClientKind>,
-}
-
-/// The outcome of one check of `machine.check`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CheckStatus {
-    Ok,
-    /// Something tasks need is missing.
-    Missing,
-    /// Something optional is missing (one of two agents, a hook integration).
-    Warning,
-}
-
-/// One check of `machine.check`: `id` is `server`, `git`, `gh`, `gh_auth`, `claude`, `copilot`,
-/// `hooks_claude` or `hooks_copilot`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MachineCheckItem {
-    pub id: String,
-    pub status: CheckStatus,
-    /// What was found (a path, a version) or why it failed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-    /// The command to run on the machine to fix it; poimen never runs it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fix: Option<String>,
-}
-
-/// Result of `machine.check` (since protocol 6, additive).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MachineCheckResult {
-    pub version: String,
-    pub protocol: u32,
-    pub checks: Vec<MachineCheckItem>,
-}
-
-impl MachineCheckResult {
-    /// No check is `missing` (warnings do not count).
-    pub fn ok(&self) -> bool {
-        self.checks.iter().all(|c| c.status != CheckStatus::Missing)
-    }
 }
 
 /// Params of `repo.ensure` (#282): the GitHub repository `owner/repo`, at its path under

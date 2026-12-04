@@ -1,10 +1,11 @@
-//! Memory per terminal (#971): the child of a PTY host and its descendants.
+//! Memory (#971) and CPU load (#1607) per terminal: the child of a PTY host and its
+//! descendants.
 //!
-//! One `ps -A -o pid=,ppid=,rss=` run (Linux procps, macOS) gives the process table; it is kept
-//! for [`MAX_AGE`] and read again only by a request after that, never by a poll. On Linux the
-//! value is the sum of PSS (#1606) from `/proc/<pid>/smaps_rollup` of the tree's processes, read
+//! One `ps -A -o pid=,ppid=,rss=,%cpu=` run (Linux procps, macOS) gives the process table; it is
+//! kept for [`MAX_AGE`] and read again only by a request after that, never by a poll. On Linux the
+//! memory is the sum of PSS (#1606) from `/proc/<pid>/smaps_rollup` of the tree's processes, read
 //! once per table and kept with it; a process whose file cannot be read counts with its RSS.
-//! Elsewhere it is the sum of RSS. Windows has no such command: the value stays absent there.
+//! Elsewhere it is the sum of RSS. Windows has no such command: the values stay absent there.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -18,8 +19,19 @@ use crate::{ApiResult, Shared, lock, ports};
 /// How old the process table may be before `terminal.list` reads it again.
 pub(crate) const MAX_AGE: Duration = Duration::from_secs(30);
 
-/// `pid` to (parent pid, resident kilobytes).
-pub(crate) type Table = HashMap<u32, (u32, u64)>;
+/// One row of the process table.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Proc {
+    pub ppid: u32,
+    /// Resident kilobytes.
+    pub rss_kb: u64,
+    /// `%cpu` of `ps`: percent of one core (procps: over the process's lifetime; macOS: decayed
+    /// over the last minute).
+    pub cpu: f64,
+}
+
+/// `pid` to its row.
+pub(crate) type Table = HashMap<u32, Proc>;
 
 /// The process table and when it was read, with the PSS (kilobytes) of the processes a list
 /// asked for since then (`None`: the process's PSS cannot be read).
@@ -40,6 +52,11 @@ impl Cache {
             self.read = Some((now, read()));
             self.pss.clear();
         }
+        self.current()
+    }
+
+    /// The table last read, without reading it again.
+    pub fn current(&self) -> Option<&Table> {
         self.read.as_ref().and_then(|(_, t)| t.as_ref())
     }
 
@@ -57,7 +74,7 @@ impl Cache {
         for pid in tree(table, root)? {
             let value = *self.pss.entry(pid).or_insert_with(|| pss(pid));
             any_pss |= value.is_some();
-            kb += value.unwrap_or(table[&pid].1);
+            kb += value.unwrap_or(table[&pid].rss_kb);
         }
         let kind = if any_pss {
             MemoryKind::Pss
@@ -68,7 +85,7 @@ impl Cache {
     }
 }
 
-/// `terminal.list`: the terminals with the memory (the table is read at most every
+/// `terminal.list`: the terminals with the memory and the CPU load (the table is read at most every
 /// [`MAX_AGE`]) and the listening ports (#1375, at most every [`ports::MAX_AGE`]) of the running
 /// ones. A terminal whose ports differ from the last list publishes `terminal.ports_changed`.
 pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
@@ -112,6 +129,10 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
                     let memory = pid.and_then(|pid| cache.tree_memory(pid, read_pss));
                     info.memory_bytes = memory.map(|(bytes, _)| bytes);
                     info.memory_kind = memory.map(|(_, kind)| kind);
+                    info.cpu_percent = cache
+                        .current()
+                        .zip(pid)
+                        .and_then(|(t, pid)| tree_cpu(t, pid));
                     info.listening_ports = ports
                         .as_ref()
                         .zip(pid)
@@ -133,7 +154,7 @@ pub(crate) fn read_table() -> Option<Table> {
         return None;
     }
     let out = gui_path::command("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss="])
+        .args(["-A", "-o", "pid=,ppid=,rss=,%cpu="])
         .output()
         .ok()?;
     out.status
@@ -161,23 +182,36 @@ pub(crate) fn pss_in(proc: &Path, pid: u32) -> Option<u64> {
     })
 }
 
-/// Parses `pid ppid rss` lines (rss in kilobytes); lines that do not fit are skipped.
+/// Parses `pid ppid rss %cpu` lines (rss in kilobytes, `%cpu` with a point or a comma);
+/// lines that do not fit are skipped.
 pub(crate) fn parse(text: &str) -> Table {
     text.lines()
         .filter_map(|line| {
-            let mut f = line.split_whitespace().map(|v| v.parse::<u64>().ok());
-            let (pid, ppid, rss) = (f.next()??, f.next()??, f.next()??);
-            Some((u32::try_from(pid).ok()?, (u32::try_from(ppid).ok()?, rss)))
+            let mut f = line.split_whitespace();
+            let pid = f.next()?.parse::<u32>().ok()?;
+            let ppid = f.next()?.parse::<u32>().ok()?;
+            let rss_kb = f.next()?.parse::<u64>().ok()?;
+            let cpu = f.next()?.replace(',', ".").parse::<f64>().ok()?;
+            (cpu.is_finite() && cpu >= 0.0).then_some((pid, Proc { ppid, rss_kb, cpu }))
         })
         .collect()
+}
+
+/// The CPU load of `root` and all its descendants in percent of one core, rounded; `None` when
+/// `root` is not in the table.
+pub(crate) fn tree_cpu(table: &Table, root: u32) -> Option<u32> {
+    let total: f64 = tree(table, root)?.iter().map(|pid| table[pid].cpu).sum();
+    // Saturating float-to-int cast; the sum is finite and not negative.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Some(total.round() as u32)
 }
 
 /// `root` and all its descendants, `root` first; `None` when `root` is not in the table.
 pub(crate) fn tree(table: &Table, root: u32) -> Option<Vec<u32>> {
     table.get(&root)?;
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-    for (pid, (ppid, _)) in table {
-        children.entry(*ppid).or_default().push(*pid);
+    for (pid, row) in table {
+        children.entry(row.ppid).or_default().push(*pid);
     }
     let mut out = vec![root];
     let mut stack = vec![root];
@@ -197,7 +231,7 @@ pub(crate) fn tree(table: &Table, root: u32) -> Option<Vec<u32>> {
 mod tests {
     use super::*;
 
-    const PS: &str = "    1     0  1000\n  10     1   200\n  11    10   300\n  12    11    50\n  20     1   999\nbad line\n";
+    const PS: &str = "    1     0  1000  0.0\n  10     1   200  1.5\n  11    10   300 40.2\n  12    11    50  0,4\n  20     1   999 99.0\nbad line\n  30     1   100\n";
 
     /// A cache holding the table of `ps`.
     fn cache(ps: &str) -> Cache {
@@ -225,9 +259,26 @@ mod tests {
     }
 
     #[test]
+    fn sums_the_cpu_of_the_child_and_its_descendants_only() {
+        let t = parse(PS);
+        assert_eq!(t[&12].cpu, 0.4);
+        assert_eq!(tree_cpu(&t, 10), Some(42));
+        assert_eq!(tree_cpu(&t, 12), Some(0));
+        assert_eq!(tree_cpu(&t, 20), Some(99));
+        assert_eq!(tree_cpu(&t, 99), None);
+    }
+
+    #[test]
+    fn a_row_without_a_valid_cpu_is_skipped() {
+        let t = parse("1 0 10 abc\n2 0 10 -1.0\n3 0 10 NaN\n4 0 10 0.0\n");
+        assert_eq!(t.keys().copied().collect::<Vec<_>>(), vec![4]);
+    }
+
+    #[test]
     fn a_cycle_is_counted_once() {
-        let mut c = cache("1 2 10\n2 1 20\n");
+        let mut c = cache("1 2 10 1.0\n2 1 20 2.0\n");
         assert_eq!(c.tree_memory(1, NO_PSS), Some((30 * 1024, MemoryKind::Rss)));
+        assert_eq!(tree_cpu(c.current().unwrap(), 1), Some(3));
     }
 
     /// A fake `/proc` with a `smaps_rollup` for each `(pid, pss kilobytes)`.
@@ -314,5 +365,6 @@ mod tests {
             MemoryKind::Rss
         };
         assert_eq!(kind, want);
+        assert!(tree_cpu(cache.current().unwrap(), std::process::id()).is_some());
     }
 }
