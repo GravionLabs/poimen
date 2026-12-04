@@ -49,7 +49,7 @@ poimen-client = { path = "crates/poimen-client" }
 poimen-core = { path = "crates/poimen-core" }
 poimen-protocol = { path = "crates/poimen-protocol" }
 # The format and the listing of agent scripts (ADR 0019 "In the apps"); a git dependency pinned to a tag.
-agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.0" }
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 # The atomic file write of the preview editor (`file_write.rs`) and the test directories.
 tempfile = "3"
 # The trash of the system for "Delete" in the file tree (`file_ops.rs`).

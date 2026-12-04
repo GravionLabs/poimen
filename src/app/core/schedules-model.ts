@@ -16,13 +16,25 @@ export interface ScheduleRun {
   outcome: ScheduleOutcome;
 }
 
+/** `command`: an entry of `schedules[]`; `script`: a registered agent script (#1096, protocol 14). */
+export type ScheduleKind = "command" | "script";
+
 export interface Schedule {
   key: string;
+  /** Absent from a server before protocol 14: `command`. */
+  kind?: ScheduleKind;
   cron: string;
   timezone: string;
+  /** The directory of the run; the repository root of a script. */
   dir: string;
+  /** The task mode; the script path relative to the root for a script. */
   mode: string;
+  /** A script: its repository root and its path relative to it. */
+  root?: string;
+  path?: string;
   enabled: boolean;
+  /** Why the schedule cannot run (a script); it then has no `next_ms`. */
+  reason?: string;
   next_ms?: number;
   last?: ScheduleResult;
   runs?: ScheduleRun[];
@@ -83,8 +95,8 @@ export interface ScheduleHint {
  * `null` without a schedule that would run.
  */
 export function scheduleHint(list: ScheduleList, now: number): ScheduleHint | null {
-  // While paused the server sends no `next_ms`, so any enabled schedule counts.
-  if (list.paused && list.schedules.some((s) => s.enabled)) {
+  // While paused the server sends no `next_ms`, so any enabled schedule that could run counts.
+  if (list.paused && list.schedules.some((s) => s.enabled && !s.reason)) {
     return { text: "Schedules paused", tooltip: "No schedule runs while they are paused" };
   }
   const [next] = activeSchedules(list).sort((a, b) => a.next_ms - b.next_ms);
@@ -93,6 +105,11 @@ export function scheduleHint(list: ScheduleList, now: number): ScheduleHint | nu
     text: `Schedules · next ${shortTime(next.next_ms, now)}`,
     tooltip: `Next: ${next.mode} in ${next.dir}`,
   };
+}
+
+/** The schedules of `schedules[]` in the user config: a script schedule is switched elsewhere. */
+export function commandSchedules(list: ScheduleList): Schedule[] {
+  return list.schedules.filter((s) => (s.kind ?? "command") === "command");
 }
 
 /** A local time as `09:00`, with the day (`Jan 10 09:00`) when it is not the day of `now`. */

@@ -10,8 +10,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agent-scripts"
-version = "0.1.0"
-source = "git+https://github.com/GravionLabs/agent-scripts?tag=v0.1.0#cac301bde41feb0e489c3f523e508a0d3bc807d0"
+version = "0.1.1"
+source = "git+https://github.com/GravionLabs/agent-scripts?tag=v0.1.1#ac8daa356cdfb09de72c581f61135fd88485d237"
 dependencies = [
  "clap",
  "ctrlc",
@@ -3583,6 +3583,7 @@ dependencies = [
 name = "poimen-server"
 version = "0.50.0"
 dependencies = [
+ "agent-scripts",
  "alacritty_terminal",
  "base64 0.23.1",
  "poimen-client",

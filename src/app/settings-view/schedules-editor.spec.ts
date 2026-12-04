@@ -80,6 +80,25 @@ describe("SchedulesEditor", () => {
     ]);
   });
 
+  it("leaves out the schedules of agent scripts", async () => {
+    const script = {
+      key: "script|/repo|.agents/scripts/tidy.md|0 9 * * *|UTC",
+      kind: "script" as const,
+      cron: "0 9 * * *",
+      timezone: "UTC",
+      dir: "/repo",
+      mode: ".agents/scripts/tidy.md",
+      root: "/repo",
+      path: ".agents/scripts/tidy.md",
+      enabled: true,
+      next_ms: new Date(2026, 0, 11, 9, 0).getTime(),
+    };
+    const host = (await setup(() => ({ ...LIST, schedules: [...LIST.schedules, script] })))
+      .nativeElement as HTMLElement;
+    expect(texts(host, "schedule-next")).toEqual(["Next: 2026-01-11 09:00", "Next: Off"]);
+    expect(host.querySelector('[aria-label="Run .agents/scripts/tidy.md in /repo"]')).toBeNull();
+  });
+
   it("switches a schedule off and reads the list again", async () => {
     const fixture = await setup();
     const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(

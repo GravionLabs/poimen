@@ -1,7 +1,7 @@
 import { HxCheckbox, HxMessage } from "@gravionlabs/helix-ui";
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from "@angular/core";
 import { Schedules } from "../core/schedules";
-import { lastResultText, nextRunText } from "../core/schedules-model";
+import { commandSchedules, lastResultText, nextRunText } from "../core/schedules-model";
 
 /**
  * Settings page "Schedules" (#1000): the schedules of the user config with their next run and
@@ -19,10 +19,11 @@ export class SchedulesEditor {
   private readonly schedules = inject(Schedules);
 
   protected readonly rows = computed(() => {
-    const { paused, schedules } = this.schedules.list();
-    return schedules.map((s) => ({
+    const list = this.schedules.list();
+    // A script schedule's switch is `triggers.disabledScripts`, not `schedules[]` (#1358).
+    return commandSchedules(list).map((s) => ({
       ...s,
-      next: nextRunText(s, paused),
+      next: nextRunText(s, list.paused),
       result: lastResultText(s.last),
     }));
   });

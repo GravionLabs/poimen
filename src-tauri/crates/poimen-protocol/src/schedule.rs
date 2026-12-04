@@ -1,6 +1,7 @@
 //! `schedule.list` (#1000, ADR 0020): the schedules of the user config with their next run, last
 //! result and the runs the server started for them. `schedule.alerts` and `schedule.ack_alerts`
-//! (#1308): the failed runs and skips no app has acknowledged.
+//! (#1308): the failed runs and skips no app has acknowledged. `schedule.register` and
+//! `schedule.unregister` (#1096, protocol 14): the schedules of trusted project agent scripts.
 
 use serde::{Deserialize, Serialize};
 
@@ -42,18 +43,45 @@ pub struct ScheduleRun {
     pub outcome: ScheduleOutcome,
 }
 
+/// What a schedule starts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleKind {
+    /// The command of a task mode, an entry of `schedules[]` of the user config (#1000).
+    #[default]
+    Command,
+    /// A trigger of a registered agent script (#1096).
+    Script,
+}
+
 /// One schedule as the server sees it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleInfo {
-    /// Identifies the schedule: its directory, mode, cron expression and time zone.
+    /// Identifies the schedule: for a command its directory, mode, cron expression and time zone;
+    /// for a script `script|<root>|<path>|<cron>|<timezone>`.
     pub key: String,
+    /// Absent from a server before protocol 14: `command`.
+    #[serde(default)]
+    pub kind: ScheduleKind,
+    /// Empty for a script whose triggers cannot be read.
     pub cron: String,
     pub timezone: String,
+    /// The directory of the run; the repository root for a script.
     pub dir: String,
+    /// The task mode; the script path relative to the root for a script.
     pub mode: String,
+    /// A script: the repository root of the registration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    /// A script: its path relative to the root, `/` separated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     pub enabled: bool,
-    /// The next due time; absent for a switched off schedule, during the global pause and for an
-    /// expression that never matches.
+    /// Why the schedule cannot run (a script only); it then has no next due time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The next due time; absent for a switched off schedule, during the global pause, for one
+    /// that cannot run and for an expression that never matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -109,6 +137,32 @@ pub struct ScheduleAckAlerts {
     pub up_to: u64,
 }
 
+/// Params of `schedule.register`: the schedule of a trusted project script (#1096). Registering
+/// the same `root` and `path` again replaces the hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleRegister {
+    /// The repository root, absolute.
+    pub root: String,
+    /// The script file relative to `root`, `/` separated.
+    pub path: String,
+    /// The SHA-256 (lowercase hex) of the content the user trusted with the schedule consent.
+    pub sha256: String,
+}
+
+/// Params of `schedule.unregister`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleUnregister {
+    pub root: String,
+    pub path: String,
+}
+
+/// Result of `schedule.unregister`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleUnregistered {
+    /// `false` when nothing was registered for the script.
+    pub removed: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +196,59 @@ mod tests {
         assert!(!bare.paused);
         assert_eq!(bare.schedules[0].next_ms, None);
         assert!(bare.schedules[0].runs.is_empty());
+    }
+
+    #[test]
+    fn a_script_schedule_parses_and_an_old_entry_is_a_command() {
+        let text = r#"{"paused":false,"schedules":[{"key":"script|/r|.agents/scripts/a.md|0 9 * * *|UTC",
+            "kind":"script","cron":"0 9 * * *","timezone":"UTC","dir":"/r",
+            "mode":".agents/scripts/a.md","root":"/r","path":".agents/scripts/a.md",
+            "enabled":true,"reason":"the harness copilot refuses a triggered run"}]}"#;
+        let list: ScheduleList = serde_json::from_str(text).unwrap();
+        let s = &list.schedules[0];
+        assert_eq!(s.kind, ScheduleKind::Script);
+        assert_eq!(s.root.as_deref(), Some("/r"));
+        assert_eq!(s.path.as_deref(), Some(".agents/scripts/a.md"));
+        assert_eq!(
+            s.reason.as_deref(),
+            Some("the harness copilot refuses a triggered run")
+        );
+        let back: ScheduleList =
+            serde_json::from_str(&serde_json::to_string(&list).unwrap()).unwrap();
+        assert_eq!(back, list);
+
+        let old: ScheduleInfo = serde_json::from_str(
+            r#"{"key":"k","cron":"* * * * *","timezone":"UTC","dir":"/r","mode":"m","enabled":true}"#,
+        )
+        .unwrap();
+        assert_eq!(old.kind, ScheduleKind::Command);
+        assert_eq!((old.root, old.path, old.reason), (None, None, None));
+        let json = serde_json::to_value(ScheduleInfo::default()).unwrap();
+        assert_eq!(json["kind"], "command");
+    }
+
+    #[test]
+    fn schedule_register_and_unregister_parse() {
+        let register: ScheduleRegister =
+            serde_json::from_str(r#"{"root":"/r","path":".agents/scripts/a.md","sha256":"ab12"}"#)
+                .unwrap();
+        assert_eq!(
+            register,
+            ScheduleRegister {
+                root: "/r".into(),
+                path: ".agents/scripts/a.md".into(),
+                sha256: "ab12".into(),
+            }
+        );
+        assert!(
+            serde_json::from_str::<ScheduleRegister>(r#"{"root":"/r","path":"a.md"}"#).is_err()
+        );
+        let unregister: ScheduleUnregister =
+            serde_json::from_str(r#"{"root":"/r","path":".agents/scripts/a.md"}"#).unwrap();
+        assert_eq!(unregister.path, ".agents/scripts/a.md");
+        assert!(serde_json::from_str::<ScheduleUnregister>(r#"{"root":"/r"}"#).is_err());
+        let removed: ScheduleUnregistered = serde_json::from_str(r#"{"removed":true}"#).unwrap();
+        assert!(removed.removed);
     }
 
     #[test]

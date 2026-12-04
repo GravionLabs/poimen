@@ -1,0 +1,274 @@
+//! Schedules of agent scripts (#1096, ADR 0020 "Scheduler"): the app registers the schedule of a
+//! trusted project script (repository root, relative path, trusted hash) after the schedule
+//! consent, and the server keeps the registration in `server.json`. `schedule.list` reads the
+//! script once per listing for its `triggers` and says why it cannot run. Nothing fires yet: the
+//! firing re-reads the file at each due time (sibling of #1096).
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path};
+
+use agent_scripts::{dir, expand, format, harness};
+use poimen_core::schedules::{Schedules, Timing, script_path};
+use poimen_core::script_trust::TrustedScripts;
+use poimen_core::trust::sha256_hex;
+use poimen_protocol::{
+    ErrorCode, ScheduleInfo, ScheduleKind, ScheduleRegister, ScheduleUnregister,
+    ScheduleUnregistered,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{ApiResult, Shared, lock};
+
+/// The built-in variables nobody gives to a scheduled run.
+const UNATTENDED: [&str; 2] = ["file", "selection"];
+
+/// What `server.json` keeps of a registered script schedule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ScriptRegistration {
+    /// The repository root, absolute.
+    pub(crate) root: String,
+    /// Relative to `root`, `/` separated.
+    pub(crate) path: String,
+    /// The hash the user trusted with the schedule consent.
+    pub(crate) sha256: String,
+    /// Every due time up to here is handled: a registration counts from the time it was made
+    /// (or its hash replaced) and has nothing to catch up.
+    pub(crate) handled_ms: u64,
+}
+
+/// The registrations by root and path.
+pub(crate) type Registrations = BTreeMap<(String, String), ScriptRegistration>;
+
+/// The checked `root`, `path` and hash of a request.
+fn checked(root: &str, path: &str) -> Result<(String, String), String> {
+    if !Path::new(root).is_absolute() {
+        return Err("root must be an absolute directory".into());
+    }
+    let path = script_path(path);
+    let inside = format::path_stays_inside(&path)
+        && !Path::new(&path)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir));
+    if path.is_empty() || !inside {
+        return Err("path must be a file below root, relative to it".into());
+    }
+    Ok((root.to_owned(), path))
+}
+
+fn checked_hash(sha256: &str) -> Result<String, String> {
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("sha256 must be 64 hexadecimal digits".into());
+    }
+    Ok(sha256.to_ascii_lowercase())
+}
+
+/// `schedule.register`: keeps (or replaces the hash of) the registration of a script.
+pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
+    let invalid = |e: String| (ErrorCode::InvalidParams, e);
+    let (root, path) = checked(&params.root, &params.path).map_err(invalid)?;
+    let sha256 = checked_hash(&params.sha256).map_err(invalid)?;
+    let now = shared.clock_ms();
+    let mut inner = lock(&shared.inner);
+    let key = (root.clone(), path.clone());
+    let before = inner.schedules.scripts.get(&key).cloned();
+    if before.as_ref().is_some_and(|r| r.sha256 == sha256) {
+        return Ok(json!({}));
+    }
+    inner.schedules.scripts.insert(
+        key.clone(),
+        ScriptRegistration {
+            root,
+            path,
+            sha256,
+            handled_ms: now,
+        },
+    );
+    if !shared.persist(&inner) {
+        match before {
+            Some(old) => inner.schedules.scripts.insert(key, old),
+            None => inner.schedules.scripts.remove(&key),
+        };
+        return Err((
+            ErrorCode::Internal,
+            "server.json could not be written".into(),
+        ));
+    }
+    Ok(json!({}))
+}
+
+/// `schedule.unregister`: forgets the registration of a script.
+pub(super) fn unregister(shared: &Shared, params: ScheduleUnregister) -> ApiResult {
+    let (root, path) =
+        checked(&params.root, &params.path).map_err(|e| (ErrorCode::InvalidParams, e))?;
+    let mut inner = lock(&shared.inner);
+    let key = (root, path);
+    let Some(old) = inner.schedules.scripts.remove(&key) else {
+        return Ok(json!(ScheduleUnregistered { removed: false }));
+    };
+    if !shared.persist(&inner) {
+        inner.schedules.scripts.insert(key, old);
+        return Err((
+            ErrorCode::Internal,
+            "server.json could not be written".into(),
+        ));
+    }
+    Ok(json!(ScheduleUnregistered { removed: true }))
+}
+
+/// One trigger of a script: its cron expression and time zone as written, and the timing or why
+/// it has none.
+struct Trigger {
+    cron: String,
+    timezone: String,
+    timing: Result<Timing, String>,
+}
+
+/// The trigger `i` of the frontmatter: `{schedule: "<cron>", timezone: "<tz>"}` (ADR 0020).
+fn trigger(i: usize, value: &Value) -> Trigger {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|v| !v.is_empty())
+    };
+    let (cron, timezone) = (text("schedule"), text("timezone"));
+    let timing = match (&cron, &timezone) {
+        (Some(cron), Some(timezone)) => Timing::parse(cron, timezone),
+        (None, _) => Err("schedule must be a non-empty string".into()),
+        (_, None) => Err("timezone must be a non-empty string".into()),
+    }
+    .map_err(|e| format!("triggers[{i}]: {e}"));
+    Trigger {
+        cron: cron.unwrap_or_default(),
+        timezone: timezone.unwrap_or_default(),
+        timing,
+    }
+}
+
+/// Why the script itself cannot be scheduled, whatever its triggers say.
+fn script_reason(script: &format::Script) -> Option<String> {
+    if let Some((name, _)) = script
+        .inputs
+        .iter()
+        .find(|(_, input)| input.required && input.default.is_none())
+    {
+        return Some(format!(
+            "the input {name} is required and has no default; nobody gives it to a scheduled run"
+        ));
+    }
+    let output = script.output.path.as_deref().unwrap_or_default();
+    if let Some(used) = expand::placeholders(&script.prompt)
+        .into_iter()
+        .chain(expand::placeholders(output))
+        .find(|p| UNATTENDED.contains(p))
+    {
+        return Some(format!(
+            "the script uses {{{used}}}; a scheduled run has no {used}"
+        ));
+    }
+    let config = dir::user_config_dir().map(|d| d.join("config.json"));
+    match harness::find(&script.harness, &[], config.as_deref()) {
+        Err(e) => Some(format!("the harness cannot be used: {e}")),
+        Ok(h) if h.triggered.is_none() => Some(format!(
+            "the runner refuses a triggered run with the harness {}",
+            h.id
+        )),
+        Ok(_) => None,
+    }
+}
+
+/// What the listing shows of the registration `reg`: one schedule per trigger, or one without a
+/// cron expression when the script or its triggers cannot be read.
+pub(super) fn infos(
+    reg: &ScriptRegistration,
+    config: &Schedules,
+    trusted: &TrustedScripts,
+    now: u64,
+) -> Vec<ScheduleInfo> {
+    let enabled = config.script_enabled(&reg.root, &reg.path);
+    let info = |cron: &str, timezone: &str, reason: Option<String>, next_ms: Option<u64>| {
+        let key = if cron.is_empty() {
+            format!("script|{}|{}", reg.root, reg.path)
+        } else {
+            format!("script|{}|{}|{cron}|{timezone}", reg.root, reg.path)
+        };
+        ScheduleInfo {
+            key,
+            kind: ScheduleKind::Script,
+            cron: cron.to_owned(),
+            timezone: timezone.to_owned(),
+            dir: reg.root.clone(),
+            mode: reg.path.clone(),
+            root: Some(reg.root.clone()),
+            path: Some(reg.path.clone()),
+            enabled,
+            reason,
+            next_ms,
+            ..ScheduleInfo::default()
+        }
+    };
+    let script = match read(reg, trusted) {
+        Ok(script) => script,
+        Err(reason) => return vec![info("", "", Some(reason), None)],
+    };
+    if script.triggers.is_empty() {
+        let reason = "the script has no triggers".to_owned();
+        return vec![info("", "", Some(reason), None)];
+    }
+    let blocked = script_reason(&script);
+    let after = reg.handled_ms.max(now);
+    script
+        .triggers
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            // The YAML value of `agent-scripts`, read as JSON.
+            let t = trigger(i, &serde_json::to_value(value).unwrap_or(Value::Null));
+            let reason = blocked.clone().or_else(|| t.timing.as_ref().err().cloned());
+            let next_ms = match &t.timing {
+                Ok(timing) if enabled && !config.paused && reason.is_none() => {
+                    timing.next_after(after)
+                }
+                _ => None,
+            };
+            info(&t.cron, &t.timezone, reason, next_ms)
+        })
+        .collect()
+}
+
+/// The script of a registration, read once; `Err` says why it cannot be scheduled.
+fn read(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Result<format::Script, String> {
+    let root = Path::new(&reg.root);
+    let user = dir::user_scripts_dir().is_some_and(|d| d == root);
+    if user || !root.join(".git").exists() {
+        return Err(
+            "a user script has no repository; its schedule is not run in this version".into(),
+        );
+    }
+    let file = root.join(&reg.path);
+    let bytes = std::fs::read(&file).map_err(|e| format!("the script cannot be read: {e}"))?;
+    if sha256_hex(&bytes) != reg.sha256 {
+        return Err("the script changed since it was registered; it waits for trust".into());
+    }
+    let stored = trusted
+        .get(&reg.root)
+        .and_then(|files| files.get(&reg.path));
+    if stored != Some(&reg.sha256) {
+        return Err("the script is not trusted with this content; it waits for trust".into());
+    }
+    match dir::load_bytes(&file, bytes) {
+        Err(e) => Err(format!("the script cannot be read: {e}")),
+        Ok(Err(invalid)) => {
+            let errors = invalid
+                .errors
+                .iter()
+                .map(|e| format!("{}: {}", e.key, e.reason))
+                .collect::<Vec<_>>()
+                .join("; ");
+            Err(format!("the script is invalid: {errors}"))
+        }
+        Ok(Ok(script)) => Ok(script),
+    }
+}
