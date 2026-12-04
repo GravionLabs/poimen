@@ -27,6 +27,7 @@ mod space_trust;
 pub mod status;
 mod tab_requests;
 mod terminal_create;
+mod terminal_processes;
 mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
@@ -51,6 +52,9 @@ pub use space_trust::*;
 pub use status::*;
 pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
+pub use terminal_processes::{
+    MemoryKind, TerminalProcess, TerminalProcesses, TerminalProcessesResult,
+};
 pub use worktree_rule::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).

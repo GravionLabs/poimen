@@ -33,6 +33,7 @@ mod memory;
 mod notify;
 mod outbox;
 mod ports;
+mod processes;
 mod pty;
 mod records;
 pub mod report;
@@ -1104,6 +1105,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
+        "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
