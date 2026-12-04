@@ -1,6 +1,17 @@
+import type { Glance } from "./agent-glance";
 import { agentName } from "./backend";
+import { paneKindIcon, paneKindLabel } from "./pane-kind";
 import { plainText } from "./plain-text";
-import { rowName, type Snapshot, type Terminal } from "./snapshot";
+import {
+  flowSession,
+  rowName,
+  type BranchPull,
+  type RepoInfo,
+  type SpaceNode,
+  type Snapshot,
+  type Terminal,
+} from "./snapshot";
+import type { IconName } from "../ui/icon/icon";
 
 /** The lanes of the agent board (#1369), in the order they are shown. */
 export const BOARD_LANES = ["needs", "working", "done", "idle"] as const;
@@ -63,10 +74,70 @@ export interface BoardCard {
   /** A `done` with a warning (#1152). */
   warning: boolean;
   enteredAt: number;
+  /** The icon of the agent kind, as on the pane tabs (#1215), and its name. */
+  icon: IconName;
+  kindLabel: string;
+  /** The agent changed its status and nobody looked yet: the name is bold. */
+  unseen: boolean;
+  /** The session whose transcript is read; `null` for an agent poimen does not read. */
+  session: string | null;
+  /** The last prompt and the last answer from the transcript, one line of text each. */
+  prompt?: string;
+  answer?: string;
+  /** The text an agent waits on (blocked), in a box of its own. */
+  question?: string;
+  repository?: string;
+  /** `local` or the name of the machine. */
+  machine: string;
+  branch?: string;
+  /** The pane runs in a linked worktree. */
+  worktree: boolean;
+  pr?: BranchPull;
+}
+
+/** What the card shows of a pane besides its snapshot: the repository and the pull request. */
+export interface CardDetail {
+  branch?: string;
+  worktree: boolean;
+  pr?: BranchPull;
+  repo?: RepoInfo;
+}
+
+/** The details of every pane row of the spaces, by terminal id. */
+export function cardDetails(nodes: readonly SpaceNode[]): Map<string, CardDetail> {
+  const out = new Map<string, CardDetail>();
+  for (const node of nodes) {
+    for (const row of node.rows) {
+      out.set(row.pane.terminal_id, {
+        ...(row.branch ? { branch: row.branch } : {}),
+        worktree: row.worktree,
+        ...(row.pr ? { pr: row.pr } : {}),
+        ...(node.repo ? { repo: node.repo } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** The repository name: the directory that holds the git common dir (`/src/poimen/.git` is `poimen`). */
+export function repositoryName(commonDir: string | undefined): string | undefined {
+  const parts = (commonDir ?? "").split(/[\\/]+/).filter(Boolean);
+  if (parts.at(-1) === ".git") parts.pop();
+  const name = parts.at(-1);
+  return name ? name.replace(/\.git$/, "") : undefined;
+}
+
+/** One line of transcript text: whitespace collapsed, nothing invisible. */
+function oneLine(text: string | undefined): string | undefined {
+  return plainText(text?.replace(/\s+/g, " ")) || undefined;
 }
 
 /** The cards of every lane, newest entry first; every lane is present. */
-export function boardLanes(snapshot: Snapshot): Record<BoardLane, BoardCard[]> {
+export function boardLanes(
+  snapshot: Snapshot,
+  details: ReadonlyMap<string, CardDetail> = new Map(),
+  glances: ReadonlyMap<string, Glance> = new Map(),
+): Record<BoardLane, BoardCard[]> {
   const lanes: Record<BoardLane, BoardCard[]> = { needs: [], working: [], done: [], idle: [] };
   const spaces = new Map(snapshot.spaces.map((s) => [s.space_id, s.label]));
   const tabs = new Map(snapshot.tabs.map((t) => [t.tab_id, t.label]));
@@ -74,13 +145,29 @@ export function boardLanes(snapshot: Snapshot): Record<BoardLane, BoardCard[]> {
     const lane = laneOf(pane);
     if (!lane) continue;
     const space = spaces.get(pane.space_id) ?? pane.space_id;
+    const detail = details.get(pane.terminal_id);
+    const glance = glances.get(pane.terminal_id);
+    const message = plainText(pane.agent_message);
+    const asking = pane.agent_status === "blocked" && message !== "";
     lanes[lane].push({
       paneId: pane.terminal_id,
       lane,
-      name: rowName(pane, tabs.get(pane.tab_id)),
+      name: pane.label?.trim() ? rowName(pane, tabs.get(pane.tab_id)) : space,
       agent: agentName(pane.hook_agent!.trim()),
       space: pane.machine ? `${pane.machine}: ${space}` : space,
-      message: plainText(pane.agent_message),
+      message: asking ? "" : message,
+      icon: paneKindIcon(pane),
+      kindLabel: paneKindLabel(pane, false),
+      unseen: !agentSeen(pane) && pane.agent_status !== "working" && pane.agent_status !== "idle",
+      session: flowSession(pane),
+      prompt: oneLine(glance?.prompt),
+      answer: oneLine(glance?.answer),
+      ...(asking ? { question: message } : {}),
+      repository: repositoryName(detail?.repo?.common_dir),
+      machine: pane.machine ?? "local",
+      branch: detail?.branch,
+      worktree: detail?.worktree ?? false,
+      pr: detail?.pr,
       warning: pane.agent_status === "done" && pane.agent_tone === "warning",
       enteredAt: enteredAt(pane),
     });

@@ -12,18 +12,52 @@
       } @else {
         <hx-list [attr.aria-label]="column.title">
           @for (card of lanes()[column.id]; track card.paneId) {
-            <button hx-list-row type="button" class="card" (click)="paneChosen.emit(card.paneId)">
+            <button hx-list-row type="button" class="card" (click)="open(card.paneId)">
               <span class="hx-list-row-label card-name">
-                <span class="card-title">{{ card.name }}</span>
+                <app-icon
+                  class="card-kind"
+                  [name]="card.icon"
+                  [size]="14"
+                  [label]="card.kindLabel"
+                />
+                <span class="card-title" [class.unseen]="card.unseen">{{ card.name }}</span>
                 @if (card.warning) {
                   <span class="warning">with a warning</span>
                 }
               </span>
-              <span class="hx-list-row-meta card-age">{{ age(card) }}</span>
-              <span class="card-meta">{{ card.agent }} · {{ card.space }}</span>
-              @if (card.message && (column.id === "needs" || column.id === "done")) {
+              @if (card.prompt) {
+                <span class="card-prompt">You: {{ card.prompt }}</span>
+              }
+              @if (card.answer) {
+                <span class="card-answer">{{ card.answer }}</span>
+              } @else if (card.message) {
                 <span class="card-message">{{ card.message }}</span>
               }
+              @if (card.question) {
+                <span class="card-question" role="note">
+                  <app-icon name="warning" [size]="12" label="Waits for you" />
+                  <span class="card-question-text">{{ card.question }}</span>
+                </span>
+              }
+              <span class="card-foot">
+                @if (card.repository) {
+                  <span class="foot-item foot-repository">{{ card.repository }}</span>
+                }
+                <span class="foot-item foot-machine">{{ card.machine }}</span>
+                @if (card.branch) {
+                  <span class="foot-item foot-branch">
+                    <app-icon name="branch" [size]="11" />
+                    {{ card.branch }}{{ card.worktree ? " (worktree)" : "" }}
+                  </span>
+                }
+                @if (card.pr; as pr) {
+                  <span class="foot-item foot-pr" [hx-tooltip]="prTooltip(pr)">
+                    <app-icon [name]="prChip(pr).icon" [size]="11" [label]="prChip(pr).label" />
+                    #{{ pr.number }}
+                  </span>
+                }
+                <span class="hx-list-row-meta foot-age">{{ age(card) }}</span>
+              </span>
             </button>
           }
         </hx-list>
@@ -31,3 +65,10 @@
     </section>
   }
 </div>
+@if (preview(); as pane) {
+  <app-agent-terminal-dialog
+    [pane]="pane"
+    (closed)="previewId.set(null)"
+    (openTab)="openTab(pane.terminal_id)"
+  />
+}

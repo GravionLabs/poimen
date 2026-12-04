@@ -27,6 +27,10 @@ use serde_json::Value;
 
 use crate::copilot;
 
+mod glance;
+pub use glance::assistant_text;
+use glance::user_prompt;
+
 /// A session id is used as a file or directory name below the agent's transcript root; only
 /// `[A-Za-z0-9_-]+` is accepted, so a value reported by a pane cannot escape that directory.
 pub fn is_safe_session_id(session: &str) -> bool {
@@ -503,29 +507,10 @@ pub enum Update {
         /// [`TEXT_LIMIT`]; absent while there is none.
         #[serde(skip_serializing_if = "Option::is_none")]
         last_message: Option<String>,
+        /// The text of the user's last prompt (a line with text of its own, no tool result).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        last_prompt: Option<String>,
     },
-}
-
-/// The text of an assistant line of the main transcript: its text blocks joined, `None` for any
-/// other line or one without text (a tool call alone).
-pub fn assistant_text(line: &str) -> Option<String> {
-    if !line.contains("\"assistant\"") || !line.contains("\"text\"") {
-        return None;
-    }
-    let entry = parse_line(line)?.entry?;
-    if entry.role != "assistant" {
-        return None;
-    }
-    let text = entry
-        .blocks
-        .iter()
-        .filter_map(|b| match b {
-            Block::Text { text } if !text.trim().is_empty() => Some(text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    (!text.is_empty()).then_some(text)
 }
 
 struct Tracked {
@@ -548,7 +533,8 @@ pub struct Tracker {
     usage: Vec<UsageSample>,
     usage_index: HashMap<String, usize>,
     last_message: Option<String>,
-    sent_last: Option<String>,
+    last_prompt: Option<String>,
+    sent_last: (Option<String>, Option<String>),
 }
 
 impl Tracker {
@@ -570,7 +556,8 @@ impl Tracker {
             usage: Vec::new(),
             usage_index: HashMap::new(),
             last_message: None,
-            sent_last: None,
+            last_prompt: None,
+            sent_last: (None, None),
         })
     }
 
@@ -592,6 +579,8 @@ impl Tracker {
             }
             if let Some(text) = assistant_text(&line) {
                 self.last_message = Some(text);
+            } else if let Some(text) = user_prompt(&line) {
+                self.last_prompt = Some(text);
             }
             if line.contains("\"tool_use\"") {
                 let (calls, plain) = parse_main_calls(&line);
@@ -678,16 +667,17 @@ impl Tracker {
         }
         let tools = u32::try_from(self.plain.len()).unwrap_or(u32::MAX);
         if usage_changed
-            || self.last_message != self.sent_last
+            || (&self.last_message, &self.last_prompt) != (&self.sent_last.0, &self.sent_last.1)
             || (&self.calls, tools) != (&self.sent_main.0, self.sent_main.1)
         {
             self.sent_main = (self.calls.clone(), tools);
-            self.sent_last = self.last_message.clone();
+            self.sent_last = (self.last_message.clone(), self.last_prompt.clone());
             updates.push(Update::Main {
                 calls: self.calls.clone(),
                 tools,
                 usage: self.usage.clone(),
                 last_message: self.last_message.clone(),
+                last_prompt: self.last_prompt.clone(),
             });
         }
         updates
