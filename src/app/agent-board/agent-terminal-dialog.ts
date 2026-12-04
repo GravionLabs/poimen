@@ -6,7 +6,7 @@ import {
   Output,
   signal,
 } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { agentName } from "../core/backend";
 import { rowName, type Terminal } from "../core/snapshot";
 import { TerminalView } from "../terminal-view/terminal-view";
@@ -18,7 +18,7 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
  */
 @Component({
   selector: "app-agent-terminal-dialog",
-  imports: [DialogShell, TerminalView, HxButton],
+  imports: [DialogShell, TerminalView, HxButton, HxTooltip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./agent-terminal-dialog.html",
   styleUrl: "./agent-terminal-dialog.css",
