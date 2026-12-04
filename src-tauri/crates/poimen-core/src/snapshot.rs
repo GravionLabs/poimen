@@ -205,7 +205,8 @@ pub struct Terminal {
     /// What the agent reported with `report_done` (#980): `outcome` and `summary`, for the tooltip of a worker row (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<ReportView>,
-    /// The model the agent was started with (`--model`), when its command line says so (#1575).
+    /// The model of the agent: the one its hooks last reported (#1397), else the one it was started
+    /// with (`--model`), when its command line says so (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The child records of the terminal, least recently updated first (#684).

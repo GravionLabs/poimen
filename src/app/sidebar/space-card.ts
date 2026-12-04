@@ -17,9 +17,10 @@ import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
-import { paneKindLabel, paneRowIcon } from "../core/pane-kind";
+import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { portName, portTags, portUrl } from "../core/ports";
+import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
 import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
@@ -111,7 +112,17 @@ export interface SpaceOrigin {
  */
 @Component({
   selector: "app-space-card",
-  imports: [HxButton, HxTag, HxTooltip, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
+  imports: [
+    HxButton,
+    HxTag,
+    HxTooltip,
+    Icon,
+    ModelBars,
+    NgTemplateOutlet,
+    SpaceEditFocus,
+    HxField,
+    HxInput,
+  ],
   templateUrl: "./space-card.html",
   styleUrl: "./space-card.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -515,6 +526,10 @@ export class SpaceCard {
 
   protected kindIcon(row: PaneRow): IconName {
     return paneRowIcon(row.pane);
+  }
+
+  protected modelTier(row: PaneRow) {
+    return paneModelTier(row.pane);
   }
 
   protected kindLabel(row: PaneRow): string {

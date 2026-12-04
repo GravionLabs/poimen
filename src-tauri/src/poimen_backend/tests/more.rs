@@ -167,3 +167,29 @@ fn the_model_dispatch_and_report_of_a_worker_reach_the_snapshot() {
         assert!(snapshot["terminals"][2].get(key).is_none(), "{key}");
     }
 }
+
+#[test]
+fn the_reported_model_reaches_the_snapshot_terminal() {
+    let mut t = terminal("t1", "s1", "a");
+    t.agent = Some(AgentInfo {
+        reported_at: None,
+        status_since: None,
+        silent_since: None,
+        seen_at: None,
+        status: AgentStatus::Idle,
+        agent: Some("claude".into()),
+        session_id: None,
+        model: Some("claude-opus-5-5".into()),
+        message: None,
+        message_at: None,
+        progress: None,
+        kind: None,
+        tone: None,
+        title: None,
+    });
+    t.args = vec!["--model".into(), "sonnet".into()];
+    let snapshot = snap(&[space("s1", "api")], &[t, terminal("t2", "s1", "b")]);
+    // The model the hooks reported wins over the command line.
+    assert_eq!(snapshot["terminals"][0]["model"], "claude-opus-5-5");
+    assert!(snapshot["terminals"][1].get("model").is_none());
+}
