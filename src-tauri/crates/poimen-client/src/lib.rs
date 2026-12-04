@@ -21,6 +21,7 @@ pub mod pipe;
 mod scripts;
 mod space_requests;
 pub mod ssh;
+mod terminal_requests;
 #[cfg(test)]
 mod test_socket;
 pub mod transport;
@@ -31,8 +32,8 @@ use poimen_protocol::{
     Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
     SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
     TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalList, TerminalRename, TerminalResize, WorktreeCleanup,
-    WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
+    TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
+    WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
 
@@ -596,16 +597,6 @@ impl Client {
         .map(drop)
     }
 
-    pub fn list_terminals(&self, space_id: Option<&str>) -> Result<Vec<Terminal>, ClientError> {
-        self.typed(
-            "terminal.list",
-            to_value(&TerminalList {
-                space_id: space_id.map(str::to_string),
-            }),
-            Some("terminals"),
-        )
-    }
-
     pub fn create_terminal(&self, params: &TerminalCreate) -> Result<Terminal, ClientError> {
         self.typed("terminal.create", to_value(params), Some("terminal"))
     }
@@ -931,7 +922,7 @@ mod tests {
     use transport::Listener;
 
     /// A server that answers each connection with the given lines, after reading one request.
-    fn fake_server(path: &Path, lines: Vec<String>) -> thread::JoinHandle<String> {
+    pub(crate) fn fake_server(path: &Path, lines: Vec<String>) -> thread::JoinHandle<String> {
         let listener = Listener::bind(path).unwrap();
         thread::spawn(move || {
             let stream = listener.accept().unwrap();

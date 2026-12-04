@@ -1,0 +1,141 @@
+//! `terminal.processes` (#1608): the processes of a terminal's tree with pid, parent, command,
+//! memory and CPU load. One `ps -A -o pid=,ppid=,rss=,%cpu=,comm=` run per request, no cache and no
+//! background work; on Linux the memory is the PSS of `/proc/<pid>/smaps_rollup` where it can be
+//! read, else the RSS of `ps`. Windows has no such command: the list stays empty there.
+
+use std::collections::HashMap;
+
+use poimen_core::gui_path;
+use poimen_protocol::{MemoryKind, TerminalProcess, TerminalProcesses, TerminalStatus};
+
+use crate::memory::{Proc, Table, tree};
+use crate::{ApiResult, Shared, lock, not_found};
+
+/// One row of the `ps` table with its command name.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Row {
+    pub proc: Proc,
+    pub command: String,
+}
+
+/// `terminal.processes`: `not_found` for an unknown terminal, an empty list for an exited one.
+pub(crate) fn terminal_processes(shared: &Shared, p: TerminalProcesses) -> ApiResult {
+    let pid = {
+        let inner = lock(&shared.inner);
+        let entry = inner
+            .terminals
+            .iter()
+            .find(|t| t.info.id == p.terminal_id)
+            .ok_or_else(|| not_found("terminal", &p.terminal_id))?;
+        (entry.info.status == TerminalStatus::Running)
+            .then(|| entry.host.as_ref().and_then(|h| h.child_pid()))
+            .flatten()
+    };
+    // The table is read without the lock: `ps` may take a moment.
+    let processes = pid
+        .zip(read_rows())
+        .map(|(pid, rows)| list(&rows, pid, pss_bytes))
+        .unwrap_or_default();
+    Ok(serde_json::json!({ "processes": processes }))
+}
+
+/// The processes of `root`'s tree, `root` first; the memory from `pss` where it gives a value,
+/// else the RSS of the row. Empty when `root` is not in `rows`.
+pub(crate) fn list(
+    rows: &HashMap<u32, Row>,
+    root: u32,
+    pss: impl Fn(u32) -> Option<u64>,
+) -> Vec<TerminalProcess> {
+    let table: Table = rows.iter().map(|(pid, row)| (*pid, row.proc)).collect();
+    tree(&table, root)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|pid| {
+            let row = &rows[&pid];
+            let (memory_bytes, memory_kind) = match pss(pid) {
+                Some(bytes) => (bytes, MemoryKind::Pss),
+                None => (row.proc.rss_kb * 1024, MemoryKind::Rss),
+            };
+            TerminalProcess {
+                pid,
+                ppid: row.proc.ppid,
+                command: row.command.clone(),
+                memory_bytes,
+                memory_kind,
+                cpu_percent: row.proc.cpu,
+            }
+        })
+        .collect()
+}
+
+/// Runs `ps` and parses it; `None` when it is missing or fails.
+fn read_rows() -> Option<HashMap<u32, Row>> {
+    if cfg!(windows) {
+        return None;
+    }
+    let out = gui_path::command("ps")
+        .args(["-A", "-o", "pid=,ppid=,rss=,%cpu=,comm="])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| parse(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Parses `pid ppid rss %cpu comm` lines as [`crate::memory::parse`] does, the command being the
+/// rest of the line (it may hold spaces); a path (macOS gives one) becomes its file name. Lines
+/// that do not fit are skipped.
+pub(crate) fn parse(text: &str) -> HashMap<u32, Row> {
+    text.lines()
+        .filter_map(|line| {
+            let (fields, command) = split_fields::<4>(line)?;
+            let [pid, ppid, rss, cpu] = fields;
+            let pid = pid.parse::<u32>().ok()?;
+            let ppid = ppid.parse::<u32>().ok()?;
+            let rss_kb = rss.parse::<u64>().ok()?;
+            let cpu = cpu.replace(',', ".").parse::<f64>().ok()?;
+            let command = if command.starts_with('/') {
+                command.rsplit('/').next().unwrap_or(command)
+            } else {
+                command
+            };
+            (cpu.is_finite() && cpu >= 0.0 && !command.is_empty()).then(|| {
+                let proc = Proc { ppid, rss_kb, cpu };
+                let command = command.to_owned();
+                (pid, Row { proc, command })
+            })
+        })
+        .collect()
+}
+
+/// The first `N` whitespace-separated fields of `line` and the trimmed rest.
+fn split_fields<const N: usize>(line: &str) -> Option<([&str; N], &str)> {
+    let mut rest = line.trim_start();
+    let mut fields = [""; N];
+    for field in &mut fields {
+        let end = rest.find(char::is_whitespace)?;
+        *field = &rest[..end];
+        rest = rest[end..].trim_start();
+    }
+    Some((fields, rest.trim_end()))
+}
+
+/// The PSS of `pid` in bytes from `/proc/<pid>/smaps_rollup`; `None` off Linux and where the file
+/// cannot be read (another user's process, an ended one, a kernel without it).
+fn pss_bytes(pid: u32) -> Option<u64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    parse_pss(&std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?)
+}
+
+/// The `Pss:` line of an `smaps_rollup` text in bytes.
+pub(crate) fn parse_pss(text: &str) -> Option<u64> {
+    let line = text.lines().find_map(|l| l.strip_prefix("Pss:"))?;
+    let kb = line.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()?;
+    Some(kb * 1024)
+}
+
+#[cfg(test)]
+#[path = "processes_tests.rs"]
+mod tests;
