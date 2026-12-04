@@ -51,6 +51,21 @@ const entry = (
 
 beforeEach(() => tauri.reset());
 
+describe("parseSubagentEvent main text", () => {
+  it("reads the last prompt and answer, absent when missing", () => {
+    const main = (extra: object) =>
+      parseSubagentEvent({
+        session: "s",
+        update: { kind: "main", calls: [], tools: 0, usage: [], ...extra },
+      })?.update;
+    expect(main({ last_prompt: "p", last_message: "a" })).toMatchObject({
+      last_prompt: "p",
+      last_message: "a",
+    });
+    expect(main({})).not.toHaveProperty("last_prompt");
+  });
+});
+
 describe("parseSubagentEvent", () => {
   it("reads a list and entries, dropping what it does not know", () => {
     const list = parseSubagentEvent({

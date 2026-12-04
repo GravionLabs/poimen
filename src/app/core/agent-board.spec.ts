@@ -9,7 +9,7 @@ import {
   laneCounts,
   laneOf,
   matchesFilter,
-  repoName,
+  repositoryName,
   staleLabel,
   type BoardCard,
 } from "./agent-board";
@@ -45,10 +45,7 @@ describe("laneOf", () => {
   });
 
   it("counts an acknowledgement of an earlier turn as unseen", () => {
-    const next = pane("t1", "done", {
-      agent_status_since: 3000,
-      agent_seen_at: 1500,
-    });
+    const next = pane("t1", "done", { agent_status_since: 3000, agent_seen_at: 1500 });
     expect(agentSeen(next)).toBe(false);
     expect(laneOf(next)).toBe("done");
   });
@@ -90,31 +87,14 @@ describe("boardLanes", () => {
   const snapshot: Snapshot = {
     spaces: [
       { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
-      {
-        space_id: "m::s2",
-        label: "web",
-        number: 2,
-        agent_status: "idle",
-        machine: "m",
-      },
+      { space_id: "m::s2", label: "web", number: 2, agent_status: "idle", machine: "m" },
     ],
-    tabs: [
-      {
-        tab_id: "tab1",
-        space_id: "s1",
-        label: "tab",
-        number: 1,
-        agent_status: "idle",
-      },
-    ],
+    tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
     terminals: [
       pane("t1", "working", { agent_status_since: 100, label: "old" }),
       pane("t2", "working", { agent_status_since: 300, label: "new" }),
       pane("t3", "working", { agent_status_since: 200, label: "mid" }),
-      pane("t4", "blocked", {
-        agent_status_since: 50,
-        agent_message: "Allow Bash?",
-      }),
+      pane("t4", "blocked", { agent_status_since: 50, agent_message: "Allow Bash?" }),
       pane("t5", "idle", { hook_agent: undefined, agent: undefined }),
       pane("m::t6", "done", {
         space_id: "m::s2",
@@ -135,7 +115,7 @@ describe("boardLanes", () => {
   it("fills the lanes from local and remote terminals and leaves shells out", () => {
     const lanes = boardLanes(snapshot);
     expect(lanes.needs.map((c) => c.paneId)).toEqual(["t4"]);
-    expect(lanes.needs[0].message).toBe("Allow Bash?");
+    expect(lanes.needs[0].question).toBe("Allow Bash?");
     expect(lanes.done.map((c) => c.paneId)).toEqual(["m::t6"]);
     expect(lanes.done[0]).toMatchObject({
       space: "m: web",
@@ -155,6 +135,57 @@ describe("boardLanes", () => {
   });
 });
 
+describe("boardLanes cards", () => {
+  const one = (p: Terminal, ...rest: [Map<string, never>?, Map<string, never>?]) =>
+    boardLanes(
+      {
+        spaces: [{ space_id: "s1", label: "api", number: 1, agent_status: "idle" }],
+        tabs: [],
+        terminals: [p],
+      },
+      ...rest,
+    );
+
+  it("takes prompt and answer from the transcript and the session from the pane", () => {
+    const p = pane("t1", "working", { agent_session: { value: "s" } });
+    const glances = new Map([["t1", { prompt: "a\n b", answer: "c" }]]);
+    const [card] = boardLanes({ spaces: [], tabs: [], terminals: [p] }, new Map(), glances).working;
+    expect(card).toMatchObject({ prompt: "a b", answer: "c", session: "s" });
+  });
+
+  it("has no transcript text and no session without a transcript", () => {
+    const [card] = one(pane("t1", "working", { agent: "codex", hook_agent: "codex" })).working;
+    expect(card.session).toBeNull();
+    expect(card.prompt).toBeUndefined();
+    expect(card.answer).toBeUndefined();
+  });
+
+  it("moves a blocked text to the question", () => {
+    const [card] = one(pane("t1", "blocked", { agent_message: "Allow?" })).needs;
+    expect(card).toMatchObject({ question: "Allow?", message: "" });
+  });
+
+  it("names a remote card by its machine and an unnamed one by its space", () => {
+    const [card] = one(pane("t1", "working", { machine: "box" })).working;
+    expect(card).toMatchObject({ machine: "box", name: "api" });
+    expect(one(pane("t2", "working")).working[0].machine).toBe("local");
+  });
+
+  it("is unseen until acknowledged", () => {
+    expect(one(pane("t1", "done", { agent_status_since: 5 })).done[0].unseen).toBe(true);
+    expect(one(pane("t1", "blocked")).needs[0].unseen).toBe(true);
+    expect(one(pane("t1", "working")).working[0].unseen).toBe(false);
+  });
+});
+
+describe("repositoryName", () => {
+  it("names the directory of the common dir", () => {
+    expect(repositoryName("/src/poimen/.git")).toBe("poimen");
+    expect(repositoryName("/src/poimen.git")).toBe("poimen");
+    expect(repositoryName(undefined)).toBeUndefined();
+  });
+});
+
 describe("laneCounts", () => {
   it("lists the count of each lane", () => {
     const lanes = boardLanes({
@@ -165,6 +196,8 @@ describe("laneCounts", () => {
     expect(laneCounts(lanes)).toBe("1 needs you · 0 working · 0 done · 2 idle");
   });
 });
+
+type BoardLaneName = "needs" | "working" | "done" | "idle";
 
 describe("a terminal whose process ended (#1372)", () => {
   it.each<AgentStatus>(["working", "blocked", "done", "unknown"])("puts %s in Idle", (status) => {
@@ -178,14 +211,11 @@ describe("a terminal whose process ended (#1372)", () => {
 
 describe("stale cards (#1372)", () => {
   const stale = (status: AgentStatus, extra: Partial<Terminal> = {}) => {
-    const lanes = boardLanes(
-      {
-        spaces: [],
-        tabs: [],
-        terminals: [pane("t1", status, { agent_silent_since: 1000, ...extra })],
-      },
-      {},
-    );
+    const lanes = boardLanes({
+      spaces: [],
+      tabs: [],
+      terminals: [pane("t1", status, { agent_silent_since: 1000, ...extra })],
+    });
     return Object.values(lanes).flat()[0]?.silentSince;
   };
 
@@ -213,63 +243,37 @@ describe("stale cards (#1372)", () => {
   });
 
   it("counts from the last report, not from the server's mark", () => {
-    // the mark comes silentAfter (10 min) after the report; 11 min without a report is 11 min
     const now = 20 * 60_000;
     expect(staleLabel(now - 60_000, now - 11 * 60_000, now)).toBe("no update for 11 min");
     expect(staleLabel(now - 60_000, undefined, now)).toBe("no update for 1 min");
   });
 
   it("carries the last report on the card", () => {
-    const lanes = boardLanes(
-      {
-        spaces: [],
-        tabs: [],
-        terminals: [pane("t1", "working", { agent_silent_since: 1000, agent_reported_at: 400 })],
-      },
-      {},
-    );
+    const lanes = boardLanes({
+      spaces: [],
+      tabs: [],
+      terminals: [pane("t1", "working", { agent_silent_since: 1000, agent_reported_at: 400 })],
+    });
     expect(lanes.working[0]?.reportedAt).toBe(400);
   });
 });
 
-describe("repository and pull request of a card (#1372)", () => {
-  it("reads them from the directory of the pane", () => {
-    const snapshot: Snapshot = {
-      spaces: [],
-      tabs: [],
-      terminals: [pane("t1", "working", { cwd: "/w/app" })],
-    };
-    const repos = new Map([
-      ["/w/app", { branch: "x", worktree: true, common_dir: "/r/poimen/.git" }],
-    ]);
-    const pulls = new Map([["/w/app", { number: 42, state: "open" }]]) as never;
-    const [card] = boardLanes(snapshot, { repos, pulls }).working;
-    expect(card?.repository).toBe("poimen");
-    expect(card?.pr).toBe(42);
-  });
-
-  it("names a repository from its git directory", () => {
-    expect(repoName("/r/poimen/.git")).toBe("poimen");
-    expect(repoName("/r/poimen.git")).toBe("poimen");
-    expect(repoName(undefined)).toBe("");
-  });
-});
-
 describe("the filter of the board (#1372)", () => {
-  const card = (extra: Partial<BoardCard>): BoardCard => ({
-    paneId: "t",
-    lane: "working",
-    name: "worker",
-    agent: "Claude Code",
-    space: "api",
-    spaceName: "api",
-    message: "",
-    warning: false,
-    enteredAt: 0,
-    repository: "poimen",
-    machine: "",
-    ...extra,
-  });
+  const card = (extra: Partial<BoardCard>): BoardCard =>
+    ({
+      paneId: "t",
+      lane: "working",
+      name: "worker",
+      agent: "Claude Code",
+      space: "api",
+      spaceName: "api",
+      message: "",
+      warning: false,
+      enteredAt: 0,
+      repository: "poimen",
+      machine: "local",
+      ...extra,
+    }) as BoardCard;
   const q = (query: string) => ({ ...NO_FILTER, query });
 
   it("keeps every card without a query and chips", () => {
@@ -282,14 +286,23 @@ describe("the filter of the board (#1372)", () => {
     ["agent", "claude"],
     ["terminal name", "work"],
     ["message", "which file"],
+    ["question", "allow bash"],
+    ["last prompt", "fix the build"],
+    ["last answer", "all green"],
     ["pull request", "#42"],
   ])("finds a card by its %s", (_, query) => {
-    const c = card({ message: "Which file should I change?", pr: 42 });
+    const c = card({
+      message: "Which file should I change?",
+      question: "Allow Bash?",
+      prompt: "Fix the build",
+      answer: "Done. All green.",
+      pr: { number: 42, state: "open" } as BoardCard["pr"],
+    });
     expect(matchesFilter(c, q(query))).toBe(true);
   });
 
   it("needs every word, and finds nothing for an unknown one", () => {
-    const c = card({ pr: 42 });
+    const c = card({ pr: { number: 42, state: "open" } as BoardCard["pr"] });
     expect(matchesFilter(c, q("api #42"))).toBe(true);
     expect(matchesFilter(c, q("api #43"))).toBe(false);
     expect(matchesFilter(c, q("nope"))).toBe(false);
@@ -300,13 +313,7 @@ describe("the filter of the board (#1372)", () => {
     expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web", "api"] })).toBe(true);
     expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web"] })).toBe(false);
     expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["box"] })).toBe(true);
-    expect(
-      matchesFilter(c, {
-        ...NO_FILTER,
-        repos: ["poimen"],
-        machines: ["other"],
-      }),
-    ).toBe(false);
+    expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["other"] })).toBe(false);
   });
 
   it("filters the lanes and offers the chip values of every card", () => {
@@ -320,8 +327,6 @@ describe("the filter of the board (#1372)", () => {
     expect(filterLanes(lanes, { ...NO_FILTER, spaces: ["web"] }).needs).toHaveLength(1);
     expect(filterLanes(lanes, NO_FILTER)).toBe(lanes);
     expect(chipValues(lanes, "spaceName", ["gone"])).toEqual(["api", "gone", "web"]);
-    expect(chipValues(lanes, "machine", [])).toEqual(["box"]);
+    expect(chipValues(lanes, "machine", [])).toEqual(["box", "local"]);
   });
 });
-
-type BoardLaneName = "needs" | "working" | "done" | "idle";

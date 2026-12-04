@@ -24,6 +24,12 @@
   gap: var(--h-space-1);
 }
 
+.card-stale {
+  grid-column: 1 / -1;
+  font-size: var(--h-font-size-xs);
+  color: var(--status-warning);
+}
+
 .board {
   flex: 1;
   min-width: 0;
@@ -88,8 +94,9 @@
 }
 
 .card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--h-space-1);
   height: auto;
   text-align: start;
@@ -97,8 +104,13 @@
 
 .card-name {
   display: flex;
+  align-items: center;
   gap: var(--h-space-2);
   min-width: 0;
+}
+
+.card-kind {
+  flex: none;
 }
 
 .card-title {
@@ -106,7 +118,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+}
+
+.card-title.unseen {
+  font-weight: 700;
 }
 
 .warning {
@@ -115,9 +130,8 @@
   color: var(--status-warning);
 }
 
-.card-meta,
+.card-prompt,
 .card-message {
-  grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -126,8 +140,58 @@
   opacity: 0.8;
 }
 
-.card-stale {
-  grid-column: 1 / -1;
+.card-answer {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   font-size: var(--h-font-size-xs);
-  color: var(--status-warning);
+}
+
+.card-question {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-2);
+  border: 1px solid var(--status-blocked);
+  border-radius: 4px;
+  font-size: var(--h-font-size-xs);
+  color: var(--status-blocked);
+}
+
+.card-question-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-1) var(--h-space-2);
+  min-width: 0;
+  font-size: var(--h-font-size-xs);
+  opacity: 0.8;
+}
+
+.foot-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot-age {
+  margin-inline-start: auto;
 }

@@ -1,7 +1,17 @@
+import type { Glance } from "./agent-glance";
 import { agentName } from "./backend";
+import { paneKindIcon, paneKindLabel } from "./pane-kind";
 import { plainText } from "./plain-text";
-import type { BranchPull } from "./branch-pull";
-import { paneDir, rowName, type RepoInfo, type Snapshot, type Terminal } from "./snapshot";
+import {
+  flowSession,
+  rowName,
+  type BranchPull,
+  type RepoInfo,
+  type SpaceNode,
+  type Snapshot,
+  type Terminal,
+} from "./snapshot";
+import type { IconName } from "../ui/icon/icon";
 
 /** The lanes of the agent board (#1369), in the order they are shown. */
 export const BOARD_LANES = ["needs", "working", "done", "idle"] as const;
@@ -11,14 +21,8 @@ export type BoardLane = (typeof BOARD_LANES)[number];
 export const LANE_TEXT: Readonly<Record<BoardLane, { title: string; empty: string }>> = {
   needs: { title: "Needs you", empty: "No agent waits for you." },
   working: { title: "Working", empty: "No agent is working." },
-  done: {
-    title: "Done",
-    empty: "Finished agents you have not looked at show up here.",
-  },
-  idle: {
-    title: "Idle",
-    empty: "Agents you have seen or that wait for a prompt.",
-  },
+  done: { title: "Done", empty: "Finished agents you have not looked at show up here." },
+  idle: { title: "Idle", empty: "Agents you have seen or that wait for a prompt." },
 };
 
 /** An agent that was acknowledged: `seen_at` of the server is after the last status change. */
@@ -66,36 +70,73 @@ export interface BoardCard {
   agent: string;
   /** The space, with its machine in front for a remote one. */
   space: string;
+  /** The space without its machine. */
+  spaceName: string;
   /** The latest notification of the agent, plain text. */
   message: string;
   /** A `done` with a warning (#1152). */
   warning: boolean;
   enteredAt: number;
-  /** The space without its machine. */
-  spaceName: string;
-  /** The repository (folder of its git directory), empty when unknown. */
-  repository: string;
-  /** The machine of a remote terminal, empty on this Mac. */
+  /** The icon of the agent kind, as on the pane tabs (#1215), and its name. */
+  icon: IconName;
+  kindLabel: string;
+  /** The agent changed its status and nobody looked yet: the name is bold. */
+  unseen: boolean;
+  /** The session whose transcript is read; `null` for an agent poimen does not read. */
+  session: string | null;
+  /** The last prompt and the last answer from the transcript, one line of text each. */
+  prompt?: string;
+  answer?: string;
+  /** The text an agent waits on (blocked), in a box of its own. */
+  question?: string;
+  repository?: string;
+  /** `local` or the name of the machine. */
   machine: string;
-  /** The number of the pull request of the branch, when there is one. */
-  pr?: number;
+  branch?: string;
+  /** The pane runs in a linked worktree. */
+  worktree: boolean;
+  pr?: BranchPull;
   /** Set when the server marked the agent silent (`agent_silent_since`); the card is stale. */
   silentSince?: number;
   /** The last report of the agent, from which the stale text counts (the mark comes `silentAfter` later). */
   reportedAt?: number;
 }
 
-/** What `boardLanes` reads besides the snapshot: the repository and pull request per directory. */
-export interface BoardContext {
-  repos?: ReadonlyMap<string, RepoInfo>;
-  pulls?: ReadonlyMap<string, BranchPull>;
+/** What the card shows of a pane besides its snapshot: the repository and the pull request. */
+export interface CardDetail {
+  branch?: string;
+  worktree: boolean;
+  pr?: BranchPull;
+  repo?: RepoInfo;
 }
 
-/** The name of a repository from its canonical git directory (`/a/repo/.git` or `/a/repo.git`). */
-export function repoName(commonDir: string | undefined): string {
-  const parts = (commonDir ?? "").split(/[\\/]/).filter(Boolean);
+/** The details of every pane row of the spaces, by terminal id. */
+export function cardDetails(nodes: readonly SpaceNode[]): Map<string, CardDetail> {
+  const out = new Map<string, CardDetail>();
+  for (const node of nodes) {
+    for (const row of node.rows) {
+      out.set(row.pane.terminal_id, {
+        ...(row.branch ? { branch: row.branch } : {}),
+        worktree: row.worktree,
+        ...(row.pr ? { pr: row.pr } : {}),
+        ...(node.repo ? { repo: node.repo } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** The repository name: the directory that holds the git common dir (`/src/poimen/.git` is `poimen`). */
+export function repositoryName(commonDir: string | undefined): string | undefined {
+  const parts = (commonDir ?? "").split(/[\\/]+/).filter(Boolean);
   if (parts.at(-1) === ".git") parts.pop();
-  return (parts.at(-1) ?? "").replace(/\.git$/, "");
+  const name = parts.at(-1);
+  return name ? name.replace(/\.git$/, "") : undefined;
+}
+
+/** One line of transcript text: whitespace collapsed, nothing invisible. */
+function oneLine(text: string | undefined): string | undefined {
+  return plainText(text?.replace(/\s+/g, " ")) || undefined;
 }
 
 /** The server marks silence only for a Working or Needs you agent; the board shows it there only. */
@@ -123,41 +164,48 @@ export function staleLabel(
 /** The cards of every lane, newest entry first; every lane is present. */
 export function boardLanes(
   snapshot: Snapshot,
-  context: BoardContext = {},
+  details: ReadonlyMap<string, CardDetail> = new Map(),
+  glances: ReadonlyMap<string, Glance> = new Map(),
 ): Record<BoardLane, BoardCard[]> {
-  const lanes: Record<BoardLane, BoardCard[]> = {
-    needs: [],
-    working: [],
-    done: [],
-    idle: [],
-  };
+  const lanes: Record<BoardLane, BoardCard[]> = { needs: [], working: [], done: [], idle: [] };
   const spaces = new Map(snapshot.spaces.map((s) => [s.space_id, s.label]));
   const tabs = new Map(snapshot.tabs.map((t) => [t.tab_id, t.label]));
   for (const pane of snapshot.terminals) {
     const lane = laneOf(pane);
     if (!lane) continue;
     const space = spaces.get(pane.space_id) ?? pane.space_id;
-    const dir = paneDir(pane);
-    const pr = dir ? context.pulls?.get(dir) : undefined;
+    const detail = details.get(pane.terminal_id);
+    const glance = glances.get(pane.terminal_id);
+    const message = plainText(pane.agent_message);
+    const asking = pane.agent_status === "blocked" && message !== "";
     lanes[lane].push({
       paneId: pane.terminal_id,
       lane,
-      name: rowName(pane, tabs.get(pane.tab_id)),
+      name: pane.label?.trim() ? rowName(pane, tabs.get(pane.tab_id)) : space,
       agent: agentName(pane.hook_agent!.trim()),
-      space: pane.machine ? `${pane.machine}: ${space}` : space,
-      message: plainText(pane.agent_message),
-      warning: pane.agent_status === "done" && pane.agent_tone === "warning",
-      enteredAt: enteredAt(pane),
       spaceName: space,
-      repository: repoName(dir ? context.repos?.get(dir)?.common_dir : undefined),
-      machine: pane.machine ?? "",
-      ...(pr && pr.state === "open" ? { pr: pr.number } : {}),
+      space: pane.machine ? `${pane.machine}: ${space}` : space,
+      message: asking ? "" : message,
+      icon: paneKindIcon(pane),
+      kindLabel: paneKindLabel(pane, false),
+      unseen: !agentSeen(pane) && pane.agent_status !== "working" && pane.agent_status !== "idle",
+      session: flowSession(pane),
+      prompt: oneLine(glance?.prompt),
+      answer: oneLine(glance?.answer),
+      ...(asking ? { question: message } : {}),
+      repository: repositoryName(detail?.repo?.common_dir),
+      machine: pane.machine ?? "local",
+      branch: detail?.branch,
+      worktree: detail?.worktree ?? false,
+      pr: detail?.pr,
       ...(silentSinceOf(pane, lane) !== undefined
         ? {
             silentSince: silentSinceOf(pane, lane),
             ...(pane.agent_reported_at !== undefined ? { reportedAt: pane.agent_reported_at } : {}),
           }
         : {}),
+      warning: pane.agent_status === "done" && pane.agent_tone === "warning",
+      enteredAt: enteredAt(pane),
     });
   }
   for (const cards of Object.values(lanes)) cards.sort((a, b) => b.enteredAt - a.enteredAt);
@@ -179,12 +227,7 @@ export interface BoardFilter {
   machines: readonly string[];
 }
 
-export const NO_FILTER: BoardFilter = {
-  query: "",
-  spaces: [],
-  repos: [],
-  machines: [],
-};
+export const NO_FILTER: BoardFilter = { query: "", spaces: [], repos: [], machines: [] };
 
 /** True when a card is hidden by something: a query or a chip. */
 export function filtering(filter: BoardFilter): boolean {
@@ -195,12 +238,12 @@ export function filtering(filter: BoardFilter): boolean {
 
 /**
  * Whether `card` stays: every word of the query is found in the space, repository, agent, terminal
- * name, last message (which holds the question of a blocked agent) or `#<pr>`, and the card is in
- * one of the chosen spaces, repositories and machines (a chip group that is empty does not filter).
+ * name, last prompt, last answer, last message, question or `#<pr>`, and the card is in one of the
+ * chosen spaces, repositories and machines (a chip group that is empty does not filter).
  */
 export function matchesFilter(card: BoardCard, filter: BoardFilter): boolean {
   if (filter.spaces.length && !filter.spaces.includes(card.spaceName)) return false;
-  if (filter.repos.length && !filter.repos.includes(card.repository)) return false;
+  if (filter.repos.length && !filter.repos.includes(card.repository ?? "")) return false;
   if (filter.machines.length && !filter.machines.includes(card.machine)) return false;
   const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
@@ -209,8 +252,11 @@ export function matchesFilter(card: BoardCard, filter: BoardFilter): boolean {
     card.repository,
     card.agent,
     card.name,
+    card.prompt,
+    card.answer,
     card.message,
-    card.pr === undefined ? "" : `#${card.pr}`,
+    card.question,
+    card.pr ? `#${card.pr.number}` : "",
   ]
     .join("\n")
     .toLowerCase();
@@ -228,7 +274,7 @@ export function filterLanes(
   ) as Record<BoardLane, BoardCard[]>;
 }
 
-/** The values a chip group offers: those of all cards plus the chosen ones, sorted; "this Mac" is no machine. */
+/** The values a chip group offers: those of all cards plus the chosen ones, sorted. */
 export function chipValues(
   lanes: Record<BoardLane, readonly BoardCard[]>,
   key: "spaceName" | "repository" | "machine",

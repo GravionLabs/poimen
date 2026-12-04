@@ -2,14 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
   computed,
   effect,
   inject,
+  ElementRef,
   output,
+  viewChild,
   signal,
   untracked,
-  viewChild,
 } from "@angular/core";
 import {
   HxButton,
@@ -18,23 +18,30 @@ import {
   HxList,
   HxListRow,
   HxToggleButton,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import {
   BOARD_LANES,
   LANE_TEXT,
   boardLanes,
+  cardDetails,
   chipValues,
   filterLanes,
   filtering,
   staleLabel,
-  type BoardCard,
   type BoardFilter,
+  laneOf,
+  type BoardCard,
 } from "../core/agent-board";
+import { AgentGlance } from "../core/agent-glance";
 import { AgentBoardFocus } from "../core/agent-board-focus";
 import type { AgentBoardChips } from "../core/agent-board-chips";
 import { UiState } from "../core/ui-state";
 import { shortAge } from "../core/jump-palette";
+import { flowSession } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { Icon } from "../ui/icon/icon";
+import { prChip, prTooltip } from "../sidebar/pr-chip";
 
 /**
  * The Agents tab (#1369): every agent terminal of this Mac and of the connected machines as a card
@@ -43,7 +50,8 @@ import { SpacesStore } from "../core/spaces-store";
  */
 @Component({
   selector: "app-agent-board",
-  imports: [HxButton, HxField, HxInput, HxList, HxListRow, HxToggleButton],
+  imports: [HxButton, HxField, HxInput, HxList, HxListRow, HxToggleButton, HxTooltip, Icon],
+  providers: [AgentGlance],
   templateUrl: "./agent-board.html",
   styleUrl: "./agent-board.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,16 +61,15 @@ export class AgentBoard {
   /** A card was chosen: open the tab of its pane. */
   readonly paneChosen = output<string>();
 
+  private readonly glance = inject(AgentGlance);
+
   private readonly ui = inject(UiState);
   private readonly focus = inject(AgentBoardFocus);
   private readonly search = viewChild<ElementRef<HTMLInputElement>>("search");
 
   /** Every card, before the search and the chips. */
   private readonly all = computed(() =>
-    boardLanes(this.store.all(), {
-      repos: this.store.repos(),
-      pulls: this.store.pulls(),
-    }),
+    boardLanes(this.store.all(), cardDetails(this.store.spaces()), this.glance.glances()),
   );
   protected readonly query = signal("");
   private readonly filter = computed<BoardFilter>(() => ({
@@ -94,13 +101,18 @@ export class AgentBoard {
       ] as const
     ).filter((g) => g.values.length > 0);
   });
-  protected readonly columns = BOARD_LANES.map((id) => ({
-    id,
-    ...LANE_TEXT[id],
-  }));
+  protected readonly columns = BOARD_LANES.map((id) => ({ id, ...LANE_TEXT[id] }));
   private readonly now = signal(Date.now());
 
   constructor() {
+    // The transcripts of the agents on the board are followed while it is open (#1370).
+    effect(() => {
+      const targets = this.store.all().terminals.flatMap((pane) => {
+        const session = laneOf(pane) ? flowSession(pane) : null;
+        return session ? [{ paneId: pane.terminal_id, session }] : [];
+      });
+      untracked(() => this.glance.watch(targets));
+    });
     const timer = setInterval(() => this.now.set(Date.now()), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     // The shortcut of the view focuses the search, also when the tab was just opened.
@@ -140,4 +152,7 @@ export class AgentBoard {
   protected age(card: BoardCard): string {
     return card.enteredAt ? shortAge(card.enteredAt, this.now()) : "";
   }
+
+  protected readonly prChip = prChip;
+  protected readonly prTooltip = prTooltip;
 }
