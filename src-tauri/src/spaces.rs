@@ -12,6 +12,8 @@ use serde::Serialize;
 pub struct NewSpace<'a> {
     pub env: Option<&'a std::collections::BTreeMap<String, String>>,
     pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
+    /// The lane the new space starts in (#1605); `None` sends no status.
+    pub status: Option<&'a str>,
 }
 
 impl<'a> NewSpace<'a> {
@@ -23,7 +25,13 @@ impl<'a> NewSpace<'a> {
         Self {
             env: env.as_ref(),
             issue: issue.as_ref(),
+            status: None,
         }
+    }
+
+    /// With the lane the new space starts in.
+    pub fn in_lane(self, status: Option<&'a str>) -> Self {
+        Self { status, ..self }
     }
 }
 

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use poimen_client::Client;
-use poimen_client::protocol::WorkerWorktree;
+use poimen_client::protocol::{SpaceCreate, SpaceCreateResult, WorkerWorktree};
 use serde_json::Value;
 
 use super::{Env, Fail, server_error};
@@ -111,7 +111,20 @@ pub(super) fn make_worktree_space(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| branch.clone());
-        Some(client.create_space(&name, &path).map_err(server_error)?)
+        // The space of a started worker begins in the start lane of the board (#1605); an older
+        // server ignores `status`, and without a start lane none is sent.
+        let params = SpaceCreate {
+            status: poimen_core::board_lanes::start_lane_of_home(env.home.as_deref()),
+            ..SpaceCreate::empty(&name, &path)
+        };
+        match client.create_space_with(&params).map_err(server_error)? {
+            SpaceCreateResult::Created(created) => Some(created.space),
+            SpaceCreateResult::TrustRequired { .. } => {
+                return Err(Fail::Tool(
+                    "the server asked for trust on a bare space".into(),
+                ));
+            }
+        }
     } else {
         None
     };
