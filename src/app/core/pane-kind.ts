@@ -1,4 +1,5 @@
 import { agentMonogram, agentName, derivedMonogram } from "./backend";
+import { modelInfo } from "./model-tier";
 import { plainText } from "./plain-text";
 import type { Terminal } from "./snapshot";
 import { agentBadge, type IconName } from "../ui/icon/icon";
@@ -54,5 +55,16 @@ export function paneKindLabel(pane: Terminal | undefined, readOnly: boolean): st
   const name = kind
     ? (knownAgent(kind)?.name ?? agentName(kind))
     : plainText(pane?.agent_title) || "Terminal";
-  return readOnly ? `${name} · Read-only` : name;
+  const model = kind ? modelInfo(pane?.model) : undefined;
+  const parts = [
+    name,
+    ...(model ? [model.name, model.tierName] : []),
+    ...(readOnly ? ["Read-only"] : []),
+  ];
+  return parts.join(" · ");
+}
+
+/** The tier of the model of an agent pane (#1397); a shell and an unknown model have none. */
+export function paneModelTier(pane: Terminal | undefined) {
+  return paneKind(pane) ? modelInfo(pane?.model)?.tier : undefined;
 }

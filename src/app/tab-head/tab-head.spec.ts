@@ -26,6 +26,27 @@ function render(pane: Partial<Terminal>, readOnly = false): HTMLElement {
   return fixture.nativeElement as HTMLElement;
 }
 
+describe("tab header model tier (#1397)", () => {
+  const agent = { hook_agent: "claude", agent_status: "idle" as const };
+
+  it("shows the bars and the full tooltip of an agent with a model", () => {
+    const el = render({ ...agent, model: "claude-sonnet-5-5" }, true);
+    const bars = el.querySelector("app-model-bars")!;
+    expect(bars.getAttribute("title")).toBe("Claude Code · Sonnet 5.5 · medium · Read-only");
+    expect(bars.querySelectorAll("rect[fill='currentColor']").length).toBe(2);
+    expect(bars.querySelectorAll("rect").length).toBe(3);
+    expect(
+      el.querySelector("app-icon[role=img]:not(.spinner):not(.lock)")!.getAttribute("aria-label"),
+    ).toContain("Sonnet 5.5 · medium");
+  });
+
+  it("shows no bars without a model, with an unknown one, or for a shell", () => {
+    expect(render(agent).querySelector("app-model-bars")).toBeNull();
+    expect(render({ ...agent, model: "gpt-5" }).querySelector("app-model-bars")).toBeNull();
+    expect(render({ model: "claude-opus-5-5" }).querySelector("app-model-bars")).toBeNull();
+  });
+});
+
 describe("tab header state (#1505)", () => {
   it("spins in place of the dot while the agent works", () => {
     const el = render({ agent_status: "working" });

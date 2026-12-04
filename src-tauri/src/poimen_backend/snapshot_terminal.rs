@@ -40,6 +40,10 @@ pub(super) fn snapshot_terminal(
         agent_kind: agent.and_then(|a| a.kind.clone()),
         agent_tone: agent.and_then(|a| a.tone.clone()),
         agent_title: agent.and_then(|a| a.title.clone()),
+        // The model the hooks reported follows a switch; the command line is the fallback.
+        model: agent
+            .and_then(|a| a.model.clone())
+            .or_else(|| worker::fields(terminal).model),
         records: terminal
             .records
             .iter()

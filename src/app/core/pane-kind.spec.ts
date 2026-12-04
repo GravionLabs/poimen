@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agentMonogram, derivedMonogram, HARNESS_MONOGRAMS, HOOK_AGENTS } from "./backend";
-import { paneKindIcon, paneKindLabel, paneRowIcon } from "./pane-kind";
+import { paneKindIcon, paneKindLabel, paneModelTier, paneRowIcon } from "./pane-kind";
 import type { Terminal } from "./snapshot";
 
 const pane = (over: Partial<Terminal>): Terminal => ({ terminal_id: "t1", ...over }) as Terminal;
@@ -101,5 +101,24 @@ describe("pane row icon (#1432)", () => {
     expect(paneRowIcon(hooks("---"))).toBe("agent");
     expect(paneRowIcon(pane({}))).toBe("terminal");
     expect(paneRowIcon(pane({ agent: "claude" }))).toBe("terminal");
+  });
+});
+
+describe("model tier of a pane (#1397)", () => {
+  it("names agent, model and tier in the label, keeping Read-only", () => {
+    const claude = { ...hooks("claude"), model: "claude-opus-5-5" };
+    expect(paneModelTier(claude)).toBe(3);
+    expect(paneKindLabel(claude, false)).toBe("Claude Code · Opus 5.5 · large");
+    expect(paneKindLabel(claude, true)).toBe("Claude Code · Opus 5.5 · large · Read-only");
+    expect(paneModelTier({ ...claude, model: "claude-haiku-4-5[1m]" })).toBe(1);
+  });
+
+  it("shows nothing for no model, an unknown model and a shell", () => {
+    expect(paneModelTier(hooks("claude"))).toBeUndefined();
+    expect(paneModelTier({ ...hooks("claude"), model: "gpt-5" })).toBeUndefined();
+    expect(paneKindLabel({ ...hooks("claude"), model: "gpt-5" }, false)).toBe("Claude Code");
+    const shell = pane({ model: "claude-opus-5-5" });
+    expect(paneModelTier(shell)).toBeUndefined();
+    expect(paneKindLabel(shell, false)).toBe("Terminal");
   });
 });

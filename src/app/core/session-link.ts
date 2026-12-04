@@ -2,7 +2,7 @@
 export interface SessionLink {
   run?: string;
   task?: string;
-  /** The latest assignment, what the agent reported with `report_done`, and its `--model` (#1575). */
+  /** The latest assignment, what the agent reported with `report_done`, and its model: the last one its hooks reported (#1397), else its `--model` (#1575). */
   dispatch?: string;
   report?: { outcome: string; summary: string };
   model?: string;
