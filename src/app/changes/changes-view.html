@@ -113,6 +113,37 @@
   </button>
 </header>
 
+@if (changes.operation(); as op) {
+  <div class="operation" role="status">
+    <strong>{{ operationLabel(op) }}</strong>
+    @if (op.conflicts) {
+      <span class="hint">Resolve and stage the conflicting files to continue.</span>
+    }
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="abort-operation"
+      [disabled]="changes.busy()"
+      (click)="abortingOperation.set(true)"
+    >
+      Abort
+    </button>
+    <button
+      type="button"
+      hx-button
+      size="small"
+      class="continue-operation"
+      [disabled]="changes.busy() || op.conflicts"
+      [attr.title]="op.conflicts ? 'Conflicts are left' : 'Continue'"
+      (click)="changes.continueOperation()"
+    >
+      Continue
+    </button>
+  </div>
+}
 @if (changes.scope() === "uncommitted" && changes.list()) {
   <div class="git" role="group" aria-label="Commit and push">
     <hx-field>
@@ -177,11 +208,13 @@
       size="small"
       class="push"
       [attr.title]="
-        changes.busy()
-          ? 'Another git action is running'
-          : 'Push the current branch (never forced; not main, release/* or a detached HEAD)'
+        changes.operation()
+          ? 'Push is refused while a ' + changes.operation()!.kind + ' is in progress'
+          : changes.busy()
+            ? 'Another git action is running'
+            : 'Push the current branch (never forced; not main, release/* or a detached HEAD)'
       "
-      [disabled]="changes.busy()"
+      [disabled]="changes.busy() || !!changes.operation()"
       (click)="changes.push()"
     >
       Push
@@ -459,6 +492,42 @@
         (click)="confirmDiscard()"
       >
         Discard
+      </button>
+    </div>
+  </app-dialog-shell>
+}
+
+@if (abortingOperation() && changes.operation(); as op) {
+  <app-dialog-shell
+    size="sm"
+    heading="Abort in progress"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="abortingOperation.set(false)"
+  >
+    <p class="hint">
+      Abort the {{ operationLabel(op).replace(" in progress", "").toLowerCase() }} in progress? Its
+      changes in the working tree are lost.
+    </p>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="abortingOperation.set(false)"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        severity="danger"
+        class="confirm-abort"
+        (click)="confirmAbort()"
+      >
+        Abort
       </button>
     </div>
   </app-dialog-shell>

@@ -36,6 +36,7 @@ import {
   type DiffJump,
   type DiffLayout,
   Changes,
+  operationLabel,
   statusLetter,
   type ChangedFile,
   type ChangesScope,
@@ -240,6 +241,29 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     .diff app-diff-editor {
       flex: 1;
     }
+    .operation {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-2);
+      padding: calc(var(--h-space-1) * 1.5) var(--h-space-3);
+      border-bottom: 1px solid var(--h-content-border-color);
+      background: var(--h-content-hover-background);
+    }
+
+    .operation .hint {
+      flex: 1;
+      min-width: 0;
+      color: var(--h-text-muted-color);
+    }
+
+    .operation strong {
+      margin-right: auto;
+    }
+
+    .operation .hint ~ button:first-of-type {
+      margin-left: 0;
+    }
+
     .git {
       display: flex;
       align-items: center;
@@ -519,6 +543,15 @@ export class ChangesView {
       targets.filter((f) => f.staged !== stage),
       stage,
     );
+  }
+
+  protected readonly operationLabel = operationLabel;
+  /** The Abort of a merge, rebase, cherry-pick or revert waits to confirm. */
+  protected readonly abortingOperation = signal(false);
+
+  protected confirmAbort(): void {
+    this.abortingOperation.set(false);
+    void this.changes.abortOperation();
   }
 
   protected askDiscard(file: ChangedFile): void {
