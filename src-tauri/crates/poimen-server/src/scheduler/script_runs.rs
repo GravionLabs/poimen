@@ -103,13 +103,13 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
 }
 
 impl ScriptRegistration {
-    fn running(&self) -> bool {
+    pub(super) fn running(&self) -> bool {
         self.runs
             .iter()
             .any(|r| r.outcome == ScheduleOutcome::Running)
     }
 
-    fn skipped(&mut self, alerts: &mut Alerts, now: u64, reason: &str) {
+    pub(super) fn skipped(&mut self, alerts: &mut Alerts, now: u64, reason: &str) {
         let reason = Some(reason.to_owned());
         self.record(alerts, ScheduleOutcome::Skipped, now, reason);
     }

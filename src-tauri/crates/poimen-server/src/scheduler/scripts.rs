@@ -49,6 +49,15 @@ pub(crate) struct ScriptRegistration {
     /// The triggered runs, newest last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<ScheduleRun>,
+    /// A script of a remote machine (#1359): an app starts its runs (`remote.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) machine: Option<String>,
+    /// A machine's script: the due time no app has claimed yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pending_ms: Option<u64>,
+    /// A machine's script: the due time an app claimed, until it reports the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) claim: Option<super::remote::Claim>,
 }
 
 /// A trigger of a script as `server.json` keeps it.
@@ -59,20 +68,29 @@ pub(crate) struct StoredTrigger {
 }
 
 impl ScriptRegistration {
-    /// The key of its runs, starts and alerts: `script|<root>|<path>`.
+    /// The key of its runs, starts and alerts: `script|<root>|<path>`, for a machine's script
+    /// `script|<machine>::<root>|<path>`.
     pub(crate) fn key(&self) -> String {
-        format!("script|{}|{}", self.root, self.path)
+        match &self.machine {
+            Some(machine) => format!("script|{machine}::{}|{}", self.root, self.path),
+            None => format!("script|{}|{}", self.root, self.path),
+        }
     }
 }
 
 /// The registrations by root and path.
 pub(crate) type Registrations = BTreeMap<(String, String), ScriptRegistration>;
 
-/// The checked `root`, `path` and hash of a request.
+/// The checked `root` and `path` of a request.
 fn checked(root: &str, path: &str) -> Result<(String, String), String> {
     if !Path::new(root).is_absolute() {
         return Err("root must be an absolute directory".into());
     }
+    Ok((root.to_owned(), checked_path(path)?))
+}
+
+/// The checked script path of a request, relative to its root and `/` separated.
+pub(super) fn checked_path(path: &str) -> Result<String, String> {
     let path = script_path(path);
     let inside = format::path_stays_inside(&path)
         && !Path::new(&path)
@@ -81,10 +99,10 @@ fn checked(root: &str, path: &str) -> Result<(String, String), String> {
     if path.is_empty() || !inside {
         return Err("path must be a file below root, relative to it".into());
     }
-    Ok((root.to_owned(), path))
+    Ok(path)
 }
 
-fn checked_hash(sha256: &str) -> Result<String, String> {
+pub(super) fn checked_hash(sha256: &str) -> Result<String, String> {
     if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("sha256 must be 64 hexadecimal digits".into());
     }
@@ -94,6 +112,14 @@ fn checked_hash(sha256: &str) -> Result<String, String> {
 /// `schedule.register`: keeps (or replaces the hash of) the registration of a script.
 pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
     let invalid = |e: String| (ErrorCode::InvalidParams, e);
+    if params.machine.is_some() {
+        return super::remote::register(shared, params);
+    }
+    if !params.triggers.is_empty() {
+        return Err(invalid(
+            "triggers are given only with machine; a local script is read".into(),
+        ));
+    }
     let (root, path) = checked(&params.root, &params.path).map_err(invalid)?;
     let sha256 = checked_hash(&params.sha256).map_err(invalid)?;
     let now = shared.clock_ms();
@@ -132,6 +158,9 @@ pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
 
 /// `schedule.unregister`: forgets the registration of a script.
 pub(super) fn unregister(shared: &Shared, params: ScheduleUnregister) -> ApiResult {
+    if params.machine.is_some() {
+        return super::remote::unregister(shared, params);
+    }
     let (root, path) =
         checked(&params.root, &params.path).map_err(|e| (ErrorCode::InvalidParams, e))?;
     let mut inner = lock(&shared.inner);
@@ -223,9 +252,9 @@ pub(super) fn infos(
     let enabled = config.script_enabled(&reg.root, &reg.path);
     let info = |cron: &str, timezone: &str, reason: Option<String>, next_ms: Option<u64>| {
         let key = if cron.is_empty() {
-            format!("script|{}|{}", reg.root, reg.path)
+            reg.key()
         } else {
-            format!("script|{}|{}|{cron}|{timezone}", reg.root, reg.path)
+            format!("{}|{cron}|{timezone}", reg.key())
         };
         ScheduleInfo {
             key,

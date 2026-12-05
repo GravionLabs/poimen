@@ -60,7 +60,7 @@ pub use worktree_cleanup::*;
 pub use worktree_rule::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
-pub const PROTOCOL_VERSION: u32 = 14;
+pub const PROTOCOL_VERSION: u32 = 15;
 
 /// Environment variable that overrides the socket path (and is set in every terminal).
 pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
