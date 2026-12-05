@@ -211,6 +211,8 @@ pub struct Settings {
     pub snippets: Vec<crate::snippets::Snippet>,
     /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
     pub repo_groups: Vec<crate::repo_groups::RepoGroup>,
+    /// Source roots (`sourceRoots[]`, #1715, ADR 0030); invalid entries are skipped with a warning.
+    pub source_roots: Vec<crate::source_roots::SourceRoot>,
     /// The remote machines (`machines`); invalid entries are skipped with a warning.
     pub machines: Vec<crate::machines::MachineConfig>,
     /// What plays when an agent is blocked or done (`sounds`).
@@ -285,6 +287,7 @@ impl Default for Settings {
             machines: Vec::new(),
             snippets: Vec::new(),
             repo_groups: Vec::new(),
+            source_roots: Vec::new(),
             sounds: Sounds::default(),
             usage: Usage::default(),
             palette: Default::default(),
@@ -445,6 +448,9 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     }
     if let Some(value) = root.get("repoGroups") {
         s.repo_groups = crate::repo_groups::parse(value, &mut s.warnings);
+    }
+    if let Some(value) = root.get("sourceRoots") {
+        s.source_roots = crate::source_roots::parse(value, &mut s.warnings);
     }
     if let Some(value) = root.get("sounds") {
         s.sounds = crate::settings_sound_parse::resolve_sounds(value, &mut s.warnings);

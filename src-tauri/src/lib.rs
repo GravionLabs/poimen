@@ -55,6 +55,7 @@ mod settings_write;
 mod setup_checks;
 mod skill_stubs;
 mod snippets;
+mod source_roots;
 mod space_create;
 mod space_status;
 mod spaces;

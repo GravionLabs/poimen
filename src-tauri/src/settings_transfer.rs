@@ -20,7 +20,7 @@ use poimen_core::settings::{
 };
 
 /// Keys that belong to one machine: never exported, imported or written by an import.
-pub const PER_MACHINE: &[&str] = &["trustedProjects", "trustedScripts"];
+pub const PER_MACHINE: &[&str] = &["trustedProjects", "trustedScripts", "sourceRoots"];
 
 /// The largest file an import reads.
 const MAX_IMPORT_BYTES: u64 = 1024 * 1024;
@@ -739,6 +739,13 @@ mod tests {
             out,
             json!({ "theme": "dark", "sidebar": { "layout": "split" } })
         );
+    }
+
+    #[test]
+    fn export_leaves_out_source_roots() {
+        let text = r#"{ "theme": "dark", "sourceRoots": [{ "path": "/src", "provider": "github", "url": "https://github.com/acme" }] }"#;
+        let out: Value = serde_json::from_str(&export_text(Some(text)).unwrap()).unwrap();
+        assert_eq!(out, json!({ "theme": "dark" }));
     }
 
     #[test]

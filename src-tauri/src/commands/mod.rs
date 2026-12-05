@@ -21,7 +21,7 @@ use crate::{
     changes_git, commit_message, deliver_command, deliver_start, editor, file_ops, file_preview,
     file_write, files, hooks, layout_file, notify_settings, pane_commands, paste, project,
     pull_request, quit, repo_groups, schedules, scripts, server_auto_restart, server_paths,
-    settings_write, setup_checks, skill_stubs, snippets, space_create, space_status,
+    settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create, space_status,
     stream_commands, task_start, terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
@@ -220,6 +220,7 @@ commands! {
         settings_write::set_sidebar_sort,
         snippets::set_snippets,
         crate::settings::set_sound,
+        source_roots::set_source_roots,
         settings_write::set_space_templates,
         settings_write::set_spaces_layout,
         settings::set_terminal_font_family,
