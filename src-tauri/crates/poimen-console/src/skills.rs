@@ -68,8 +68,30 @@ pub fn named_references(guide: &Guide) -> Vec<String> {
         .collect()
 }
 
-pub fn run(cmd: &SkillsCommand, out: &mut dyn Write) -> Result<(), Error> {
+/// Runs a `poimen skills` command; install and uninstall need `home` (the harnesses of its
+/// `config.json` name the skill directories).
+pub fn run(
+    cmd: &SkillsCommand,
+    home: Option<&std::path::Path>,
+    out: &mut dyn Write,
+) -> Result<(), Error> {
+    let home_and_harnesses = || {
+        let home = home.ok_or_else(|| Error::Io(std::io::Error::other("no home directory")))?;
+        Ok::<_, Error>((home, poimen_client::agent::harnesses_of(Some(home))))
+    };
     match cmd {
+        SkillsCommand::Install {
+            agent,
+            dry_run,
+            json,
+        } => {
+            let (home, hs) = home_and_harnesses()?;
+            crate::skills_install::install(&hs, home, agent.as_deref(), *dry_run, *json, out)
+        }
+        SkillsCommand::Uninstall { agent, json } => {
+            let (home, hs) = home_and_harnesses()?;
+            crate::skills_install::uninstall(&hs, home, agent.as_deref(), *json, out)
+        }
         SkillsCommand::List { json } => {
             if *json {
                 let topics: Vec<_> = GUIDES
@@ -170,6 +192,16 @@ fn get(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stub_topics_of_the_core_are_the_guides() {
+        let core: Vec<_> = poimen_core::skill_stubs::TOPICS
+            .iter()
+            .map(|t| (t.topic, t.summary))
+            .collect();
+        let guides: Vec<_> = GUIDES.iter().map(|g| (g.topic, g.summary)).collect();
+        assert_eq!(core, guides);
+    }
 
     #[test]
     fn every_reference_a_guide_names_exists_and_is_named() {

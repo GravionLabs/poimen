@@ -10,3 +10,47 @@
     <app-settings-import-panel scope="all" />
   </div>
 </ng-template>
+
+<!-- The custom item of the Agent skills section of the Setup page (general-settings.ts). -->
+<ng-template #skillFiles>
+  <div class="page-content">
+    @if (skills.error(); as message) {
+      <hx-message class="error" severity="error" size="small">{{ message }}</hx-message>
+      <button hx-button type="button" size="small" variant="text" (click)="skills.load()">
+        Retry
+      </button>
+    }
+    @if (skills.message(); as message) {
+      <p class="hint" role="status">{{ message }}</p>
+    }
+    @if (skills.plan(); as plan) {
+      @for (agent of plan; track agent.dir) {
+        <section class="skill-agent" [attr.aria-label]="agent.agent + ' skills'">
+          <h3>
+            {{ agent.agent }} <code>{{ agent.dir }}</code>
+          </h3>
+          <ul class="skill-files">
+            @for (file of agent.files; track file.path) {
+              <li>
+                <hx-tag [severity]="file.action === 'skip' ? 'warn' : 'secondary'">{{
+                  actionLabel(file)
+                }}</hx-tag>
+                <code>{{ file.path }}</code>
+                @if (file.reason) {
+                  <span class="hint">{{ file.reason }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      } @empty {
+        <p class="hint">
+          No agent is set up on this computer: none of ~/.claude, ~/.copilot or ~/.config/opencode
+          exists. Start an agent once, or run <code>poimen skills install --agent &lt;id&gt;</code>.
+        </p>
+      }
+    } @else if (skills.busy()) {
+      <app-loading-rows [active]="true" label="Loading skills" testId="skills-loading" [rows]="2" />
+    }
+  </div>
+</ng-template>

@@ -36,6 +36,7 @@ pub mod script_runner;
 pub mod script_trust;
 pub mod script_watch;
 pub mod settings;
+pub mod skill_stubs;
 pub mod snapshot;
 pub mod space_layout;
 pub mod ssh_config;

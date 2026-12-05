@@ -41,13 +41,21 @@ describe("generalPages", () => {
     exportSettings: vi.fn(() => Promise.resolve()),
     importSettings: vi.fn(() => Promise.resolve()),
     openSetup: vi.fn(),
+    skillsDisabled: vi.fn(() => false),
+    installSkills: vi.fn(() => Promise.resolve()),
   };
+  const skillTemplate = {} as TemplateRef<unknown>;
   let registry: HxSettingsRegistry;
 
   beforeEach(() => {
     TestBed.resetTestingModule();
     registry = TestBed.inject(HxSettingsRegistry);
-    for (const page of generalPages(() => template, values)) registry.registerPage(page);
+    for (const page of generalPages(
+      () => template,
+      values,
+      () => skillTemplate,
+    ))
+      registry.registerPage(page);
   });
 
   it("adds the Export & import page to helix's General group, the last of the tree", () => {
@@ -70,6 +78,21 @@ describe("generalPages", () => {
     expect((item as HxActionSettingItem).buttonLabel).toBe("Open Setup");
     void (item as HxActionSettingItem).run();
     expect(values.openSetup).toHaveBeenCalledOnce();
+  });
+
+  it("installs the skill stubs from the Setup page and lists their files (#1345)", () => {
+    const sections = registry.resolve("setup")!.sections();
+    expect(sections.map((s) => s.title)).toEqual(["Setup", "Agent skills"]);
+    const [install, files] = sections[1].items;
+    expect((install as HxActionSettingItem).buttonLabel).toBe("Install skills");
+    expect((files as HxCustomSettingItem).template).toBe(skillTemplate);
+    void (install as HxActionSettingItem).run();
+    expect(values.installSkills).toHaveBeenCalledOnce();
+    values.skillsDisabled.mockReturnValue(true);
+    expect(install.disabled!()).toBe(true);
+    values.skillsDisabled.mockReturnValue(false);
+    const found = hxFilterSettings(registry.groups(), "skills");
+    expect(found.flatMap((g) => g.pages.map((p) => p.id))).toContain("setup");
   });
 
   it("has two actions and a custom item for the import preview in one section", () => {
@@ -106,8 +129,26 @@ describe("generalPages", () => {
 });
 
 describe("General page in hx-settings-view", () => {
-  function setup() {
+  function setup(page = "transfer") {
     tauri.reset();
+    tauri.answer("skill_stubs_plan", () => [
+      {
+        agent: "claude",
+        dir: "/h/.claude/skills",
+        files: [{ path: "/h/.claude/skills/poimen/SKILL.md", action: "write" }],
+      },
+      {
+        agent: "copilot",
+        dir: "/h/.copilot/skills",
+        files: [
+          {
+            path: "/h/.copilot/skills/poimen/SKILL.md",
+            action: "skip",
+            reason: "changed since poimen wrote it; kept",
+          },
+        ],
+      },
+    ]);
     TestBed.configureTestingModule({
       providers: [{ provide: UI_STORAGE, useValue: null }, provideAppearanceSettings()],
     });
@@ -120,7 +161,7 @@ describe("General page in hx-settings-view", () => {
       },
     });
     overrideEditors();
-    TestBed.inject(UiState).selectSettingsPage("transfer");
+    TestBed.inject(UiState).selectSettingsPage(page);
     const fixture = TestBed.createComponent(SettingsView);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
@@ -152,5 +193,35 @@ describe("General page in hx-settings-view", () => {
         "no write access",
       );
     });
+  });
+
+  it("lists the files the skill install would write and installs them (#1345)", async () => {
+    const { fixture, host, button } = setup("setup");
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelectorAll(".skill-files li")).toHaveLength(2);
+    });
+    const rows = [...host.querySelectorAll(".skill-files li")].map((li) =>
+      [...li.children].map((c) => c.textContent!.trim()).join(" | "),
+    );
+    expect(rows).toEqual([
+      "New | /h/.claude/skills/poimen/SKILL.md",
+      "Kept | /h/.copilot/skills/poimen/SKILL.md | changed since poimen wrote it; kept",
+    ]);
+    tauri.answer("skill_stubs_install", () => [
+      {
+        agent: "claude",
+        dir: "/h/.claude/skills",
+        files: [{ path: "/h/.claude/skills/poimen/SKILL.md", action: "write" }],
+      },
+    ]);
+    button("Install skills").click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector(".page-content [role=status]")?.textContent).toContain(
+        "Skills installed: 1 file written",
+      );
+    });
+    expect(tauri.calls("skill_stubs_install")).toHaveLength(1);
   });
 });
