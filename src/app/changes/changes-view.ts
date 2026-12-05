@@ -40,6 +40,7 @@ import {
 } from "./changes";
 import { CombinedDiff } from "./combined-diff";
 import { CommentsPanel } from "./comments-panel";
+import { ConflictView } from "./conflict-view";
 import { DiffEditor } from "./diff-editor";
 import type { FindingMark } from "./comment-extension";
 import {
@@ -70,6 +71,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
   selector: "app-changes-view",
   imports: [
     LoadingRows,
+    ConflictView,
     DiffEditor,
     CombinedDiff,
     CommentsPanel,
@@ -498,6 +500,18 @@ export class ChangesView {
   protected clickRow(event: MouseEvent, file: ChangedFile): void {
     this.changes.pick(file.path, event.shiftKey);
     this.open(file.path);
+  }
+
+  /** The open file has an unresolved merge conflict (#1327). */
+  protected selectedConflicted(): boolean {
+    const path = this.changes.selected();
+    return this.changes.files().some((f) => f.path === path && f.conflicted);
+  }
+
+  protected stageSelected(): void {
+    const path = this.changes.selected();
+    const file = this.changes.files().find((f) => f.path === path);
+    if (file) void this.changes.setStagedMany([file], true);
   }
 
   protected stage(file: ChangedFile): void {
