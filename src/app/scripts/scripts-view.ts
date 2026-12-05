@@ -32,6 +32,7 @@ import {
 import type { MachineEvent } from "../core/remote-spaces";
 import { ScriptRuns } from "../core/script-runs";
 import { Schedules } from "../core/schedules";
+import { SpaceActions } from "../core/space-actions";
 import {
   lastResultText,
   outcomeSeverity,
@@ -122,6 +123,7 @@ export class ScriptsView {
   private readonly settings = inject(SettingsStore);
   private readonly machines = inject(Machines);
   private readonly scheduleList = inject(Schedules);
+  private readonly actions = inject(SpaceActions);
   private readonly install = inject(ServerInstall);
   protected readonly state = inject(ScriptEditorState);
 
@@ -404,7 +406,7 @@ export class ScriptsView {
     };
   }
 
-  /** Writes `triggers.disabledScripts`; a switch that was not written goes back. */
+  /** Writes `triggers.disabledScripts`; a switch that was not written goes back, with a toast. */
   protected async toggleSchedule(
     target: { root: string; path: string },
     event: Event,
@@ -413,6 +415,7 @@ export class ScriptsView {
     const checked = box.checked;
     if (!(await this.scheduleList.setScriptEnabled(target.root, target.path, checked))) {
       box.checked = !checked;
+      this.actions.fail(this.scheduleList.error() ?? "The schedule could not be changed.");
     }
   }
 

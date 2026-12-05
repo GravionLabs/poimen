@@ -9,6 +9,7 @@ import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs"
 import { Machines, type MachineStatus } from "../core/machines";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
+import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
@@ -292,6 +293,23 @@ describe("ScriptsView", () => {
         { root: "/work/app", path: ".agents/scripts/timed.md", enabled: false },
       ]);
       expect(tauri.calls("scripts_write")).toEqual([]);
+    });
+
+    it("puts a failed switch back and says why in a toast", async () => {
+      one();
+      const { item, show } = await sched();
+      tauri.answer("set_script_schedule_enabled", () => {
+        throw new Error("disk full");
+      });
+      const fail = vi.spyOn(TestBed.inject(SpaceActions), "fail");
+      const box = item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!;
+      box.checked = false;
+      box.dispatchEvent(new Event("change"));
+      await vi.waitFor(() => expect(fail).toHaveBeenCalled());
+      await show();
+      expect(box.checked).toBe(true);
+      expect(fail).toHaveBeenCalledOnce();
+      expect(fail.mock.calls[0][0]).toContain("disk full");
     });
 
     it("says why a script is not scheduled", async () => {
