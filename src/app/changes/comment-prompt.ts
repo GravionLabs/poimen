@@ -20,11 +20,26 @@ export function fenced(text: string): string {
   return `${fence}\n${text}\n${fence}`;
 }
 
+/** `text` as inline code, its delimiter longer than any backtick run inside; newlines stay out. */
+export function inline(text: string): string {
+  const flat = text.replace(/\s*\n\s*/g, " ");
+  const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((run) => run.length));
+  const tick = "`".repeat(longest + 1);
+  return `${tick} ${flat} ${tick}`;
+}
+
 /** The comments as Markdown: per comment its location, the quoted diff lines and the comment. */
 export function commentsMarkdown(comments: readonly LineComment[]): string {
   return comments
     .map((c) =>
-      [commentLocation(c), ...(c.quote ? [fenced(c.quote)] : []), c.text.trim()].join("\n"),
+      [
+        commentLocation(c),
+        ...(c.quote ? [fenced(c.quote)] : []),
+        ...(c.selected && c.selected !== c.quote ? [`Selected: ${inline(c.selected)}`] : []),
+        c.text.trim(),
+      ]
+        .filter((part, i, all) => part !== "" || i < all.length - 1)
+        .join("\n"),
     )
     .join("\n\n");
 }

@@ -34,6 +34,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("recentTabBack", "Ctrl+Shift+Tab"),
     ("showShortcuts", "CmdOrCtrl+/"),
     ("find", "CmdOrCtrl+Shift+F"),
+    ("sendSelectionToAgent", "CmdOrCtrl+Shift+K"),
 ];
 
 pub fn default_shortcuts() -> BTreeMap<String, String> {

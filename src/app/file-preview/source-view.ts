@@ -6,6 +6,7 @@ import {
   EventEmitter,
   Input,
   Output,
+  computed,
   effect,
   inject,
   signal,
@@ -21,9 +22,23 @@ import {
 } from "@codemirror/commands";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import {
+  commentExtension,
+  selectionExtension,
+  setComments,
+  setDraft,
+  type DiffComment,
+  type Draft,
+  type SelectionHandlers,
+  type SelectionRange,
+} from "../changes/comment-extension";
 import { diffThemeRules } from "../changes/diff-editor";
 import { diffHighlight, loadLanguage } from "../changes/diff-language";
+import type { NewComment } from "../changes/line-comments";
+import { Keymap } from "../core/keymap";
 import { PreviewSelections } from "../core/preview-selection";
+import { ContextMenu } from "../ui/context-menu/context-menu";
+import { plainGroups } from "../ui/context-menu/menu-model";
 
 /** The user's or a reload's change of the text, with the editor state that holds the history. */
 export interface SourceEdit {
@@ -35,6 +50,7 @@ export interface SourceEdit {
 const language = new Compartment();
 const theme = new Compartment();
 const access = new Compartment();
+const gutter = new Compartment();
 
 const themeOf = (dark: boolean) => EditorView.theme(diffThemeRules(), { dark });
 const accessOf = (editable: boolean): Extension => [
@@ -62,6 +78,7 @@ export function replacement(from: string, to: string) {
  */
 @Component({
   selector: "app-source-view",
+  imports: [ContextMenu],
   templateUrl: "./source-view.html",
   styles: `
     :host {
@@ -87,6 +104,20 @@ export class SourceView {
   @Input() set editable(value: boolean) {
     this.canEdit.set(value);
   }
+  private readonly commentsOn = signal(false);
+  /** Line comments and "Send to agent" on a selection (the preview tab of a worktree's file). */
+  @Input() set commentable(value: boolean) {
+    this.commentsOn.set(value);
+  }
+  private readonly shown = signal<readonly DiffComment[]>([]);
+  /** The pending comments of the file, shown as boxes below their lines. */
+  @Input() set comments(value: readonly DiffComment[] | null) {
+    this.shown.set(value ?? []);
+  }
+  /** A comment written in the draft box. */
+  @Output() readonly commentAdded = new EventEmitter<NewComment>();
+  /** "Send to agent" on a selection: the comment, its note empty. */
+  @Output() readonly selectionSent = new EventEmitter<NewComment>();
   private readonly wanted = signal<{ line: number; column: number } | null>(null);
   /** Puts the cursor there (1-based, kept inside the text) and scrolls to it. */
   @Input() set position(value: { line: number; column: number } | null) {
@@ -107,6 +138,22 @@ export class SourceView {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
   private readonly selections = inject(PreviewSelections);
+  private readonly keymap = inject(Keymap);
+  protected readonly menuAt = signal<{ x: number; y: number } | null>(null);
+  protected readonly menuGroups = computed(() =>
+    plainGroups([
+      { id: "add", label: "Add as comment", testId: "selection-add" },
+      {
+        id: "send",
+        label: "Send to agent",
+        shortcut: this.keymap.label("sendSelectionToAgent"),
+        testId: "selection-send",
+      },
+    ]),
+  );
+  private picked: SelectionRange | null = null;
+  private draft: (Draft & { selected?: string | null }) | null = null;
+  private anchor: number | null = null;
   private view: EditorView | null = null;
   private builtFor: string | null = null;
   private generation = 0;
@@ -131,6 +178,14 @@ export class SourceView {
         if (editable) this.view?.focus();
       });
     });
+    effect(() => {
+      this.commentsOn();
+      untracked(() => this.configureGutter());
+    });
+    effect(() => {
+      this.shown();
+      untracked(() => this.pushComments());
+    });
     // After the effect above: the view and its text are there.
     effect(() => {
       const at = this.wanted();
@@ -152,7 +207,7 @@ export class SourceView {
         extensions: [
           language.of([]),
           diffHighlight(),
-          lineNumbers(),
+          gutter.of(lineNumbers()),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           access.of(accessOf(editable)),
@@ -197,12 +252,124 @@ export class SourceView {
       effects: [access.reconfigure(accessOf(editable)), theme.reconfigure(themeOf(dark))],
     });
     if (editable) view.focus();
+    this.configureGutter();
+    this.pushComments();
     const generation = this.generation;
     void loadLanguage(path).then((support) => {
       if (support && generation === this.generation) {
         view.dispatch({ effects: language.reconfigure(support) });
       }
     });
+  }
+
+  /** Line numbers, with the comment gutter and the selection menu when comments are on. */
+  private configureGutter(): void {
+    const on = this.commentsOn();
+    this.draft = null;
+    this.anchor = null;
+    this.view?.dispatch({
+      effects: gutter.reconfigure(
+        on
+          ? [
+              commentExtension({
+                line: (line, shift) => this.lineClicked(line, shift),
+                save: (text) => this.saveDraft(text),
+                cancel: () => this.cancelDraft(),
+                finding: () => undefined,
+              }),
+              selectionExtension(this.selectionHandlers()),
+            ]
+          : lineNumbers(),
+      ),
+    });
+    if (on) this.pushComments();
+  }
+
+  private pushComments(): void {
+    if (!this.commentsOn()) return;
+    this.view?.dispatch({ effects: setComments.of(this.shown()) });
+  }
+
+  private pushDraft(): void {
+    this.view?.dispatch({ effects: setDraft.of(this.draft) });
+  }
+
+  private lineClicked(line: number, shift: boolean): void {
+    const anchor = this.anchor;
+    if (shift && anchor !== null && this.draft) {
+      this.draft = { start: Math.min(anchor, line), end: Math.max(anchor, line) };
+    } else {
+      this.anchor = line;
+      this.draft = { start: line, end: line };
+    }
+    this.pushDraft();
+  }
+
+  private quoteOf(start: number, end: number): string {
+    const doc = this.view?.state.doc;
+    if (!doc || start < 1 || end > doc.lines) return "";
+    return Array.from({ length: end - start + 1 }, (_, i) => doc.line(start + i).text).join("\n");
+  }
+
+  private commentOf(selection: SelectionRange, text: string): NewComment {
+    return {
+      path: this.filePath(),
+      side: "new",
+      start: selection.start,
+      end: selection.end,
+      quote: selection.quote,
+      ...(selection.selected ? { selected: selection.selected } : {}),
+      text,
+    };
+  }
+
+  private saveDraft(text: string): void {
+    const draft = this.draft;
+    const value = text.trim();
+    if (!draft || !value) return;
+    const quote = this.quoteOf(draft.start, draft.end);
+    this.cancelDraft();
+    this.commentAdded.emit(
+      this.commentOf(
+        { start: draft.start, end: draft.end, quote, selected: draft.selected ?? null },
+        value,
+      ),
+    );
+  }
+
+  private cancelDraft(): void {
+    this.draft = null;
+    this.anchor = null;
+    this.pushDraft();
+  }
+
+  private selectionHandlers(): SelectionHandlers {
+    return {
+      menu: (at, selection) => {
+        this.picked = selection;
+        this.menuAt.set(at);
+      },
+      key: (event, selection) => {
+        if (!selection || !this.keymap.is("sendSelectionToAgent", event)) return false;
+        event.preventDefault();
+        this.selectionSent.emit(this.commentOf(selection, ""));
+        return true;
+      },
+    };
+  }
+
+  protected pickMenu(id: string): void {
+    this.menuAt.set(null);
+    const selection = this.picked;
+    this.picked = null;
+    if (!selection) return;
+    if (id === "send") {
+      this.selectionSent.emit(this.commentOf(selection, ""));
+    } else if (id === "add") {
+      this.anchor = selection.start;
+      this.draft = { start: selection.start, end: selection.end, selected: selection.selected };
+      this.pushDraft();
+    }
   }
 
   /** Tells `PreviewSelections` what is selected (`{selection}` of an agent script, #1094). */
