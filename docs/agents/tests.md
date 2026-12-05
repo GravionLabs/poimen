@@ -45,3 +45,5 @@ Ask these of every diff, in this order. A "no" on the first one is blocking.
 - [ ] Is a bug fix covered by a test that failed before the fix?
 - [ ] Do tests stay read-only against the user's session (`AGENTS.md` rules)?
 - [ ] Does a test directory remove itself (a `TempDir` guard), also when the test fails?
+
+The files in `scripts/ratchets/baselines/` merge with git's union driver (`.gitattributes`), so two branches that add different entries do not conflict. They stay sorted (`formatBaseline`); `parseBaseline` keeps the higher count of two lines with one key, and the next `--prune` writes one line.
