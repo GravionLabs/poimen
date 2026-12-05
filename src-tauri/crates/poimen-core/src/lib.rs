@@ -7,6 +7,7 @@
 pub mod agent_actions;
 pub mod agent_events;
 pub mod agent_sessions;
+mod az_process;
 pub mod azure_devops;
 pub mod board_lanes;
 pub mod branch_worktree;

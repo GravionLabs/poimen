@@ -8,22 +8,18 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::process::Stdio;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::az_process::run_az;
 use crate::github::Output;
-use crate::gui_path;
 use crate::remote::azure_url;
 
 /// How long an answer is served without asking `az` again (the CLI has no ETag).
 pub const CACHE_TTL: Duration = Duration::from_secs(30);
-
-/// How long one `az` call may run before it is killed.
-const AZ_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How much of stderr an `Other` error keeps.
 const MESSAGE_LIMIT: usize = 400;
@@ -81,63 +77,6 @@ impl Runner for SystemRunner {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
     }
-}
-
-fn run_az(args: &[String], input: Option<&str>) -> io::Result<Output> {
-    let path = gui_path::child_path();
-    // On Windows `az` is `az.cmd`; `resolve_program` honours PATHEXT.
-    let program = gui_path::resolve_program("az", &path)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "az not found"))?;
-    let mut child = gui_path::command(program)
-        .args(args)
-        .env("PATH", &path)
-        .env("NO_COLOR", "1")
-        .env("AZURE_CORE_NO_COLOR", "true")
-        // Never install an extension behind the user's back, never prompt.
-        .env("AZURE_EXTENSION_USE_DYNAMIC_INSTALL", "no")
-        .env("AZURE_CORE_COLLECT_TELEMETRY", "false")
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
-        let text = text.to_owned();
-        std::thread::spawn(move || {
-            let _ = io::Write::write_all(&mut pipe, text.as_bytes());
-        });
-    }
-    let read = |pipe: Option<Box<dyn io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut buf);
-            }
-            String::from_utf8_lossy(&buf).into_owned()
-        })
-    };
-    let stdout = read(child.stdout.take().map(|p| Box::new(p) as _));
-    let stderr = read(child.stderr.take().map(|p| Box::new(p) as _));
-    let deadline = Instant::now() + AZ_TIMEOUT;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "az timed out"));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    Ok(Output {
-        code: status.code(),
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
-    })
 }
 
 /// Maps a failed `az` run (non-zero exit) to an error by its stderr.
