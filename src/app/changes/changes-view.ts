@@ -30,6 +30,7 @@ import {
   type ChangedFile,
   type ChangesScope,
 } from "./changes";
+import { CombinedDiff } from "./combined-diff";
 import { CommentsPanel } from "./comments-panel";
 import { DiffEditor } from "./diff-editor";
 import type { FindingMark } from "./comment-extension";
@@ -62,6 +63,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
   imports: [
     LoadingRows,
     DiffEditor,
+    CombinedDiff,
     CommentsPanel,
     FindingsPanel,
     ImageDiff,
@@ -324,8 +326,9 @@ export class ChangesView {
     else if (path && content) selected = { path, lines: 0 };
     return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
   });
-  protected readonly marks = computed<FindingMark[]>(() => {
-    const path = this.changes.selected();
+  protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
+  /** The findings of one file as markers (a function: every section of the combined diff asks). */
+  protected readonly marksFor = (path: string | null): FindingMark[] => {
     const added = this.findings.added();
     return (path ? (this.mapped().located.get(path) ?? []) : []).map(({ id, finding }) => ({
       id,
@@ -336,7 +339,7 @@ export class ChangesView {
       why: finding.why,
       added: added.has(id),
     }));
-  });
+  };
 
   protected readonly scopeOptions = CHANGES_SCOPES.map((value) => ({
     value,
@@ -437,6 +440,15 @@ export class ChangesView {
   protected sendOther(item: IndexedFinding): void {
     this.lineComments.add(findingComment(item.finding));
     this.findings.markAdded(item.id);
+  }
+
+  /** Every changed file in one scroll (#1322); persisted like the layout. */
+  protected readonly all = this.ui.changesAll;
+
+  protected setAll(all: boolean): void {
+    this.ui.setChangesAll(all);
+    // Back to one file: read the one the scroll left selected.
+    if (!all) void this.changes.select(this.changes.selected(), true);
   }
 
   protected setLayout(layout: DiffLayout): void {

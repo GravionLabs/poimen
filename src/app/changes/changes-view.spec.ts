@@ -774,4 +774,21 @@ describe("Changes tab preview (#1004)", () => {
     click(entries[1]);
     expect(tabs.activeId()).toBe(previewTab("/repo/big.txt"));
   });
+
+  it("toggles all files in one scroll and keeps the choice", async () => {
+    const f = await render();
+    expect(el(f).querySelector("app-combined-diff")).toBeNull();
+    click(button(f, "All files"));
+    await settle(f);
+    expect(el(f).querySelector("app-combined-diff")).not.toBeNull();
+    expect(el(f).querySelectorAll("app-combined-diff .section")).toHaveLength(3);
+    expect(JSON.parse(storage.getItem(UI_STATE_KEY) ?? "{}").changesAll).toBe(true);
+    TestBed.resetTestingModule();
+    const again = await render();
+    expect(el(again).querySelector("app-combined-diff")).not.toBeNull();
+    click(button(again, "Single file"));
+    await settle(again);
+    expect(el(again).querySelector("app-combined-diff")).toBeNull();
+    expect(el(again).querySelector(".cm-mergeView")).not.toBeNull();
+  });
 });
