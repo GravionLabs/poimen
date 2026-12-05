@@ -1,0 +1,39 @@
+/* Board lanes page: one row per lane. The fields of a row have no visible label (aria-label). */
+.cell {
+  min-width: 0;
+}
+
+.name {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.id {
+  font-family: var(--font-mono);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+/* Width of the swatch in the row; the height is the control height. */
+.color {
+  width: 3rem;
+  height: var(--control-height);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--h-space-1);
+  font-size: var(--h-font-size-xs);
+}
+
+.add-lane {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+  margin-top: var(--h-space-2);
+}
+
+.grow {
+  flex: 1;
+}

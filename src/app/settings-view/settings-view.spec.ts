@@ -245,6 +245,7 @@ describe("SettingsView categories", () => {
       "Layouts",
       "Snippets",
       "Repository groups",
+      "Board lanes",
       "Palette",
       "Schedules",
       "Keyboard",
@@ -500,7 +501,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(20);
+    expect(titles(host)).toHaveLength(21);
   });
 
   it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {

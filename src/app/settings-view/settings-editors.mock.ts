@@ -4,6 +4,8 @@ import { TestBed } from "@angular/core/testing";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackendSettings } from "./backend-settings";
 import { GeneralSettings } from "./general-settings";
+import { BoardLaneRemoveDialog } from "./board-lane-remove-dialog";
+import { BoardLanesEditor } from "./board-lanes-editor";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -28,6 +30,8 @@ export const EDITORS: [Type<unknown>, string][] = [
   [SpaceTemplatesEditor, "space-templates-editor"],
   [SnippetsEditor, "snippets-editor"],
   [RepoGroupsEditor, "repo-groups-editor"],
+  [BoardLanesEditor, "board-lanes-editor"],
+  [BoardLaneRemoveDialog, "board-lane-remove-dialog"],
   [NotificationsPage, "notifications-page"],
   [PaletteEditor, "palette-editor"],
   [SchedulesEditor, "schedules-editor"],
