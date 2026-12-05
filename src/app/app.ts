@@ -57,8 +57,8 @@ import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { runViewAction } from "./core/view-actions";
-import { ActiveSpace } from "./space-panel/active-space";
-import { projectRail } from "./space-panel/project-rail";
+import { PanelViews } from "./space-panel/panel-views";
+import { RailIcon } from "./space-panel/rail-icon";
 import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
@@ -184,6 +184,7 @@ import {
     Toolbar,
     BottomPanel,
     SpacePanel,
+    RailIcon,
     FlowTab,
     ChangesRepos,
     FilePreview,
@@ -388,9 +389,8 @@ export class App {
       }
       void this.tokenTotals.follow(panes);
     });
-    // For their effects: the dock badge follows `Attention.count`, the Project panel the active tab.
+    // For their effects: the dock badge follows `Attention.count`, the Project panel (`PanelViews`, field below) the active tab.
     inject(DockBadge);
-    inject(ActiveSpace);
     const title = inject(Title);
     // Marks follow herdr's statuses; the active tab of each group counts as viewed.
     effect(() => {
@@ -498,7 +498,7 @@ export class App {
   }
 
   /** Shortcut of the output panel toggle, for the status bar button. */
-  protected readonly projectRail = projectRail(this.keymap);
+  protected readonly panelViews = inject(PanelViews);
   protected readonly panelShortcut = computed(() => this.keymap.label("toggleOutput"));
   protected readonly shortcutsShortcut = computed(() => this.keymap.label("showShortcuts"));
 
@@ -595,7 +595,7 @@ export class App {
       return;
     }
     const action = id as ShortcutAction;
-    if (runViewAction(this.ui, action)) return;
+    if (runViewAction(this.ui, this.panelViews, action)) return;
     const active = this.editor.activeId();
     switch (action) {
       case "closeTab":
