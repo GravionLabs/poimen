@@ -4,6 +4,7 @@ mod agent_scripts_bin;
 mod agent_session;
 mod agent_settings;
 mod app_menu;
+mod azure_pulls;
 mod backend;
 #[cfg(test)]
 mod backend_fake;
@@ -116,6 +117,10 @@ async fn on_routed<T: Send + 'static>(
 
 type GithubClient = std::sync::Arc<github::Client<github::SystemRunner>>;
 
+/// The `az` client of Azure DevOps (ADR 0030): one per app, so its 30 s cache is shared.
+type AzureClient =
+    std::sync::Arc<poimen_core::azure_devops::Client<poimen_core::azure_devops::SystemRunner>>;
+
 type SharedMachines = std::sync::Arc<machines::Machines>;
 
 /// The native window title: `Poimen`, `Poimen RC` on rc.
@@ -167,6 +172,9 @@ pub fn run() {
                         .join(poimen_client::protocol::CHANNEL.named("poimen-github"))
                 }),
         )))
+        .manage::<AzureClient>(std::sync::Arc::new(
+            poimen_core::azure_devops::Client::system(),
+        ))
         .manage(SubagentWatch::default())
         .manage(TokenWatch::default())
         .manage(DeliverWatch::default())

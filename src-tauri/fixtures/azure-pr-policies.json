@@ -1,0 +1,58 @@
+[
+  {
+    "evaluationId": "e1",
+    "status": "approved",
+    "configuration": {
+      "isBlocking": true,
+      "isEnabled": true,
+      "type": { "displayName": "Minimum number of reviewers" }
+    }
+  },
+  {
+    "evaluationId": "e2",
+    "status": "rejected",
+    "configuration": {
+      "isBlocking": true,
+      "isEnabled": true,
+      "type": { "displayName": "Build" },
+      "settings": { "displayName": "CI" }
+    }
+  },
+  {
+    "evaluationId": "e3",
+    "status": "running",
+    "configuration": {
+      "isBlocking": false,
+      "isEnabled": true,
+      "type": { "displayName": "Build" },
+      "settings": { "displayName": "Lint" }
+    }
+  },
+  {
+    "evaluationId": "e4",
+    "status": "queued",
+    "configuration": {
+      "isBlocking": false,
+      "isEnabled": true,
+      "type": { "displayName": "Status" }
+    }
+  },
+  {
+    "evaluationId": "e5",
+    "status": "notApplicable",
+    "configuration": {
+      "isBlocking": true,
+      "isEnabled": true,
+      "type": { "displayName": "Work item linking" }
+    }
+  },
+  {
+    "evaluationId": "e6",
+    "status": "broken",
+    "configuration": {
+      "isBlocking": true,
+      "isEnabled": true,
+      "type": { "displayName": "Comment requirements" }
+    }
+  }
+]

@@ -131,6 +131,19 @@ pub fn map_error(stderr: &str) -> AzError {
     }
 }
 
+/// A failure to start or finish `az`: not installed, timed out, anything else.
+fn io_error(e: &io::Error) -> AzError {
+    match e.kind() {
+        io::ErrorKind::NotFound => AzError::AzMissing,
+        io::ErrorKind::TimedOut => AzError::Other {
+            message: "az timed out".into(),
+        },
+        _ => AzError::Other {
+            message: format!("could not run az: {e}"),
+        },
+    }
+}
+
 /// A repository of a project (`az repos list`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -167,7 +180,9 @@ pub fn parse_repos(stdout: &str) -> Result<Vec<AzRepo>, AzError> {
 /// The arguments every call ends with.
 const COMMON: [&str; 3] = ["--output", "json", "--only-show-errors"];
 
-fn argv(parts: &[&str], organization: &str, project: Option<&str>) -> Vec<String> {
+/// The argv of a call: `parts`, then `--organization https://dev.azure.com/<org>`, `--project`
+/// when given, and the JSON output flags. Never a default from `az devops configure`.
+pub fn argv(parts: &[&str], organization: &str, project: Option<&str>) -> Vec<String> {
     let mut v: Vec<String> = parts.iter().map(|s| (*s).to_owned()).collect();
     v.push("--organization".into());
     v.push(azure_url(organization, None, None));
@@ -199,7 +214,7 @@ impl<R: Runner> Client<R> {
     }
 
     /// Runs a read command and returns stdout, from the cache for 30 s. Only successes are cached.
-    fn read(&self, args: Vec<String>) -> Result<String, AzError> {
+    pub fn read(&self, args: Vec<String>) -> Result<String, AzError> {
         let now = self.runner.now();
         if let Ok(cache) = self.cache.lock()
             && let Some((at, body)) = cache.get(&args)
@@ -207,21 +222,27 @@ impl<R: Runner> Client<R> {
         {
             return Ok(body.clone());
         }
-        let out = self.runner.az(&args).map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound => AzError::AzMissing,
-            io::ErrorKind::TimedOut => AzError::Other {
-                message: "az timed out".into(),
-            },
-            _ => AzError::Other {
-                message: format!("could not run az: {e}"),
-            },
-        })?;
+        let out = self.runner.az(&args).map_err(|e| io_error(&e))?;
         if out.code != Some(0) {
             return Err(map_error(&out.stderr));
         }
         if let Ok(mut cache) = self.cache.lock() {
             cache.retain(|_, (at, _)| now.saturating_sub(*at) < CACHE_TTL);
             cache.insert(args, (now, out.stdout.clone()));
+        }
+        Ok(out.stdout)
+    }
+
+    /// Runs a write command, never from the cache. Afterwards (whatever the outcome) the cache is
+    /// cleared, so the next read sees the change.
+    pub fn mutate(&self, args: Vec<String>) -> Result<String, AzError> {
+        let out = self.runner.az(&args).map_err(|e| io_error(&e));
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.clear();
+        }
+        let out = out?;
+        if out.code != Some(0) {
+            return Err(map_error(&out.stderr));
         }
         Ok(out.stdout)
     }
@@ -484,6 +505,18 @@ mod tests {
         f.clock.set(f.clock.get() + Duration::from_secs(2));
         assert_eq!(client.repos("acme", "p").unwrap().len(), 0);
         assert_eq!(f.calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn mutate_is_never_cached_and_clears_the_cache() {
+        let f = fake(vec![ok(REPOS), ok("{}"), fail("ERROR: x"), ok("[]")]);
+        let client = Client::new(&f);
+        assert_eq!(client.repos("acme", "p").unwrap().len(), 2);
+        let write = vec!["repos".to_owned(), "pr".into(), "create".into()];
+        assert_eq!(client.mutate(write.clone()).unwrap(), "{}");
+        assert!(client.mutate(write).is_err());
+        assert_eq!(client.repos("acme", "p").unwrap().len(), 0);
+        assert_eq!(f.calls.borrow().len(), 4);
     }
 
     #[test]

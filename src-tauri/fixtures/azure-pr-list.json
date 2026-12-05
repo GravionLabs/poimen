@@ -1,0 +1,48 @@
+[
+  {
+    "pullRequestId": 40,
+    "title": "First try",
+    "status": "abandoned",
+    "isDraft": false,
+    "creationDate": "2026-11-20T09:00:00.000000+00:00",
+    "sourceRefName": "refs/heads/feat/a",
+    "targetRefName": "refs/heads/main",
+    "lastMergeSourceCommit": { "commitId": "0000aaa" },
+    "repository": {
+      "id": "6c1d2a3b-0000-4000-8000-000000000001",
+      "name": "web",
+      "project": {
+        "id": "9f0e1d2c-0000-4000-8000-000000000002",
+        "name": "FLEX Business"
+      }
+    },
+    "url": "https://dev.azure.com/acme/9f0e1d2c-0000-4000-8000-000000000002/_apis/git/repositories/6c1d2a3b-0000-4000-8000-000000000001/pullRequests/40",
+    "createdBy": {
+      "displayName": "Ada Lovelace",
+      "uniqueName": "ada@example.com"
+    }
+  },
+  {
+    "pullRequestId": 41,
+    "title": "Add the thing",
+    "status": "active",
+    "isDraft": true,
+    "creationDate": "2026-11-30T10:00:00.000000+00:00",
+    "sourceRefName": "refs/heads/feat/a",
+    "targetRefName": "refs/heads/release/next",
+    "lastMergeSourceCommit": { "commitId": "abc123" },
+    "repository": {
+      "id": "6c1d2a3b-0000-4000-8000-000000000001",
+      "name": "web",
+      "project": {
+        "id": "9f0e1d2c-0000-4000-8000-000000000002",
+        "name": "FLEX Business"
+      }
+    },
+    "url": "https://dev.azure.com/acme/9f0e1d2c-0000-4000-8000-000000000002/_apis/git/repositories/6c1d2a3b-0000-4000-8000-000000000001/pullRequests/41",
+    "createdBy": {
+      "displayName": "Ada Lovelace",
+      "uniqueName": "ada@example.com"
+    }
+  }
+]
