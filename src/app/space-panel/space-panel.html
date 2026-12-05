@@ -16,9 +16,10 @@
 ></div>
 @if (space(); as space) {
   <h2 class="title">
-    <span class="space-label">{{ space.label }}</span>
+    <!-- The colon sits in the label: the flex items would otherwise read as "alpha : Changes". -->
+    <span class="space-label">{{ viewTitle() ? space.label + ":" : space.label }}</span>
     @if (viewTitle(); as title) {
-      <span class="view-title">: {{ title }}</span>
+      <span class="view-title">{{ title }}</span>
     }
   </h2>
   @if (space.machine) {
