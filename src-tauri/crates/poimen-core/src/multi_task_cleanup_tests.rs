@@ -34,6 +34,13 @@ fn branch_exists(clone: &Path) -> bool {
     )
 }
 
+/// `path` without the verbatim prefix `\\?\` that `canonicalize` adds on Windows: git cannot
+/// create a worktree below such a path.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+}
+
 /// Spaces of a fake backend: the snapshot and the closed ones.
 #[derive(Default)]
 struct FakeSpaces {
@@ -104,7 +111,7 @@ struct Task {
 impl Task {
     fn new(project: Option<&str>) -> Self {
         let tmp = TempDir::new().unwrap();
-        let base = canonical(tmp.path());
+        let base = plain(&canonical(tmp.path()));
         let folder = base.join("tasks").join("t");
         std::fs::create_dir_all(&folder).unwrap();
         let mut clones = Vec::new();
@@ -558,4 +565,33 @@ fn a_worktree_removed_by_hand_does_not_keep_the_task() {
         Some("its worktree was gone already")
     );
     assert!(!task.folder.exists());
+}
+
+/// The trusted clone path differs from the path git prints for it (on Windows forward slashes;
+/// here a symlink git resolves): the trust at that path still runs the teardown.
+#[cfg(unix)]
+#[test]
+fn trust_at_another_spelling_of_the_clone_path_runs_the_teardown() {
+    let text = r#"{"teardown":"make down"}"#;
+    let task = Task::new(Some(text));
+    let trusted: BTreeMap<String, String> = task
+        .clones
+        .iter()
+        .map(|c| {
+            let link =
+                c.with_file_name(format!("link-{}", c.file_name().unwrap().to_string_lossy()));
+            std::os::unix::fs::symlink(c, &link).unwrap();
+            (link.to_string_lossy().into_owned(), sha256_hex(text))
+        })
+        .collect();
+    let runner = Runner::default();
+    let report = task.cleanup_with(
+        &all_merged,
+        &trusted,
+        &task.space(),
+        Confirmed::default(),
+        &runner,
+    );
+    assert!(report.removed, "{report:?}");
+    assert_eq!(*runner.ran.borrow(), [task.wt(0), task.wt(1)]);
 }

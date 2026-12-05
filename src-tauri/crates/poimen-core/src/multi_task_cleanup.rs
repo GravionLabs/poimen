@@ -262,9 +262,16 @@ fn teardown_plan(path: &Path, trusted: &BTreeMap<String, String>) -> Result<Tear
     if !matches!(at_worktree, TeardownPlan::Untrusted) {
         return Ok(at_worktree);
     }
-    let root = main_worktree(path)?;
+    let root = canonical(&main_worktree(path)?);
+    // git prints the clone path its own way (forward slashes on Windows, symlinks resolved): the
+    // trusted key is the stored path that names the same directory.
+    let key = trusted
+        .keys()
+        .find(|k| canonical(Path::new(k.as_str())) == root)
+        .cloned()
+        .unwrap_or_else(|| root.to_string_lossy().into_owned());
     let at_clone = Sources {
-        root: root.to_string_lossy().into_owned(),
+        root: key,
         ..sources.clone()
     };
     if matches!(gate(&at_clone, trusted, None), Gate::Run { .. }) {
