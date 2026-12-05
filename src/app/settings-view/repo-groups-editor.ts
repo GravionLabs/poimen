@@ -9,6 +9,7 @@ import {
   untracked,
 } from "@angular/core";
 import { SettingsStore } from "../core/settings";
+import { TaskStarter } from "../core/task-start";
 import { TauriBridge } from "../core/tauri";
 import { isSlug, stateLabel, type EntryState, type RepoGroup } from "../core/repo-groups-model";
 
@@ -35,6 +36,7 @@ interface Editing {
 export class RepoGroupsEditor {
   private readonly store = inject(SettingsStore);
   private readonly bridge = inject(TauriBridge);
+  private readonly tasks = inject(TaskStarter);
 
   protected readonly groups = computed(() => this.store.settings().repoGroups);
   protected readonly warnings = computed(() =>
@@ -96,6 +98,11 @@ export class RepoGroupsEditor {
   protected edit(index: number): void {
     const g = this.groups()[index];
     this.editing.set({ index, draft: { name: g.name, repos: [...g.repos] }, entry: "" });
+  }
+
+  /** Opens "Start multi-repo task…" with the repositories of group `index`. */
+  protected startTask(index: number): void {
+    this.tasks.openMulti(this.groups()[index].repos);
   }
 
   protected cancel(): void {

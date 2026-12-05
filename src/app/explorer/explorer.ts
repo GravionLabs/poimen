@@ -214,7 +214,10 @@ export class Explorer {
     } else if (repo === false) {
       items.push({ id: "fetch-all", label: "Fetch all" });
       if (this.menuCandidates().length > 0) {
-        items.push({ id: "create-repo-group", label: "Create repository group…" });
+        items.push(
+          { id: "create-repo-group", label: "Create repository group…" },
+          { id: "start-multi-task", label: "Start multi-repo task…" },
+        );
       }
     }
     return plainGroups(items);
@@ -241,6 +244,8 @@ export class Explorer {
         return this.fetchAll(path);
       case "create-repo-group":
         return this.createRepoGroup(path);
+      case "start-multi-task":
+        return this.startMultiTask();
     }
   }
 
@@ -296,6 +301,13 @@ export class Explorer {
     const candidates = this.menuCandidates();
     this.closeMenu();
     this.groupDraft.set({ path, candidates });
+  }
+
+  /** Opens "Start multi-repo task…" with the repositories of the open menu's folder. */
+  protected startMultiTask(): void {
+    const repos = this.menuCandidates().flatMap((c) => (c.repo === null ? [] : [c.repo]));
+    this.closeMenu();
+    this.tasks.openMulti(repos);
   }
 
   protected closeMenu(): void {

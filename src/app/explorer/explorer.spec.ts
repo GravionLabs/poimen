@@ -11,6 +11,7 @@ import { ExplorerSelection } from "../core/explorer-selection";
 import { SpaceActions } from "../core/space-actions";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
+import { TaskStarter } from "../core/task-start";
 import type { RepoCandidate } from "../core/repo-groups-model";
 import { UI_STATE_KEY, UI_STORAGE } from "../core/ui-state";
 import {
@@ -258,6 +259,26 @@ describe("Explorer with the real hx-tree", () => {
       .click();
     await settle();
     expect(root.querySelector("app-repo-group-dialog")).not.toBeNull();
+    delete scans["/r/a"];
+  });
+
+  it("offers to start a multi-repo task with the repositories of the folder", async () => {
+    scans["/r/a"] = [
+      { name: "api", path: "/r/a/api", repo: "acme/api" },
+      { name: "local", path: "/r/a/local", repo: null },
+      { name: "web", path: "/r/a/web", repo: "acme/web" },
+    ];
+    const { toggle, item, root, settle } = await setup();
+    await toggle("/r");
+    item("a")
+      .querySelector(".dir")!
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await settle();
+    [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((e) => e.textContent?.trim() === "Start multi-repo task…")!
+      .click();
+    await settle();
+    expect(TestBed.inject(TaskStarter).multi()).toEqual(["acme/api", "acme/web"]);
     delete scans["/r/a"];
   });
 

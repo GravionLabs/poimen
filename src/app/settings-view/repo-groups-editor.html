@@ -99,6 +99,17 @@
             variant="outlined"
             severity="secondary"
             type="button"
+            [attr.aria-label]="'Start multi-repo task for ' + g.name"
+            (click)="startTask(i)"
+          >
+            Start task…
+          </button>
+          <button
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            type="button"
             [attr.aria-label]="'Edit ' + g.name"
             (click)="edit(i)"
           >

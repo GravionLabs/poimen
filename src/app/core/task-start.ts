@@ -34,6 +34,20 @@ export interface TaskWorktree {
   created: boolean;
 }
 
+/** What the multi-repo dialog asks for: one branch over the repositories, a base each, an issue. */
+export interface MultiTaskInput {
+  branch: string;
+  /** `owner/repo` with the base to branch from; an empty base is the repository's default branch. */
+  repos: { repo: string; base: string }[];
+  /** The linked issue's number, none when blank. */
+  issue: number | null;
+}
+
+/** What `multi_task_worktrees` returns (`Created` of `multi_task.rs`), the part the app reads. */
+interface MultiTaskCreated {
+  record: { name: string; folder: string; branch: string; repos: { path: string }[] };
+}
+
 /** The environment of a task's terminals: the issue number and the branch of its worktree. */
 export function taskEnv(issue: number, branch: string | undefined): Record<string, string> {
   return {
@@ -72,6 +86,65 @@ export class TaskStarter {
   private readonly _steps = signal<SpaceStep[] | null>(null);
   /** The steps of the space with a worktree being created (current one marked), else null. */
   readonly steps = this._steps.asReadonly();
+
+  private readonly _multi = signal<string[] | null>(null);
+  /** The repositories (`owner/repo`) preselected in the open multi-repo dialog, else null. */
+  readonly multi = this._multi.asReadonly();
+
+  /** Opens "Start multi-repo task…" with `repos` (`owner/repo`) already listed. */
+  openMulti(repos: readonly string[] = []): void {
+    this._multi.set([...repos]);
+  }
+
+  closeMulti(): void {
+    this._multi.set(null);
+  }
+
+  /**
+   * Starts a multi-repo task (ADR 0029): the core command makes the task folder with one worktree
+   * per repository (it rolls everything back when one fails), then one space opens on the folder.
+   * Resolves to `null` on success, else to the message naming the failed repository.
+   */
+  async startMulti(input: MultiTaskInput): Promise<string | null> {
+    const branch = input.branch.trim();
+    let created: MultiTaskCreated;
+    try {
+      created = await this.bridge.invoke<MultiTaskCreated>("multi_task_worktrees", {
+        name: branch,
+        branch,
+        repos: input.repos.map(({ repo, base }) => {
+          const [owner, name] = repo.split("/");
+          return { owner, repo: name, base: base.trim() || null };
+        }),
+      });
+    } catch (err) {
+      return stepFailure("worktree", err).replace("Start task:", "Start multi-repo task:");
+    }
+    const { record } = created;
+    const issue =
+      input.issue === null
+        ? undefined
+        : await spaceIssue(this.bridge, record.repos[0]?.path ?? record.folder, {
+            nr: input.issue,
+            url: "",
+          });
+    const outcome = await this.spaces.create(
+      record.folder,
+      record.name,
+      null,
+      null,
+      undefined,
+      input.issue === null ? undefined : taskEnv(input.issue, record.branch),
+      issue,
+      true,
+    );
+    // Held for the trust question: the answer creates the space.
+    if (outcome || this.spaces.trust()) return null;
+    return stepFailure("space", this.spaces.error() ?? "the space was not created").replace(
+      "Start task:",
+      "Start multi-repo task:",
+    );
+  }
 
   /** Opens the picker for the repository at `dir` (issue `preselect` highlighted); resolves to whether a task was started. */
   async start(dir: string, preselect?: number): Promise<boolean> {
