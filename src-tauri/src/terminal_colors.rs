@@ -5,6 +5,8 @@
 
 use std::sync::Mutex;
 
+use tauri::State;
+
 use poimen_client::protocol::SetColors;
 
 /// Where the colors go; the server client, or a fake in tests.
@@ -35,6 +37,25 @@ impl TerminalColors {
         let colors = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
         colors.map_or(Ok(()), |c| sink.set_colors(&c))
     }
+}
+
+/// Gives `poimen-server` the colors of the active scheme (`foreground`, `background`, `cursor`,
+/// 16 `palette` entries as `#rrggbb`), so it answers color queries while no app is attached. Kept
+/// for when the server starts; an unreachable server is no error.
+#[tauri::command]
+pub async fn set_terminal_colors(
+    colors: poimen_client::protocol::SetColors,
+    store: State<'_, TerminalColors>,
+) -> Result<(), String> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = poimen_client::Client::default();
+        // The server may not be up yet: the colors are pushed after `ensure_backend`.
+        let _ = store.set(colors, Some(&client as &dyn ColorSink));
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

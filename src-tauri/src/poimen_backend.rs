@@ -14,7 +14,8 @@ use std::time::Duration;
 use poimen_client::agent::{self, PromptResult};
 use poimen_client::protocol::{
     self as wire, AgentStatus, AttachMode, DetachReason, ErrorCode, Event, Node, PROTOCOL_VERSION,
-    Space, SpaceApplyLayout, SpaceCreate, SpaceList, Tab, TabSplit, Terminal, TerminalCreate,
+    SpaceApplyLayout, SpaceCreate, SpaceList, TabSplit, Terminal, TerminalCreate, TerminalProcess,
+    TerminalResourcesResult,
 };
 use poimen_client::{Client, ClientError};
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ use crate::backend::{
     StreamRequest,
 };
 use answers::{applied, laid_out, trust_answer};
-use snapshot_terminal::snapshot_terminal;
+use snapshot_terminal::{number, snapshot_terminal, tabs_of};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
 mod answers;
@@ -248,27 +249,6 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
     snapshot
 }
 
-/// The 1-based number of the record at `index`.
-fn number(index: usize) -> u32 {
-    u32::try_from(index + 1).unwrap_or(u32::MAX)
-}
-
-/// The tabs of `space`: those of its `tabs` order first, then any other tab of the space.
-fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> {
-    let mine = |t: &&Tab| t.space_id == space.id;
-    let mut ordered: Vec<&Tab> = space
-        .tabs
-        .iter()
-        .filter_map(|id| layout.tabs.iter().filter(mine).find(|t| &t.tab_id == id))
-        .collect();
-    for tab in layout.tabs.iter().filter(mine) {
-        if !ordered.iter().any(|t| t.tab_id == tab.tab_id) {
-            ordered.push(tab);
-        }
-    }
-    ordered
-}
-
 /// The status of the most urgent terminal, `unknown` for none.
 fn most_urgent<'a>(terminals: impl Iterator<Item = &'a Terminal>) -> snap::AgentStatus {
     snap::AgentStatus::most_urgent(terminals.map(status_of))
@@ -443,19 +423,13 @@ impl Backend for PoimenBackend {
         sent.map(drop).map_err(crate::space_status::error_text)
     }
 
-    fn terminal_processes(
-        &self,
-        terminal_id: &str,
-    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String> {
-        let read = self.client.terminal_processes(terminal_id);
+    fn terminal_processes(&self, id: &str) -> Result<Vec<TerminalProcess>, String> {
+        let read = self.client.terminal_processes(id);
         read.map_err(crate::space_status::error_text)
     }
 
-    fn terminal_resources(
-        &self,
-        terminal_id: &str,
-    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String> {
-        let read = self.client.terminal_resources(terminal_id);
+    fn terminal_resources(&self, id: &str) -> Result<TerminalResourcesResult, String> {
+        let read = self.client.terminal_resources(id);
         read.map_err(crate::space_status::error_text)
     }
 
@@ -852,6 +826,7 @@ pub fn backend_event(event: &Event) -> BackendEvent {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use poimen_client::protocol::{Space, Tab};
     use std::io::{BufRead, BufReader, Write};
     use std::path::PathBuf;
     use std::sync::mpsc;

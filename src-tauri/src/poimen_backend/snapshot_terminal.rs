@@ -1,6 +1,6 @@
 //! A server terminal in the backend-neutral snapshot.
 
-use poimen_client::protocol::Terminal;
+use poimen_client::protocol::{Space, SpaceList, Tab, Terminal};
 use poimen_core::snapshot as snap;
 
 use super::{default_name, snap_status, status_of, worker};
@@ -80,4 +80,25 @@ pub(super) fn snapshot_terminal(
             .and(terminal.host_bundled_version.clone()),
         ..worker::fields(terminal)
     }
+}
+
+/// The 1-based number of the record at `index`.
+pub(super) fn number(index: usize) -> u32 {
+    u32::try_from(index + 1).unwrap_or(u32::MAX)
+}
+
+/// The tabs of `space`: those of its `tabs` order first, then any other tab of the space.
+pub(super) fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> {
+    let mine = |t: &&Tab| t.space_id == space.id;
+    let mut ordered: Vec<&Tab> = space
+        .tabs
+        .iter()
+        .filter_map(|id| layout.tabs.iter().filter(mine).find(|t| &t.tab_id == id))
+        .collect();
+    for tab in layout.tabs.iter().filter(mine) {
+        if !ordered.iter().any(|t| t.tab_id == tab.tab_id) {
+            ordered.push(tab);
+        }
+    }
+    ordered
 }
