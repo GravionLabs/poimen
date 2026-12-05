@@ -38,6 +38,28 @@ import { memoryText } from "../../sidebar/spaces";
       padding: 0;
       font: inherit;
     }
+    /* The look of the sidebar text tokens, which the card styles do not reach in here. */
+    .text {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--h-text-muted-color);
+      font-size: var(--h-font-size-xs);
+      font-style: italic;
+      line-height: 14px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host-context(.row.active) .text {
+      color: var(--h-text-color);
+    }
+    :host-context(.chips) .text {
+      height: 16px;
+      padding: 0 calc(var(--h-space-1) * 1.5);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--h-text-muted-color) 18%, transparent);
+      font-style: normal;
+      line-height: 16px;
+    }
     .dim {
       opacity: 0.7;
     }
