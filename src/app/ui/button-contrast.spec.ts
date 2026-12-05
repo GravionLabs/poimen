@@ -80,6 +80,6 @@ describe("button states", () => {
 
   it("sizes buttons with the control token that fields use", () => {
     expect(styles).toMatch(/--control-height:\s*28px/);
-    expect(styles).toMatch(/button\.hx-button\s*\{[^}]*min-height:\s*var\(--control-height\)/);
+    expect(styles).toMatch(/(?<!\w)\.hx-button\s*\{[^}]*min-height:\s*var\(--control-height\)/);
   });
 });
