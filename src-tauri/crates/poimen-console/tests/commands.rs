@@ -249,3 +249,77 @@ fn an_unreachable_server_is_an_error_naming_it() {
     .unwrap_err();
     assert!(m.contains("not reachable"), "{m}");
 }
+
+fn skills(args: &[&str]) -> std::process::Output {
+    poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        .arg("skills")
+        .args(args)
+        .env_remove("POIMEN_SOCKET")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn skills_list_names_the_topic_and_its_references() {
+    let o = skills(&["list"]);
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.contains("poimen  "), "{text}");
+    assert!(text.contains("--reference mcp"), "{text}");
+    assert!(text.contains(&format!("poimen {}", env!("CARGO_PKG_VERSION"))));
+}
+
+#[test]
+fn skills_get_ends_with_the_next_step_and_the_version() {
+    let o = skills(&["get", "poimen"]);
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    let mut lines = text.lines().rev();
+    assert_eq!(
+        lines.next(),
+        Some(format!("poimen {}", env!("CARGO_PKG_VERSION")).as_str())
+    );
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .starts_with("Next: poimen skills get poimen --reference ")
+    );
+
+    let j: Value = serde_json::from_slice(&skills(&["get", "poimen", "--json"]).stdout).unwrap();
+    assert_eq!(j["topic"], "poimen");
+    assert_eq!(j["version"], env!("CARGO_PKG_VERSION"));
+    assert!(j["text"].as_str().unwrap().starts_with("# poimen"));
+}
+
+#[test]
+fn skills_get_a_reference_and_full() {
+    let o = skills(&["get", "poimen", "--reference", "sessions"]);
+    assert!(o.status.success());
+    assert!(
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .starts_with("# poimen sessions")
+    );
+    let full = String::from_utf8(skills(&["get", "poimen", "--full"]).stdout).unwrap();
+    assert!(full.contains("# poimen mcp") && full.contains("# poimen commands"));
+}
+
+#[test]
+fn skills_unknown_topic_or_reference_exits_2_with_the_list() {
+    let o = skills(&["get", "nope"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        err.contains("unknown topic `nope`") && err.contains("poimen  "),
+        "{err}"
+    );
+
+    let o = skills(&["get", "poimen", "--reference", "nope"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        err.contains("unknown reference `nope`") && err.contains("commands, sessions, mcp"),
+        "{err}"
+    );
+}
