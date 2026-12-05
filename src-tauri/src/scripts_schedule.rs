@@ -4,7 +4,8 @@
 //! `schedule.unregister`, #1096). The consent lives in `trustedScripts` of the user config; the
 //! server keeps registrations and the app keeps them in line with the consent: a consented,
 //! unchanged script is registered, every other registration is removed. Remote spaces register
-//! nothing here (#1097).
+//! nothing here: a machine's scripts are registered with `machine` by `crate::schedules::remote`
+//! (#1599), and this reconcile leaves those registrations alone.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -134,6 +135,16 @@ pub fn schedule_of(script: &format::Script) -> Option<ScheduleAsk> {
     schedule_ask(script, found, now)
 }
 
+/// The registered scripts of `list` as repository root and relative path: those of this machine
+/// (`machine` `None`), or those of a machine (#1599). A script with two triggers is listed once.
+pub fn registered_scripts(list: ScheduleList, machine: Option<&str>) -> Vec<(String, String)> {
+    let scripts: BTreeSet<(String, String)> = (list.schedules.into_iter())
+        .filter(|s| s.kind == ScheduleKind::Script && s.machine.as_deref() == machine)
+        .filter_map(|s| Some((s.root?, s.path?)))
+        .collect();
+    scripts.into_iter().collect()
+}
+
 /// The registrations of a server.
 pub trait ScheduleServer {
     /// The registered scripts, as repository root and relative path.
@@ -149,14 +160,7 @@ impl ScheduleServer for poimen_client::Client {
             .map_err(|e| e.to_string())?;
         let list: ScheduleList =
             serde_json::from_value(result).map_err(|e| format!("schedule.list: {e}"))?;
-        // One entry per trigger: a script with two triggers is one registration.
-        let scripts: BTreeSet<(String, String)> = list
-            .schedules
-            .into_iter()
-            .filter(|s| s.kind == ScheduleKind::Script)
-            .filter_map(|s| Some((s.root?, s.path?)))
-            .collect();
-        Ok(scripts.into_iter().collect())
+        Ok(registered_scripts(list, None))
     }
 
     fn register(&self, root: &str, path: &str, sha256: &str) -> Result<(), String> {
@@ -246,7 +250,7 @@ fn roots_of(dirs: &[String]) -> Vec<String> {
 
 /// Brings the registrations of the local server in line with the consents, for the space
 /// directories `dirs` of this machine; the app calls it at its start. A remote space is never
-/// passed: its scripts register nothing here (#1097).
+/// passed: a machine's scripts are registered with `machine` by `crate::schedules::remote` (#1599).
 #[tauri::command]
 pub async fn scripts_schedules_reconcile(dirs: Vec<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {

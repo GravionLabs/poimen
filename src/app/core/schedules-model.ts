@@ -32,6 +32,8 @@ export interface Schedule {
   /** A script: its repository root and its path relative to it. */
   root?: string;
   path?: string;
+  /** The machine of a remote script (#1599): the app starts its runs there. */
+  machine?: string;
   enabled: boolean;
   /** Why the schedule cannot run (a script); it then has no `next_ms`. */
   reason?: string;
@@ -74,6 +76,8 @@ export interface ScheduledRun extends ScheduleRun {
   key: string;
   mode: string;
   dir: string;
+  /** The machine of the run's terminal (#1599); `terminal_id` is its id there. */
+  machine?: string;
 }
 
 /** The schedules that run next: enabled with a next run, none while all are paused. */
@@ -121,6 +125,8 @@ export function scriptSchedules(list: ScheduleList): Schedule[] {
 export interface ScriptScheduleState {
   root: string;
   path: string;
+  /** The machine of a remote script (#1599). */
+  machine?: string;
   /** The switch: `triggers.disabledScripts` does not list the script. */
   enabled: boolean;
   /** Why it cannot run; the first reason of its triggers. */
@@ -137,10 +143,11 @@ export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] 
   const states = new Map<string, ScriptScheduleState>();
   for (const s of scriptSchedules(list)) {
     if (s.root === undefined || s.path === undefined) continue;
-    const key = `${s.root}\u0000${s.path}`;
-    const state = states.get(key) ?? {
+    const key = scriptScheduleKey(s.machine, s.root, s.path);
+    const state: ScriptScheduleState = states.get(key) ?? {
       root: s.root,
       path: s.path,
+      ...(s.machine === undefined ? {} : { machine: s.machine }),
       enabled: s.enabled,
       cron: [],
     };
@@ -153,6 +160,19 @@ export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] 
     states.set(key, state);
   }
   return [...states.values()];
+}
+
+/** The key of a script's schedule: its machine (none on this one), root and path. */
+export function scriptScheduleKey(machine: string | undefined | null, root: string, path: string) {
+  return `${machine ?? ""}\u0000${root}\u0000${path}`;
+}
+
+/**
+ * The root of a script schedule as `triggers.disabledScripts` and `trustedScripts` know it:
+ * `<machine>::<root>` for a machine's script (#1599).
+ */
+export function scheduleRootKey(s: { root: string; machine?: string | undefined }): string {
+  return s.machine === undefined ? s.root : `${s.machine}::${s.root}`;
 }
 
 /** The text of the next run of a script schedule. */
@@ -174,7 +194,15 @@ export function shortTime(ms: number, now: number): string {
 /** The runs of all schedules, newest first. */
 export function scheduledRuns(list: ScheduleList): ScheduledRun[] {
   return list.schedules
-    .flatMap((s) => (s.runs ?? []).map((r) => ({ ...r, key: s.key, mode: s.mode, dir: s.dir })))
+    .flatMap((s) =>
+      (s.runs ?? []).map((r) => ({
+        ...r,
+        key: s.key,
+        mode: s.mode,
+        dir: s.dir,
+        ...(s.machine === undefined ? {} : { machine: s.machine }),
+      })),
+    )
     .sort((a, b) => b.started_ms - a.started_ms);
 }
 

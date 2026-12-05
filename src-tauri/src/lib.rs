@@ -1218,6 +1218,7 @@ fn sync_machines(
             {
                 let handle = handle.clone();
                 move |status| {
+                    schedules::remote::on_machine_state(&handle, status);
                     let _ = handle.emit("machine:state_changed", status);
                 }
             },
@@ -1234,6 +1235,7 @@ fn sync_machines(
                         }
                         return;
                     }
+                    schedules::remote::on_machine_event(&handle, &machine, event);
                     let _ = handle.emit(
                         "machine:event",
                         serde_json::json!({"machine": machine, "kind": event.kind, "data": event.data}),
@@ -1946,6 +1948,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(server_install::Pending::default()))
         .manage(std::sync::Arc::new(machines::RemoteStreams::default()))
         .manage(std::sync::Arc::new(remote_runs::RemoteRuns::default()))
+        .manage(schedules::remote::shared())
         .setup(move |app| {
             let handle = app.handle().clone();
             if let Some(window) = app.get_webview_window("main") {
@@ -1992,6 +1995,7 @@ pub fn run() {
             }
             std::thread::spawn(move || {
                 backend.watch(&|event| {
+                    schedules::remote::on_local_event(&handle, event);
                     let _ = handle.emit("backend", event);
                 });
             });
@@ -2215,6 +2219,8 @@ pub fn run() {
             scripts::schedule::scripts_trust,
             scripts::remote::scripts_remote_list,
             scripts::remote::scripts_remote_run,
+            scripts::remote::scripts_remote_trust_ask,
+            scripts::remote::scripts_remote_trust,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,

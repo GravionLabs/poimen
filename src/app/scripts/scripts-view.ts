@@ -37,6 +37,8 @@ import {
   lastResultText,
   outcomeSeverity,
   scriptNextText,
+  scheduleRootKey,
+  scriptScheduleKey,
   scriptScheduleStates,
   type ScheduleOutcome,
   type ScriptScheduleState,
@@ -189,11 +191,14 @@ export class ScriptsView {
   });
   protected readonly error = signal<string | null>(null);
 
-  /** The script schedules of the local server by script; they follow its list (#1358). */
+  /**
+   * The script schedules of the local server by machine and script; they follow its list (#1358).
+   * The local server also holds the schedules of a machine's scripts (#1599).
+   */
   private readonly scheduleStates = computed(() => {
     const states = new Map<string, ScriptScheduleState>();
     for (const state of scriptScheduleStates(this.scheduleList.list())) {
-      states.set(`${state.root}\0${state.path}`, state);
+      states.set(scriptScheduleKey(state.machine, state.root, state.path), state);
     }
     return states;
   });
@@ -282,10 +287,13 @@ export class ScriptsView {
     return this.runs.blockOf(row, space.spaceId);
   }
 
-  /** "Review schedule": the trust dialog for the schedule consent, without a run. */
+  /**
+   * "Review schedule": the trust dialog for the schedule consent, without a run; for a space of a
+   * machine the dialog reads the file there (#1599).
+   */
   protected reviewSchedule(row: ScriptRow): void {
-    const dir = this.dir();
-    if (dir) void this.runs.askSchedule(row, dir);
+    const space = this.space();
+    if (space?.dir) void this.runs.askSchedule(row, space.dir, space.spaceId);
   }
 
   /** Run of a row (#1094): in the focused space, in a new pane; on a machine there (#1097). */
@@ -363,11 +371,11 @@ export class ScriptsView {
   }
 
   /**
-   * The schedule of `row` for the row of the list; `null` without `triggers` and for the scripts
-   * of a machine, whose schedules this app does not run (the hint above says so, #1097).
+   * The schedule of `row` for the row of the list; `null` without `triggers`. The schedule of a
+   * machine's script is held by the local server too, and its runs start on the machine (#1599).
    */
   protected schedule(row: ScriptRow, place: ScriptPlace): ScriptScheduleView | null {
-    if (row.errors.length > 0 || row.triggers.length === 0 || this.machine() !== null) return null;
+    if (row.errors.length > 0 || row.triggers.length === 0) return null;
     const dropped =
       row.droppedTools.length > 0 ? `A triggered run drops: ${row.droppedTools.join(", ")}` : null;
     if (place === "user") {
@@ -378,7 +386,8 @@ export class ScriptsView {
     if (!projectDir) return null;
     const root = projectDir.replace(PROJECT_SCRIPTS, "");
     const path = `.agents/scripts/${row.fileName}`;
-    const state = this.scheduleStates().get(`${root}\0${path}`);
+    const machine = this.machine();
+    const state = this.scheduleStates().get(scriptScheduleKey(machine, root, path));
     const paused = this.scheduleList.list().paused;
     let reason: string | null = null;
     if (row.trust === "untrusted" || row.trust === "changed") reason = "waiting for trust";
@@ -400,7 +409,12 @@ export class ScriptsView {
             tip: lastResultText(last),
           }
         : null,
-      switch: { root, path, enabled: view.enabled },
+      // `triggers.disabledScripts` knows a machine's root as `<machine>::<root>`.
+      switch: {
+        root: scheduleRootKey(machine === null ? { root } : { root, machine }),
+        path,
+        enabled: view.enabled,
+      },
       reason,
       dropped,
     };

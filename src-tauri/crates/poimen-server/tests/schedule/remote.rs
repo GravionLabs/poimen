@@ -432,3 +432,55 @@ fn a_remote_registration_needs_a_machine_its_triggers_and_valid_ones() {
         ErrorCode::NotFound
     );
 }
+
+/// The server of the machine (#1599, ADR 0020 "Remote machines"): the app starts the triggered
+/// run there as a terminal with the runner's argv, and that server keeps no schedule of it and
+/// has no timer for scripts; even with the script's triggers in its own repository and the
+/// consent in its own user config, a later due time starts nothing.
+#[test]
+fn the_machines_server_keeps_no_schedule_of_a_triggered_run_it_hosts() {
+    let d = Dirs::new();
+    let path = d.script("tidy.md", SCRIPT);
+    let repo = d.repo();
+    let trusted = json!({&repo: {&path: {"sha256": sha256_hex(SCRIPT), "schedule": true}}});
+    d.config(json!([]), json!({"trustedScripts": trusted}));
+    let env = d.start();
+    env.tick(NINE);
+    let space = env.client.create_space("repo", &repo).unwrap();
+    let runner = d.root.join("runner").display().to_string();
+    let argv = vec![
+        runner,
+        "run".into(),
+        format!("{repo}/{path}"),
+        format!("--expect-sha256={}", sha256_hex(SCRIPT)),
+        "--triggered".into(),
+        format!("--dir={repo}"),
+    ];
+    let terminal = env
+        .client
+        .create_terminal(&poimen_client::protocol::TerminalCreate {
+            space_id: space.id,
+            cwd: Some(repo.clone()),
+            command: Some(argv),
+            ..Default::default()
+        })
+        .unwrap();
+    let deadline = Instant::now() + LONG;
+    while env.terminal(&terminal.id).map(|t| t.status) != Some(TerminalStatus::Exited) {
+        assert!(Instant::now() < deadline, "the run did not end");
+        let _ = env.events.recv_timeout(Duration::from_millis(50));
+    }
+    // The next due times of the script's trigger pass on the machine.
+    env.tick(NINE + DAY);
+    env.tick(NINE + 2 * DAY);
+
+    let log = std::fs::read_to_string(d.root.join("runner.log")).unwrap();
+    assert_eq!(log.lines().count(), 1, "started once, by the app: {log}");
+    assert!(log.contains("--triggered"));
+    assert!(env.list().schedules.is_empty());
+    let text = std::fs::read_to_string(d.root.join("state/server.json")).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    for key in ["schedules", "schedule_alerts", "script_schedules"] {
+        assert!(state.get(key).is_none(), "{key} in server.json: {state}");
+    }
+}

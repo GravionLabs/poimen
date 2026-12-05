@@ -109,6 +109,9 @@ pub fn set_schedules_paused(paused: bool) -> Result<(), String> {
     })
 }
 
+#[path = "schedules_remote.rs"]
+pub mod remote;
+
 #[cfg(test)]
 mod tests {
     use super::*;
