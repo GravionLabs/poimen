@@ -183,10 +183,10 @@ pub fn set_shortcut_text(
                 .find(|(id, _)| *id == action)
                 .map(|(_, d)| *d);
             let current = super::resolve(Some(text), || None).shortcuts;
-            if let Some((other, _)) = current
-                .iter()
-                .find(|(id, v)| *id != action && Some(v.as_str()) == default)
-            {
+            // An empty default (no shortcut) cannot clash.
+            if let Some((other, _)) = current.iter().find(|(id, v)| {
+                *id != action && default.is_some_and(|d| !d.is_empty() && v.as_str() == d)
+            }) {
                 return Err(format!(
                     "{} is already used by {other}",
                     default.unwrap_or_default()
@@ -265,6 +265,16 @@ mod tests {
         let taken = set_shortcut_text(&cleared, "newTerminal", Some("CmdOrCtrl+W")).unwrap();
         let err = set_shortcut_text(&taken, "closeTab", None).unwrap_err();
         assert!(err.contains("newTerminal"), "{err}");
+    }
+
+    #[test]
+    fn reset_of_an_action_without_a_default_is_not_a_clash() {
+        let (a, b) = ("toggleProjectFiles", "toggleProjectChanges");
+        assert_eq!(default_shortcuts()[a], "");
+        let bound = set_shortcut_text("{}", a, Some("Ctrl+Alt+1")).unwrap();
+        let reset = set_shortcut_text(&bound, a, None).unwrap();
+        assert_eq!(shortcuts(&reset)[a], "");
+        assert_eq!(shortcuts(&reset)[b], "");
     }
 
     #[test]
