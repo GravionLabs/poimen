@@ -105,6 +105,13 @@ describe("matchShortcut", () => {
     expect(matchesAccelerator(optionF, replaceInFile, true)).toBe(true);
   });
 
+  it("does not match a letter chord through the key code of another layout (#1339)", () => {
+    // AZERTY Ctrl+Z reports code KeyW, Dvorak Ctrl+X reports KeyB: neither is closeTab or the sidebar.
+    const azertyZ = key("z", { ctrlKey: true, code: "KeyW" });
+    expect(matchShortcut(azertyZ, DEFAULT_SHORTCUTS, { mac: false, inTerminal: false })).toBeNull();
+    expect(matchesAccelerator(azertyZ, "CmdOrCtrl+W", false)).toBe(false);
+  });
+
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {
     const inTerm = { mac: false, inTerminal: true };
     expect(matchShortcut(key("Tab", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm)).toBe(

@@ -169,8 +169,11 @@ function matches(event: KeyLike, chord: Chord): boolean {
     return false;
   }
   if (event.key.toLowerCase() === chord.key) return true;
-  // Option changes `key` on macOS (`ƒ` for Option+F): a letter falls back to its `code`.
-  const code = /^[a-z]$/.test(chord.key) ? `Key${chord.key.toUpperCase()}` : CODES[chord.key];
+  // Option changes `key` on macOS (`ƒ` for Option+F): a letter falls back to its `code`,
+  // only with Alt held, so a letter on another layout (AZERTY Ctrl+Z is `KeyW`) never matches.
+  const letter =
+    chord.alt && /^[a-z]$/.test(chord.key) ? `Key${chord.key.toUpperCase()}` : undefined;
+  const code = letter ?? CODES[chord.key];
   return code !== undefined && event.code === code;
 }
 
