@@ -30,7 +30,8 @@ The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI
   `UiState.setupDue` is decided from the state as loaded (`core/onboarding-state.ts`), so a UI state a test or a screenshot run starts from needs `defaultsSeeded: true` or setup covers the app.
   `HooksDialog` is hidden while setup is open and in a run in which it opened by itself; the integrations step uses the same `HooksOffer` and `hooks-dialog/hooks-info`.
   Backend: `src-tauri/src/setup_checks.rs` (`local_check`: `machine.check` of the local server; `setup_agents`: the detection of `seed_space_defaults` and the seeded `spaces.layout` per agent; `templates::is_seeded_layout` also accepts the reordered layouts the agent step writes).
-  Reopen: palette "Open Setup", Settings › General › Setup, native menu Help › Open Setup (#1445; `src-tauri/src/app_menu.rs`, item ids are the palette command ids and reach `App.run` as `menu` events). e2e: `e2e/onboarding.spec.ts`.
+  Reopen: palette "Open Setup", Settings › General › Setup, native menu Help › Open Setup (#1445; `src-tauri/src/app_menu.rs`, item ids are the palette command ids and reach `App.run` as `menu` events).
+  e2e: `e2e/onboarding.spec.ts`.
 - Start page (#1444): `start-page/` (`app-start-page`) fills the editor area when the first snapshot is read (`SpacesStore.loaded`), neither this Mac nor a machine has a space and no tab is open. "Add repository…" picks a directory and opens the space dialog on it, "Start task from issue…" picks one and calls `TaskStarter.start`, "Set up agents" opens Settings, Server (hooks and MCP entry), "Command palette" opens the palette.
   The sidebar says "No spaces yet" without local spaces and "No matching spaces" only when the filter hides all of them.
 - Tab order in the sidebar: `UiState.tabOrder` (`tab_id`s per `space_id`, `core/ui-state.ts`) is the user's order of the tabs of a space; `orderTabs` (ids of the order first, new tabs by number) is applied in `buildTree`/`buildSpaces` of `core/snapshot.ts`, the only places that list tabs of a space, so pane rows follow it; `SpaceActions.reorderTabs` writes it from a drag in `sidebar`; `spaces-store.ts` prunes closed tabs and spaces on every snapshot read; drag is disabled while a filter is active.
@@ -78,7 +79,8 @@ Roving tabindex: only `Sidebar.cardStop` has `tabindex=0`; the action buttons of
 
 ## Component templates (#1051)
 
-Every component under `src/` (outside `*.spec.ts`) has its template in a sibling `.html` file (`templateUrl`), so the ESLint template and accessibility rules see all of them; inline `styles` are fine. oxlint fails on an inline `template:` in a `@Component` outside spec files (`poimen/no-inline-template` of `scripts/lint/oxlint-plugin-poimen.mjs`, proved by `src/testing/lint-probe.spec.ts`); test hosts in spec files keep inline templates.
+Every component under `src/` (outside `*.spec.ts`) has its template in a sibling `.html` file (`templateUrl`), so the ESLint template and accessibility rules see all of them; inline `styles` are fine.
+oxlint fails on an inline `template:` in a `@Component` outside spec files (`poimen/no-inline-template` of `scripts/lint/oxlint-plugin-poimen.mjs`, proved by `src/testing/lint-probe.spec.ts`); test hosts in spec files keep inline templates.
 Specs run with JIT and without the Angular resource transform, so `vitest.config.mts` inlines a `templateUrl` as `template` when Vitest loads a component (`styleUrl` is not inlined: specs still override it).
 
 ## Lint and format (#1052)

@@ -30,7 +30,8 @@ Notes on a change go here, not in `AGENTS.md`.
   `agent_start` takes `args: Vec<String>`.
   Frontend: the "Agents" section of `src/app/settings-view/`.
 - Copilot CLI in an untrusted folder (#989, checked 2026-11-22 with Copilot CLI 1.0.114 under a pty in a folder missing from `trustedFolders`): `copilot -i <prompt>` shows "Confirm folder trust / Do you trust the files in this folder?" before the session exists; the prompt is not lost, Copilot keeps it as `initialPrompt` and submits it once the question is answered (the session's `events.jsonl` shows the `sessionStart` hook with the prompt, then the query).
-  So the start sends nothing after the question and needs no wait; no code change. poimen never writes `~/.copilot/config.json` or marks folders trusted; the user answers the question in the terminal.
+  So the start sends nothing after the question and needs no wait; no code change.
+  poimen never writes `~/.copilot/config.json` or marks folders trusted; the user answers the question in the terminal.
   Re-check when Copilot CLI changes its start.
   (`/tmp` folders showed no question.)
 - `src-tauri/src/agent_actions.rs`: `github.agentActions[]` (ADR 0005): prompt templates per action (`id`, `label`, `on` issue/pr/milestone, `when`, `prompt`, `run`, `harness`, `model`, `batch`) so poimen starts agents without knowing a skill.

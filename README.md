@@ -1,7 +1,8 @@
 # poimen
 
 A desktop app and console client to coordinate AI coding agent sessions.
-Watch and steer your terminals and agents with editor tabs, menus and a status sidebar, or from the console with `poimen`. poimen ships its own terminal server (`poimen-server`), so no other tool is needed.
+Watch and steer your terminals and agents with editor tabs, menus and a status sidebar, or from the console with `poimen`.
+poimen ships its own terminal server (`poimen-server`), so no other tool is needed.
 
 *Poimen* (ποιμήν) is Greek for shepherd.
 `poimen-server` keeps the herd; poimen is the window you watch it through.
@@ -9,7 +10,8 @@ Watch and steer your terminals and agents with editor tabs, menus and a status s
 Site, downloads and the user guide (getting started, spaces, agents, GitHub, runs, remote machines, console and MCP, settings): <https://gravionlabs.github.io/poimen/>.
 This README is the detailed reference.
 
-> **Status: early.** poimen is in daily use and released regularly, but it still changes quickly.
+> **Status: early.**
+> poimen is in daily use and released regularly, but it still changes quickly.
 > Expect rough edges.
 
 ## How it works
@@ -70,7 +72,8 @@ This README is the detailed reference.
   The flat mode button in the status bar (text `Input` or `Read-only` with a pencil or lock icon; the tab shows `RO` or `IN`) toggles between input and forced read-only per tab while it is open; it is dimmed and disabled while another client controls the terminal.
   If another client takes the controller later, the tab goes read-only with a banner and going back to input stays your action.
   `terminal.autoControl: false` opens all tabs read-only again.
-  In input mode the mouse goes to the pane application; Cmd+click (macOS) or Ctrl+click (Linux, Windows) on a link opens it in the default browser (URLs found in plain text lose trailing `. , ; : ' "` and an unbalanced closing `)` or `]`; `Foo_(bar)` stays whole), and Shift bypasses the forwarding for text selection (Shift+drag). xterm.js tracks the mouse modes itself: a plain drag goes to a pane application that asks for the mouse (for example Claude Code dialogs highlight the dragged cells), otherwise it selects; hold Shift to get xterm's own selection.
+  In input mode the mouse goes to the pane application; Cmd+click (macOS) or Ctrl+click (Linux, Windows) on a link opens it in the default browser (URLs found in plain text lose trailing `. , ; : ' "` and an unbalanced closing `)` or `]`; `Foo_(bar)` stays whole), and Shift bypasses the forwarding for text selection (Shift+drag).
+  xterm.js tracks the mouse modes itself: a plain drag goes to a pane application that asks for the mouse (for example Claude Code dialogs highlight the dragged cells), otherwise it selects; hold Shift to get xterm's own selection.
   Copy the selection with Cmd+C (macOS) or Ctrl+Shift+C, in input and read-only tabs (read-only tabs select with a plain drag).
   Paste with Cmd+V or Ctrl+Shift+V in input mode, as bracketed paste when the pane application asked for it.
   Files dragged from the OS onto a terminal type their paths, shell-quoted (single quotes; PowerShell quoting on Windows) and space-separated, as a paste in input mode; the terminal is highlighted while you drag over it.
@@ -164,7 +167,8 @@ The read tools:
   Read tool; it includes the agent's report on that dispatch when there is one.
 - `wait_any` (`terminals?`, `runs?`, `timeout_s?`): like `wait_agent` over several terminals and runs; returns at the first agent done, blocked, in error or gone, or run finished or needing you, with the others' state.
 - `report_done` (`dispatch`, `outcome`, `summary`, `files?`): an agent that was given a prompt calls it once at its end.
-  `start_agent` and `prompt_agent` return a `dispatch` id and append a short preamble with it and this rule to the prompt; a report on an earlier dispatch is refused (a report without `dispatch` is deprecated and works for one release). poimen stores the report on the terminal, types one line (terminal and outcome) into the starting agent when it is idle (it waits while it works), and the Runs view shows the outcome and summary as the finished run.
+  `start_agent` and `prompt_agent` return a `dispatch` id and append a short preamble with it and this rule to the prompt; a report on an earlier dispatch is refused (a report without `dispatch` is deprecated and works for one release).
+  poimen stores the report on the terminal, types one line (terminal and outcome) into the starting agent when it is idle (it waits while it works), and the Runs view shows the outcome and summary as the finished run.
 - `read_agent` (`terminal`): the last assistant message of the agent's transcript (Claude Code and Copilot CLI) with the session id; an error when the terminal has no agent transcript.
   Read tool, also for a terminal on a remote machine.
 
@@ -180,7 +184,8 @@ To remove the MCP entry together with the hooks run `poimen-server integration u
 
 ## Requirements
 
-- Nothing else to run: the installers bundle `poimen-server`. poimen starts it itself, see "Auto start" below.
+- Nothing else to run: the installers bundle `poimen-server`.
+  poimen starts it itself, see "Auto start" below.
 - Coming from herdr?
   Remove its agent hooks with `herdr integration uninstall` (for each agent you installed them for) so they do not report next to poimen's.
 - Rust 1.99.1, Node.js 26, pnpm
@@ -352,7 +357,8 @@ Failed and skipped scheduled runs are listed in the notification center, also th
 "Scheduled runs" lists the runs `poimen-server` started for your `schedules` (see Settings), marked "schedule", newest first, with their outcome, exit code and "Show terminal" while the terminal exists.
 
 The Runs item of the activity bar (or "Open Runs" in the palette) opens a "Runs" tab with the agent runs (deliver loops and sessions) of the repositories behind the open spaces (`src-tauri/src/deliver.rs`, `src/app/deliver/`).
-A loop (GravionLabs/skills `deliver-loop`) writes `.agents/deliver-loop/status.json` in its repository, atomically and against the schema `deliver-loop-status.schema.json` of GravionLabs/skills (`schemaVersion: 1`, raw URL `https://raw.githubusercontent.com/GravionLabs/skills/main/skills/delivery/deliver/schema/deliver-loop-status.schema.json`). poimen watches that file with `notify` for the git toplevel of every directory a pane is in (`deliver_watch`, events `deliver`; no polling and no GitHub call), so a change shows within a second.
+A loop (GravionLabs/skills `deliver-loop`) writes `.agents/deliver-loop/status.json` in its repository, atomically and against the schema `deliver-loop-status.schema.json` of GravionLabs/skills (`schemaVersion: 1`, raw URL `https://raw.githubusercontent.com/GravionLabs/skills/main/skills/delivery/deliver/schema/deliver-loop-status.schema.json`).
+poimen watches that file with `notify` for the git toplevel of every directory a pane is in (`deliver_watch`, events `deliver`; no polling and no GitHub call), so a change shows within a second.
 Read-only: poimen never writes the file.
 
 Runs are grouped by subject (repository, subject kind and id; a run without a subject is a group of its own), because the deliver loop starts a new run after every stop.
@@ -471,7 +477,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   Saves write only `layouts` (comments kept) and a write that changes nothing leaves the file untouched.
 - `machines`: remote machines (ADR 0008), an array of `{ "name", "ssh", "reposDir"?, "serverPath"? }`.
   `name` is required and unique; `ssh` is the target as in `~/.ssh/config` (a `Host` alias or `user@host`, one word, not an option); `reposDir` is where repositories live on the machine, with `{owner}` and `{repo}` (default `~/Source/{owner}/{repo}`).
-  Invalid entries warn and are skipped; the rest loads. poimen keeps one connection per machine with `ssh -T -o BatchMode=yes <target> poimen-server stdio` (keys and hosts from your ssh setup; poimen never prompts for, stores or logs a password or a key) and reports `connecting`, `connected`, `offline` (with the ssh error) or `incompatible` (other protocol, with both versions; no further requests).
+  Invalid entries warn and are skipped; the rest loads.
+  poimen keeps one connection per machine with `ssh -T -o BatchMode=yes <target> poimen-server stdio` (keys and hosts from your ssh setup; poimen never prompts for, stores or logs a password or a key) and reports `connecting`, `connected`, `offline` (with the ssh error) or `incompatible` (other protocol, with both versions; no further requests).
   A dropped connection is tried again after 1 s, doubling up to 60 s, or at once on demand; the terminals on the machine keep running while it is disconnected.
   `serverPath` is set by poimen when it installed the server where a non-interactive ssh `PATH` does not find it (`$HOME/.local/bin/poimen-server`); the connection then calls that path.
   A machine without the server (or with an incompatible one, Linux x86_64 or aarch64) offers "Install server…" / "Update server…" on the Machines page (ADR 0013): after a confirmation that shows the exact commands, poimen downloads the archive of its own version here, checks it against `SHA256SUMS`, streams it over ssh into `~/.local/bin` (verified with `--version` before it is moved into place) and reconnects; no process on the machine is stopped, no sudo, no profile is edited, no secret leaves this Mac.
@@ -554,7 +561,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   The Appearance page of the settings has a "Sounds" section with a switch, a file field and "Test" for each.
   Blocked and done agents show as marks on tabs and sidebar rows and in the notification center view.
 - `usage` (#784): `{ "claude": true }`.
-  The status bar shows how close you are to the Claude limits: the tightest window (`5h 62 %`, warning color from 80 %) with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip. poimen reads your Claude Code login (`<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`, else on macOS the Keychain item `Claude Code-credentials`) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses, at start, every 5 minutes and when the window gets focus (at most once a minute, only while the app runs); the token is sent to that endpoint only and never stored or logged.
+  The status bar shows how close you are to the Claude limits: the tightest window (`5h 62 %`, warning color from 80 %) with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip.
+  poimen reads your Claude Code login (`<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`, else on macOS the Keychain item `Claude Code-credentials`) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses, at start, every 5 minutes and when the window gets focus (at most once a minute, only while the app runs); the token is sent to that endpoint only and never stored or logged.
   The endpoint is not a documented public API: without a login, on an HTTP error or an unknown answer the item is hidden and one warning names the cause.
   `false` reads no token and sends no request.
   - **Dock badge:** the dock icon shows how many agents wait for you (blocked) and clears at 0; it follows the agent status events of the backend.

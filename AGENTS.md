@@ -31,7 +31,8 @@ Read the file before you touch the area.
 ## Rules
 
 - **Docs: one sentence per line** in `README.md`, `AGENTS.md` and `docs/agents/` (the rendered text does not change), so two changes to one paragraph do not conflict.
-- **The backend owns state** (`poimen-server`). poimen never stores pane state of its own; snapshots from the backend are authoritative and events only invalidate them.
+- **The backend owns state** (`poimen-server`).
+  poimen never stores pane state of its own; snapshots from the backend are authoritative and events only invalidate them.
 - **Non-destructive.**
   Closing a view or the app releases controllers and never ends a terminal.
   Taking over a controller requires an explicit user action.
