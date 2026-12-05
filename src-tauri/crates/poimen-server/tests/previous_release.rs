@@ -251,19 +251,16 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     let ping = client
         .ping()
         .unwrap_or_else(|e| panic!("{ctx}: ping failed with {e}"));
-    // Protocols 14 (#1096, `schedule.register` and script schedules in `schedule.list`) and 15
-    // (#1359, the handoff of a machine's script schedule) are steps the app handles through
-    // `Incompatible`: the last release (0.50.0) speaks 13. Lower the step by one with each
-    // release, and set this to `PROTOCOL_VERSION` again once a release with protocol 15 is the
-    // last one.
+    // The last release (0.51.0) speaks protocol 15, like this tree. When `PROTOCOL_VERSION` goes
+    // up, this fails on purpose: the app handles the step through `Incompatible`; lower the
+    // expectation (`PROTOCOL_VERSION - 1`) in the same pull request and set it back to
+    // `PROTOCOL_VERSION` once a release with the new protocol is the last one.
     assert_eq!(
-        ping.protocol,
-        PROTOCOL_VERSION - 2,
+        ping.protocol, PROTOCOL_VERSION,
         "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: the \
-         expected step is two protocol versions (docs/agents/backend-and-server.md, \"Compatibility \
-         with the last release\")",
-        ping.protocol,
-        ping.version
+         expected step is none (docs/agents/backend-and-server.md, \"Compatibility with the last \
+         release\")",
+        ping.protocol, ping.version
     );
 
     let space = client.create_space("work", &old.dir.work()).unwrap().id;
