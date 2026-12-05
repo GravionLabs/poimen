@@ -40,6 +40,19 @@
     variant="outlined"
     severity="secondary"
     size="small"
+    class="all-files"
+    [attr.aria-pressed]="all()"
+    hx-tooltip="Show every changed file in one scrolling diff"
+    (click)="setAll(!all())"
+  >
+    {{ all() ? "Single file" : "All files" }}
+  </button>
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
     class="preview"
     [disabled]="!canPreview()"
     (click)="preview(changes.selected() ?? '')"
@@ -237,7 +250,7 @@
         tabindex="-1"
         (click)="clickRow($event, file)"
         (contextmenu)="openFileMenu($event, file.path)"
-        (keydown.enter)="changes.select(file.path)"
+        (keydown.enter)="open(file.path)"
       >
         <span class="status s-{{ file.status }}" [attr.aria-label]="file.status">{{
           statusLetter(file.status)
@@ -289,7 +302,17 @@
       </div>
     </ng-template>
     <section class="diff" aria-label="Diff">
-      @if (changes.contentError(); as error) {
+      @if (all()) {
+        <app-combined-diff
+          [list]="changes.files()"
+          [layout]="layout()"
+          [selected]="changes.selected()"
+          [marksFor]="marksFor"
+          [onLineChosen]="chooseLine"
+          (inView)="changes.selected.set($event)"
+          (findingSent)="sendMark($event.id, $event.quote)"
+        />
+      } @else if (changes.contentError(); as error) {
         <hx-message class="problem" severity="error" size="small">{{ error }}</hx-message>
       } @else {
         @let content = changes.content();
@@ -340,7 +363,7 @@
         }
       }
       @if (lineComments.pending().length || lineComments.sent().length) {
-        <app-comments-panel (open)="changes.select($event.path)" />
+        <app-comments-panel (open)="open($event.path)" />
       }
     </section>
   </div>

@@ -1,0 +1,92 @@
+<div class="scroll" role="list" aria-label="All changed files" (scroll)="onScroll($event)">
+  @for (file of files(); track file.path) {
+    <section
+      #section
+      class="section"
+      role="listitem"
+      [attr.data-path]="file.path"
+      [style.min-height.px]="minHeight(file)"
+    >
+      <div class="head" [class.current]="file.path === changes.selected()">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          class="toggle"
+          [attr.aria-expanded]="!collapsed().has(file.path)"
+          [attr.aria-label]="(collapsed().has(file.path) ? 'Expand ' : 'Collapse ') + file.path"
+          [hx-tooltip]="(collapsed().has(file.path) ? 'Expand ' : 'Collapse ') + file.path"
+          (click)="toggle(file.path)"
+        >
+          {{ collapsed().has(file.path) ? "▸" : "▾" }}
+        </button>
+        <span class="status" [attr.aria-label]="file.status">{{ statusLetter(file.status) }}</span>
+        <span class="path" [hx-tooltip]="file.path">{{ file.path }}</span>
+        @if (file.binary) {
+          <span class="stat">binary</span>
+        } @else {
+          <span class="stat"
+            ><span class="add">+{{ file.additions }}</span>
+            <span class="del">−{{ file.deletions }}</span></span
+          >
+        }
+      </div>
+      @if (mounted(file.path)) {
+        @if (errorOf(file.path); as error) {
+          <p class="note">{{ error }}</p>
+        } @else {
+          @let content = contentOf(file.path);
+          @if (content === null) {
+            <p class="note">Loading…</p>
+          } @else if (content.state === "binary") {
+            <p class="note">Binary file, no diff shown.</p>
+          } @else if (content.state === "large") {
+            <div class="note large">
+              <span
+                >Large diff, not shown: <span class="add">+{{ content.additions }}</span>
+                <span class="del">−{{ content.deletions }}</span></span
+              >
+              <button
+                hx-button
+                type="button"
+                size="small"
+                variant="outlined"
+                severity="secondary"
+                (click)="load(file.path, true)"
+              >
+                Load diff
+              </button>
+            </div>
+          } @else if (content.state === "too_large") {
+            <p class="note">
+              Too large to show a diff (over 120,000 changed lines or 1 MiB). Open the file in an
+              external editor.
+            </p>
+          } @else if (content.state === "text") {
+            @defer {
+              <app-diff-editor
+                [path]="file.path"
+                [old]="content.old"
+                [new]="content.new"
+                [layout]="mode()"
+                [comments]="commentsOf(file.path)"
+                [findings]="marksFor(file.path)"
+                [onLineChosen]="onLineChosen"
+                (findingSent)="
+                  findingSent.emit({ path: file.path, id: $event.id, quote: $event.quote })
+                "
+                (commentAdded)="lineComments.add($event)"
+              />
+            }
+          } @else {
+            @defer {
+              <app-image-diff [name]="file.path" [content]="content" />
+            }
+          }
+        }
+      }
+    </section>
+  }
+</div>
