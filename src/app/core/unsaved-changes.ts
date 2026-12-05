@@ -83,6 +83,8 @@ export class UnsavedChanges {
   /** The window or "Quit": the app ends once nothing unsaved is left to decide. */
   private async quit(): Promise<void> {
     if (await this.ask(this.docs.dirtyPaths())) await this.bridge.invoke("app_quit");
+    // Cancel: the question is answered, so the backend's 5 s deadline for it starts over.
+    else await this.bridge.invoke("set_unsaved", { unsaved: this.docs.dirtyPaths().length > 0 });
   }
 
   /** Shows `path` in the file tabs of the pane editor of `paneId` (see `PaneEditorState.open`). */
