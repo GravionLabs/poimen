@@ -115,6 +115,13 @@ describe("space card ports (#1376)", () => {
     const { root } = await setup([{ listening_ports: [3000] }]);
     const label = root.querySelector<HTMLElement>(".ports hx-tag .port-label");
     expect(label?.textContent?.trim()).toBe(":3000");
+    const open = root.querySelector<HTMLButtonElement>(".ports hx-tag button.open-port");
+    expect(open).not.toBeNull();
+    // The font rule of the tag names both classes in one selector list (port-tags.ts).
+    const source = readFileSync("src/app/ui/port-tags/port-tags.ts", "utf8");
+    expect(source).toMatch(
+      /\.port-label,\s*\.open-port\s*\{[^}]*font-size:\s*var\(--h-font-size-xs\)/,
+    );
   });
 
   it("hides the port line with the details and shows it again", async () => {
