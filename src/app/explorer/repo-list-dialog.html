@@ -1,5 +1,5 @@
 <app-dialog-shell
-  size="lg"
+  size="md"
   heading="Repositories"
   (cancelled)="closed.emit()"
   (confirmed)="closed.emit()"
@@ -74,6 +74,15 @@
     }
   }
   <div class="dialog-buttons">
-    <button type="button" hx-button class="confirm" (click)="closed.emit()">Close</button>
+    <button
+      type="button"
+      hx-button
+      class="confirm"
+      variant="outlined"
+      severity="secondary"
+      (click)="closed.emit()"
+    >
+      Close
+    </button>
   </div>
 </app-dialog-shell>
