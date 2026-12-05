@@ -1,5 +1,6 @@
 //! `start_agent` (#615): a new terminal running a harness, in a space or on a task worktree.
 
+use std::path::Path;
 use std::time::Duration;
 
 use poimen_client::agent::{self, Authorized, WriteAsk};
@@ -8,7 +9,8 @@ use poimen_client::protocol::{
     TerminalCreate, WorktreeStartMode,
 };
 use poimen_client::{Client, ClientError};
-use poimen_core::harness;
+use poimen_core::harness::{self, Reach};
+use poimen_core::task_reach;
 use serde_json::{Value, json};
 
 use super::worktree::{
@@ -35,8 +37,9 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
         ))
     })?;
     let prompt = text_arg(args, "prompt");
-    // What the user is asked about: the dispatch exists only once there is a terminal.
-    let argv = harness::build_argv(found, text_arg(args, "model"), prompt);
+    // What the user is asked about: the dispatch exists only once there is a terminal, the
+    // directory (and so a task's worktrees to add) only once the space is known.
+    let argv = harness::build_argv(found, text_arg(args, "model"), prompt, &Reach::default());
     if argv.is_empty() {
         return Err(Fail::Tool(format!("harness `{id}` has no command")));
     }
@@ -200,13 +203,16 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             other => server_error(other),
         });
     }
+    // In a multi-repo task the agent gets the task's worktrees outside its cwd (ADR 0029).
+    let reach = task_reach::reach_of(Path::new(&terminal.cwd));
     let started = prompt
         .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
         .transpose()
         .map_err(server_error)
         .and_then(|dispatched| {
             let (dispatch, prompt) = dispatched.unzip();
-            let argv = harness::build_argv(found, text_arg(args, "model"), prompt.as_deref());
+            let model = text_arg(args, "model");
+            let argv = harness::build_argv(found, model, prompt.as_deref(), &reach);
             let (program, rest) = argv
                 .split_first()
                 .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;

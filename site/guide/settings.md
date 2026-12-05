@@ -26,7 +26,7 @@ Settings are optional. They live in `~/.config/poimen/config.json` (comments are
 
 ## Agents
 
-- `harnesses`: the agent CLIs poimen can start, with their model and prompt arguments. `claude`, `copilot` and `opencode` are built in.
+- `harnesses`: the agent CLIs poimen can start, with their model and prompt arguments. `claude`, `copilot` and `opencode` are built in. `addDirArgs` (a template with `{dir}`, `--add-dir={dir}` for `claude` and `copilot`) gives an agent in a multi-repo task each worktree that is not under its directory; `opencode` has no such option and sees only its directory.
 - `notify`: a command or URL for the agent states `blocked` and `done`, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
 - `agents.silentAfter`, `agents.keepAwake`, `agents.hibernateAfter`, `agents.removeFinishedWorktrees` and `agents.claude.classicRenderer`, see [Agents](/guide/agents).
 - `usage.claude`: the Claude limits in the status bar.

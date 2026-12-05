@@ -8,21 +8,24 @@ use serde::Serialize;
 
 pub const DEFAULT_BRANCH: &str = "{type}/{nr}-{slug}";
 pub const DEFAULT_WORKTREE_DIR: &str = ".worktrees";
-pub const DEFAULT_PROMPT: &str = "Work on GitHub issue #{nr}: {title} ({url})";
+/// `{repos}` is empty outside a multi-repo task, so there the prompt is the issue line alone.
+pub const DEFAULT_PROMPT: &str = "Work on GitHub issue #{nr}: {title} ({url}){repos}";
 
 /// Placeholders allowed in `branch` and `worktreeDir`.
 pub const PATH_PLACEHOLDERS: &[&str] = &["nr", "title", "url", "repo", "slug", "type"];
 /// Placeholders allowed in the `prompt` of a harness mode: those of `command` except `prompt`.
-pub const PROMPT_PLACEHOLDERS: &[&str] = &["nr", "title", "url", "branch", "repo", "slug", "type"];
+pub const PROMPT_PLACEHOLDERS: &[&str] = &[
+    "nr", "title", "url", "branch", "repo", "slug", "type", "repos",
+];
 /// Placeholders allowed in `command`.
 pub const COMMAND_PLACEHOLDERS: &[&str] = &[
-    "nr", "title", "url", "branch", "repo", "slug", "type", "prompt",
+    "nr", "title", "url", "branch", "repo", "slug", "type", "prompt", "repos",
 ];
 /// Placeholders allowed in `cleanup`: those of `command` plus `pr`, the merged pull request.
-/// A cleanup only knows the branch, the issue number and the pull request; `title`, `url` and
-/// `prompt` are empty there (`slug` is empty, `type` is `issue`).
+/// A cleanup only knows the branch, the issue number and the pull request; `title`, `url`,
+/// `prompt` and `repos` are empty there (`slug` is empty, `type` is `issue`).
 pub const CLEANUP_PLACEHOLDERS: &[&str] = &[
-    "nr", "title", "url", "branch", "repo", "slug", "type", "prompt", "pr",
+    "nr", "title", "url", "branch", "repo", "slug", "type", "prompt", "repos", "pr",
 ];
 
 /// A command template: an argv list (each element expanded on its own, no shell) or, deprecated
@@ -338,6 +341,8 @@ pub struct TaskVars {
     pub prompt: String,
     /// The merged pull request of a cleanup; empty otherwise.
     pub pr: String,
+    /// The repositories of a multi-repo task (`task_reach::repos_text`); empty otherwise.
+    pub repos: String,
 }
 
 impl TaskVars {
@@ -361,6 +366,7 @@ impl TaskVars {
             "branch" => self.branch.clone(),
             "prompt" => self.prompt.clone(),
             "pr" => self.pr.clone(),
+            "repos" => self.repos.clone(),
             "slug" => slug(&self.title),
             "type" => title_type(&self.title).into(),
             _ => return None,
@@ -434,10 +440,12 @@ pub fn expand_mode(
                 &vars,
                 false,
             );
+            // The cwd is the worktree or the task folder, which holds every worktree.
             Cmd::Argv(crate::harness::build_argv(
                 harness,
                 mode.model.as_deref(),
                 Some(&prompt),
+                &crate::harness::Reach::default(),
             ))
         }
     };
@@ -763,7 +771,7 @@ mod tests {
         let mut mode = agent_mode();
         assert_eq!(
             mode.describe(),
-            "agent (default harness) 'Work on GitHub issue #{nr}: {title} ({url})'"
+            "agent (default harness) 'Work on GitHub issue #{nr}: {title} ({url}){repos}'"
         );
         mode.harness = Some("claude".into());
         mode.model = Some("opus".into());
