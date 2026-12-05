@@ -127,8 +127,20 @@ pub(crate) fn run_git(
     timeout: Duration,
     what: &str,
 ) -> Result<String, String> {
+    run_git_env(top, args, timeout, what, &[])
+}
+
+/// `run_git` with extra environment variables (for example `GIT_EDITOR=true`).
+pub(crate) fn run_git_env(
+    top: &str,
+    args: &[&str],
+    timeout: Duration,
+    what: &str,
+    env: &[(&str, &str)],
+) -> Result<String, String> {
     let mut cmd = crate::gui_path::command("git");
     cmd.args(["-C", top]).args(args);
+    cmd.envs(env.iter().copied());
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.env("GIT_ASKPASS", "true");
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
@@ -183,6 +195,12 @@ pub(crate) fn run_git(
 }
 
 fn push_in(top: &str, timeout: Duration) -> Result<String, String> {
+    if let Some(op) = crate::changes_op::detect(top) {
+        return Err(format!(
+            "Refused: a {} is in progress, continue or abort it first",
+            op.kind.label()
+        ));
+    }
     // The full ref, so a tag or branch named like another ref cannot change the name.
     let head = run_bytes(top, &["symbolic-ref", "-q", "HEAD"])
         .map(|b| String::from_utf8_lossy(&b).trim().to_owned())
@@ -246,6 +264,26 @@ pub fn commit(dir: &str, message: &str, home: Option<&Path>) -> Result<String, S
 
 pub fn push(dir: &str, home: Option<&Path>) -> Result<String, String> {
     push_in(&validate(dir, home)?, PUSH_TIMEOUT)
+}
+
+/// Aborts the merge, rebase, cherry-pick or revert in progress of the worktree `dir`.
+#[tauri::command]
+pub async fn changes_abort_operation(dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::changes_op::abort(&dir, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Continues the operation in progress of the worktree `dir` (no editor opens).
+#[tauri::command]
+pub async fn changes_continue_operation(dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::changes_op::continue_op(&dir, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Stages (`stage: true`) or unstages the repository-relative `paths` of the worktree `dir`.

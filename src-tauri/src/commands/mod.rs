@@ -86,7 +86,9 @@ commands! {
     }
     // Changes tab, commits, pull request drafts, fetch and pull (changes-and-git.md).
     changes {
+        changes_git::changes_abort_operation,
         changes_git::changes_commit,
+        changes_git::changes_continue_operation,
         pull_request::changes_create_pull_request,
         changes_git::changes_discard,
         pull_request::changes_draft_pull_request,

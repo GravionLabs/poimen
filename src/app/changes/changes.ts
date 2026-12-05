@@ -77,6 +77,35 @@ export interface ChangeList {
   scope: ChangesScope;
   from: string;
   files: ChangedFile[];
+  /** A merge, rebase, cherry-pick or revert in progress (`Operation` of `changes_op.rs`). */
+  operation?: ChangeOperation | null;
+}
+
+export interface ChangeOperation {
+  kind: "merge" | "rebase" | "cherry_pick" | "revert";
+  /** Rebase only. */
+  step: number | null;
+  total: number | null;
+  /** Unmerged files are left. */
+  conflicts: boolean;
+}
+
+const OPERATION_NAMES: Record<ChangeOperation["kind"], string> = {
+  merge: "Merge",
+  rebase: "Rebase",
+  cherry_pick: "Cherry-pick",
+  revert: "Revert",
+};
+
+/** "rebase", "cherry-pick": the lowercase name of the operation. */
+export function operationName(op: ChangeOperation): string {
+  return OPERATION_NAMES[op.kind].toLowerCase();
+}
+
+/** "Rebase in progress (3/7)". */
+export function operationLabel(op: ChangeOperation): string {
+  const steps = op.step !== null && op.total !== null ? ` (${op.step}/${op.total})` : "";
+  return `${OPERATION_NAMES[op.kind]} in progress${steps}`;
 }
 
 /** One version of a changed image (`ImageSide` of `changes_content/image.rs`); `data` is base64. */
@@ -197,6 +226,8 @@ export class Changes {
   });
   readonly totals = computed(() => totals(this.allFiles()));
   readonly classTotals = computed(() => classTotals(this.allFiles()));
+  readonly operation = computed(() => this.list()?.operation ?? null);
+
   readonly stagedCount = computed(() => this.allFiles().filter((f) => f.staged).length);
   /** Something is staged, the message is not blank and no action is running. */
   readonly canCommit = computed(
@@ -506,6 +537,26 @@ export class Changes {
         dir: this.dir(),
       });
       return out || "Pushed.";
+    });
+  }
+
+  /** Aborts the operation in progress (the view asks first). */
+  async abortOperation(): Promise<void> {
+    if (this.busy()) return;
+    await this.act(async () => {
+      const out = await this.bridge.invoke<string>("changes_abort_operation", { dir: this.dir() });
+      return out || "Aborted.";
+    });
+  }
+
+  /** Continues the operation in progress; git never opens an editor. */
+  async continueOperation(): Promise<void> {
+    if (this.busy() || this.operation()?.conflicts) return;
+    await this.act(async () => {
+      const out = await this.bridge.invoke<string>("changes_continue_operation", {
+        dir: this.dir(),
+      });
+      return out || "Continued.";
     });
   }
 
