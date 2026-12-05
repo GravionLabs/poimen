@@ -61,6 +61,15 @@ describe("BoardLaneRemoveDialog", () => {
     expectFocusInside(root);
   });
 
+  it("keeps the keyboard contract: Escape cancels and the focus returns to the opener", () => {
+    const { f, root, opener, cancelled } = setup(LANES[0]!);
+    expectFocusInside(root);
+    press("Escape");
+    expect(cancelled).toHaveLength(1);
+    f.destroy();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("confirms the target lane, the first of the others without a choice", () => {
     const { root, confirmed } = setup(LANES[1]!);
     root.querySelector<HTMLButtonElement>("button.confirm")!.click();
