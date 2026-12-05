@@ -62,7 +62,6 @@ async function render() {
   fixture.componentRef.setInput("dir", "/repo");
   for (let i = 0; i < 3; i++) {
     fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 0));
     await fixture.whenStable();
   }
   fixture.detectChanges();
