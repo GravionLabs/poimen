@@ -134,7 +134,9 @@ pub fn agent_command(
             t.name, h.command[0]
         ));
     }
-    Ok(Cmd::Argv(harness::build_argv(h, t.model.as_deref(), None)).line())
+    // The pane starts in the space's directory: a task folder holds every worktree already.
+    let reach = harness::Reach::default();
+    Ok(Cmd::Argv(harness::build_argv(h, t.model.as_deref(), None, &reach)).line())
 }
 
 /// The agents of the first-start defaults, in order of preference (harness ids).
@@ -164,7 +166,9 @@ pub fn seeded_layout(agents: &[String]) -> Layout {
     for (i, h) in agents.iter().enumerate() {
         panes.push(PaneSpec {
             name: h.id.clone(),
-            command: Some(Cmd::Argv(harness::build_argv(h, None, None)).line()),
+            command: Some(
+                Cmd::Argv(harness::build_argv(h, None, None, &Default::default())).line(),
+            ),
             split: (i > 0).then(|| Split {
                 from: agents[i - 1].id.clone(),
                 direction: SplitDirection::Right,

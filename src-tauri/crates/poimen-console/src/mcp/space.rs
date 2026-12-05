@@ -6,7 +6,7 @@ use std::path::Path;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentWriteAction, SpaceCreate, SpaceCreateResult};
-use poimen_core::{git, github, settings};
+use poimen_core::{git, github, settings, task_reach};
 use serde_json::{Value, json};
 
 use super::{Env, Fail, announce, authorize, runs, server_error, text_arg};
@@ -36,6 +36,14 @@ fn canonical(dir: &str) -> String {
     Path::new(dir)
         .canonicalize()
         .map_or_else(|_| dir.to_owned(), |p| p.display().to_string())
+}
+
+/// Adds `repos` (the task record of ADR 0029) to the JSON of a space whose directory is in a
+/// multi-repo task folder; any other space stays as it was.
+pub(super) fn with_repos(space: &mut Value, directory: &str) {
+    if let Some(record) = task_reach::find_record(Path::new(directory)) {
+        space["repos"] = json!(record.repos);
+    }
 }
 
 fn space_json(space: &poimen_client::protocol::Space) -> Value {

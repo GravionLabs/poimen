@@ -2,7 +2,10 @@
 //! and the name of the tab of a mode without a worktree. The steps themselves (worktree, space) are separate
 //! commands so the frontend can name the failing one.
 
+use std::path::Path;
+
 use crate::harness::Harness;
+use crate::task_reach;
 use crate::tasks::{TaskModes, TaskVars, expand_mode};
 use crate::worktree::Issue;
 use serde::Serialize;
@@ -41,10 +44,13 @@ pub fn space_label(nr: u64, title: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// The plan of `issue` for the mode named `mode`; `repo` is the repository directory name.
+/// The plan of `issue` for the mode named `mode`; `repo` is the repository directory name and
+/// `dir` the directory the task is started from. When `dir` is in a multi-repo task folder, the
+/// first prompt names the task's repositories (`{repos}`, ADR 0029); elsewhere `{repos}` is empty.
 pub fn plan(
     modes: &TaskModes,
     harnesses: &[Harness],
+    dir: &Path,
     repo: &str,
     issue: &Issue,
     mode: &str,
@@ -54,7 +60,8 @@ pub fn plan(
         .iter()
         .find(|m| m.name == mode)
         .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
-    let vars = TaskVars::new(issue.nr, &issue.title, &issue.url, repo);
+    let mut vars = TaskVars::new(issue.nr, &issue.title, &issue.url, repo);
+    vars.repos = task_reach::repos_of(dir);
     let expanded = expand_mode(found, &modes.worktree_dir, vars, harnesses)?;
     Ok(Plan {
         worktree: found.worktree,
@@ -83,6 +90,7 @@ mod tests {
         let plan = plan(
             &TaskModes::default(),
             &default_harnesses(),
+            Path::new("/nonexistent/app"),
             "app",
             &issue("feat: Add picker"),
             "agent",
@@ -102,10 +110,61 @@ mod tests {
     }
 
     #[test]
+    fn a_task_started_in_a_multi_repo_task_folder_names_its_repositories_in_the_prompt() {
+        use crate::multi_task::{TASK_FILE, TaskRecord, TaskRepo};
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().canonicalize().unwrap().join("task");
+        let repo = |name: &str| TaskRepo {
+            owner: "o".into(),
+            repo: name.into(),
+            path: folder.join(name).display().to_string(),
+            branch: "feat/x".into(),
+            base: "main".into(),
+        };
+        let record = TaskRecord {
+            name: "x".into(),
+            folder: folder.display().to_string(),
+            branch: "feat/x".into(),
+            repos: vec![repo("api"), repo("app")],
+        };
+        std::fs::create_dir_all(folder.join("api")).unwrap();
+        std::fs::create_dir_all(folder.join("app")).unwrap();
+        let text = serde_json::to_string(&record).unwrap();
+        std::fs::write(folder.join(TASK_FILE), text).unwrap();
+        let api = folder.join("api");
+        let app = folder.join("app");
+        for dir in [folder.as_path(), api.as_path()] {
+            let plan = plan(
+                &TaskModes::default(),
+                &default_harnesses(),
+                dir,
+                "api",
+                &issue("feat: Add picker"),
+                "agent",
+            )
+            .unwrap();
+            let prompt = &plan.argv[1];
+            assert!(
+                prompt.starts_with("Work on GitHub issue #12: feat: Add picker ("),
+                "{prompt}"
+            );
+            let (f, a, b) = (folder.display(), api.display(), app.display());
+            assert!(
+                prompt.ends_with(&format!(
+                    "\n\nThis task spans 2 repositories in {f}, one git worktree each on branch \
+                     feat/x:\n- o/api: {a}\n- o/app: {b}"
+                )),
+                "{prompt}"
+            );
+        }
+    }
+
+    #[test]
     fn an_unknown_mode_is_an_error() {
         let err = plan(
             &TaskModes::default(),
             &default_harnesses(),
+            Path::new("/nonexistent/app"),
             "app",
             &issue("x"),
             "nope",

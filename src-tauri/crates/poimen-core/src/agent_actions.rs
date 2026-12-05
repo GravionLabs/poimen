@@ -582,7 +582,9 @@ pub fn expand(
     };
     let argv = |group: &[&Item]| {
         let prompt = prompt_for(&action.prompt, repo, group);
-        harness::build_argv(h, action.model.as_deref(), Some(&prompt))
+        // An action runs in a repository or its worktree, never across a task's repositories.
+        let reach = harness::Reach::default();
+        harness::build_argv(h, action.model.as_deref(), Some(&prompt), &reach)
     };
     Ok(match action.batch {
         Batch::Each => items.iter().map(|i| argv(&[i])).collect(),

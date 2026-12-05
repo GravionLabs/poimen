@@ -570,7 +570,14 @@ export class App {
       if (t?.kind === "issue") void this.issueTasks.start(t.root, t.number);
       return;
     }
-    if (id === "startTask") return this.startTaskInActiveRepo();
+    if (id === "startTask") {
+      // The picker for the repository of the active pane.
+      const repo = this.activeRepo();
+      if (repo) void this.tasks.start(repo);
+      else this.spaceActions.notify("Start task: the active pane is not in a repository");
+      return;
+    }
+    if (id === "startMultiTask") return this.tasks.openMulti();
     if (id === "deliverMilestone")
       return void this.deliverLauncher.openMilestone(this.activeRepo());
     if (id === "resumeSession") return this.sessionResume.openActive(this.activePaneId());
@@ -658,13 +665,6 @@ export class App {
       return;
     }
     void this.paneActions.openTerminalIn(dir).then((pane) => pane && this.open(pane, true));
-  }
-
-  /** The palette entry: the picker for the repository of the active pane. */
-  private startTaskInActiveRepo(): void {
-    const repo = this.activeRepo();
-    if (repo) void this.tasks.start(repo);
-    else this.spaceActions.notify("Start task: the active pane is not in a repository");
   }
 
   /** The palette entry: clean up the task of a multi-repo space, else the active repository. */

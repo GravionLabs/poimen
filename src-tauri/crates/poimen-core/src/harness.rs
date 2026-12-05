@@ -5,6 +5,8 @@
 // The expansion is consumed by the task start (a later PBI); until then only tests call it.
 #![allow(dead_code)]
 
+use std::path::{Component, Path, PathBuf};
+
 use serde::Serialize;
 use serde_json::Value;
 
@@ -20,6 +22,10 @@ pub struct Harness {
     pub model_args: Vec<String>,
     /// Appended for a prompt; `{prompt}` is replaced inside an element.
     pub prompt_args: Vec<String>,
+    /// Appended once per directory the agent must reach outside its cwd (a worktree of a
+    /// multi-repo task, ADR 0029); `{dir}` is replaced inside an element. Empty: the harness
+    /// cannot add a directory, the agent sees only its cwd.
+    pub add_dir_args: Vec<String>,
     pub models: Vec<String>,
     pub default_model: Option<String>,
     /// Text typed at the agent's prompt to end its session (`/exit`); none when unset.
@@ -62,6 +68,9 @@ pub fn default_harnesses() -> Vec<Harness> {
             command: strings(&["claude"]),
             model_args: strings(&["--model", "{model}"]),
             prompt_args: strings(&["{prompt}"]),
+            // `--add-dir` takes several values; the `=` form takes one, so a prompt after it
+            // stays the prompt.
+            add_dir_args: strings(&["--add-dir={dir}"]),
             models: strings(&["opus", "sonnet", "haiku"]),
             default_model: None,
             exit_input: Some("/exit".into()),
@@ -75,6 +84,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             command: strings(&["copilot"]),
             model_args: strings(&["--model", "{model}"]),
             prompt_args: strings(&["-i", "{prompt}"]),
+            add_dir_args: strings(&["--add-dir={dir}"]),
             models: strings(&["auto", "gpt-5.4"]),
             default_model: None,
             exit_input: Some("/exit".into()),
@@ -88,6 +98,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             command: strings(&["opencode"]),
             model_args: strings(&["--model", "{model}"]),
             prompt_args: strings(&["--prompt", "{prompt}"]),
+            // opencode has no option for another directory (`opencode --help`): it sees its cwd.
+            add_dir_args: Vec::new(),
             models: Vec::new(),
             default_model: None,
             exit_input: Some("/exit".into()),
@@ -138,6 +150,7 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
         command,
         model_args: optional_list(obj, "modelArgs")?,
         prompt_args: optional_list(obj, "promptArgs")?,
+        add_dir_args: optional_list(obj, "addDirArgs")?,
         models: optional_list(obj, "models")?,
         default_model,
         exit_input,
@@ -195,9 +208,61 @@ fn expand(template: &[String], placeholder: &str, value: &str) -> Vec<String> {
         .collect()
 }
 
+/// The directories an agent must reach besides its cwd: the worktrees of its multi-repo task
+/// (ADR 0029). `Reach::default()` is a plain start (no task, nothing added).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reach {
+    pub cwd: PathBuf,
+    pub worktrees: Vec<PathBuf>,
+}
+
+impl Reach {
+    /// The worktrees not under the cwd, in order, each once: those the cwd does not hold.
+    pub fn outside(&self) -> Vec<&Path> {
+        let cwd = normal(&self.cwd);
+        let mut out: Vec<&Path> = Vec::new();
+        for w in &self.worktrees {
+            if !normal(w).starts_with(&cwd) && !out.iter().any(|o| normal(o) == normal(w)) {
+                out.push(w);
+            }
+        }
+        out
+    }
+}
+
+/// `path` without `.` and with `..` applied, lexically (no file system access).
+fn normal(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The `addDirArgs` of `h` for every worktree of `reach` outside its cwd.
+fn add_dirs(h: &Harness, reach: &Reach) -> Vec<String> {
+    reach
+        .outside()
+        .into_iter()
+        .flat_map(|d| expand(&h.add_dir_args, "{dir}", &d.display().to_string()))
+        .collect()
+}
+
 /// The argv to start `h`: the command, then the model arguments when a model is chosen (else the
-/// default model, else none: the harness default), then the prompt arguments when there is a prompt.
-pub fn build_argv(h: &Harness, model: Option<&str>, prompt: Option<&str>) -> Vec<String> {
+/// default model, else none: the harness default), then the `addDirArgs` per worktree of `reach`
+/// outside its cwd, then the prompt arguments when there is a prompt.
+pub fn build_argv(
+    h: &Harness,
+    model: Option<&str>,
+    prompt: Option<&str>,
+    reach: &Reach,
+) -> Vec<String> {
     let mut argv = h.command.clone();
     let model = model
         .filter(|m| !m.trim().is_empty())
@@ -205,6 +270,7 @@ pub fn build_argv(h: &Harness, model: Option<&str>, prompt: Option<&str>) -> Vec
     if let Some(m) = model {
         argv.extend(expand(&h.model_args, "{model}", m));
     }
+    argv.extend(add_dirs(h, reach));
     if let Some(p) = prompt.filter(|p| !p.is_empty()) {
         argv.extend(expand(&h.prompt_args, "{prompt}", p));
     }
@@ -212,13 +278,15 @@ pub fn build_argv(h: &Harness, model: Option<&str>, prompt: Option<&str>) -> Vec
 }
 
 /// The argv to resume `session` in `h`: the command, then the resume arguments with `{session}`
-/// replaced per element (a session with spaces stays one element). `None` without `resumeArgs`.
-pub fn build_resume_argv(h: &Harness, session: &str) -> Option<Vec<String>> {
+/// replaced per element (a session with spaces stays one element), then the `addDirArgs` of
+/// `reach` as for a start. `None` without `resumeArgs`.
+pub fn build_resume_argv(h: &Harness, session: &str, reach: &Reach) -> Option<Vec<String>> {
     if h.resume_args.is_empty() {
         return None;
     }
     let mut argv = h.command.clone();
     argv.extend(expand(&h.resume_args, "{session}", session));
+    argv.extend(add_dirs(h, reach));
     Some(argv)
 }
 
@@ -255,6 +323,93 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn plain_argv(h: &Harness, model: Option<&str>, prompt: Option<&str>) -> Vec<String> {
+        build_argv(h, model, prompt, &Reach::default())
+    }
+
+    fn plain_resume(h: &Harness, session: &str) -> Option<Vec<String>> {
+        build_resume_argv(h, session, &Reach::default())
+    }
+
+    fn task_reach(cwd: &str) -> Reach {
+        Reach {
+            cwd: cwd.into(),
+            worktrees: vec!["/t/task/api".into(), "/t/task/app".into()],
+        }
+    }
+
+    #[test]
+    fn a_worktree_under_the_cwd_adds_no_directory() {
+        // The task folder is the cwd (ADR 0029): every worktree is in reach already.
+        for h in default_harnesses() {
+            assert_eq!(
+                build_argv(&h, None, Some("go"), &task_reach("/t/task")),
+                plain_argv(&h, None, Some("go")),
+                "{}",
+                h.id
+            );
+        }
+        let r = Reach {
+            cwd: "/t/task/./".into(),
+            worktrees: vec!["/t/task/api/../app".into()],
+        };
+        assert!(r.outside().is_empty());
+    }
+
+    #[test]
+    fn claude_and_copilot_add_each_worktree_outside_the_cwd_before_the_prompt() {
+        let d = default_harnesses();
+        let reach = task_reach("/t/task/api");
+        assert_eq!(
+            build_argv(&d[0], Some("opus"), Some("a b"), &reach),
+            ["claude", "--model", "opus", "--add-dir=/t/task/app", "a b"]
+        );
+        assert_eq!(
+            build_argv(&d[1], None, Some("a b"), &reach),
+            ["copilot", "--add-dir=/t/task/app", "-i", "a b"]
+        );
+        let elsewhere = task_reach("/home/u");
+        assert_eq!(
+            build_argv(&d[0], None, None, &elsewhere),
+            ["claude", "--add-dir=/t/task/api", "--add-dir=/t/task/app"]
+        );
+        assert_eq!(
+            build_resume_argv(&d[0], "s1", &reach).unwrap(),
+            ["claude", "--resume", "s1", "--add-dir=/t/task/app"]
+        );
+    }
+
+    #[test]
+    fn opencode_cannot_add_a_directory() {
+        let h = &default_harnesses()[2];
+        assert!(h.add_dir_args.is_empty());
+        assert_eq!(
+            build_argv(h, None, Some("go"), &task_reach("/t/task/api")),
+            ["opencode", "--prompt", "go"]
+        );
+    }
+
+    #[test]
+    fn a_config_entry_sets_add_dir_args_and_a_spaced_dir_stays_one_element() {
+        let (h, w) = resolved(json!({
+            "other": {"command": ["other"], "addDirArgs": ["--dir", "{dir}"]},
+            "bad": {"command": ["bad"], "addDirArgs": "x"}
+        }));
+        assert_eq!(w.len(), 1);
+        let reach = Reach {
+            cwd: "/w".into(),
+            worktrees: vec!["/t/my task/a; $(x)".into(), "/t/my task/a; $(x)".into()],
+        };
+        assert_eq!(
+            build_argv(&h[3], None, None, &reach),
+            ["other", "--dir", "/t/my task/a; $(x)"]
+        );
+        assert_eq!(
+            serde_json::to_value(&h[3]).unwrap()["addDirArgs"],
+            json!(["--dir", "{dir}"])
+        );
+    }
+
     fn resolved(v: Value) -> (Vec<Harness>, Vec<String>) {
         let mut w = Vec::new();
         let h = resolve(&v, &mut w);
@@ -282,9 +437,9 @@ mod tests {
     #[test]
     fn opencode_builds_its_argv() {
         let h = &default_harnesses()[2];
-        assert_eq!(build_argv(h, None, None), ["opencode"]);
+        assert_eq!(plain_argv(h, None, None), ["opencode"]);
         assert_eq!(
-            build_argv(h, Some("anthropic/opus"), Some("a b; $(x)")),
+            plain_argv(h, Some("anthropic/opus"), Some("a b; $(x)")),
             [
                 "opencode",
                 "--model",
@@ -294,7 +449,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            build_resume_argv(h, "ses_1").unwrap(),
+            plain_resume(h, "ses_1").unwrap(),
             ["opencode", "--session", "ses_1"]
         );
         assert_eq!(
@@ -433,26 +588,23 @@ mod tests {
     fn resume_argv_expands_per_element() {
         let h = &default_harnesses()[0];
         assert_eq!(
-            build_resume_argv(h, "abc-123").unwrap(),
+            plain_resume(h, "abc-123").unwrap(),
             ["claude", "--resume", "abc-123"]
         );
         let spaced = "my session; $(id) \"q\"";
         assert_eq!(
-            build_resume_argv(&default_harnesses()[1], spaced).unwrap(),
+            plain_resume(&default_harnesses()[1], spaced).unwrap(),
             ["copilot", "--resume", spaced]
         );
         let mut h = h.clone();
         h.resume_args = vec!["--resume={session}".into()];
-        assert_eq!(
-            build_resume_argv(&h, "a b").unwrap(),
-            ["claude", "--resume=a b"]
-        );
+        assert_eq!(plain_resume(&h, "a b").unwrap(), ["claude", "--resume=a b"]);
     }
 
     #[test]
     fn a_harness_without_resume_args_has_no_resume_argv() {
         let (h, _) = resolved(json!({"other": {"command": ["other"]}}));
-        assert_eq!(build_resume_argv(&h[3], "s"), None);
+        assert_eq!(plain_resume(&h[3], "s"), None);
     }
 
     #[test]
@@ -492,10 +644,10 @@ mod tests {
     #[test]
     fn no_model_means_no_model_args() {
         let h = &default_harnesses()[0];
-        assert_eq!(build_argv(h, None, None), ["claude"]);
-        assert_eq!(build_argv(h, Some(" "), Some("go")), ["claude", "go"]);
+        assert_eq!(plain_argv(h, None, None), ["claude"]);
+        assert_eq!(plain_argv(h, Some(" "), Some("go")), ["claude", "go"]);
         assert_eq!(
-            build_argv(h, Some("opus"), Some("go")),
+            plain_argv(h, Some("opus"), Some("go")),
             ["claude", "--model", "opus", "go"]
         );
     }
@@ -504,9 +656,9 @@ mod tests {
     fn default_model_applies_when_none_is_chosen() {
         let mut h = default_harnesses()[0].clone();
         h.default_model = Some("sonnet".into());
-        assert_eq!(build_argv(&h, None, None), ["claude", "--model", "sonnet"]);
+        assert_eq!(plain_argv(&h, None, None), ["claude", "--model", "sonnet"]);
         assert_eq!(
-            build_argv(&h, Some("haiku"), None),
+            plain_argv(&h, Some("haiku"), None),
             ["claude", "--model", "haiku"]
         );
     }
@@ -515,7 +667,7 @@ mod tests {
     fn a_hostile_prompt_stays_one_argv_element() {
         let h = &default_harnesses()[1];
         let prompt = "fix it; rm -rf / \"$(whoami)\" `id`\nline two 'q'";
-        let argv = build_argv(h, Some("auto"), Some(prompt));
+        let argv = plain_argv(h, Some("auto"), Some(prompt));
         assert_eq!(argv, ["copilot", "--model", "auto", "-i", prompt]);
     }
 
@@ -524,7 +676,7 @@ mod tests {
         let mut h = default_harnesses()[0].clone();
         h.model_args = vec!["--model={model}".into()];
         assert_eq!(
-            build_argv(&h, Some("opus"), None),
+            plain_argv(&h, Some("opus"), None),
             ["claude", "--model=opus"]
         );
     }

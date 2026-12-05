@@ -342,8 +342,20 @@ pub fn manual_command(path: &str, branch: &str) -> String {
     )
 }
 
+/// The canonical form of `path`. A path that does not exist (a worktree removed by hand) gets
+/// the canonical form of its nearest existing ancestor with the rest appended, so it still
+/// compares with canonical paths: `\\?\` on Windows, resolved symlinks such as `/var` on macOS.
 pub(crate) fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| normalize(path))
+    if let Ok(found) = path.canonicalize() {
+        return found;
+    }
+    let path = normalize(path);
+    for ancestor in path.ancestors().skip(1) {
+        if let (Ok(root), Ok(rest)) = (ancestor.canonicalize(), path.strip_prefix(ancestor)) {
+            return root.join(rest);
+        }
+    }
+    path
 }
 
 /// The spaces in `worktree`: those with all their terminals in it (or, without terminals, whose
@@ -1562,6 +1574,24 @@ mod tests {
             parse_worktrees(out),
             vec![("/r".into(), Some("main".into())), ("/r-1".into(), None)]
         );
+    }
+
+    #[test]
+    fn canonical_of_a_missing_path_keeps_the_canonical_ancestor() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        // A symlinked ancestor on Unix (as `/var` on macOS); on Windows the `\\?\` prefix differs.
+        #[cfg(unix)]
+        let task = {
+            std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("link")).unwrap();
+            dir.path().join("link")
+        };
+        #[cfg(not(unix))]
+        let task = dir.path().join("real");
+        let root = canonical(&task);
+        let missing = task.join("lib");
+        assert_eq!(canonical(&missing), root.join("lib"));
+        assert!(canonical(&missing).starts_with(&root));
     }
 
     #[test]
