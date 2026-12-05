@@ -254,6 +254,34 @@ fn only_a_trusted_repository_runs_its_setup() {
     assert_eq!(env["POIMEN_WORKTREE_PATH"], cwd.to_string_lossy());
 }
 
+/// The clone path the app trusts differs from the path git prints for it (on Windows forward
+/// slashes; here a symlink git resolves): the trust at the clone path still runs the setup.
+#[cfg(unix)]
+#[test]
+fn trust_at_the_clone_path_matches_when_git_prints_another_path() {
+    let tmp = TempDir::new().unwrap();
+    let text = r#"{"setup":"make"}"#;
+    let real = repo(tmp.path(), "api", Some(text));
+    let link = tmp.path().join("link-api");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    assert_ne!(main_worktree(&link).unwrap(), link);
+    let trusted = BTreeMap::from([(link.to_string_lossy().into_owned(), sha256_hex(text))]);
+    let tasks = tmp.path().join("tasks");
+    let fake = Fake::default();
+    let created = create(
+        &tasks,
+        "t",
+        "feat/x",
+        &[(spec("api", None), link.clone())],
+        &trusted,
+        &fake,
+    )
+    .unwrap();
+
+    assert_eq!(created.setups[0].plan, "ran");
+    assert_eq!(fake.0.borrow().len(), 1);
+}
+
 #[test]
 fn repositories_with_one_name_get_the_owner_in_their_directory() {
     let a = RepoSpec {

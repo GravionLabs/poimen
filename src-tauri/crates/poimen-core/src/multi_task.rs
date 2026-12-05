@@ -361,7 +361,7 @@ fn add_repo(
         path: path.to_path_buf(),
         branch_created: !exists,
     });
-    let setup = run_setup(spec, &root, path, branch, task, trusted, runner)?;
+    let setup = run_setup(spec, clone, &root, path, branch, task, trusted, runner)?;
     let entry = TaskRepo {
         owner: spec.owner.clone(),
         repo: spec.repo.clone(),
@@ -401,9 +401,13 @@ fn resolve_base(root: &Path, base: Option<&str>) -> Result<String, String> {
 }
 
 /// Runs the `setup` of the project file in the new worktree `path` when it is trusted (at the
-/// worktree or at the clone `root`, for the same content); a failed setup is an error.
+/// worktree or at the clone, for the same content); a failed setup is an error. The clone is
+/// looked up as the caller named it (`clone`, the path the app trusts) and as git prints it
+/// (`root`: forward slashes on Windows, symlinks resolved), so either key matches.
+#[allow(clippy::too_many_arguments)]
 fn run_setup(
     spec: &RepoSpec,
+    clone: &Path,
     root: &Path,
     path: &Path,
     branch: &str,
@@ -422,11 +426,16 @@ fn run_setup(
     let Some(command) = setup_of(sources.refs().0) else {
         return Ok(report("none", None));
     };
-    let at_clone = Sources {
-        root: root_str.clone(),
+    let at = |root: String| Sources {
+        root,
         ..sources.clone()
     };
-    let allowed = [&sources, &at_clone]
+    let candidates = [
+        sources.clone(),
+        at(clone.to_string_lossy().into_owned()),
+        at(root_str.clone()),
+    ];
+    let allowed = candidates
         .iter()
         .any(|s| matches!(gate(s, trusted, None), Gate::Run { .. }));
     if !allowed {
