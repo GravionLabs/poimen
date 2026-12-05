@@ -66,11 +66,13 @@ describe("findings in the combined diff", () => {
     });
     const f = TestBed.createComponent(ChangesView);
     f.componentRef.setInput("dir", "/repo");
-    for (let i = 0; i < 3; i++) {
-      await new Promise((r) => setTimeout(r, 0));
+    // Wait until the list is read, not for a time.
+    for (let i = 0; i < 50 && !f.debugElement.injector.get(Changes).list(); i++) {
+      await new Promise<void>((r) => queueMicrotask(r));
       f.detectChanges();
       await f.whenStable();
     }
+    expect(f.debugElement.injector.get(Changes).list()).not.toBeNull();
     const injector = f.debugElement.injector;
     injector.get(Findings).result.set({
       state: "ok",
