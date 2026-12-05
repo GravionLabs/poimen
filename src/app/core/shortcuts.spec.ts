@@ -25,9 +25,7 @@ const other = { mac: false, inTerminal: false };
 describe("parseShortcuts", () => {
   it("keeps the defaults for anything but strings", () => {
     expect(parseShortcuts(null)).toEqual(DEFAULT_SHORTCUTS);
-    expect(parseShortcuts({ closeTab: 1, refresh: "Ctrl+F5" }).closeTab).toBe(
-      "CmdOrCtrl+W",
-    );
+    expect(parseShortcuts({ closeTab: 1, refresh: "Ctrl+F5" }).closeTab).toBe("CmdOrCtrl+W");
     expect(parseShortcuts({ refresh: "Ctrl+F5" }).refresh).toBe("Ctrl+F5");
     expect(parseShortcuts({ refresh: "" }).refresh).toBe("");
   });
@@ -53,9 +51,9 @@ describe("parseChord", () => {
 
 describe("matchShortcut", () => {
   it("matches the defaults with Ctrl outside macOS", () => {
-    expect(
-      matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, other),
-    ).toBe("toggleSidebar");
+    expect(matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBe(
+      "toggleSidebar",
+    );
     expect(
       matchShortcut(
         key("|", { ctrlKey: true, shiftKey: true, code: "Backslash" }),
@@ -64,24 +62,16 @@ describe("matchShortcut", () => {
       ),
     ).toBe("splitDown");
     expect(
-      matchShortcut(
-        key("ArrowRight", { ctrlKey: true, altKey: true }),
-        DEFAULT_SHORTCUTS,
-        other,
-      ),
+      matchShortcut(key("ArrowRight", { ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS, other),
     ).toBe("nextTab");
   });
 
   it("leaves quick open to the pane editor, which matches it also with Cmd (#1403)", () => {
     const ctrl = key("p", { ctrlKey: true });
     expect(matchShortcut(ctrl, DEFAULT_SHORTCUTS, other)).toBeNull();
-    expect(matchesAccelerator(ctrl, DEFAULT_SHORTCUTS.quickOpen, false)).toBe(
-      true,
-    );
+    expect(matchesAccelerator(ctrl, DEFAULT_SHORTCUTS.quickOpen, false)).toBe(true);
     const cmd = key("p", { metaKey: true });
-    expect(matchesAccelerator(cmd, DEFAULT_SHORTCUTS.quickOpen, true)).toBe(
-      true,
-    );
+    expect(matchesAccelerator(cmd, DEFAULT_SHORTCUTS.quickOpen, true)).toBe(true);
     expect(matchesAccelerator(cmd, "", true)).toBe(false);
   });
 
@@ -96,29 +86,16 @@ describe("matchShortcut", () => {
     const values = Object.values(DEFAULT_SHORTCUTS).filter((v) => v !== "");
     expect(new Set(values).size).toBe(values.length);
     // View actions: the window leaves them to the editor, on Ctrl and on Cmd.
-    expect(
-      matchShortcut(key("f", { ctrlKey: true }), DEFAULT_SHORTCUTS, other),
-    ).toBeNull();
-    expect(
-      matchesAccelerator(
-        key("f", { metaKey: true, altKey: true }),
-        replaceInFile,
-        true,
-      ),
-    ).toBe(true);
-    expect(
-      matchesAccelerator(key("g", { ctrlKey: true }), goToLine, false),
-    ).toBe(true);
+    expect(matchShortcut(key("f", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBeNull();
+    expect(matchesAccelerator(key("f", { metaKey: true, altKey: true }), replaceInFile, true)).toBe(
+      true,
+    );
+    expect(matchesAccelerator(key("g", { ctrlKey: true }), goToLine, false)).toBe(true);
   });
 
   it("keeps the editor defaults off the macOS menu accelerators (#1339)", () => {
     // Hide (Cmd+H), Hide Others (Cmd+Alt+H), Minimize (Cmd+M), Quit (Cmd+Q).
-    const menu = [
-      "CmdOrCtrl+H",
-      "CmdOrCtrl+Alt+H",
-      "CmdOrCtrl+M",
-      "CmdOrCtrl+Q",
-    ];
+    const menu = ["CmdOrCtrl+H", "CmdOrCtrl+Alt+H", "CmdOrCtrl+M", "CmdOrCtrl+Q"];
     const { findInFile, replaceInFile, goToLine } = DEFAULT_SHORTCUTS;
     for (const accelerator of [findInFile, replaceInFile, goToLine]) {
       expect(menu).not.toContain(accelerator);
@@ -143,9 +120,7 @@ describe("matchShortcut", () => {
   it("does not take AltGr for a Ctrl+Alt letter chord outside macOS (#1339)", () => {
     // Windows reports AltGr as Ctrl+Alt: AltGr+F types `[` on a Hungarian layout.
     const altGrF = key("[", { ctrlKey: true, altKey: true, code: "KeyF" });
-    expect(
-      matchesAccelerator(altGrF, DEFAULT_SHORTCUTS.replaceInFile, false),
-    ).toBe(false);
+    expect(matchesAccelerator(altGrF, DEFAULT_SHORTCUTS.replaceInFile, false)).toBe(false);
     expect(
       matchShortcut(altGrF, DEFAULT_SHORTCUTS, {
         mac: false,
@@ -154,72 +129,46 @@ describe("matchShortcut", () => {
     ).toBeNull();
     // The real Ctrl+Alt+F still matches.
     const ctrlAltF = key("f", { ctrlKey: true, altKey: true, code: "KeyF" });
-    expect(
-      matchesAccelerator(ctrlAltF, DEFAULT_SHORTCUTS.replaceInFile, false),
-    ).toBe(true);
+    expect(matchesAccelerator(ctrlAltF, DEFAULT_SHORTCUTS.replaceInFile, false)).toBe(true);
   });
 
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {
     const inTerm = { mac: false, inTerminal: true };
+    expect(matchShortcut(key("Tab", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm)).toBe(
+      "recentTab",
+    );
     expect(
-      matchShortcut(key("Tab", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm),
-    ).toBe("recentTab");
-    expect(
-      matchShortcut(
-        key("Tab", { ctrlKey: true, shiftKey: true }),
-        DEFAULT_SHORTCUTS,
-        inTerm,
-      ),
+      matchShortcut(key("Tab", { ctrlKey: true, shiftKey: true }), DEFAULT_SHORTCUTS, inTerm),
     ).toBe("recentTabBack");
-    expect(
-      matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm),
-    ).toBeNull();
+    expect(matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm)).toBeNull();
   });
 
   it("leaves Cmd shortcuts to the native menu on macOS", () => {
-    expect(
-      matchShortcut(key("b", { metaKey: true }), DEFAULT_SHORTCUTS, mac),
-    ).toBeNull();
+    expect(matchShortcut(key("b", { metaKey: true }), DEFAULT_SHORTCUTS, mac)).toBeNull();
   });
 
   it("uses an override and no longer the default of that action", () => {
     const shortcuts = { ...DEFAULT_SHORTCUTS, toggleSidebar: "Ctrl+Alt+B" };
-    expect(
-      matchShortcut(
-        key("b", { ctrlKey: true, altKey: true }),
-        shortcuts,
-        other,
-      ),
-    ).toBe("toggleSidebar");
-    expect(
-      matchShortcut(key("b", { ctrlKey: true }), shortcuts, other),
-    ).toBeNull();
+    expect(matchShortcut(key("b", { ctrlKey: true, altKey: true }), shortcuts, other)).toBe(
+      "toggleSidebar",
+    );
+    expect(matchShortcut(key("b", { ctrlKey: true }), shortcuts, other)).toBeNull();
   });
 
   it("ignores an unbound action, extra modifiers and plain keys", () => {
     const shortcuts = { ...DEFAULT_SHORTCUTS, refresh: "" };
+    expect(matchShortcut(key("r", { ctrlKey: true }), shortcuts, other)).toBeNull();
     expect(
-      matchShortcut(key("r", { ctrlKey: true }), shortcuts, other),
-    ).toBeNull();
-    expect(
-      matchShortcut(
-        key("b", { ctrlKey: true, altKey: true }),
-        DEFAULT_SHORTCUTS,
-        other,
-      ),
+      matchShortcut(key("b", { ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS, other),
     ).toBeNull();
     expect(matchShortcut(key("b"), DEFAULT_SHORTCUTS, other)).toBeNull();
   });
 
   it("passes non-Cmd shortcuts through while a terminal has focus", () => {
     const inTerminal = { mac: false, inTerminal: true };
-    expect(
-      matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerminal),
-    ).toBeNull();
+    expect(matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerminal)).toBeNull();
     const withSuper = { ...DEFAULT_SHORTCUTS, toggleSidebar: "Cmd+B" };
-    expect(
-      matchShortcut(key("b", { metaKey: true }), withSuper, inTerminal),
-    ).toBe("toggleSidebar");
+    expect(matchShortcut(key("b", { metaKey: true }), withSuper, inTerminal)).toBe("toggleSidebar");
   });
 });
 
@@ -233,9 +182,9 @@ describe("formatShortcut", () => {
 
 describe("toggleOutput", () => {
   it("is bound to CmdOrCtrl+J", () => {
-    expect(
-      matchShortcut(key("j", { ctrlKey: true }), DEFAULT_SHORTCUTS, other),
-    ).toBe("toggleOutput");
+    expect(matchShortcut(key("j", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBe(
+      "toggleOutput",
+    );
   });
 });
 
@@ -243,12 +192,8 @@ describe("jump", () => {
   it("is bound to CmdOrCtrl+K and leaves CmdOrCtrl+J to toggleOutput", () => {
     expect(DEFAULT_SHORTCUTS.jump).toBe("CmdOrCtrl+K");
     // On macOS Cmd+K is the native menu's: the webview skips it.
-    expect(
-      matchShortcut(key("k", { metaKey: true }), DEFAULT_SHORTCUTS, mac),
-    ).toBeNull();
-    expect(
-      matchShortcut(key("k", { ctrlKey: true }), DEFAULT_SHORTCUTS, other),
-    ).toBe("jump");
+    expect(matchShortcut(key("k", { metaKey: true }), DEFAULT_SHORTCUTS, mac)).toBeNull();
+    expect(matchShortcut(key("k", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBe("jump");
     expect(DEFAULT_SHORTCUTS.toggleOutput).toBe("CmdOrCtrl+J");
   });
 });
@@ -256,22 +201,12 @@ describe("jump", () => {
 describe("shortcutKeys", () => {
   it("splits an accelerator into key caps, modifiers first", () => {
     expect(shortcutKeys("CmdOrCtrl+Shift+P", true)).toEqual(["⇧", "⌘", "P"]);
-    expect(shortcutKeys("CmdOrCtrl+Shift+P", false)).toEqual([
-      "Ctrl",
-      "Shift",
-      "P",
-    ]);
-    expect(shortcutKeys("CmdOrCtrl+Alt+Right", false)).toEqual([
-      "Ctrl",
-      "Alt",
-      "Right",
-    ]);
+    expect(shortcutKeys("CmdOrCtrl+Shift+P", false)).toEqual(["Ctrl", "Shift", "P"]);
+    expect(shortcutKeys("CmdOrCtrl+Alt+Right", false)).toEqual(["Ctrl", "Alt", "Right"]);
   });
 
   it("joins to the formatted text and is empty for an unbound action", () => {
-    expect(shortcutKeys("CmdOrCtrl+B", false).join("+")).toBe(
-      formatShortcut("CmdOrCtrl+B", false),
-    );
+    expect(shortcutKeys("CmdOrCtrl+B", false).join("+")).toBe(formatShortcut("CmdOrCtrl+B", false));
     expect(shortcutKeys("", false)).toEqual([]);
   });
 });

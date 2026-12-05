@@ -156,10 +156,7 @@ export function parseChord(accelerator: string, mac: boolean): Chord | null {
   return chord;
 }
 
-type KeyLike = Pick<
-  KeyboardEvent,
-  "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"
-> &
+type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"> &
   Partial<Pick<KeyboardEvent, "code">>;
 
 function matches(event: KeyLike, chord: Chord, mac: boolean): boolean {
@@ -176,9 +173,7 @@ function matches(event: KeyLike, chord: Chord, mac: boolean): boolean {
   // on macOS with Alt held. A letter on another layout (AZERTY Ctrl+Z is `KeyW`) never matches,
   // and neither does AltGr on Windows (Ctrl+Alt, AltGr+F types `[` on a Hungarian layout).
   const letter =
-    mac && chord.alt && /^[a-z]$/.test(chord.key)
-      ? `Key${chord.key.toUpperCase()}`
-      : undefined;
+    mac && chord.alt && /^[a-z]$/.test(chord.key) ? `Key${chord.key.toUpperCase()}` : undefined;
   const code = letter ?? CODES[chord.key];
   return code !== undefined && event.code === code;
 }
@@ -193,8 +188,7 @@ export function shortcutKeys(accelerator: string, mac: boolean): string[] {
   const chord = parseChord(accelerator, mac);
   if (!chord) return [];
   const key = chord.key.startsWith("arrow") ? chord.key.slice(5) : chord.key;
-  const label =
-    key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1);
+  const label = key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1);
   if (mac) {
     return [
       chord.ctrl && "⌃",
@@ -220,10 +214,8 @@ export function ariaShortcut(accelerator: string, mac: boolean): string {
   const named: Record<string, string> = { " ": "Space", "+": "Plus" };
   const key =
     named[chord.key] ??
-    chord.key.replace(
-      /^(arrow)?(.)/,
-      (_, arrow: string | undefined, first: string) =>
-        arrow ? `Arrow${first.toUpperCase()}` : first.toUpperCase(),
+    chord.key.replace(/^(arrow)?(.)/, (_, arrow: string | undefined, first: string) =>
+      arrow ? `Arrow${first.toUpperCase()}` : first.toUpperCase(),
     );
   return [
     chord.meta && "Meta",
@@ -252,11 +244,7 @@ const VIEW_ACTIONS: readonly ShortcutAction[] = [
  * Whether `event` is the chord of `accelerator`. For a view's own action: also a Cmd chord on
  * macOS, which no menu item carries.
  */
-export function matchesAccelerator(
-  event: KeyLike,
-  accelerator: string,
-  mac: boolean,
-): boolean {
+export function matchesAccelerator(event: KeyLike, accelerator: string, mac: boolean): boolean {
   const chord = parseChord(accelerator, mac);
   return chord !== null && matches(event, chord, mac);
 }
@@ -283,8 +271,7 @@ export function matchShortcut(
     const chord = parseChord(shortcuts[action], context.mac);
     if (!chord || !matches(event, chord, context.mac)) continue;
     // The recent-tab keys must reach the app also from a terminal (#1006).
-    if (context.inTerminal && !chord.meta && !TERMINAL_KEYS.includes(action))
-      return null;
+    if (context.inTerminal && !chord.meta && !TERMINAL_KEYS.includes(action)) return null;
     return action;
   }
   return null;
