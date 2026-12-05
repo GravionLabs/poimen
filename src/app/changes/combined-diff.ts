@@ -229,8 +229,14 @@ export class CombinedDiff implements AfterViewInit {
     if (height > 0) this.heights.set(path, height);
   }
 
-  protected minHeight(file: ChangedFile): number {
-    if (this.collapsed().has(file.path)) return 0;
+  /**
+   * The estimate or remembered height holds the place of a section only until its diff is shown:
+   * a mounted section with its content takes its real height, which `remember` then measures.
+   */
+  protected minHeight(file: ChangedFile): number | null {
+    if (this.collapsed().has(file.path)) return null;
+    const entry = this.entries().get(file.path);
+    if (this.mounted(file.path) && entry !== undefined && entry !== "loading") return null;
     return this.heights.get(file.path) ?? estimateHeight(file);
   }
 
@@ -282,6 +288,8 @@ export class CombinedDiff implements AfterViewInit {
     const scroller = this.host.nativeElement.querySelector<HTMLElement>(".scroll");
     if (!el || !scroller) return;
     this.reported = path;
+    // No scroll event fires when the view is already there; the next one is the user's.
+    if (scroller.scrollTop === el.offsetTop) return;
     this.programmatic = true;
     scroller.scrollTop = el.offsetTop;
   }

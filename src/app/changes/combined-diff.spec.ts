@@ -156,6 +156,15 @@ describe("CombinedDiff", () => {
     expect(section(root, "a.ts").style.minHeight).toBe("321px");
   });
 
+  it("gives a mounted section with its diff its real height, not the estimate", async () => {
+    const { f, root } = await render();
+    expect(section(root, "a.ts").style.minHeight).toBe(`${estimateHeight(FILES[0]!)}px`);
+    observer().show("a.ts");
+    await settle(f);
+    expect(section(root, "a.ts").querySelector(".cm-editor")).not.toBeNull();
+    expect(section(root, "a.ts").style.minHeight).toBe("");
+  });
+
   it("shows the notices of binary and large files, and loads a large diff on request", async () => {
     const { f, root } = await render();
     observer().show("c.bin", "d.ts");
