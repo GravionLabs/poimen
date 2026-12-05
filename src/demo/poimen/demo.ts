@@ -82,6 +82,7 @@ export function createPoimenDemo(): DemoBackend {
       { agent: "claude", state: "installed", mcp: "installed" },
       { agent: "copilot", state: "installed", mcp: "installed" },
     ],
+    skill_stubs_plan: [],
     machine_check: MACHINE_CHECK,
     local_check: MACHINE_CHECK,
     setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
