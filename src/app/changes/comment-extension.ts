@@ -300,6 +300,21 @@ export function commentExtension(handlers: CommentHandlers): Extension {
           changed = true;
         }
       }
+      if (!changed && tr.docChanged) {
+        // Lines move with an edit: comments, findings and the draft follow their text.
+        const before = tr.startState.doc;
+        const after = tr.state.doc;
+        const moved = (start: number, end: number) => {
+          if (start < 1 || end > before.lines) return { start, end };
+          const from = after.lineAt(tr.changes.mapPos(before.line(start).from, 1)).number;
+          const to = after.lineAt(tr.changes.mapPos(before.line(end).to, -1)).number;
+          return { start: from, end: Math.max(from, to) };
+        };
+        comments = comments.map((c) => ({ ...c, ...moved(c.start, c.end) }));
+        findings = findings.map((f) => ({ ...f, ...moved(f.start, f.end) }));
+        if (draft) draft = { ...draft, ...moved(draft.start, draft.end) };
+        changed = true;
+      }
       if (!changed) return value;
       return {
         comments,

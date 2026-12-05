@@ -1,7 +1,14 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { PaneEditorStates } from "../pane-editor/pane-editor-state";
 import { EditorDocuments } from "./editor-documents";
-import { EditorTabs, paneEditorPane, paneEditorTab, previewPath, previewTab } from "./editor-tabs";
+import {
+  EditorTabs,
+  changesDir,
+  paneEditorPane,
+  paneEditorTab,
+  previewPath,
+  previewTab,
+} from "./editor-tabs";
 import { PaneCloseGuard, QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 
@@ -35,6 +42,11 @@ export class UnsavedChanges {
     effect(() => {
       const dirty = this.docs.dirtyPaths();
       const ids = new Set(dirty.map(previewTab));
+      for (const id of this.editor.openIds()) {
+        if (changesDir(id) !== null && this.docs.heldBy(id).some((p) => dirty.includes(p))) {
+          ids.add(id);
+        }
+      }
       for (const id of this.editor.openIds()) {
         const paneId = paneEditorPane(id);
         if (paneId === null) continue;
@@ -107,6 +119,7 @@ export class UnsavedChanges {
   private pathsOf(id: string): string[] {
     const preview = previewPath(id);
     if (preview !== null) return [preview];
+    if (changesDir(id) !== null) return [...this.docs.heldBy(id)];
     const paneId = paneEditorPane(id);
     if (paneId === null) return [];
     return this.paneEditors
@@ -150,6 +163,7 @@ export class UnsavedChanges {
     for (const path of paths) {
       if (!held.has(path)) this.docs.drop(path);
       else for (const view of views) this.docs.release(path, view);
+      for (const view of views) this.docs.unhold(view, path);
     }
   }
 

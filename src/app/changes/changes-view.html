@@ -384,6 +384,7 @@
             <app-diff-editor
               [path]="changes.selected() ?? ''"
               [repoDir]="path()"
+              [editPath]="editPath()"
               [old]="content.old"
               [new]="content.new"
               [layout]="layout()"

@@ -69,6 +69,7 @@
               <app-diff-editor
                 [path]="file.path"
                 [repoDir]="repoDir"
+                [editPath]="editPathOf(file)"
                 [old]="content.old"
                 [new]="content.new"
                 [layout]="mode()"

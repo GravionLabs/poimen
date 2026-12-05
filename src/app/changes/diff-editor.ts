@@ -10,15 +10,23 @@ import {
   Output,
   computed,
   signal,
+  untracked,
 } from "@angular/core";
 import { HxTheme } from "@gravionlabs/helix-ui";
 import { MergeView, goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
+import { HxButton } from "@gravionlabs/helix-ui";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
+import { EditorDocuments } from "../core/editor-documents";
+import { changesTab } from "../core/editor-tabs";
 import { Keymap } from "../core/keymap";
 import { SpaceActions } from "../core/space-actions";
+import { ConflictBar } from "../file-preview/conflict-bar";
+import { DocumentSession } from "../file-preview/document-session";
+import { WriterBar } from "../file-preview/writer-bar";
 import { LineMenu, lineMenuExtension } from "../file-preview/line-menu";
 import { RemoteSources } from "../file-preview/remote-url";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -36,6 +44,10 @@ import {
   type SelectionRange,
 } from "./comment-extension";
 import type { NewComment } from "./line-comments";
+import { replacement } from "./replacement";
+
+/** Marks a change the editor makes to follow the buffer: it is no edit of the user. */
+const followed = Annotation.define<boolean>();
 
 type Side = "old" | "new";
 
@@ -93,22 +105,38 @@ export function diffThemeRules(): Record<string, Record<string, string>> {
 }
 
 /**
- * A read-only diff of `old` against `new` with CodeMirror's merge view: inline (one pane with the
- * removed lines in between) or side by side. The only place that imports CodeMirror.
+ * A diff of `old` against `new` with CodeMirror's merge view: inline (one pane with the removed
+ * lines in between) or side by side. The only place that imports CodeMirror. Read-only, except the
+ * new side of a working tree file given as `editPath` (#1338): its text is the shared buffer of
+ * `EditorDocuments`, so the diff and a preview tab of the file show one text with one dirty mark.
  */
 @Component({
   selector: "app-diff-editor",
-  imports: [ContextMenu],
+  imports: [ContextMenu, ConflictBar, WriterBar, HxButton],
   templateUrl: "./diff-editor.html",
   styles: `
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
       min-height: 0;
       min-width: 0;
       overflow: hidden;
     }
+    :host ::ng-deep > .cm-mergeView,
+    :host ::ng-deep > .cm-editor {
+      flex: 1 1 0;
+      min-height: 0;
+    }
     :host ::ng-deep .cm-mergeView {
       height: 100%;
+    }
+    .edit-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-2);
+      padding: var(--h-space-1) var(--h-space-2);
+      border-bottom: 1px solid var(--h-content-border-color);
+      font-size: var(--h-font-size-xs);
     }
     :host ::ng-deep .cm-mergeViewEditors {
       height: 100%;
@@ -146,6 +174,14 @@ export class DiffEditor {
   }
   @Input() set layout(value: DiffLayout) {
     this.mode.set(value);
+  }
+  protected readonly editing = signal<string | null>(null);
+  /**
+   * The absolute path of the working tree file whose new side is editable; `null`: read-only (a
+   * deleted, binary or large file, the compare view). The caller decides, the editor trusts it.
+   */
+  @Input() set editPath(value: string | null) {
+    this.editing.set(value);
   }
   private readonly repo = signal<string | null>(null);
   /** The git directory `path` is relative to, for "Copy remote URL" and "Copy relative path". */
@@ -185,6 +221,22 @@ export class DiffEditor {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
+  private readonly documents = inject(EditorDocuments);
+  private readonly viewId = computed(() => changesTab(this.repo() ?? ""));
+  protected readonly session = new DocumentSession(
+    this.documents,
+    computed(() => this.editing() ?? ""),
+    this.viewId,
+  );
+  /** The new side takes input: the buffer is text and no other view writes it. */
+  private readonly writable = computed(
+    () => this.editing() !== null && this.session.text() !== null && !this.session.elsewhere(),
+  );
+  /** The text of the new side: the shared buffer when editing, else what the caller read. */
+  private readonly target = computed(() =>
+    this.editing() !== null ? (this.session.text() ?? this.newText()) : this.newText(),
+  );
+  private readonly access = new Compartment();
   private readonly keymap = inject(Keymap);
   protected readonly lineMenu = new LineMenu(
     () => {
@@ -218,11 +270,40 @@ export class DiffEditor {
   constructor() {
     effect(() => {
       const old = this.oldText();
-      const next = this.newText();
+      const editable = this.editing() !== null;
+      // An editable side follows the buffer in place (below): a rebuild would drop cursor and undo.
+      const next = editable ? untracked(this.target) : this.newText();
       const layout = this.mode();
       const dark = this.hxTheme.dark();
       const path = this.filePath();
-      this.build(old, next, layout, dark, path);
+      // Comments and findings have their own effects: they never rebuild the editor.
+      untracked(() => this.build(old, next, layout, dark, path, editable));
+    });
+    effect(() => {
+      const text = this.target();
+      untracked(() => this.follow(text));
+    });
+    effect(() => {
+      const writable = this.writable();
+      untracked(() => {
+        const effects = this.access.reconfigure(EditorState.readOnly.of(!writable));
+        this.sideView("new")?.dispatch({ effects });
+      });
+    });
+    // The file as the caller read it: the buffer rests on it, or asks when it changed meanwhile.
+    effect((onCleanup) => {
+      const path = this.editing();
+      this.newText();
+      if (path === null) return;
+      untracked(() => {
+        this.documents.hold(this.viewId(), path);
+        void this.session.read();
+      });
+      onCleanup(() => {
+        const doc = this.documents.document(path);
+        // A dirty buffer stays held: closing the Changes tab asks about it.
+        if (!doc || doc.text === doc.saved) this.documents.unhold(this.viewId(), path);
+      });
     });
     effect(() => {
       this.shown();
@@ -386,7 +467,35 @@ export class DiffEditor {
     return this.merge?.b ?? this.view;
   }
 
-  private build(old: string, next: string, layout: DiffLayout, dark: boolean, path: string): void {
+  /** The buffer changed (a preview tab, a reload): the new side takes the difference. */
+  private follow(text: string): void {
+    const view = this.sideView("new");
+    if (!view || this.editing() === null) return;
+    const shown = view.state.doc.toString();
+    if (shown === text) return;
+    view.dispatch({ changes: replacement(shown, text), annotations: followed.of(true) });
+  }
+
+  /** An edit of the user in the new side goes to the shared buffer. */
+  private edited(update: ViewUpdate): void {
+    if (!update.docChanged || update.transactions.some((t) => t.annotation(followed))) return;
+    const writer = this.session.doc()?.writer ?? null;
+    if (writer === null) this.session.claim();
+    this.session.edit({ text: update.state.doc.toString(), history: this.session.history() });
+  }
+
+  protected save(): void {
+    this.session.save();
+  }
+
+  private build(
+    old: string,
+    next: string,
+    layout: DiffLayout,
+    dark: boolean,
+    path: string,
+    editable: boolean,
+  ): void {
     this.dispose();
     this.draft = null;
     this.anchor = null;
@@ -401,7 +510,6 @@ export class DiffEditor {
     const common: Extension[] = [
       language.of([]),
       diffHighlight(),
-      EditorState.readOnly.of(true),
       EditorView.theme(diffThemeRules(), { dark }),
       EditorView.lineWrapping,
     ];
@@ -411,6 +519,25 @@ export class DiffEditor {
         ? [comments(side), selectionExtension(this.selectionHandlers(side))]
         : lineNumbers(),
       side === "new" ? lineMenuExtension((at, range) => this.lineMenu.open(at, range)) : [],
+      side === "new" && editable
+        ? [
+            history(),
+            keymap.of([
+              {
+                key: "Mod-s",
+                run: () => {
+                  this.save();
+                  return true;
+                },
+              },
+              ...defaultKeymap,
+              ...historyKeymap,
+              indentWithTab,
+            ]),
+            EditorView.updateListener.of((update) => this.edited(update)),
+            this.access.of(EditorState.readOnly.of(!untracked(this.writable))),
+          ]
+        : EditorState.readOnly.of(true),
     ];
     const collapse = { margin: 3, minSize: 4 };
     if (layout === "inline") {

@@ -33,6 +33,7 @@ import {
   type SelectionRange,
 } from "../changes/comment-extension";
 import { diffThemeRules } from "../changes/diff-editor";
+import { replacement } from "../changes/replacement";
 import { diffHighlight, loadLanguage } from "../changes/diff-language";
 import type { NewComment } from "../changes/line-comments";
 import { Keymap } from "../core/keymap";
@@ -63,16 +64,6 @@ const accessOf = (editable: boolean): Extension => [
   // surroundings (the shortcuts of the pane editor, #1403).
   editable ? [] : EditorView.contentAttributes.of({ tabindex: "0" }),
 ];
-
-/** The one range that turns `from` into `to`, so cursor and scroll position stay around it. */
-export function replacement(from: string, to: string) {
-  const max = Math.min(from.length, to.length);
-  let start = 0;
-  while (start < max && from[start] === to[start]) start++;
-  let end = 0;
-  while (end < max - start && from[from.length - 1 - end] === to[to.length - 1 - end]) end++;
-  return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) };
-}
 
 /**
  * The source of one file with the syntax highlighting of the diff editor (same theme rules and

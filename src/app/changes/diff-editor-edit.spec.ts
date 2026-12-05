@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { TestBed, getTestBed, type ComponentFixture } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { EditorView } from "@codemirror/view";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorDocuments } from "../core/editor-documents";
+import { tauri } from "../core/tauri.mock";
+import { setDraft } from "./comment-extension";
+import { DiffEditor } from "./diff-editor";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("../core/tauri.mock")).tauri.listen,
+}));
+
+beforeAll(() => {
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+const FILE = "/r/a.ts";
+let onDisk = "a\nb\nc\n";
+
+beforeEach(() => {
+  // jsdom has no layout: the merge view's spacer measuring has nothing to measure.
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  tauri.reset();
+  TestBed.resetTestingModule();
+  onDisk = "a\nb\nc\n";
+  tauri.answer("preview_read", () => ({
+    state: "text",
+    text: onDisk,
+    size: onDisk.length,
+    hash: `h:${onDisk}`,
+  }));
+  tauri.answer("preview_write", (args) => {
+    if (args?.["expectedHash"] !== `h:${onDisk}`) return { state: "conflict" };
+    onDisk = args["text"] as string;
+    return { state: "saved", hash: `h:${onDisk}` };
+  });
+});
+
+async function settle(f: ComponentFixture<DiffEditor>) {
+  for (let i = 0; i < 3; i++) {
+    f.detectChanges();
+    await new Promise<void>((r) => queueMicrotask(r));
+    await f.whenStable();
+  }
+  f.detectChanges();
+}
+
+async function render(editPath: string | null = FILE, layout: "split" | "inline" = "split") {
+  const f = TestBed.createComponent(DiffEditor);
+  f.componentRef.setInput("old", "a\nb\nc\n");
+  f.componentRef.setInput("new", "a\nB\nc\n");
+  f.componentRef.setInput("path", "a.ts");
+  f.componentRef.setInput("repoDir", "/r");
+  f.componentRef.setInput("editPath", editPath);
+  f.componentRef.setInput("layout", layout);
+  onDisk = "a\nB\nc\n";
+  document.body.append(f.nativeElement);
+  await settle(f);
+  const root = f.nativeElement as HTMLElement;
+  const contents = root.querySelectorAll<HTMLElement>(".cm-content");
+  const view = EditorView.findFromDOM(contents[contents.length - 1]!)!;
+  return { f, root, view, docs: TestBed.inject(EditorDocuments) };
+}
+
+describe("editing the new side of the diff", () => {
+  it("writes an edit to the shared buffer and shows the dirty mark", async () => {
+    const { f, root, view, docs } = await render();
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    expect(docs.document(FILE)?.text).toBe("xa\nB\nc\n");
+    expect(docs.dirtyPaths()).toEqual([FILE]);
+    expect(root.querySelector("[data-testid=dirty]")).not.toBeNull();
+  });
+
+  it("updates the diff while typing", async () => {
+    const { f, root, view } = await render();
+    expect(root.querySelectorAll(".cm-changedLine, .cm-insertedLine").length).toBeGreaterThan(0);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "a\nb\nc\n" } });
+    await settle(f);
+    expect(root.querySelector(".cm-changedLine")).toBeNull();
+  });
+
+  it("follows an edit of the same buffer made elsewhere", async () => {
+    const { f, view, docs } = await render();
+    docs.edit(FILE, "a\nB\nc\nd\n", undefined);
+    await settle(f);
+    expect(view.state.doc.toString()).toBe("a\nB\nc\nd\n");
+  });
+
+  it("saves through EditorDocuments", async () => {
+    const { f, root, view, docs } = await render();
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    root.querySelector<HTMLButtonElement>("button.save")!.click();
+    await settle(f);
+    expect(tauri.calls("preview_write")).toHaveLength(1);
+    expect(onDisk).toBe("xa\nB\nc\n");
+    expect(docs.dirtyPaths()).toEqual([]);
+    expect(root.querySelector("[data-testid=dirty]")).toBeNull();
+  });
+
+  it("is held by the Changes tab, so closing it asks about the unsaved edit", async () => {
+    const { f, view, docs } = await render();
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    expect(docs.heldBy("changes:/r")).toEqual([FILE]);
+    f.destroy();
+    expect(docs.heldBy("changes:/r")).toEqual([FILE]);
+  });
+
+  it("is read-only without an edit path", async () => {
+    const { f, root, view, docs } = await render(null);
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    expect(docs.document(FILE)).toBeUndefined();
+    expect(root.querySelector("[data-testid=dirty]")).toBeNull();
+    expect(view.state.readOnly).toBe(true);
+  });
+
+  it("is read-only while another view writes the buffer", async () => {
+    const { f, view, docs } = await render();
+    docs.claim(FILE, "preview:/r/a.ts");
+    await settle(f);
+    expect(view.state.readOnly).toBe(true);
+  });
+
+  it("edits inline too", async () => {
+    const { f, view, docs } = await render(FILE, "inline");
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    expect(docs.document(FILE)?.text).toContain("xa");
+  });
+
+  it("keeps a comment on its text when a line is inserted above", async () => {
+    const { f, root, view } = await render();
+    f.componentRef.setInput("comments", [
+      { id: "1", side: "new", start: 2, end: 2, text: "note", path: "a.ts" },
+    ]);
+    await settle(f);
+    // The line the box sits below, and the lines marked as commented.
+    const state = () => {
+      const box = root.querySelector(".cm-comment-box")!;
+      return {
+        above: box.closest(".cm-widgetBuffer, .cm-line, .cm-content > *")?.previousElementSibling
+          ?.textContent,
+        marked: [...root.querySelectorAll(".cm-commented-line")].map((e) => e.textContent),
+      };
+    };
+    expect(state().marked).toEqual(["B"]);
+    view.dispatch({ changes: { from: 0, insert: "x\ny\n" } });
+    await settle(f);
+    // Decorated again from the lines the editor holds, not from what was mapped on the screen.
+    view.dispatch({ effects: setDraft.of(null) });
+    await settle(f);
+    expect(state().marked).toEqual(["B"]);
+    expect(state().above).toBe("B");
+  });
+});

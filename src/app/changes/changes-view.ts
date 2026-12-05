@@ -365,6 +365,12 @@ export class ChangesView {
     }));
   };
 
+  /** The file of the diff when its new side is editable: a working tree file that is not deleted. */
+  protected readonly editPath = computed(() => {
+    const selected = this.changes.selected();
+    const file = this.changes.allFiles().find((f) => f.path === selected);
+    return file && file.status !== "deleted" ? joinPath(this.path(), file.path) : null;
+  });
   protected readonly scopeOptions = CHANGES_SCOPES.map((value) => ({
     value,
     label: SCOPE_LABEL[value],
