@@ -148,7 +148,7 @@ The menu bar has File (new terminal, close tab), Edit, View (sidebar, output pan
 | Refresh | `refresh` | CmdOrCtrl+R |
 | Toggle sidebar | `toggleSidebar` | CmdOrCtrl+B |
 | Toggle output panel (subagent transcripts) | `toggleOutput` | CmdOrCtrl+J |
-| Toggle space panel (right) | `toggleSpacePanel` | CmdOrCtrl+L |
+| Toggle Project panel (right) | `toggleSpacePanel` | CmdOrCtrl+L |
 | Open the pane editor (the files of the active pane, beside it) | `openPaneEditor` | CmdOrCtrl+Shift+E |
 | Quick open a file of the pane editor's root (only while a pane editor has the focus) | `quickOpen` | CmdOrCtrl+P |
 | Split right / down | `splitRight` / `splitDown` | CmdOrCtrl+\\ / CmdOrCtrl+Shift+\\ |

@@ -23,27 +23,44 @@ test.describe("space panel", () => {
   test("toggles by button, shortcut and palette and keeps its state", async ({ page }) => {
     const errors = await openFake(page, answers());
     await expect(page.getByText("alpha").first()).toBeVisible();
-    const panel = page.getByRole("complementary", { name: "Space panel" });
-    const button = page.getByRole("button", { name: "Space Panel", exact: true });
+    const panel = page.getByRole("complementary", { name: "Project" });
+    const button = page.getByRole("button", { name: /^Project/ });
+    // The rail item is marked only while the panel is open, whoever toggles it (#1562).
     await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
 
     await button.click();
     await expect(panel).toBeVisible();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByText("No space is active")).toBeVisible();
 
-    await page.keyboard.press("ControlOrMeta+l");
+    await button.click();
+    await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
     await expect(panel).toBeHidden();
 
+    await page.keyboard.press("ControlOrMeta+l");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("ControlOrMeta+l");
+    await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+
     await page.keyboard.press("ControlOrMeta+Shift+P");
-    await page.locator("app-command-palette").getByRole("combobox").fill("Toggle Space Panel");
+    await page.locator("app-command-palette").getByRole("combobox").fill("Toggle Project Panel");
     await page.keyboard.press("Enter");
     await expect(panel).toBeVisible();
 
     await openPane(page, "shell");
     await expect(panel.getByRole("heading", { name: "alpha" })).toBeVisible();
 
-    const handle = panel.getByRole("separator", { name: "Resize space panel" });
+    const handle = panel.getByRole("separator", { name: "Resize project panel" });
     await handle.focus();
     await handle.press("End");
     const width = async (selector: string) => (await page.locator(selector).boundingBox())!.width;
@@ -111,8 +128,8 @@ test.describe("space panel", () => {
       changes_pr_state: { pushed: false, pull: null, base: "release/next", branch: "feat/panel" },
     });
     await openPane(page, "shell");
-    await page.getByRole("button", { name: "Space Panel", exact: true }).click();
-    const panel = page.getByRole("complementary", { name: "Space panel" });
+    await page.getByRole("button", { name: /^Project/ }).click();
+    const panel = page.getByRole("complementary", { name: "Project" });
     await expect(panel.getByRole("button", { name: "#12" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open the log of test" })).toBeVisible();
     await expect(panel.getByRole("tree", { name: "Files" })).toContainText("README.md");

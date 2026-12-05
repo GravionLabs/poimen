@@ -53,19 +53,6 @@
     variant="text"
     severity="secondary"
     size="small"
-    class="item"
-    [attr.aria-pressed]="spacePanelOpen()"
-    (click)="spacePanelToggle.emit()"
-  >
-    Space Panel
-  </button>
-  <button
-    slot="end"
-    hx-button
-    type="button"
-    variant="text"
-    severity="secondary"
-    size="small"
     class="item theme-button"
     [attr.aria-label]="fixedBy() ? fixed(fixedBy()!) : label(theme())"
     [disabled]="fixedBy() !== null"
