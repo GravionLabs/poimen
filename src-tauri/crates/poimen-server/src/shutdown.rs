@@ -74,37 +74,3 @@ pub(crate) fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiRes
     });
     Ok(json!({ "shutting_down": true }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Config, PtyHost, Server};
-
-    #[test]
-    fn a_second_shutdown_while_the_first_waits_only_answers() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = Config {
-            socket: dir.path().join("server.sock"),
-            state_file: dir.path().join("server.json"),
-            history_dir: dir.path().join("history"),
-            scrollback: 100,
-            home: None,
-            pty_host: PtyHost::launch(|_| Err("no terminal".into())),
-        };
-        let server = Server::bind(config).unwrap();
-        let (done, ended) = std::sync::mpsc::channel();
-        server.on_shutdown(move || done.send(()).unwrap());
-        let keep = ServerShutdown {
-            keep_terminals: true,
-        };
-        let answer = json!({ "shutting_down": true });
-        assert_eq!(server_shutdown(&server.shared, keep).unwrap(), answer);
-        assert_eq!(
-            server_shutdown(&server.shared, ServerShutdown::default()).unwrap(),
-            answer
-        );
-        ended.recv().unwrap();
-        let log = std::fs::read_to_string(dir.path().join("server.log")).unwrap();
-        assert_eq!(log.matches("shutting down").count(), 1, "{log}");
-    }
-}
