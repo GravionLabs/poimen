@@ -669,11 +669,9 @@ export class App {
     void this.paneActions.openTerminalIn(dir).then((pane) => pane && this.open(pane, true));
   }
 
-  /** The palette entry: clean up the merged tasks of the repository of the active pane. */
+  /** The palette entry: clean up the task of a multi-repo space, else the active repository. */
   private cleanupInActiveRepo(): void {
-    const repo = this.activeRepo();
-    if (repo) void this.cleanup.run(repo, this.focusedSpace());
-    else this.spaceActions.notify("Clean up merged tasks: the active pane is not in a repository");
+    this.cleanup.forSpace(this.focusedSpace(), this.activeRepo());
   }
 
   /** A command or preset of the project file, run in the space of the active pane. */
@@ -721,7 +719,7 @@ export class App {
       if (dir) void this.tasks.start(dir);
     } else if (event.action === "cleanup-tasks") {
       const dir = spaceRepoDir(this.store.spaces(), event.id);
-      if (dir) void this.cleanup.run(dir, this.focusedSpace());
+      this.cleanup.forSpace(event.id, dir, this.focusedSpace());
     } else this.paneAction(event.id, event.action);
   }
 

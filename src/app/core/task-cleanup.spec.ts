@@ -7,10 +7,19 @@ import { Machines } from "./machines";
 import { RemoteSpaces } from "./remote-spaces";
 import {
   TaskCleanup,
+  TaskFolderCleanup,
   cleanupLog,
   cleanupSummary,
+  neededConfirmations,
+  repoStateText,
   runSummary,
+  taskCleanupLog,
+  taskCleanupQuestion,
+  taskCleanupSummary,
   type CleanupReport,
+  type TaskCleanupPlan,
+  type TaskCleanupReport,
+  type TaskRepoState,
 } from "./task-cleanup";
 import { ResultDialog } from "./result-dialog";
 import { TaskLog } from "./task-log";
@@ -133,6 +142,7 @@ describe("TaskCleanup", () => {
         Machines,
         { provide: RemoteSpaces, useValue: remote },
         TaskCleanup,
+        TaskFolderCleanup,
       ],
     });
     cleanup = injector.get(TaskCleanup);
@@ -261,6 +271,231 @@ describe("TaskCleanup", () => {
       expect(tauri.calls("task_cleanup")).toHaveLength(1);
       await vi.waitFor(() =>
         expect(lastToast(injector)).toBe("Clean up merged tasks: dev 1 removed, 0 left"),
+      );
+    });
+  });
+});
+
+describe("multi-repo task cleanup (#1440)", () => {
+  const REPOS = [
+    { owner: "o", repo: "api", path: "/t/x/api", branch: "feat/1-x", base: "main" },
+    { owner: "o", repo: "web", path: "/t/x/web", branch: "feat/1-x", base: "main" },
+  ];
+  const state = (over: Partial<TaskRepoState> = {}): TaskRepoState => ({
+    owner: "o",
+    repo: "api",
+    path: "/t/x/api",
+    branch: "feat/1-x",
+    merged: 11,
+    mergeError: null,
+    unpushed: 0,
+    teardown: "none",
+    gone: false,
+    blocked: null,
+    ...over,
+  });
+  const plan = (repos: TaskRepoState[], blocked: string | null = null): TaskCleanupPlan => ({
+    folder: "/t/x",
+    repos,
+    blocked,
+    spaces: ["w1"],
+  });
+
+  it("describes each repository's state", () => {
+    expect(repoStateText(state())).toBe("merged (PR #11)");
+    expect(repoStateText(state({ merged: null }))).toBe("not merged");
+    expect(repoStateText(state({ merged: null, mergeError: "gh is not installed" }))).toBe(
+      "merge state unknown: gh is not installed",
+    );
+    expect(repoStateText(state({ unpushed: 2, teardown: "run" }))).toBe(
+      "merged (PR #11); 2 commit(s) on no remote branch; the branch stays; teardown runs first",
+    );
+    expect(repoStateText(state({ teardown: "untrusted" }))).toBe(
+      "merged (PR #11); teardown not trusted, skipped",
+    );
+    expect(repoStateText(state({ blocked: "it is locked" }))).toBe("stays: it is locked");
+    expect(repoStateText(state({ gone: true }))).toBe("worktree already gone");
+  });
+
+  it("asks only for the confirmations the state needs", () => {
+    expect(neededConfirmations(plan([state(), state({ repo: "web" })]))).toEqual({
+      unmerged: false,
+      unpushed: false,
+      skipTeardown: false,
+    });
+    expect(
+      neededConfirmations(
+        plan([state({ merged: null }), state({ unpushed: 1, teardown: "untrusted" })]),
+      ),
+    ).toEqual({ unmerged: true, unpushed: true, skipTeardown: true });
+    // A worktree that is gone needs nothing.
+    expect(neededConfirmations(plan([state({ merged: null, gone: true })])).unmerged).toBe(false);
+    expect(taskCleanupQuestion(plan([state({ merged: null })]))).toContain(
+      "Note: the branch is not merged in every repository.",
+    );
+    expect(taskCleanupQuestion(plan([state({ blocked: "it is locked" })]))).toBe(
+      "Nothing is removed: o/api: it is locked.",
+    );
+    expect(taskCleanupQuestion(plan([state()], "the task folder has another entry: a"))).toBe(
+      "Nothing is removed: the task folder has another entry: a.",
+    );
+  });
+
+  it("summarizes and logs the report", () => {
+    const report: TaskCleanupReport = {
+      removed: false,
+      reason: "o/web: it has uncommitted or untracked changes",
+      repos: [
+        { owner: "o", repo: "api", path: "/t/x/api", removed: false, note: null },
+        {
+          owner: "o",
+          repo: "web",
+          path: "/t/x/web",
+          removed: false,
+          note: "it has uncommitted or untracked changes",
+        },
+      ],
+      plan: plan([state()]),
+    };
+    expect(taskCleanupSummary(report)).toBe(
+      "Clean up task x: kept, o/web: it has uncommitted or untracked changes",
+    );
+    expect(taskCleanupLog(report).map((l) => l.text)).toEqual([
+      "Clean up task x: kept, o/web: it has uncommitted or untracked changes",
+      "Kept /t/x/api (o/api)",
+      "Kept /t/x/web (o/web): it has uncommitted or untracked changes",
+    ]);
+    expect(taskCleanupSummary({ ...report, removed: true, reason: null })).toBe(
+      "Clean up task x: removed",
+    );
+  });
+
+  describe("TaskFolderCleanup", () => {
+    let injector: Injector;
+    let folder: TaskFolderCleanup;
+    let dialog: ResultDialog;
+
+    beforeEach(async () => {
+      tauri.reset();
+      tauri.answer("snapshot", () => ({
+        spaces: [
+          {
+            space_id: "w1",
+            label: "x",
+            number: 1,
+            agent_status: "idle",
+            cwd: "/t/x",
+            repos: REPOS,
+          },
+          { space_id: "w2", label: "app", number: 2, agent_status: "idle", cwd: "/work/app" },
+        ],
+        tabs: [],
+        terminals: [],
+      }));
+      injector = Injector.create({
+        providers: [
+          testMessages(),
+          { provide: UI_STORAGE, useValue: null },
+          TauriBridge,
+          SpacesStore,
+          UiState,
+          SpaceActions,
+          TaskLog,
+          ResultDialog,
+          Machines,
+          { provide: RemoteSpaces, useValue: remote },
+          TaskCleanup,
+          TaskFolderCleanup,
+        ],
+      });
+      await injector.get(SpacesStore).refresh();
+      folder = injector.get(TaskFolderCleanup);
+      dialog = injector.get(ResultDialog);
+    });
+
+    it("lists each repository in the dialog and removes the task with no confirmation", async () => {
+      tauri.answer("multi_task_cleanup_plan", () =>
+        plan([state(), state({ repo: "web", path: "/t/x/web", teardown: "run" })]),
+      );
+      tauri.answer("multi_task_cleanup", () => ({
+        removed: true,
+        reason: null,
+        repos: [],
+        plan: plan([]),
+      }));
+      await folder.ask("w1");
+      expect(tauri.calls("multi_task_cleanup_plan")).toEqual([{ folder: "/t/x", repos: REPOS }]);
+      expect(dialog.content()?.title).toBe("Clean up task x");
+      expect(dialog.content()?.rows).toEqual([
+        { label: "o/api (feat/1-x)", detail: "merged (PR #11)" },
+        { label: "o/web (feat/1-x)", detail: "merged (PR #11); teardown runs first" },
+      ]);
+      expect(dialog.content()?.action?.label).toBe("Remove task");
+      expect(dialog.content()?.cancelDefault).toBe(true);
+      dialog.runAction();
+      await vi.waitFor(() => expect(lastToast(injector)).toBe("Clean up task x: removed"));
+      expect(tauri.calls("multi_task_cleanup")).toEqual([
+        {
+          folder: "/t/x",
+          repos: REPOS,
+          confirmed: { unmerged: false, unpushed: false, skipTeardown: false },
+        },
+      ]);
+    });
+
+    it("passes only the confirmations the dialog showed", async () => {
+      tauri.answer("multi_task_cleanup_plan", () =>
+        plan([state({ merged: null }), state({ repo: "web", unpushed: 1 })]),
+      );
+      tauri.answer("multi_task_cleanup", () => ({
+        removed: false,
+        reason: "a repository has commits on no remote branch",
+        repos: [],
+        plan: plan([]),
+      }));
+      await folder.ask("w1");
+      expect(dialog.content()?.action?.label).toBe("Remove anyway");
+      dialog.runAction();
+      await vi.waitFor(() => expect(tauri.calls("multi_task_cleanup")).toHaveLength(1));
+      expect(tauri.calls("multi_task_cleanup")[0]).toMatchObject({
+        confirmed: { unmerged: true, unpushed: true, skipTeardown: false },
+      });
+      await vi.waitFor(() =>
+        expect(lastToast(injector)).toBe(
+          "Clean up task x: kept, a repository has commits on no remote branch",
+        ),
+      );
+      expect(injector.get(UiState).panelTab()).toBe("log");
+    });
+
+    it("offers no removal when a repository fails a rule", async () => {
+      tauri.answer("multi_task_cleanup_plan", () =>
+        plan([state(), state({ repo: "web", blocked: "it has uncommitted or untracked changes" })]),
+      );
+      await folder.ask("w1");
+      expect(dialog.content()?.summary).toBe(
+        "Nothing is removed: o/web: it has uncommitted or untracked changes.",
+      );
+      expect(dialog.content()?.action).toBeUndefined();
+      expect(tauri.calls("multi_task_cleanup")).toHaveLength(0);
+    });
+
+    it("routes the cleanup entry of a multi-repo space to the task, any other to the repository", async () => {
+      tauri.answer("multi_task_cleanup_plan", () => plan([state()]));
+      tauri.answer("task_cleanup", () => ({ removed: [], left: [] }));
+      const cleanup = injector.get(TaskCleanup);
+      cleanup.forSpace("w1", "/t/x/api", "w1");
+      await vi.waitFor(() => expect(dialog.content()?.title).toBe("Clean up task x"));
+      expect(tauri.calls("task_cleanup")).toHaveLength(0);
+      cleanup.forSpace("w2", "/work/app", "w1");
+      await vi.waitFor(() => expect(tauri.calls("task_cleanup")).toHaveLength(1));
+      expect(tauri.calls("task_cleanup")[0]).toMatchObject({
+        dir: "/work/app",
+        focusedSpace: "w1",
+      });
+      cleanup.forSpace(null, undefined);
+      expect(lastToast(injector)).toBe(
+        "Clean up merged tasks: the active pane is not in a repository",
       );
     });
   });

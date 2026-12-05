@@ -42,6 +42,7 @@ import { SettingsStore } from "../core/settings";
 import { UiState } from "../core/ui-state";
 import { SpaceActions } from "../core/space-actions";
 import { ExternalEditor } from "../core/external-editor";
+import { TaskFolderCleanup } from "../core/task-cleanup";
 import { Machines } from "../core/machines";
 import { resumeUnavailable } from "../core/session-resume";
 import { newSpaceUnavailable } from "../core/new-space";
@@ -112,6 +113,7 @@ export function isDoubleClick(
 export class Sidebar {
   protected readonly machines = inject(Machines);
   private readonly editor = inject(ExternalEditor);
+  private readonly taskCleanup = inject(TaskFolderCleanup);
   /** Ids of the panes that have an open view. */
   readonly openIds = input<ReadonlySet<string>>(new Set());
   /** Id of the pane whose tab is active in the editor. */
@@ -150,6 +152,7 @@ export class Sidebar {
       resumeUnavailable(id),
       newSpaceUnavailable(id),
       paneEditorUnavailable(id),
+      local && this.taskCleanup.task(id) !== undefined,
     );
     // A remote space opens over ssh: an editor without remote support is not offered (#1005).
     const noRemote = kind === "workspace" && !local ? this.editor.remoteBlock() : null;
