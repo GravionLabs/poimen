@@ -61,7 +61,13 @@ export function sidebarMenuItems(
   createBlocked: string | null = null,
   /** Why "Open editor" of a pane is disabled (a remote machine, #1402); `null`: offered. */
   editorBlocked: string | null = null,
+  /** A local multi-repo task space (#1440): the cleanup entry cleans up the task as a whole. */
+  multiRepo = false,
 ): SidebarMenuGroup[] {
+  const cleanup = {
+    action: "cleanup-tasks" as const,
+    label: multiRepo ? "Clean up task…" : "Clean up merged tasks",
+  };
   const create = (action: "new-space" | "new-worktree-space", label: string) => ({
     action,
     label,
@@ -87,9 +93,9 @@ export function sidebarMenuItems(
               ? [
                   { action: "show-changes" as const, label: "Show changes" },
                   { action: "start-task" as const, label: "Start task from issue…" },
-                  { action: "cleanup-tasks" as const, label: "Clean up merged tasks" },
                 ]
               : []),
+            ...(repo || multiRepo ? [cleanup] : []),
             { action: "open-in-editor" as const, label: "Open in editor" },
             ...(pinned === null
               ? []

@@ -1375,37 +1375,6 @@ async fn task_plan(
     .map_err(|e| e.to_string())?
 }
 
-/// Removes the worktrees, spaces and local branches of the repository of `dir` whose pull request
-/// is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
-/// built-in removal. `focused_space` is never touched. Destructive, so only on a user action.
-#[tauri::command]
-async fn task_cleanup(
-    backend: State<'_, Shared>,
-    dir: String,
-    focused_space: Option<String>,
-    skip_teardown: Option<bool>,
-) -> Result<worktree::CleanupReport, String> {
-    let backend = backend.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = worktree::main_worktree(std::path::Path::new(&dir))?;
-        let repo = github::repo_of(&root)
-            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
-        let merged = worktree::merged_prs(&github::SystemRunner, &repo)?;
-        let settings = get_settings();
-        worktree::cleanup_merged(
-            &root,
-            &merged,
-            &settings.tasks,
-            &settings.trusted_projects,
-            &worktree::BackendSpaces(backend.as_ref()),
-            focused_space.as_deref(),
-            skip_teardown == Some(true),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 /// Runs the `teardown` of the project file of the repository of `dir` in `dir` (the worktree of
 /// the focused space), when the project file is trusted. A user action (palette entry).
 #[tauri::command]
@@ -2157,6 +2126,8 @@ pub fn run() {
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
             worktree_commands::multi_task_worktrees,
+            worktree_commands::multi_task_cleanup_plan,
+            worktree_commands::multi_task_cleanup,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
@@ -2178,7 +2149,7 @@ pub fn run() {
             worktree_commands::worktree_branches,
             task_plan,
             task_start::task_tab,
-            task_cleanup,
+            worktree_commands::task_cleanup,
             project_teardown,
             get_color_schemes,
             set_theme,
