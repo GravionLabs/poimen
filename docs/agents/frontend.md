@@ -418,3 +418,5 @@ The browser pane (#1352) is not shipped: switch `openPort` then.
 - Resources of a terminal in the sidebar (#1611): the `memory` and `cpu` values of a terminal row (not the sums of a space) are `app-terminal-resources` (`src/app/ui/terminal-resources/`), a button that opens an `hx-popover` with the process list (`terminal_processes`, read on every open) and the last memory and CPU peaks with time and largest processes (`terminal_resources`).
   Both Tauri commands (`src-tauri/src/terminal_resources.rs`) route by the qualified terminal id, so a remote terminal asks its machine's server.
   An `unknown_method` answer (older server) turns the value into plain text for good; a failed peak request keeps the list; an empty peak shows no section.
+The space card's header has an `activity` button (#1692) that opens `app-space-resources`: one section per terminal in the order of the rows, with the space total on top.
+The memory and CPU chips of the space's details line open the same overview, since they carry no `terminalId`.

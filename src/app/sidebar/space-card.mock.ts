@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
 import { inlineModelBars } from "../ui/model-bars/model-bars.mock";
+import { inlineSpaceResources } from "../ui/space-resources/space-resources.mock";
 import { inlinePortTags } from "../ui/port-tags/port-tags.mock";
 import { inlineTerminalResources } from "../ui/terminal-resources/terminal-resources.mock";
 import { SpaceCard } from "./space-card";
@@ -10,6 +11,7 @@ export function inlineSpaceCard(): void {
   inlineModelBars();
   inlinePortTags();
   inlineTerminalResources();
+  inlineSpaceResources();
   TestBed.overrideComponent(SpaceCard, {
     set: {
       templateUrl: undefined,
