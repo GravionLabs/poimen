@@ -69,7 +69,7 @@ pub(crate) fn list(
 }
 
 /// Runs `ps` and parses it; `None` when it is missing or fails.
-fn read_rows() -> Option<HashMap<u32, Row>> {
+pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
     if cfg!(windows) {
         return None;
     }
@@ -122,7 +122,7 @@ fn split_fields<const N: usize>(line: &str) -> Option<([&str; N], &str)> {
 
 /// The PSS of `pid` in bytes from `/proc/<pid>/smaps_rollup`; `None` off Linux and where the file
 /// cannot be read (another user's process, an ended one, a kernel without it).
-fn pss_bytes(pid: u32) -> Option<u64> {
+pub(crate) fn pss_bytes(pid: u32) -> Option<u64> {
     if !cfg!(target_os = "linux") {
         return None;
     }

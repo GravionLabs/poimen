@@ -38,11 +38,13 @@ mod pty;
 mod records;
 pub mod report;
 mod reports;
+mod resources;
 mod revive;
 mod runs;
 mod scheduler;
 mod scripts;
 mod settings_reread;
+mod shutdown;
 mod space_ops;
 use space_ops::{check_lane_id, push_space};
 pub mod stdio;
@@ -77,10 +79,10 @@ use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
-    ServerShutdown, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate,
-    SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace, TabSplit, Terminal,
-    TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
-    TerminalReportAgent, TerminalResize, TerminalStatus,
+    Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
+    SpaceCreated, SpaceList, TabCreate, TabPlace, TabSplit, Terminal, TerminalAttach,
+    TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent,
+    TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -377,9 +379,6 @@ struct Inner {
     schedules: scheduler::State,
 }
 
-/// How long `server.shutdown` waits so its answer reaches the client first.
-const SHUTDOWN_DELAY: Duration = Duration::from_millis(100);
-
 static NEXT_SUBSCRIBER: AtomicU64 = AtomicU64::new(1);
 
 /// An open event subscription and what its client said it is.
@@ -439,6 +438,8 @@ pub(crate) struct Shared {
     processes: Mutex<memory::Cache>,
     /// The listening ports of terminals and the ones each was last listed with (#1375).
     ports: Mutex<ports::Cache>,
+    /// The sampled history and peaks of the terminals' memory and CPU load (#1609).
+    resources: Mutex<resources::Sampler>,
     pty_host: PtyHost,
     /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
     gh: RwLock<Arc<dyn repos::Gh>>,
@@ -454,6 +455,8 @@ pub(crate) struct Shared {
     /// Set by `server.shutdown` once the terminal list is written: this server ended its
     /// terminals or let their hosts go to the next one, and never writes `server.json` again.
     stopped: AtomicBool,
+    /// Set by the first `server.shutdown`: a later one only answers.
+    shutting_down: AtomicBool,
     /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
     /// only one to judge the socket entry stale.
     server_lock: Mutex<Option<std::fs::File>>,
@@ -745,6 +748,7 @@ impl Server {
             me: std::sync::OnceLock::new(),
             processes: Mutex::new(memory::Cache::default()),
             ports: Mutex::default(),
+            resources: Mutex::default(),
             pty_host: config.pty_host,
             gh: RwLock::new(Arc::new(repos::SystemGh)),
             clock: RwLock::new(Arc::new(now_millis)),
@@ -752,6 +756,7 @@ impl Server {
             colors: Arc::default(),
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
+            shutting_down: AtomicBool::new(false),
             server_lock: Mutex::new(lock_file),
             script_watches: scripts::Watches::default(),
         });
@@ -824,6 +829,7 @@ impl Server {
             loop {
                 thread::sleep(hibernate::SWEEP);
                 hibernation.hibernate_sweep(now_millis());
+                resources::ensure(&hibernation);
             }
         });
         awake::spawn_sweeper(&self.shared);
@@ -1105,18 +1111,19 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
+        "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
         "terminal.close" => terminal_close(shared, parsed(request)?),
         "tab.create" => tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
-        "tab.close" => tab_close(shared, parsed(request)?),
+        "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
         "tab.move" => tab_ops::tab_move(shared, parsed(request)?),
         "tab.split" => tab_split(shared, parsed(request)?),
         "tab.resize_split" => tab_ops::tab_resize_split(shared, parsed(request)?),
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
-        "server.shutdown" => server_shutdown(shared, parsed(request)?),
+        "server.shutdown" => shutdown::server_shutdown(shared, parsed(request)?),
         "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
@@ -1127,63 +1134,6 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         m if input::METHODS.contains(&m) => input::dispatch(m, shared, request, ctx),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
-}
-
-/// Answers, then ends every terminal, or with `keep_terminals` lets the hosts run on for the next
-/// server (ADR 0009); flushes the history, removes the socket, runs [`Server::on_shutdown`].
-fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiResult {
-    let shared = Arc::clone(shared);
-    thread::spawn(move || {
-        thread::sleep(SHUTDOWN_DELAY);
-        shared.log(
-            "server",
-            &format!(
-                "shutting down {}",
-                if p.keep_terminals {
-                    "keeping the terminals"
-                } else {
-                    "and ending the terminals"
-                }
-            ),
-        );
-        {
-            let mut inner = lock(&shared.inner);
-            inner.schedules.halt();
-            if p.keep_terminals {
-                // The list with the last `seq` read from every host, then no write any more: a
-                // host this server lets go is never reported as an exit here.
-                shared.persist(&inner);
-                shared.stopped.store(true, Ordering::SeqCst);
-                for entry in std::mem::take(&mut inner.terminals) {
-                    entry.stream.release();
-                    if let Some(host) = entry.host {
-                        host.release();
-                    }
-                }
-            } else {
-                let entries = std::mem::take(&mut inner.terminals);
-                let mut events = Vec::new();
-                for entry in entries {
-                    let id = entry.info.id.clone();
-                    close_entry(&shared, entry);
-                    events.extend(inner.layout.remove_terminal(&id));
-                }
-                shared.apply(&inner, events);
-                shared.stopped.store(true, Ordering::SeqCst);
-            }
-        }
-        shared.history.flush(); // Nothing is written once the lock is free.
-        // Not on Windows: a named pipe has no file, and it goes with the process.
-        if cfg!(unix) {
-            let _ = std::fs::remove_file(&shared.socket);
-        }
-        // The next server may start (in the binary the process ends right after).
-        lock(&shared.server_lock).take();
-        if let Some(hook) = lock(&shared.on_shutdown).take() {
-            hook();
-        }
-    });
-    Ok(json!({ "shutting_down": true }))
 }
 
 fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
@@ -1748,6 +1698,7 @@ fn spawn_terminal(
     shared.publish(Event::TerminalCreated {
         terminal: info.clone(),
     });
+    resources::start(shared);
     Ok(info)
 }
 
@@ -1968,29 +1919,6 @@ fn tab_create(shared: &Arc<Shared>, p: TabCreate) -> ApiResult {
     );
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
-}
-
-/// `tab.close`: closes the terminals of the tab (`terminal.closed` each), then the tab.
-fn tab_close(shared: &Shared, p: TabClose) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let terminals: Vec<String> = inner
-        .layout
-        .tab(&p.tab_id)?
-        .root
-        .terminal_ids()
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    let (closing, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.terminals)
-        .into_iter()
-        .partition(|t| terminals.contains(&t.info.id));
-    inner.terminals = keep;
-    for entry in closing {
-        close_entry(shared, entry);
-    }
-    let (_, events) = inner.layout.remove_tab(&p.tab_id)?;
-    shared.apply(&inner, events);
-    Ok(json!({}))
 }
 
 /// `tab.split`: a new terminal (cwd of the split one by default) as the second child of a split

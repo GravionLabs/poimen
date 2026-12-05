@@ -1,9 +1,9 @@
-//! The small tab requests: `tab.rename`, `tab.move`, `tab.resize_split` and `tab.focus`, and two helpers that
+//! The small tab requests: `tab.rename`, `tab.move`, `tab.resize_split`, `tab.focus` and `tab.close`, and two helpers that
 //! publish events and drop a terminal that has no leaf.
 
 use serde_json::json;
 
-use poimen_protocol::{TabFocus, TabMove, TabRename, TabResizeSplit, TerminalRename};
+use poimen_protocol::{TabClose, TabFocus, TabMove, TabRename, TabResizeSplit, TerminalRename};
 
 use crate::{ApiResult, Inner, Shared, close_entry, lock, require_name, tab_json, terminal_mut};
 use poimen_protocol::Event;
@@ -69,4 +69,27 @@ pub(crate) fn drop_terminal(shared: &Shared, inner: &mut Inner, terminal_id: &st
         let entry = inner.terminals.remove(i);
         close_entry(shared, entry);
     }
+}
+
+/// `tab.close`: closes the terminals of the tab (`terminal.closed` each), then the tab.
+pub(super) fn tab_close(shared: &Shared, p: TabClose) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let terminals: Vec<String> = inner
+        .layout
+        .tab(&p.tab_id)?
+        .root
+        .terminal_ids()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let (closing, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.terminals)
+        .into_iter()
+        .partition(|t| terminals.contains(&t.info.id));
+    inner.terminals = keep;
+    for entry in closing {
+        close_entry(shared, entry);
+    }
+    let (_, events) = inner.layout.remove_tab(&p.tab_id)?;
+    shared.apply(&inner, events);
+    Ok(json!({}))
 }
