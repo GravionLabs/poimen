@@ -260,7 +260,8 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
+    needs:
+      [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
