@@ -6,7 +6,8 @@
 //! hold. Only the user config is read: nothing of a project starts anything.
 //!
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
-//! (`scripts.rs`); `script_runs.rs` fires them (#1597).
+//! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
+//! handed to an app at their due times (`remote.rs`, #1359).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod remote;
 mod script_runs;
 mod scripts;
 pub(crate) use alerts::Alerts;
@@ -139,6 +141,10 @@ pub(crate) struct State {
     scripts: Registrations,
     /// The `agent-scripts` runner of script runs; `None` looks for it (#1597), tests set a fake.
     runner: Option<std::path::PathBuf>,
+    /// The script schedules of remote machines (#1359).
+    remote: remote::Remote,
+    /// When the pending due times of `remote` were last sent to the apps.
+    announced: remote::Announced,
 }
 
 impl State {
@@ -148,6 +154,8 @@ impl State {
             alerts,
             scripts,
         } = stored;
+        let (remote, scripts): (Vec<_>, Vec<_>) =
+            scripts.into_iter().partition(|r| r.machine.is_some());
         Self {
             entries: list.into_iter().map(|s| (s.key.clone(), s)).collect(),
             starting: HashSet::new(),
@@ -158,6 +166,11 @@ impl State {
                 .map(|r| ((r.root.clone(), r.path.clone()), r))
                 .collect(),
             runner: None,
+            remote: remote
+                .into_iter()
+                .map(|r| (remote::key_of(&r), r))
+                .collect(),
+            announced: remote::Announced::default(),
         }
     }
 
@@ -169,7 +182,10 @@ impl State {
         Persisted {
             list: self.entries.values().cloned().collect(),
             alerts: self.alerts.clone(),
-            scripts: self.scripts.values().cloned().collect(),
+            scripts: (self.scripts.values())
+                .chain(self.remote.values())
+                .cloned()
+                .collect(),
         }
     }
 
@@ -426,6 +442,7 @@ impl Shared {
             thread::spawn(move || shared.run_due(d));
         }
         self.sweep_scripts(&config, now);
+        self.sweep_remote(&config, now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.
@@ -608,6 +625,7 @@ fn list(shared: &Shared) -> ApiResult {
         .iter()
         .flat_map(|r| scripts::infos(r, &config, &trusted, now));
     let inner = lock(&shared.inner);
+    let remote = remote::infos(&inner.schedules.remote, &config, &trusted, now);
     let schedules = config
         .list
         .iter()
@@ -630,6 +648,7 @@ fn list(shared: &Shared) -> ApiResult {
             }
         })
         .chain(scripts)
+        .chain(remote)
         .collect();
     Ok(json!(ScheduleList {
         paused: config.paused,
@@ -645,6 +664,9 @@ pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
         "schedule.ack_alerts" => ack_alerts(shared, parsed(request)?),
         "schedule.register" => scripts::register(shared, parsed(request)?),
         "schedule.unregister" => scripts::unregister(shared, parsed(request)?),
+        "schedule.claim" => remote::claim(shared, parsed(request)?),
+        "schedule.started" => remote::started(shared, parsed(request)?),
+        "schedule.ended" => remote::ended(shared, parsed(request)?),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
 }
