@@ -59,6 +59,8 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   skills get <topic> [--reference <name>] [--full] [--json]
                                       prints a guide (its references are named in it); --full adds
                                       all references. Unknown topic or reference: exit 2 with a list
+  skills install|uninstall [--agent <id>] [--dry-run] [--json]
+                                      guide stubs in the skill directory of an agent
   -V, --version                       prints the version
   attach [--control [--takeover]] <terminal>
                                       shows a terminal; observes by default, --control sends your
@@ -175,7 +177,7 @@ pub enum Command {
     },
     /// `poimen integration install|uninstall|status <kind> [--settings <path>]` (#1173).
     Integration(Integration),
-    /// `poimen skills list|get` (#1344): guides compiled into the binary.
+    /// `poimen skills list|get|install|uninstall` (#1344, #1345): guides compiled into the binary.
     Skills(SkillsCommand),
     /// No arguments: the TUI.
     Tui,

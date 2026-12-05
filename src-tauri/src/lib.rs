@@ -52,6 +52,7 @@ mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
+mod skill_stubs;
 mod snippets;
 mod space_create;
 mod spaces;
@@ -2223,6 +2224,8 @@ pub fn run() {
             layout_file::layout_import,
             settings_import_plan,
             settings_import_apply,
+            skill_stubs::skill_stubs_plan,
+            skill_stubs::skill_stubs_install,
             remove_spaces_layout,
             default_spaces_layout,
             seed_space_defaults,

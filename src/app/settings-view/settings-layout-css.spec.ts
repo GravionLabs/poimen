@@ -49,7 +49,11 @@ describe("settings page styles", () => {
       ...backendPages(() => ({}) as BackendTemplates, {
         writeError: () => null,
       } as unknown as BackendValues),
-      ...generalPages(() => ({}) as TemplateRef<unknown>, {} as GeneralValues),
+      ...generalPages(
+        () => ({}) as TemplateRef<unknown>,
+        {} as GeneralValues,
+        () => ({}) as TemplateRef<unknown>,
+      ),
     ];
     expect(pages.filter((p) => p.wide).map((p) => p.id)).toEqual([
       "spaces",

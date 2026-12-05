@@ -33,6 +33,9 @@ pub struct Harness {
     /// The agent runs a skill typed as `/<skill>` at its prompt (Claude Code, Copilot CLI); the
     /// palette sends the skills of a repository only to such agents.
     pub slash_skills: bool,
+    /// The user-level skill directory of the agent (`~` is the home directory); `poimen skills
+    /// install` writes its stubs there (#1345). None: the agent takes no installed skills.
+    pub skills_dir: Option<String>,
 }
 
 /// A harness with whether its program was found on the `PATH` of a child.
@@ -65,6 +68,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             resume_args: strings(&["--resume", "{session}"]),
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
+            skills_dir: Some("~/.claude/skills".into()),
         },
         Harness {
             id: "copilot".into(),
@@ -77,6 +81,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             resume_args: strings(&["--resume", "{session}"]),
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
+            skills_dir: Some("~/.copilot/skills".into()),
         },
         Harness {
             id: "opencode".into(),
@@ -90,6 +95,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             // After `--` a prompt that starts with `-` is not read as an option.
             print_args: strings(&["run", "--", "{prompt}"]),
             slash_skills: false,
+            // opencode reads global skills from `~/.config/opencode/skills/<name>/SKILL.md`.
+            skills_dir: Some("~/.config/opencode/skills".into()),
         },
     ]
 }
@@ -141,6 +148,11 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err("slashSkills must be a boolean".into()),
         },
+        skills_dir: match obj.get("skillsDir") {
+            None => None,
+            Some(Value::String(d)) if !d.trim().is_empty() => Some(d.clone()),
+            Some(_) => return Err("skillsDir must be a non-empty string".into()),
+        },
     })
 }
 
@@ -162,6 +174,18 @@ pub fn resolve(value: &Value, warnings: &mut Vec<String>) -> Vec<Harness> {
         }
     }
     out
+}
+
+/// The skill directory of `h` as a path: a leading `~` (alone or before a separator) is `home`.
+/// `None` when the harness has none.
+pub fn skills_dir_path(h: &Harness, home: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dir = h.skills_dir.as_deref()?;
+    let rest = match dir.strip_prefix('~') {
+        Some("") => return Some(home.to_path_buf()),
+        Some(r) if r.starts_with('/') || r.starts_with('\\') => &r[1..],
+        _ => return Some(std::path::PathBuf::from(dir)),
+    };
+    Some(home.join(rest))
 }
 
 fn expand(template: &[String], placeholder: &str, value: &str) -> Vec<String> {
@@ -326,6 +350,46 @@ mod tests {
             serde_json::to_value(by_id("other")).unwrap()["slashSkills"],
             true
         );
+    }
+
+    #[test]
+    fn defaults_name_the_skill_directory_of_each_agent() {
+        let home = std::path::Path::new("/home/u");
+        let dirs: Vec<_> = default_harnesses()
+            .iter()
+            .map(|h| skills_dir_path(h, home).unwrap())
+            .collect();
+        assert_eq!(
+            dirs,
+            [
+                home.join(".claude/skills"),
+                home.join(".copilot/skills"),
+                home.join(".config/opencode/skills"),
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&default_harnesses()[0]).unwrap()["skillsDir"],
+            "~/.claude/skills"
+        );
+    }
+
+    #[test]
+    fn a_config_entry_sets_or_drops_the_skill_directory() {
+        let (h, w) = resolved(json!({
+            "claude": {"command": ["claude"]},
+            "other": {"command": ["other"], "skillsDir": "/opt/skills"},
+            "tilde": {"command": ["t"], "skillsDir": "~"},
+            "bad": {"command": ["bad"], "skillsDir": ""}
+        }));
+        assert_eq!(w.len(), 1);
+        let home = std::path::Path::new("/home/u");
+        let by_id = |id: &str| h.iter().find(|x| x.id == id).unwrap();
+        assert_eq!(skills_dir_path(by_id("claude"), home), None);
+        assert_eq!(
+            skills_dir_path(by_id("other"), home),
+            Some("/opt/skills".into())
+        );
+        assert_eq!(skills_dir_path(by_id("tilde"), home), Some(home.into()));
     }
 
     #[test]
