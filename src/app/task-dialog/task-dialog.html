@@ -95,3 +95,6 @@
     </div>
   </app-dialog-shell>
 }
+@if (starter.multi(); as repos) {
+  <app-multi-task-dialog [initial]="repos" (closed)="starter.closeMulti()" />
+}

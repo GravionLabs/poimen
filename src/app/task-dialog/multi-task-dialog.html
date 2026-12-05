@@ -1,0 +1,118 @@
+<app-dialog-shell
+  size="md"
+  heading="Start multi-repo task"
+  (cancelled)="closed.emit()"
+  (confirmed)="start()"
+>
+  <p class="hint">One branch with one worktree per repository, in one task folder and one space.</p>
+  <hx-field label="Branch" [error]="branch() === '' ? null : branchError">
+    <input
+      hx-input
+      size="small"
+      type="text"
+      name="task-branch"
+      [value]="branch()"
+      (input)="branch.set(value($event))"
+    />
+  </hx-field>
+  <hx-field label="Issue (optional)" [error]="issueError">
+    <input
+      hx-input
+      size="small"
+      type="text"
+      name="task-issue"
+      placeholder="123"
+      [value]="issue()"
+      (input)="issue.set(value($event))"
+    />
+  </hx-field>
+  <ul class="repos" aria-label="Repositories">
+    @for (repo of repos; track repo) {
+      <li>
+        <span class="repo-name">{{ repo }}</span>
+        <hx-field [attr.title]="'Base of ' + repo">
+          <input
+            hx-input
+            size="small"
+            type="text"
+            [attr.name]="'base-' + repo"
+            [attr.aria-label]="'Base of ' + repo"
+            placeholder="default branch"
+            [value]="bases()[repo] ?? ''"
+            (input)="setBase(repo, value($event))"
+          />
+        </hx-field>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="text"
+          severity="danger"
+          [attr.aria-label]="'Remove ' + repo"
+          (click)="remove(repo)"
+        >
+          Remove
+        </button>
+      </li>
+    } @empty {
+      <li class="hint">No repositories yet.</li>
+    }
+  </ul>
+  @if (groupOptions().length > 1) {
+    <hx-field label="Repository group">
+      <hx-select
+        size="small"
+        ariaLabel="Repository group"
+        [options]="groupOptions()"
+        value=""
+        (valueChange)="addGroup($event)"
+      />
+    </hx-field>
+  }
+  <div class="add-repo">
+    <hx-field class="grow" label="Add repository" [error]="entryError">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="task-entry"
+        placeholder="owner/repo"
+        [value]="entry()"
+        (input)="entry.set(value($event))"
+        (keydown.enter)="$event.preventDefault(); addEntry()"
+      />
+    </hx-field>
+    <button
+      type="button"
+      hx-button
+      size="small"
+      variant="outlined"
+      severity="secondary"
+      [disabled]="entry().trim() === '' || entryError !== null"
+      (click)="addEntry()"
+    >
+      Add
+    </button>
+  </div>
+  @if (repos.length < 2) {
+    <p class="hint">A multi-repo task needs at least two repositories.</p>
+  }
+  @if (failed(); as m) {
+    <hx-message severity="error" size="small">{{ m }}</hx-message>
+  }
+  <div class="dialog-buttons">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="closed.emit()"
+    >
+      Cancel
+    </button>
+    <button type="button" hx-button class="confirm" [disabled]="!valid" (click)="start()">
+      Start task
+    </button>
+  </div>
+</app-dialog-shell>

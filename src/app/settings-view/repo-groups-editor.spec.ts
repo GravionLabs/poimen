@@ -5,6 +5,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import type { EntryState, RepoGroup } from "../core/repo-groups-model";
+import { TaskStarter } from "../core/task-start";
 import { tauri } from "../core/tauri.mock";
 import { RepoGroupsEditor } from "./repo-groups-editor";
 
@@ -121,6 +122,12 @@ describe("RepoGroupsEditor", () => {
     type("group-name", "api");
     expect(host.textContent).toContain('Another group is "api"');
     expect(button("Save group").disabled).toBe(true);
+  });
+
+  it("starts a multi-repo task with the repositories of a group", async () => {
+    const { button } = await setup();
+    button("Start multi-repo task for api").click();
+    expect(TestBed.inject(TaskStarter).multi()).toEqual(["acme/api", "acme/web"]);
   });
 
   it("removes a group", async () => {
