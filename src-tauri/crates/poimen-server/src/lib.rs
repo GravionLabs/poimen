@@ -77,16 +77,15 @@ use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
-    ServerShutdown, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
-    SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace,
-    TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    ServerShutdown, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate,
+    SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace, TabSplit, Terminal,
+    TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
+    TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
 use agent_state::{agent_event, reset_error_on_input};
 pub use emulator::DEFAULT_SCROLLBACK;
-use hex_color::parse_hex;
 pub use host::{Launch, PtyHost, host_beside};
 pub use store::state_file_path;
 use stream::{CLIENT_QUEUE, Line, Link, TermStream, line_of, write_stream};
@@ -1118,7 +1117,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "tab.resize_split" => tab_ops::tab_resize_split(shared, parsed(request)?),
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
         "server.shutdown" => server_shutdown(shared, parsed(request)?),
-        "server.set_colors" => server_set_colors(shared, parsed(request)?),
+        "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
         "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
@@ -1618,33 +1617,6 @@ fn space_close(shared: &Shared, p: SpaceClose) -> ApiResult {
     Ok(json!({}))
 }
 
-fn server_set_colors(shared: &Shared, p: SetColors) -> ApiResult {
-    let mut colors = Colors {
-        foreground: parse_hex(&p.foreground)?,
-        background: parse_hex(&p.background)?,
-        ..Colors::default()
-    };
-    colors.cursor = match &p.cursor {
-        Some(c) => parse_hex(c)?,
-        None => colors.foreground,
-    };
-    let mut current = shared.colors.write().unwrap_or_else(|e| e.into_inner());
-    colors.ansi = current.ansi;
-    if let Some(palette) = &p.palette {
-        if palette.len() != 16 {
-            return Err((
-                ErrorCode::InvalidParams,
-                "palette needs exactly 16 colors".into(),
-            ));
-        }
-        for (slot, c) in colors.ansi.iter_mut().zip(palette) {
-            *slot = parse_hex(c)?;
-        }
-    }
-    *current = colors;
-    Ok(json!({}))
-}
-
 /// `terminal.create`: the terminal gets a tab of its own at the end of its space (named like
 /// the terminal), so callers that know nothing of tabs keep working.
 fn terminal_create(shared: &Arc<Shared>, p: TerminalCreate) -> ApiResult {
@@ -1752,6 +1724,7 @@ fn spawn_terminal(
         hook_agent: None,
         status_history: Vec::new(),
         memory_bytes: None,
+        memory_kind: None,
         cpu_percent: None,
         listening_ports: None,
         from_history: false,

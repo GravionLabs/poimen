@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use poimen_protocol::{Node, TabPlace};
+use poimen_protocol::{MemoryKind, Node, TabPlace};
 use serde::{Deserialize, Serialize};
 
 /// What the agent of a terminal (or the most urgent one of a tab or space) is doing; `unknown`
@@ -232,9 +232,12 @@ pub struct Terminal {
     /// Runs in a PTY host that a restarted poimen-server adopts (#604).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub survives_restart: bool,
-    /// Resident memory in bytes of the terminal's process tree (#971); absent where unknown.
+    /// Memory in bytes of the terminal's process tree (#971, PSS or RSS: `memory_kind`); absent where unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// What `memory_bytes` measures (#1606); absent where unknown or from an older server (`rss`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_kind: Option<MemoryKind>,
     /// The CPU load of the terminal's process tree in percent of one core (#1607); absent where
     /// unknown.
     #[serde(skip_serializing_if = "Option::is_none")]

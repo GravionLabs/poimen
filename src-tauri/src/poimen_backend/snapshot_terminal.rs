@@ -65,6 +65,7 @@ pub(super) fn snapshot_terminal(
         // The restart confirmation names only the terminals a restart ends.
         survives_restart: terminal.survives_restart,
         memory_bytes: terminal.memory_bytes,
+        memory_kind: terminal.memory_kind,
         cpu_percent: terminal.cpu_percent,
         listening_ports: terminal.listening_ports.clone(),
         program: terminal.program.clone(),
