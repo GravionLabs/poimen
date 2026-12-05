@@ -24,7 +24,7 @@
     >
       Keep mine
     </button>
-    @if (session.doc()?.conflict?.text !== null) {
+    @if (comparable && session.doc()?.conflict?.text !== null) {
       <button
         type="button"
         hx-button

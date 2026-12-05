@@ -350,6 +350,14 @@ describe("one writer view per file", () => {
     expect((await preview.code()).state.readOnly).toBe(false);
     expect(editor.el.textContent).toContain("Edited in the preview tab");
   });
+
+  it("names the Changes tab when its diff edits the file", async () => {
+    const editor = await paneEditor("t1");
+    await editor.pick("README.md");
+    TestBed.inject(EditorDocuments).claim(README, "changes:/work/alpha");
+    await all();
+    expect(editor.el.textContent).toContain("Edited in the Changes tab");
+  });
 });
 
 describe("a file changed on disk", () => {

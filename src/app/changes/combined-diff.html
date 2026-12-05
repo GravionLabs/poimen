@@ -69,6 +69,7 @@
               <app-diff-editor
                 [path]="file.path"
                 [repoDir]="repoDir"
+                [editPath]="editPathOf(file)"
                 [old]="content.old"
                 [new]="content.new"
                 [layout]="mode()"
@@ -79,6 +80,7 @@
                   findingSent.emit({ path: file.path, id: $event.id, quote: $event.quote })
                 "
                 (commentAdded)="lineComments.add($event)"
+                (commentsMoved)="lineComments.move($event)"
               />
             }
           } @else {

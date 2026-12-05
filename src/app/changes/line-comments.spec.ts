@@ -89,6 +89,18 @@ describe("pending comments", () => {
     expect(c.pending()).toEqual([]);
   });
 
+  it("moves pending comments to new lines and leaves the others", () => {
+    const c = service();
+    c.add(NEW);
+    c.add({ ...NEW, start: 7, end: 7 });
+    const [first, second] = c.pending();
+    c.move([{ id: first.id, start: 5, end: 6 }]);
+    expect(c.pending().map((x) => [x.id, x.start, x.end])).toEqual([
+      [first.id, 5, 6],
+      [second.id, 7, 7],
+    ]);
+  });
+
   it("survives a new session and stays per worktree", () => {
     const first = service();
     first.add(NEW);

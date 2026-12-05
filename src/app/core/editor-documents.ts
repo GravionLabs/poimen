@@ -62,6 +62,9 @@ export class EditorDocuments {
   /** The running save per path and the text it writes. */
   private readonly pending = new Map<string, { text: string; done: Promise<SaveResult> }>();
 
+  /** The files each view (a tab id) shows without owning them, e.g. the diff of the Changes tab. */
+  private readonly holds = signal<ReadonlyMap<string, readonly string[]>>(new Map());
+
   readonly dirtyPaths = computed(
     () => [...this.docs()].filter(([, doc]) => isDirty(doc)).map(([path]) => path),
     { equal: (a, b) => a.length === b.length && a.every((path, i) => path === b[i]) },
@@ -131,6 +134,37 @@ export class EditorDocuments {
     // The user already chose to keep the buffer over the missing file.
     if (kind === "deleted" && doc.hash === null) return;
     this.patch(path, { conflict: { kind, text: null, hash: null, reason } });
+  }
+
+  /** The view `view` shows `path`: its tab guards the buffer when it closes. */
+  hold(view: string, path: string): void {
+    const held = this.holds().get(view) ?? [];
+    if (held.includes(path)) return;
+    this.holds.update((all) => new Map(all).set(view, [...held, path]));
+  }
+
+  unhold(view: string, path: string): void {
+    const held = this.holds().get(view);
+    if (!held?.includes(path)) return;
+    this.holds.update((all) => {
+      const next = new Map(all);
+      const rest = held.filter((p) => p !== path);
+      if (rest.length) next.set(view, rest);
+      else next.delete(view);
+      return next;
+    });
+  }
+
+  /**
+   * `view` and the views of the repositories below it: the Changes tab of a task space (#1329) shows
+   * one view per repository, each holding its files under its own directory's id.
+   */
+  viewsUnder(view: string): string[] {
+    return [...this.holds().keys()].filter((id) => id === view || id.startsWith(`${view}/`));
+  }
+
+  heldBy(view: string): readonly string[] {
+    return this.holds().get(view) ?? [];
   }
 
   /** The user changed the text; `history` is the editor state that holds the undo history. */

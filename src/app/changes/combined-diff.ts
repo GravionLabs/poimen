@@ -23,6 +23,7 @@ import {
   type DiffLayout,
   type FileContent,
 } from "./changes";
+import { joinPath } from "../core/external-editor";
 import type { FindingMark } from "./comment-extension";
 import { DiffEditor } from "./diff-editor";
 import { ImageDiff } from "./image-diff";
@@ -246,6 +247,12 @@ export class CombinedDiff implements AfterViewInit {
    * The estimate or remembered height holds the place of a section only until its diff is shown:
    * a mounted section with its content takes its real height, which `remember` then measures.
    */
+  /** The new side of a file that is neither deleted, conflicted nor read with "Load diff" is editable (#1338). */
+  protected editPathOf(file: ChangedFile): string | null {
+    if (!this.repoDir || file.status === "deleted" || file.conflicted) return null;
+    return this.changes.forced().has(file.path) ? null : joinPath(this.repoDir, file.path);
+  }
+
   protected minHeight(file: ChangedFile): number | null {
     if (this.collapsed().has(file.path)) return null;
     const entry = this.entries().get(file.path);

@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorDocuments } from "../core/editor-documents";
 import { tauri } from "../core/tauri.mock";
 import { FilePreview } from "./file-preview";
-import { replacement } from "./source-view";
+import { replacement } from "../changes/replacement";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,

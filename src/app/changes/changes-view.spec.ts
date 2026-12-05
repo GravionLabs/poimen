@@ -3,6 +3,7 @@ import { signal, type DebugElement } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { EditorView } from "@codemirror/view";
 import { goToNextChunk, goToPreviousChunk } from "@codemirror/merge";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Attention } from "../core/attention";
@@ -324,6 +325,9 @@ describe("large diffs", () => {
       force: true,
     });
     expect(el(f).querySelector(".note.large")).toBeNull();
+    // A diff loaded above the soft limit stays read-only (#1338).
+    const views = el(f).querySelectorAll<HTMLElement>(".cm-content");
+    expect(EditorView.findFromDOM(views[views.length - 1]!)!.state.readOnly).toBe(true);
 
     CONTENT["src/a.ts"] = { state: "too_large" };
     click(button(f, "Refresh"));
