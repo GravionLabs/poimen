@@ -121,6 +121,22 @@ fn parse_lanes(value: &Value, warnings: &mut Vec<String>) -> Option<Vec<BoardLan
     Some(out)
 }
 
+/// Returns `text` with `spaces.board.lanes` replaced by `lanes` after validating it like the
+/// loader: a list of at least one lane, each with a valid and unused id (no warning). Other keys,
+/// `spaces.layout` and comments stay.
+pub fn set_lanes_text(text: &str, lanes: &Value) -> Result<String, String> {
+    let mut warnings = Vec::new();
+    let parsed = parse_lanes(lanes, &mut warnings);
+    let count = lanes.as_array().map_or(0, Vec::len);
+    if warnings.is_empty() && parsed.as_ref().map_or(0, Vec::len) != count {
+        warnings.push("a lane was not accepted".into());
+    }
+    if !warnings.is_empty() {
+        return Err(warnings.join("; "));
+    }
+    poimen_core::settings::set_path_text(text, &["spaces", "board", "lanes"], &lanes.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +183,39 @@ mod tests {
         let (lanes, warnings) = self::lanes(json!({"spaces": {"board": {"lanes": []}}}));
         assert_eq!(lanes, default_lanes());
         assert_eq!(warnings.len(), 1);
+    }
+    #[test]
+    fn a_written_list_keeps_the_other_keys_and_reads_back() {
+        let text = "{\n  // mine\n  \"spaces\": { \"layout\": { \"panes\": [{ \"name\": \"main\" }] } },\n  \"theme\": \"dark\"\n}";
+        let lanes = json!([
+            {"id": "next", "name": "Next", "color": "#336699", "start": true},
+            {"id": "done", "name": "Done", "suggest": "pr_merged"},
+        ]);
+        let out = set_lanes_text(text, &lanes).unwrap();
+        assert!(out.contains("// mine") && out.contains("\"theme\"") && out.contains("layout"));
+        let (read, warnings) = self::lanes(serde_json::from_str(&strip(&out)).unwrap());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read.len(), 2);
+        assert!(read[0].start && read[0].color.as_deref() == Some("#336699"));
+        assert_eq!(read[1].suggest, Some(Suggest::Merged));
+    }
+
+    fn strip(text: &str) -> String {
+        text.lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect()
+    }
+
+    #[test]
+    fn a_list_the_loader_would_not_take_is_refused() {
+        for bad in [
+            json!([]),
+            json!("x"),
+            json!([{"id": "Bad Id", "name": "x"}]),
+            json!([{"id": "a"}, {"id": "a"}]),
+            json!([{"id": "a", "suggest": "x"}]),
+        ] {
+            assert!(set_lanes_text("{}", &bad).is_err(), "{bad}");
+        }
     }
 }

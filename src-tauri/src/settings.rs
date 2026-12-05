@@ -85,7 +85,7 @@ mod pinned_scripts;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
 #[path = "settings_spaces.rs"]
-mod spaces_setting;
+pub(crate) mod spaces_setting;
 use spaces_setting::resolve_spaces;
 #[path = "settings_usage.rs"]
 mod usage_setting;

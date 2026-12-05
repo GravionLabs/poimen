@@ -1582,20 +1582,6 @@ fn set_ui_font_size(size: f64) -> Result<(), String> {
     settings::save_ui_font_size(&home, size)
 }
 
-/// Writes only `spaces.layout` after validating it; the settings watcher emits the change.
-#[tauri::command]
-fn set_spaces_layout(layout: serde_json::Value) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_spaces_layout(&home, &layout)
-}
-
-/// Removes `spaces.layout`, so new spaces use the built-in default again.
-#[tauri::command]
-fn remove_spaces_layout() -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::remove_spaces_layout(&home)
-}
-
 /// The default pane layout of a new space (the first-start seeding for the installed agents),
 /// shown by the settings view as the "Default" layout.
 #[tauri::command]
@@ -2197,10 +2183,11 @@ pub fn run() {
             editor::resolve_file_links,
             paste::paste_image,
             usage_claude,
-            set_spaces_layout,
+            settings_write::set_spaces_layout,
             settings_write::set_layouts,
             settings_write::set_shortcut,
             repo_groups::set_repo_groups,
+            settings_write::set_board_lanes,
             repo_groups::scan_repo_folder,
             repo_groups::repo_group_states,
             snippets::set_snippets,
@@ -2216,7 +2203,7 @@ pub fn run() {
             settings_import_apply,
             skill_stubs::skill_stubs_plan,
             skill_stubs::skill_stubs_install,
-            remove_spaces_layout,
+            settings_write::remove_spaces_layout,
             default_spaces_layout,
             seed_space_defaults,
             project_config,

@@ -1,0 +1,53 @@
+<app-dialog-shell
+  size="md"
+  [heading]="'Remove lane ' + lane.name"
+  (cancelled)="cancelled.emit()"
+  (confirmed)="confirm()"
+>
+  @if (others.length === 0) {
+    <p class="hint">At least one lane has to remain.</p>
+  } @else {
+    <hx-field label="Lane that takes the spaces">
+      <hx-select
+        size="small"
+        ariaLabel="Lane that takes the spaces"
+        name="lane-target"
+        [options]="options"
+        [value]="target"
+        (valueChange)="pick($event)"
+      />
+    </hx-field>
+    <p class="hint">
+      @if (count > 0) {
+        Move {{ count }} {{ count === 1 ? "space" : "spaces" }} to {{ targetName }}.
+      } @else {
+        No space is in this lane.
+      }
+      @if (kept > 0) {
+        {{ kept }} on a machine that is not reachable keep their lane id and show in the first lane.
+      }
+    </p>
+  }
+  <div class="dialog-buttons">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="cancelled.emit()"
+    >
+      Cancel
+    </button>
+    <button
+      type="button"
+      hx-button
+      severity="danger"
+      class="confirm"
+      [disabled]="others.length === 0"
+      (click)="confirm()"
+    >
+      Remove lane
+    </button>
+  </div>
+</app-dialog-shell>
