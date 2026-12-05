@@ -360,6 +360,16 @@ export class Changes {
     return this.read(this.selected(), true, true);
   }
 
+  /** Reads one file without selecting it (a section of the combined diff, #1322). */
+  fetchFile(path: string, full = false): Promise<FileContent> {
+    return this.bridge.invoke<FileContent>("changes_file", {
+      dir: this.dir(),
+      scope: this.scope(),
+      path,
+      ...(full ? { force: true } : {}),
+    });
+  }
+
   private async read(path: string | null, force: boolean, full: boolean): Promise<void> {
     if (!force && path === this.selected()) return;
     this.selected.set(path);

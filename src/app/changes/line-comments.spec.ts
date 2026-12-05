@@ -275,4 +275,12 @@ describe("send to agent", () => {
     expect(c.pending().map((x) => x.path)).toEqual(["late.ts"]);
     expect(c.sent().map((x) => x.path)).toEqual(["src/a.ts"]);
   });
+
+  it("keeps comments of several files of one tab in one pending list (combined diff)", () => {
+    const comments = service();
+    comments.add(NEW);
+    comments.add({ ...NEW, path: "src/b.ts", text: "Second section" });
+    expect(comments.pending().map((c) => c.path)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(comments.forFile("src/b.ts")).toHaveLength(1);
+  });
 });

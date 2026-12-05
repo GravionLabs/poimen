@@ -11,8 +11,16 @@ import {
   inject,
   signal,
   untracked,
+  ViewChild,
 } from "@angular/core";
-import { HxButton, HxSelectButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxSelectButton,
+  HxField,
+  HxInput,
+  HxMessage,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
 import { ExternalEditor, joinPath } from "../core/external-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -32,6 +40,7 @@ import {
   type ChangedFile,
   type ChangesScope,
 } from "./changes";
+import { CombinedDiff } from "./combined-diff";
 import { CommentsPanel } from "./comments-panel";
 import { DiffEditor } from "./diff-editor";
 import type { FindingMark } from "./comment-extension";
@@ -64,10 +73,12 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
   imports: [
     LoadingRows,
     DiffEditor,
+    CombinedDiff,
     CommentsPanel,
     FindingsPanel,
     ImageDiff,
     HxButton,
+    HxTooltip,
     HxSelectButton,
     ContextMenu,
     DialogShell,
@@ -330,12 +341,16 @@ export class ChangesView {
     const content = this.changes.content();
     // A file shown without a diff (binary, too large) cannot hold markers.
     let selected: { path: string; lines: number } | null = null;
-    if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
+    // In the combined diff `content` belongs to the file last opened in the single view, not to
+    // the file in view: every section keeps the unknown line count of its file.
+    if (this.all()) selected = null;
+    else if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
     else if (path && content) selected = { path, lines: 0 };
     return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
   });
-  protected readonly marks = computed<FindingMark[]>(() => {
-    const path = this.changes.selected();
+  protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
+  /** The findings of one file as markers (a function: every section of the combined diff asks). */
+  protected readonly marksFor = (path: string | null): FindingMark[] => {
     const added = this.findings.added();
     return (path ? (this.mapped().located.get(path) ?? []) : []).map(({ id, finding }) => ({
       id,
@@ -346,7 +361,7 @@ export class ChangesView {
       why: finding.why,
       added: added.has(id),
     }));
-  });
+  };
 
   protected readonly scopeOptions = CHANGES_SCOPES.map((value) => ({
     value,
@@ -451,6 +466,28 @@ export class ChangesView {
     this.findings.markAdded(item.id);
   }
 
+  /** Every changed file in one scroll (#1322); persisted like the layout. */
+  protected readonly all = this.ui.changesAll;
+  @ViewChild(CombinedDiff) private combined?: CombinedDiff;
+
+  /**
+   * Opens a file from the list or the comments: in the combined diff it scrolls to its section,
+   * also when it is the selected file already, and reads nothing for the hidden single view.
+   */
+  protected open(path: string): void {
+    const combined = this.combined;
+    if (this.all() && combined) {
+      this.changes.selected.set(path);
+      combined.scrollTo(path);
+    } else void this.changes.select(path);
+  }
+
+  protected setAll(all: boolean): void {
+    this.ui.setChangesAll(all);
+    // Back to one file: read the one the scroll left selected.
+    if (!all) void this.changes.select(this.changes.selected(), true);
+  }
+
   protected setLayout(layout: DiffLayout): void {
     this.ui.setChangesLayout(layout);
   }
@@ -472,7 +509,7 @@ export class ChangesView {
 
   protected clickRow(event: MouseEvent, file: ChangedFile): void {
     this.changes.pick(file.path, event.shiftKey);
-    void this.changes.select(file.path);
+    this.open(file.path);
   }
 
   protected stage(file: ChangedFile): void {
