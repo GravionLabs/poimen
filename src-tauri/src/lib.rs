@@ -45,6 +45,7 @@ mod repo_groups;
 mod schedules;
 mod schemes;
 mod scripts;
+mod server_auto_restart;
 mod server_install;
 mod server_paths;
 mod settings;
@@ -2006,6 +2007,7 @@ pub fn run() {
             backend_info,
             ensure_backend,
             restart_server,
+            server_auto_restart::auto_restart_server,
             quit::quit_and_stop_server,
             quit::set_unsaved,
             quit::app_quit,

@@ -5,6 +5,10 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
 import { Schedules } from "./schedules";
+import { AgentConfirm } from "./agent-confirm";
+import { AgentGrants } from "./agent-grants";
+import { AgentPrompts } from "./agent-prompt";
+import { SpaceActions } from "./space-actions";
 import { QuitGuard } from "./quit-guard";
 import { ServerRestart, serverNotice } from "./server-restart";
 import { TauriBridge } from "./tauri";
@@ -18,11 +22,19 @@ const outdated: BackendStatus = {
 
 type Pane = { terminal_id: string; label?: string; survives_restart?: boolean };
 
+/** The answer of the fake `auto_restart_server`; by default the backend holds the restart. */
+type Auto = () => Promise<unknown>;
+const held: Auto = async () => ({
+  state: "held",
+  reason: "1 write grant(s) are active",
+});
+
 function setup(
   status: BackendStatus | null,
   invoke = vi.fn(),
   terminals: Pane[] = [{ terminal_id: "t1", label: "build" }, { terminal_id: "t2" }],
   schedules = 0,
+  auto: Auto = held,
 ) {
   const backend = signal<BackendStatus | null>(status);
   const ensureBackend = vi.fn(async () => backend.set({ state: "running", reason: null }));
@@ -31,15 +43,43 @@ function setup(
     ensureBackend,
     snapshot: signal({ spaces: [], tabs: [], terminals }),
   };
+  const autoRestart = vi.fn(auto);
+  const notify = vi.fn();
+  const drafts = signal<ReadonlySet<string>>(new Set());
+  const grantAsks = signal(0);
+  const confirmAsks = signal(0);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: TauriBridge, useValue: { invoke } },
+      {
+        provide: TauriBridge,
+        useValue: {
+          invoke: (...args: unknown[]) =>
+            args[0] === "auto_restart_server" ? autoRestart() : invoke(...args),
+        },
+      },
       { provide: SpacesStore, useValue: store },
-      { provide: Schedules, useValue: { active: signal(Array.from({ length: schedules })) } },
+      {
+        provide: Schedules,
+        useValue: { active: signal(Array.from({ length: schedules })) },
+      },
+      { provide: AgentPrompts, useValue: { drafts } },
+      { provide: AgentGrants, useValue: { waiting: grantAsks } },
+      { provide: AgentConfirm, useValue: { waiting: confirmAsks } },
+      { provide: SpaceActions, useValue: { notify } },
     ],
   });
-  return { restart: TestBed.inject(ServerRestart), invoke, ensureBackend, backend };
+  return {
+    restart: TestBed.inject(ServerRestart),
+    invoke,
+    ensureBackend,
+    backend,
+    autoRestart,
+    notify,
+    drafts,
+    grantAsks,
+    confirmAsks,
+  };
 }
 
 describe("serverNotice", () => {
@@ -126,7 +166,10 @@ describe("ServerRestart", () => {
   });
 
   it("keeps the confirmation open with the error when the restart fails", async () => {
-    const invoke = vi.fn(async () => ({ state: "failed", reason: "did not stop" }));
+    const invoke = vi.fn(async () => ({
+      state: "failed",
+      reason: "did not stop",
+    }));
     const { restart, ensureBackend } = setup(outdated, invoke);
     restart.askRestart();
     await restart.confirm();
@@ -181,5 +224,92 @@ describe("ServerRestart", () => {
     await restart.confirm();
     expect(restart.error()).toBe("could not stop");
     expect(restart.action()).toBe("quit");
+  });
+
+  it("restarts an outdated server by itself when nothing is lost and says so", async () => {
+    const restarted: Auto = async () => ({ state: "restarted", reason: null });
+    const { restart, autoRestart, ensureBackend, notify, invoke } = setup(
+      outdated,
+      vi.fn(),
+      [{ terminal_id: "t1", survives_restart: true }],
+      0,
+      restarted,
+    );
+    await restart.autoRestart();
+    expect(autoRestart).toHaveBeenCalledTimes(1);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(restart.action()).toBeNull();
+    expect(ensureBackend).toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining("restarted poimen-server 0.11.0 as 0.12.0"),
+      "success",
+    );
+    expect(restart.notice()).toBeNull();
+  });
+
+  it("asks the backend on its own once the server is outdated", async () => {
+    const { autoRestart } = setup(outdated);
+    TestBed.tick();
+    await vi.waitFor(() => expect(autoRestart).toHaveBeenCalledTimes(1));
+  });
+
+  it("decides once per app session", async () => {
+    const { restart, autoRestart, backend } = setup(outdated);
+    await restart.autoRestart();
+    backend.set({ ...outdated });
+    await restart.autoRestart();
+    expect(autoRestart).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the notice and the confirmation when the backend holds the restart", async () => {
+    const { restart, notify, ensureBackend } = setup(outdated);
+    await restart.autoRestart();
+    expect(restart.notice()).toBe("poimen-server 0.11.0 is running, 0.12.0 is installed");
+    expect(notify).not.toHaveBeenCalled();
+    expect(ensureBackend).not.toHaveBeenCalled();
+    restart.askRestart();
+    expect(restart.action()).toBe("restart");
+  });
+
+  it("does not ask the backend while a draft or a question of this app is live", async () => {
+    for (const live of ["drafts", "grantAsks", "confirmAsks"] as const) {
+      const env = setup(outdated);
+      if (live === "drafts") env.drafts.set(new Set(["t1"]));
+      else env[live].set(1);
+      await env.restart.autoRestart();
+      expect(env.autoRestart, live).not.toHaveBeenCalled();
+      expect(env.restart.notice(), live).toContain("0.11.0");
+    }
+  });
+
+  it("shows the notice with the error of a failed automatic restart", async () => {
+    const failed: Auto = async () => ({
+      state: "failed",
+      reason: "poimen-server 0.11.0 still runs after the restart",
+    });
+    const { restart, backend, ensureBackend } = setup(outdated, vi.fn(), [], 0, failed);
+    ensureBackend.mockImplementation(async () => backend.set({ ...outdated }));
+    await restart.autoRestart();
+    expect(restart.notice()).toBe(
+      "poimen-server 0.11.0 is running, 0.12.0 is installed; the automatic restart failed: poimen-server 0.11.0 still runs after the restart",
+    );
+  });
+
+  it("shows a rejected automatic restart in the notice", async () => {
+    const { restart } = setup(outdated, vi.fn(), [], 0, () => Promise.reject("socket gone"));
+    await restart.autoRestart();
+    expect(restart.notice()).toContain("the automatic restart failed: socket gone");
+  });
+
+  it("never restarts an incompatible or current server by itself", async () => {
+    for (const status of [
+      { state: "incompatible", reason: null, running: "0.5.0", protocol: 2 },
+      { state: "running", reason: null },
+    ] satisfies BackendStatus[]) {
+      const { restart, autoRestart } = setup(status);
+      TestBed.tick();
+      await restart.autoRestart();
+      expect(autoRestart).not.toHaveBeenCalled();
+    }
   });
 });

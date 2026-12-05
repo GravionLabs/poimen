@@ -347,6 +347,12 @@ impl Backend for PoimenBackend {
             .map_err(crate::server_paths::describe)
     }
 
+    fn auto_restart_server(&self) -> Result<poimen_server::auto_restart::Auto, StartError> {
+        self.local_only()?;
+        poimen_server::auto_restart::auto_restart(&poimen_server::SystemRunner::new())
+            .map_err(crate::server_paths::describe)
+    }
+
     fn stop_server(&self) -> Result<(), StartError> {
         self.local_only()?;
         poimen_server::stop(&poimen_server::SystemRunner::new())
