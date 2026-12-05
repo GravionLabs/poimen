@@ -1,0 +1,24 @@
+[
+  {
+    "defaultBranch": "refs/heads/main",
+    "id": "5febef5a-833d-4e14-b9c0-14cb638f91e6",
+    "isDisabled": false,
+    "isFork": false,
+    "name": "web",
+    "project": { "id": "6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c", "name": "FLEX Business", "state": "wellFormed" },
+    "remoteUrl": "https://acme@dev.azure.com/acme/FLEX%20Business/_git/web",
+    "size": 1024,
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/FLEX%20Business/web",
+    "url": "https://dev.azure.com/acme/6ce954b1/_apis/git/repositories/5febef5a",
+    "webUrl": "https://dev.azure.com/acme/FLEX%20Business/_git/web"
+  },
+  {
+    "defaultBranch": null,
+    "id": "0b1d6d5e-1c0c-4f0e-8d57-0d4a6b1c2f33",
+    "isDisabled": true,
+    "name": "empty",
+    "project": { "id": "6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c", "name": "FLEX Business" },
+    "remoteUrl": "https://acme@dev.azure.com/acme/FLEX%20Business/_git/empty",
+    "webUrl": "https://dev.azure.com/acme/FLEX%20Business/_git/empty"
+  }
+]
