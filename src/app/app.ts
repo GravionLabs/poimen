@@ -58,7 +58,7 @@ import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { runViewAction } from "./core/view-actions";
 import { ActiveSpace } from "./space-panel/active-space";
-import { ProjectRail } from "./space-panel/project-rail";
+import { projectRail } from "./space-panel/project-rail";
 import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
@@ -161,7 +161,6 @@ import {
   selector: "app-root",
   imports: [
     HxActivityBar,
-    ProjectRail,
     RecentTabs,
     Toasts,
     HxAppShell,
@@ -499,6 +498,7 @@ export class App {
   }
 
   /** Shortcut of the output panel toggle, for the status bar button. */
+  protected readonly projectRail = projectRail(this.keymap);
   protected readonly panelShortcut = computed(() => this.keymap.label("toggleOutput"));
   protected readonly shortcutsShortcut = computed(() => this.keymap.label("showShortcuts"));
 
