@@ -195,7 +195,7 @@ export class Changes {
   });
   readonly totals = computed(() => totals(this.allFiles()));
   readonly classTotals = computed(() => classTotals(this.allFiles()));
-  readonly stagedCount = computed(() => this.files().filter((f) => f.staged).length);
+  readonly stagedCount = computed(() => this.allFiles().filter((f) => f.staged).length);
   /** Something is staged, the message is not blank and no action is running. */
   readonly canCommit = computed(
     () => !this.busy() && this.stagedCount() > 0 && this.commitMessage().trim() !== "",
@@ -207,7 +207,7 @@ export class Changes {
   private generation = 0;
   private currentGeneration: string | null = null;
 
-  readonly selectedFile = computed(() => this.files().find((f) => f.path === this.selected()));
+  readonly selectedFile = computed(() => this.allFiles().find((f) => f.path === this.selected()));
 
   private listRun = 0;
   private fileRun = 0;

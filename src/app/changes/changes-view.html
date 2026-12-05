@@ -192,8 +192,12 @@
   <hx-message class="problem" severity="error" size="small">{{ error }}</hx-message>
 } @else if (changes.loading() && !changes.list()) {
   <app-loading-rows [active]="true" label="Loading changes" testId="changes-loading" [rows]="8" />
-} @else if (changes.list() && !changes.files().length) {
+} @else if (changes.list() && !changes.allFiles().length) {
   <p class="empty">No changes against {{ changes.list()?.base }}.</p>
+} @else if (changes.list() && !changes.files().length) {
+  <p class="empty">
+    No {{ changes.classFilter() }} files changed against {{ changes.list()?.base }}.
+  </p>
 } @else if (changes.list()) {
   <div class="body">
     <div

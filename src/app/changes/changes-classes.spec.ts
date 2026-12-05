@@ -42,12 +42,12 @@ const FILES = [
   file("pnpm-lock.yaml", "generated", 9, 9),
 ];
 
-async function render() {
+async function render(files: ChangedFile[] = FILES, scope = "base") {
   tauri.answer("changes_list", () => ({
     base: "origin/x",
-    scope: "base",
+    scope,
     from: "abc",
-    files: FILES,
+    files,
   }));
   tauri.answer("changes_file", () => ({ state: "binary" }));
   const storage: UiStorage = { getItem: () => null, setItem: () => undefined };
@@ -100,5 +100,25 @@ describe("line counts by class (#1324)", () => {
     chip("generated").click();
     f.detectChanges();
     expect(listed()).toHaveLength(3);
+  });
+
+  it("counts staged files of every class and words an empty class", async () => {
+    const f = await render([{ ...file("src/a.ts", "source", 3, 1), staged: true }], "uncommitted");
+    const root: HTMLElement = f.nativeElement;
+    [...root.querySelectorAll("button")]
+      .find((b) => b.textContent!.trim() === "Uncommitted")!
+      .click();
+    for (let i = 0; i < 3; i++) {
+      await f.whenStable();
+      f.detectChanges();
+    }
+    const chip = [...root.querySelectorAll<HTMLElement>(".class")].find((b) =>
+      b.textContent!.includes("generated"),
+    )!;
+    chip.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(root.querySelector(".commit")!.textContent!.replace(/\s+/g, "")).toBe("Commit(1)");
+    expect(root.querySelector(".empty")!.textContent).toContain("No generated files changed");
   });
 });
