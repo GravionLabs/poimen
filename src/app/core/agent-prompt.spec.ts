@@ -19,7 +19,10 @@ describe("AgentPrompts", () => {
   });
 
   it("invokes agent_prompt with the pane and the text", async () => {
-    tauri.answer("agent_prompt", () => ({ kind: "started", status: "working" }));
+    tauri.answer("agent_prompt", () => ({
+      kind: "started",
+      status: "working",
+    }));
     const outcome = await prompts.send("w1:p2", "fix the test");
     expect(tauri.calls("agent_prompt")).toEqual([{ target: "w1:p2", text: "fix the test" }]);
     expect(outcome).toEqual({ kind: "started", status: "working" });
@@ -40,6 +43,16 @@ describe("AgentPrompts", () => {
       throw "unknown method terminal.set_draft";
     });
     await expect(prompts.draft("w1:p2", false)).resolves.toBeUndefined();
+  });
+
+  it("keeps the panes with a draft, also when the backend refuses it", async () => {
+    tauri.answer("terminal_draft", () => {
+      throw "unknown method terminal.set_draft";
+    });
+    await prompts.draft("w1:p2", true);
+    await prompts.draft("w1:p3", true);
+    await prompts.draft("w1:p2", false);
+    expect([...prompts.drafts()]).toEqual(["w1:p3"]);
   });
 
   it("turns a rejected call into a failed outcome", async () => {

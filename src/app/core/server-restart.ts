@@ -1,5 +1,9 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
+import { AgentConfirm } from "./agent-confirm";
+import { AgentGrants } from "./agent-grants";
+import { AgentPrompts } from "./agent-prompt";
 import { Schedules } from "./schedules";
+import { SpaceActions } from "./space-actions";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
 import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
@@ -20,6 +24,12 @@ export function serverNotice(status: BackendStatus | null): string | null {
   return null;
 }
 
+/** What `auto_restart_server` did (`server_auto_restart.rs`). */
+interface AutoRestartStatus {
+  state: "restarted" | "held" | "failed";
+  reason?: string | null;
+}
+
 /** An error value as text. */
 function errorText(error: unknown): string {
   if (typeof error === "string") return error;
@@ -31,6 +41,12 @@ function errorText(error: unknown): string {
  * Stopping the server ends every terminal; a restart only those that do not run in a PTY host the
  * next server adopts (`survives_restart`, ADR 0009). Nothing happens without the confirmation
  * that names them; "Later" keeps the old server for this app session (in memory only).
+ *
+ * An outdated local server is restarted without the notice when the restart loses nothing (#1293):
+ * no prompt draft or pending question here, and the backend, after reading the running server,
+ * finds every terminal kept and no grant or waiting client. At most once per app session; a failed
+ * restart shows the notice with the error. `incompatible` and machines are never restarted by
+ * themselves.
  */
 @Injectable({ providedIn: "root" })
 export class ServerRestart {
@@ -38,8 +54,15 @@ export class ServerRestart {
   private readonly quitGuard = inject(QuitGuard);
   private readonly store = inject(SpacesStore);
   private readonly schedules = inject(Schedules);
+  private readonly prompts = inject(AgentPrompts);
+  private readonly grants = inject(AgentGrants);
+  private readonly confirms = inject(AgentConfirm);
+  private readonly actions = inject(SpaceActions);
 
   private readonly _later = signal(false);
+  /** The automatic restart: not asked yet, running, or decided (done, held or failed). */
+  private readonly _auto = signal<"idle" | "running" | "decided">("idle");
+  private readonly _autoError = signal<string | null>(null);
   private readonly _action = signal<ServerAction | null>(null);
   private readonly _busy = signal(false);
   private readonly _error = signal<string | null>(null);
@@ -49,8 +72,22 @@ export class ServerRestart {
   readonly busy = this._busy.asReadonly();
   readonly error = this._error.asReadonly();
 
-  /** The notice of the status bar; `null` when the server is fine or "Later" was chosen. */
-  readonly notice = computed(() => (this._later() ? null : serverNotice(this.store.backend())));
+  /**
+   * The notice of the status bar; `null` when the server is fine, "Later" was chosen or the
+   * automatic restart runs. Names the error of a failed automatic restart.
+   */
+  readonly notice = computed(() => {
+    if (this._later() || this._auto() === "running") return null;
+    const notice = serverNotice(this.store.backend());
+    const error = this._autoError();
+    return notice && error ? `${notice}; the automatic restart failed: ${error}` : notice;
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.store.backend()?.state === "outdated") untracked(() => void this.autoRestart());
+    });
+  }
 
   /** The terminals the open action would end, by name: all on quit, on a restart the ones not adopted. */
   readonly terminals = computed(() =>
@@ -118,6 +155,45 @@ export class ServerRestart {
       this._error.set(errorText(error));
     } finally {
       this._busy.set(false);
+    }
+  }
+
+  /** What of this app a restart would lose; `null` when nothing. */
+  private liveHere(): string | null {
+    if (this.prompts.drafts().size > 0) return "a prompt draft is open";
+    if (this.grants.waiting() > 0) return "a grant request waits for an answer";
+    if (this.confirms.waiting() > 0) return "an agent waits for a confirmation";
+    return null;
+  }
+
+  /**
+   * Restarts the outdated local server when nothing would be lost; decides once per app session.
+   * Held: the notice and the confirmation stay as they are.
+   */
+  async autoRestart(): Promise<void> {
+    const status = this.store.backend();
+    if (status?.state !== "outdated" || this._auto() !== "idle") return;
+    this._auto.set("running");
+    try {
+      if (this.liveHere() !== null) return;
+      const result = await this.bridge.invoke<AutoRestartStatus | undefined>("auto_restart_server");
+      if (result?.state === "restarted") {
+        await this.store.ensureBackend();
+        this.actions.notify(
+          `poimen restarted poimen-server ${status.running ?? "?"} as ${status.bundled ?? "?"}; every terminal kept running`,
+          "success",
+        );
+        return;
+      }
+      if (result?.state === "failed") {
+        this._autoError.set(result.reason ?? "poimen-server could not be restarted");
+        // The old server may be gone: ensure_backend starts the bundled one or reports why not.
+        await this.store.ensureBackend();
+      }
+    } catch (error) {
+      this._autoError.set(errorText(error));
+    } finally {
+      this._auto.set("decided");
     }
   }
 

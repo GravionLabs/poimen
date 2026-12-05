@@ -21,6 +21,8 @@ Copies of other versions are removed only when neither a server nor a host runs 
 
 **The first update to the version that ships the host ends the existing terminals once**, because the older server owns its terminals itself and ends them when it is restarted (the confirmation names them). From then on an update keeps the terminals: the new server reconnects to the running hosts.
 
+After an update the old server still runs and is `outdated`. When a restart loses nothing, poimen restarts it by itself and says so in a toast ("poimen restarted poimen-server <old> as <new>; every terminal kept running"): every terminal runs in a host (`survives_restart`), no write grant is active, no MCP wait, scripted run or TUI is connected, and the app holds no prompt draft or pending question (#1293, ADR 0009 amendment). Otherwise the notice "poimen-server <old> is running, <new> is installed" with **Restart server** and **Later** stays as before. At most one automatic attempt per app session; a failed one shows the notice with the error. An `incompatible` server, a newer one and the server of a machine are never restarted by themselves.
+
 A host is not replaced by an update, so a terminal keeps the host version it started with; a fix to the host applies to terminals started after the update. The host version of a running terminal is the `version` of its `hello` message (host protocol in `docs/protocol.md`); the version of an installed host is `poimen-pty-host --version`, and a host running from a copy shows its version in the directory name of its path (`ps`, Task Manager).
 
 ## The script runner (`agent-scripts`)
