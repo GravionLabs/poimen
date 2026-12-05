@@ -11,6 +11,7 @@ import {
 } from "@angular/core";
 import {
   HxButton,
+  HxCheckbox,
   HxField,
   HxInput,
   HxMessage,
@@ -30,6 +31,15 @@ import {
 } from "../core/pinned-scripts-model";
 import type { MachineEvent } from "../core/remote-spaces";
 import { ScriptRuns } from "../core/script-runs";
+import { Schedules } from "../core/schedules";
+import {
+  lastResultText,
+  outcomeSeverity,
+  scriptNextText,
+  scriptScheduleStates,
+  type ScheduleOutcome,
+  type ScriptScheduleState,
+} from "../core/schedules-model";
 import { ScriptSchedules } from "../core/script-schedules";
 import { SettingsStore } from "../core/settings";
 import {
@@ -48,6 +58,24 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { ScriptEditor } from "./script-editor";
 import { ScriptEditorState } from "./script-editor-state";
+
+/** What the row of a script with `triggers` shows of its schedule (#1358). */
+export interface ScriptScheduleView {
+  next: string;
+  last: {
+    outcome: ScheduleOutcome;
+    severity: ReturnType<typeof outcomeSeverity>;
+    tip: string;
+  } | null;
+  /** The switch; `null` where nothing can be switched (a user script). */
+  switch: { root: string; path: string; enabled: boolean } | null;
+  /** Why the script is not scheduled. */
+  reason: string | null;
+  /** The tools a triggered run drops, named. */
+  dropped: string | null;
+}
+
+const PROJECT_SCRIPTS = /[\\/]\.agents[\\/]scripts$/;
 
 /** The "New script" dialog while it is open. */
 interface NewScript {
@@ -70,6 +98,7 @@ interface NewScript {
   imports: [
     DialogShell,
     HxButton,
+    HxCheckbox,
     HxField,
     HxInput,
     HxMessage,
@@ -92,6 +121,7 @@ export class ScriptsView {
   private readonly schedules = inject(ScriptSchedules);
   private readonly settings = inject(SettingsStore);
   private readonly machines = inject(Machines);
+  private readonly scheduleList = inject(Schedules);
   private readonly install = inject(ServerInstall);
   protected readonly state = inject(ScriptEditorState);
 
@@ -157,6 +187,15 @@ export class ScriptsView {
   });
   protected readonly error = signal<string | null>(null);
 
+  /** The script schedules of the local server by script; they follow its list (#1358). */
+  private readonly scheduleStates = computed(() => {
+    const states = new Map<string, ScriptScheduleState>();
+    for (const state of scriptScheduleStates(this.scheduleList.list())) {
+      states.set(`${state.root}\0${state.path}`, state);
+    }
+    return states;
+  });
+
   private run = 0;
 
   constructor() {
@@ -199,6 +238,7 @@ export class ScriptsView {
       seen = written;
       untracked(() => void this.read());
     });
+    this.scheduleList.watch(inject(DestroyRef));
     // The file of a draft kept from an earlier visit may have changed since.
     void this.state.check();
     inject(DestroyRef).onDestroy(() => {
@@ -318,6 +358,62 @@ export class ScriptsView {
       error = e instanceof Error ? e.message : String(e);
     }
     this.creating.update((c) => c && { ...c, busy: false, error });
+  }
+
+  /**
+   * The schedule of `row` for the row of the list; `null` without `triggers` and for the scripts
+   * of a machine, whose schedules this app does not run (the hint above says so, #1097).
+   */
+  protected schedule(row: ScriptRow, place: ScriptPlace): ScriptScheduleView | null {
+    if (row.errors.length > 0 || row.triggers.length === 0 || this.machine() !== null) return null;
+    const dropped =
+      row.droppedTools.length > 0 ? `A triggered run drops: ${row.droppedTools.join(", ")}` : null;
+    if (place === "user") {
+      const reason = "a user script has no schedule; only project scripts are scheduled";
+      return { next: "Not scheduled", last: null, switch: null, reason, dropped };
+    }
+    const projectDir = this.list()?.projectDir;
+    if (!projectDir) return null;
+    const root = projectDir.replace(PROJECT_SCRIPTS, "");
+    const path = `.agents/scripts/${row.fileName}`;
+    const state = this.scheduleStates().get(`${root}\0${path}`);
+    const paused = this.scheduleList.list().paused;
+    let reason: string | null = null;
+    if (row.trust === "untrusted" || row.trust === "changed") reason = "waiting for trust";
+    else if (row.needsScheduleConsent) reason = "needs consent";
+    else if (state?.reason) reason = state.reason;
+    else if (!state) reason = "not registered with the server yet";
+    else if (paused) reason = "paused: all schedules are paused";
+    const view = state ?? { root, path, enabled: true, cron: [] };
+    const last = state?.last;
+    return {
+      next:
+        reason && !paused
+          ? "Not scheduled"
+          : scriptNextText({ ...view, reason: undefined }, paused),
+      last: last
+        ? {
+            outcome: last.outcome,
+            severity: outcomeSeverity(last.outcome),
+            tip: lastResultText(last),
+          }
+        : null,
+      switch: { root, path, enabled: view.enabled },
+      reason,
+      dropped,
+    };
+  }
+
+  /** Writes `triggers.disabledScripts`; a switch that was not written goes back. */
+  protected async toggleSchedule(
+    target: { root: string; path: string },
+    event: Event,
+  ): Promise<void> {
+    const box = event.target as HTMLInputElement;
+    const checked = box.checked;
+    if (!(await this.scheduleList.setScriptEnabled(target.root, target.path, checked))) {
+      box.checked = !checked;
+    }
   }
 
   protected title(row: ScriptRow): string {

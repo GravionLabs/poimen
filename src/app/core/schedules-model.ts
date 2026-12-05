@@ -112,6 +112,57 @@ export function commandSchedules(list: ScheduleList): Schedule[] {
   return list.schedules.filter((s) => (s.kind ?? "command") === "command");
 }
 
+/** The schedules of agent scripts (#1096): one per trigger of a registered script. */
+export function scriptSchedules(list: ScheduleList): Schedule[] {
+  return list.schedules.filter((s) => s.kind === "script");
+}
+
+/** The schedule of one script as the Scripts tab and the settings show it (#1358). */
+export interface ScriptScheduleState {
+  root: string;
+  path: string;
+  /** The switch: `triggers.disabledScripts` does not list the script. */
+  enabled: boolean;
+  /** Why it cannot run; the first reason of its triggers. */
+  reason?: string;
+  /** The soonest next run of its triggers. */
+  next_ms?: number;
+  /** The newest last result of its triggers. */
+  last?: ScheduleResult;
+  cron: string[];
+}
+
+/** The script schedules grouped by script (root and path); a script with two triggers is one. */
+export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] {
+  const states = new Map<string, ScriptScheduleState>();
+  for (const s of scriptSchedules(list)) {
+    if (s.root === undefined || s.path === undefined) continue;
+    const key = `${s.root}\u0000${s.path}`;
+    const state = states.get(key) ?? {
+      root: s.root,
+      path: s.path,
+      enabled: s.enabled,
+      cron: [],
+    };
+    if (s.cron) state.cron.push(`${s.cron} ${s.timezone}`);
+    state.reason ??= s.reason;
+    if (s.next_ms !== undefined && (state.next_ms === undefined || s.next_ms < state.next_ms)) {
+      state.next_ms = s.next_ms;
+    }
+    if (s.last && (!state.last || s.last.at_ms > state.last.at_ms)) state.last = s.last;
+    states.set(key, state);
+  }
+  return [...states.values()];
+}
+
+/** The text of the next run of a script schedule. */
+export function scriptNextText(s: ScriptScheduleState, paused: boolean): string {
+  if (!s.enabled) return "Off";
+  if (s.reason) return "Not scheduled";
+  if (paused) return "Paused";
+  return s.next_ms === undefined ? "Never" : scheduleTime(s.next_ms);
+}
+
 /** A local time as `09:00`, with the day (`Jan 10 09:00`) when it is not the day of `now`. */
 export function shortTime(ms: number, now: number): string {
   const d = new Date(ms);

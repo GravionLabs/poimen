@@ -86,6 +86,20 @@ pub fn set_schedule_enabled(key: String, enabled: bool) -> Result<(), String> {
     })
 }
 
+/// Switches the schedule of the script `path` below the repository `root` on or off in
+/// `triggers.disabledScripts` (#1358); the script file is not touched.
+#[tauri::command]
+pub fn set_script_schedule_enabled(
+    root: String,
+    path: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        poimen_core::schedules::set_script_enabled_text(text, Some(&home), &root, &path, enabled)
+    })
+}
+
 /// Sets the global pause of every schedule (`triggers.paused`).
 #[tauri::command]
 pub fn set_schedules_paused(paused: bool) -> Result<(), String> {

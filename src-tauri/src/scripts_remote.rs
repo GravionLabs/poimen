@@ -57,6 +57,7 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust) -> ScriptRow {
         hidden: None,
         trust: Some(trust),
         needs_schedule_consent: false,
+        dropped_tools: Vec::new(),
         inputs: info
             .inputs
             .into_iter()

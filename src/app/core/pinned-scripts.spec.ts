@@ -23,6 +23,7 @@ const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 const entry = (name: string, more: Partial<ScriptRow> = {}): ScriptEntry => ({

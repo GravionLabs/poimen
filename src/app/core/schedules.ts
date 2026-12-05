@@ -107,6 +107,11 @@ export class Schedules {
     return this.write("set_schedule_enabled", { key, enabled });
   }
 
+  /** The switch of a script schedule: `triggers.disabledScripts`, not the script (#1358). */
+  setScriptEnabled(root: string, path: string, enabled: boolean): Promise<boolean> {
+    return this.write("set_script_schedule_enabled", { root, path, enabled });
+  }
+
   setPaused(paused: boolean): Promise<boolean> {
     return this.write("set_schedules_paused", { paused });
   }

@@ -458,6 +458,7 @@ describe("CommandPalette", () => {
       usesFile: false,
       usesSelection: false,
       needsScheduleConsent: false,
+      droppedTools: [],
       ...more,
     });
     const list = (more: Partial<ScriptList>): ScriptList => ({

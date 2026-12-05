@@ -56,3 +56,15 @@ li p {
   flex-wrap: wrap;
   gap: var(--h-space-2);
 }
+.schedule {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--h-space-3);
+  margin-top: var(--h-space-1);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--h-space-1);
+}

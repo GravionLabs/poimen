@@ -2177,6 +2177,7 @@ pub fn run() {
             schedules::schedules_alerts,
             schedules::schedules_ack_alerts,
             schedules::set_schedule_enabled,
+            schedules::set_script_schedule_enabled,
             schedules::set_schedules_paused,
             project::detected_run,
             repo_info,
