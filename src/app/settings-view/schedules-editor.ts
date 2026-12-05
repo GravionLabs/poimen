@@ -1,10 +1,11 @@
-import { HxCheckbox, HxMessage } from "@gravionlabs/helix-ui";
+import { HxCheckbox, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from "@angular/core";
 import { Schedules } from "../core/schedules";
 import {
   commandSchedules,
   lastResultText,
   nextRunText,
+  scheduleRootKey,
   scriptNextText,
   scriptScheduleStates,
 } from "../core/schedules-model";
@@ -16,7 +17,7 @@ import {
  */
 @Component({
   selector: "app-schedules-editor",
-  imports: [HxCheckbox, HxMessage],
+  imports: [HxCheckbox, HxMessage, HxTag],
   templateUrl: "./schedules-editor.html",
   styleUrls: ["./editor-base.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,8 +37,11 @@ export class SchedulesEditor {
   /** The agent scripts with a schedule, by script, with the switch of `triggers.disabledScripts`. */
   protected readonly scriptRows = computed(() => {
     const list = this.schedules.list();
+    // A machine's script (#1599) is switched under `<machine>::<root>`.
     return scriptScheduleStates(list).map((s) => ({
       ...s,
+      switchRoot: scheduleRootKey(s),
+      where: s.machine === undefined ? s.root : `${s.root} on ${s.machine}`,
       next: scriptNextText(s, list.paused),
       result: lastResultText(s.last),
     }));

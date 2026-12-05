@@ -5,7 +5,7 @@ import { TauriBridge } from "./tauri";
 
 /**
  * The directories of the spaces on this machine, each once. A remote space is left out: its
- * scripts register nothing with the local server (#1097).
+ * scripts are registered by the app's machine connection, with the machine (#1599).
  */
 export function localScriptDirs(spaces: readonly Space[]): string[] {
   const dirs = spaces.filter((s) => s.machine === undefined && !!s.cwd).map((s) => s.cwd as string);

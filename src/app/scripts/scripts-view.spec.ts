@@ -339,6 +339,69 @@ describe("ScriptsView", () => {
       expect(text(item.querySelector("[data-testid=schedule-reason]"))).toContain("user script");
     });
 
+    it("shows the schedule of a machine's script that the local server holds for it (#1599)", async () => {
+      machineList = [box()];
+      // The same root and path on this machine is another script.
+      const remote = entry({
+        key: "box|script|/srv/app|.agents/scripts/timed.md|0 9 * * *|UTC",
+        dir: "/srv/app",
+        root: "/srv/app",
+        machine: "box",
+        last: { outcome: "ok", at_ms: new Date(2026, 0, 10, 9, 0).getTime() },
+      });
+      const local = entry({ root: "/srv/app", dir: "/srv/app", enabled: false });
+      tauri.answer("schedules_list", () => ({ paused: false, schedules: [local, remote] }));
+      const list = listOf({
+        projectDir: "/srv/app/.agents/scripts",
+        userDir: null,
+        project: [timed({ droppedTools: [] })],
+      });
+      const { el, show } = await render(list, "box::far");
+      const item = rows(el)[0]!;
+      expect(text(item.querySelector("[data-testid=schedule-next]"))).toBe(
+        "Next: 2026-01-11 09:00",
+      );
+      expect(text(item.querySelector("[data-testid=schedule-last]"))).toBe("ok");
+      const sw = item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!;
+      expect(sw.checked).toBe(true);
+      sw.checked = false;
+      sw.dispatchEvent(new Event("change"));
+      await show();
+      expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+        { root: "box::/srv/app", path: ".agents/scripts/timed.md", enabled: false },
+      ]);
+    });
+
+    it("offers the schedule consent of a machine's script and asks the machine (#1599)", async () => {
+      machineList = [box()];
+      tauri.answer("schedules_list", () => ({ paused: false, schedules: [] }));
+      tauri.answer("scripts_remote_trust_ask", () => ({
+        name: "timed",
+        path: "/srv/app/.agents/scripts/timed.md",
+        text: "x",
+        hash: "h",
+        changed: false,
+        trusted: true,
+        schedule: null,
+      }));
+      const list = listOf({
+        projectDir: "/srv/app/.agents/scripts",
+        userDir: null,
+        project: [timed({ needsScheduleConsent: true })],
+      });
+      const { el, show } = await render(list, "box::far");
+      const item = rows(el)[0]!;
+      expect(text(item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        "Not scheduled: needs consent",
+      );
+      item.querySelector<HTMLButtonElement>("[data-testid=review-schedule]")!.click();
+      await show();
+      expect(tauri.calls("scripts_remote_trust_ask")).toEqual([
+        { spaceId: "box::far", dir: "/work/box::far", file: "timed.md" },
+      ]);
+      expect(tauri.calls("scripts_trust_ask")).toEqual([]);
+    });
+
     it("shows nothing for a script without triggers", async () => {
       one();
       const { item } = await sched(row("plain", { trust: "trusted" }));
@@ -457,6 +520,7 @@ describe("ScriptsView", () => {
           inputs: {},
           activeFile: null,
           trustedHash: null,
+          schedule: false,
         },
       ]);
       expect(tauri.calls("scripts_run")).toEqual([]);

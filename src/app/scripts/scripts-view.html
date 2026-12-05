@@ -248,7 +248,7 @@
           </button>
         }
       }
-      @if (row.needsScheduleConsent && place === "project" && dir()) {
+      @if (row.needsScheduleConsent && place === "project" && space()?.dir) {
         <button
           type="button"
           hx-button

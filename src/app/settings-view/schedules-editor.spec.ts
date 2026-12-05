@@ -117,6 +117,24 @@ describe("SchedulesEditor", () => {
     expect(tauri.calls("set_schedule_enabled")).toEqual([]);
   });
 
+  it("lists the schedule of a machine's script with the machine and switches it there (#1599)", async () => {
+    const remote = { ...SCRIPT, key: "box|" + SCRIPT.key, machine: "box" };
+    const fixture = await setup(() => ({ ...LIST, schedules: [SCRIPT, remote] }));
+    const host = fixture.nativeElement as HTMLElement;
+    // The same root and path on this machine and on the machine are two scripts.
+    expect(texts(host, "script-next").length).toBe(2);
+    expect(texts(host, "script-machine")).toEqual(["box"]);
+    const box = host.querySelector<HTMLInputElement>(
+      '[aria-label="Run .agents/scripts/tidy.md in /repo on box"]',
+    )!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await fixture.whenStable();
+    expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+      { root: "box::/repo", path: ".agents/scripts/tidy.md", enabled: false },
+    ]);
+  });
+
   it("says why a script is not scheduled and shows a switched off one as off", async () => {
     const waiting = { ...SCRIPT, reason: "the harness copilot cannot run", next_ms: undefined };
     const off = { ...SCRIPT, path: ".agents/scripts/b.md", enabled: false, next_ms: undefined };
