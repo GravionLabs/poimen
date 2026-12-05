@@ -74,3 +74,19 @@ describe("the menu on a line number of the diff", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("the gutter of the diff", () => {
+  const gutterElement = (root: HTMLElement) => {
+    const numbers = root.querySelectorAll<HTMLElement>(".cm-lineNumbers");
+    return numbers[numbers.length - 1].querySelectorAll<HTMLElement>(".cm-gutterElement")[0];
+  };
+
+  it("opens no comment draft on a right click, only the menu", async () => {
+    const { root } = await open();
+    const el = gutterElement(root);
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2 }));
+    expect(root.querySelector(".cm-comment-draft")).toBeNull();
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    expect(root.querySelector(".cm-comment-draft")).not.toBeNull();
+  });
+});
