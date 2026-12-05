@@ -18,7 +18,7 @@ import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
-import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
+import { paneKindIcon, paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { portTags } from "../core/ports";
 import { PortTags } from "../ui/port-tags/port-tags";
@@ -557,7 +557,7 @@ export class SpaceCard {
   }
 
   protected kindIcon(row: PaneRow): IconName {
-    return paneRowIcon(row.pane);
+    return paneKindIcon(row.pane);
   }
 
   protected modelTier(row: PaneRow) {
