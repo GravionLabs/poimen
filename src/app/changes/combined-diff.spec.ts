@@ -88,7 +88,7 @@ async function settle(f: { detectChanges(): void; whenStable(): Promise<unknown>
   }
 }
 
-async function render() {
+async function render(selected?: string) {
   tauri.answer("changes_file", (args) => CONTENT[args?.["path"] as string]);
   TestBed.configureTestingModule({
     providers: [
@@ -105,6 +105,7 @@ async function render() {
   lineComments.follow("/repo");
   const f = TestBed.createComponent(CombinedDiff);
   f.componentRef.setInput("list", FILES);
+  if (selected) f.componentRef.setInput("selected", selected);
   f.detectChanges();
   await settle(f);
   return { f, changes, lineComments, root: f.nativeElement as HTMLElement };
@@ -216,6 +217,25 @@ describe("CombinedDiff", () => {
     f.detectChanges();
     await settle(f);
     expect(scroller.scrollTop).toBe(250);
+  });
+
+  it("scrolls to the file selected before it mounted, and again to the selected file on request", async () => {
+    // Sections 100 px apart, already at the first render.
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const index = FILES.findIndex((file) => file.path === this.dataset["path"]);
+      return Math.max(0, index) * 100;
+    });
+    const { f, root } = await render("d.ts");
+    const scroller = root.querySelector<HTMLElement>(".scroll")!;
+    expect(scroller.scrollTop).toBe(300);
+
+    // The user scrolls away; choosing the selected file again scrolls back to it.
+    scroller.scrollTop = 0;
+    f.componentInstance.scrollTo("d.ts");
+    expect(scroller.scrollTop).toBe(300);
+    vi.restoreAllMocks();
   });
 
   it("hands a comment of the second section to the pending list of the tab", async () => {

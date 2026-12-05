@@ -146,6 +146,8 @@ export class CombinedDiff implements AfterViewInit {
   protected readonly entries = signal<ReadonlyMap<string, Entry>>(new Map());
   private readonly heights = new Map<string, number>();
   private reported: string | null = null;
+  /** A file to scroll to whose section was not rendered yet (before `ngAfterViewInit`, a new list). */
+  private pending: string | null = null;
   /** The next scroll event comes from `scrollTo`: the clicked file stays the one in view. */
   private programmatic = false;
   private observer: IntersectionObserver | null = null;
@@ -183,6 +185,7 @@ export class CombinedDiff implements AfterViewInit {
       const path = this.wanted();
       this.files();
       if (path && path !== this.reported) untracked(() => this.scrollTo(path));
+      else this.pending = null;
     });
     inject(DestroyRef).onDestroy(() => this.observer?.disconnect());
   }
@@ -208,7 +211,15 @@ export class CombinedDiff implements AfterViewInit {
       );
     }
     this.syncObserved();
-    this.sections.changes.subscribe(() => this.syncObserved());
+    this.scrollToPending();
+    this.sections.changes.subscribe(() => {
+      this.syncObserved();
+      this.scrollToPending();
+    });
+  }
+
+  private scrollToPending(): void {
+    if (this.pending !== null) this.scrollTo(this.pending);
   }
 
   private syncObserved(): void {
@@ -282,16 +293,24 @@ export class CombinedDiff implements AfterViewInit {
     return this.sections?.find((s) => s.nativeElement.dataset["path"] === path)?.nativeElement;
   }
 
-  /** Scrolls the section of a file to the top of the view. */
+  /**
+   * Scrolls the section of a file to the top of the view: a file chosen in the list, also the one
+   * already selected. Before the section is rendered the scroll waits for it.
+   */
   scrollTo(path: string): void {
     const el = this.sectionOf(path);
     const scroller = this.host.nativeElement.querySelector<HTMLElement>(".scroll");
-    if (!el || !scroller) return;
+    if (!el || !scroller) {
+      this.pending = path;
+      return;
+    }
+    this.pending = null;
     this.reported = path;
-    // No scroll event fires when the view is already there; the next one is the user's.
-    if (scroller.scrollTop === el.offsetTop) return;
-    this.programmatic = true;
+    const before = scroller.scrollTop;
     scroller.scrollTop = el.offsetTop;
+    // No scroll event fires when the view did not move (already there, or at the end of the
+    // scroll); the next one is the user's.
+    this.programmatic = scroller.scrollTop !== before;
   }
 
   /** The first section whose end is below the top of the view is the file in view. */

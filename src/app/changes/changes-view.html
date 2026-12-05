@@ -250,7 +250,7 @@
         tabindex="-1"
         (click)="clickRow($event, file)"
         (contextmenu)="openFileMenu($event, file.path)"
-        (keydown.enter)="changes.select(file.path)"
+        (keydown.enter)="open(file.path)"
       >
         <span class="status s-{{ file.status }}" [attr.aria-label]="file.status">{{
           statusLetter(file.status)
@@ -363,7 +363,7 @@
         }
       }
       @if (lineComments.pending().length || lineComments.sent().length) {
-        <app-comments-panel (open)="changes.select($event.path)" />
+        <app-comments-panel (open)="open($event.path)" />
       }
     </section>
   </div>

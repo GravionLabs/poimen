@@ -11,6 +11,7 @@ import {
   inject,
   signal,
   untracked,
+  ViewChild,
 } from "@angular/core";
 import {
   HxButton,
@@ -455,6 +456,19 @@ export class ChangesView {
 
   /** Every changed file in one scroll (#1322); persisted like the layout. */
   protected readonly all = this.ui.changesAll;
+  @ViewChild(CombinedDiff) private combined?: CombinedDiff;
+
+  /**
+   * Opens a file from the list or the comments: in the combined diff it scrolls to its section,
+   * also when it is the selected file already, and reads nothing for the hidden single view.
+   */
+  protected open(path: string): void {
+    const combined = this.combined;
+    if (this.all() && combined) {
+      this.changes.selected.set(path);
+      combined.scrollTo(path);
+    } else void this.changes.select(path);
+  }
 
   protected setAll(all: boolean): void {
     this.ui.setChangesAll(all);
@@ -483,7 +497,7 @@ export class ChangesView {
 
   protected clickRow(event: MouseEvent, file: ChangedFile): void {
     this.changes.pick(file.path, event.shiftKey);
-    void this.changes.select(file.path);
+    this.open(file.path);
   }
 
   protected stage(file: ChangedFile): void {
