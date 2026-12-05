@@ -345,9 +345,18 @@ export class SpaceCard {
   @ViewChild(SpaceResources) protected overview!: SpaceResources;
 
   /** The terminals of the space in the order of its rows: the sections of its process overview (#1692). */
-  protected readonly overviewTerminals = computed(() =>
-    (this.space()?.rows ?? []).map((r) => ({ id: r.pane.terminal_id, label: r.name || r.tab })),
-  );
+  protected readonly overviewTerminals = computed(() => {
+    const out: { id: string; label: string }[] = [];
+    const walk = (nodes: readonly HxTreeNode[]) => {
+      for (const n of nodes) {
+        const r = this.row(n).row;
+        out.push({ id: r.pane.terminal_id, label: r.name || r.tab });
+        walk(n.children ?? []);
+      }
+    };
+    walk(this.rows());
+    return out;
+  });
   /** A terminal of the space reports memory or CPU (a remote one only when its machine does). */
   protected readonly hasResources = computed(() =>
     (this.space()?.rows ?? []).some(

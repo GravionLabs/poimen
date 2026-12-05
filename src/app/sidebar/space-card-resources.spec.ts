@@ -160,4 +160,18 @@ describe("process overview of a space (#1692)", () => {
       expect(document.querySelector("section[aria-label='t0']")).toBeNull();
     }
   });
+
+  it("orders the sections like the nested rows of the card", async () => {
+    const { root, fixture } = await setup([
+      { memory_bytes: 10 * MB },
+      { memory_bytes: 20 * MB },
+      { memory_bytes: 30 * MB, started_by: "t0" },
+    ]);
+    button(root)!.click();
+    await flush(fixture);
+    const order = [...document.querySelectorAll("section[aria-label^=t]")].map((e) =>
+      e.getAttribute("aria-label"),
+    );
+    expect(order).toEqual(["t0", "t2", "t1"]);
+  });
 });
