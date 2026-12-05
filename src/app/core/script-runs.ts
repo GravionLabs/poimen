@@ -50,6 +50,8 @@ export interface ScriptTrustRequest extends ScriptAsk {
   /** The space directory and the file name of the project script. */
   dir: string;
   file: string;
+  /** The qualified space of a machine's script (#1599): the trust is stored for that machine. */
+  remoteSpace?: string;
 }
 
 /**
@@ -189,34 +191,52 @@ export class ScriptRuns {
    * The trust dialog for the schedule consent of a project script, opened from the Scripts tab
    * ("Schedule needs consent"): no run follows the answer.
    */
-  async askSchedule(row: ScriptRow, dir: string): Promise<void> {
+  async askSchedule(row: ScriptRow, dir: string, spaceId?: string): Promise<void> {
+    // A space of a machine reads the file there and keeps its trust for that machine (#1599).
+    const remoteSpace =
+      spaceId !== undefined && splitId(spaceId).machine !== undefined ? spaceId : undefined;
+    const where = remoteSpace === undefined ? {} : { remoteSpace };
     try {
-      const ask = await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", {
-        dir,
-        file: row.fileName,
-      });
-      this._trust.set({ ...ask, run: null, dir, file: row.fileName });
+      const ask =
+        remoteSpace === undefined
+          ? await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", { dir, file: row.fileName })
+          : await this.bridge.invoke<ScriptAsk>("scripts_remote_trust_ask", {
+              spaceId: remoteSpace,
+              dir,
+              file: row.fileName,
+            });
+      this._trust.set({ ...ask, run: null, dir, file: row.fileName, ...where });
     } catch (err) {
       this.spaces.fail(`Script: ${row.name}: ${errorText(err)}`);
     }
   }
 
   private async storeTrust(request: ScriptTrustRequest, schedule: boolean): Promise<void> {
-    const { dir, file, hash, name } = request;
+    const { dir, file, hash, name, remoteSpace } = request;
+    const where = remoteSpace === undefined ? {} : { remoteSpace };
     let outcome: ScriptTrustOutcome;
     try {
-      outcome = await this.bridge.invoke<ScriptTrustOutcome>("scripts_trust", {
-        dir,
-        file,
-        hash,
-        schedule,
-      });
+      outcome =
+        remoteSpace === undefined
+          ? await this.bridge.invoke<ScriptTrustOutcome>("scripts_trust", {
+              dir,
+              file,
+              hash,
+              schedule,
+            })
+          : await this.bridge.invoke<ScriptTrustOutcome>("scripts_remote_trust", {
+              spaceId: remoteSpace,
+              dir,
+              file,
+              hash,
+              schedule,
+            });
     } catch (err) {
       this.spaces.fail(`Script: ${name} was not trusted: ${errorText(err)}`);
       return;
     }
     if (outcome.status === "ask") {
-      this._trust.set({ ...outcome, run: null, dir, file });
+      this._trust.set({ ...outcome, run: null, dir, file, ...where });
       return;
     }
     this.reportSchedule(name, outcome.scheduleError);
@@ -260,6 +280,7 @@ export class ScriptRuns {
               inputs,
               activeFile,
               trustedHash,
+              schedule,
             });
     } catch (err) {
       this.starting--;

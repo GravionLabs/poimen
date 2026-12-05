@@ -56,6 +56,7 @@ const row = (file: string): ScriptRow => ({
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
 });
 
 function backend(): void {

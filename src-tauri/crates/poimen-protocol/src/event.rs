@@ -209,6 +209,17 @@ pub enum Event {
     /// A file of `.agents/scripts/` of the repository `root` changed (#1097), after a `scripts.list`.
     #[serde(rename = "scripts.changed")]
     ScriptsChanged { root: String },
+    /// A due time of the script schedule of a remote machine (#1359, protocol 15), sent to the
+    /// apps: one of them takes it with `schedule.claim` and starts the run on the machine.
+    /// Sent again while it stays pending, to an app that subscribed since and every minute.
+    #[serde(rename = "schedule.due")]
+    ScheduleDue {
+        machine: String,
+        root: String,
+        path: String,
+        sha256: String,
+        due_ms: u64,
+    },
     /// A `terminal.list` saw other listening ports of a running terminal than the one before
     /// (#1375); `listening_ports` is the full sorted list, empty when none are left.
     #[serde(rename = "terminal.ports_changed")]

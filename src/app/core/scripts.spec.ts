@@ -94,6 +94,7 @@ const script = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 

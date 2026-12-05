@@ -37,6 +37,9 @@ pub struct ScriptRow {
     /// A trusted project script with `triggers` whose content has no schedule consent (#1357): it
     /// runs by hand, and its schedule waits for the consent.
     pub needs_schedule_consent: bool,
+    /// The tools of the script a triggered run does not get (#1358): the ones the harness's
+    /// triggered list leaves out. Empty without `triggers`, and for a harness with no such list.
+    pub dropped_tools: Vec<String>,
     /// The declared inputs, by name; a run asks for them first (#1094).
     pub inputs: Vec<ScriptInput>,
     /// The prompt uses `{file}`: a run needs a file.
@@ -73,14 +76,39 @@ pub(crate) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The entries of `tools` whose tool the triggered list of the harness does not hold (ADR 0020
+/// "Tools of a triggered run"). A rule that only narrows a listed tool is the runner's to judge.
+fn dropped_tools_of(harness: &str, tools: &[String]) -> Vec<String> {
+    let config = dir::user_config_dir().map(|d| d.join("config.json"));
+    let Ok(found) = agent_scripts::harness::find(harness, &[], config.as_deref()) else {
+        return Vec::new();
+    };
+    let Some(limits) = found.triggered else {
+        return Vec::new();
+    };
+    tools
+        .iter()
+        .filter(|entry| {
+            let name = entry.split('(').next().unwrap_or(entry);
+            !limits
+                .read_tools
+                .iter()
+                .chain(&limits.write_tools)
+                .any(|t| t == name)
+        })
+        .cloned()
+        .collect()
+}
+
 fn row(entry: Entry) -> ScriptRow {
     let name = entry.name().to_owned();
     let mut inputs = Vec::new();
     let (mut uses_file, mut uses_selection) = (false, false);
+    let mut dropped_tools = Vec::new();
     let (file, description, harness, triggers, errors) = match entry.script {
         Ok(s) => {
             // `{ schedule, timezone }` (ADR 0020); the library keeps the entries as written.
-            let triggers = s
+            let triggers: Vec<String> = s
                 .triggers
                 .iter()
                 .map(|t| {
@@ -92,6 +120,9 @@ fn row(entry: Entry) -> ScriptRow {
                     }
                 })
                 .collect();
+            if !triggers.is_empty() {
+                dropped_tools = dropped_tools_of(&s.harness, &s.tools);
+            }
             inputs = s
                 .inputs
                 .iter()
@@ -126,6 +157,7 @@ fn row(entry: Entry) -> ScriptRow {
         hidden: None,
         trust: None,
         needs_schedule_consent: false,
+        dropped_tools,
         inputs,
         uses_file,
         uses_selection,

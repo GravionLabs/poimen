@@ -36,6 +36,7 @@ const row = {
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
 } as const;
 
 async function setup(

@@ -37,3 +37,44 @@
     <p class="hint">No schedule. A schedule that cannot run is named in the settings warnings.</p>
   }
 </section>
+<section aria-label="Script schedules" data-testid="script-schedules">
+  <h3>Agent scripts</h3>
+  @if (scriptRows().length > 0) {
+    <ul class="rows" aria-label="Script schedules">
+      @for (s of scriptRows(); track s.switchRoot + s.path) {
+        <li class="row-item" data-testid="script-schedule">
+          <label class="check">
+            <input
+              hx-checkbox
+              type="checkbox"
+              [checked]="s.enabled"
+              [attr.aria-label]="'Run ' + s.path + ' in ' + s.where"
+              (change)="toggleScript(s.switchRoot, s.path, $event)"
+            />
+            <strong>{{ s.path }}</strong>
+          </label>
+          <span class="hint">{{ s.root }}</span>
+          @if (s.machine; as m) {
+            <hx-tag severity="secondary" data-testid="script-machine">{{ m }}</hx-tag>
+          }
+          @if (s.cron.length > 0) {
+            <span class="hint"
+              ><code>{{ s.cron.join("; ") }}</code></span
+            >
+          }
+          <span class="spacer"></span>
+          <span data-testid="script-next">Next: {{ s.next }}</span>
+          <span data-testid="script-last">Last: {{ s.result }}</span>
+          @if (s.reason; as why) {
+            <span class="hint" data-testid="script-reason">Not scheduled: {{ why }}</span>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="hint">
+      No agent script is scheduled. A script with <code>triggers</code> is scheduled once you
+      consent to it in the Scripts tab.
+    </p>
+  }
+</section>

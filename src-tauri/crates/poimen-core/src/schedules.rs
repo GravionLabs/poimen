@@ -356,6 +356,51 @@ pub fn set_enabled_text(
     set_key_text(text, "schedules", &value)
 }
 
+/// The config `text` with the schedule of the script `path` (relative to `root`) switched on or
+/// off in `triggers.disabledScripts` (#1358); the script file and every other key stay as they
+/// are. A root written as `~/…` is matched by its expansion; a root left without a path is removed.
+pub fn set_script_enabled_text(
+    text: &str,
+    home: Option<&Path>,
+    root: &str,
+    path: &str,
+    enabled: bool,
+) -> Result<String, String> {
+    let config: Value =
+        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+    let path = script_path(path);
+    if path.is_empty() {
+        return Err("the script path is empty".into());
+    }
+    let mut roots = match config.pointer("/triggers/disabledScripts") {
+        None => serde_json::Map::new(),
+        Some(Value::Object(roots)) => roots.clone(),
+        Some(_) => return Err("triggers.disabledScripts in config.json is not an object".into()),
+    };
+    let wanted = expand_home(root.trim(), home);
+    let name = roots
+        .keys()
+        .find(|k| expand_home(k.trim(), home) == wanted)
+        .cloned()
+        .unwrap_or_else(|| wanted.clone());
+    let mut paths: Vec<Value> = match roots.get(&name) {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items.clone(),
+        Some(_) => return Err(format!("triggers.disabledScripts.{name} is not an array")),
+    };
+    paths.retain(|p| p.as_str().map(script_path).as_deref() != Some(path.as_str()));
+    if !enabled {
+        paths.push(Value::String(path));
+    }
+    if paths.is_empty() {
+        roots.remove(&name);
+    } else {
+        roots.insert(name, Value::Array(paths));
+    }
+    let value = serde_json::to_string_pretty(&Value::Object(roots)).map_err(|e| e.to_string())?;
+    set_path_text(text, &["triggers", "disabledScripts"], &value)
+}
+
 /// The config `text` with the global pause `triggers.paused` set.
 pub fn set_paused_text(text: &str, paused: bool) -> Result<String, String> {
     set_path_text(text, &["triggers", "paused"], &paused.to_string())

@@ -34,6 +34,7 @@ const row = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 const input = (name: string, more: Partial<ScriptInput> = {}): ScriptInput => ({
@@ -371,6 +372,7 @@ describe("ScriptRuns", () => {
           inputs: {},
           activeFile: null,
           trustedHash: null,
+          schedule: false,
         },
       ]);
       expect(calls()).toEqual([]);
@@ -401,6 +403,36 @@ describe("ScriptRuns", () => {
       });
       await runs.answerTrust("manual");
       expect(remoteCalls().at(-1)).toMatchObject({ trustedHash: "h1" });
+    });
+
+    it("passes the schedule consent of the dialog to the machine's run (#1599)", async () => {
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      tauri.answer("scripts_remote_run", (a) =>
+        a?.["trustedHash"] === "h1"
+          ? { status: "started", terminalId: "box::t7", name: "review" }
+          : asks({ schedule }),
+      );
+      runs.start(row(), "project", "box::s1", "/srv/app");
+      await flush();
+      await runs.answerTrust("schedule");
+      expect(remoteCalls().at(-1)).toMatchObject({ trustedHash: "h1", schedule: true });
+    });
+
+    it("reviews the schedule of a machine's script there and stores the consent there (#1599)", async () => {
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      tauri.answer("scripts_remote_trust_ask", () => ({ ...asks({ schedule }), trusted: true }));
+      tauri.answer("scripts_remote_trust", () => ({ status: "trusted" }));
+      await runs.askSchedule(row(), "/srv/app", "box::s1");
+      expect(tauri.calls("scripts_remote_trust_ask")).toEqual([
+        { spaceId: "box::s1", dir: "/srv/app", file: "review.md" },
+      ]);
+      expect(runs.trust()).toMatchObject({ remoteSpace: "box::s1", run: null });
+      await runs.answerTrust("schedule");
+      expect(tauri.calls("scripts_remote_trust")).toEqual([
+        { spaceId: "box::s1", dir: "/srv/app", file: "review.md", hash: "h1", schedule: true },
+      ]);
+      expect(tauri.calls("scripts_trust")).toEqual([]);
+      expect(remoteCalls()).toEqual([]);
     });
 
     it("names the machine in the end notification of the run", async () => {

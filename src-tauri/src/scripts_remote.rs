@@ -4,9 +4,11 @@
 //! and runs `agent-scripts run …` as a new terminal on that machine. The file is read once on the
 //! machine: the hash of that read is what trust stores and what the runner is told to expect.
 //! Remote scripts are read-only, there are no user scripts of a machine, and a `{selection}`
-//! cannot be passed yet.
+//! cannot be passed yet. The schedule consent of a machine's script (#1599) is stored under the
+//! same key and registers its schedule with the local server (`crate::schedules::remote`).
 
 use super::run::{Ask, Outcome, run_argv};
+use super::schedule::TrustOutcome;
 use super::{ScriptInput, ScriptList, ScriptRow};
 use crate::SharedMachines;
 use crate::backend::Backend;
@@ -45,7 +47,10 @@ fn on_machine(root: &str, relative: &str) -> String {
     format!("{}/{relative}", root.trim_end_matches('/'))
 }
 
-fn row(info: ScriptInfo, root: &str, trust: ScriptTrust) -> ScriptRow {
+fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> ScriptRow {
+    // A trusted script with `triggers` whose content has no schedule consent (#1357, #1599).
+    let needs_schedule_consent =
+        trust == ScriptTrust::Trusted && !info.triggers.is_empty() && !consented;
     ScriptRow {
         path: on_machine(root, &info.path),
         file_name: info.file_name,
@@ -56,7 +61,8 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust) -> ScriptRow {
         errors: info.errors,
         hidden: None,
         trust: Some(trust),
-        needs_schedule_consent: false,
+        needs_schedule_consent,
+        dropped_tools: Vec::new(),
         inputs: info
             .inputs
             .into_iter()
@@ -81,7 +87,9 @@ pub fn list_rows(machine: &str, listing: ScriptListing, trusted: &TrustedScripts
         .into_iter()
         .map(|info| {
             let trust = script_trust_hash(trusted, &key, &info.path, &info.sha256);
-            row(info, &listing.root, trust)
+            let consented = (trusted.get(&key).and_then(|f| f.get(&info.path)))
+                .is_some_and(|t| t.schedule && t.sha256 == info.sha256);
+            row(info, &listing.root, trust, consented)
         })
         .collect();
     ScriptList {
@@ -102,6 +110,8 @@ pub struct Request {
     pub active_file: Option<String>,
     /// The hash the user trusted in the dialog.
     pub trusted_hash: Option<String>,
+    /// The dialog's answer included the schedule consent (#1599).
+    pub schedule: bool,
 }
 
 /// What [`prepare`] decided.
@@ -159,21 +169,7 @@ pub fn prepare(
     let state = script_trust_hash(trusted, &key, &script.path, hash);
     let trust = state != ScriptTrust::Trusted;
     if trust && request.trusted_hash.as_deref() != Some(hash.as_str()) {
-        let text = if read.frontmatter.is_empty() {
-            read.prompt.clone()
-        } else {
-            format!("---\n{}---\n{}", read.frontmatter, read.prompt)
-        };
-        return Ok(Prepared::Ask(Ask {
-            name: script.name.clone(),
-            path,
-            text,
-            hash: hash.clone(),
-            changed: state == ScriptTrust::Changed,
-            // The schedule consent is local only for now.
-            trusted: false,
-            schedule: None,
-        }));
+        return Ok(Prepared::Ask(ask_of(read, state)));
     }
     // Only what the script declares, as for a local run.
     let inputs: BTreeMap<String, String> = request
@@ -196,6 +192,42 @@ pub fn prepare(
         argv,
         trust,
     })
+}
+
+/// What the trust dialog shows of the read `read` whose trust is `state`, with its schedule.
+pub fn ask_of(read: &ScriptReadResult, state: ScriptTrust) -> Ask {
+    let script = &read.script;
+    let text = if read.frontmatter.is_empty() {
+        read.prompt.clone()
+    } else {
+        format!("---\n{}---\n{}", read.frontmatter, read.prompt)
+    };
+    Ask {
+        name: script.name.clone(),
+        path: on_machine(&read.root, &script.path),
+        text,
+        hash: script.sha256.clone(),
+        changed: state == ScriptTrust::Changed,
+        trusted: state == ScriptTrust::Trusted,
+        schedule: crate::schedules::remote::schedule_ask_of(read),
+    }
+}
+
+/// Stores the trust of the read `read` of `machine` (with the schedule consent when `schedule`
+/// is set and the script has `triggers`) and registers or removes its schedule with the local
+/// server; the error of that registration.
+fn store_trust(
+    machine: &str,
+    read: &ScriptReadResult,
+    schedule: bool,
+) -> Result<Option<String>, String> {
+    let home = crate::home_dir().ok_or("the home directory is not known")?;
+    let key = machine_root(machine, &read.root);
+    let consent = schedule && !read.script.triggers.is_empty();
+    trust_script_hash(&home, &key, &read.script.path, &read.script.sha256, consent)?;
+    let store = trusted_scripts(&home);
+    let local = poimen_client::Client::default();
+    Ok(crate::schedules::remote::sync(&local, &store, machine, read).err())
 }
 
 fn trusted_store() -> TrustedScripts {
@@ -229,6 +261,7 @@ pub async fn scripts_remote_list(
 /// An untrusted or changed script answers `ask` with what was read; asking again with
 /// `trusted_hash` set to its hash stores the trust and runs it.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn scripts_remote_run(
     machines: State<'_, SharedMachines>,
     space_id: String,
@@ -237,6 +270,7 @@ pub async fn scripts_remote_run(
     inputs: Option<BTreeMap<String, String>>,
     active_file: Option<String>,
     trusted_hash: Option<String>,
+    schedule: Option<bool>,
 ) -> Result<Outcome, String> {
     let (Some(machine), own_space) = crate::machines::split_id(&space_id) else {
         return Err(format!("{space_id} is not a space of a machine"));
@@ -253,28 +287,107 @@ pub async fn scripts_remote_run(
             inputs: inputs.unwrap_or_default(),
             active_file,
             trusted_hash,
+            schedule: schedule.unwrap_or(false),
         };
         match prepare(&machine, &read, &dir, &trusted_store(), &request)? {
             Prepared::Ask(ask) => Ok(Outcome::Ask(ask)),
             Prepared::Ready { name, argv, trust } => {
-                if trust {
-                    let home = crate::home_dir().ok_or("the home directory is not known")?;
-                    let key = machine_root(&machine, &read.root);
-                    trust_script_hash(&home, &key, &read.script.path, &read.script.sha256, false)?;
-                }
+                let schedule_error = if trust {
+                    store_trust(&machine, &read, request.schedule)?
+                } else {
+                    None
+                };
                 let terminal = backend
                     .create_program_terminal(&own_space, &dir, &name, &argv)?
                     .ok_or("the machine did not report the new pane")?;
                 Ok(Outcome::Started {
                     terminal_id: format!("{machine}::{terminal}"),
                     name,
-                    schedule_error: None,
+                    schedule_error,
                 })
             }
         }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The trust dialog of the project script `file` of the space `space_id` of a machine, without a
+/// run: "Review schedule" of the Scripts tab (#1599).
+#[tauri::command]
+pub async fn scripts_remote_trust_ask(
+    machines: State<'_, SharedMachines>,
+    space_id: String,
+    dir: String,
+    file: String,
+) -> Result<Ask, String> {
+    let (machine, backend) = machine_of(&machines, &space_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = backend.agent_client().ok_or("no client for the machine")?;
+        let path = format!("{PROJECT_SCRIPTS}/{file}");
+        let read = client
+            .scripts_read(&dir, &path)
+            .map_err(|e| error_text(&machine, e))?;
+        let key = machine_root(&machine, &read.root);
+        let state = script_trust_hash(
+            &trusted_store(),
+            &key,
+            &read.script.path,
+            &read.script.sha256,
+        );
+        Ok(ask_of(&read, state))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Answers the trust dialog of [`scripts_remote_trust_ask`]: stores the trust (with the schedule
+/// consent when `schedule` is set) when the file on the machine still has the hash `hash`, then
+/// registers or removes its schedule; another content asks again and stores nothing.
+#[tauri::command]
+pub async fn scripts_remote_trust(
+    machines: State<'_, SharedMachines>,
+    space_id: String,
+    dir: String,
+    file: String,
+    hash: String,
+    schedule: bool,
+) -> Result<TrustOutcome, String> {
+    let (machine, backend) = machine_of(&machines, &space_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = backend.agent_client().ok_or("no client for the machine")?;
+        let path = format!("{PROJECT_SCRIPTS}/{file}");
+        let read = client
+            .scripts_read(&dir, &path)
+            .map_err(|e| error_text(&machine, e))?;
+        if read.script.sha256 != hash {
+            let key = machine_root(&machine, &read.root);
+            let state = script_trust_hash(
+                &trusted_store(),
+                &key,
+                &read.script.path,
+                &read.script.sha256,
+            );
+            return Ok(TrustOutcome::Ask(ask_of(&read, state)));
+        }
+        Ok(TrustOutcome::Trusted {
+            schedule_error: store_trust(&machine, &read, schedule)?,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The machine of the qualified space id and its connected backend.
+fn machine_of(
+    machines: &SharedMachines,
+    space_id: &str,
+) -> Result<(String, std::sync::Arc<crate::poimen_backend::PoimenBackend>), String> {
+    let (Some(machine), _) = crate::machines::split_id(space_id) else {
+        return Err(format!("{space_id} is not a space of a machine"));
+    };
+    let backend = machines.connected_backend(machine)?;
+    Ok((machine.to_owned(), backend))
 }
 
 #[cfg(test)]

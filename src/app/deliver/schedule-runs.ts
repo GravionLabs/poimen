@@ -9,7 +9,7 @@ const SHOWN = 20;
 
 /**
  * "Scheduled runs" of the Runs view (#1000): the runs `poimen-server` started for the user's
- * schedules, marked with the trigger "schedule". The view renders it only with a run and keeps
+ * schedules, marked with the trigger "schedule", and the machine of a remote script's run. The view renders it only with a run and keeps
  * `Schedules` read. Its styles are in `src/styles.css`, like those of the lead runs.
  */
 @Component({
@@ -29,11 +29,16 @@ export class ScheduleRuns {
     return this.schedules
       .runs()
       .slice(0, SHOWN)
-      .map((r: ScheduledRun) => ({
-        ...r,
-        severity: outcomeSeverity(r.outcome),
-        time: scheduleTime(r.started_ms),
-        open: open.has(r.terminal_id),
-      }));
+      .map((r: ScheduledRun) => {
+        // The terminal of a machine's run (#1599) is known qualified as `<machine>::<id>`.
+        const pane = r.machine === undefined ? r.terminal_id : `${r.machine}::${r.terminal_id}`;
+        return {
+          ...r,
+          pane,
+          severity: outcomeSeverity(r.outcome),
+          time: scheduleTime(r.started_ms),
+          open: open.has(pane),
+        };
+      });
   });
 }

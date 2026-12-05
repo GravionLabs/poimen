@@ -33,6 +33,8 @@ export interface ScriptRow {
    * schedule waits for the consent.
    */
   needsScheduleConsent: boolean;
+  /** The tools of the script a triggered run does not get (#1358). */
+  droppedTools: readonly string[];
   /** The declared inputs; a run asks for them first. */
   inputs: readonly ScriptInput[];
   /** The prompt uses `{file}`. */

@@ -294,8 +294,8 @@ importers:
         specifier: ^22.3.0
         version: 22.3.0(@angular/compiler@22.3.0)(typescript@6.0.3)
       '@gravionlabs/helix-lint':
-        specifier: 22.12.0
-        version: 22.12.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)
+        specifier: 22.15.0
+        version: 22.15.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -1019,8 +1019,8 @@ packages:
       '@tauri-apps/plugin-updater':
         optional: true
 
-  '@gravionlabs/helix-lint@22.12.0':
-    resolution: {integrity: sha512-IuKx4AyqAs/GQsZVhnlH+121jl70+yH5LRAC9PS92+Zg7qiLt/S02abjwiFYTawfFqS9rYYn4ggIBTHDGc8Zbg==}
+  '@gravionlabs/helix-lint@22.15.0':
+    resolution: {integrity: sha512-uFKTuP/hzaUCMIJ7YaySagDvAMEWfgmSst7s0wU7vDqxINipPVEXbLcHExlLJ9/knQttMy8N60aFKvUGmqnU2Q==}
     peerDependencies:
       '@angular-eslint/template-parser': ^22
       eslint: ^10
@@ -5022,7 +5022,7 @@ snapshots:
     optionalDependencies:
       '@tauri-apps/api': 2.12.4
 
-  '@gravionlabs/helix-lint@22.12.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)':
+  '@gravionlabs/helix-lint@22.15.0(@angular-eslint/template-parser@22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3))(eslint@10.14.0(supports-color@8.1.1))(stylelint@18.0.0)':
     dependencies:
       '@angular-eslint/template-parser': 22.6.0(eslint@10.14.0(supports-color@8.1.1))(typescript@6.0.3)
       eslint: 10.14.0(supports-color@8.1.1)

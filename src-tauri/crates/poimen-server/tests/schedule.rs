@@ -3,10 +3,13 @@
 //!
 //! Unix-only like `agent.rs`: the fake command is a shell script. The schedules of agent scripts
 //! are in `schedule/scripts.rs` (registration, #1096) and `schedule/script_runs.rs` (firing with a
-//! fake `agent-scripts` runner, #1597).
+//! fake `agent-scripts` runner, #1597); the handoff of a machine's script to an app is in
+//! `schedule/remote.rs` (#1359).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/remote.rs"]
+mod remote;
 #[path = "schedule/script_runs.rs"]
 mod script_runs;
 #[path = "schedule/scripts.rs"]

@@ -180,13 +180,13 @@ body {
 
 /* Buttons (helix-ui `button[hx-button]`), tags and fields: one control height, small buttons in dense rows */
 
-button.hx-button {
+.hx-button {
   min-height: var(--control-height);
   padding-block: 0;
   font-size: var(--h-font-size-xs);
 }
 
-button.hx-button.hx-button-icon-only {
+.hx-button.hx-button-icon-only {
   width: var(--control-height);
 }
 
@@ -322,7 +322,7 @@ app-tab-head .spinner.silent svg {
   font-size: var(--h-font-size-xs);
 }
 
-:where(input.hx-input.hx-input-sm) {
+:where(.hx-input.hx-input-sm:not(.hx-input-group)) {
   height: var(--control-height);
   padding-block: 0;
 }
@@ -366,8 +366,7 @@ dialog.dialog label {
   gap: var(--h-space-1);
 }
 
-dialog.dialog label:has(> input[type="checkbox"]),
-dialog.dialog label:has(> input[type="radio"]) {
+dialog.dialog label:has(> :is([hx-checkbox], [hx-radio])) {
   flex-direction: row;
   align-items: center;
 }

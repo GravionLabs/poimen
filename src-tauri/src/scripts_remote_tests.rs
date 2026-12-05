@@ -61,6 +61,7 @@ fn a_trusted_script_runs_the_runner_of_the_machine_with_the_hash_of_the_read() {
         ]),
         active_file: Some("/srv/app/src/a.rs".into()),
         trusted_hash: None,
+        schedule: false,
     };
     let store = trusted("build::/srv/app", HASH);
     let (argv, trust) =
@@ -191,6 +192,50 @@ fn the_list_has_the_project_scripts_with_the_trust_of_the_machine_only() {
     assert_eq!(list.project[0].path, "/srv/app/.agents/scripts/review.md");
     assert_eq!(list.project[0].trust, Some(ScriptTrust::Trusted));
     assert_eq!(list.project[1].trust, Some(ScriptTrust::Untrusted));
+}
+
+#[test]
+fn a_trusted_script_with_triggers_needs_the_schedule_consent_of_its_machine() {
+    let scheduled = |name: &str| {
+        let mut i = info(name);
+        i.triggers = vec!["schedule 0 3 * * * (UTC)".into()];
+        i
+    };
+    let listing = ScriptListing {
+        root: "/srv/app".into(),
+        dir_exists: true,
+        scripts: vec![scheduled("review"), scheduled("other"), info("plain")],
+        errors: Vec::new(),
+    };
+    let store = poimen_core::script_trust::parse_trusted_scripts(&json!({
+        "build::/srv/app": {
+            ".agents/scripts/review.md": {"sha256": HASH, "schedule": true},
+            ".agents/scripts/other.md": HASH,
+            ".agents/scripts/plain.md": HASH,
+        }
+    }));
+    let list = list_rows("build", listing, &store);
+    let needs: Vec<bool> = list
+        .project
+        .iter()
+        .map(|r| r.needs_schedule_consent)
+        .collect();
+    assert_eq!(needs, [false, true, false]);
+}
+
+#[test]
+fn the_dialog_of_a_remote_script_shows_its_schedule_and_its_trust() {
+    let mut read = read(info("review"));
+    read.frontmatter =
+        "name: review\nharness: claude\ntriggers:\n  - schedule: \"0 3 * * *\"\n    timezone: UTC\n"
+            .into();
+    let ask = ask_of(&read, ScriptTrust::Trusted);
+    assert!(ask.trusted && !ask.changed);
+    assert_eq!(ask.path, "/srv/app/.agents/scripts/review.md");
+    assert_eq!(
+        ask.schedule.expect("a schedule").triggers[0].cron,
+        "0 3 * * *"
+    );
 }
 
 #[test]
