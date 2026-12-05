@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 import { TestBed, getTestBed } from "@angular/core/testing";
-import {
-  BrowserTestingModule,
-  platformBrowserTesting,
-} from "@angular/platform-browser/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ConflictView, conflictCount } from "./conflict-view";
 
@@ -23,14 +20,10 @@ beforeAll(() => {
   };
   Range.prototype.getClientRects = () => empty as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
-  getTestBed().initTestEnvironment(
-    BrowserTestingModule,
-    platformBrowserTesting(),
-  );
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
-const block = (n: number) =>
-  `<<<<<<< HEAD\nmine${n}\n=======\ntheirs${n}\n>>>>>>> other\n`;
+const block = (n: number) => `<<<<<<< HEAD\nmine${n}\n=======\ntheirs${n}\n>>>>>>> other\n`;
 
 function mount(content: string, jump: unknown = null) {
   const fixture = TestBed.createComponent(ConflictView);
@@ -40,8 +33,7 @@ function mount(content: string, jump: unknown = null) {
   fixture.detectChanges();
   return fixture;
 }
-const text = (el: HTMLElement, sel: string) =>
-  el.querySelector(sel)?.textContent?.trim();
+const text = (el: HTMLElement, sel: string) => el.querySelector(sel)?.textContent?.trim();
 
 describe("ConflictView", () => {
   it("counts and wraps through the conflicts", () => {
@@ -61,11 +53,21 @@ describe("ConflictView", () => {
     expect(count()).toBe("3 of 3");
   });
 
+  it("keeps the same editor across steps", () => {
+    const fixture = mount(`${block(1)}x\n${block(2)}`);
+    const el = fixture.nativeElement as HTMLElement;
+    const content = el.querySelector(".cm-content");
+    expect(content).not.toBeNull();
+    (el.querySelector(".next") as HTMLElement).click();
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(el.querySelector(".cm-content")).toBe(content);
+    expect(el.querySelectorAll(".cm-editor").length).toBe(1);
+  });
+
   it("ignores the jump present at mount", () => {
     const fixture = mount(`${block(1)}x\n${block(2)}`, { step: "previous" });
-    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe(
-      "1 of 2",
-    );
+    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe("1 of 2");
   });
 
   it("starts at the first conflict when the content changes", () => {
@@ -74,9 +76,7 @@ describe("ConflictView", () => {
     fixture.componentInstance.step(1);
     fixture.componentInstance.content = `${block(4)}x\n${block(5)}x\n${block(6)}`;
     fixture.detectChanges();
-    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe(
-      "1 of 3",
-    );
+    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe("1 of 3");
   });
 
   it("colors the parts and labels the markers", () => {

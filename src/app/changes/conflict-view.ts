@@ -10,17 +10,16 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
-import { HxTheme } from "@gravionlabs/helix-ui";
-import { EditorState } from "@codemirror/state";
+import { HxButton, HxTheme } from "@gravionlabs/helix-ui";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import { diffThemeRules } from "./diff-editor";
 import { conflictExtension, conflictThemeRules } from "./conflict-extension";
 import { parseConflicts } from "./conflict-markers";
 import type { DiffJump } from "./changes";
-import { Compartment } from "@codemirror/state";
 
 /** The count of the toolbar: "2 of 5". */
 export function conflictCount(active: number, total: number): string {
@@ -89,9 +88,7 @@ export class ConflictView {
   protected readonly active = computed(() =>
     Math.min(this.index(), Math.max(0, this.conflicts().length - 1)),
   );
-  protected readonly count = computed(() =>
-    conflictCount(this.active(), this.conflicts().length),
-  );
+  protected readonly count = computed(() => conflictCount(this.active(), this.conflicts().length));
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
@@ -103,7 +100,8 @@ export class ConflictView {
       const text = this.text();
       const dark = this.hxTheme.dark();
       const path = this.filePath();
-      this.build(text, dark, path);
+      // Only text, theme and path rebuild; a step must keep the view (and its focus).
+      untracked(() => this.build(text, dark, path));
     });
     inject(DestroyRef).onDestroy(() => this.dispose());
   }
@@ -130,9 +128,7 @@ export class ConflictView {
   private build(text: string, dark: boolean, path: string): void {
     this.dispose();
     const language = new Compartment();
-    const parent =
-      this.host.nativeElement.querySelector(".editor") ??
-      this.host.nativeElement;
+    const parent = this.host.nativeElement.querySelector(".editor") ?? this.host.nativeElement;
     this.view = new EditorView({
       parent,
       doc: text,
@@ -141,10 +137,7 @@ export class ConflictView {
         diffHighlight(),
         lineNumbers(),
         EditorState.readOnly.of(true),
-        EditorView.theme(
-          { ...diffThemeRules(), ...conflictThemeRules() },
-          { dark },
-        ),
+        EditorView.theme({ ...diffThemeRules(), ...conflictThemeRules() }, { dark }),
         EditorView.lineWrapping,
         conflictExtension(() => this.active()),
       ],
