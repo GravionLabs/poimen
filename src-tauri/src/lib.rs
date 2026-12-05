@@ -2167,6 +2167,7 @@ pub fn run() {
             get_task_modes,
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
+            worktree_commands::multi_task_worktrees,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
