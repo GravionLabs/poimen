@@ -1,5 +1,6 @@
 /** Elapsed times of agent statuses, as the cards show them. */
 
+import { withPorts } from "./ports";
 import type { Terminal } from "./snapshot";
 
 const MINUTE = 60_000;
@@ -26,10 +27,10 @@ export function withWarning(title: string, warning: boolean, message: string | u
   return `${title} · done with a warning${text ? `: ${text}` : ""}`;
 }
 
-/** The tooltip of an agent tab: the title with the silent time and a warning with its message. */
+/** The tooltip of a tab: the title with the silent time, a warning with its message and the ports (#1376). */
 export function tabMarks(title: string, pane: Terminal | undefined, now: number): string {
   const silent = withSilent(title, pane?.agent_silent_since, now);
-  return withWarning(silent, pane?.agent_tone !== undefined, pane?.agent_message);
+  return withPorts(withWarning(silent, pane?.agent_tone !== undefined, pane?.agent_message), pane);
 }
 
 /** The mark of a silent agent, `silent 12m`; the server decided it is silent, the client only formats. */

@@ -1,3 +1,43 @@
+<div class="tools">
+  <hx-field
+    ><input
+      #search
+      hx-input
+      size="small"
+      type="search"
+      class="search"
+      placeholder="Search space, repository, agent, terminal, message or #pr"
+      aria-label="Search agents"
+      [value]="query()"
+      (input)="setQuery($event)"
+  /></hx-field>
+  @for (group of chips(); track group.key) {
+    <div class="chips" role="group" [attr.aria-label]="group.label">
+      @for (value of group.values; track value) {
+        <hx-toggle-button
+          size="small"
+          [onLabel]="value"
+          [offLabel]="value"
+          [ariaLabel]="value"
+          [value]="chipOn(group.key, value)"
+          (valueChange)="toggleChip(group.key, value)"
+        />
+      }
+    </div>
+  }
+  @if (filtered()) {
+    <button
+      type="button"
+      hx-button
+      size="small"
+      severity="secondary"
+      variant="text"
+      (click)="clearFilter()"
+    >
+      Clear
+    </button>
+  }
+</div>
 <div class="board">
   @for (column of columns; track column.id) {
     <section class="lane lane-{{ column.id }}" [attr.aria-labelledby]="'lane-' + column.id">
@@ -8,7 +48,7 @@
         }}</span>
       </header>
       @if (lanes()[column.id].length === 0) {
-        <p class="hint">{{ column.empty }}</p>
+        <p class="hint">{{ filtered() ? "No agent matches." : column.empty }}</p>
       } @else {
         <hx-list [attr.aria-label]="column.title">
           @for (card of lanes()[column.id]; track card.paneId) {
@@ -25,6 +65,9 @@
                   <span class="warning">with a warning</span>
                 }
               </span>
+              @if (stale(card); as late) {
+                <span class="card-stale">{{ late }}</span>
+              }
               @if (card.prompt) {
                 <span class="card-prompt">You: {{ card.prompt }}</span>
               }

@@ -633,3 +633,51 @@ fn the_add_refuses_another_repository_another_caller_and_a_grant_without_worktre
     assert!(!add(&f, &f.lead, &id, &f.repo, &next), "a replaced grant");
     assert_eq!(granted_spaces(&f), std::slice::from_ref(&f.repo));
 }
+
+/// The lane id the server stored for `space`.
+fn status_of(f: &Fixture, space: &str) -> Option<String> {
+    let spaces = f.client.list_spaces().unwrap();
+    spaces
+        .into_iter()
+        .find(|s| s.id == space)
+        .expect("the space")
+        .status
+}
+
+#[test]
+fn a_worktree_start_puts_the_new_space_in_the_start_lane() {
+    let f = fixture("lane");
+    grant(&f, &[&f.repo], ALL, true);
+    // The default lanes: `in-progress` starts.
+    let r = start_in_worktree(&f, &f.lead, &f.repo, "w1");
+    assert_eq!(r["isError"], Value::Null, "{r}");
+    let space = r["structuredContent"]["space"].as_str().unwrap();
+    assert_eq!(status_of(&f, space).as_deref(), Some("in-progress"));
+    // The lane flagged `start` of the user's config.
+    let config = poimen_core::settings::config_path(&f.home);
+    let lanes =
+        r#", "spaces": {"board": {"lanes": [{"id": "todo"}, {"id": "doing", "start": true}]}}}"#;
+    std::fs::write(
+        &config,
+        HARNESS.strip_suffix('}').unwrap().to_owned() + lanes,
+    )
+    .unwrap();
+    let r = start_in_worktree(&f, &f.lead, &f.repo, "w2");
+    let space = r["structuredContent"]["space"].as_str().unwrap();
+    assert_eq!(status_of(&f, space).as_deref(), Some("doing"));
+    // Lanes without a `start` lane: no status. A worker in the lead's own space makes none.
+    let none = r#", "spaces": {"board": {"lanes": [{"id": "todo"}]}}}"#;
+    std::fs::write(
+        &config,
+        HARNESS.strip_suffix('}').unwrap().to_owned() + none,
+    )
+    .unwrap();
+    let r = start_in_worktree(&f, &f.lead, &f.repo, "w3");
+    let space = r["structuredContent"]["space"].as_str().unwrap();
+    assert_eq!(status_of(&f, space), None);
+    assert_eq!(
+        status_of(&f, &f.repo),
+        None,
+        "the lead's space does not move"
+    );
+}

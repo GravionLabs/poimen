@@ -1,3 +1,4 @@
+import { tabHeader } from "./core/tab-header";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,6 @@ import {
   paneTitle,
   rowName,
   splitId,
-  tabHeader,
   treeTerminals,
   withMachine,
   type Tab,
@@ -96,7 +96,7 @@ import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
 import type { LayoutNode } from "./core/editor-layout";
 import { BottomPanel } from "./bottom-panel/bottom-panel";
-import { ChangesView } from "./changes/changes-view";
+import { ChangesRepos } from "./changes/changes-repos";
 import { FilePreview } from "./file-preview/file-preview";
 import { paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
@@ -184,7 +184,7 @@ import {
     BottomPanel,
     SpacePanel,
     FlowTab,
-    ChangesView,
+    ChangesRepos,
     FilePreview,
     PaneEditor,
     SpaceOverview,
@@ -572,7 +572,14 @@ export class App {
       if (t?.kind === "issue") void this.issueTasks.start(t.root, t.number);
       return;
     }
-    if (id === "startTask") return this.startTaskInActiveRepo();
+    if (id === "startTask") {
+      // The picker for the repository of the active pane.
+      const repo = this.activeRepo();
+      if (repo) void this.tasks.start(repo);
+      else this.spaceActions.notify("Start task: the active pane is not in a repository");
+      return;
+    }
+    if (id === "startMultiTask") return this.tasks.openMulti();
     if (id === "deliverMilestone")
       return void this.deliverLauncher.openMilestone(this.activeRepo());
     if (id === "resumeSession") return this.sessionResume.openActive(this.activePaneId());
@@ -660,13 +667,6 @@ export class App {
       return;
     }
     void this.paneActions.openTerminalIn(dir).then((pane) => pane && this.open(pane, true));
-  }
-
-  /** The palette entry: the picker for the repository of the active pane. */
-  private startTaskInActiveRepo(): void {
-    const repo = this.activeRepo();
-    if (repo) void this.tasks.start(repo);
-    else this.spaceActions.notify("Start task: the active pane is not in a repository");
   }
 
   /** The palette entry: clean up the merged tasks of the repository of the active pane. */

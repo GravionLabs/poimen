@@ -308,6 +308,28 @@ describe("GitHub empty repositories", () => {
   });
 });
 
+describe("agent board chips (#1372)", () => {
+  it("are remembered per window, cleaned on load and dropped when empty", () => {
+    const storage = fakeStorage();
+    const state = stateOn(storage);
+    expect(state.agentBoardChips().spaces).toEqual([]);
+    state.setAgentBoardChips({ spaces: ["api"], repos: [], machines: ["box"] });
+    expect(stateOn(storage).agentBoardChips()).toEqual({
+      spaces: ["api"],
+      repos: [],
+      machines: ["box"],
+    });
+    const junk = { agentBoardChips: { spaces: ["a", "a", 3, ""], repos: "x" } };
+    expect(parseLayout(JSON.stringify(junk)).agentBoardChips).toEqual({
+      spaces: ["a"],
+      repos: [],
+      machines: [],
+    });
+    state.setAgentBoardChips({ spaces: [], repos: [], machines: [] });
+    expect(parseLayout(storage.data.get(UI_STATE_KEY)!).agentBoardChips).toBeUndefined();
+  });
+});
+
 describe("pinned spaces (#710)", () => {
   it("pins, unpins and persists", () => {
     const storage = fakeStorage();

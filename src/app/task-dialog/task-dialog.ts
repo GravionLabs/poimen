@@ -9,6 +9,8 @@ import {
 import { LEVEL_FILTERS, TaskPicker, errorText, markers } from "./task-picker";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { HxButton, HxField, HxSelect, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import { MultiTaskDialog } from "./multi-task-dialog";
+import { TaskStarter } from "../core/task-start";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
 
@@ -18,13 +20,23 @@ import { selectOptions } from "../ui/select/select-options";
  */
 @Component({
   selector: "app-task-dialog",
-  imports: [LoadingRows, DialogShell, HxButton, HxField, HxSelect, HxInput, HxMessage],
+  imports: [
+    MultiTaskDialog,
+    LoadingRows,
+    DialogShell,
+    HxButton,
+    HxField,
+    HxSelect,
+    HxInput,
+    HxMessage,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./task-dialog.html",
   styleUrl: "./task-dialog.css",
 })
 export class TaskDialog {
   protected readonly picker = inject(TaskPicker);
+  protected readonly starter = inject(TaskStarter);
   protected readonly levels = LEVEL_FILTERS;
   protected readonly markers = markers;
   protected readonly errorText = errorText;

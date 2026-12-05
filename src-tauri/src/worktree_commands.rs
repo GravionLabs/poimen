@@ -1,6 +1,7 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
 use crate::{get_settings, git, tasks, trust, worktree};
+use poimen_core::{multi_task, repos};
 
 /// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
 fn task_modes(repo_dir: &str) -> tasks::Resolved {
@@ -75,4 +76,45 @@ pub async fn worktree_branches(dir: String) -> Result<Vec<worktree::Checkout>, S
     tauri::async_runtime::spawn_blocking(move || worktree::list_worktrees(&dir))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Creates the multi-repo task `name` (ADR 0029, `poimen_core::multi_task::create`): the task
+/// folder under `tasksDir` with one worktree per repository of `repos` on `branch`, each from its
+/// base, the trusted setups and the task record. Every clone is located or cloned
+/// (`repos::ensure`) before anything is created; a failure names the repository.
+#[tauri::command]
+pub async fn multi_task_worktrees(
+    name: String,
+    branch: String,
+    repos: Vec<multi_task::RepoSpec>,
+) -> Result<multi_task::Created, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::home_dir();
+        let template = repos::user_repos_dir(home.as_deref());
+        let tasks_dir = multi_task::user_tasks_dir(home.as_deref())?;
+        let mut clones = Vec::with_capacity(repos.len());
+        for spec in repos {
+            let clone = repos::ensure(
+                &repos::SystemGh,
+                home.as_deref(),
+                &template,
+                &spec.owner,
+                &spec.repo,
+            )
+            .map_err(|e| format!("{}: {e}", spec.full_name()))?;
+            clones.push((spec, std::path::PathBuf::from(clone.path)));
+        }
+        let trusted = get_settings().trusted_projects;
+        multi_task::create(
+            &tasks_dir,
+            &name,
+            &branch,
+            &clones,
+            &trusted,
+            &poimen_core::project_runner::SystemRunner,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

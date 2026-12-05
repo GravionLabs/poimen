@@ -11,6 +11,13 @@ import { parsePinnedScripts, type PinnedScriptsMap } from "./pinned-scripts-mode
 import { parseColorSchema } from "./color-scheme";
 import { parseRepoColors, type RepoColors } from "./repo-color";
 import { parseSidebarRows } from "./sidebar-rows-settings";
+import {
+  parseSounds,
+  type SoundKind,
+  type SoundSetting,
+  type SoundSettings,
+} from "./sound-settings";
+import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
 import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
@@ -22,6 +29,8 @@ import {
   sizeError,
 } from "./ui-font";
 import { DEFAULT_SIDEBAR_ROWS, type SidebarRows } from "../sidebar/spaces";
+
+export type { SoundKind, SoundSetting, SoundSettings };
 
 /** `sidebar.sort`: the user's own space order, alphabetical, by attention or by last focus. */
 export type SidebarSort = "manual" | "name" | "attention" | "recent";
@@ -294,6 +303,8 @@ export interface Settings {
   machines: Machine[];
   /** `snippets`: saved prompts and commands for the palette and the pane menu (#1007). */
   snippets: Snippet[];
+  /** `repoGroups`: named lists of `owner/repo` (#1436, ADR 0029). */
+  repoGroups: RepoGroup[];
   /** `sounds`: what plays when an agent is blocked or done and not viewed. */
   sounds: SoundSettings;
   /** `usage`: which provider limits the status bar asks for (#784). */
@@ -350,26 +361,6 @@ export interface UsageSettings {
 function parseUsage(v: unknown): UsageSettings {
   const r = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
   return { claude: r["claude"] !== false };
-}
-
-/** `blocked` or `done`: the agent transitions that can play a sound (#724). */
-export type SoundKind = "blocked" | "done";
-
-/** One entry of `sounds`: off, the built-in tone, or the path of an audio file. */
-export type SoundSetting = boolean | string;
-
-export interface SoundSettings {
-  blocked: SoundSetting;
-  done: SoundSetting;
-}
-
-function parseSound(v: unknown): SoundSetting {
-  return v === true || (typeof v === "string" && v.trim() !== "") ? v : false;
-}
-
-function parseSounds(v: unknown): SoundSettings {
-  const r = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  return { blocked: parseSound(r["blocked"]), done: parseSound(r["done"]) };
 }
 
 /** The theme a click on the toolbar button selects: system, then light, then dark. */
@@ -437,6 +428,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tasks: DEFAULT_TASKS,
   machines: [],
   snippets: [],
+  repoGroups: [],
   sounds: { blocked: false, done: false },
   usage: { claude: true },
   palette: DEFAULT_PALETTE,
@@ -516,6 +508,7 @@ export function parseSettings(raw: unknown): Settings {
       ? r["machines"].map(parseMachine).filter((m) => m !== null)
       : [],
     snippets: parseSnippets(r["snippets"]),
+    repoGroups: parseRepoGroups(r["repoGroups"]),
     sounds: parseSounds(r["sounds"]),
     usage: parseUsage(r["usage"]),
     palette: parsePalette(r["palette"]),
@@ -755,6 +748,13 @@ export class SettingsStore {
   /** Writes `snippets` (validated again by the backend); `false` when the write failed. */
   setSnippets(snippets: Snippet[]): Promise<boolean> {
     return this.write({ snippets }, "the snippets", "set_snippets", { snippets });
+  }
+
+  /** Writes `repoGroups` (validated again by the backend); `false` when the write failed. */
+  setRepoGroups(repoGroups: RepoGroup[]): Promise<boolean> {
+    return this.write({ repoGroups }, "the repository groups", "set_repo_groups", {
+      groups: repoGroups,
+    });
   }
 
   /** Writes `repoColors` (the whole map, validated again by the backend). */

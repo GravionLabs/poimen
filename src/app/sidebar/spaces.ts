@@ -195,6 +195,17 @@ export function spaceMemory(space: SpaceNode | undefined): number | undefined {
   return known.length ? known.reduce((a, b) => a + b, 0) : undefined;
 }
 
+/** `12% CPU` for the load of a process tree in percent of one core (#1607); empty when unknown. */
+export function cpuText(percent: number | undefined): string | undefined {
+  return percent === undefined ? undefined : `${Math.round(percent)}% CPU`;
+}
+
+/** The CPU load of all terminals of a space that report one; `undefined` when none does. */
+export function spaceCpu(space: SpaceNode | undefined): number | undefined {
+  const known = (space?.rows ?? []).flatMap((r) => r.pane.cpu_percent ?? []);
+  return known.length ? known.reduce((a, b) => a + b, 0) : undefined;
+}
+
 /** Row types whose layout the user configures (`sidebar.rows`). */
 export type RowType = "workspace" | "agent" | "terminal";
 
@@ -220,15 +231,15 @@ const line = (...tokens: string[]): TokenSpec[] => tokens.map((token) => ({ toke
 export const DEFAULT_SIDEBAR_ROWS: SidebarRows = {
   workspace: [
     line("state_icon", "name", "state_text"),
-    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory"),
+    line("branch", "dir", "dirty", "sync", "issue", "pr", "memory", "cpu"),
   ],
   agent: [
     line("state_icon", "name", "state_text"),
-    line("agent", "title", "started_by", "branch", "dir", "memory"),
+    line("agent", "title", "started_by", "branch", "dir", "memory", "cpu"),
   ],
   terminal: [
     line("state_icon", "name", "state_text"),
-    line("agent", "title", "started_by", "branch", "dir", "memory"),
+    line("agent", "title", "started_by", "branch", "dir", "memory", "cpu"),
   ],
 };
 
@@ -249,6 +260,7 @@ export const ROW_TOKENS = [
   "tab",
   "started_by",
   "memory",
+  "cpu",
 ] as const;
 
 /** Whether `name` is a built-in token or `$<name>` with a herdr token name. */
@@ -274,6 +286,8 @@ export interface Segment {
   pull?: PrChip;
   /** `issue` token: the accessible name of the chip. */
   issue?: IssueChip;
+  /** A repository line of a multi-repo space (#1439): the repository's name. */
+  repo?: string;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;
 }
@@ -329,6 +343,8 @@ export function renderRow(
         return pane?.tab;
       case "memory":
         return memoryText(pane ? pane.pane.memory_bytes : spaceMemory(space));
+      case "cpu":
+        return cpuText(pane ? pane.pane.cpu_percent : spaceCpu(space));
       case "started_by":
         return pane?.startedBy ? `↳ ${pane.startedBy}` : undefined;
       case "notification":
@@ -427,7 +443,42 @@ export function renderRow(
       }
       return out;
     })
-    .filter((l) => l.some((s) => s.kind !== "dot"));
+    .filter((l) => l.some((s) => s.kind !== "dot"))
+    .concat(space ? repoLines(space, status) : []);
+}
+
+/**
+ * One line per repository of a multi-repo space (#1439): its name, branch, dirty and sync state
+ * and the chip of its pull request. A single-repo space has none.
+ */
+export function repoLines(space: SpaceNode, status: AgentStatus): Line[] {
+  return (space.repoStates ?? []).map((state) => {
+    const name = state.repo.repo;
+    const base = { status, bold: false, dim: false, repo: name };
+    const line: Line = [{ ...base, kind: "text", text: name, sep: false, token: "repo" }];
+    const parts: [string, string | undefined][] = [
+      ["branch", state.branch],
+      ["dirty", dirtyText(state.dirty)],
+      ["sync", syncText(state.ahead, state.behind)],
+    ];
+    for (const [token, text] of parts) {
+      if (text) line.push({ ...base, kind: "text", text, token, sep: true });
+    }
+    if (state.pr) {
+      line.push({
+        ...base,
+        dim: state.pr.isDraft,
+        kind: "text",
+        text: prText(state.pr),
+        token: "pr",
+        sep: true,
+        url: state.pr.url,
+        tip: prTooltip(state.pr, name),
+        pull: prChip(state.pr, name),
+      });
+    }
+    return line;
+  });
 }
 
 function dirPath(pane: PaneRow | undefined, ctx: SpaceContext): string | undefined {

@@ -401,14 +401,11 @@ impl Backend for PoimenBackend {
             command: request.command.map(str::to_owned),
             env,
             issue: request.issue.cloned(),
+            status: request.status.map(str::to_owned),
             ..SpaceCreate::with_layout(request.label, request.cwd)
         };
-        Some(
-            self.client
-                .create_space_with(&params)
-                .map(laid_out)
-                .map_err(text),
-        )
+        let sent = self.client.create_space_with(&params);
+        Some(sent.map(laid_out).map_err(text))
     }
 
     /// `space.apply_layout`: the server builds the space's resolved layout (or the preset) into

@@ -500,6 +500,13 @@
           />
         </span>
       }
+      @if (ports(); as tags) {
+        @if (tags.length) {
+          <div class="ports" role="group" aria-label="Listening ports">
+            <app-port-tags [tags]="tags" [tabbable]="stopSignal() === id()" />
+          </div>
+        }
+      }
       <div class="body" role="none">
         @for (child of rows(); track child.key) {
           <ng-container

@@ -41,15 +41,18 @@ mod pull_request;
 mod quit;
 mod remote_runs;
 mod remote_transcripts;
+mod repo_groups;
 mod schedules;
 mod schemes;
 mod scripts;
 mod server_install;
 mod server_paths;
 mod settings;
+mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
+mod skill_stubs;
 mod snippets;
 mod space_create;
 mod space_status;
@@ -74,7 +77,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
-use space_create::{create_space_with, qualify_like, remote_create_space};
+use space_create::qualify_like;
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
@@ -686,33 +689,6 @@ async fn resolve_space_template(cwd: String) -> Option<TemplateHint> {
     .flatten()
 }
 
-/// Creates a space for a directory and focuses it; when a space for the directory exists (a pane
-/// exactly in it, else one labelled with its name whose panes report no other directory) that one
-/// is focused.
-#[tauri::command]
-async fn create_space(
-    backend: State<'_, Shared>,
-    cwd: String,
-    label: Option<String>,
-    decision: Option<trust::Decision>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    on_backend(backend.inner(), move |b| {
-        create_space_with(
-            b,
-            home_dir().as_deref(),
-            &cwd,
-            label.as_deref(),
-            decision,
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
-}
-
 /// The template's agent command and the user layout (ADR 0011: the template's inline layout or the
 /// one it names, else `spaces.layout`) for a space of `dir`, with the warnings. Used by
 /// `rebuild_space`, which only needs them to tell what would need consent.
@@ -1121,30 +1097,6 @@ async fn machine_worktree_create(
         .map_err(|e| e.to_string())?
 }
 
-/// Creates the space of a task on a machine, or focuses its existing space for `cwd`.
-#[tauri::command]
-async fn machine_create_space(
-    machines: State<'_, SharedMachines>,
-    name: String,
-    cwd: String,
-    label: Option<String>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    let backend: Shared = machines.backend(&name)?;
-    on_backend(&backend, move |b| {
-        remote_create_space(
-            b,
-            &cwd,
-            label.as_deref().unwrap_or_default(),
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
-}
-
 /// A tab with a command in a space of a machine (a task mode without a worktree).
 #[tauri::command]
 async fn machine_task_tab(
@@ -1410,7 +1362,14 @@ async fn task_plan(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        task_start::plan(&resolved.modes, &settings.harnesses, &repo, &issue, &mode)
+        task_start::plan(
+            &resolved.modes,
+            &settings.harnesses,
+            std::path::Path::new(&repo_dir),
+            &repo,
+            &issue,
+            &mode,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2117,7 +2076,7 @@ pub fn run() {
             machine_snapshot,
             machine_repo_ensure,
             machine_worktree_create,
-            machine_create_space,
+            space_create::machine_create_space,
             machine_task_tab,
             machine_task_cleanup,
             setup_checks::machine_check,
@@ -2178,7 +2137,7 @@ pub fn run() {
             github_milestone_title,
             task_issues,
             github_repo,
-            create_space,
+            space_create::create_space,
             rebuild_space,
             list_dirs,
             files::list_child_dirs,
@@ -2197,6 +2156,7 @@ pub fn run() {
             get_task_modes,
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
+            worktree_commands::multi_task_worktrees,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
@@ -2210,6 +2170,7 @@ pub fn run() {
             pull_request::changes_pr_state,
             pull_request::changes_draft_pull_request,
             pull_request::changes_create_pull_request,
+            pull_request::changes_update_pull_request_body,
             git_fetch,
             git_pull,
             git_fetch_all,
@@ -2239,6 +2200,9 @@ pub fn run() {
             set_spaces_layout,
             settings_write::set_layouts,
             settings_write::set_shortcut,
+            repo_groups::set_repo_groups,
+            repo_groups::scan_repo_folder,
+            repo_groups::repo_group_states,
             snippets::set_snippets,
             snippets::terminal_type,
             stream_commands::terminal_draft,
@@ -2250,6 +2214,8 @@ pub fn run() {
             layout_file::layout_import,
             settings_import_plan,
             settings_import_apply,
+            skill_stubs::skill_stubs_plan,
+            skill_stubs::skill_stubs_install,
             remove_spaces_layout,
             default_spaces_layout,
             seed_space_defaults,
@@ -2324,6 +2290,7 @@ mod subagent_watches_tests;
 mod build_layout_tests {
     use super::*;
     use crate::backend_fake::FakeBackend;
+    use crate::space_create::{create_space_with, remote_create_space};
     use crate::spaces::is_agent_command;
     use backend::{Snapshot, StreamRecord};
     use serde_json::{Value, json};

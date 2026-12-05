@@ -7,10 +7,12 @@ import type { ChildRecord } from "./child-record";
 import type { RepoInfo } from "./repo-info";
 import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
+import { repoStatesOf, type RepoState, type SpaceRepo } from "./space-repos";
 import { naturalCompare } from "./natural-compare";
 import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
+import { tabHeader } from "./tab-header";
 
 export { naturalCompare, plainText };
 export { stateText, type StateDetails };
@@ -56,6 +58,8 @@ export interface Space {
   cwd?: string;
   /** The linked issue (#1478), set by a task start. */
   issue?: SpaceIssue;
+  /** The repositories of a multi-repo task (ADR 0029, #1439); server-owned. */
+  repos?: SpaceRepo[];
   /** The machine the space lives on (remote spaces only, #280); its ids are qualified. */
   machine?: string;
 }
@@ -204,6 +208,8 @@ export interface Terminal extends SessionLink {
   survives_restart?: boolean;
   /** Resident memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
   memory_bytes?: number;
+  /** CPU load of the terminal's process tree in percent of one core (poimen backend, #1607); absent where unknown. */
+  cpu_percent?: number;
   /** TCP ports the terminal's process tree listens on, sorted (poimen backend, #1375); absent where unknown. */
   listening_ports?: number[];
   /** The program the terminal runs (poimen backend). */
@@ -513,15 +519,6 @@ export function rowName(pane: Terminal, tabLabel?: string): string {
   );
 }
 
-/** Tab header of a pane: workspace (shown uppercase), a slash, the pane name last; `title` is the full text. */
-export function tabHeader(
-  workspace: string | undefined,
-  name: string,
-): { group?: string; label: string; title: string } {
-  const group = workspace?.trim() || undefined;
-  return { group, label: name, title: group ? `${group.toUpperCase()} / ${name}` : name };
-}
-
 /** Panes whose agent waits for the user. */
 export function waitingCount(panes: Terminal[]): number {
   return panes.filter(paneNeedsAttention).length;
@@ -658,6 +655,8 @@ export interface SpaceNode {
   repo?: RepoInfo;
   /** `space_id` of the head when this space is a linked worktree listed below it. */
   parent?: string;
+  /** Multi-repo space (#1439): branch state and pull request of each repository. */
+  repoStates?: RepoState[];
 }
 
 /**
@@ -741,6 +740,7 @@ export function buildSpaces(
     ({ workspace, tabs }) => ({
       workspace,
       ...(workspace.cwd && repos.has(workspace.cwd) ? { repo: repos.get(workspace.cwd) } : {}),
+      ...repoStatesOf(workspace, repos, pulls),
       rows: tabs.flatMap(({ tab, panes }) =>
         panes.map((pane): PaneRow => {
           const dir = paneDir(pane);

@@ -191,6 +191,7 @@ describe("parseSettings", () => {
       tasks: DEFAULT_SETTINGS.tasks,
       machines: [],
       snippets: [],
+      repoGroups: [],
       sounds: { blocked: false, done: false },
       usage: { claude: true },
       repoColors: {},

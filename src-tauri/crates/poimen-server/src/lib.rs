@@ -33,6 +33,7 @@ mod memory;
 mod notify;
 mod outbox;
 mod ports;
+mod processes;
 mod pty;
 mod records;
 pub mod report;
@@ -78,8 +79,8 @@ use poimen_protocol::{
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
     ServerShutdown, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
     SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace,
-    TabResizeSplit, TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate,
-    TerminalDetach, TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -1104,6 +1105,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
+        "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
@@ -1113,7 +1115,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "tab.close" => tab_close(shared, parsed(request)?),
         "tab.move" => tab_ops::tab_move(shared, parsed(request)?),
         "tab.split" => tab_split(shared, parsed(request)?),
-        "tab.resize_split" => tab_resize_split(shared, parsed(request)?),
+        "tab.resize_split" => tab_ops::tab_resize_split(shared, parsed(request)?),
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
         "server.shutdown" => server_shutdown(shared, parsed(request)?),
         "server.set_colors" => server_set_colors(shared, parsed(request)?),
@@ -1750,6 +1752,7 @@ fn spawn_terminal(
         hook_agent: None,
         status_history: Vec::new(),
         memory_bytes: None,
+        cpu_percent: None,
         listening_ports: None,
         from_history: false,
     };
@@ -2058,13 +2061,6 @@ fn tab_split(shared: &Arc<Shared>, p: TabSplit) -> ApiResult {
         .split(&p.terminal_id, &terminal.id, p.direction, ratio, split_id)?;
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
-}
-
-fn tab_resize_split(shared: &Shared, p: TabResizeSplit) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let events = inner.layout.resize_split(&p.tab_id, &p.split_id, p.ratio)?;
-    shared.apply(&inner, events);
-    Ok(json!({ "tab": tab_json(&inner, &p.tab_id) }))
 }
 
 fn now_millis() -> u64 {

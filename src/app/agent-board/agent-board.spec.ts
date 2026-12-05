@@ -6,7 +6,9 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AgentSeen } from "../core/agent-seen";
 import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "../core/snapshot";
+import type { AgentBoardChips } from "../core/agent-board-chips";
 import { SpacesStore } from "../core/spaces-store";
+import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
@@ -64,9 +66,15 @@ describe("AgentBoard", () => {
         return Promise.resolve(true);
       },
     };
+    const chips = signal<AgentBoardChips>({ spaces: [], repos: [], machines: [] });
+    const ui = {
+      agentBoardChips: chips,
+      setAgentBoardChips: (c: AgentBoardChips) => chips.set(c),
+    };
     TestBed.configureTestingModule({
       providers: [
         { provide: SpacesStore, useValue: { all, spaces } },
+        { provide: UiState, useValue: ui },
         { provide: TauriBridge, useValue: bridge },
         { provide: AgentSeen, useValue: { acknowledge } },
       ],
@@ -103,6 +111,7 @@ describe("AgentBoard", () => {
       chosen,
       deliver: (raw: unknown) => deliver(raw),
       watched,
+      chips,
     };
   };
 
@@ -344,5 +353,57 @@ describe("AgentBoard", () => {
     const { fixture, el } = setup(snapshotOf(pane("a", "done", { agent_status_since: 100 })));
     await fixture.whenStable();
     expect(el.querySelector(".card-title")?.classList.contains("unseen")).toBe(true);
+  });
+
+  it("searches the cards and says when nothing matches", async () => {
+    const { fixture, el, names } = setup(
+      snapshotOf(
+        pane("t1", "working", { label: "alpha" }),
+        pane("t2", "working", { label: "beta" }),
+      ),
+    );
+    await fixture.whenStable();
+    const input = el.querySelector<HTMLInputElement>("input[type=search]")!;
+    input.value = "alph";
+    input.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(names("working")).toEqual(["alpha"]);
+    input.value = "zzz";
+    input.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(el.querySelector(".lane-working .hint")?.textContent).toContain("No agent matches");
+  });
+
+  it("filters by a space chip and clears it", async () => {
+    const { fixture, el, names, chips } = setup(
+      snapshotOf(pane("t1", "working", { label: "alpha" })),
+    );
+    await fixture.whenStable();
+    const chip = el.querySelector<HTMLButtonElement>('[aria-label="Space"] button')!;
+    chip.click();
+    await fixture.whenStable();
+    expect(chips().spaces).toEqual(["api"]);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(names("working")).toEqual(["alpha"]);
+    [...el.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent?.trim() === "Clear")!
+      .click();
+    await fixture.whenStable();
+    expect(chips().spaces).toEqual([]);
+  });
+
+  it("shows how long a Working card has had no update", async () => {
+    const { fixture, lane } = setup(
+      snapshotOf(
+        pane("t1", "working", {
+          agent_reported_at: Date.now() - 17 * 60_000,
+          agent_silent_since: Date.now() - 7 * 60_000,
+        }),
+      ),
+    );
+    await fixture.whenStable();
+    expect(lane("working").querySelector(".card-stale")?.textContent).toContain(
+      "no update for 17 min",
+    );
   });
 });

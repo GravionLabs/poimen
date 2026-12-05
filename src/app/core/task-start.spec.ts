@@ -102,6 +102,7 @@ describe("TaskStarter", () => {
         command: "claude 'x'",
         env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
         issue: LINKED,
+        start: true,
       },
     ]);
     expect(tauri.calls("task_tab")).toEqual([]);
@@ -122,7 +123,14 @@ describe("TaskStarter", () => {
     expect(await starter.run("/work/app", { ...CHOICE, mode: "plain" })).toBe(true);
     expect(tauri.calls("task_worktree")).toEqual([]);
     expect(tauri.calls("create_space")).toEqual([
-      { cwd: "/work/app", label: null, decision: null, command: null, issue: LINKED },
+      {
+        cwd: "/work/app",
+        label: null,
+        decision: null,
+        command: null,
+        issue: LINKED,
+        start: true,
+      },
     ]);
     expect(tauri.calls("task_tab")).toEqual([
       {
@@ -150,7 +158,12 @@ describe("TaskStarter", () => {
 
   it("a number typed by hand links the issue of the directory's GitHub repository", async () => {
     tauri.answer("github_repo", () => ({ owner: "o", name: "r" }));
-    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    await starter.run("/work/app", {
+      number: 5,
+      title: null,
+      url: null,
+      mode: "agent",
+    });
     expect(tauri.calls("github_repo")).toEqual([{ dir: "/work/app" }]);
     expect(tauri.calls("create_space")[0]?.["issue"]).toEqual({
       number: 5,
@@ -160,7 +173,12 @@ describe("TaskStarter", () => {
 
   it("a number typed by hand without a GitHub repository links no issue", async () => {
     tauri.answer("github_repo", () => null);
-    await starter.run("/work/app", { number: 5, title: null, url: null, mode: "agent" });
+    await starter.run("/work/app", {
+      number: 5,
+      title: null,
+      url: null,
+      mode: "agent",
+    });
     expect(tauri.calls("create_space")[0]).not.toHaveProperty("issue");
   });
 
@@ -221,6 +239,7 @@ describe("TaskStarter", () => {
       command: "claude 'x'",
       env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
       issue: LINKED,
+      start: true,
     });
   });
 
@@ -285,6 +304,7 @@ describe("TaskStarter", () => {
           command: "claude 'x'",
           env: { POIMEN_ISSUE: "12", POIMEN_BRANCH: "feat/12-x" },
           issue: LINKED,
+          start: true,
         },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([]);
@@ -299,7 +319,14 @@ describe("TaskStarter", () => {
       expect(await starter.run("/work/app", { ...REMOTE, mode: "plain" })).toBe(true);
       expect(tauri.calls("machine_worktree_create")).toEqual([]);
       expect(tauri.calls("machine_create_space")).toEqual([
-        { name: "dev", cwd: "/srv/o/r", label: null, command: null, issue: LINKED },
+        {
+          name: "dev",
+          cwd: "/srv/o/r",
+          label: null,
+          command: null,
+          issue: LINKED,
+          start: true,
+        },
       ]);
       expect(tauri.calls("machine_task_tab")).toEqual([
         {
@@ -484,7 +511,12 @@ describe("TaskStarter without an issue", () => {
   });
 
   it("an untrusted project holds the space until the trust answer", async () => {
-    const request = { root: "/work/app-feat-x", files: ["f"], hash: "h1", commands: [] };
+    const request = {
+      root: "/work/app-feat-x",
+      files: ["f"],
+      hash: "h1",
+      commands: [],
+    };
     tauri.answer("create_space", (args) =>
       args?.["decision"]
         ? { space_id: "w2", created: true }
@@ -508,5 +540,109 @@ describe("remoteStepFailure", () => {
 describe("stepFailure", () => {
   it("reads the message of an error object", () => {
     expect(stepFailure("space", { message: "no" })).toBe("Start task: space failed: no");
+  });
+});
+
+describe("TaskStarter multi-repo task", () => {
+  const CREATED = {
+    record: {
+      name: "feat/x",
+      folder: "/tasks/feat-x",
+      branch: "feat/x",
+      repos: [{ path: "/tasks/feat-x/api" }, { path: "/tasks/feat-x/web" }],
+    },
+    setups: [],
+  };
+  const INPUT = {
+    branch: " feat/x ",
+    repos: [
+      { repo: "acme/api", base: "" },
+      { repo: "acme/web", base: " develop " },
+    ],
+    issue: null,
+  };
+  let starter: TaskStarter;
+  let spaces: SpaceActions;
+
+  beforeEach(() => {
+    tauri.reset();
+    tauri.answer("snapshot", () => ({ spaces: [], tabs: [], terminals: [] }));
+    tauri.answer("multi_task_worktrees", () => CREATED);
+    tauri.answer("create_space", () => ({ space_id: "w2", created: true }));
+    tauri.answer("github_repo", () => ({ owner: "acme", name: "api" }));
+    injector = Injector.create({
+      providers: [
+        testMessages(),
+        TauriBridge,
+        SpacesStore,
+        Machines,
+        { provide: RemoteSpaces, useFactory: () => fakeRemote },
+        { provide: UI_STORAGE, useValue: null },
+        UiState,
+        SpaceActions,
+        TaskPicker,
+        TaskStarter,
+      ],
+    });
+    starter = injector.get(TaskStarter);
+    spaces = injector.get(SpaceActions);
+  });
+
+  it("opens and closes the dialog with the repositories given", () => {
+    expect(starter.multi()).toBeNull();
+    starter.openMulti(["acme/api", "acme/web"]);
+    expect(starter.multi()).toEqual(["acme/api", "acme/web"]);
+    starter.closeMulti();
+    expect(starter.multi()).toBeNull();
+  });
+
+  it("creates the worktrees, then one space on the task folder", async () => {
+    expect(await starter.startMulti(INPUT)).toBeNull();
+    expect(tauri.calls("multi_task_worktrees")).toEqual([
+      {
+        name: "feat/x",
+        branch: "feat/x",
+        repos: [
+          { owner: "acme", repo: "api", base: null },
+          { owner: "acme", repo: "web", base: "develop" },
+        ],
+      },
+    ]);
+    expect(tauri.calls("create_space")).toEqual([
+      {
+        cwd: "/tasks/feat-x",
+        label: "feat/x",
+        decision: null,
+        command: null,
+        start: true,
+      },
+    ]);
+  });
+
+  it("links the issue and sets the task environment", async () => {
+    expect(await starter.startMulti({ ...INPUT, issue: 7 })).toBeNull();
+    expect(tauri.calls("create_space")[0]).toMatchObject({
+      env: { POIMEN_ISSUE: "7", POIMEN_BRANCH: "feat/x" },
+      issue: { number: 7, url: "https://github.com/acme/api/issues/7" },
+    });
+  });
+
+  it("names the repository that failed and opens no space", async () => {
+    tauri.answer("multi_task_worktrees", () => {
+      throw new Error("acme/web: branch is checked out elsewhere");
+    });
+    expect(await starter.startMulti(INPUT)).toBe(
+      "Start multi-repo task: git worktree failed: acme/web: branch is checked out elsewhere",
+    );
+    expect(tauri.calls("create_space")).toEqual([]);
+  });
+
+  it("reports a space that was not created", async () => {
+    tauri.answer("create_space", () => {
+      throw new Error("no such directory");
+    });
+    const message = await starter.startMulti(INPUT);
+    expect(message).toContain("Start multi-repo task: space failed");
+    expect(spaces.error()).not.toBeNull();
   });
 });

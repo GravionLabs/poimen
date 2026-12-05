@@ -21,6 +21,26 @@ fn a_tasks_env_goes_into_space_create() {
     );
 }
 
+#[test]
+fn a_start_lane_goes_into_space_create_and_none_sends_no_status() {
+    let (backend, log, _dir) = backend_for("space-status", vec![], false);
+    let request = LayoutRequest {
+        status: Some("in-progress"),
+        ..layout_request("/work/api", None, None)
+    };
+    backend.create_space_with_layout(request).unwrap().unwrap();
+    assert_eq!(
+        params_of(&log, "space.create")["status"],
+        json!("in-progress")
+    );
+    let (backend, log, _dir) = backend_for("space-no-status", vec![], false);
+    backend
+        .create_space_with_layout(layout_request("/work/api", None, None))
+        .unwrap()
+        .unwrap();
+    assert_eq!(params_of(&log, "space.create").get("status"), None);
+}
+
 pub(super) fn layout_request<'a>(
     cwd: &'a str,
     decision: Option<&'a trust::Decision>,
@@ -33,6 +53,7 @@ pub(super) fn layout_request<'a>(
         decision,
         command,
         env: None,
+        status: None,
     }
 }
 

@@ -6,14 +6,15 @@
 //! Resuming (#904): the first controller attach of a hibernated terminal types the harness's
 //! resume command line; an observer never does.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_client::agent::{ShellKind, command_line};
-use poimen_core::harness;
 use poimen_core::settings::{config_path, hibernate_after_minutes};
+use poimen_core::{harness, task_reach};
 use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
 
 use crate::stream::TermStream;
@@ -192,6 +193,14 @@ impl Shared {
     /// `terminal.resume_failed` event names the failure.
     pub(crate) fn resume_hibernated(self: &Arc<Self>, terminal_id: &str) {
         let harnesses = harnesses_of(self);
+        // The task record is read before the lock: an agent in a multi-repo task gets the
+        // worktrees outside its cwd again (ADR 0029).
+        let cwd = lock(&self.inner)
+            .terminals
+            .iter()
+            .find(|t| t.info.id == terminal_id)
+            .map(|t| t.info.cwd.clone());
+        let reach = cwd.map_or_else(Default::default, |c| task_reach::reach_of(Path::new(&c)));
         let started = {
             let mut inner = lock(&self.inner);
             let Some(entry) = inner
@@ -209,7 +218,7 @@ impl Shared {
             }
             let plan = (|| {
                 let h = harnesses.iter().find(|h| h.id == hibernated.agent)?;
-                let argv = harness::build_resume_argv(h, &hibernated.session_id)?;
+                let argv = harness::build_resume_argv(h, &hibernated.session_id, &reach)?;
                 let kind = entry
                     .info
                     .program

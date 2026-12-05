@@ -1,0 +1,56 @@
+<app-dialog-shell
+  size="md"
+  heading="Create repository group"
+  (cancelled)="closed.emit()"
+  (confirmed)="save()"
+>
+  <p class="hint">Repositories directly in {{ folder }}.</p>
+  <hx-field label="Name" [error]="error">
+    <input
+      hx-input
+      size="small"
+      type="text"
+      name="group-name"
+      [value]="nameValue"
+      (input)="setName($event)"
+    />
+  </hx-field>
+  <ul class="candidates" aria-label="Repositories">
+    @for (c of candidates; track c.path) {
+      <li>
+        @if (c.repo; as repo) {
+          <label>
+            <input
+              hx-checkbox
+              type="checkbox"
+              [attr.name]="'repo-' + c.name"
+              [checked]="!unchecked().has(repo)"
+              (change)="toggle(repo, $event)"
+            />
+            {{ repo }}
+          </label>
+        } @else {
+          <span class="hint">{{ c.name }}: no GitHub origin, not offered</span>
+        }
+      </li>
+    }
+  </ul>
+  @if (failed(); as m) {
+    <hx-message severity="error" size="small">{{ m }}</hx-message>
+  }
+  <div class="dialog-buttons">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="closed.emit()"
+    >
+      Cancel
+    </button>
+    <button type="button" hx-button class="confirm" [disabled]="error !== null" (click)="save()">
+      Create group
+    </button>
+  </div>
+</app-dialog-shell>
