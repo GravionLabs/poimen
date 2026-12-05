@@ -506,6 +506,8 @@ const script = (dir: string, name: string, more: Record<string, unknown>) => ({
   triggers: [],
   errors: [],
   hidden: null,
+  needsScheduleConsent: false,
+  droppedTools: [],
   trust: null,
   inputs: [],
   usesFile: false,
