@@ -69,10 +69,11 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # UI end-to-end tests (#1156, advisory: not a required check): Playwright against the demo build, Chromium only.
+  # UI end-to-end tests (#1156): Playwright against the demo build, Chromium only. They run on pushes to a release
+  # branch too and count in `ci`, so a red e2e on the base is seen by the delivery loop's base check.
   e2e:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     name: e2e (Playwright, Chromium)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -244,7 +245,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, ratchets, frontend, rust-server, cargo-deny, rust, windows, previous-release]
+    needs: [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
