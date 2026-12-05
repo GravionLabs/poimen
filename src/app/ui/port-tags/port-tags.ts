@@ -16,6 +16,18 @@ import { TauriBridge } from "../../core/tauri";
     :host {
       display: contents;
     }
+    /* The tag is as tall as the chips of a space card (16 px) and its label has the font of the open button. */
+    hx-tag {
+      min-height: 0;
+      height: 16px;
+      padding: 0 calc(var(--h-space-1) * 1.5);
+      line-height: 16px;
+    }
+    .port-label,
+    .open-port {
+      font-family: inherit;
+      font-size: var(--h-font-size-xs);
+    }
     .open-port {
       min-height: 0;
       height: 16px;
