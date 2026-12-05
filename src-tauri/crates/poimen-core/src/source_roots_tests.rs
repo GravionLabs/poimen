@@ -140,10 +140,10 @@ fn a_relative_path_is_rejected_and_tilde_is_accepted() {
 #[test]
 fn two_roots_with_one_path_keep_the_first() {
     let (r, w) = parsed(json!([
-        entry("/src/acme", "github", "https://github.com/acme"),
-        entry("/src/acme/", "github", "https://github.com/other"),
-        entry("/home/me/x", "github", "https://github.com/acme"),
+        entry("~/src/acme", "github", "https://github.com/acme"),
+        entry("~/src/acme/", "github", "https://github.com/other"),
         entry("~/x", "github", "https://github.com/acme"),
+        entry("~/x/", "github", "https://github.com/acme"),
     ]));
     assert_eq!(r.len(), 2);
     assert_eq!(w.len(), 2, "{w:?}");
