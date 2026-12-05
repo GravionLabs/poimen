@@ -5,6 +5,57 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.51.0] — 2026-12-05
+
+### Bug Fixes
+- **demo**: Answer skill_stubs_plan in the demo backend (#1651) (#1652)
+
+
+### Documentation
+- **adr**: Multi-repo task spaces and repository groups (#1435) (#1642)
+- **agent**: Start agents in a multi-repo space with all repositories in reach (#1438) (#1648)
+
+
+### Features
+- **server**: Register and list schedules of agent scripts (#1096) (#1620)
+- **scripts**: Schedule consent in the trust dialog and registration with the server (#1357) (#1622)
+- **remote**: List and run agent scripts of a remote space (#1097) (#1619)
+- **server**: Fire registered schedules of agent scripts (#1597) (#1623)
+- **board**: Agent card with last messages, open question, repository, machine and pull request (#1370) (#1631)
+- **board**: Live terminal preview from a card, open its tab (#1371) (#1629)
+- **server**: User-defined status of a space in the protocol and server.json (#1374) (#1633)
+- **server**: Listening ports per terminal from its process tree (#1375) (#1634)
+- **ui**: Show the model tier of an agent pane as bars (#1397) (#1635)
+- **task-start**: A started task opens in the start lane of the space board (#1605) (#1638)
+- **server**: CPU load per terminal (#1607) (#1640)
+- **sidebar**: Ports on the space and the tab, open in the browser (#1376) (#1636)
+- **board**: Search, filters and stale status on the agent board (#1372) (#1630)
+- **server**: List the processes of a terminal with memory and CPU (#1608) (#1641)
+- **console**: Poimen skills get serves the guides bundled with the binary (#1344) (#1643)
+- **config**: Repository groups in the user config and the sidebar (#1436) (#1644)
+- **skills**: Install the stubs and update untouched copies (#1345) (#1645)
+- **task-start**: Create the worktrees of a multi-repo task with rollback and a task record (#1437) (#1646)
+- **changes**: Changes and pull requests per repository in a multi-repo space (#1439) (#1647)
+- **agent**: Start agents in a multi-repo space with all repositories in reach (#1438) (#1648)
+- **task-start**: Start a multi-repo task from the palette, a repository group and the Explorer (#1595) (#1650)
+- **server**: Memory of a terminal as PSS on Linux, marked PSS or RSS (#1606) (#1639)
+- **board**: Space board with drag between status lanes (#1603) (#1637)
+- **task-start**: Clean up a multi-repo task (#1440) (#1649)
+- **server**: Peak and short history of a terminal's resource use (#1609) (#1662)
+- **sidebar**: CPU, process list and last peak of a terminal (#1611) (#1666)
+- **settings**: Edit the lanes of the space board (#1604) (#1663)
+- **space-panel**: Collapse the right panel from a rail like the left side and call it Project (#1562) (#1668)
+- **server**: Hand due schedules of remote scripts to a connected app (#1359) (#1671)
+- **scripts**: Schedules in the Scripts tab and the settings (#1358) (#1672)
+- **remote**: Start scheduled remote scripts from the app (#1599) (#1674)
+- **space-panel**: Show one view at a time in the right panel with a rail item per view (#1632) (#1669)
+- **mcp**: Resource use of terminals readable through MCP (#1610) (#1676)
+
+
+### Refactoring
+- **ui**: Global styles without raw button and input selectors for helix-lint 22.15 (#1664) (#1673)
+
+
 ## [0.50.0] — 2026-12-03
 
 ### Bug Fixes
@@ -13,6 +64,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: User-defined status of a space and a space board (#1373) (#1588)
+- Update CHANGELOG.md for v0.50.0 [skip ci]
 
 
 ### Features
