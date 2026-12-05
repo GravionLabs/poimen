@@ -43,6 +43,7 @@ mod quit;
 mod remote_runs;
 mod remote_transcripts;
 mod repo_groups;
+mod repo_roots_commands;
 mod schedules;
 mod schemes;
 mod scripts;

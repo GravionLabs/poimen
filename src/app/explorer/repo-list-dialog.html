@@ -1,0 +1,79 @@
+<app-dialog-shell
+  size="lg"
+  heading="Repositories"
+  (cancelled)="closed.emit()"
+  (confirmed)="closed.emit()"
+>
+  <p class="hint">{{ root.url }} in {{ listing()?.dir ?? root.path }}</p>
+  @if (loading()) {
+    <p class="hint" role="status">Loading repositories…</p>
+  } @else if (failed(); as m) {
+    <hx-message severity="error" size="small">{{ m }}</hx-message>
+    <div class="dialog-buttons">
+      <button type="button" hx-button variant="text" severity="secondary" (click)="load()">
+        Try again
+      </button>
+    </div>
+  } @else {
+    <hx-field label="Filter">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="repo-filter"
+        placeholder="Filter by name"
+        [value]="query()"
+        (input)="setQuery($event)"
+      />
+    </hx-field>
+    <ul class="repos" aria-label="Repositories">
+      @for (repo of shown(); track repo.name) {
+        <li>
+          <span class="name">
+            {{ repo.name }}
+            @if (renamed(repo) && !repo.cloned) {
+              <span class="hint" data-testid="folder">clones to {{ repo.folder }}</span>
+            }
+            @if (cloneErrors().get(repo.name); as m) {
+              <hx-message severity="error" size="small">{{ m }}</hx-message>
+            }
+          </span>
+          @if (repo.archived) {
+            <hx-tag severity="warn">Archived</hx-tag>
+          }
+          @if (repo.cloned) {
+            <hx-tag severity="success">Cloned</hx-tag>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="secondary"
+              (click)="open(repo)"
+            >
+              Open
+            </button>
+          } @else if (!repo.archived) {
+            <button
+              type="button"
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              [disabled]="cloning().has(repo.name)"
+              (click)="clone(repo)"
+            >
+              {{ cloning().has(repo.name) ? "Cloning…" : "Clone" }}
+            </button>
+          }
+        </li>
+      } @empty {
+        <li class="hint">No matching repositories</li>
+      }
+    </ul>
+    @if (listing()?.truncated) {
+      <p class="hint">Only the first repositories are listed; filter by name.</p>
+    }
+  }
+  <div class="dialog-buttons">
+    <button type="button" hx-button class="confirm" (click)="closed.emit()">Close</button>
+  </div>
+</app-dialog-shell>

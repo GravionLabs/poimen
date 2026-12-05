@@ -610,3 +610,28 @@ fn a_linked_issue_needs_a_number_and_a_web_url() {
     assert!(!valid(1, ""));
     assert!(!valid(1, "file:///etc/passwd"));
 }
+
+#[test]
+fn repo_list_and_clone_shapes_parse() {
+    let l: RepoList = serde_json::from_value(json!({"path": "~/src/acme"})).unwrap();
+    assert_eq!(l.path, "~/src/acme");
+    assert!(serde_json::from_value::<RepoList>(json!({})).is_err());
+    let r: RepoListResult = serde_json::from_value(json!({
+        "path": "~/src/acme", "provider": "github", "url": "https://github.com/acme",
+        "dir": "/h/src/acme",
+        "repos": [
+            {"name": "app", "folder": "app", "cloned": true, "cloned_path": "/h/src/acme/app"},
+            {"name": "old", "folder": "old", "cloned": false, "archived": true}
+        ]
+    }))
+    .unwrap();
+    assert!(r.repos[0].cloned && !r.repos[0].archived && !r.truncated);
+    assert_eq!(r.repos[0].cloned_path.as_deref(), Some("/h/src/acme/app"));
+    assert!(r.repos[1].archived && r.repos[1].description.is_none());
+    let c: RepoClone = serde_json::from_value(json!({"path": "/r", "name": "app"})).unwrap();
+    assert_eq!(c.name, "app");
+    assert!(serde_json::from_value::<RepoClone>(json!({"path": "/r"})).is_err());
+    let d: RepoCloneResult =
+        serde_json::from_value(json!({"path": "/r/app", "cloned": true})).unwrap();
+    assert!(d.cloned);
+}
