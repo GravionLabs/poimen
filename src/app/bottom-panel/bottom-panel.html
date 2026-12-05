@@ -66,6 +66,22 @@
       </select>
     </hx-field>
   }
+  @if (ui.panelTab() === "flow" && flowPane()) {
+    @if (flowAgents().length > 1) {
+      <hx-field class="picker">
+        <hx-select
+          size="small"
+          fluid
+          ariaLabel="Followed agent"
+          [options]="flowAgents()"
+          [value]="flowPane()?.terminal_id ?? ''"
+          (valueChange)="flowPick($event)"
+        />
+      </hx-field>
+    } @else {
+      <span class="followed" data-testid="followed">{{ flowLabel() }}</span>
+    }
+  }
   <span class="spacer"></span>
   @if (ui.panelTab() === "flow" && subagents.supported() && subagents.paneId(); as paneId) {
     <button
@@ -158,7 +174,7 @@
   </div>
 }
 @if (ui.panelTab() === "flow") {
-  @if (paneBlock() || !subagents.supported()) {
+  @if (flowBlock() || !flowPane() || !subagents.supported()) {
     <p class="empty body">{{ flowEmpty() }}</p>
   } @else {
     @defer {
@@ -182,7 +198,9 @@
           {{ groupTitle(group) }} · all {{ group.runs.length }} runs
         </div>
       } @else if (run(); as current) {
-        <div class="run-line" data-testid="run-line">{{ runLabel(current, now()) }}</div>
+        <div class="run-line" data-testid="run-line">
+          {{ runLabel(current, now()) }}
+        </div>
       }
       <div class="event head" [style.grid-template-columns]="eventGrid()" data-testid="event-head">
         <span></span>

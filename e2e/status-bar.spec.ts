@@ -4,6 +4,23 @@ import { startup } from "./fake-base";
 import { expectNoFailures, openFake } from "./support";
 
 test.describe("status bar", () => {
+  test("the connection dot stands apart from its label (#1698)", async ({ page }) => {
+    const errors = await openFake(page, startup());
+    const item = page.getByTestId("connection");
+    await expect(item).toContainText("connected");
+    const gap = await item.evaluate((el) => {
+      const dot = el.querySelector(".dot")!.getBoundingClientRect();
+      const text = [...el.querySelectorAll("*")]
+        .flatMap((node) => [...node.childNodes])
+        .find((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getBoundingClientRect().left - dot.right;
+    });
+    expect(gap).toBeGreaterThanOrEqual(4);
+    expect(errors()).toEqual([]);
+  });
+
   for (const width of [1280, 700]) {
     test(`the Update available popover is visible above the bar, inside a ${width}px window`, async ({
       page,

@@ -353,7 +353,7 @@ pub async fn changes_draft_pull_request(
     base: String,
     id: String,
 ) -> Result<Draft, String> {
-    let found = crate::get_settings()
+    let found = crate::commands::settings::get_settings()
         .harnesses
         .into_iter()
         .find(|h| h.id == harness)

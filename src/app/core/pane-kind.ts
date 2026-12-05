@@ -28,20 +28,16 @@ function knownAgent(kind: string) {
 }
 
 /**
- * The icon of a sidebar pane row (#1432): the glyph of a known agent, else `paneKindIcon`.
- */
-export function paneRowIcon(pane: Terminal | undefined): IconName {
-  const kind = paneKind(pane);
-  return (kind && knownAgent(kind)?.glyph) || paneKindIcon(pane);
-}
-
-/**
- * The icon of what runs in a pane (#1215): the shell icon for a shell, the monogram badge of a
- * known agent kind, a monogram derived from the name for a harness without one, the generic agent icon for a kind with no usable name.
+ * The icon of what runs in a pane, the one icon of every place that shows a pane's kind: the tab
+ * headers, the agent board, the jump palette and the sidebar (#1707). A known agent its glyph
+ * (#1432), a harness without one its monogram badge (#1215), a kind with no usable name the generic
+ * agent icon, a shell the terminal icon.
  */
 export function paneKindIcon(pane: Terminal | undefined): IconName {
   const kind = paneKind(pane);
   if (!kind) return "terminal";
+  const glyph = knownAgent(kind)?.glyph;
+  if (glyph) return glyph;
   const mono = agentMonogram(kind) ?? derivedMonogram(agentName(kind));
   return mono === "?" ? "agent" : agentBadge(mono);
 }

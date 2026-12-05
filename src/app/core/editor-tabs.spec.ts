@@ -19,6 +19,7 @@ import {
   tabKind,
   previewTitlesOf,
   tabKindIcon,
+  withKindIcons,
   SETTINGS_TAB,
   GITHUB_TAB,
   DELIVER_TAB,
@@ -750,5 +751,21 @@ describe("tabKindIcon", () => {
     expect(tabKindIcon(previewTab("/r/logo.png"))).toBe("fileImage");
     expect(tabKindIcon(previewTab("/r/rows.csv"))).toBe("table");
     expect(tabKindIcon(previewTab("/r/archive.zip"))).toBe("file");
+  });
+});
+
+describe("withKindIcons (#1707)", () => {
+  it("gives a pane tab the icon of its pane kind, a tab kind its own icon", () => {
+    const groups = new Map([
+      [
+        0,
+        [
+          { id: "p1", icon: undefined },
+          { id: spaceTab("s1"), icon: undefined },
+        ],
+      ],
+    ]);
+    const icons = withKindIcons(groups, (id) => (id === "p1" ? "agentClaude" : undefined));
+    expect(icons.get(0)?.map((tab) => tab.icon)).toEqual(["agentClaude", "space"]);
   });
 });

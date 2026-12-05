@@ -159,7 +159,7 @@ test.describe("space panel", () => {
       "data-path",
       "src/panel.ts",
     );
-    await expect(panel.getByRole("heading", { name: "alpha" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "alpha: Changes" })).toBeVisible();
     expect(errors()).toEqual([]);
   });
 });

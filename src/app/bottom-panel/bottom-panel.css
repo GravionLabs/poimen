@@ -303,3 +303,12 @@ pre {
   border-top: 1px solid var(--h-content-border-color);
   opacity: 0.8;
 }
+
+.followed {
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}

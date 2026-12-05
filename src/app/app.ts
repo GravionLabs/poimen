@@ -85,6 +85,7 @@ import {
 import { SettingsView } from "./settings-view/settings-view";
 import { GithubView } from "./github/github-view";
 import { ClaudeLimits } from "./core/claude-limits";
+import { FlowFollow } from "./core/flow-follow";
 import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
 import { ScriptsView } from "./scripts/scripts-view";
@@ -357,6 +358,7 @@ export class App {
   });
 
   private readonly presence = inject(Presence);
+  private readonly flowFollow = inject(FlowFollow);
   /** Active tab of each editor group, while the user is present (#1030). */
   private readonly viewedPanes = computed(() =>
     this.presence.whenPresent(this.editor.groups().flatMap((g) => g.activeId ?? [])),
@@ -468,14 +470,12 @@ export class App {
   }
 
   /**
-   * The pane and agent session the open output panel follows (the active tab's pane, or the pane
-   * of the active flow tab); `null` when hidden or its agent has no transcripts to follow.
+   * The pane and agent session the open output panel follows (`FlowFollow`: the active tab's agent,
+   * else another agent of its space); `null` when hidden or there is none to follow.
    */
   private readonly subagentTarget = computed(
     () => {
-      const active = this.editor.activeId();
-      const id = active === null ? null : tabPaneId(active);
-      const pane = id && this.ui.panelOpen() ? this.pane(id) : undefined;
+      const pane = this.ui.panelOpen() ? this.flowFollow.pane() : undefined;
       const session = flowSession(pane);
       return pane && session ? { paneId: pane.terminal_id, session } : null;
     },

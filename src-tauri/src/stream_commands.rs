@@ -2,7 +2,8 @@
 
 use tauri::State;
 
-use crate::{Shared, SharedMachines, machines, on_routed, stream_of};
+use crate::commands::terminals::stream_of;
+use crate::{Shared, SharedMachines, machines, on_routed};
 
 #[tauri::command]
 pub fn terminal_input(

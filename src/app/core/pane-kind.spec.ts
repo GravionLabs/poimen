@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agentMonogram, derivedMonogram, HARNESS_MONOGRAMS, HOOK_AGENTS } from "./backend";
-import { paneKindIcon, paneKindLabel, paneModelTier, paneRowIcon } from "./pane-kind";
+import { paneKindIcon, paneKindLabel, paneModelTier } from "./pane-kind";
 import type { Terminal } from "./snapshot";
 
 const pane = (over: Partial<Terminal>): Terminal => ({ terminal_id: "t1", ...over }) as Terminal;
@@ -13,14 +13,14 @@ describe("pane kind icon (#1215)", () => {
     expect(paneKindIcon(undefined)).toBe("terminal");
   });
 
-  it("is a monogram badge in capitals per bundled kind", () => {
+  it("is the glyph of a known agent and a monogram badge for the others", () => {
     const kinds = [...HOOK_AGENTS.map((a) => a.kind), "codex", "opencode"];
     expect(kinds.map((k) => paneKindIcon(hooks(k)))).toEqual([
-      "agent:CC",
-      "agent:CP",
+      "agentClaude",
+      "agentCopilot",
       "agent:GM",
-      "agent:CX",
-      "agent:OC",
+      "agentCodex",
+      "agentOpencode",
     ]);
     expect(Object.keys(HARNESS_MONOGRAMS)).toEqual(["codex", "opencode"]);
   });
@@ -45,7 +45,7 @@ describe("pane kind icon (#1215)", () => {
       agent_status: "working",
       agent_title: "Deliver M016",
     });
-    expect(paneKindIcon(claude)).toBe("agent:CC");
+    expect(paneKindIcon(claude)).toBe("agentClaude");
     expect(paneKindLabel(claude, false)).toBe("Claude Code");
   });
 
@@ -78,10 +78,10 @@ describe("pane kind icon (#1215)", () => {
   });
 });
 
-describe("pane row icon (#1432)", () => {
+describe("pane kind icon of a known agent (#1432, #1707)", () => {
   it("is a distinct glyph per known agent, named by the agent", () => {
     const kinds = ["claude", "copilot", "opencode", "codex"];
-    expect(kinds.map((k) => paneRowIcon(hooks(k)))).toEqual([
+    expect(kinds.map((k) => paneKindIcon(hooks(k)))).toEqual([
       "agentClaude",
       "agentCopilot",
       "agentOpencode",
@@ -96,11 +96,11 @@ describe("pane row icon (#1432)", () => {
   });
 
   it("keeps the monogram of an unknown agent and the shell icon", () => {
-    expect(paneRowIcon(hooks("gemini"))).toBe("agent:GM");
-    expect(paneRowIcon(hooks("aider"))).toBe("agent:AI");
-    expect(paneRowIcon(hooks("---"))).toBe("agent");
-    expect(paneRowIcon(pane({}))).toBe("terminal");
-    expect(paneRowIcon(pane({ agent: "claude" }))).toBe("terminal");
+    expect(paneKindIcon(hooks("gemini"))).toBe("agent:GM");
+    expect(paneKindIcon(hooks("aider"))).toBe("agent:AI");
+    expect(paneKindIcon(hooks("---"))).toBe("agent");
+    expect(paneKindIcon(pane({}))).toBe("terminal");
+    expect(paneKindIcon(pane({ agent: "claude" }))).toBe("terminal");
   });
 });
 
