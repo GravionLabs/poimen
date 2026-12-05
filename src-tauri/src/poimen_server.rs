@@ -1,10 +1,10 @@
-//! Starting `poimen-server` (ADR 0003) when it is absent. poimen stops it only on a confirmed
-//! restart (an older server than the bundled one, [`restart`]: the terminals keep running in
-//! their hosts and the new server adopts them, ADR 0009) and a confirmed "Quit poimen and stop
-//! server" ([`stop`]: ends every terminal); otherwise the server and the PTY hosts of its
-//! terminals outlive the app. The wire protocol lives in `crates/poimen-protocol`, the client
-//! in `crates/poimen-client`; this module only decides whether to start a server and does so
-//! detached. On Windows it starts a per-version copy under
+//! Starting `poimen-server` (ADR 0003) when it is absent. poimen stops it only on a restart of an
+//! older server than the bundled one ([`restart`], the terminals keep running in their hosts and
+//! the new server adopts them, ADR 0009: confirmed, or [`auto_restart`] when it loses nothing)
+//! and a confirmed "Quit poimen and stop server" ([`stop`]: ends every terminal); otherwise the
+//! server and the PTY hosts of its terminals outlive the app. The wire protocol lives in
+//! `crates/poimen-protocol`, the client in `crates/poimen-client`; this module only decides
+//! whether to start a server and does so detached. On Windows it starts a per-version copy under
 //! `%LOCALAPPDATA%\poimen-server\bin` (see [`stage`]), breaking away from the app's job; inside
 //! a Linux AppImage one under `$XDG_DATA_HOME/poimen-server/bin` (see [`stage_root`]).
 
@@ -23,8 +23,8 @@ use crate::backend::Outcome;
 pub const START_TIMEOUT: Duration = Duration::from_secs(10);
 pub const POLL_INTERVAL: Duration = Duration::from_millis(100);
 use crate::gui_path;
+pub mod auto_restart;
 mod systemd_scope;
-
 /// This build's server program: `poimen-server`, on rc `poimen-server-rc` (the sidecar of the rc
 /// bundle, `tauri.rc.conf.json`), so a stable and an rc installation never start each other's.
 fn program() -> String {

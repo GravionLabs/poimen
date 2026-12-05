@@ -1,4 +1,4 @@
-import { Injectable, inject } from "@angular/core";
+import { Injectable, inject, signal } from "@angular/core";
 import { Machines } from "./machines";
 import { TauriBridge } from "./tauri";
 
@@ -41,6 +41,10 @@ export function promptSucceeded(outcome: PromptOutcome): boolean {
 export class AgentPrompts {
   private readonly bridge = inject(TauriBridge);
   private readonly machines = inject(Machines, { optional: true });
+  private readonly _drafts = signal<ReadonlySet<string>>(new Set());
+
+  /** The panes whose prompt bar holds unsent text; a server restart would drop their draft guard (#1293). */
+  readonly drafts = this._drafts.asReadonly();
 
   /** Submits `text` to the agent in pane `target`; a transport failure becomes a `failed` outcome. */
   async send(target: string, text: string): Promise<PromptOutcome> {
@@ -48,7 +52,10 @@ export class AgentPrompts {
     const blocked = this.machines?.blockedReason(target) ?? null;
     if (blocked) return { kind: "failed", message: blocked };
     try {
-      return await this.bridge.invoke<PromptOutcome>("agent_prompt", { target, text });
+      return await this.bridge.invoke<PromptOutcome>("agent_prompt", {
+        target,
+        text,
+      });
     } catch (err) {
       return { kind: "failed", message: String(err) };
     }
@@ -60,6 +67,12 @@ export class AgentPrompts {
    * is only a guard.
    */
   async draft(target: string, draft: boolean): Promise<void> {
+    this._drafts.update((all) => {
+      const next = new Set(all);
+      if (draft) next.add(target);
+      else next.delete(target);
+      return next;
+    });
     try {
       await this.bridge.invoke("terminal_draft", { target, draft });
     } catch {

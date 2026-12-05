@@ -196,6 +196,12 @@ pub trait Backend: Send + Sync {
     fn restart_server(&self) -> Result<Outcome, StartError> {
         Err(StartError::Other("this backend cannot be restarted".into()))
     }
+    /// Restarts an outdated local server without a confirmation when the restart loses nothing
+    /// (#1293, `poimen_server::auto_restart`); otherwise stops nothing and says why. `Err` is a
+    /// restart that ran and failed. Not supported by every backend.
+    fn auto_restart_server(&self) -> Result<crate::poimen_server::auto_restart::Auto, StartError> {
+        Err(StartError::Other("this backend cannot be restarted".into()))
+    }
     /// Stops the running server (the confirmed "Quit poimen and stop server"). Ends every terminal.
     fn stop_server(&self) -> Result<(), StartError> {
         Err(StartError::Other("this backend cannot be stopped".into()))
