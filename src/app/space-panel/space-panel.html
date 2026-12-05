@@ -16,8 +16,8 @@
 ></div>
 @if (space(); as space) {
   <h2 class="title">
-    <!-- The colon sits in the label: the flex items would otherwise read as "alpha : Changes". -->
-    <span class="space-label">{{ viewTitle() ? space.label + ":" : space.label }}</span>
+    <!-- The colon and its space sit in the label: the flex items would otherwise read as "alpha : Changes". -->
+    <span class="space-label">{{ viewTitle() ? space.label + ": " : space.label }}</span>
     @if (viewTitle(); as title) {
       <span class="view-title">{{ title }}</span>
     }
