@@ -130,11 +130,17 @@ mod tests {
 
     #[test]
     fn the_text_names_each_repository_and_is_empty_without_one() {
-        let rec = record(Path::new("/t/task"));
+        let folder = Path::new("/t/task");
+        let rec = record(folder);
+        let path = |name: &str| folder.join(name).display().to_string();
         assert_eq!(
             repos_text(&rec),
-            "\n\nThis task spans 2 repositories in /t/task, one git worktree each on branch \
-             feat/x:\n- o/api: /t/task/api\n- o/app: /t/task/app"
+            format!(
+                "\n\nThis task spans 2 repositories in /t/task, one git worktree each on branch \
+                 feat/x:\n- o/api: {}\n- o/app: {}",
+                path("api"),
+                path("app")
+            )
         );
         let none = TaskRecord {
             repos: Vec::new(),
@@ -158,10 +164,12 @@ mod tests {
         let single = argv(TaskVars::new(7, "t", "u", "r"));
         assert_eq!(single, ["claude", "Work on GitHub issue #7: t (u)"]);
         let mut vars = TaskVars::new(7, "t", "u", "r");
-        vars.repos = repos_text(&record(Path::new("/t/task")));
+        let folder = Path::new("/t/task");
+        vars.repos = repos_text(&record(folder));
         let multi = argv(vars);
         assert_eq!(multi.len(), 2);
         assert!(multi[1].starts_with("Work on GitHub issue #7: t (u)\n\nThis task spans 2"));
-        assert!(multi[1].ends_with("- o/app: /t/task/app"), "{}", multi[1]);
+        let last = format!("- o/app: {}", folder.join("app").display());
+        assert!(multi[1].ends_with(&last), "{}", multi[1]);
     }
 }
