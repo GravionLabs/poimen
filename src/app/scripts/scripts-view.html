@@ -288,5 +288,36 @@
     }
   } @else {
     <p class="hint" data-testid="meta">{{ row.harness }} · triggers: {{ triggers(row) }}</p>
+    @if (schedule(row, place); as s) {
+      <div class="schedule" data-testid="schedule">
+        <span data-testid="schedule-next">Next: {{ s.next }}</span>
+        @if (s.last; as last) {
+          <hx-tag [severity]="last.severity" [hx-tooltip]="last.tip" data-testid="schedule-last">{{
+            last.outcome
+          }}</hx-tag>
+        } @else {
+          <span class="hint" data-testid="schedule-last">No run yet</span>
+        }
+        @if (s.switch; as sw) {
+          <label class="check">
+            <input
+              hx-checkbox
+              type="checkbox"
+              data-testid="schedule-switch"
+              [checked]="sw.enabled"
+              [attr.aria-label]="'Schedule on/off: ' + row.name"
+              (change)="toggleSchedule(sw, $event)"
+            />
+            Schedule on/off
+          </label>
+        }
+      </div>
+      @if (s.reason; as why) {
+        <p class="hint" data-testid="schedule-reason">Not scheduled: {{ why }}</p>
+      }
+      @if (s.dropped; as d) {
+        <p class="hint" data-testid="schedule-dropped">{{ d }}</p>
+      }
+    }
   }
 </ng-template>

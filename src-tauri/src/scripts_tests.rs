@@ -328,3 +328,27 @@ fn a_row_lists_the_inputs_and_whether_the_prompt_needs_a_file_or_a_selection() {
     let plain = list.user.iter().find(|r| r.name == "plain").unwrap();
     assert!(plain.inputs.is_empty() && !plain.uses_selection && !plain.uses_file);
 }
+
+#[test]
+fn the_tools_a_triggered_run_drops_are_named_for_a_script_with_triggers() {
+    let f = fixture("dropped");
+    let timed = "triggers:\n  - schedule: \"0 9 * * *\"\n    timezone: UTC\n";
+    f.project(
+        "timed.md",
+        &format!("---\ntools: [Read, Edit, Bash, WebFetch]\n{timed}---\nTidy.\n"),
+    );
+    f.project("manual.md", "---\ntools: [Read, Bash]\n---\nTidy.\n");
+    let list = f.list(&TrustedScripts::new());
+    let dropped: BTreeMap<_, _> = list
+        .project
+        .iter()
+        .map(|s| (s.file_name.as_str(), s.dropped_tools.clone()))
+        .collect();
+    assert_eq!(
+        dropped,
+        BTreeMap::from([
+            ("manual.md", Vec::<String>::new()),
+            ("timed.md", vec!["Bash".to_owned(), "WebFetch".to_owned()]),
+        ])
+    );
+}

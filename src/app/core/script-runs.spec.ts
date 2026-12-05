@@ -34,6 +34,7 @@ const row = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   usesFile: false,
   usesSelection: false,
   needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 const input = (name: string, more: Partial<ScriptInput> = {}): ScriptInput => ({
