@@ -57,6 +57,7 @@ import {
 } from "./findings";
 import { FindingsPanel } from "./findings-panel";
 import { ImageDiff } from "./image-diff";
+import { ConflictResolve } from "./conflict-resolve";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
@@ -92,7 +93,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     HxInput,
     HxMessage,
   ],
-  providers: [Changes, LineComments, Findings, CreatePullRequest],
+  providers: [Changes, LineComments, ConflictResolve, Findings, CreatePullRequest],
   templateUrl: "./changes-view.html",
   styles: `
     :host {
@@ -321,6 +322,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
 export class ChangesView {
   protected readonly changes = inject(Changes);
   protected readonly lineComments = inject(LineComments);
+  protected readonly resolver = inject(ConflictResolve);
   protected readonly findings = inject(Findings);
   protected readonly pullRequest = inject(CreatePullRequest);
   private readonly ui = inject(UiState);
