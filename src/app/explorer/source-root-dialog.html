@@ -1,0 +1,47 @@
+<app-dialog-shell
+  size="md"
+  heading="Define source root"
+  (cancelled)="closed.emit()"
+  (confirmed)="save()"
+>
+  <p class="hint">The repositories of one organization live in {{ folder }}.</p>
+  <hx-field label="Provider">
+    <hx-select
+      size="small"
+      ariaLabel="Provider"
+      name="root-provider"
+      [options]="providers"
+      [value]="providerValue()"
+      (valueChange)="provider.set($event)"
+    />
+  </hx-field>
+  <hx-field label="URL" [error]="urlValue() === '' ? null : error()">
+    <input
+      hx-input
+      size="small"
+      type="text"
+      name="root-url"
+      [placeholder]="placeholder()"
+      [value]="urlValue()"
+      (input)="setUrl($event)"
+    />
+  </hx-field>
+  @if (failed(); as m) {
+    <hx-message severity="error" size="small">{{ m }}</hx-message>
+  }
+  <div class="dialog-buttons">
+    <button
+      type="button"
+      hx-button
+      variant="text"
+      severity="secondary"
+      class="cancel"
+      (click)="closed.emit()"
+    >
+      Cancel
+    </button>
+    <button type="button" hx-button class="confirm" [disabled]="error() !== null" (click)="save()">
+      Save root
+    </button>
+  </div>
+</app-dialog-shell>

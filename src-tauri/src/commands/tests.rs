@@ -184,6 +184,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "set_sidebar_sort",
     "set_snippets",
     "set_sound",
+    "set_source_roots",
     "set_spaces_layout",
     "set_space_templates",
     "set_terminal_colors",

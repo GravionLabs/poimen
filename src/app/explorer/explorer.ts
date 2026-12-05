@@ -15,6 +15,7 @@ import {
   HxField,
   HxInput,
   HxButton,
+  HxTag,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import type { HxTreeNode, HxTreeNodeEvent } from "@gravionlabs/helix-ui";
@@ -34,6 +35,8 @@ import { GitSync } from "./git-sync";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import type { RepoCandidate } from "../core/repo-groups-model";
 import { RepoGroupDialog } from "./repo-group-dialog";
+import { SourceRootDialog } from "./source-root-dialog";
+import { rootAt, type SourceRoot } from "../core/source-roots-model";
 
 /** A directory as the backend lists it (`list_child_dirs`). */
 export interface DirEntry {
@@ -114,11 +117,13 @@ export function spaceDirs(
     LoadingRows,
     ContextMenu,
     RepoGroupDialog,
+    SourceRootDialog,
     HxTree,
     HxTreeNodeTemplate,
     HxField,
     HxInput,
     HxButton,
+    HxTag,
     HxTooltip,
   ],
   templateUrl: "./explorer.html",
@@ -196,6 +201,15 @@ export class Explorer {
     null,
   );
 
+  /** The folder of the open "Define as source root" dialog. */
+  protected readonly rootDraft = signal<string | null>(null);
+
+  /** The source root whose path is `dir`. */
+  protected sourceRootAt(dir: string): SourceRoot | undefined {
+    const s = this.settings.settings();
+    return rootAt(dir, s.sourceRoots, s.home);
+  }
+
   /** The entries of the open menu; the repository ones follow once `repo_info` answered. */
   protected readonly menuGroups = computed<MenuGroup[]>(() => {
     const repo = this.menuRepo();
@@ -203,6 +217,7 @@ export class Explorer {
       { id: "create-space", label: "Create space here" },
       { id: "open-terminal", label: "Open terminal here" },
       { id: "open-in-editor", label: "Open in editor" },
+      { id: "define-source-root", label: "Define as source root" },
     ];
     if (repo === true) {
       items.push(
@@ -244,6 +259,9 @@ export class Explorer {
         return this.fetchAll(path);
       case "create-repo-group":
         return this.createRepoGroup(path);
+      case "define-source-root":
+        this.closeMenu();
+        return this.rootDraft.set(path);
       case "start-multi-task":
         return this.startMultiTask();
     }

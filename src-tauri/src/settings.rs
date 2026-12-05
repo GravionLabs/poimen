@@ -211,6 +211,8 @@ pub struct Settings {
     pub snippets: Vec<crate::snippets::Snippet>,
     /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
     pub repo_groups: Vec<crate::repo_groups::RepoGroup>,
+    /// Source roots (`sourceRoots[]`, #1715, ADR 0030); invalid entries are skipped with a warning.
+    pub source_roots: Vec<crate::source_roots::SourceRoot>,
     /// The remote machines (`machines`); invalid entries are skipped with a warning.
     pub machines: Vec<crate::machines::MachineConfig>,
     /// What plays when an agent is blocked or done (`sounds`).
@@ -285,6 +287,7 @@ impl Default for Settings {
             machines: Vec::new(),
             snippets: Vec::new(),
             repo_groups: Vec::new(),
+            source_roots: Vec::new(),
             sounds: Sounds::default(),
             usage: Usage::default(),
             palette: Default::default(),
@@ -437,30 +440,27 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     if let Some(value) = root.get("github") {
         resolve_github(value, &mut s);
     }
-    if let Some(value) = root.get("machines") {
-        s.machines = crate::machines::parse(value, &mut s.warnings);
+    // `s.<field> = <parse>(<value of the key>, warnings)` for a key that is present.
+    macro_rules! load {
+        ($key:literal, $field:ident, $parse:path) => {
+            if let Some(value) = root.get($key) {
+                s.$field = $parse(value, &mut s.warnings);
+            }
+        };
     }
-    if let Some(value) = root.get("snippets") {
-        s.snippets = crate::snippets::parse(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("repoGroups") {
-        s.repo_groups = crate::repo_groups::parse(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("sounds") {
-        s.sounds = crate::settings_sound_parse::resolve_sounds(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("palette") {
-        s.palette = palette_setting::resolve(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("repoColors") {
-        s.repo_colors = repo_colors::resolve(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("pinnedScripts") {
-        s.pinned_scripts = pinned_scripts::resolve(value, &mut s.warnings);
-    }
-    if let Some(value) = root.get("usage") {
-        s.usage = resolve_usage(value, &mut s.warnings);
-    }
+    load!("machines", machines, crate::machines::parse);
+    load!("snippets", snippets, crate::snippets::parse);
+    load!("repoGroups", repo_groups, crate::repo_groups::parse);
+    load!("sourceRoots", source_roots, crate::source_roots::parse);
+    load!(
+        "sounds",
+        sounds,
+        crate::settings_sound_parse::resolve_sounds
+    );
+    load!("palette", palette, palette_setting::resolve);
+    load!("repoColors", repo_colors, repo_colors::resolve);
+    load!("pinnedScripts", pinned_scripts, pinned_scripts::resolve);
+    load!("usage", usage, resolve_usage);
     if let Some(value) = root.get("agents") {
         crate::agent_settings::resolve_agents(value, &mut s);
     }

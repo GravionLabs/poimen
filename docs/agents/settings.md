@@ -102,6 +102,12 @@ Notes on a change go here, not in `AGENTS.md`.
   UI: page "Repository groups" (`settings-view/repo-groups-editor`, list and edit form, entries shown as "not cloned" or "not owner/repo") and the Explorer folder menu entry "Create repository group…" (`explorer/repo-group-dialog`), offered on a folder that is not itself a repository and has git repositories one level below (`scan_repo_folder`: `.git` entry, `owner/repo` from `origin`; one without a GitHub origin is listed but not offered); they are preselected.
   Not done: grouping spaces in the sidebar, starting the multi-repo task (#1437).
   Export/import treat `repoGroups` like any key.
+- Source roots (#1715, ADR 0030): `sourceRoots[]` in the user config, `{ path, provider: "github" | "azure-devops", url }`, parsed by `src-tauri/src/source_roots.rs` (`parse`, `set_text`, `root_of`; called from `resolve_with`).
+  The parser rejects an unknown provider, a URL that does not fit its provider, a relative path and a repeated path; the legacy `<org>.visualstudio.com` and ssh forms of Azure DevOps are accepted and stored as `https://dev.azure.com/<org>/<project>` (project percent-encoded).
+  `root_of(dir, roots)` is the longest match by path segments, with the case rules of the platform's file system.
+  Written whole by `set_source_roots` (`SettingsStore.setSourceRoots`).
+  Per machine: `sourceRoots` is in `PER_MACHINE` of `settings_transfer.rs`, so export leaves it out and import keeps the local list.
+  UI: page "Source roots" (`settings-view/source-roots-editor`) and the Explorer folder menu entry "Define as source root" (`explorer/source-root-dialog`); a folder that is a root carries a "root" badge.
 - Script schedules in the UI (#1358): the switch of one script schedule is `triggers.disabledScripts` (`poimen_core::schedules::set_script_enabled_text`, command `set_script_schedule_enabled(root, path, enabled)`; the script file is never touched, a root left without a path is removed).
   `core/schedules-model.ts::scriptScheduleStates` groups the `kind: script` entries of `schedule.list` by script (soonest next run, newest last result, first reason).
   The Scripts tab row (`ScriptsView.schedule`) shows next run, the last result as a tag (the reason as tooltip), the switch, why it is not scheduled (waiting for trust, needs consent, the server's reason, paused; a user script has none) and the tools a triggered run drops (`ScriptRow.droppedTools`, from the harness's `triggered` lists); the schedules page has its own group "Agent scripts".
