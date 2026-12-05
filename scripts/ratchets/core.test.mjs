@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -172,4 +173,41 @@ test("production code that names temp_dir() and creates files is not a leak", ()
 mod tests { #[test] fn t() { assert!(true); } }`;
   assert.equal(leaksTempDirs(prod), false);
   assert.equal(leaksTempDirs("fn t() { let h = std::env::temp_dir(); }"), false);
+});
+
+test("parseBaseline keeps the higher count of a duplicate key and formatBaseline writes one line", () => {
+  const parsed = parseBaseline("a.rs\t900\nb.rs\t2\na.rs\t950\na.rs\t910\n");
+  assert.equal(parsed.get("a.rs"), 950);
+  assert.equal(formatBaseline(parsed), "a.rs\t950\nb.rs\t2\n");
+});
+
+test("baselines merge by union without a conflict in a temporary git repository", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-union-"));
+  try {
+    const git = (...args) =>
+      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: "pipe" });
+    const root = path.resolve(import.meta.dirname, "../..");
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
+    fs.copyFileSync(path.join(root, ".gitattributes"), path.join(dir, ".gitattributes"));
+    const file = path.join(dir, "scripts/ratchets/baselines/max-lines.txt");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "a.rs\t900\nd.rs\t900\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "one");
+    fs.writeFileSync(file, "a.rs\t900\nb.rs\t850\nd.rs\t900\n");
+    git("commit", "-qam", "one");
+    git("checkout", "-q", "main");
+    git("checkout", "-q", "-b", "two");
+    fs.writeFileSync(file, "a.rs\t900\nc.rs\t820\nd.rs\t900\n");
+    git("commit", "-qam", "two");
+    git("merge", "-q", "--no-edit", "one");
+    const merged = parseBaseline(fs.readFileSync(file, "utf8"));
+    assert.deepEqual([...merged.keys()].sort(), ["a.rs", "b.rs", "c.rs", "d.rs"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
