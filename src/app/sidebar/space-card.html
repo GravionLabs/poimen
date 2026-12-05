@@ -116,6 +116,17 @@
               }
             </button>
           </span>
+        } @else if (seg.terminalId; as terminalId) {
+          @if (seg.sep && !chip) {
+            <span class="text">· </span>
+          }
+          <app-terminal-resources
+            [text]="seg.text"
+            [terminalId]="terminalId"
+            [tip]="seg.tip ?? ''"
+            [dim]="seg.dim"
+            [tabbable]="!!nav && nav === stopSignal()"
+          />
         } @else {
           <span
             class="text"

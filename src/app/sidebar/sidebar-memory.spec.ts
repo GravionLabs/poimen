@@ -147,3 +147,30 @@ describe("CPU load per terminal and space (#1607)", () => {
     ).toEqual([]);
   });
 });
+
+describe("the terminal behind a value opens its processes (#1611)", () => {
+  const segments = (token: string) => {
+    const [space] = buildSpaces(
+      snapshot([pane("a", 100 * MB, 12), pane("b", 50 * MB), pane("c")]),
+      new Map(),
+    );
+    const ctx = spaceContext(space);
+    return {
+      rows: space.rows.map((r) =>
+        renderRow(rowType(r), DEFAULT_SIDEBAR_ROWS[rowType(r)], r, ctx)
+          .flat()
+          .filter((s) => s.token === token)
+          .map((s) => s.terminalId),
+      ),
+      space: renderRow("workspace", DEFAULT_SIDEBAR_ROWS.workspace, space, ctx)
+        .flat()
+        .filter((s) => s.token === token)
+        .map((s) => s.terminalId),
+    };
+  };
+
+  it("names the terminal on its memory and CPU values, not on the sums of a space", () => {
+    expect(segments("memory")).toEqual({ rows: [["a"], ["b"], []], space: [undefined] });
+    expect(segments("cpu")).toEqual({ rows: [["a"], [], []], space: [undefined] });
+  });
+});

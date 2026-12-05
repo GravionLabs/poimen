@@ -21,6 +21,7 @@ import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { portTags } from "../core/ports";
 import { PortTags } from "../ui/port-tags/port-tags";
+import { TerminalResources } from "../ui/terminal-resources/terminal-resources";
 import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
@@ -114,6 +115,7 @@ export interface SpaceOrigin {
 @Component({
   selector: "app-space-card",
   imports: [
+    TerminalResources,
     HxButton,
     HxTooltip,
     Icon,

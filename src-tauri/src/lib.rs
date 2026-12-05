@@ -60,6 +60,7 @@ mod spaces;
 mod stream_commands;
 mod task_start;
 mod terminal_colors;
+mod terminal_resources;
 #[cfg(test)]
 mod test_dir;
 mod updater;
@@ -1245,25 +1246,6 @@ fn sync_machines(
     runs.retain(&names);
 }
 
-/// Gives `poimen-server` the colors of the active scheme (`foreground`, `background`, `cursor`,
-/// 16 `palette` entries as `#rrggbb`), so it answers color queries while no app is attached. Kept
-/// for when the server starts; an unreachable server is no error.
-#[tauri::command]
-async fn set_terminal_colors(
-    colors: poimen_client::protocol::SetColors,
-    store: State<'_, terminal_colors::TerminalColors>,
-) -> Result<(), String> {
-    let store = store.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let client = poimen_client::Client::default();
-        // The server may not be up yet: the colors are pushed after `ensure_backend`.
-        let _ = store.set(colors, Some(&client as &dyn terminal_colors::ColorSink));
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 /// Version and protocol of the running backend; `None` when unreachable or too old.
 #[tauri::command]
 async fn backend_info(backend: State<'_, Shared>) -> Result<Option<backend::BackendInfo>, String> {
@@ -2054,7 +2036,7 @@ pub fn run() {
             machine_install_plan,
             machine_install_run,
             machine_install_cancel,
-            set_terminal_colors,
+            terminal_colors::set_terminal_colors,
             hooks::hooks_status,
             hooks::hooks_install,
             set_terminal_font_family,
@@ -2084,6 +2066,8 @@ pub fn run() {
             pane_commands::pane_mark_seen,
             space_status::space_rename,
             space_status::space_set_status,
+            terminal_resources::terminal_processes,
+            terminal_resources::terminal_resources,
             terminal_create,
             github_pulls,
             github_pull_detail,
