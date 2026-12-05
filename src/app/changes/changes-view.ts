@@ -330,7 +330,10 @@ export class ChangesView {
     const content = this.changes.content();
     // A file shown without a diff (binary, too large) cannot hold markers.
     let selected: { path: string; lines: number } | null = null;
-    if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
+    // In the combined diff `content` belongs to the file last opened in the single view, not to
+    // the file in view: every section keeps the unknown line count of its file.
+    if (this.all()) selected = null;
+    else if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
     else if (path && content) selected = { path, lines: 0 };
     return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
   });
