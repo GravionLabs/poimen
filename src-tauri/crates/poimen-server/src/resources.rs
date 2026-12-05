@@ -213,7 +213,8 @@ fn run(shared: &Weak<Shared>) {
             lock(&shared.resources).record(now_millis(), &roots, &rows, pss_bytes);
         }
         drop(shared);
-        thread::sleep(INTERVAL);
+        // A park, not a sleep: an early wake only samples sooner.
+        thread::park_timeout(INTERVAL);
     }
 }
 
