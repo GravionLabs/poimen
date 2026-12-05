@@ -12,28 +12,32 @@ export interface SectionContext {
   pull?: BranchPull;
 }
 
-/** A collapsible section of the space panel; its component injects `ActiveSpace`. */
+/** A view of the space panel, one at a time (#1632); its component injects `ActiveSpace`. */
 export interface SpacePanelSection {
   id: string;
   title: string;
   component: Type<unknown>;
-  /** Without it the section always shows; `false` hides it, header and all. */
+  /** SVG path data of the rail item (16x16 box, stroked). */
+  icon: string;
+  /** Without it the view always shows; `false` hides it and its rail item. */
   visible?: (context: SectionContext) => boolean;
 }
 
-/** The sections in the order shown (ADR 0023: Files, Changes, Checks). Register a section here. */
+/** The sections in the order shown (ADR 0023: Files, Changes, Checks); each has a rail item. Register a section here. */
 export const SECTIONS: readonly SpacePanelSection[] = [
-  { id: "files", title: "Files", component: FilesSection },
+  { id: "files", title: "Files", component: FilesSection, icon: "M2.5 3.5h4l1.5 1.5h5.5v7.5h-11z" },
   {
     id: "changes",
     title: "Changes",
     component: ChangesSection,
+    icon: "M5 3v10M11 3v10M5 6.5h3.5M11 9.5H7.5",
     visible: ({ node }) => !!node?.repo,
   },
   {
     id: "checks",
     title: "Checks",
     component: ChecksSection,
+    icon: "M3 8.5l3 3 7-7",
     visible: ({ pull }) => !!pull,
   },
 ];

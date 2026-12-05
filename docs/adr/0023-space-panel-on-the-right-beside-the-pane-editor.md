@@ -87,3 +87,5 @@ The tree is one component over the file backend of [#1401](https://github.com/Gr
 ## Amendment (#1562)
 
 The panel is called **Project** in the UI (code ids keep `space-panel`). A small activity bar at the right window edge (`hx-activity-bar` `side="right"` `size="small"`, slot `activity-end` of `hx-app-shell`, helix 22.15.0) is always visible and replaces the toolbar button; its item toggles the panel like the left bar. `toggleSpacePanel` and Mod+L stay.
+
+Amendment (#1632): the sections are not stacked. The panel shows one view (Files, Changes or Checks) at a time, filling its height; the rail has one item per visible view, a click shows that view and a click on the shown one collapses the panel. Mod+L opens the last shown view; palette commands "Toggle Project Files/Changes/Checks" act like the rail items. The chevron headers and the collapsed state are gone.

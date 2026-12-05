@@ -1,4 +1,4 @@
-// The space panel (#1424) on the fake backend: toggle, empty state, active space, width, restart.
+// The space panel (#1424, #1632) on the fake backend: toggle, one view at a time, empty state, active space, width, restart.
 import { expect, test } from "@playwright/test";
 import { startup } from "./fake-base";
 import { expectNoFailures, openFake, openPane } from "./support";
@@ -24,7 +24,7 @@ test.describe("space panel", () => {
     const errors = await openFake(page, answers());
     await expect(page.getByText("alpha").first()).toBeVisible();
     const panel = page.getByRole("complementary", { name: "Project" });
-    const button = page.getByRole("button", { name: /^Project/ });
+    const button = page.getByRole("button", { name: /^Files/ });
     // The rail item is marked only while the panel is open, whoever toggles it (#1562).
     await expect(panel).toBeHidden();
     await expect(button).toHaveAttribute("aria-pressed", "false");
@@ -128,11 +128,27 @@ test.describe("space panel", () => {
       changes_pr_state: { pushed: false, pull: null, base: "release/next", branch: "feat/panel" },
     });
     await openPane(page, "shell");
-    await page.getByRole("button", { name: /^Project/ }).click();
+    const rail = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
     const panel = page.getByRole("complementary", { name: "Project" });
+    // One view at a time (#1632): a click on an item shows that view, on the shown one collapses.
+    await rail("Files").click();
+    await expect(panel.getByRole("tree", { name: "Files" })).toContainText("README.md");
+    await expect(panel.getByRole("button", { name: "#12" })).toBeHidden();
+    await expect(rail("Files")).toHaveAttribute("aria-pressed", "true");
+    await expect(rail("Changes")).toHaveAttribute("aria-pressed", "false");
+
+    await rail("Checks").click();
     await expect(panel.getByRole("button", { name: "#12" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open the log of test" })).toBeVisible();
-    await expect(panel.getByRole("tree", { name: "Files" })).toContainText("README.md");
+    await expect(panel.getByRole("tree", { name: "Files" })).toBeHidden();
+    await expect(rail("Checks")).toHaveAttribute("aria-pressed", "true");
+    await rail("Checks").click();
+    await expect(panel).toBeHidden();
+
+    await page.keyboard.press("ControlOrMeta+Shift+P");
+    await page.locator("app-command-palette").getByRole("combobox").fill("Toggle Project Changes");
+    await page.keyboard.press("Enter");
+    await expect(rail("Changes")).toHaveAttribute("aria-pressed", "true");
     const file = panel.getByRole("button", { name: /panel\.ts/ });
     await file.click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Open in external editor" })).toBeVisible();

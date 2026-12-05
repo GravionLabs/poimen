@@ -18,6 +18,7 @@ import type { BranchPull, Space, SpaceNode } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UI_STATE_KEY, UI_STORAGE, UiState, type UiStorage } from "../core/ui-state";
 import { ActiveSpace } from "./active-space";
+import { PanelViews } from "./panel-views";
 import { SECTIONS, SPACE_PANEL_SECTIONS, type SpacePanelSection } from "./sections";
 import { SpacePanel } from "./space-panel";
 
@@ -51,7 +52,9 @@ function fakeStorage(): UiStorage {
   };
 }
 
-const FILES: SpacePanelSection[] = [{ id: "files", title: "Files", component: TestSection }];
+const FILES: SpacePanelSection[] = [
+  { id: "files", title: "Files", component: TestSection, icon: "" },
+];
 
 function render(
   storage: UiStorage = fakeStorage(),
@@ -96,9 +99,9 @@ function render(
   };
   settle();
   const ui = TestBed.inject(UiState);
-  const toggle = () => el.querySelector<HTMLButtonElement>(".section-toggle")!;
   const handle = el.querySelector<HTMLElement>(".resizer")!;
-  return { el, ui, show, settle, snapshot, toggle, handle, nodes, pulls };
+  const views = TestBed.inject(PanelViews);
+  return { el, ui, show, settle, snapshot, handle, nodes, pulls, views };
 }
 
 /** Puts the panel into a shell body next to a main area of `main` px; jsdom lays nothing out. */
@@ -172,43 +175,79 @@ describe("space panel: active space", () => {
   });
 });
 
-describe("space panel: sections", () => {
-  it("collapses and expands a section", () => {
-    const { el, show, settle, toggle } = render();
-    show(spaceTab("a"));
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    toggle().click();
-    settle();
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    expect(el.querySelector("app-test-section")).toBeNull();
-    toggle().click();
-    settle();
-    expect(el.querySelector("app-test-section")).not.toBeNull();
-  });
-});
-
-describe("space panel: section visibility", () => {
+describe("space panel: one view at a time", () => {
   const rules = SECTIONS.map((s) => ({ ...s, component: TestSection }));
   const titles = (el: HTMLElement) =>
     [...el.querySelectorAll("section")].map((s) => s.getAttribute("aria-label"));
 
-  it("always shows Files, hides Changes outside a git repository and Checks without a pull request", () => {
-    const { el, show, settle, nodes, pulls } = render(fakeStorage(), rules);
+  it("shows exactly the chosen view, Files first", () => {
+    const { el, show, settle, nodes, ui, views } = render(fakeStorage(), rules);
+    nodes.set([{ workspace: space("a"), rows: [], repo: { branch: "x", worktree: false } }]);
+    show(spaceTab("a"));
+    expect(titles(el)).toEqual(["Files"]);
+    ui.spacePanel.show("changes");
+    settle();
+    expect(titles(el)).toEqual(["Changes"]);
+    expect(views.marked()).toBe("changes");
+  });
+
+  it("opens with a view, collapses on the shown view and marks only that one while open", () => {
+    const { nodes, show, ui, views } = render(fakeStorage(), rules);
+    nodes.set([{ workspace: space("a"), rows: [], repo: { branch: "x", worktree: false } }]);
+    show(spaceTab("a"));
+    expect(views.marked()).toBeNull();
+    views.toggle("changes");
+    expect(ui.spacePanel.open()).toBe(true);
+    expect(views.marked()).toBe("changes");
+    views.toggle("files");
+    expect([ui.spacePanel.open(), views.marked()]).toEqual([true, "files"]);
+    views.toggle("files");
+    expect([ui.spacePanel.open(), views.marked()]).toEqual([false, null]);
+    // Mod+L reopens with the last shown view.
+    ui.spacePanel.toggle();
+    expect(views.marked()).toBe("files");
+  });
+
+  it("has no item for a view whose visible is false and ignores a toggle for it", () => {
+    const { nodes, pulls, show, settle, ui, views } = render(fakeStorage(), rules);
     const workspace = space("a");
     nodes.set([{ workspace, rows: [] }]);
     show(spaceTab("a"));
-    expect(titles(el)).toEqual(["Files"]);
+    expect(views.views().map((v) => v.id)).toEqual(["files"]);
+    views.toggle("changes");
+    expect(ui.spacePanel.open()).toBe(false);
 
     nodes.set([{ workspace, rows: [], repo: { branch: "feat/x", worktree: false } }]);
     settle();
-    expect(titles(el)).toEqual(["Files", "Changes"]);
-
+    expect(views.views().map((v) => v.id)).toEqual(["files", "changes"]);
     pulls.set(new Map([["/work/a", { number: 1 } as BranchPull]]));
     settle();
-    expect(titles(el)).toEqual(["Files", "Changes", "Checks"]);
+    expect(views.views().map((v) => v.id)).toEqual(["files", "changes", "checks"]);
     // The pull request of another space's directory does not count.
     show(spaceTab("b"));
+    expect(views.views().map((v) => v.id)).toEqual(["files"]);
+  });
+
+  it("falls back to Files when the shown view goes away and returns when it comes back", () => {
+    const { el, nodes, pulls, show, settle, views } = render(fakeStorage(), rules);
+    nodes.set([{ workspace: space("a"), rows: [] }]);
+    pulls.set(new Map([["/work/a", { number: 1 } as BranchPull]]));
+    show(spaceTab("a"));
+    views.toggle("checks");
+    settle();
+    expect(titles(el)).toEqual(["Checks"]);
+    pulls.set(new Map());
+    settle();
     expect(titles(el)).toEqual(["Files"]);
+    expect(views.marked()).toBe("files");
+    pulls.set(new Map([["/work/a", { number: 1 } as BranchPull]]));
+    settle();
+    expect(titles(el)).toEqual(["Checks"]);
+  });
+
+  it("offers Files while no space is active", () => {
+    const { views } = render(fakeStorage(), rules);
+    expect(views.views().map((v) => v.id)).toEqual(["files"]);
   });
 });
 
@@ -225,6 +264,15 @@ describe("space panel: toggle, width and persistence", () => {
     expect(second.el.style.width).toBe("360px");
     second.ui.spacePanel.toggle();
     expect(render(storage).ui.spacePanel.open()).toBe(false);
+  });
+
+  it("remembers the view and loads state saved without one as Files", () => {
+    const storage = fakeStorage();
+    render(storage).ui.spacePanel.show("changes");
+    expect(render(storage).ui.spacePanel.view()).toBe("changes");
+    storage.setItem(UI_STATE_KEY, JSON.stringify({ spacePanel: { open: true, width: 300 } }));
+    const old = render(storage).ui.spacePanel;
+    expect([old.open(), old.view()]).toEqual([true, "files"]);
   });
 
   it("raises a stored width under the minimum and ignores a malformed one", () => {

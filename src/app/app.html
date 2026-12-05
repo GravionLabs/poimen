@@ -71,20 +71,22 @@
   @if (ui.spacePanel.open()) {
     <app-space-panel slot="panel" />
   }
-  <ng-template #projectIcon>
-    <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M2.5 2.5h11v11h-11zM10 2.5v11M12 5h.01M12 7.5h.01" />
-    </svg>
-  </ng-template>
+  @for (view of panelViews.registered; track view.id) {
+    <ng-template [appRailIcon]="view.id">
+      <svg class="rail-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <path [attr.d]="view.icon" />
+      </svg>
+    </ng-template>
+  }
   <hx-activity-bar
     slot="activity-end"
     side="right"
     size="small"
     label="Panels"
-    [items]="projectRail.items(projectIcon)"
-    [activeId]="ui.spacePanel.open() ? projectRail.id : null"
+    [items]="panelViews.railItems()"
+    [activeId]="panelViews.marked()"
     [expanded]="ui.spacePanel.open()"
-    (selected)="ui.spacePanel.toggle()"
+    (selected)="panelViews.toggle($event)"
   />
   <app-status-bar
     slot="status"

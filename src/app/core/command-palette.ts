@@ -27,6 +27,8 @@ import {
 } from "./palette-tabs";
 import { SpaceBoardMove } from "./space-board-move";
 import { offeredFor, type Snippet } from "./snippets-model";
+import { PanelViews } from "../space-panel/panel-views";
+import { commandView } from "../space-panel/project-rail";
 import { SpacesStore } from "./spaces-store";
 import { UiState } from "./ui-state";
 
@@ -113,6 +115,9 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "openSpaceBoard", title: "Open Space Board" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
   { id: "toggleSpacePanel", title: "Toggle Project Panel" },
+  { id: "toggleProjectFiles", title: "Toggle Project Files" },
+  { id: "toggleProjectChanges", title: "Toggle Project Changes" },
+  { id: "toggleProjectChecks", title: "Toggle Project Checks" },
   { id: "nextTab", title: "Next Tab" },
   { id: "previousTab", title: "Previous Tab" },
   { id: "showShortcuts", title: "Keyboard Shortcuts" },
@@ -212,6 +217,7 @@ export class CommandPalette {
   private readonly scripts = inject(ScriptEntries);
   private readonly scriptRuns = inject(ScriptRuns);
   private readonly board = inject(SpaceBoardMove);
+  private readonly panelViews = inject(PanelViews);
 
   private readonly _open = signal(false);
   private readonly _query = signal("");
@@ -228,7 +234,9 @@ export class CommandPalette {
         (this.settings.settings().sidebarSort === "manual" ||
           (c.id !== "moveSpaceUp" && c.id !== "moveSpaceDown")) &&
         // A loop starts on this Mac only (#746): a space on a machine has no such entry.
-        (c.id !== "deliverMilestone" || this.activePane()?.machine === undefined),
+        (c.id !== "deliverMilestone" || this.activePane()?.machine === undefined) &&
+        // A view the active space has not (no repository, no pull request) is not offered (#1632).
+        (commandView(c.id) === undefined || this.panelViews.has(commandView(c.id)!)),
     ).map((c): PaletteItem => ({
       key: `command:${c.id}`,
       title: c.title,
