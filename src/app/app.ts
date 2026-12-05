@@ -88,6 +88,7 @@ import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
 import { ScriptsView } from "./scripts/scripts-view";
 import { AgentBoard } from "./agent-board/agent-board";
+import { SpaceBoard } from "./space-board/space-board";
 import { AgentSeen } from "./core/agent-seen";
 import { boardLanes, laneCounts } from "./core/agent-board";
 import { Keymap } from "./core/keymap";
@@ -172,6 +173,7 @@ import {
     GithubView,
     DeliverView,
     AgentBoard,
+    SpaceBoard,
     ScriptsView,
     TabBar,
     TabHead,
@@ -906,10 +908,6 @@ export class App {
     const id = this.editor.activeId();
     return id !== null && tabKind(id) === "pane" ? id : null;
   });
-
-  protected isSettings(id: string | null): boolean {
-    return id !== null && tabKind(id) === "settings";
-  }
 
   /** A subagent node of a flow tab was clicked: show its transcript in the Output tab. */
   protected openAgentOutput(agentId: string): void {

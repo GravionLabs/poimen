@@ -80,6 +80,12 @@ pub struct Space {
     /// The linked issue (#1478).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue: Option<poimen_protocol::SpaceIssue>,
+    /// The board lane id of the space (#1603, ADR 0028); absent: the default lane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// The rank within the lane on its server, lowest first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_order: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

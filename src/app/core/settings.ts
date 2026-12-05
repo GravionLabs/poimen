@@ -19,6 +19,7 @@ import {
 } from "./sound-settings";
 import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
+import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
 import {
   MAX_TERMINAL_FONT_SIZE,
@@ -275,6 +276,7 @@ export interface Settings {
   sidebarGroupWorktrees: boolean;
   /** `sidebar.showBaseBranch`: show the branch token on the base branch too. */
   sidebarShowBaseBranch: boolean;
+  boardLanes: BoardLane[];
   /** Roots of the explorer; a leading `~` is the home directory (resolved by the backend). */
   explorerRoots: string[];
   /** Whether the explorer shows hidden directories. */
@@ -412,6 +414,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarSort: "manual",
   sidebarGroupWorktrees: true,
   sidebarShowBaseBranch: false,
+  boardLanes: [...DEFAULT_BOARD_LANES],
   explorerRoots: ["~"],
   explorerShowHidden: false,
   claudeClassicRenderer: false,
@@ -484,6 +487,7 @@ export function parseSettings(raw: unknown): Settings {
     sidebarSort: SIDEBAR_SORTS.find((v) => v === r["sidebarSort"]) ?? "manual",
     sidebarGroupWorktrees: r["sidebarGroupWorktrees"] !== false,
     sidebarShowBaseBranch: r["sidebarShowBaseBranch"] === true,
+    boardLanes: parseBoardLanes(r["boardLanes"]),
     explorerRoots: parseRoots(r["explorerRoots"]),
     explorerShowHidden: r["explorerShowHidden"] === true,
     claudeClassicRenderer: r["claudeClassicRenderer"] === true,

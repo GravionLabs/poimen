@@ -223,6 +223,17 @@ pub trait Backend: Send + Sync {
     fn close_space(&self, space_id: &str) -> Result<(), String>;
     /// Renames a space; the label must not be blank.
     fn rename_space(&self, space_id: &str, label: &str) -> Result<(), String>;
+    /// `space.set_status` (ADR 0028): the board lane and rank of a space, before the space
+    /// `before` of the same server (the end of the lane without it). A server that does not know
+    /// the request answers `unknown_method`.
+    fn set_space_status(
+        &self,
+        _space_id: &str,
+        _status: &str,
+        _before: Option<&str>,
+    ) -> Result<(), String> {
+        Err("this backend has no space status".into())
+    }
     /// A new terminal in a space (a new tab); returns its id.
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String>;
     /// A new terminal in a space that runs `argv` (a program and its arguments, never through a

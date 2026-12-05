@@ -28,6 +28,7 @@ export function specialTabItem(
   if (kind === "deliver") return { id, label: "Runs", title: "Agent runs" };
   if (kind === "scripts") return { id, label: "Scripts", title: "Agent scripts" };
   if (kind === "agents") return { id, label: "Agents", title: "Agent board" };
+  if (kind === "board") return { id, label: "Board", title: "Space board" };
   const spaceOf = spaceOfTab(id);
   if (spaceOf !== null) {
     const name = spaces.find((w) => w.space_id === spaceOf)?.label ?? spaceOf;
