@@ -666,3 +666,18 @@ fn an_ended_terminal_with_a_session_to_resume_is_from_history_and_hibernated() {
     );
     assert_eq!(serde_json::to_value(&t).unwrap(), wire);
 }
+
+#[test]
+fn memory_kind_of_a_terminal_is_optional() {
+    let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running","memory_bytes":1024});
+    let old: Terminal = serde_json::from_value(base.clone()).unwrap();
+    assert_eq!(old.memory_kind, None);
+    assert_eq!(serde_json::to_value(&old).unwrap(), base);
+    for (text, kind) in [("pss", MemoryKind::Pss), ("rss", MemoryKind::Rss)] {
+        let mut with = base.clone();
+        with["memory_kind"] = json!(text);
+        let t: Terminal = serde_json::from_value(with.clone()).unwrap();
+        assert_eq!(t.memory_kind, Some(kind));
+        assert_eq!(serde_json::to_value(&t).unwrap(), with);
+    }
+}

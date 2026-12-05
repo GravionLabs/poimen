@@ -30,6 +30,7 @@ fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
         hook_agent: None,
         status_history: Vec::new(),
         memory_bytes: None,
+        memory_kind: None,
         cpu_percent: None,
         listening_ports: None,
         from_history: false,
