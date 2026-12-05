@@ -10,6 +10,7 @@ import type { SpaceRepo } from "../core/space-repos";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
+import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { GithubPulls } from "../github/pulls";
 import type { PullState } from "./pull-request";
 import { CreatePullRequests, RELATED_HEADING, crossLinkBody } from "./pull-requests";
@@ -186,5 +187,30 @@ describe("CreatePullRequests (#1439)", () => {
     expect(d.error).toContain("Created: o/helix#10");
     expect(d.targets.map((t) => t.repo.repo)).toEqual(["app", "docs"]);
     expect(calls.some((c) => c["cmd"] === "changes_update_pull_request_body")).toBe(false);
+  });
+});
+
+describe("PullRequestsDialog (#1439)", () => {
+  it("lists the repositories, moves the focus in and Escape returns it", async () => {
+    const opener = focusOpener();
+    const { prs } = setup({
+      "/t/task/helix": READY,
+      "/t/task/app": READY,
+      "/t/task/docs": {
+        ...READY,
+        existing: { number: 3, url: "https://github.com/o/docs/pull/3" },
+      },
+    });
+    await prs.open();
+    const fixture = TestBed.createComponent(PullRequestsDialog);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expectFocusInside(root);
+    expect(root.querySelectorAll("li.target").length).toBe(2);
+    expect(root.querySelector("li.existing")?.textContent).toContain("o/docs#3");
+    press("Escape");
+    fixture.detectChanges();
+    expect(prs.dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 });

@@ -39,6 +39,7 @@
             class="toggle"
             [attr.aria-expanded]="!collapsed().has(repo.path)"
             [attr.aria-label]="(collapsed().has(repo.path) ? 'Show ' : 'Hide ') + repo.repo"
+            [hx-tooltip]="(collapsed().has(repo.path) ? 'Show ' : 'Hide ') + repo.repo"
             (click)="toggle(repo.path)"
           >
             {{ collapsed().has(repo.path) ? "▸" : "▾" }}

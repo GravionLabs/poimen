@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { multiRepos, type SpaceRepo } from "../core/space-repos";
 import { SpacesStore } from "../core/spaces-store";
 import { ChangesView } from "./changes-view";
@@ -13,7 +13,7 @@ import { PullRequestsDialog } from "./pull-requests-dialog";
  */
 @Component({
   selector: "app-changes-repos",
-  imports: [ChangesView, HxButton, PullRequestsDialog],
+  imports: [ChangesView, HxButton, HxTooltip, PullRequestsDialog],
   providers: [CreatePullRequests],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./changes-repos.html",
