@@ -1238,7 +1238,7 @@ mod tests {
         let wt = f.task(7);
         let seen = std::cell::RefCell::new(vec![]);
         let teardown = |dir: &Path| -> Result<(), String> {
-            seen.borrow_mut().push((dir.to_path_buf(), dir.exists()));
+            seen.borrow_mut().push((canonical(dir), dir.exists()));
             Ok(())
         };
         let report = cleanup(
