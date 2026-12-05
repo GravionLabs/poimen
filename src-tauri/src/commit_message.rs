@@ -292,7 +292,7 @@ pub async fn changes_generate_message(
     harness: String,
     id: String,
 ) -> Result<String, String> {
-    let found = crate::get_settings()
+    let found = crate::commands::settings::get_settings()
         .harnesses
         .into_iter()
         .find(|h| h.id == harness)

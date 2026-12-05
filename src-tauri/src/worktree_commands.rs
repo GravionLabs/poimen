@@ -1,6 +1,7 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
-use crate::{get_settings, git, tasks, trust, worktree};
+use crate::commands::settings::get_settings;
+use crate::{git, tasks, trust, worktree};
 use poimen_core::{multi_task, repos};
 
 /// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
