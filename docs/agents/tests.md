@@ -46,4 +46,6 @@ Ask these of every diff, in this order. A "no" on the first one is blocking.
 - [ ] Do tests stay read-only against the user's session (`AGENTS.md` rules)?
 - [ ] Does a test directory remove itself (a `TempDir` guard), also when the test fails?
 
+The `demo-answers` ratchet lists the commands the app invokes (`bridge.invoke("x"` and `invoke<T>("x"` in `src/app`, specs excluded) that `src/demo/poimen/demo.ts` does not answer (#1670); a new command without an answer fails in the pull request that adds it, because the e2e would fail with `UnansweredCommandError`. Answer it in `demo.ts`; answering a baseline command lowers the baseline (`--prune`).
+
 The files in `scripts/ratchets/baselines/` merge with git's union driver (`.gitattributes`), so two branches that add different entries do not conflict. They stay sorted (`formatBaseline`); `parseBaseline` keeps the higher count of two lines with one key, and the next `--prune` writes one line.
