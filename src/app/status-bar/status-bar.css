@@ -70,11 +70,10 @@ hx-status-item {
   font: inherit;
 }
 
-.conn {
-  gap: calc(var(--h-space-1) * 1.25);
-}
-
+/* The item projects into an inner `.hx-status-control`, so the dot keeps the space itself. */
 .dot {
+  flex: none;
+  margin-inline-end: calc(var(--h-space-1) * 1.25);
   width: 7px;
   height: 7px;
   border-radius: 50%;

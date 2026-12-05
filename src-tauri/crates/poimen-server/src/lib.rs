@@ -57,6 +57,7 @@ use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
 use transcript::{Followed, agent_transcript};
+mod repo_requests;
 mod typing;
 mod worktree_requests;
 use worktree_requests::{worktree_cleanup, worktree_create};
@@ -78,11 +79,10 @@ use poimen_core::agent_events::{self, RepoCache};
 use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
-    EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
-    Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
-    SpaceCreated, SpaceList, TabCreate, TabPlace, TabSplit, Terminal, TerminalAttach,
-    TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalReportAgent,
-    TerminalResize, TerminalStatus,
+    EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceApplyLayout,
+    SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList,
+    TabCreate, TabPlace, TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate,
+    TerminalDetach, TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -443,6 +443,10 @@ pub(crate) struct Shared {
     pty_host: PtyHost,
     /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
     gh: RwLock<Arc<dyn repos::Gh>>,
+    /// What `repo.list` and `repo.clone` list Azure DevOps with ([`Server::set_az`]).
+    az: RwLock<Arc<dyn poimen_core::azure_devops::Runner + Send + Sync>>,
+    /// What `repo.clone` clones Azure DevOps repositories with ([`Server::set_git`]).
+    git: RwLock<Arc<dyn poimen_core::repo_list::GitRunner>>,
     /// The scheduler's wall clock in milliseconds; tests set their own ([`Server::set_clock`]).
     clock: RwLock<Arc<dyn Fn() -> u64 + Send + Sync>>,
     /// How long a resumed agent has to report before the resume counts as failed, milliseconds
@@ -751,6 +755,8 @@ impl Server {
             resources: Mutex::default(),
             pty_host: config.pty_host,
             gh: RwLock::new(Arc::new(repos::SystemGh)),
+            az: RwLock::new(Arc::new(poimen_core::azure_devops::SystemRunner)),
+            git: RwLock::new(Arc::new(poimen_core::repo_list::SystemGit)),
             clock: RwLock::new(Arc::new(now_millis)),
             resume_timeout_ms: AtomicU64::new(hibernate::RESUME_TIMEOUT.as_millis() as u64),
             colors: Arc::default(),
@@ -811,6 +817,16 @@ impl Server {
     /// origin, so they need no network).
     pub fn set_gh(&self, gh: Arc<dyn repos::Gh>) {
         *self.shared.gh.write().unwrap_or_else(|e| e.into_inner()) = gh;
+    }
+
+    /// Replaces the `az` that `repo.list` and `repo.clone` list Azure DevOps with (tests).
+    pub fn set_az(&self, az: Arc<dyn poimen_core::azure_devops::Runner + Send + Sync>) {
+        *self.shared.az.write().unwrap_or_else(|e| e.into_inner()) = az;
+    }
+
+    /// Replaces the `git` that `repo.clone` clones Azure DevOps repositories with (tests).
+    pub fn set_git(&self, git: Arc<dyn poimen_core::repo_list::GitRunner>) {
+        *self.shared.git.write().unwrap_or_else(|e| e.into_inner()) = git;
     }
 
     /// Accepts connections forever, one thread each.
@@ -1092,7 +1108,9 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         ))),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
-        "repo.ensure" => repo_ensure(shared, parsed(request)?),
+        "repo.ensure" => repo_requests::repo_ensure(shared, parsed(request)?),
+        "repo.list" => repo_requests::repo_list(shared, parsed(request)?),
+        "repo.clone" => repo_requests::repo_clone(shared, parsed(request)?),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
@@ -1199,24 +1217,6 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
     let (mut created, typing) = build_space(shared, name, build)?;
     type_commands(typing, &mut created);
     Ok(json!(SpaceCreateResult::Created(created)))
-}
-
-/// `repo.ensure` (#282): the clone of `owner/repo` under `reposDir` of the user config, cloned
-/// with `gh repo clone` when absent and fetched when present; anything else at its path is
-/// `conflict` and stays untouched. Runs on the connection's thread, without the server lock.
-fn repo_ensure(shared: &Arc<Shared>, p: RepoEnsure) -> ApiResult {
-    let home = shared.home.as_deref();
-    let template = repos::user_repos_dir(home);
-    let gh = Arc::clone(&shared.gh.read().unwrap_or_else(|e| e.into_inner()));
-    match repos::ensure(gh.as_ref(), home, &template, p.owner.trim(), p.repo.trim()) {
-        Ok(done) => Ok(json!(RepoEnsureResult {
-            path: done.path,
-            cloned: done.cloned,
-        })),
-        Err(repos::EnsureError::Invalid(m)) => Err((ErrorCode::InvalidParams, m)),
-        Err(repos::EnsureError::Occupied(m)) => Err((ErrorCode::Conflict, m)),
-        Err(repos::EnsureError::Failed(m)) => Err((ErrorCode::Internal, m)),
-    }
 }
 
 /// `space.apply_layout`: the resolved layout of the space (or a preset of its project file)

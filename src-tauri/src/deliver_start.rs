@@ -239,7 +239,7 @@ pub async fn deliver_start(
         let root = poimen_core::git::toplevel(&dir).unwrap_or_else(|| dir.clone());
         let sources = Sources::read(&root);
         let home = crate::home_dir();
-        let trusted = crate::get_settings().trusted_projects;
+        let trusted = crate::commands::settings::get_settings().trusted_projects;
         let persist = |hash: &str| -> Result<(), String> {
             let home = home.as_deref().ok_or("the home directory is not known")?;
             crate::settings::trust_project(home, &sources.root, hash)

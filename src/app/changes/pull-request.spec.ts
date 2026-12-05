@@ -187,6 +187,44 @@ describe("CreatePullRequest (#996)", () => {
   });
 });
 
+describe("CreatePullRequest on Azure DevOps (#1001)", () => {
+  const AZURE: PullState = { ...READY, provider: "azure-devops", error: null };
+  const AZ_URL = "https://dev.azure.com/acme/FLEX%20Business/_git/web/pullrequest/42";
+
+  it("creates through the same command and does not open the GitHub tab", async () => {
+    const { pr, calls, handlers, tabs, ui, pulls } = setup(AZURE);
+    handlers["changes_create_pull_request"] = () => ({ number: 42, url: AZ_URL });
+    await pr.load();
+    expect(pr.canCreate()).toBe(true);
+    pr.open();
+    pr.patch({ title: "feat: y", body: "text" });
+    await pr.create();
+    expect(calls.find((c) => c["cmd"] === "changes_create_pull_request")).toMatchObject({
+      dir: "/w/p",
+      base: "release/next",
+      title: "feat: y",
+    });
+    expect(pr.dialog()).toBeNull();
+    expect(ui.selectGithubPage).not.toHaveBeenCalled();
+    expect(tabs.openGithub).not.toHaveBeenCalled();
+    expect(pulls.openDetail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the button without az and shows the error with its fix in the dialog", async () => {
+    const error = "The Azure CLI is not logged in to Azure DevOps. Run: az login";
+    const { pr } = setup({ ...AZURE, error });
+    await pr.load();
+    expect(pr.canCreate()).toBe(true);
+    pr.open();
+    expect(pr.dialog()).toMatchObject({ provider: "azure-devops", error });
+    const fixture = TestBed.createComponent(PullRequestDialog);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector(".error")?.textContent).toContain("Run: az login");
+    expect(root.textContent).not.toMatch(/token|password/i);
+  });
+});
+
 describe("PullRequestDialog (#996)", () => {
   it("moves the focus in, has the Draft checkbox and Escape returns the focus", async () => {
     const opener = focusOpener();

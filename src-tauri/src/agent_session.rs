@@ -60,7 +60,7 @@ pub enum PromptOutcome {
 /// The agent harnesses with availability (program found on the `PATH` of a child).
 #[tauri::command]
 pub(crate) async fn get_harnesses() -> Vec<poimen_core::harness::HarnessInfo> {
-    let harnesses = crate::get_settings().harnesses;
+    let harnesses = crate::commands::settings::get_settings().harnesses;
     tauri::async_runtime::spawn_blocking(move || poimen_core::harness::with_availability(harnesses))
         .await
         .unwrap_or_default()

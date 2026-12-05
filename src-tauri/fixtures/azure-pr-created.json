@@ -1,0 +1,18 @@
+{
+  "pullRequestId": 42,
+  "title": "feat: y",
+  "status": "active",
+  "isDraft": false,
+  "creationDate": "2026-12-05T12:00:00.000000+00:00",
+  "sourceRefName": "refs/heads/feat/x",
+  "targetRefName": "refs/heads/release/next",
+  "repository": {
+    "id": "6c1d2a3b-0000-4000-8000-000000000001",
+    "name": "web",
+    "project": {
+      "id": "9f0e1d2c-0000-4000-8000-000000000002",
+      "name": "FLEX Business"
+    }
+  },
+  "url": "https://dev.azure.com/acme/9f0e1d2c-0000-4000-8000-000000000002/_apis/git/repositories/6c1d2a3b-0000-4000-8000-000000000001/pullRequests/42"
+}

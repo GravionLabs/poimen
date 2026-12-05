@@ -15,6 +15,7 @@ import { HxButton, HxField, HxSelect } from "@gravionlabs/helix-ui";
 import { Icon } from "../ui/icon/icon";
 import { FlowView } from "./flow-view";
 import { EditorTabs, tabPaneId } from "../core/editor-tabs";
+import { FlowFollow, flowPaneLabel } from "../core/flow-follow";
 import { paneDir, transcriptEmptyText, type Terminal } from "../core/snapshot";
 import { Deliver } from "../deliver/deliver";
 import { SpacesStore } from "../core/spaces-store";
@@ -83,9 +84,10 @@ export class BottomPanel {
   /** The labels carry running durations: they stand still while the list is open. */
   protected readonly subagentOptions = computed(() => {
     const now = this.subagentPicker()?.open() ? untracked(() => this.now()) : this.now();
-    return this.subagents
-      .agents()
-      .map((agent) => ({ label: subagentLabel(agent, now), value: agent.agent_id }));
+    return this.subagents.agents().map((agent) => ({
+      label: subagentLabel(agent, now),
+      value: agent.agent_id,
+    }));
   });
   protected readonly summary = toolSummary;
   protected readonly reportIndex = () => reportIndex(this.subagents.items());
@@ -105,9 +107,30 @@ export class BottomPanel {
   protected readonly outputEmpty = computed(() =>
     transcriptEmptyText(this.activePane(), "Subagent output", this.paneBlock()),
   );
-  protected readonly flowEmpty = computed(() =>
-    transcriptEmptyText(this.activePane(), "The flow", this.paneBlock()),
+  private readonly follow = inject(FlowFollow);
+  /** The agent pane the Flow tab follows: the active tab's, else another one of its space (#1694). */
+  protected readonly flowPane = this.follow.pane;
+  protected readonly flowBlock = computed(() => {
+    const id = this.flowPane()?.terminal_id;
+    return id === undefined ? null : this.machines.blockedReason(id);
+  });
+  protected readonly flowEmpty = computed(() => {
+    const space = this.follow.spaceId();
+    if (this.flowPane() === undefined && space !== null) {
+      return `No agent in ${this.follow.spaceLabel()} to follow`;
+    }
+    return transcriptEmptyText(this.flowPane(), "The flow", this.flowBlock());
+  });
+  protected readonly flowAgents = computed(() =>
+    this.follow.agents().map((p) => ({ label: flowPaneLabel(p), value: p.terminal_id })),
   );
+  protected readonly flowPick = (id: string | null) => {
+    if (id) this.follow.pick(id);
+  };
+  protected readonly flowLabel = computed(() => {
+    const pane = this.flowPane();
+    return pane ? flowPaneLabel(pane) : "";
+  });
 
   /** The runs of the active space's repository, the one chosen for the Events tab and its rows. */
   protected readonly spaceRuns = computed(() =>
@@ -260,13 +283,22 @@ export class BottomPanel {
     return `1.2em ${c.time}px ${c.task}px 1fr ${c.result}px 2.5em`;
   });
 
-  private colDrag: { column: EventColumn; sign: 1 | -1; startX: number; start: number } | null =
-    null;
+  private colDrag: {
+    column: EventColumn;
+    sign: 1 | -1;
+    startX: number;
+    start: number;
+  } | null = null;
 
   /** Starts dragging a column border; `sign` is -1 where growing the column moves the border left. */
   protected colStart(event: PointerEvent, column: EventColumn, sign: 1 | -1): void {
     (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.colDrag = { column, sign, startX: event.clientX, start: this.ui.eventColumns()[column] };
+    this.colDrag = {
+      column,
+      sign,
+      startX: event.clientX,
+      start: this.ui.eventColumns()[column],
+    };
   }
 
   protected colMove(event: PointerEvent): void {

@@ -34,6 +34,15 @@
           <span [class.hit]="part.hit">{{ part.text }}</span>
         }
       </span>
+      @if (sourceRootAt(node.key); as root) {
+        <hx-tag
+          class="root-badge"
+          severity="info"
+          [hx-tooltip]="'Source root: ' + root.url"
+          aria-label="Source root"
+          >root</hx-tag
+        >
+      }
       @if (withSpace().has(node.key)) {
         <span class="has-space" title="Has a space" aria-label="Has a space">●</span>
       }
@@ -67,6 +76,16 @@
     (picked)="choose(at.path, $event.id)"
     (closed)="closeMenu()"
   />
+}
+@if (rootDraft(); as folder) {
+  <app-source-root-dialog
+    [folder]="folder"
+    [existing]="sourceRootAt(folder) ?? null"
+    (closed)="rootDraft.set(null)"
+  />
+}
+@if (reposDraft(); as root) {
+  <app-repo-list-dialog [root]="root" (closed)="reposDraft.set(null)" />
 }
 @if (groupDraft(); as draft) {
   <app-repo-group-dialog

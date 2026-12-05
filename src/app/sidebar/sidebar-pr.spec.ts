@@ -136,7 +136,25 @@ describe("Sidebar pr token", () => {
     expect(selected).toEqual([]);
   });
 
-  it("never opens a url that is not on github.com", async () => {
+  it("shows the pull request of an Azure DevOps branch and opens it", async () => {
+    const url = "https://dev.azure.com/acme/FLEX%20Business/_git/web/pullrequest/41";
+    const { root, openUrl } = await setup(
+      pull({
+        number: 41,
+        url,
+        isDraft: true,
+        checks: { state: "pending", passed: 1, failed: 0, pending: 2 },
+      }),
+    );
+    const link = root.querySelector<HTMLButtonElement>("button.pr-link")!;
+    expect(link.textContent?.trim()).toBe("#41");
+    expect(link.getAttribute("data-state")).toBe("draft");
+    expect(link.closest(".pr-chip")?.getAttribute("data-checks")).toBe("pending");
+    link.click();
+    expect(openUrl).toHaveBeenCalledWith(url);
+  });
+
+  it("never opens a url that is not on GitHub or Azure DevOps", async () => {
     const { root, openUrl } = await setup(pull({ url: "https://evil.example/pull/1" }));
     root.querySelector<HTMLButtonElement>(".pr-link")!.click();
     expect(openUrl).not.toHaveBeenCalled();

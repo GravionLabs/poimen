@@ -1,6 +1,6 @@
 @for (tag of tags; track tag.machine + ":" + tag.port) {
   <hx-tag class="port" severity="info" [attr.aria-label]="name(tag)">
-    {{ tag.label }}
+    <span class="port-label">{{ tag.label }}</span>
     @if (tag.open; as open) {
       <button
         type="button"

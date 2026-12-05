@@ -1,0 +1,15 @@
+/* Source roots page: the rows of the list. */
+.path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.root-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}

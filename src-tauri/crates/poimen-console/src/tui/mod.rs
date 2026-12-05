@@ -766,20 +766,8 @@ fn on_input<B: Backend>(
         }
         Routed::Click { column, row } => {
             let areas = view::layout(window(terminal)?, app.sidebar);
-            if let Some(side) = areas.sidebar
-                && side.contains((column, row).into())
-            {
-                if let Some(id) = view::row_at(app, side, row - side.y)
-                    && Some(&id) != app.selected.as_ref()
-                    && Some(&id) != app.own_terminal.as_ref()
-                {
-                    focus_terminal(app, client, tx, &id);
-                }
-            } else if let Some(leaf) = app.layout(areas.pane).leaf_at(column, row) {
-                let id = leaf.terminal_id.clone();
-                if Some(&id) != app.selected.as_ref() && Some(&id) != app.own_terminal.as_ref() {
-                    focus_terminal(app, client, tx, &id);
-                }
+            if let Some(id) = view::click_target(app, &areas, column, row) {
+                focus_terminal(app, client, tx, &id);
             }
         }
         Routed::Resize => {}

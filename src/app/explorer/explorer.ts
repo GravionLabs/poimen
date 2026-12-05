@@ -15,6 +15,7 @@ import {
   HxField,
   HxInput,
   HxButton,
+  HxTag,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import type { HxTreeNode, HxTreeNodeEvent } from "@gravionlabs/helix-ui";
@@ -34,6 +35,9 @@ import { GitSync } from "./git-sync";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import type { RepoCandidate } from "../core/repo-groups-model";
 import { RepoGroupDialog } from "./repo-group-dialog";
+import { RepoListDialog } from "./repo-list-dialog";
+import { SourceRootDialog } from "./source-root-dialog";
+import { rootAt, type SourceRoot } from "../core/source-roots-model";
 
 /** A directory as the backend lists it (`list_child_dirs`). */
 export interface DirEntry {
@@ -114,11 +118,14 @@ export function spaceDirs(
     LoadingRows,
     ContextMenu,
     RepoGroupDialog,
+    RepoListDialog,
+    SourceRootDialog,
     HxTree,
     HxTreeNodeTemplate,
     HxField,
     HxInput,
     HxButton,
+    HxTag,
     HxTooltip,
   ],
   templateUrl: "./explorer.html",
@@ -196,6 +203,18 @@ export class Explorer {
     null,
   );
 
+  /** The folder of the open "Define as source root" dialog. */
+  protected readonly rootDraft = signal<string | null>(null);
+
+  /** The source root whose repositories the open "Repositories" dialog lists. */
+  protected readonly reposDraft = signal<SourceRoot | null>(null);
+
+  /** The source root whose path is `dir`. */
+  protected sourceRootAt(dir: string): SourceRoot | undefined {
+    const s = this.settings.settings();
+    return rootAt(dir, s.sourceRoots, s.home);
+  }
+
   /** The entries of the open menu; the repository ones follow once `repo_info` answered. */
   protected readonly menuGroups = computed<MenuGroup[]>(() => {
     const repo = this.menuRepo();
@@ -203,7 +222,11 @@ export class Explorer {
       { id: "create-space", label: "Create space here" },
       { id: "open-terminal", label: "Open terminal here" },
       { id: "open-in-editor", label: "Open in editor" },
+      { id: "define-source-root", label: "Define as source root" },
     ];
+    const at = this.menuAt();
+    if (at && this.sourceRootAt(at.path))
+      items.push({ id: "repositories", label: "Repositories…" });
     if (repo === true) {
       items.push(
         { id: "show-changes", label: "Show changes" },
@@ -244,6 +267,14 @@ export class Explorer {
         return this.fetchAll(path);
       case "create-repo-group":
         return this.createRepoGroup(path);
+      case "repositories": {
+        this.closeMenu();
+        const root = this.sourceRootAt(path);
+        return root ? this.reposDraft.set(root) : undefined;
+      }
+      case "define-source-root":
+        this.closeMenu();
+        return this.rootDraft.set(path);
       case "start-multi-task":
         return this.startMultiTask();
     }

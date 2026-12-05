@@ -7,6 +7,7 @@ import {
   EventEmitter,
   Input,
   Output,
+  ViewChild,
   DestroyRef,
   computed,
   inject,
@@ -17,10 +18,11 @@ import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
-import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
+import { paneKindIcon, paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { portTags } from "../core/ports";
 import { PortTags } from "../ui/port-tags/port-tags";
+import { SpaceResources } from "../ui/space-resources/space-resources";
 import { TerminalResources } from "../ui/terminal-resources/terminal-resources";
 import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
@@ -31,16 +33,20 @@ import { olderHost, olderHostNote, paneWarning, splitId, type PaneRow } from "..
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
-import { isGithubUrl } from "../github/pulls";
+import { isPullUrl } from "../github/pulls";
 import type { SpaceData } from "./sidebar";
 import { SpaceEditFocus } from "./space-edit-focus";
 import { workerTip } from "./worker-tip";
 import type { SidebarMenuAction } from "./sidebar-menu";
 import {
   RECORDS_SHOWN,
+  cpuText,
+  memoryText,
   paneMarks,
   recordRows,
   recordsSummary,
+  spaceCpu,
+  spaceMemory,
   stateLabel,
   type Segment,
 } from "./spaces";
@@ -115,6 +121,7 @@ export interface SpaceOrigin {
 @Component({
   selector: "app-space-card",
   imports: [
+    SpaceResources,
     TerminalResources,
     HxButton,
     HxTooltip,
@@ -335,6 +342,33 @@ export class SpaceCard {
     return middleParts(text);
   }
 
+  @ViewChild(SpaceResources) protected overview!: SpaceResources;
+
+  /** The terminals of the space in the order of its rows: the sections of its process overview (#1692). */
+  protected readonly overviewTerminals = computed(() => {
+    const out: { id: string; label: string }[] = [];
+    const walk = (nodes: readonly HxTreeNode[]) => {
+      for (const n of nodes) {
+        const r = this.row(n).row;
+        out.push({ id: r.pane.terminal_id, label: r.name || r.tab });
+        walk(n.children ?? []);
+      }
+    };
+    walk(this.rows());
+    return out;
+  });
+  /** A terminal of the space reports memory or CPU (a remote one only when its machine does). */
+  protected readonly hasResources = computed(() =>
+    (this.space()?.rows ?? []).some(
+      (r) => r.pane.memory_bytes !== undefined || r.pane.cpu_percent !== undefined,
+    ),
+  );
+  /** `340 MB · 12% CPU`: the total on top of the overview. */
+  protected readonly overviewTotal = computed(() => {
+    const space = this.space();
+    return [memoryText(spaceMemory(space)), cpuText(spaceCpu(space))].filter(Boolean).join(" · ");
+  });
+
   protected toggleDetails(): void {
     this.ui.setDetailsHidden(this.id(), !this.detailsHidden());
   }
@@ -523,7 +557,7 @@ export class SpaceCard {
   }
 
   protected kindIcon(row: PaneRow): IconName {
-    return paneRowIcon(row.pane);
+    return paneKindIcon(row.pane);
   }
 
   protected modelTier(row: PaneRow) {
@@ -582,7 +616,7 @@ export class SpaceCard {
 
   protected openPull(url: string, event: Event): void {
     event.stopPropagation();
-    if (isGithubUrl(url)) void this.bridge.openUrl(url);
+    if (isPullUrl(url)) void this.bridge.openUrl(url);
   }
 
   protected askMenu(event: MouseEvent, kind: SidebarMenuAction["kind"], id: string): void {

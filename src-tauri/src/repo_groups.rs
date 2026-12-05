@@ -173,13 +173,20 @@ pub async fn repo_group_states(repos: Vec<String>) -> HashMap<String, EntryState
     tauri::async_runtime::spawn_blocking(move || {
         let home = home_dir();
         let template = poimen_core::repos::user_repos_dir(home.as_deref());
+        let roots = poimen_core::source_roots::user_roots(home.as_deref());
         repos
             .into_iter()
             .map(|r| {
                 let state = match r.split_once('/').filter(|_| is_slug(&r)) {
                     None => EntryState::Invalid,
                     Some((owner, name)) => {
-                        match poimen_core::repos::locate(home.as_deref(), &template, owner, name) {
+                        match poimen_core::repos::locate(
+                            home.as_deref(),
+                            &template,
+                            &roots,
+                            owner,
+                            name,
+                        ) {
                             Ok(Some(_)) => EntryState::Cloned,
                             Ok(None) => EntryState::NotCloned,
                             Err(poimen_core::repos::EnsureError::Occupied(_)) => {

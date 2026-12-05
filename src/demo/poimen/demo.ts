@@ -71,6 +71,7 @@ export function createPoimenDemo(): DemoBackend {
     agent_grants: { grants: [] },
     get_worktree_rule: { mode: "unset", limit: 4 },
     set_terminal_colors: null,
+    set_source_roots: null,
     get_color_schemes: { schemes: [], warnings: [] },
     list_machines: MACHINES,
     machine_snapshot: MACHINE_SNAPSHOT,
@@ -100,7 +101,14 @@ export function createPoimenDemo(): DemoBackend {
     scripts_watch: null,
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
-    changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
+    changes_pr_state: {
+      provider: "github",
+      branch: null,
+      base: null,
+      pushed: false,
+      existing: null,
+      error: null,
+    },
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
@@ -161,6 +169,19 @@ export function createPoimenDemo(): DemoBackend {
       }
       return dirs.filter((d) => d === root);
     },
+    repo_list: (args) => ({
+      path: args?.["path"],
+      provider: "github",
+      url: "https://github.com/acme",
+      dir: args?.["path"],
+      truncated: false,
+      repos: [
+        { name: "poimen", folder: "poimen", cloned: true, cloned_path: POIMEN, archived: false },
+        { name: "site", folder: "site", cloned: false, archived: false, description: "Website" },
+        { name: "legacy", folder: "legacy", cloned: false, archived: true },
+      ],
+    }),
+    repo_clone: (args) => ({ path: `${args?.["path"]}/${args?.["name"]}`, cloned: true }),
     repo_info: (args) =>
       Object.fromEntries(
         ((args?.["dirs"] as string[] | undefined) ?? []).flatMap((dir) => {

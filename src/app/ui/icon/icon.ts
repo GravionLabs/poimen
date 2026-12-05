@@ -71,6 +71,10 @@ const STROKES = {
     "M19 17V5a2 2 0 0 0-2-2H4",
     "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
   ],
+  // Lucide "activity": the process overview of a space (#1692).
+  activity: [
+    "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",
+  ],
   space: ["M3 3h7v9H3z", "M14 3h7v5h-7z", "M14 12h7v9h-7z", "M3 16h7v5H3z"],
   changes: ["M12 3v14", "M5 10h14", "M5 21h14"],
   // Lucide "file-text", "file-code", "file-image", "table" and "file": the preview tabs by file kind (#1466).

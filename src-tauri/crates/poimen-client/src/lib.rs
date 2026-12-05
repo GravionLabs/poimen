@@ -18,6 +18,7 @@ pub mod agent;
 #[cfg(test)]
 mod connector_tests;
 pub mod pipe;
+mod repos;
 mod scripts;
 mod space_requests;
 pub mod ssh;
@@ -28,12 +29,11 @@ pub mod transport;
 pub use poimen_protocol as protocol;
 use poimen_protocol::{
     AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event,
-    MachineCheckResult, PingResult, RepoEnsure, RepoEnsureResult, Request, ServerLine, SetColors,
-    Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
-    SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
-    TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
-    WorktreeCreate, WorktreeCreateResult,
+    MachineCheckResult, PingResult, Request, ServerLine, SetColors, Space, SpaceApplyLayout,
+    SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceList, Tab, TabClose,
+    TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit, TaskIssue, Terminal,
+    TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalRename,
+    TerminalResize, WorktreeCleanup, WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
 
@@ -391,19 +391,6 @@ impl Client {
         })
         .unwrap_or(Value::Null);
         self.typed("agent.transcript", params, None)
-    }
-
-    /// `repo.ensure`: the clone of `owner/repo` under the server's `reposDir`, cloned when absent
-    /// and fetched when present; waits up to [`LONG_REQUEST_TIMEOUT`].
-    pub fn ensure_repo(&self, owner: &str, repo: &str) -> Result<RepoEnsureResult, ClientError> {
-        let params = serde_json::to_value(RepoEnsure {
-            owner: owner.to_owned(),
-            repo: repo.to_owned(),
-        })
-        .unwrap_or(Value::Null);
-        let value = self.request_within("repo.ensure", params, LONG_REQUEST_TIMEOUT)?;
-        serde_json::from_value(value)
-            .map_err(|e| ClientError::Protocol(format!("repo.ensure: {e}")))
     }
 
     /// `worktree.create`: the worktree of `issue` for task mode `mode` of the repository of

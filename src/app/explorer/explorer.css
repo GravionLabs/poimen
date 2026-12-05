@@ -71,3 +71,11 @@
 .open-terminal:focus-visible {
   opacity: 0.8;
 }
+
+/* As tall as the row, like the port tags of a space card. */
+.root-badge {
+  min-height: 0;
+  height: 16px;
+  padding: 0 calc(var(--h-space-1) * 1.5);
+  font-size: var(--h-font-size-xs);
+}

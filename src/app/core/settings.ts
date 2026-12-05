@@ -19,6 +19,7 @@ import {
 } from "./sound-settings";
 import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
+import { parseSourceRoots, type SourceRoot } from "./source-roots-model";
 import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
 import {
@@ -305,6 +306,8 @@ export interface Settings {
   snippets: Snippet[];
   /** `repoGroups`: named lists of `owner/repo` (#1436, ADR 0029). */
   repoGroups: RepoGroup[];
+  /** `sourceRoots`: directories of one organization's repositories, per machine (#1715). */
+  sourceRoots: SourceRoot[];
   /** `sounds`: what plays when an agent is blocked or done and not viewed. */
   sounds: SoundSettings;
   /** `usage`: which provider limits the status bar asks for (#784). */
@@ -429,6 +432,7 @@ export const DEFAULT_SETTINGS: Settings = {
   machines: [],
   snippets: [],
   repoGroups: [],
+  sourceRoots: [],
   sounds: { blocked: false, done: false },
   usage: { claude: true },
   palette: DEFAULT_PALETTE,
@@ -509,6 +513,7 @@ export function parseSettings(raw: unknown): Settings {
       : [],
     snippets: parseSnippets(r["snippets"]),
     repoGroups: parseRepoGroups(r["repoGroups"]),
+    sourceRoots: parseSourceRoots(r["sourceRoots"]),
     sounds: parseSounds(r["sounds"]),
     usage: parseUsage(r["usage"]),
     palette: parsePalette(r["palette"]),
@@ -547,26 +552,14 @@ export class SettingsStore {
 
   /** Writes the `theme` entry of config.json and applies it at once; the file watcher confirms. */
   async setTheme(theme: ThemeSetting): Promise<void> {
-    const previous = this._settings();
-    this._settings.set({ ...previous, theme });
-    try {
-      await this.bridge.invoke("set_theme", { theme });
-    } catch (e) {
-      this._settings.set(previous);
-      this.failed("the theme", e);
-    }
+    await this.write({ theme }, "the theme", "set_theme", { theme });
   }
 
   /** Writes the `colorSchema` entry of config.json and applies it at once; the watcher confirms. */
   async setColorSchema(colorSchema: ColorSchemeSetting): Promise<void> {
-    const previous = this._settings();
-    this._settings.set({ ...previous, colorSchema });
-    try {
-      await this.bridge.invoke("set_color_schema", { schema: colorSchema });
-    } catch (e) {
-      this._settings.set(previous);
-      this.failed("the color scheme", e);
-    }
+    await this.write({ colorSchema }, "the color scheme", "set_color_schema", {
+      schema: colorSchema,
+    });
   }
 
   /** Writes `sidebar.sort` of config.json and applies it at once; the watcher confirms. */
@@ -754,6 +747,13 @@ export class SettingsStore {
   setRepoGroups(repoGroups: RepoGroup[]): Promise<boolean> {
     return this.write({ repoGroups }, "the repository groups", "set_repo_groups", {
       groups: repoGroups,
+    });
+  }
+
+  /** Writes `sourceRoots` (validated again by the backend); `false` when the write failed. */
+  setSourceRoots(sourceRoots: SourceRoot[]): Promise<boolean> {
+    return this.write({ sourceRoots }, "the source roots", "set_source_roots", {
+      roots: sourceRoots,
     });
   }
 

@@ -2,6 +2,8 @@
 //! decides whether to offer it, a draft of title and body from the commits and the diff through a
 //! headless call of an agent harness (shared with the commit message, `commit_message`), and
 //! `gh pr create` with the body on stdin. Nothing is forced; the branch is never pushed here.
+//! The provider comes from `origin` (`Remote`, #1001): GitHub through `gh`, Azure DevOps through
+//! `az repos pr` (`azure_pulls.rs`).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,10 +12,12 @@ use poimen_core::harness::{self, Harness};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::azure_pulls::{self, AzureRepo};
 use crate::changes::validate;
 use crate::commit_message::{DIFF_LIMIT, TIMEOUT, clean, run, shorten, tracked};
 use crate::git::{base_ref, run_bytes};
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
+use poimen_core::azure_devops::{Client as AzClient, Runner as AzRunner};
 
 /// Bytes of the commit list given to the harness.
 const LOG_LIMIT: usize = 8_000;
@@ -25,9 +29,32 @@ pub struct OpenPull {
     pub url: String,
 }
 
+/// Where the pull request of a repository lives, by its `origin`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Provider {
+    GitHub,
+    AzureDevOps(AzureRepo),
+}
+
+impl Provider {
+    /// An Azure DevOps `origin` is Azure DevOps; anything else is GitHub as before.
+    pub fn of(top: &str) -> Self {
+        azure_pulls::repo_of(Path::new(top)).map_or(Provider::GitHub, Provider::AzureDevOps)
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Provider::GitHub => "github",
+            Provider::AzureDevOps(_) => "azure-devops",
+        }
+    }
+}
+
 /// What the Changes view needs to offer "Create pull request...".
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PullState {
+    /// `github` or `azure-devops`: the dialog hides what the provider does not have.
+    pub provider: &'static str,
     /// The checked out branch; `None` on a detached HEAD.
     pub branch: Option<String>,
     /// The base branch by the rule of `git::base_ref`, without the `origin/` prefix.
@@ -36,6 +63,9 @@ pub struct PullState {
     pub pushed: bool,
     /// An open pull request has this branch as head.
     pub existing: Option<OpenPull>,
+    /// Azure DevOps only: the lookup failed (no `az`, no extension, not logged in); the text names
+    /// the fix. The dialog shows it; `existing` is then unknown.
+    pub error: Option<String>,
 }
 
 /// A drafted title and body.
@@ -99,12 +129,14 @@ fn parse_open(body: &str) -> Result<Option<OpenPull>, GhError> {
 
 /// The pull request state of the branch of `dir`. The open-pull-request lookup goes straight to
 /// GitHub and is skipped (None) for a detached HEAD or an unpushed branch.
-pub fn state<R: Runner>(
+pub fn state<R: Runner, A: AzRunner>(
     client: &Client<R>,
+    az: &AzClient<A>,
     dir: &str,
     home: Option<&Path>,
 ) -> Result<PullState, String> {
     let top = validate(dir, home)?;
+    let provider = Provider::of(&top);
     let branch = branch_of(&top);
     let base = base_name(&top);
     let pushed = branch.as_deref().is_some_and(|b| {
@@ -120,23 +152,35 @@ pub fn state<R: Runner>(
         .is_ok()
     });
     let mut existing = None;
+    let mut error = None;
     if let (true, Some(b)) = (pushed, branch.as_deref()) {
-        let repo = repo_of(Path::new(&top)).ok_or("This repository has no GitHub remote")?;
-        let out = client
-            .read_fresh(&list_argv(&repo, b))
-            .map_err(|e| format!("{e:?}"))?;
-        existing = parse_open(&out).map_err(|e| format!("{e:?}"))?;
+        match &provider {
+            Provider::GitHub => {
+                let repo =
+                    repo_of(Path::new(&top)).ok_or("This repository has no GitHub remote")?;
+                let out = client
+                    .read_fresh(&list_argv(&repo, b))
+                    .map_err(|e| format!("{e:?}"))?;
+                existing = parse_open(&out).map_err(|e| format!("{e:?}"))?;
+            }
+            Provider::AzureDevOps(repo) => match azure_pulls::open_pull(az, repo, b) {
+                Ok(open) => existing = open.map(|(number, url)| OpenPull { number, url }),
+                Err(e) => error = Some(azure_pulls::error_text(&e)),
+            },
+        }
     }
     Ok(PullState {
+        provider: provider.name(),
         branch,
         base,
         pushed,
         existing,
+        error,
     })
 }
 
 /// A branch name usable as a ref argument: not empty, no leading `-`, no whitespace or `..`.
-fn valid_ref(name: &str) -> bool {
+pub(crate) fn valid_ref(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
         && !name.contains("..")
@@ -265,9 +309,11 @@ pub(crate) fn parse_created(out: &str) -> Option<Created> {
     })
 }
 
-/// Creates the pull request of the branch of `dir` into `base`.
-pub fn create<R: Runner>(
+/// Creates the pull request of the branch of `dir` into `base`, on the provider of `origin`.
+#[allow(clippy::too_many_arguments)]
+pub fn create<R: Runner, A: AzRunner>(
     client: &Client<R>,
+    az: &AzClient<A>,
     dir: &str,
     base: &str,
     title: &str,
@@ -277,6 +323,10 @@ pub fn create<R: Runner>(
 ) -> Result<Created, String> {
     let top = validate(dir, home)?;
     let branch = branch_of(&top).ok_or("HEAD is detached")?;
+    if let Provider::AzureDevOps(repo) = Provider::of(&top) {
+        let (number, url) = azure_pulls::create(az, &repo, &branch, base, title, body, draft)?;
+        return Ok(Created { number, url });
+    }
     let repo = repo_of(Path::new(&top)).ok_or("This repository has no GitHub remote")?;
     let argv = create_argv(&repo, &branch, base, title, draft)?;
     let out = client
@@ -336,12 +386,16 @@ pub async fn changes_update_pull_request_body(
 #[tauri::command]
 pub async fn changes_pr_state(
     client: tauri::State<'_, crate::GithubClient>,
+    az: tauri::State<'_, crate::AzureClient>,
     dir: String,
 ) -> Result<PullState, String> {
     let client = client.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || state(&client, &dir, crate::home_dir().as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
+    let az = az.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state(&client, &az, &dir, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Drafts title and body of a pull request into `base` with `harness`; `id` is cancelled by
@@ -353,7 +407,7 @@ pub async fn changes_draft_pull_request(
     base: String,
     id: String,
 ) -> Result<Draft, String> {
-    let found = crate::get_settings()
+    let found = crate::commands::settings::get_settings()
         .harnesses
         .into_iter()
         .find(|h| h.id == harness)
@@ -367,10 +421,12 @@ pub async fn changes_draft_pull_request(
     .map_err(|e| e.to_string())?
 }
 
-/// Creates the pull request of the branch of `dir` (`gh pr create`, body on stdin).
+/// Creates the pull request of the branch of `dir` (`gh pr create`, body on stdin; for Azure
+/// DevOps `az repos pr create`).
 #[tauri::command]
 pub async fn changes_create_pull_request(
     client: tauri::State<'_, crate::GithubClient>,
+    az: tauri::State<'_, crate::AzureClient>,
     dir: String,
     base: String,
     title: String,
@@ -378,9 +434,11 @@ pub async fn changes_create_pull_request(
     draft: bool,
 ) -> Result<Created, String> {
     let client = client.inner().clone();
+    let az = az.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         create(
             &client,
+            &az,
             &dir,
             &base,
             &title,
@@ -499,6 +557,159 @@ mod tests {
         let a = list_argv(&repo(), "feat/x");
         assert!(a.windows(2).any(|w| w == ["--head", "feat/x"]));
         assert!(a.windows(2).any(|w| w == ["--state", "open"]));
+    }
+
+    /// A fake `gh`: answers in order, records argv; `gh_input` answers the same way.
+    struct Gh {
+        answers: std::cell::RefCell<Vec<String>>,
+        calls: std::cell::RefCell<Vec<Vec<String>>>,
+    }
+
+    impl Runner for &Gh {
+        fn gh(&self, args: &[String]) -> std::io::Result<crate::github::Output> {
+            self.calls.borrow_mut().push(args.to_vec());
+            Ok(crate::github::Output {
+                code: Some(0),
+                stdout: self.answers.borrow_mut().remove(0),
+                stderr: String::new(),
+            })
+        }
+        fn gh_input(&self, args: &[String], _: &str) -> std::io::Result<crate::github::Output> {
+            self.gh(args)
+        }
+        fn now(&self) -> std::time::Duration {
+            std::time::Duration::from_secs(1)
+        }
+    }
+
+    fn gh(answers: &[&str]) -> Gh {
+        Gh {
+            answers: std::cell::RefCell::new(answers.iter().map(|s| (*s).to_owned()).collect()),
+            calls: std::cell::RefCell::new(vec![]),
+        }
+    }
+
+    /// A repository with `origin` at `url`, on branch `feat/x`, pushed (`origin/feat/x` exists).
+    fn checkout(url: &str) -> crate::test_dir::TestDir {
+        let dir = crate::test_dir::TestDir::new("poimen-pr-");
+        let git = |args: &[&str]| {
+            let out = crate::gui_path::command("git")
+                .arg("-C")
+                .arg(&*dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.name", "t"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        git(&["remote", "add", "origin", url]);
+        git(&["commit", "-q", "--allow-empty", "-m", "init"]);
+        git(&["update-ref", "refs/remotes/origin/release/next", "HEAD"]);
+        git(&["checkout", "-q", "-b", "feat/x"]);
+        git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+        dir
+    }
+
+    const AZURE: &str = "https://dev.azure.com/acme/FLEX%20Business/_git/web";
+
+    #[test]
+    fn an_azure_devops_origin_goes_through_az_and_never_gh() {
+        use crate::azure_pulls::tests::{fake, ok};
+        let dir = checkout(AZURE);
+        let top = dir.to_str().unwrap();
+        let cache = crate::test_dir::TestDir::new("poimen-pr-cache-");
+        let g = gh(&[]);
+        let client = Client::new(&g, cache.to_path_buf());
+        let list = r#"[{"pullRequestId": 41, "status": "active"}]"#;
+        let created = r#"{"pullRequestId": 42}"#;
+        let a = fake(vec![ok(list), ok(created)]);
+        let az = AzClient::new(&a);
+        let s = state(&client, &az, top, None).unwrap();
+        assert_eq!(s.provider, "azure-devops");
+        assert_eq!((s.branch.as_deref(), s.pushed), (Some("feat/x"), true));
+        assert_eq!(s.existing.unwrap().number, 41);
+        assert_eq!(s.error, None);
+        let c = create(
+            &client,
+            &az,
+            top,
+            "release/next",
+            "feat: y",
+            "b",
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            c.url,
+            "https://dev.azure.com/acme/FLEX%20Business/_git/web/pullrequest/42"
+        );
+        let calls = a.calls.borrow();
+        assert_eq!(&calls[1][..3], ["repos", "pr", "create"]);
+        assert!(
+            calls[1]
+                .windows(2)
+                .any(|w| w == ["--source-branch", "feat/x"])
+        );
+        assert!(
+            calls[1]
+                .windows(2)
+                .any(|w| w == ["--target-branch", "release/next"])
+        );
+        assert!(g.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_missing_az_is_the_state_error_with_its_fix() {
+        use crate::azure_pulls::tests::fake;
+        let dir = checkout(AZURE);
+        let cache = crate::test_dir::TestDir::new("poimen-pr-cache-");
+        let g = gh(&[]);
+        let client = Client::new(&g, cache.to_path_buf());
+        let a = fake(vec![
+            Err(std::io::ErrorKind::NotFound.into()),
+            Err(std::io::ErrorKind::NotFound.into()),
+        ]);
+        let az = AzClient::new(&a);
+        let s = state(&client, &az, dir.to_str().unwrap(), None).unwrap();
+        assert_eq!((s.provider, s.existing), ("azure-devops", None));
+        assert!(s.error.unwrap().contains("https://aka.ms/installazurecli"));
+        let err = create(
+            &client,
+            &az,
+            dir.to_str().unwrap(),
+            "main",
+            "t",
+            "",
+            false,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("az"), "{err}");
+    }
+
+    #[test]
+    fn a_github_origin_goes_through_gh_and_never_az() {
+        use crate::azure_pulls::tests::fake;
+        let dir = checkout("https://github.com/o/n.git");
+        let top = dir.to_str().unwrap();
+        let cache = crate::test_dir::TestDir::new("poimen-pr-cache-");
+        let g = gh(&[
+            r#"[{"number":7,"url":"https://github.com/o/n/pull/7"}]"#,
+            "https://github.com/o/n/pull/8\n",
+        ]);
+        let client = Client::new(&g, cache.to_path_buf());
+        let a = fake(vec![]);
+        let az = AzClient::new(&a);
+        let s = state(&client, &az, top, None).unwrap();
+        assert_eq!((s.provider, s.existing.unwrap().number), ("github", 7));
+        let c = create(&client, &az, top, "release/next", "t", "b", false, None).unwrap();
+        assert_eq!(c.number, 8);
+        assert_eq!(&g.calls.borrow()[1][..2], ["pr", "create"]);
+        assert!(a.calls.borrow().is_empty());
     }
 
     #[test]

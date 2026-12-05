@@ -18,6 +18,7 @@ mod grant;
 pub mod host;
 pub mod lead;
 mod machine_check;
+mod repo_list;
 pub mod report;
 mod schedule;
 mod scripts;
@@ -46,6 +47,7 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
+pub use repo_list::*;
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
@@ -748,23 +750,6 @@ pub struct PingResult {
     /// sorted. Absent from older servers.
     #[serde(default)]
     pub clients: Vec<ClientKind>,
-}
-
-/// Params of `repo.ensure` (#282): the GitHub repository `owner/repo`, at its path under
-/// `reposDir` of the server's user config.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RepoEnsure {
-    pub owner: String,
-    pub repo: String,
-}
-
-/// Result of `repo.ensure`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RepoEnsureResult {
-    /// The repository's path on the server's machine.
-    pub path: String,
-    /// `true`: cloned now; `false`: an existing clone, fetched.
-    pub cloned: bool,
 }
 
 /// The issue of `worktree.create`; its fields fill the task mode's templates.

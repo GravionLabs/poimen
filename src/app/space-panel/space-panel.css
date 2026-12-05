@@ -26,13 +26,25 @@
 }
 
 .title {
+  display: flex;
+  min-width: 0;
   margin: 0;
   padding: var(--h-space-2) var(--h-space-3);
   font-size: var(--h-font-size-sm);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The label gives way to an ellipsis; the view title after it stays whole. */
+.space-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
+}
+
+.view-title {
+  flex: none;
 }
 
 .view {

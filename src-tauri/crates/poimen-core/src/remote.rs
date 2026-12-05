@@ -72,16 +72,38 @@ fn split(url: &str) -> Option<(String, String)> {
     Some((host.to_ascii_lowercase(), path.to_owned()))
 }
 
-/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project.
-pub fn parse(url: &str) -> Option<Remote> {
-    let url = url.trim();
-    let (host, path) = split(url)?;
+/// Lowercase host and the percent-decoded, non-empty path segments of a URL.
+fn segments(url: &str) -> Option<(String, Vec<String>)> {
+    let (host, path) = split(url.trim())?;
     let path = path.split(['?', '#']).next().unwrap_or("");
-    let seg: Vec<String> = path
+    let seg = path
         .split('/')
         .filter(|s| !s.is_empty())
         .map(decode)
         .collect();
+    Some((host, seg))
+}
+
+/// The repository name of an Azure DevOps `origin` URL (the segment after `_git`, or the last
+/// one of an ssh `v3/<org>/<project>/<repo>`); `None` for any other URL.
+pub fn azure_repo_name(url: &str) -> Option<String> {
+    if !matches!(parse(url)?, Remote::AzureDevOps { .. }) {
+        return None;
+    }
+    let (host, seg) = segments(url)?;
+    let name = if host == "ssh.dev.azure.com" || host == "vs-ssh.visualstudio.com" {
+        seg.get(3)?
+    } else {
+        let at = seg.iter().position(|s| s == "_git")?;
+        seg.get(at + 1)?
+    };
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project.
+pub fn parse(url: &str) -> Option<Remote> {
+    let (host, seg) = segments(url)?;
     let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
     match host.as_str() {
         "github.com" | "ssh.github.com" => match seg.as_slice() {
@@ -117,6 +139,37 @@ fn azure(org: &str, project: &str) -> Option<Remote> {
         organization: org.to_owned(),
         project: project.to_owned(),
     })
+}
+
+/// Percent-encodes one URL path segment (everything but unreserved characters).
+fn encode_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The `https://dev.azure.com/...` URL of an organization, a project (`project`) or a repository
+/// (`project` and `repo`), each segment percent-encoded (`FLEX Business` is `FLEX%20Business`).
+/// A parsed legacy (`<org>.visualstudio.com`) or ssh remote carries only organization and
+/// project, so its URL is always the `dev.azure.com/<org>` form. A repository without a project
+/// gives the organization URL.
+pub fn azure_url(organization: &str, project: Option<&str>, repo: Option<&str>) -> String {
+    let mut url = format!("https://dev.azure.com/{}", encode_segment(organization));
+    if let Some(project) = project {
+        url.push('/');
+        url.push_str(&encode_segment(project));
+        if let Some(repo) = repo {
+            url.push_str("/_git/");
+            url.push_str(&encode_segment(repo));
+        }
+    }
+    url
 }
 
 #[cfg(test)]
@@ -222,5 +275,66 @@ mod tests {
         assert!(!gh("a").unwrap().same(&gh("b").unwrap()));
         assert!(!az("acme", "x").unwrap().same(&az("acme", "y").unwrap()));
         assert!(!gh("acme").unwrap().same(&az("acme", "acme").unwrap()));
+    }
+
+    #[test]
+    fn azure_url_encodes_each_segment() {
+        assert_eq!(azure_url("acme", None, None), "https://dev.azure.com/acme");
+        assert_eq!(
+            azure_url("acme", Some("FLEX Business"), None),
+            "https://dev.azure.com/acme/FLEX%20Business"
+        );
+        assert_eq!(
+            azure_url("acme", Some("FLEX Business"), Some("web app/é")),
+            "https://dev.azure.com/acme/FLEX%20Business/_git/web%20app%2F%C3%A9"
+        );
+        assert_eq!(
+            azure_url("acme", None, Some("web")),
+            "https://dev.azure.com/acme"
+        );
+    }
+
+    #[test]
+    fn azure_repo_name_of_each_url_shape() {
+        for (url, name) in [
+            ("https://dev.azure.com/acme/Shop/_git/web", "web"),
+            (
+                "https://acme@dev.azure.com/acme/Shop/_git/web%20app",
+                "web app",
+            ),
+            ("https://dev.azure.com/acme/_git/Shop", "Shop"),
+            ("https://acme.visualstudio.com/Shop/_git/web.git", "web"),
+            (
+                "https://acme.visualstudio.com/DefaultCollection/Shop/_git/web",
+                "web",
+            ),
+            ("git@ssh.dev.azure.com:v3/acme/FLEX%20Business/web", "web"),
+        ] {
+            assert_eq!(azure_repo_name(url).as_deref(), Some(name), "{url}");
+        }
+        assert_eq!(azure_repo_name("https://github.com/o/r"), None);
+        assert_eq!(azure_repo_name("https://dev.azure.com/acme/Shop"), None);
+    }
+
+    #[test]
+    fn legacy_and_ssh_hosts_normalize_to_dev_azure_com() {
+        for url in [
+            "https://acme.visualstudio.com/FLEX%20Business/_git/web",
+            "git@ssh.dev.azure.com:v3/acme/FLEX%20Business/web",
+            "https://dev.azure.com/acme/FLEX%20Business/_git/web",
+        ] {
+            let Some(Remote::AzureDevOps {
+                organization,
+                project,
+            }) = parse(url)
+            else {
+                panic!("{url}");
+            };
+            assert_eq!(
+                azure_url(&organization, Some(&project), None),
+                "https://dev.azure.com/acme/FLEX%20Business",
+                "{url}"
+            );
+        }
     }
 }
