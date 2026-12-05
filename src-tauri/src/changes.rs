@@ -55,6 +55,8 @@ pub struct ChangeList {
     /// The commit the old content comes from.
     pub from: String,
     pub files: Vec<ChangedFile>,
+    /// A merge, rebase, cherry-pick or revert in progress (#1329).
+    pub operation: Option<crate::changes_op::Operation>,
 }
 
 /// The ref the scope compares against and the revision the old content is read from.
@@ -196,6 +198,7 @@ fn list_in(dir: &str, scope: Scope) -> Result<ChangeList, String> {
         scope,
         from,
         files,
+        operation: crate::changes_op::detect(dir),
     })
 }
 

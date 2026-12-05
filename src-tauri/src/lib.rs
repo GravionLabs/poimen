@@ -13,6 +13,7 @@ mod changes_class;
 mod changes_content;
 mod changes_files;
 mod changes_git;
+mod changes_op;
 mod commands;
 mod commit_message;
 mod deliver;
