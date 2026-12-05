@@ -62,6 +62,8 @@ const STROKES = {
     "M12 7v4",
     "M16 7v9",
   ],
+  // Lucide "columns-3": the Space board tab.
+  board: ["M3 3h18v18H3z", "M9 3v18", "M15 3v18"],
   // Lucide "scroll-text": the Scripts tab.
   scripts: [
     "M15 12h-5",

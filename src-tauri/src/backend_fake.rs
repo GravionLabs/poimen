@@ -140,6 +140,19 @@ impl Backend for FakeBackend {
             .map(drop)
     }
 
+    fn set_space_status(
+        &self,
+        space_id: &str,
+        status: &str,
+        before: Option<&str>,
+    ) -> Result<(), String> {
+        self.record(format!(
+            "set_space_status {space_id} {status} {}",
+            before.unwrap_or("-")
+        ))
+        .map(drop)
+    }
+
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
         let n = self.record(format!("create_terminal {space_id} {}", cwd.unwrap_or("-")))?;
         Ok(Some(format!("{space_id}:t{n}")))

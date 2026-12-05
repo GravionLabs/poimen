@@ -191,6 +191,8 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
             // The space's own directory, so a space without terminals is still found by it.
             cwd: Some(space.cwd.clone()).filter(|c| !c.is_empty()),
             issue: space.issue.clone(),
+            status: space.status.clone(),
+            status_order: space.status_order,
         });
         let mut placed = HashSet::new();
         let mut count = 0;
@@ -434,6 +436,11 @@ impl Backend for PoimenBackend {
             .rename_space(space_id, label)
             .map(drop)
             .map_err(text)
+    }
+
+    fn set_space_status(&self, id: &str, status: &str, before: Option<&str>) -> Result<(), String> {
+        let sent = self.client.set_space_status(id, status, before);
+        sent.map(drop).map_err(crate::space_status::error_text)
     }
 
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
@@ -1813,25 +1820,6 @@ mod tests {
         assert!(!lock(&log).iter().any(|l| l.starts_with("terminal.create")));
     }
 
-    #[test]
-    fn sent_text_ends_with_enter_and_a_blank_label_falls_back_to_the_directory() {
-        let (backend, log, _dir) = backend_for("input", vec![], false);
-        backend.send_input("t1", "claude").unwrap();
-        assert_eq!(params_of(&log, "terminal.input")["data"], "claude\r");
-        backend.rename_terminal("t1", Some("  ")).unwrap();
-        assert_eq!(params_of(&log, "terminal.rename")["name"], "api");
-    }
-
-    #[test]
-    fn renaming_the_only_terminal_of_a_tab_renames_the_tab_too() {
-        let (backend, log, _dir) = backend_for("rename-alone", vec![], false);
-        backend.rename_terminal("t1", Some(" build ")).unwrap();
-        assert_eq!(
-            params_of(&log, "tab.rename"),
-            json!({"tab_id": "tab1", "name": "build"})
-        );
-    }
-
     /// A backend whose server renames terminals but fails `failing` (`space.list` or
     /// `tab.rename`).
     fn backend_failing(
@@ -1934,6 +1922,8 @@ mod tests {
 
     #[path = "../../poimen_backend_env_tests.rs"]
     mod env_tests;
+    #[path = "../../poimen_backend_terminal_tests.rs"]
+    mod terminal_tests;
     use env_tests::layout_request;
 
     #[test]
