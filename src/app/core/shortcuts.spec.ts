@@ -75,6 +75,63 @@ describe("matchShortcut", () => {
     expect(matchesAccelerator(cmd, "", true)).toBe(false);
   });
 
+  it("binds find, replace and go to line for the editors without a collision (#1339)", () => {
+    const { findInFile, replaceInFile, goToLine, find } = DEFAULT_SHORTCUTS;
+    expect([findInFile, replaceInFile, goToLine]).toEqual([
+      "CmdOrCtrl+F",
+      "CmdOrCtrl+Alt+F",
+      "CmdOrCtrl+G",
+    ]);
+    expect(find).toBe("CmdOrCtrl+Shift+F");
+    const values = Object.values(DEFAULT_SHORTCUTS).filter((v) => v !== "");
+    expect(new Set(values).size).toBe(values.length);
+    // View actions: the window leaves them to the editor, on Ctrl and on Cmd.
+    expect(matchShortcut(key("f", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBeNull();
+    expect(matchesAccelerator(key("f", { metaKey: true, altKey: true }), replaceInFile, true)).toBe(
+      true,
+    );
+    expect(matchesAccelerator(key("g", { ctrlKey: true }), goToLine, false)).toBe(true);
+  });
+
+  it("keeps the editor defaults off the macOS menu accelerators (#1339)", () => {
+    // Hide (Cmd+H), Hide Others (Cmd+Alt+H), Minimize (Cmd+M), Quit (Cmd+Q).
+    const menu = ["CmdOrCtrl+H", "CmdOrCtrl+Alt+H", "CmdOrCtrl+M", "CmdOrCtrl+Q"];
+    const { findInFile, replaceInFile, goToLine } = DEFAULT_SHORTCUTS;
+    for (const accelerator of [findInFile, replaceInFile, goToLine]) {
+      expect(menu).not.toContain(accelerator);
+    }
+    // Option+F types `ƒ` on a Mac: the chord still matches through the key code.
+    const optionF = key("ƒ", { metaKey: true, altKey: true, code: "KeyF" });
+    expect(matchesAccelerator(optionF, replaceInFile, true)).toBe(true);
+  });
+
+  it("does not match a letter chord through the key code of another layout (#1339)", () => {
+    // AZERTY Ctrl+Z reports code KeyW, Dvorak Ctrl+X reports KeyB: neither is closeTab or the sidebar.
+    const azertyZ = key("z", { ctrlKey: true, code: "KeyW" });
+    expect(
+      matchShortcut(azertyZ, DEFAULT_SHORTCUTS, {
+        mac: false,
+        inTerminal: false,
+      }),
+    ).toBeNull();
+    expect(matchesAccelerator(azertyZ, "CmdOrCtrl+W", false)).toBe(false);
+  });
+
+  it("does not take AltGr for a Ctrl+Alt letter chord outside macOS (#1339)", () => {
+    // Windows reports AltGr as Ctrl+Alt: AltGr+F types `[` on a Hungarian layout.
+    const altGrF = key("[", { ctrlKey: true, altKey: true, code: "KeyF" });
+    expect(matchesAccelerator(altGrF, DEFAULT_SHORTCUTS.replaceInFile, false)).toBe(false);
+    expect(
+      matchShortcut(altGrF, DEFAULT_SHORTCUTS, {
+        mac: false,
+        inTerminal: false,
+      }),
+    ).toBeNull();
+    // The real Ctrl+Alt+F still matches.
+    const ctrlAltF = key("f", { ctrlKey: true, altKey: true, code: "KeyF" });
+    expect(matchesAccelerator(ctrlAltF, DEFAULT_SHORTCUTS.replaceInFile, false)).toBe(true);
+  });
+
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {
     const inTerm = { mac: false, inTerminal: true };
     expect(matchShortcut(key("Tab", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm)).toBe(

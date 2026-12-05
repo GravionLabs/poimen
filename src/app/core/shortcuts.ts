@@ -26,6 +26,9 @@ export const SHORTCUT_ACTIONS = [
   "recentTabBack",
   "showShortcuts",
   "find",
+  "findInFile",
+  "replaceInFile",
+  "goToLine",
   "sendSelectionToAgent",
 ] as const;
 
@@ -61,6 +64,9 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   recentTabBack: "Ctrl+Shift+Tab",
   showShortcuts: "CmdOrCtrl+/",
   find: "CmdOrCtrl+Shift+F",
+  findInFile: "CmdOrCtrl+F",
+  replaceInFile: "CmdOrCtrl+Alt+F",
+  goToLine: "CmdOrCtrl+G",
   sendSelectionToAgent: "CmdOrCtrl+Shift+K",
 };
 
@@ -153,7 +159,7 @@ export function parseChord(accelerator: string, mac: boolean): Chord | null {
 type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"> &
   Partial<Pick<KeyboardEvent, "code">>;
 
-function matches(event: KeyLike, chord: Chord): boolean {
+function matches(event: KeyLike, chord: Chord, mac: boolean): boolean {
   if (
     event.metaKey !== chord.meta ||
     event.ctrlKey !== chord.ctrl ||
@@ -163,7 +169,12 @@ function matches(event: KeyLike, chord: Chord): boolean {
     return false;
   }
   if (event.key.toLowerCase() === chord.key) return true;
-  const code = CODES[chord.key];
+  // Option changes `key` on macOS (`ƒ` for Option+F): a letter falls back to its `code`, only
+  // on macOS with Alt held. A letter on another layout (AZERTY Ctrl+Z is `KeyW`) never matches,
+  // and neither does AltGr on Windows (Ctrl+Alt, AltGr+F types `[` on a Hungarian layout).
+  const letter =
+    mac && chord.alt && /^[a-z]$/.test(chord.key) ? `Key${chord.key.toUpperCase()}` : undefined;
+  const code = letter ?? CODES[chord.key];
   return code !== undefined && event.code === code;
 }
 
@@ -221,7 +232,13 @@ export function ariaShortcut(accelerator: string, mac: boolean): string {
 const TERMINAL_KEYS: readonly ShortcutAction[] = ["recentTab", "recentTabBack"];
 
 /** Actions a view matches itself while it has the focus; the window never runs them (#1403). */
-const VIEW_ACTIONS: readonly ShortcutAction[] = ["quickOpen", "sendSelectionToAgent"];
+const VIEW_ACTIONS: readonly ShortcutAction[] = [
+  "quickOpen",
+  "sendSelectionToAgent",
+  "findInFile",
+  "replaceInFile",
+  "goToLine",
+];
 
 /**
  * Whether `event` is the chord of `accelerator`. For a view's own action: also a Cmd chord on
@@ -229,7 +246,7 @@ const VIEW_ACTIONS: readonly ShortcutAction[] = ["quickOpen", "sendSelectionToAg
  */
 export function matchesAccelerator(event: KeyLike, accelerator: string, mac: boolean): boolean {
   const chord = parseChord(accelerator, mac);
-  return chord !== null && matches(event, chord);
+  return chord !== null && matches(event, chord, mac);
 }
 
 export interface MatchContext {
@@ -252,7 +269,7 @@ export function matchShortcut(
   for (const action of SHORTCUT_ACTIONS) {
     if (VIEW_ACTIONS.includes(action)) continue;
     const chord = parseChord(shortcuts[action], context.mac);
-    if (!chord || !matches(event, chord)) continue;
+    if (!chord || !matches(event, chord, context.mac)) continue;
     // The recent-tab keys must reach the app also from a terminal (#1006).
     if (context.inTerminal && !chord.meta && !TERMINAL_KEYS.includes(action)) return null;
     return action;
