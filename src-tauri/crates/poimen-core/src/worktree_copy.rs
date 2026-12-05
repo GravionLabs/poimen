@@ -158,7 +158,9 @@ pub fn copy_ignored(main: &Path, worktree: &Path, patterns: &[String]) -> CopyRe
 
 /// Copies `rel` from `main` to `worktree`, both canonical.
 fn copy_one(main: &Path, worktree: &Path, rel: &str) -> Result<(), String> {
-    let source = fs::canonicalize(main.join(rel)).map_err(|e| e.to_string())?;
+    // Joined per component: git lists `a/b`, and a verbatim `\\?\` root on Windows keeps a `/`.
+    let source = fs::canonicalize(rel.split('/').fold(main.to_path_buf(), |p, c| p.join(c)))
+        .map_err(|e| e.to_string())?;
     if !source.starts_with(main) {
         return Err("a symlink out of the repository".into());
     }

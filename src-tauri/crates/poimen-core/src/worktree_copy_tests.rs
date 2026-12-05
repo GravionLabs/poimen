@@ -13,6 +13,13 @@ fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
+/// `path` without the verbatim prefix `\\?\` that `canonicalize` adds on Windows: git cannot
+/// create a worktree below such a path.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+}
+
 const IGNORE: &str = ".env\n*.local.json\nsecrets/\nlink-*\n.worktrees/\n";
 
 /// A repository `app` (main worktree) with `.gitignore` and a linked worktree `wt` on `feat/x`.
@@ -25,7 +32,7 @@ struct Fixture {
 impl Fixture {
     fn new(project: Option<&str>, include: Option<&str>) -> Self {
         let tmp = TempDir::new().unwrap();
-        let base = fs::canonicalize(tmp.path()).unwrap();
+        let base = plain(&fs::canonicalize(tmp.path()).unwrap());
         run(&base, &["init", "-q", "-b", "main", "app"]);
         let repo = base.join("app");
         write(&repo.join(".gitignore"), IGNORE);
