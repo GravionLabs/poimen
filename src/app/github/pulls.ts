@@ -236,6 +236,11 @@ export function isGithubUrl(url: string): boolean {
   return /^https:\/\/github\.com\//.test(url);
 }
 
+/** A pull request URL the app opens: GitHub or Azure DevOps (`https://dev.azure.com/`, #1001). */
+export function isPullUrl(url: string): boolean {
+  return isGithubUrl(url) || /^https:\/\/dev\.azure\.com\//.test(url);
+}
+
 /** Text for an error of one repository. */
 export function errorText(error: GhError): string {
   switch (error.kind) {

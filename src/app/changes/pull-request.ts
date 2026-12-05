@@ -5,12 +5,19 @@ import { UiState } from "../core/ui-state";
 import { GithubPulls } from "../github/pulls";
 import { Changes } from "./changes";
 
+/** Where the pull request lives, by the repository's `origin` (#1001). */
+export type PullProvider = "github" | "azure-devops";
+
 /** `PullState` of `src-tauri/src/pull_request.rs`. */
 export interface PullState {
+  /** Missing means GitHub. */
+  provider?: PullProvider;
   branch: string | null;
   base: string | null;
   pushed: boolean;
   existing: { number: number; url: string } | null;
+  /** Azure DevOps: the lookup failed (no `az`, extension or login); the text names the fix. */
+  error?: string | null;
 }
 
 interface Draft {
@@ -35,6 +42,8 @@ export interface PullDialog {
   creating: boolean;
   /** The error of the last draft or create; the fields stay as they are. */
   error: string | null;
+  /** The provider of the repository: what happens after the creation depends on it. */
+  provider: PullProvider;
 }
 
 /**
@@ -62,7 +71,10 @@ export class CreatePullRequest {
     return !!s && !!s.branch && !!s.base && s.pushed && !s.existing && s.branch !== s.base;
   });
 
-  /** Reads the state again; a failure (no `gh`, offline) hides the button. */
+  /**
+   * Reads the state again; a failure (no `gh`, offline) hides the button. An Azure DevOps state
+   * with an error keeps the button, so the dialog can show the error and its fix.
+   */
   async load(): Promise<void> {
     const dir = this.changes.dir();
     if (!dir) return;
@@ -85,7 +97,8 @@ export class CreatePullRequest {
       draft: false,
       drafting: false,
       creating: false,
-      error: null,
+      error: s.error ?? null,
+      provider: s.provider ?? "github",
     });
   }
 
@@ -156,7 +169,8 @@ export class CreatePullRequest {
       });
       this.dialog.set(null);
       void this.load();
-      await this.showDetail(created);
+      // The GitHub tab knows GitHub pull requests only; an Azure DevOps one shows in the sidebar chip.
+      if (d.provider === "github") await this.showDetail(created);
     } catch (error) {
       this.patch({ creating: false, error: String(error) });
     }

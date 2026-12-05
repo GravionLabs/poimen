@@ -139,16 +139,27 @@ pub(crate) async fn github_labels(
 }
 
 /// The pull request (open or merged) of the branch of each directory, one GraphQL query per
-/// repository; directories without one are left out. Read-only; `gh` errors give an empty answer.
+/// GitHub repository and one `az repos pr list` per Azure DevOps branch (#1001); directories
+/// without one are left out. Read-only; `gh` and `az` errors give an empty answer.
 #[tauri::command]
 pub(crate) async fn branch_pulls(
     client: State<'_, GithubClient>,
+    az: State<'_, crate::AzureClient>,
     dirs: Vec<String>,
 ) -> Result<HashMap<String, github_branches::BranchPull>, String> {
     let client = client.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || github_branches::load(&client, dirs))
-        .await
-        .map_err(|e| e.to_string())
+    let az = az.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut found = crate::azure_pulls::load(&az, dirs.clone());
+        let github: Vec<String> = dirs
+            .into_iter()
+            .filter(|d| !found.contains_key(d))
+            .collect();
+        found.extend(github_branches::load(&client, github));
+        found
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// One issue in detail (body, labels, sub-issues, closing pull requests) in the repository of

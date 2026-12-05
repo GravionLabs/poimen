@@ -101,7 +101,14 @@ export function createPoimenDemo(): DemoBackend {
     scripts_watch: null,
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
-    changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
+    changes_pr_state: {
+      provider: "github",
+      branch: null,
+      base: null,
+      pushed: false,
+      existing: null,
+      error: null,
+    },
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({

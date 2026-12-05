@@ -72,16 +72,38 @@ fn split(url: &str) -> Option<(String, String)> {
     Some((host.to_ascii_lowercase(), path.to_owned()))
 }
 
-/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project.
-pub fn parse(url: &str) -> Option<Remote> {
-    let url = url.trim();
-    let (host, path) = split(url)?;
+/// Lowercase host and the percent-decoded, non-empty path segments of a URL.
+fn segments(url: &str) -> Option<(String, Vec<String>)> {
+    let (host, path) = split(url.trim())?;
     let path = path.split(['?', '#']).next().unwrap_or("");
-    let seg: Vec<String> = path
+    let seg = path
         .split('/')
         .filter(|s| !s.is_empty())
         .map(decode)
         .collect();
+    Some((host, seg))
+}
+
+/// The repository name of an Azure DevOps `origin` URL (the segment after `_git`, or the last
+/// one of an ssh `v3/<org>/<project>/<repo>`); `None` for any other URL.
+pub fn azure_repo_name(url: &str) -> Option<String> {
+    if !matches!(parse(url)?, Remote::AzureDevOps { .. }) {
+        return None;
+    }
+    let (host, seg) = segments(url)?;
+    let name = if host == "ssh.dev.azure.com" || host == "vs-ssh.visualstudio.com" {
+        seg.get(3)?
+    } else {
+        let at = seg.iter().position(|s| s == "_git")?;
+        seg.get(at + 1)?
+    };
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project.
+pub fn parse(url: &str) -> Option<Remote> {
+    let (host, seg) = segments(url)?;
     let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
     match host.as_str() {
         "github.com" | "ssh.github.com" => match seg.as_slice() {
@@ -270,6 +292,28 @@ mod tests {
             azure_url("acme", None, Some("web")),
             "https://dev.azure.com/acme"
         );
+    }
+
+    #[test]
+    fn azure_repo_name_of_each_url_shape() {
+        for (url, name) in [
+            ("https://dev.azure.com/acme/Shop/_git/web", "web"),
+            (
+                "https://acme@dev.azure.com/acme/Shop/_git/web%20app",
+                "web app",
+            ),
+            ("https://dev.azure.com/acme/_git/Shop", "Shop"),
+            ("https://acme.visualstudio.com/Shop/_git/web.git", "web"),
+            (
+                "https://acme.visualstudio.com/DefaultCollection/Shop/_git/web",
+                "web",
+            ),
+            ("git@ssh.dev.azure.com:v3/acme/FLEX%20Business/web", "web"),
+        ] {
+            assert_eq!(azure_repo_name(url).as_deref(), Some(name), "{url}");
+        }
+        assert_eq!(azure_repo_name("https://github.com/o/r"), None);
+        assert_eq!(azure_repo_name("https://dev.azure.com/acme/Shop"), None);
     }
 
     #[test]

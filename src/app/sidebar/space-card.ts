@@ -33,7 +33,7 @@ import { olderHost, olderHostNote, paneWarning, splitId, type PaneRow } from "..
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
-import { isGithubUrl } from "../github/pulls";
+import { isPullUrl } from "../github/pulls";
 import type { SpaceData } from "./sidebar";
 import { SpaceEditFocus } from "./space-edit-focus";
 import { workerTip } from "./worker-tip";
@@ -616,7 +616,7 @@ export class SpaceCard {
 
   protected openPull(url: string, event: Event): void {
     event.stopPropagation();
-    if (isGithubUrl(url)) void this.bridge.openUrl(url);
+    if (isPullUrl(url)) void this.bridge.openUrl(url);
   }
 
   protected askMenu(event: MouseEvent, kind: SidebarMenuAction["kind"], id: string): void {
