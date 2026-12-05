@@ -22,6 +22,8 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { sectionsOf, splitPath } from "./change-sections";
 import {
   CHANGES_SCOPES,
+  CLASS_RULES,
+  FILE_CLASSES,
   effectiveLayout,
   type DiffJump,
   type DiffLayout,
@@ -111,6 +113,14 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     }
     .del {
       color: var(--term-ansi-1);
+    }
+    .classes {
+      display: inline-flex;
+      gap: var(--h-space-1);
+    }
+    .class {
+      display: inline-flex;
+      gap: var(--h-space-1);
     }
     .totals {
       display: inline-flex;
@@ -343,6 +353,8 @@ export class ChangesView {
     label: SCOPE_LABEL[value],
   }));
   protected readonly statusLetter = statusLetter;
+  protected readonly classes = FILE_CLASSES;
+  protected readonly classRules = CLASS_RULES;
   protected readonly split = splitPath;
   protected readonly sections = computed(() => sectionsOf(this.changes.files()));
   /** The files a Discard waits to confirm. */

@@ -21,6 +21,31 @@
       >{{ changes.totals().files }} {{ changes.totals().files === 1 ? "file" : "files" }}</span
     >
   </span>
+  <span class="classes" role="group" aria-label="Line counts by class">
+    @for (c of classes; track c) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        severity="secondary"
+        class="class"
+        [variant]="changes.classFilter() === c ? 'outlined' : 'text'"
+        [class.on]="changes.classFilter() === c"
+        [attr.aria-pressed]="changes.classFilter() === c"
+        [title]="
+          classRules[c] +
+          (changes.classFilter() === c
+            ? ' (click to show all files)'
+            : ' (click to list only these files)')
+        "
+        (click)="changes.toggleClass(c)"
+      >
+        {{ c }}
+        <span class="add">+{{ changes.classTotals()[c].additions }}</span>
+        <span class="del">−{{ changes.classTotals()[c].deletions }}</span>
+      </button>
+    }
+  </span>
   <span class="spacer"></span>
   <hx-select-button
     class="layout"

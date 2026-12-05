@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::changes_class::{Class, annotate};
 use crate::changes_content::{read_content, read_worktree_file};
 use crate::git::{base_ref, run_bytes};
 
@@ -43,6 +44,7 @@ pub struct ChangedFile {
     /// The index holds a change for the file (`git diff --cached`).
     pub staged: bool,
     pub conflicted: bool,
+    pub class: Class,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -143,7 +145,7 @@ fn count_lines(b: &[u8]) -> u32 {
     u32::try_from(newlines + partial).unwrap_or(u32::MAX)
 }
 
-fn nul_list(out: &[u8]) -> Vec<String> {
+pub(crate) fn nul_list(out: &[u8]) -> Vec<String> {
     out.split(|b| *b == 0)
         .filter(|t| !t.is_empty())
         .map(text)
@@ -187,17 +189,7 @@ fn list_in(dir: &str, scope: Scope) -> Result<ChangeList, String> {
             ..Default::default()
         });
     }
-    let names = |args: &[&str]| -> std::collections::HashSet<String> {
-        nul_list(&run_bytes(dir, args).unwrap_or_default())
-            .into_iter()
-            .collect()
-    };
-    let staged = names(&["diff", "--cached", "--name-only", "-z"]);
-    let conflicted = names(&["diff", "--name-only", "--diff-filter=U", "-z"]);
-    for f in &mut files {
-        f.staged = staged.contains(&f.path);
-        f.conflicted = conflicted.contains(&f.path);
-    }
+    annotate(dir, &mut files);
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(ChangeList {
         base,

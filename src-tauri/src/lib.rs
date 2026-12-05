@@ -9,6 +9,7 @@ mod backend;
 #[cfg(test)]
 mod backend_fake;
 mod changes;
+mod changes_class;
 mod changes_content;
 mod changes_files;
 mod changes_git;
