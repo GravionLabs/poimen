@@ -8,7 +8,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::App;
-use super::sidebar::{Row, RowKind, SegmentKind};
+use super::sidebar::{self, Row, RowKind, SegmentKind};
 
 /// Columns of the sidebar, its right border included.
 pub const SIDEBAR_WIDTH: u16 = 32;
@@ -293,6 +293,74 @@ fn draw_sidebar(buf: &mut Buffer, area: Rect, app: &App) {
     }
 }
 
+/// The label of tab `index` in the tab bar.
+fn tab_label(index: usize, name: &str) -> String {
+    format!(" {}:{} ", index + 1, name)
+}
+
+/// Where the labels of the tab bar sit: `(tab index, x, width)` for each tab that has room, a label
+/// cut at the right edge of `area` keeping its visible part. Drawing and the click hit test both
+/// take their positions from here.
+fn tab_slots<S: AsRef<str>>(names: &[S], area: Rect) -> Vec<(usize, u16, u16)> {
+    let mut x = area.x;
+    let mut slots = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        let room = area.right().saturating_sub(x);
+        if room == 0 {
+            break;
+        }
+        let label = tab_label(i, name.as_ref());
+        let width = u16::try_from(Span::raw(label).width())
+            .unwrap_or(u16::MAX)
+            .min(room);
+        slots.push((i, x, width));
+        x += width;
+    }
+    slots
+}
+
+/// The index of the tab whose label covers `column` in the tab bar `area`.
+fn hit_tab<S: AsRef<str>>(names: &[S], area: Rect, column: u16) -> Option<usize> {
+    tab_slots(names, area)
+        .into_iter()
+        .find(|&(_, x, width)| column >= x && column < x + width)
+        .map(|(i, _, _)| i)
+}
+
+/// The id of the tab whose label covers `column` in the tab bar `tabbar`: a tab of the focused
+/// terminal's space. `None` on the gaps, past the last label, or with no focused terminal.
+fn tab_at(app: &App, tabbar: Rect, column: u16) -> Option<&str> {
+    let current = app.current_tab()?;
+    let tabs: Vec<_> = app.model.space_tabs(&current.space_id);
+    let names: Vec<&str> = tabs.iter().map(|t| t.name.as_str()).collect();
+    let at = hit_tab(&names, tabbar, column)?;
+    Some(tabs[at].tab_id.as_str())
+}
+
+/// The terminal a left click at (`column`, `row`) focuses, `None` for a no-op. A sidebar row
+/// focuses its terminal; a tab label focuses the tab's focus target (never a tab already shown);
+/// a pane leaf focuses its terminal. The TUI's own terminal and the selected one are never
+/// focused.
+pub fn click_target(app: &App, areas: &Areas, column: u16, row: u16) -> Option<String> {
+    let cell = (column, row).into();
+    let id = if let Some(side) = areas.sidebar.filter(|s| s.contains(cell)) {
+        row_at(app, side, row - side.y)?
+    } else if areas.tabbar.contains(cell) {
+        let hit = tab_at(app, areas.tabbar, column)?;
+        if app.current_tab().is_some_and(|t| t.tab_id == hit) {
+            return None;
+        }
+        let tab = app.model.tabs.iter().find(|t| t.tab_id == hit)?;
+        sidebar::focus_target(tab, app.own_terminal.as_deref())?
+    } else {
+        app.layout(areas.pane)
+            .leaf_at(column, row)?
+            .terminal_id
+            .clone()
+    };
+    (Some(&id) != app.selected.as_ref() && Some(&id) != app.own_terminal.as_ref()).then_some(id)
+}
+
 /// The tab bar: the tabs of the focused terminal's space, the focused one reversed.
 fn draw_tabbar(buf: &mut Buffer, area: Rect, app: &App) {
     if area.height == 0 {
@@ -301,20 +369,15 @@ fn draw_tabbar(buf: &mut Buffer, area: Rect, app: &App) {
     let Some(tab) = app.current_tab() else {
         return;
     };
-    let mut x = area.x;
-    for (i, t) in app.model.space_tabs(&tab.space_id).iter().enumerate() {
-        let label = format!(" {}:{} ", i + 1, t.name);
-        let style = if t.tab_id == tab.tab_id {
+    let tabs: Vec<_> = app.model.space_tabs(&tab.space_id);
+    let names: Vec<&str> = tabs.iter().map(|t| t.name.as_str()).collect();
+    for (i, x, width) in tab_slots(&names, area) {
+        let style = if tabs[i].tab_id == tab.tab_id {
             Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD)
         } else {
             Style::default().fg(Color::DarkGray)
         };
-        let room = usize::from(area.right().saturating_sub(x));
-        if room == 0 {
-            break;
-        }
-        let (nx, _) = buf.set_stringn(x, area.y, &label, room, style);
-        x = nx;
+        buf.set_stringn(x, area.y, tab_label(i, names[i]), usize::from(width), style);
     }
 }
 
@@ -556,6 +619,51 @@ mod tests {
         let tiny = layout(Rect::new(0, 0, 80, 2), false);
         assert_eq!(tiny.tabbar.height, 0);
         assert_eq!(tiny.pane, Rect::new(0, 0, 80, 1));
+    }
+
+    #[test]
+    fn tab_hit_test_covers_each_label_and_nothing_else() {
+        // " 1:shell " is 9 cells, " 2:claude " 10: the bar starts at column 32.
+        let bar = Rect::new(32, 0, 68, 1);
+        let names = ["shell", "claude"];
+        assert_eq!(hit_tab(&names, bar, 32), Some(0), "first label, first cell");
+        assert_eq!(hit_tab(&names, bar, 40), Some(0), "first label, last cell");
+        assert_eq!(
+            hit_tab(&names, bar, 41),
+            Some(1),
+            "middle label, first cell"
+        );
+        assert_eq!(hit_tab(&names, bar, 50), Some(1), "last label, last cell");
+        assert_eq!(
+            hit_tab(&names, bar, 51),
+            None,
+            "the gap after the last label"
+        );
+        assert_eq!(hit_tab(&names, bar, 31), None, "left of the bar");
+        let none: [&str; 0] = [];
+        assert_eq!(hit_tab(&none, bar, 32), None, "no tabs");
+    }
+
+    #[test]
+    fn tab_hit_test_counts_a_cut_label_for_its_visible_part() {
+        // Bar of 12 cells: the second label is cut to 3 cells at columns 9..12.
+        let bar = Rect::new(0, 0, 12, 1);
+        let names = ["shell", "claude"];
+        assert_eq!(tab_slots(&names, bar), vec![(0, 0, 9), (1, 9, 3)]);
+        assert_eq!(hit_tab(&names, bar, 11), Some(1));
+        assert_eq!(hit_tab(&names, bar, 12), None);
+        // A label that starts past the right edge gets no slot at all.
+        assert_eq!(tab_slots(&names, Rect::new(0, 0, 9, 1)), vec![(0, 0, 9)]);
+    }
+
+    #[test]
+    fn tab_hit_test_measures_wide_characters_in_cells() {
+        // " 1:日本 " is 8 cells (two wide characters of two cells each).
+        let bar = Rect::new(0, 0, 40, 1);
+        let names = ["日本", "x"];
+        assert_eq!(tab_slots(&names, bar), vec![(0, 0, 8), (1, 8, 5)]);
+        assert_eq!(hit_tab(&names, bar, 7), Some(0));
+        assert_eq!(hit_tab(&names, bar, 8), Some(1));
     }
 
     #[test]
