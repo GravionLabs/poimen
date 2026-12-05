@@ -3,6 +3,10 @@
 //! sends it; any other key after the prefix goes through together with it (as in
 //! `poimen attach`). The mouse wheel scrolls the scrollback unless the program in the terminal
 //! asked for mouse reports or alternate scrolling.
+//!
+//! A mouse report that reaches crossterm split after its `ESC` arrives as an Esc key and then
+//! the characters of the rest (`[<0;12;5M`); the router swallows that rest instead of typing it
+//! into the terminal (#1449).
 
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -73,6 +77,10 @@ pub struct Router {
     prefix: KeySpec,
     keys: Keys,
     pending: bool,
+    /// The last key was a plain Esc: a split mouse report may follow.
+    after_esc: bool,
+    /// The characters held back after an Esc while they still look like a mouse report.
+    tail: Vec<u8>,
 }
 
 impl Router {
@@ -81,6 +89,8 @@ impl Router {
             prefix: config.prefix,
             keys: config.keys.clone(),
             pending: false,
+            after_esc: false,
+            tail: Vec::new(),
         }
     }
 
@@ -97,12 +107,55 @@ impl Router {
     }
 
     pub fn route(&mut self, event: &Event, modes: Modes) -> Option<Routed> {
+        if let Event::Key(key) = event
+            && key.kind != KeyEventKind::Release
+        {
+            return match self.mouse_tail(key) {
+                Tail::Held => None,
+                Tail::Pass(held) => {
+                    let routed = self.key(key, modes);
+                    self.after_esc = !self.pending
+                        && key.code == KeyCode::Esc
+                        && key.modifiers == KeyModifiers::NONE;
+                    with_held(held, routed)
+                }
+            };
+        }
+        // A click or a resize ends a split report; what was held back was no key.
+        self.after_esc = false;
+        self.tail.clear();
         match event {
-            Event::Key(key) if key.kind != KeyEventKind::Release => self.key(key, modes),
             Event::Paste(text) => Some(Routed::Send(paste(text, modes.bracketed_paste))),
             Event::Mouse(m) => mouse(m),
             Event::Resize(..) => Some(Routed::Resize),
             _ => None,
+        }
+    }
+
+    /// Holds back the characters of a mouse report that follow a plain Esc (`[`, `<`, digits and
+    /// `;`) and drops them with the final `M` or `m`. Anything else gives back what was held, to
+    /// be sent before the key.
+    fn mouse_tail(&mut self, key: &KeyEvent) -> Tail {
+        let plain = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+        let c = match key.code {
+            KeyCode::Char(c) if plain && (self.after_esc || !self.tail.is_empty()) => c,
+            _ => return Tail::Pass(std::mem::take(&mut self.tail)),
+        };
+        self.after_esc = false;
+        let fits = match (self.tail.as_slice(), c) {
+            ([], '[') | ([b'['], '<') => true,
+            ([b'[', b'<', ..], '0'..='9' | ';') => self.tail.len() < 24,
+            ([b'[', b'<', _, ..], 'M' | 'm') => {
+                self.tail.clear();
+                return Tail::Held;
+            }
+            _ => false,
+        };
+        if fits {
+            self.tail.push(c as u8);
+            Tail::Held
+        } else {
+            Tail::Pass(std::mem::take(&mut self.tail))
         }
     }
 
@@ -157,6 +210,27 @@ impl Keys {
             .into_iter()
             .find(|(spec, _)| spec.matches(key))
             .map(|(_, routed)| routed)
+    }
+}
+
+/// What [`Router::mouse_tail`] made of a key.
+enum Tail {
+    /// Held back as part of a split mouse report (or dropped with its end).
+    Held,
+    /// Routed as usual, after the characters held back so far.
+    Pass(Vec<u8>),
+}
+
+/// Puts the characters held back before what the key routed to.
+fn with_held(held: Vec<u8>, routed: Option<Routed>) -> Option<Routed> {
+    if held.is_empty() {
+        return routed;
+    }
+    match routed {
+        Some(Routed::Send(bytes)) => Some(Routed::Send([held, bytes].concat())),
+        // A TUI action after `ESC [`: the held characters were typed, the action wins.
+        Some(other) => Some(other),
+        None => Some(Routed::Send(held)),
     }
 }
 
@@ -333,6 +407,47 @@ mod tests {
     }
     fn send(bytes: &[u8]) -> Option<Routed> {
         Some(Routed::Send(bytes.to_vec()))
+    }
+
+    fn esc() -> Event {
+        press(KeyCode::Esc, KeyModifiers::NONE)
+    }
+    fn keys(r: &mut Router, text: &str) -> Vec<Option<Routed>> {
+        text.chars()
+            .map(|c| {
+                let mods = if c.is_ascii_uppercase() {
+                    KeyModifiers::SHIFT
+                } else {
+                    KeyModifiers::NONE
+                };
+                r.route(&press(KeyCode::Char(c), mods), Modes::default())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_mouse_report_split_after_its_esc_types_nothing() {
+        // #1449: crossterm reads `ESC` alone and then `[<35;10;5M` as keys.
+        let mut r = router();
+        assert_eq!(r.route(&esc(), Modes::default()), send(b"\x1b"));
+        assert!(keys(&mut r, "[<35;10;5M").iter().all(Option::is_none));
+        assert_eq!(r.route(&esc(), Modes::default()), send(b"\x1b"));
+        assert!(keys(&mut r, "[<0;1;2m").iter().all(Option::is_none));
+        assert_eq!(r.route(&ch('a'), Modes::default()), send(b"a"));
+    }
+
+    #[test]
+    fn esc_and_bracket_keys_that_are_no_mouse_report_still_arrive() {
+        let mut r = router();
+        r.route(&esc(), Modes::default());
+        assert_eq!(keys(&mut r, "[["), vec![None, send(b"[[")]);
+        r.route(&esc(), Modes::default());
+        assert_eq!(keys(&mut r, "[<1x"), vec![None, None, None, send(b"[<1x")]);
+        r.route(&esc(), Modes::default());
+        assert_eq!(r.route(&esc(), Modes::default()), send(b"\x1b"));
+        assert_eq!(r.route(&ch('a'), Modes::default()), send(b"a"));
+        // `[` without an Esc right before it is an ordinary key.
+        assert_eq!(keys(&mut r, "[<"), vec![send(b"["), send(b"<")]);
     }
 
     #[test]
