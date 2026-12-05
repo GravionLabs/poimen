@@ -7,7 +7,7 @@ import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE, type UiStorage } from "../core/ui-state";
-import { classTotals, type ChangedFile, type FileClass } from "./changes";
+import { CLASS_RULES, classTotals, type ChangedFile, type FileClass } from "./changes";
 import { ChangesView } from "./changes-view";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -74,8 +74,16 @@ afterEach(() => TestBed.resetTestingModule());
 describe("line counts by class (#1324)", () => {
   it("sums per class, a file without a class counts as source", () => {
     const old = { ...file("x", "source", 2, 2), class: undefined };
-    expect(classTotals([...FILES, old]).source).toEqual({ additions: 5, deletions: 3, files: 2 });
-    expect(classTotals(FILES).generated).toEqual({ additions: 9, deletions: 9, files: 1 });
+    expect(classTotals([...FILES, old]).source).toEqual({
+      additions: 5,
+      deletions: 3,
+      files: 2,
+    });
+    expect(classTotals(FILES).generated).toEqual({
+      additions: 9,
+      deletions: 9,
+      files: 1,
+    });
   });
 
   it("shows the counts per class with the rule as a tooltip and filters the list", async () => {
@@ -89,8 +97,9 @@ describe("line counts by class (#1324)", () => {
       "tests+5−0",
       "generated+9−9",
     ]);
-    expect(chip("generated").title).toContain("linguist-generated");
-    expect(chip("tests").title).toContain("*.spec.*");
+    expect(CLASS_RULES.generated).toContain("linguist-generated");
+    expect(CLASS_RULES.tests).toContain("*.spec.*");
+    expect(chip("generated").hasAttribute("title")).toBe(false);
     const listed = () =>
       [...root.querySelectorAll(".file")].map((n) => n.getAttribute("data-path"));
     chip("generated").click();

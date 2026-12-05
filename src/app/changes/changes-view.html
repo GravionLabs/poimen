@@ -32,7 +32,7 @@
         [variant]="changes.classFilter() === c ? 'outlined' : 'text'"
         [class.on]="changes.classFilter() === c"
         [attr.aria-pressed]="changes.classFilter() === c"
-        [title]="
+        [hx-tooltip]="
           classRules[c] +
           (changes.classFilter() === c
             ? ' (click to show all files)'
