@@ -508,10 +508,6 @@ pub fn run_session(
     // The prompt is one argument per `promptArgs` element, or typed after `SessionStart`.
     let by_args = !found.prompt_args.is_empty();
     let prompt = Some(req.prompt.as_str()).filter(|p| !p.trim().is_empty());
-    let argv = harness::build_argv(found, req.model.as_deref(), prompt.filter(|_| by_args));
-    let (program, rest) = argv.split_first().ok_or_else(|| {
-        SessionError::StartFailed(format!("harness `{}` has no command", found.id))
-    })?;
 
     let space_id = match req.space.as_deref().filter(|s| !s.is_empty()) {
         Some(s) => s.to_owned(),
@@ -534,16 +530,24 @@ pub fn run_session(
                 })?
         }
     };
-    if !client
-        .list_spaces()
-        .map_err(failed)?
-        .iter()
-        .any(|s| s.id == space_id)
-    {
+    let spaces = client.list_spaces().map_err(failed)?;
+    let Some(space) = spaces.iter().find(|s| s.id == space_id) else {
         return Err(SessionError::StartFailed(format!(
             "space {space_id} not found"
         )));
-    }
+    };
+    // In a multi-repo task the agent gets the worktrees outside its cwd (ADR 0029).
+    let cwd = req.cwd.as_deref().filter(|c| !c.is_empty());
+    let reach = poimen_core::task_reach::reach_of(Path::new(cwd.unwrap_or(&space.cwd)));
+    let argv = harness::build_argv(
+        found,
+        req.model.as_deref(),
+        prompt.filter(|_| by_args),
+        &reach,
+    );
+    let (program, rest) = argv.split_first().ok_or_else(|| {
+        SessionError::StartFailed(format!("harness `{}` has no command", found.id))
+    })?;
     let command_line = argv.join(" ");
     let confirmed = authorize_write(
         client,
