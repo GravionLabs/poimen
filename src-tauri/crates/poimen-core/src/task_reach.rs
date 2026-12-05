@@ -59,6 +59,13 @@ pub fn repos_text(record: &TaskRecord) -> String {
     out
 }
 
+/// `{repos}` of a task started from `dir`: `repos_text` of its task record, empty outside a task.
+pub fn repos_of(dir: &Path) -> String {
+    find_record(dir)
+        .map(|record| repos_text(&record))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
