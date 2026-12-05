@@ -79,7 +79,7 @@ describe("matchShortcut", () => {
     const { findInFile, replaceInFile, goToLine, find } = DEFAULT_SHORTCUTS;
     expect([findInFile, replaceInFile, goToLine]).toEqual([
       "CmdOrCtrl+F",
-      "CmdOrCtrl+H",
+      "CmdOrCtrl+Alt+F",
       "CmdOrCtrl+G",
     ]);
     expect(find).toBe("CmdOrCtrl+Shift+F");
@@ -87,8 +87,22 @@ describe("matchShortcut", () => {
     expect(new Set(values).size).toBe(values.length);
     // View actions: the window leaves them to the editor, on Ctrl and on Cmd.
     expect(matchShortcut(key("f", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBeNull();
-    expect(matchesAccelerator(key("h", { metaKey: true }), replaceInFile, true)).toBe(true);
+    expect(matchesAccelerator(key("f", { metaKey: true, altKey: true }), replaceInFile, true)).toBe(
+      true,
+    );
     expect(matchesAccelerator(key("g", { ctrlKey: true }), goToLine, false)).toBe(true);
+  });
+
+  it("keeps the editor defaults off the macOS menu accelerators (#1339)", () => {
+    // Hide (Cmd+H), Hide Others (Cmd+Alt+H), Minimize (Cmd+M), Quit (Cmd+Q).
+    const menu = ["CmdOrCtrl+H", "CmdOrCtrl+Alt+H", "CmdOrCtrl+M", "CmdOrCtrl+Q"];
+    const { findInFile, replaceInFile, goToLine } = DEFAULT_SHORTCUTS;
+    for (const accelerator of [findInFile, replaceInFile, goToLine]) {
+      expect(menu).not.toContain(accelerator);
+    }
+    // Option+F types `ƒ` on a Mac: the chord still matches through the key code.
+    const optionF = key("ƒ", { metaKey: true, altKey: true, code: "KeyF" });
+    expect(matchesAccelerator(optionF, replaceInFile, true)).toBe(true);
   });
 
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {

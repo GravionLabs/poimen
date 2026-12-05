@@ -13,18 +13,18 @@ import type { Keymap } from "../core/keymap";
 /** The search panel and its matches from the tokens of the app. */
 const findTheme = EditorView.theme({
   ".cm-panels": {
-    backgroundColor: "var(--h-surface, var(--term-bg))",
+    backgroundColor: "var(--term-bg)",
     color: "var(--term-fg)",
-    borderColor: "var(--h-border, var(--term-ansi-8))",
-    fontFamily: "var(--font-sans, inherit)",
+    borderColor: "var(--h-content-border-color, var(--term-ansi-8))",
+    fontFamily: "var(--font-ui, inherit)",
     fontSize: "var(--h-font-size-xs)",
   },
   ".cm-panel.cm-search input, .cm-panel.cm-search button": {
     fontSize: "inherit",
     color: "var(--term-fg)",
     backgroundColor: "var(--term-bg)",
-    border: "1px solid var(--h-border, var(--term-ansi-8))",
-    borderRadius: "var(--h-radius-sm, 3px)",
+    border: "1px solid var(--h-content-border-color, var(--term-ansi-8))",
+    borderRadius: "var(--h-border-radius-sm)",
   },
   ".cm-panel.cm-search button": { backgroundImage: "none", cursor: "pointer" },
   ".cm-panel.cm-search label": { color: "var(--term-fg)" },

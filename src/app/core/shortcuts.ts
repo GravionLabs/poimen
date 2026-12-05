@@ -65,7 +65,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   showShortcuts: "CmdOrCtrl+/",
   find: "CmdOrCtrl+Shift+F",
   findInFile: "CmdOrCtrl+F",
-  replaceInFile: "CmdOrCtrl+H",
+  replaceInFile: "CmdOrCtrl+Alt+F",
   goToLine: "CmdOrCtrl+G",
   sendSelectionToAgent: "CmdOrCtrl+Shift+K",
 };
@@ -169,7 +169,8 @@ function matches(event: KeyLike, chord: Chord): boolean {
     return false;
   }
   if (event.key.toLowerCase() === chord.key) return true;
-  const code = CODES[chord.key];
+  // Option changes `key` on macOS (`ƒ` for Option+F): a letter falls back to its `code`.
+  const code = /^[a-z]$/.test(chord.key) ? `Key${chord.key.toUpperCase()}` : CODES[chord.key];
   return code !== undefined && event.code === code;
 }
 

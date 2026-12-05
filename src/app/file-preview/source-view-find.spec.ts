@@ -61,11 +61,11 @@ describe("find, replace and go to line in the source", () => {
     expect(reading.root.querySelector("input[name=replace]")).toBeNull();
   });
 
-  it("opens the panel with Ctrl+H and replaces a match", () => {
+  it("opens the panel with Ctrl+Alt+F and replaces a match", () => {
     const { f, root, press } = open(true);
     const edits: string[] = [];
     f.componentInstance.edited.subscribe((e) => edits.push(e.text));
-    press("h", { ctrlKey: true });
+    press("f", { ctrlKey: true, altKey: true });
     const find = root.querySelector<HTMLInputElement>("input[name=search]")!;
     find.value = "two";
     find.dispatchEvent(new Event("change", { bubbles: true }));
