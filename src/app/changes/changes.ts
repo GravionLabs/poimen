@@ -183,6 +183,8 @@ export class Changes {
   readonly collapsed = signal<ReadonlySet<SectionId>>(new Set());
   /** The files picked with Shift-click (empty: only the opened file counts). */
   readonly picked = signal<ReadonlySet<string>>(new Set());
+  /** Files read with "Load diff" (above the soft limit): their diff stays read-only (#1338). */
+  readonly forced = signal<ReadonlySet<string>>(new Set());
   private anchor: string | null = null;
 
   /** Every changed file of the scope (the counts); `files` is what the class filter leaves. */
@@ -301,7 +303,10 @@ export class Changes {
 
   /** Starts following `dir` (the tab's directory) and reads it. */
   follow(dir: string): Promise<void> {
-    if (this.dir() !== dir) void this.cancelGenerate();
+    if (this.dir() !== dir) {
+      void this.cancelGenerate();
+      this.forced.set(new Set());
+    }
     this.dir.set(dir);
     void this.loadMessageHarness();
     return this.refresh();
@@ -310,6 +315,7 @@ export class Changes {
   setScope(scope: ChangesScope): Promise<void> {
     if (scope === this.scope()) return Promise.resolve();
     this.scope.set(scope);
+    this.forced.set(new Set());
     return this.refresh();
   }
 
@@ -362,6 +368,7 @@ export class Changes {
 
   /** Reads one file without selecting it (a section of the combined diff, #1322). */
   fetchFile(path: string, full = false): Promise<FileContent> {
+    if (full) this.markForced(path);
     return this.bridge.invoke<FileContent>("changes_file", {
       dir: this.dir(),
       scope: this.scope(),
@@ -370,7 +377,12 @@ export class Changes {
     });
   }
 
+  private markForced(path: string): void {
+    if (!this.forced().has(path)) this.forced.update((set) => new Set(set).add(path));
+  }
+
   private async read(path: string | null, force: boolean, full: boolean): Promise<void> {
+    if (full && path !== null) this.markForced(path);
     if (!force && path === this.selected()) return;
     this.selected.set(path);
     const run = ++this.fileRun;

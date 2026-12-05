@@ -155,6 +155,14 @@ export class EditorDocuments {
     });
   }
 
+  /**
+   * `view` and the views of the repositories below it: the Changes tab of a task space (#1329) shows
+   * one view per repository, each holding its files under its own directory's id.
+   */
+  viewsUnder(view: string): string[] {
+    return [...this.holds().keys()].filter((id) => id === view || id.startsWith(`${view}/`));
+  }
+
   heldBy(view: string): readonly string[] {
     return this.holds().get(view) ?? [];
   }

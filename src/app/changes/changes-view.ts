@@ -369,7 +369,9 @@ export class ChangesView {
   protected readonly editPath = computed(() => {
     const selected = this.changes.selected();
     const file = this.changes.allFiles().find((f) => f.path === selected);
-    return file && file.status !== "deleted" ? joinPath(this.path(), file.path) : null;
+    return file && file.status !== "deleted" && !this.changes.forced().has(file.path)
+      ? joinPath(this.path(), file.path)
+      : null;
   });
   protected readonly scopeOptions = CHANGES_SCOPES.map((value) => ({
     value,
