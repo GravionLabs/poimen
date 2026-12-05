@@ -2,10 +2,7 @@
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
-import {
-  BrowserTestingModule,
-  platformBrowserTesting,
-} from "@angular/platform-browser/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import type { RepoCandidate } from "../core/repo-groups-model";
@@ -18,10 +15,7 @@ import {
 import { RepoGroupDialog } from "./repo-group-dialog";
 
 beforeAll(() => {
-  getTestBed().initTestEnvironment(
-    BrowserTestingModule,
-    platformBrowserTesting(),
-  );
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
 const CANDIDATES: RepoCandidate[] = [
@@ -86,13 +80,9 @@ describe("RepoGroupDialog", () => {
 
   it("preselects the repositories and names the group after the folder", () => {
     const { host } = setup();
-    const boxes = [
-      ...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-    ];
+    const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(boxes.map((b) => b.checked)).toEqual([true, true]);
-    expect(
-      host.querySelector<HTMLInputElement>('[name="group-name"]')!.value,
-    ).toBe("shop");
+    expect(host.querySelector<HTMLInputElement>('[name="group-name"]')!.value).toBe("shop");
     expect(host.textContent).toContain("local: no GitHub origin, not offered");
   });
 
@@ -104,9 +94,7 @@ describe("RepoGroupDialog", () => {
     fixture.detectChanges();
     button("Create group").click();
     await fixture.whenStable();
-    expect(setRepoGroups).toHaveBeenCalledWith([
-      { name: "shop", repos: ["acme/api"] },
-    ]);
+    expect(setRepoGroups).toHaveBeenCalledWith([{ name: "shop", repos: ["acme/api"] }]);
     expect(closed).toHaveBeenCalled();
   });
 
