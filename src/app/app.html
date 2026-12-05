@@ -230,7 +230,7 @@
         }
         @for (changesDirOfGroup of [changesOf(g)]; track changesDirOfGroup) {
           @if (changesDirOfGroup) {
-            <app-changes-view [dir]="changesDirOfGroup" />
+            <app-changes-repos [dir]="changesDirOfGroup" />
           }
         }
         @for (previewFile of [previewOf(g)]; track previewFile) {

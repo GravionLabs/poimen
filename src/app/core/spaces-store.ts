@@ -454,9 +454,11 @@ export class SpacesStore {
   private async readRepos(snapshot: Snapshot): Promise<void> {
     const dirs = [
       ...new Set(
-        [...snapshot.spaces.map((s) => s.cwd), ...snapshot.terminals.map(paneDir)].filter(
-          (d): d is string => !!d,
-        ),
+        [
+          ...snapshot.spaces.map((s) => s.cwd),
+          ...snapshot.spaces.flatMap((s) => (s.repos ?? []).map((r) => r.path)),
+          ...snapshot.terminals.map(paneDir),
+        ].filter((d): d is string => !!d),
       ),
     ];
     const key = dirs.join("\n");

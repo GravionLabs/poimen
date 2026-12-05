@@ -2182,6 +2182,7 @@ pub fn run() {
             pull_request::changes_pr_state,
             pull_request::changes_draft_pull_request,
             pull_request::changes_create_pull_request,
+            pull_request::changes_update_pull_request_body,
             git_fetch,
             git_pull,
             git_fetch_all,
