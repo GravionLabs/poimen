@@ -1,13 +1,18 @@
-// Renovate keeps npm packages (root and site/), Cargo crates (src-tauri) and GitHub Actions current: a few grouped pull
-// requests a week against the default branch, gated by CI, merged by a person (no automerge). See AGENTS.md "CI and releases".
+// Renovate keeps npm packages (root and site/), Cargo crates (src-tauri) and GitHub Actions current: one grouped pull
+// request a week against release/next (majors apart), gated by CI, merged by a person (no automerge). See
+// docs/agents/ci-and-releases.md.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // github>GravionLabs/ci: 7 days minimum release age (security fixes exempt), actions pinned to commit SHAs.
+  // github>GravionLabs/ci:release-next: pull requests target release/next, so no back-merge of main after a dependency
+  // update; every minor, patch, pin and digest update and every security fix comes in one pull request, `all non-major
+  // dependencies`. No groupName of our own below: a later rule would split that group again.
   extends: [
     "config:recommended",
     ":semanticCommits",
     ":dependencyDashboard",
     "github>GravionLabs/ci",
+    "github>GravionLabs/ci:release-next",
   ],
   // `chore(deps): ...` keeps dependency updates out of the release notes.
   // Issue titles start with their level (AGENTS.md): the dashboard is a PBI.
@@ -28,38 +33,18 @@
   // The vendored copy of portable-pty is changed by hand (src-tauri/vendor/portable-pty/POIMEN.md); .agents/ holds skills
   // and project templates for other repositories, whose `@v1` references and versions stay as they are.
   ignorePaths: ["src-tauri/vendor/**", ".agents/**", "**/node_modules/**", "**/target/**"],
-  // A known vulnerability gets a pull request at once, outside the schedule; all alerts share one pull request.
+  // A known vulnerability joins the grouped pull request at once, outside the schedule (the preset sets its group).
   vulnerabilityAlerts: {
     enabled: true,
     labels: ["security"],
     schedule: ["at any time"],
-    groupName: "security",
   },
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
-      // Rust patch and minor updates in one pull request; majors stay separate.
-      groupName: "rust",
-      matchManagers: ["cargo"],
-      matchUpdateTypes: ["minor", "patch"],
-    },
-    {
-      groupName: "angular",
-      // Angular pins the range of TypeScript it supports: they move together.
-      matchPackageNames: ["@angular/**", "@angular-devkit/**", "@schematics/angular", "typescript"],
-    },
-    {
-      // helix-desktop has helix-ui as a peer: they move together, and a helix release is not held back for 7 days.
-      groupName: "helix",
+      // A helix release is not held back for 7 days (helix-desktop has helix-ui as a peer; the preset exempts them too).
       matchPackageNames: ["@gravionlabs/helix-*"],
       minimumReleaseAge: null,
-    },
-    { groupName: "xterm", matchPackageNames: ["@xterm/**"] },
-    { groupName: "codemirror", matchPackageNames: ["@codemirror/**", "@lezer/**"] },
-    {
-      // The Tauri crates and the npm packages release together.
-      groupName: "tauri",
-      matchPackageNames: ["tauri", "tauri-*", "@tauri-apps/**"],
     },
     {
       // Packages the repository pins to an exact version (no range in package.json) keep it.
