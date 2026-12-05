@@ -10,13 +10,10 @@
   color: var(--h-text-muted-color);
 }
 
+/* Width of the swatch in the row; the height is the control height. */
 .color {
-  width: 2rem;
-  height: 1.75rem;
-  padding: 0;
-  border: 1px solid var(--h-content-border-color);
-  border-radius: 4px;
-  background: none;
+  width: 3rem;
+  height: var(--control-height);
 }
 
 .check {

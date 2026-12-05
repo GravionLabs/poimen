@@ -1,5 +1,7 @@
 <app-dialog-shell
-  size="md"
+  size="sm"
+  [alert]="true"
+  [cancelDefault]="true"
   [heading]="'Remove lane ' + lane.name"
   (cancelled)="cancelled.emit()"
   (confirmed)="confirm()"
