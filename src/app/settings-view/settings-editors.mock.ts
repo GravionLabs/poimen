@@ -11,6 +11,7 @@ import { SchedulesEditor } from "./schedules-editor";
 import { SettingsImportPanel } from "./settings-import-panel";
 import { ShortcutsEditor } from "./shortcuts-editor";
 import { NotificationsPage } from "./notifications-page";
+import { RepoGroupsEditor } from "./repo-groups-editor";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
 import { WorkspaceSettings } from "./workspace-settings";
@@ -26,6 +27,7 @@ export const EDITORS: [Type<unknown>, string][] = [
   [SettingsImportPanel, "settings-import-panel"],
   [SpaceTemplatesEditor, "space-templates-editor"],
   [SnippetsEditor, "snippets-editor"],
+  [RepoGroupsEditor, "repo-groups-editor"],
   [NotificationsPage, "notifications-page"],
   [PaletteEditor, "palette-editor"],
   [SchedulesEditor, "schedules-editor"],

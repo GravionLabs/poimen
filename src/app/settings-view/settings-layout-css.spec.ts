@@ -55,6 +55,7 @@ describe("settings page styles", () => {
       "spaces",
       "layouts",
       "snippets",
+      "repo-groups",
       "palette",
       "schedules",
       "keyboard",

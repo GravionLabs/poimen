@@ -68,3 +68,10 @@
     (closed)="closeMenu()"
   />
 }
+@if (groupDraft(); as draft) {
+  <app-repo-group-dialog
+    [folder]="draft.path"
+    [candidates]="draft.candidates"
+    (closed)="groupDraft.set(null)"
+  />
+}
