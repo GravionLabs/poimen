@@ -129,14 +129,14 @@ describe("space panel: active space", () => {
   it("follows space overview, terminal, flow and changes tabs", () => {
     const { el, show } = render();
     show(spaceTab("a"));
-    expect(el.querySelector(".title")?.textContent).toBe("space a");
+    expect(el.querySelector(".title")?.textContent).toBe("space a: Files");
     expect(el.textContent).toContain("files of space a");
     show("t1");
-    expect(el.querySelector(".title")?.textContent).toBe("space b");
+    expect(el.querySelector(".title")?.textContent).toBe("space b: Files");
     show(changesTab("/work/a/src"));
-    expect(el.querySelector(".title")?.textContent).toBe("space a");
+    expect(el.querySelector(".title")?.textContent).toBe("space a: Files");
     show(flowTab("t1"));
-    expect(el.querySelector(".title")?.textContent).toBe("space b");
+    expect(el.querySelector(".title")?.textContent).toBe("space b: Files");
   });
 
   it("keeps the space for tabs without one and for no tab", () => {
@@ -152,7 +152,7 @@ describe("space panel: active space", () => {
       null,
     ]) {
       show(tab);
-      expect(el.querySelector(".title")?.textContent, String(tab)).toBe("space a");
+      expect(el.querySelector(".title")?.textContent, String(tab)).toBe("space a: Files");
     }
   });
 
@@ -172,6 +172,39 @@ describe("space panel: active space", () => {
     show(spaceTab(id));
     expect(el.querySelector(".note")?.textContent).toContain(text);
     expect(el.querySelector("section")).toBeNull();
+  });
+});
+
+describe("space panel: heading", () => {
+  const title = (el: HTMLElement) => el.querySelector(".title")?.textContent;
+
+  it("names the space and the shown view", () => {
+    const { el, show, ui, views } = render(fakeStorage(), [
+      { id: "files", title: "Files", component: TestSection, icon: "" },
+      { id: "checks", title: "Checks", component: TestSection, icon: "" },
+    ]);
+    show(spaceTab("a"));
+    expect(title(el)).toBe("space a: Files");
+    ui.spacePanel.show("checks");
+    expect(views.shown()?.id).toBe("checks");
+    show(spaceTab("a"));
+    expect(title(el)).toBe("space a: Checks");
+  });
+
+  it("keeps the space label alone without a shown view", () => {
+    const { el, show } = render(fakeStorage(), []);
+    show(spaceTab("a"));
+    expect(title(el)).toBe("space a");
+  });
+
+  it("keeps the space label alone on the notes", () => {
+    const { el, show } = render();
+    show(spaceTab("far"));
+    expect(el.textContent).toContain("remote machine");
+    expect(title(el)).toBe("space far");
+    show(spaceTab("bare"));
+    expect(el.textContent).toContain("no directory");
+    expect(title(el)).toBe("space bare");
   });
 });
 
