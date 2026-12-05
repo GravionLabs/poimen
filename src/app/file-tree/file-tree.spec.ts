@@ -368,6 +368,17 @@ describe("file tree: opening", () => {
 });
 
 describe("file tree: filter and state", () => {
+  it("names the ignored toggle as an icon button with its pressed state", async () => {
+    const { el, ignored } = await render();
+    const toggle = el.querySelector<HTMLButtonElement>(".ignored-toggle")!;
+    expect(toggle.getAttribute("aria-label")).toBe("Show files ignored by git");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.textContent?.trim()).toBe("");
+    expect(toggle.querySelector("app-icon")).not.toBeNull();
+    await ignored();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("keeps the loaded names that match, with their folders", async () => {
     const { click, type, names, el } = await render();
     await click("src");

@@ -19,10 +19,11 @@
     size="small"
     class="ignored-toggle"
     hx-tooltip="Show files ignored by git"
+    aria-label="Show files ignored by git"
     [attr.aria-pressed]="state().showIgnored()"
     (click)="state().showIgnored.set(!state().showIgnored())"
   >
-    Ignored
+    <app-icon name="eyeOff" [size]="16" />
   </button>
 </div>
 @if (!rootListing()) {
