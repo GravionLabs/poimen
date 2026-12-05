@@ -40,6 +40,7 @@ describe("BottomPanel empty states", () => {
     supported: boolean,
     cards = signal<DeliverCard[]>([]),
     agents: { agent_id: string; description: string }[] = [],
+    others: Terminal[] = [],
   ) {
     const eventsAll = signal<Record<string, string>>({});
     const ui = {
@@ -65,7 +66,7 @@ describe("BottomPanel empty states", () => {
       selectedId: signal(agents[0]?.agent_id ?? null),
       pick: vi.fn(),
     };
-    const panes = new Map(active ? [[active.terminal_id, active]] : []);
+    const panes = new Map([...(active ? [active] : []), ...others].map((p) => [p.terminal_id, p]));
     TestBed.resetTestingModule();
     // The panel's template is read from its file, as the build would resolve it.
     // The flow view is only rendered once the Flow tab has a followed agent; a stub keeps it out.
@@ -85,11 +86,20 @@ describe("BottomPanel empty states", () => {
         { provide: Subagents, useValue: subagents },
         {
           provide: EditorTabs,
-          useValue: { activeId: signal(active ? active.terminal_id : null), openFlow: vi.fn() },
+          useValue: {
+            activeId: signal(active ? active.terminal_id : null),
+            openFlow: vi.fn(),
+          },
         },
         { provide: Deliver, useValue: { cards, openUrl: vi.fn() } },
         { provide: TaskLog, useValue: { lines: signal([]) } },
-        { provide: SpacesStore, useValue: { panes: signal(panes) } },
+        {
+          provide: SpacesStore,
+          useValue: {
+            panes: signal(panes),
+            snapshot: signal({ spaces: [{ space_id: "w1", label: "Alpha" }] }),
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(BottomPanel);
@@ -130,9 +140,51 @@ describe("BottomPanel empty states", () => {
   it("names both harnesses on the Flow tab", () => {
     const panel = render("flow", pane({}), false);
     panel.show("flow");
-    expect(panel.text()).toBe(
-      `The flow is available for ${named} agents. This pane does not run one.`,
+    expect(panel.text()).toBe("No agent in Alpha to follow");
+  });
+
+  it("follows the agent of the space while a shell tab is active", () => {
+    const agent = pane({
+      terminal_id: "w1:p2",
+      agent: "claude",
+      label: "builder",
+      agent_status: "working",
+      agent_session: { value: "s1" },
+    });
+    const panel = render("flow", pane({}), true, signal<DeliverCard[]>([]), [], [agent]);
+    expect(panel.text()).toBeUndefined();
+    const el = panel.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector("[data-testid=followed]")?.textContent).toContain("builder");
+  });
+
+  it("switches between the agents of the space with the picker", async () => {
+    const mk = (id: string, label: string, since: number) =>
+      pane({
+        terminal_id: id,
+        agent: "claude",
+        label,
+        agent_status_since: since,
+        agent_session: { value: id },
+      });
+    const panel = render(
+      "flow",
+      pane({}),
+      true,
+      signal<DeliverCard[]>([]),
+      [],
+      [mk("w1:p2", "older", 1), mk("w1:p3", "newer", 2)],
     );
+    const select = (panel.fixture.nativeElement as HTMLElement).querySelector("hx-select")!;
+    const settle = () => panel.fixture.detectChanges();
+    const labels = await optionLabels(select, settle);
+    expect(labels).toHaveLength(2);
+    expect(shown(select)).toContain("newer");
+    await choose(
+      select,
+      labels.find((l) => l.includes("older"))!,
+      settle,
+    );
+    expect(shown(select)).toContain("older");
   });
 
   it("waits for the session of a known agent, on both tabs", () => {
