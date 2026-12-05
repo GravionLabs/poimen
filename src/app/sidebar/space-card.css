@@ -90,6 +90,20 @@
   color: var(--h-text-muted-color);
 }
 
+.resources-toggle {
+  flex: none;
+  color: var(--h-text-muted-color);
+}
+
+/* The memory or CPU chip of the space's details line: the text of the chip as a button. */
+.res-link {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--h-font-size-xs);
+}
+
 .details-toggle[aria-expanded="true"] {
   color: var(--h-primary-color);
 }

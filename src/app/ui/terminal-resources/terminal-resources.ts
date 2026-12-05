@@ -18,6 +18,29 @@ import {
 import { TauriBridge } from "../../core/tauri";
 import { memoryText } from "../../sidebar/spaces";
 
+/** A last peak of a terminal: its label, value, time and the largest processes then. */
+export interface PeakRow {
+  label: string;
+  value: string;
+  at: number;
+  processes: TerminalProcess[];
+}
+
+/** The peak rows of a terminal's resources: memory and CPU, each only when it has a peak. */
+export function peakRows(resources: TerminalResourcesResult): PeakRow[] {
+  const row = (label: string, value: string, peak: ResourcePeak | null | undefined): PeakRow[] =>
+    peak ? [{ label, value, at: peak.at_ms, processes: peak.processes }] : [];
+  const { memory_peak: memory, cpu_peak: cpu } = resources;
+  return [
+    ...row(
+      "Memory peak",
+      `${memoryText(memory?.memory_bytes)} ${memory?.memory_kind.toUpperCase()}`,
+      memory,
+    ),
+    ...row("CPU peak", cpu ? cpuLabel(cpu.cpu_percent) : "", cpu),
+  ];
+}
+
 /**
  * The memory or CPU value of a terminal row as a button that opens a small popover (#1611): the
  * processes of the terminal's tree and its last peak with the time and the largest processes.
@@ -100,9 +123,7 @@ export class TerminalResources {
   protected readonly loaded = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly processes = signal<TerminalProcess[]>([]);
-  protected readonly peaks = signal<
-    { label: string; value: string; at: number; processes: TerminalProcess[] }[]
-  >([]);
+  protected readonly peaks = signal<PeakRow[]>([]);
 
   protected mem(p: TerminalProcess): string {
     return `${memoryText(p.memory_bytes)} ${p.memory_kind.toUpperCase()}`;
@@ -144,25 +165,11 @@ export class TerminalResources {
       const resources = await this.bridge.invoke<TerminalResourcesResult>("terminal_resources", {
         terminalId: this.terminalId,
       });
-      this.peaks.set(this.peakRows(resources));
+      this.peaks.set(peakRows(resources));
     } catch {
       // The list is useful without the peak (an older server has the list, not the peak).
       this.peaks.set([]);
     }
     this.loaded.set(true);
-  }
-
-  private peakRows(resources: TerminalResourcesResult) {
-    const row = (label: string, value: string, peak: ResourcePeak | null | undefined) =>
-      peak ? [{ label, value, at: peak.at_ms, processes: peak.processes }] : [];
-    const { memory_peak: memory, cpu_peak: cpu } = resources;
-    return [
-      ...row(
-        "Memory peak",
-        `${memoryText(memory?.memory_bytes)} ${memory?.memory_kind.toUpperCase()}`,
-        memory,
-      ),
-      ...row("CPU peak", cpu ? cpuLabel(cpu.cpu_percent) : "", cpu),
-    ];
   }
 }
