@@ -80,8 +80,9 @@ function memory(): UiStorage {
 }
 
 async function settle(f: { detectChanges(): void; whenStable(): Promise<unknown> }) {
-  for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 6; i++) {
+    await new Promise<void>((r) => queueMicrotask(r));
+    await new Promise((r) => requestAnimationFrame(r));
     f.detectChanges();
     await f.whenStable();
   }

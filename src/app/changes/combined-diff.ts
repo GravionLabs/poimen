@@ -15,7 +15,7 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Changes,
   statusLetter,
@@ -51,7 +51,7 @@ export function estimateHeight(file: ChangedFile): number {
  */
 @Component({
   selector: "app-combined-diff",
-  imports: [DiffEditor, ImageDiff, HxButton],
+  imports: [DiffEditor, ImageDiff, HxButton, HxTooltip],
   templateUrl: "./combined-diff.html",
   styles: `
     :host {

@@ -17,12 +17,13 @@
           class="toggle"
           [attr.aria-expanded]="!collapsed().has(file.path)"
           [attr.aria-label]="(collapsed().has(file.path) ? 'Expand ' : 'Collapse ') + file.path"
+          [hx-tooltip]="(collapsed().has(file.path) ? 'Expand ' : 'Collapse ') + file.path"
           (click)="toggle(file.path)"
         >
           {{ collapsed().has(file.path) ? "▸" : "▾" }}
         </button>
         <span class="status" [attr.aria-label]="file.status">{{ statusLetter(file.status) }}</span>
-        <span class="path" [title]="file.path">{{ file.path }}</span>
+        <span class="path" [hx-tooltip]="file.path">{{ file.path }}</span>
         @if (file.binary) {
           <span class="stat">binary</span>
         } @else {

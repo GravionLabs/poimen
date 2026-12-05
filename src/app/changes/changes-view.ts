@@ -12,7 +12,14 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxSelectButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxSelectButton,
+  HxField,
+  HxInput,
+  HxMessage,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
 import { ExternalEditor, joinPath } from "../core/external-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -68,6 +75,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     FindingsPanel,
     ImageDiff,
     HxButton,
+    HxTooltip,
     HxSelectButton,
     ContextMenu,
     DialogShell,

@@ -42,7 +42,7 @@
     size="small"
     class="all-files"
     [attr.aria-pressed]="all()"
-    title="Show every changed file in one scrolling diff"
+    hx-tooltip="Show every changed file in one scrolling diff"
     (click)="setAll(!all())"
   >
     {{ all() ? "Single file" : "All files" }}
