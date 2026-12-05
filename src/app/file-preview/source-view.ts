@@ -38,6 +38,7 @@ import { diffHighlight, loadLanguage } from "../changes/diff-language";
 import type { NewComment } from "../changes/line-comments";
 import { Keymap } from "../core/keymap";
 import { SpaceActions } from "../core/space-actions";
+import { findExtension } from "./find-extension";
 import { LineMenu, lineMenuExtension } from "./line-menu";
 import { RemoteSources } from "./remote-url";
 import { PreviewSelections } from "../core/preview-selection";
@@ -227,6 +228,7 @@ export class SourceView {
           access.of(accessOf(editable)),
           theme.of(themeOf(dark)),
           EditorView.lineWrapping,
+          findExtension(this.keymap),
         ],
       });
     const view = new EditorView({

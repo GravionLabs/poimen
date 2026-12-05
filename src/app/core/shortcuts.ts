@@ -26,6 +26,9 @@ export const SHORTCUT_ACTIONS = [
   "recentTabBack",
   "showShortcuts",
   "find",
+  "findInFile",
+  "replaceInFile",
+  "goToLine",
   "sendSelectionToAgent",
 ] as const;
 
@@ -61,6 +64,9 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   recentTabBack: "Ctrl+Shift+Tab",
   showShortcuts: "CmdOrCtrl+/",
   find: "CmdOrCtrl+Shift+F",
+  findInFile: "CmdOrCtrl+F",
+  replaceInFile: "CmdOrCtrl+H",
+  goToLine: "CmdOrCtrl+G",
   sendSelectionToAgent: "CmdOrCtrl+Shift+K",
 };
 
@@ -221,7 +227,13 @@ export function ariaShortcut(accelerator: string, mac: boolean): string {
 const TERMINAL_KEYS: readonly ShortcutAction[] = ["recentTab", "recentTabBack"];
 
 /** Actions a view matches itself while it has the focus; the window never runs them (#1403). */
-const VIEW_ACTIONS: readonly ShortcutAction[] = ["quickOpen", "sendSelectionToAgent"];
+const VIEW_ACTIONS: readonly ShortcutAction[] = [
+  "quickOpen",
+  "sendSelectionToAgent",
+  "findInFile",
+  "replaceInFile",
+  "goToLine",
+];
 
 /**
  * Whether `event` is the chord of `accelerator`. For a view's own action: also a Cmd chord on

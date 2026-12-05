@@ -34,6 +34,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("recentTabBack", "Ctrl+Shift+Tab"),
     ("showShortcuts", "CmdOrCtrl+/"),
     ("find", "CmdOrCtrl+Shift+F"),
+    ("findInFile", "CmdOrCtrl+F"),
+    ("replaceInFile", "CmdOrCtrl+H"),
+    ("goToLine", "CmdOrCtrl+G"),
     ("sendSelectionToAgent", "CmdOrCtrl+Shift+K"),
 ];
 

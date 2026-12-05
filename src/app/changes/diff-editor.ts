@@ -29,6 +29,7 @@ import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
 import { EditorDocuments, isDirty } from "../core/editor-documents";
 import { changesTab } from "../core/editor-tabs";
+import { findExtension } from "../file-preview/find-extension";
 import { Keymap } from "../core/keymap";
 import { SpaceActions } from "../core/space-actions";
 import { ConflictBar } from "../file-preview/conflict-bar";
@@ -656,6 +657,7 @@ export class DiffEditor {
       diffHighlight(),
       EditorView.theme(diffThemeRules(), { dark }),
       EditorView.lineWrapping,
+      findExtension(this.keymap),
     ];
     const forSide = (side: Side): Extension[] => [
       ...common,

@@ -75,6 +75,22 @@ describe("matchShortcut", () => {
     expect(matchesAccelerator(cmd, "", true)).toBe(false);
   });
 
+  it("binds find, replace and go to line for the editors without a collision (#1339)", () => {
+    const { findInFile, replaceInFile, goToLine, find } = DEFAULT_SHORTCUTS;
+    expect([findInFile, replaceInFile, goToLine]).toEqual([
+      "CmdOrCtrl+F",
+      "CmdOrCtrl+H",
+      "CmdOrCtrl+G",
+    ]);
+    expect(find).toBe("CmdOrCtrl+Shift+F");
+    const values = Object.values(DEFAULT_SHORTCUTS).filter((v) => v !== "");
+    expect(new Set(values).size).toBe(values.length);
+    // View actions: the window leaves them to the editor, on Ctrl and on Cmd.
+    expect(matchShortcut(key("f", { ctrlKey: true }), DEFAULT_SHORTCUTS, other)).toBeNull();
+    expect(matchesAccelerator(key("h", { metaKey: true }), replaceInFile, true)).toBe(true);
+    expect(matchesAccelerator(key("g", { ctrlKey: true }), goToLine, false)).toBe(true);
+  });
+
   it("yields the recent-tab keys from a focused terminal (#1006)", () => {
     const inTerm = { mac: false, inTerminal: true };
     expect(matchShortcut(key("Tab", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerm)).toBe(
