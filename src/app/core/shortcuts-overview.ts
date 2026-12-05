@@ -45,13 +45,14 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "zoomReset",
     ],
   },
-  { title: "Agents", actions: ["nextWaiting", "openAgents"] },
+  { title: "Agents", actions: ["nextWaiting", "openAgents", "sendSelectionToAgent"] },
 ];
 
 /** The title of an action, from the same list as the command palette (which does not list itself). */
 export function shortcutTitle(action: ShortcutAction): string {
   if (action === "commandPalette") return "Command Palette";
   if (action === "quickOpen") return "Quick Open (in a Pane Editor)";
+  if (action === "sendSelectionToAgent") return "Send Selection to Agent (in a Diff or Preview)";
   if (action === "recentTab") return "Recent Tab";
   if (action === "recentTabBack") return "Recent Tab (Back)";
   return POIMEN_COMMANDS.find((c) => c.id === action)?.title ?? action;

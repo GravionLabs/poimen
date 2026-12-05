@@ -14,10 +14,13 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
+import { CommentsPanel } from "../changes/comments-panel";
 import { DiffEditor } from "../changes/diff-editor";
+import { LineComments, type NewComment } from "../changes/line-comments";
 import { EditorDocuments } from "../core/editor-documents";
-import { previewTab } from "../core/editor-tabs";
-import { ExternalEditor } from "../core/external-editor";
+import { EditorTabs, previewTab } from "../core/editor-tabs";
+import { ExternalEditor, joinPath } from "../core/external-editor";
+import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UnsavedChanges } from "../core/unsaved-changes";
 import { renderMarkdown } from "../github/markdown";
@@ -57,7 +60,9 @@ const count = (value: number) => value.toLocaleString("en-US");
     CsvView,
     DiffEditor,
     ConflictBar,
+    CommentsPanel,
   ],
+  providers: [LineComments],
   templateUrl: "./file-preview.html",
   styles: `
     :host {
@@ -151,6 +156,9 @@ export class FilePreview {
   private readonly bridge = inject(TauriBridge);
   private readonly editor = inject(ExternalEditor);
   private readonly documents = inject(EditorDocuments);
+  private readonly store = inject(SpacesStore);
+  private readonly tabs = inject(EditorTabs);
+  protected readonly lineComments = inject(LineComments);
 
   protected readonly filePath = signal("");
   /** The absolute path of the file. A decorator input: the specs run without the compiler transform. */
@@ -163,6 +171,30 @@ export class FilePreview {
     { label: tableDelimiter(this.filePath()) ? "Table" : "Rendered", value: "rendered" },
     { label: "Source", value: "source" },
   ]);
+
+  /** The space directory (or repository of a task) the file lies in; `null` outside every one. */
+  protected readonly worktree = computed(() => {
+    const path = this.filePath();
+    let best: string | null = null;
+    for (const space of this.store.snapshot().spaces) {
+      for (const dir of [space.cwd, ...(space.repos ?? []).map((r) => r.path)]) {
+        const base = dir?.replace(/\/+$/, "");
+        if (base && path.startsWith(`${base}/`) && base.length > (best?.length ?? 0)) best = base;
+      }
+    }
+    return best;
+  });
+  /** The path below the worktree, as the comments of the Changes tab name files. */
+  protected readonly relative = computed(() => {
+    const dir = this.worktree();
+    return dir ? this.filePath().slice(dir.length + 1) : "";
+  });
+  protected readonly fileComments = computed(() =>
+    this.lineComments
+      .pending()
+      .filter((c) => c.path === this.relative())
+      .map((c) => ({ ...c, path: this.filePath() })),
+  );
 
   private readonly viewId = computed(() => previewTab(this.filePath()));
   protected readonly session = new DocumentSession(this.documents, this.filePath, this.viewId);
@@ -208,6 +240,7 @@ export class FilePreview {
   constructor() {
     // Closing the tab or the app asks about this file's changes.
     inject(UnsavedChanges);
+    effect(() => this.lineComments.follow(this.worktree() ?? ""));
     let unlisten: (() => void) | undefined;
     let destroyed = false;
     void this.bridge
@@ -265,6 +298,16 @@ export class FilePreview {
     if (event.key.toLowerCase() !== "s" || !this.session.doc()) return;
     event.preventDefault();
     this.session.save();
+  }
+
+  /** A comment of the source view: its path is the file's, the worktree names it relative. */
+  protected relativeComment(comment: NewComment): NewComment {
+    return { ...comment, path: this.relative() };
+  }
+
+  protected openComment(path: string): void {
+    const dir = this.worktree();
+    if (dir) this.tabs.openPreview(joinPath(dir, path));
   }
 
   protected openInEditor(): void {

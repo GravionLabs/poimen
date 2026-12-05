@@ -80,6 +80,36 @@ describe("comment prompt", () => {
     expect(md).toContain("````\necho ```done```\n````");
   });
 
+  it("builds the prompt of a selection in a preview, without a note", () => {
+    const preview = comment({
+      path: "docs/PLAN.md",
+      start: 12,
+      end: 12,
+      quote: "Run the migration before the deploy.",
+      selected: "migration",
+      text: "",
+    });
+    expect(commentsMarkdown([preview])).toBe(
+      [
+        "docs/PLAN.md:12",
+        "```",
+        "Run the migration before the deploy.",
+        "```",
+        "Selected: ` migration `",
+      ].join("\n"),
+    );
+    expect(buildPrompt([preview]).text).toContain("Selected: ` migration `");
+  });
+
+  it("marks a selection with a note and leaves a whole-line selection unmarked", () => {
+    const md = commentsMarkdown([
+      comment({ selected: "x `y`", quote: "a x `y` b", text: "Why?" }),
+      comment({ selected: "const x = 1;", text: "" }),
+    ]);
+    expect(md).toContain("Selected: `` x `y` ``\nWhy?");
+    expect(md.endsWith("const x = 1;\n```")).toBe(true);
+  });
+
   it("moves long comments to a file and keeps the prompt short", () => {
     const long = comment({ text: "x".repeat(MAX_PROMPT_LENGTH) });
     const { text, file } = buildPrompt([long]);
@@ -90,7 +120,7 @@ describe("comment prompt", () => {
   });
 
   it("keeps a prompt of exactly the limit inline", () => {
-    const base = buildPrompt([comment({ text: "" })]).text.length;
+    const base = buildPrompt([comment({ text: "y" })]).text.length - 1;
     const fit = buildPrompt([comment({ text: "y".repeat(MAX_PROMPT_LENGTH - base) })]);
     expect(fit.text.length).toBe(MAX_PROMPT_LENGTH);
     expect(fit.file).toBeNull();

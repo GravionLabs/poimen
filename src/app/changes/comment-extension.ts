@@ -1,4 +1,10 @@
-import { StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import {
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -40,6 +46,65 @@ export interface CommentHandlers {
   cancel(): void;
   /** "Send to agent" on a finding. */
   finding(id: string): void;
+}
+
+/** The lines a text selection covers. */
+export interface SelectionRange {
+  start: number;
+  end: number;
+  /** The covered lines. */
+  quote: string;
+  /** The selected text when it is only part of `quote`, else `null`. */
+  selected: string | null;
+}
+
+/**
+ * The line range of the main selection, `null` for a cursor. A selection that ends at the start
+ * of a line does not cover that line. A selection inside the lines marks what is selected.
+ */
+export function selectionRange(state: EditorState): SelectionRange | null {
+  const { from, to } = state.selection.main;
+  if (from === to) return null;
+  const doc = state.doc;
+  const first = doc.lineAt(from);
+  const last = doc.lineAt(to);
+  const lastLine =
+    last.number > first.number && to === last.from ? doc.line(last.number - 1) : last;
+  const lines = [];
+  for (let n = first.number; n <= lastLine.number; n++) lines.push(doc.line(n).text);
+  const quote = lines.join("\n");
+  const selected = state.sliceDoc(from, to);
+  const whole = selected === quote || selected === `${quote}\n`;
+  return {
+    start: first.number,
+    end: lastLine.number,
+    quote,
+    selected: whole ? null : selected.replace(/\n$/, ""),
+  };
+}
+
+/** What the editor tells its owner about a selection: its menu and its shortcut. */
+export interface SelectionHandlers {
+  /** A context menu on a selection, at the pointer. */
+  menu(at: { x: number; y: number }, selection: SelectionRange): void;
+  /** A key down in the editor; `selection` is `null` without one. Return `true` when handled. */
+  key(event: KeyboardEvent, selection: SelectionRange | null): boolean;
+}
+
+/** Reports a context menu on a selection (the browser's menu stays without one) and key downs. */
+export function selectionExtension(handlers: SelectionHandlers): Extension {
+  return EditorView.domEventHandlers({
+    contextmenu(event, view) {
+      const selection = selectionRange(view.state);
+      if (!selection) return false;
+      event.preventDefault();
+      handlers.menu({ x: event.clientX, y: event.clientY }, selection);
+      return true;
+    },
+    keydown(event, view) {
+      return handlers.key(event, selectionRange(view.state));
+    },
+  });
 }
 
 export const setComments = StateEffect.define<readonly DiffComment[]>();

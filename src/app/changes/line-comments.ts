@@ -74,6 +74,20 @@ export class LineComments {
     this.write({ ...this.set(), pending: [...this.pending(), { ...comment, text, id }] });
   }
 
+  /**
+   * Adds a comment that came from a selection (the note may be empty) and sends the pending
+   * comments at once. With several agents and none picked it stays pending: the panel's picker
+   * asks, `error` says why.
+   */
+  async addAndSend(comment: NewComment): Promise<boolean> {
+    const id = `c${Date.now().toString(36)}-${counter++}`;
+    this.write({
+      ...this.set(),
+      pending: [...this.pending(), { ...comment, text: comment.text.trim(), id }],
+    });
+    return this.send();
+  }
+
   edit(id: string, text: string): void {
     const value = text.trim();
     if (!value) return;
