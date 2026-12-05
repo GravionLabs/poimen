@@ -180,3 +180,34 @@ pub async fn multi_task_cleanup(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Removes the worktrees, spaces and local branches of the repository of `dir` whose pull request
+/// is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
+/// built-in removal. `focused_space` is never touched. Destructive, so only on a user action.
+#[tauri::command]
+pub async fn task_cleanup(
+    backend: tauri::State<'_, crate::Shared>,
+    dir: String,
+    focused_space: Option<String>,
+    skip_teardown: Option<bool>,
+) -> Result<worktree::CleanupReport, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = worktree::main_worktree(std::path::Path::new(&dir))?;
+        let repo = poimen_core::github::repo_of(&root)
+            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
+        let merged = worktree::merged_prs(&poimen_core::github::SystemRunner, &repo)?;
+        let settings = get_settings();
+        worktree::cleanup_merged(
+            &root,
+            &merged,
+            &settings.tasks,
+            &settings.trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+            focused_space.as_deref(),
+            skip_teardown == Some(true),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
