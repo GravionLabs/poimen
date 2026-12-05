@@ -100,6 +100,15 @@ pnpm install
 pnpm tauri dev
 ```
 
+A complete app without an installer (app, `poimen-server`, `poimen-pty-host`, `poimen` and `agent-scripts` in one directory) for the host, or a given target, on Linux, macOS and Windows:
+
+```sh
+pnpm portable                     # dist/portable/poimen-portable-<version>-<target>/
+pnpm portable -- --target x86_64-pc-windows-msvc
+```
+
+Start `poimen-app` (`poimen-app.exe`) from that directory; it starts the `poimen-server` next to it. It does not update itself, adds nothing to the PATH and is no `.app` bundle on macOS. Needs the Rust toolchain (`rustup`, the version comes from `rust-toolchain.toml`) and, on Windows, the Visual Studio Build Tools with "Desktop development with C++".
+
 | Check | Command |
 |---|---|
 | Frontend types (incl. templates) | `pnpm check` |

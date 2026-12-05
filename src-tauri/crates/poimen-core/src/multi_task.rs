@@ -51,6 +51,8 @@ pub struct TaskRepo {
     pub path: String,
     pub branch: String,
     /// The base the branch started from; for an existing branch, the base that was asked for.
+    /// Optional on read: the space's `repos` field may lack it.
+    #[serde(default)]
     pub base: String,
 }
 

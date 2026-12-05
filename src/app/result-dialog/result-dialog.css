@@ -13,3 +13,22 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.rows {
+  display: grid;
+  gap: var(--h-space-1);
+  margin: calc(var(--h-space-1) * 2.5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--h-space-2);
+}
+
+.row-label {
+  font-weight: 600;
+  word-break: break-all;
+}

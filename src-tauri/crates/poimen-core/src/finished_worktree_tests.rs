@@ -202,6 +202,20 @@ fn a_commit_that_was_not_pushed_keeps_it_also_after_the_remote_deleted_the_branc
 }
 
 #[test]
+fn local_state_counts_the_unpushed_commits_instead_of_refusing() {
+    let f = Fixture::new();
+    let sha = f.pushed();
+    assert_eq!(local_state(&f.check(Some(&sha))).unwrap().1, 0);
+    commit(&f.wt, "later.txt");
+    commit(&f.wt, "more.txt");
+    let (removable, unpushed) = local_state(&f.check(Some(&sha))).unwrap();
+    assert_eq!(unpushed, 2);
+    assert_eq!(removable.branch.map(|(b, _)| b).as_deref(), Some("feat/x"));
+    std::fs::write(f.wt.join("new.txt"), "x").unwrap();
+    assert!(local_state(&f.check(Some(&sha))).is_err());
+}
+
+#[test]
 fn a_detached_worktree_is_finished_and_takes_its_branch_with_it() {
     let f = Fixture::new();
     run(&f.wt, &["checkout", "-q", "--detach", "origin/main"]);

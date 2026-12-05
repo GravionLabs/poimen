@@ -108,6 +108,18 @@ describe("sidebarMenuItems", () => {
     expect(actions(true, "pane")).not.toContain("start-task");
   });
 
+  it("offers to clean up a multi-repo task as a whole (#1440)", () => {
+    const cleanup = (repo: boolean, multiRepo: boolean) =>
+      sidebarMenuItems("workspace", repo, false, null, false, null, null, null, null, multiRepo)
+        .flatMap((g) => g.items)
+        .filter((i) => i.action === "cleanup-tasks")
+        .map((i) => i.label);
+    expect(cleanup(false, true)).toEqual(["Clean up task…"]);
+    expect(cleanup(true, true)).toEqual(["Clean up task…"]);
+    expect(cleanup(true, false)).toEqual(["Clean up merged tasks"]);
+    expect(cleanup(false, false)).toEqual([]);
+  });
+
   it("offers New space on a workspace and New worktree space only in a repository", () => {
     const labels = (repo: boolean, kind: "workspace" | "pane" = "workspace") =>
       sidebarMenuItems(kind, repo).flatMap((g) => g.items.map((i) => i.label));
