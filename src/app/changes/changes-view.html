@@ -226,7 +226,7 @@
   }}</pre>
 }
 @if (resolver.message(); as note) {
-  <p class="findings-note invalid" role="alert">{{ note }}</p>
+  <hx-message class="problem" severity="error" size="small">{{ note }}</hx-message>
 }
 @if (findings.invalid(); as error) {
   <p class="findings-note invalid" role="status">
@@ -284,7 +284,7 @@
                   size="small"
                   class="resolve-all"
                   [disabled]="!!resolver.blocked()"
-                  [attr.title]="
+                  [hx-tooltip]="
                     resolver.blocked() ?? 'Resolve the conflicts of all files with an agent'
                   "
                   (click)="resolver.resolve()"
@@ -353,7 +353,7 @@
                 size="small"
                 class="resolve"
                 [disabled]="!!resolver.blocked()"
-                [attr.title]="resolver.blocked() ?? 'Resolve this file with an agent'"
+                [hx-tooltip]="resolver.blocked() ?? 'Resolve this file with an agent'"
                 [attr.aria-label]="'Resolve ' + file.path + ' with an agent'"
                 (click)="$event.stopPropagation(); resolver.resolve([file.path])"
               >

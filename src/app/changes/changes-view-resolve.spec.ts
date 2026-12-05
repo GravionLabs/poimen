@@ -10,6 +10,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import type { ChangeList, ChangedFile } from "./changes";
+import type { ConflictResolve } from "./conflict-resolve";
 import { ChangesView } from "./changes-view";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -85,7 +86,7 @@ async function render() {
   fixture.componentRef.setInput("dir", "/repo");
   fixture.detectChanges();
   for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => setImmediate(r));
     fixture.detectChanges();
     await fixture.whenStable();
   }
@@ -94,7 +95,7 @@ async function render() {
   ) as HTMLElement;
   uncommitted.click();
   for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => setImmediate(r));
     fixture.detectChanges();
     await fixture.whenStable();
   }
@@ -103,7 +104,7 @@ async function render() {
 
 const q = (f: { nativeElement: HTMLElement }, sel: string) =>
   f.nativeElement.querySelector(sel) as HTMLElement | null;
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const settle = () => new Promise<void>((r) => setImmediate(r));
 
 afterEach(() => TestBed.resetTestingModule());
 
@@ -209,6 +210,8 @@ describe("Resolve with agent", () => {
     const f = await render();
     const entry = q(f, ".resolve-all") as HTMLButtonElement;
     expect(entry.disabled).toBe(true);
-    expect(entry.title).toContain("Pick the agent");
+    expect(
+      (f.componentInstance as unknown as { resolver: ConflictResolve }).resolver.blocked(),
+    ).toContain("Pick the agent");
   });
 });
