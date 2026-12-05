@@ -1,0 +1,86 @@
+@if (prs.dialog(); as d) {
+  <app-dialog-shell
+    size="md"
+    heading="Create pull requests"
+    label="Create pull requests"
+    (cancelled)="prs.close()"
+  >
+    @if (d.targets.length) {
+      <p class="intro">One pull request for each of these repositories, into its own base:</p>
+      <ul class="targets">
+        @for (t of d.targets; track t.repo.path) {
+          <li class="target">
+            <span class="repo">{{ t.repo.owner }}/{{ t.repo.repo }}</span>
+            <code class="ref">{{ t.state.branch }} → {{ t.state.base }}</code>
+          </li>
+        }
+      </ul>
+    }
+    @if (d.existing.length) {
+      <p class="intro">Linked from each body, already open:</p>
+      <ul class="targets">
+        @for (p of d.existing; track p.url) {
+          <li class="existing">{{ p.repo.owner }}/{{ p.repo.repo }}#{{ p.number }}</li>
+        }
+      </ul>
+    }
+    <hx-field label="Title">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        class="title"
+        [value]="d.title"
+        [disabled]="d.creating"
+        (input)="prs.patch({ title: $any($event.target).value })"
+      />
+    </hx-field>
+    <hx-field label="Description">
+      <textarea
+        hx-input
+        size="small"
+        class="body"
+        rows="8"
+        [value]="d.body"
+        [disabled]="d.creating"
+        (input)="prs.patch({ body: $any($event.target).value })"
+      ></textarea>
+    </hx-field>
+    <label>
+      <input
+        hx-checkbox
+        type="checkbox"
+        class="draft"
+        [checked]="d.draft"
+        [disabled]="d.creating"
+        (change)="prs.patch({ draft: $any($event.target).checked })"
+      />
+      Draft
+    </label>
+    @if (d.error) {
+      <hx-message class="error" severity="error" size="small">{{ d.error }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <span class="spacer"></span>
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="prs.close()"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        class="create"
+        [disabled]="d.creating || !d.title.trim() || !d.targets.length"
+        (click)="prs.create()"
+      >
+        {{ d.creating ? "Creating…" : "Create" }}
+      </button>
+    </div>
+  </app-dialog-shell>
+}

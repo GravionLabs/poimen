@@ -95,7 +95,7 @@ import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
 import type { LayoutNode } from "./core/editor-layout";
 import { BottomPanel } from "./bottom-panel/bottom-panel";
-import { ChangesView } from "./changes/changes-view";
+import { ChangesRepos } from "./changes/changes-repos";
 import { FilePreview } from "./file-preview/file-preview";
 import { paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
@@ -182,7 +182,7 @@ import {
     BottomPanel,
     SpacePanel,
     FlowTab,
-    ChangesView,
+    ChangesRepos,
     FilePreview,
     PaneEditor,
     SpaceOverview,

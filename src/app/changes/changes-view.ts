@@ -306,6 +306,14 @@ export class ChangesView {
     this.path.set(dir);
   }
 
+  /**
+   * "Refresh all" of a multi-repo tab (#1439) bumps this; each bump reads the list again. A
+   * decorator input for the same reason as `dir`.
+   */
+  @Input() set refreshToken(token: number) {
+    if (token > 0) void this.changes.refresh();
+  }
+
   /** The findings split into markers of the open diff and "Other findings". */
   protected readonly mapped = computed(() => {
     const path = this.changes.selected();

@@ -288,6 +288,50 @@ pub fn create<R: Runner>(
     parse_created(&out).ok_or_else(|| format!("Unexpected answer of gh: {}", out.trim()))
 }
 
+/// `gh pr edit` argv that replaces the body of pull request `number` (the body on stdin).
+pub fn edit_body_argv(repo: &Repo, number: u64) -> Vec<String> {
+    let mut argv: Vec<String> = ["pr", "edit", &number.to_string(), "--body-file", "-"]
+        .map(String::from)
+        .to_vec();
+    argv.extend(["-R".into(), format!("{}/{}", repo.owner, repo.name)]);
+    argv
+}
+
+/// Replaces the body of pull request `number` of the repository of `dir` (cross-links, #1439).
+pub fn update_body<R: Runner>(
+    client: &Client<R>,
+    dir: &str,
+    number: u64,
+    body: &str,
+    home: Option<&Path>,
+) -> Result<(), String> {
+    let top = validate(dir, home)?;
+    let repo = repo_of(Path::new(&top)).ok_or("This repository has no GitHub remote")?;
+    client
+        .mutate_input(&repo, &edit_body_argv(&repo, number), body)
+        .map(|_| ())
+        .map_err(|e| match e {
+            GhError::Other { message } => message,
+            other => format!("{other:?}"),
+        })
+}
+
+/// Replaces the body of a pull request of the repository of `dir` (`gh pr edit`, body on stdin).
+#[tauri::command]
+pub async fn changes_update_pull_request_body(
+    client: tauri::State<'_, crate::GithubClient>,
+    dir: String,
+    number: u64,
+    body: String,
+) -> Result<(), String> {
+    let client = client.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        update_body(&client, &dir, number, &body, crate::home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The pull request state of the branch of `dir`.
 #[tauri::command]
 pub async fn changes_pr_state(
@@ -402,6 +446,14 @@ mod tests {
         assert!(!a.iter().any(|s| s.contains("force")));
         let d = create_argv(&repo(), "feat/x", "main", "t", true).unwrap();
         assert!(d.contains(&"--draft".to_owned()));
+    }
+
+    #[test]
+    fn edit_body_argv_has_the_body_on_stdin() {
+        assert_eq!(
+            edit_body_argv(&repo(), 7),
+            ["pr", "edit", "7", "--body-file", "-", "-R", "o/n"]
+        );
     }
 
     #[test]

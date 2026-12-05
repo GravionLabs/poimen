@@ -42,7 +42,7 @@ export function prText(pr: BranchPull): string {
   return `#${pr.number}`;
 }
 
-export function prChip(pr: BranchPull): PrChip {
+export function prChip(pr: BranchPull, repo?: string): PrChip {
   const state = prState(pr);
   const checks = pr.checks.state;
   const words = [prText(pr), state, checks !== "none" && `checks ${checks}`];
@@ -51,14 +51,15 @@ export function prChip(pr: BranchPull): PrChip {
     icon: ICONS[state],
     checks,
     checksIcon: CHECK_ICONS[checks],
-    label: `Open pull request: ${words.filter(Boolean).join(", ")}`,
+    label: `Open pull request${repo ? ` of ${repo}` : ""}: ${words.filter(Boolean).join(", ")}`,
   };
 }
 
 /** Tooltip of the `pr` token: number, title, state and checks. */
-export function prTooltip(pr: BranchPull): string {
+export function prTooltip(pr: BranchPull, repo?: string): string {
   const checks = checksText(pr.checks);
   return [
+    repo,
     `#${pr.number} ${pr.title} (${prState(pr)})`,
     checks && `Checks: ${pr.checks.state} (${checks})`,
   ]

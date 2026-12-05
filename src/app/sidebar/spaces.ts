@@ -286,6 +286,8 @@ export interface Segment {
   pull?: PrChip;
   /** `issue` token: the accessible name of the chip. */
   issue?: IssueChip;
+  /** A repository line of a multi-repo space (#1439): the repository's name. */
+  repo?: string;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;
 }
@@ -441,7 +443,42 @@ export function renderRow(
       }
       return out;
     })
-    .filter((l) => l.some((s) => s.kind !== "dot"));
+    .filter((l) => l.some((s) => s.kind !== "dot"))
+    .concat(space ? repoLines(space, status) : []);
+}
+
+/**
+ * One line per repository of a multi-repo space (#1439): its name, branch, dirty and sync state
+ * and the chip of its pull request. A single-repo space has none.
+ */
+export function repoLines(space: SpaceNode, status: AgentStatus): Line[] {
+  return (space.repoStates ?? []).map((state) => {
+    const name = state.repo.repo;
+    const base = { status, bold: false, dim: false, repo: name };
+    const line: Line = [{ ...base, kind: "text", text: name, sep: false, token: "repo" }];
+    const parts: [string, string | undefined][] = [
+      ["branch", state.branch],
+      ["dirty", dirtyText(state.dirty)],
+      ["sync", syncText(state.ahead, state.behind)],
+    ];
+    for (const [token, text] of parts) {
+      if (text) line.push({ ...base, kind: "text", text, token, sep: true });
+    }
+    if (state.pr) {
+      line.push({
+        ...base,
+        dim: state.pr.isDraft,
+        kind: "text",
+        text: prText(state.pr),
+        token: "pr",
+        sep: true,
+        url: state.pr.url,
+        tip: prTooltip(state.pr, name),
+        pull: prChip(state.pr, name),
+      });
+    }
+    return line;
+  });
 }
 
 function dirPath(pane: PaneRow | undefined, ctx: SpaceContext): string | undefined {

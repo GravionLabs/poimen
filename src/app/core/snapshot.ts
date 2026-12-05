@@ -7,6 +7,7 @@ import type { ChildRecord } from "./child-record";
 import type { RepoInfo } from "./repo-info";
 import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
+import { repoStatesOf, type RepoState, type SpaceRepo } from "./space-repos";
 import { naturalCompare } from "./natural-compare";
 import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
@@ -57,6 +58,8 @@ export interface Space {
   cwd?: string;
   /** The linked issue (#1478), set by a task start. */
   issue?: SpaceIssue;
+  /** The repositories of a multi-repo task (ADR 0029, #1439); server-owned. */
+  repos?: SpaceRepo[];
   /** The machine the space lives on (remote spaces only, #280); its ids are qualified. */
   machine?: string;
 }
@@ -652,6 +655,8 @@ export interface SpaceNode {
   repo?: RepoInfo;
   /** `space_id` of the head when this space is a linked worktree listed below it. */
   parent?: string;
+  /** Multi-repo space (#1439): branch state and pull request of each repository. */
+  repoStates?: RepoState[];
 }
 
 /**
@@ -735,6 +740,7 @@ export function buildSpaces(
     ({ workspace, tabs }) => ({
       workspace,
       ...(workspace.cwd && repos.has(workspace.cwd) ? { repo: repos.get(workspace.cwd) } : {}),
+      ...repoStatesOf(workspace, repos, pulls),
       rows: tabs.flatMap(({ tab, panes }) =>
         panes.map((pane): PaneRow => {
           const dir = paneDir(pane);
