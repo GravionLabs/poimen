@@ -1,5 +1,12 @@
 import { NgComponentOutlet } from "@angular/common";
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+} from "@angular/core";
 import { EDITOR_MIN_WIDTH, SPACE_PANEL_MIN_WIDTH } from "../core/space-panel-state";
 import { UiState } from "../core/ui-state";
 import { ActiveSpace } from "./active-space";
@@ -30,6 +37,12 @@ export class SpacePanel {
   /** The widest the window allowed at the last measure, for assistive technology. */
   protected readonly maxWidth = signal<number | null>(null);
   private drag: { x: number; width: number; max: number } | null = null;
+  /** The title of the view the heading names; none on the notes (remote machine, no directory). */
+  protected readonly viewTitle = computed(() => {
+    const space = this.space();
+    if (!space || space.machine || !space.cwd) return undefined;
+    return this.views.shown()?.title;
+  });
 
   /**
    * The widest width that leaves the editor area, the panel's neighbor in the shell, its minimum,
