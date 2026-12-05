@@ -9,7 +9,7 @@ import { PaneActions } from "../core/pane-actions";
 import { EditorTabs } from "../core/editor-tabs";
 import { ExplorerSelection } from "../core/explorer-selection";
 import { SpaceActions } from "../core/space-actions";
-import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
+import { DEFAULT_SETTINGS, SettingsStore, type Settings } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { TaskStarter } from "../core/task-start";
 import type { RepoCandidate } from "../core/repo-groups-model";
@@ -98,7 +98,12 @@ const tree: Record<string, DirEntry[]> = {
 /** What `scan_repo_folder` answers per folder. */
 const scans: Record<string, RepoCandidate[]> = {};
 
-async function setup(stored?: object, roots: string[] = ["/r"], spaceCwds: string[] = []) {
+async function setup(
+  stored?: object,
+  roots: string[] = ["/r"],
+  spaceCwds: string[] = [],
+  extra: Partial<Settings> = {},
+) {
   const create = vi.fn(async () => undefined);
   const openTerminalIn = vi.fn(async (dir: string) => ({ terminal_id: "p9", dir }));
   const open = vi.fn();
@@ -131,7 +136,7 @@ async function setup(stored?: object, roots: string[] = ["/r"], spaceCwds: strin
       },
       {
         provide: SettingsStore,
-        useValue: { settings: signal({ ...DEFAULT_SETTINGS, explorerRoots: roots }) },
+        useValue: { settings: signal({ ...DEFAULT_SETTINGS, explorerRoots: roots, ...extra }) },
       },
       {
         provide: UI_STORAGE,
@@ -260,6 +265,30 @@ describe("Explorer with the real hx-tree", () => {
     await settle();
     expect(root.querySelector("app-repo-group-dialog")).not.toBeNull();
     delete scans["/r/a"];
+  });
+
+  it("offers to define a folder as a source root and opens the dialog", async () => {
+    const { toggle, item, root, settle } = await setup();
+    await toggle("/r");
+    item("a")
+      .querySelector(".dir")!
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await settle();
+    [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((e) => e.textContent?.trim() === "Define as source root")!
+      .click();
+    await settle();
+    expect(root.querySelector("app-source-root-dialog")).not.toBeNull();
+  });
+
+  it("badges a folder that is a source root", async () => {
+    const sourceRoots = [
+      { path: "/r/a/", provider: "github" as const, url: "https://github.com/acme" },
+    ];
+    const { toggle, item } = await setup(undefined, ["/r"], [], { sourceRoots });
+    await toggle("/r");
+    expect(item("a").querySelector(".root-badge")).not.toBeNull();
+    expect(item("locked").querySelector(".root-badge")).toBeNull();
   });
 
   it("offers to start a multi-repo task with the repositories of the folder", async () => {

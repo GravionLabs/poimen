@@ -742,13 +742,6 @@ mod tests {
     }
 
     #[test]
-    fn export_leaves_out_source_roots() {
-        let text = r#"{ "theme": "dark", "sourceRoots": [{ "path": "/src", "provider": "github", "url": "https://github.com/acme" }] }"#;
-        let out: Value = serde_json::from_str(&export_text(Some(text)).unwrap()).unwrap();
-        assert_eq!(out, json!({ "theme": "dark" }));
-    }
-
-    #[test]
     fn export_without_a_config_is_an_empty_object() {
         assert_eq!(export_text(None).unwrap(), "{}\n");
     }

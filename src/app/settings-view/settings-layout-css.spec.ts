@@ -60,6 +60,7 @@ describe("settings page styles", () => {
       "layouts",
       "snippets",
       "repo-groups",
+      "source-roots",
       "board-lanes",
       "palette",
       "schedules",
