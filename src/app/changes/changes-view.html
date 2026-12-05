@@ -330,6 +330,7 @@
               [onLineChosen]="chooseLine"
               (findingSent)="sendMark($event.id, $event.quote)"
               (commentAdded)="lineComments.add($event)"
+              (selectionSent)="lineComments.addAndSend($event)"
             />
           }
         } @else if (content) {

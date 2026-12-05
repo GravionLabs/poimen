@@ -8,6 +8,7 @@ import {
   EventEmitter,
   Input,
   Output,
+  computed,
   signal,
 } from "@angular/core";
 import { HxTheme } from "@gravionlabs/helix-ui";
@@ -16,14 +17,20 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
+import { Keymap } from "../core/keymap";
+import { ContextMenu } from "../ui/context-menu/context-menu";
+import { plainGroups } from "../ui/context-menu/menu-model";
 import {
   commentExtension,
+  selectionExtension,
   setComments,
   setDraft,
   setFindings,
   type DiffComment,
   type FindingMark,
   type Draft,
+  type SelectionHandlers,
+  type SelectionRange,
 } from "./comment-extension";
 import type { NewComment } from "./line-comments";
 
@@ -88,6 +95,7 @@ export function diffThemeRules(): Record<string, Record<string, string>> {
  */
 @Component({
   selector: "app-diff-editor",
+  imports: [ContextMenu],
   templateUrl: "./diff-editor.html",
   styles: `
     :host {
@@ -160,6 +168,8 @@ export class DiffEditor {
   @Input() onLineChosen: ((chosen: { path: string; line: number }) => void) | null = null;
   /** A comment written in the draft box. */
   @Output() readonly commentAdded = new EventEmitter<NewComment>();
+  /** "Send to agent" on a selection (menu or shortcut): the comment, its note empty. */
+  @Output() readonly selectionSent = new EventEmitter<NewComment>();
   @Input() set jump(request: DiffJump | null) {
     if (request?.step === "next") this.next();
     else if (request?.step === "previous") this.previous();
@@ -167,10 +177,24 @@ export class DiffEditor {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
+  private readonly keymap = inject(Keymap);
+  protected readonly menuAt = signal<{ x: number; y: number } | null>(null);
+  protected readonly menuGroups = computed(() =>
+    plainGroups([
+      { id: "add", label: "Add as comment", testId: "selection-add" },
+      {
+        id: "send",
+        label: "Send to agent",
+        shortcut: this.keymap.label("sendSelectionToAgent"),
+        testId: "selection-send",
+      },
+    ]),
+  );
+  private picked: (SelectionRange & { side: Side }) | null = null;
   private view: EditorView | null = null;
   private merge: MergeView | null = null;
   private generation = 0;
-  private draft: (Draft & { side: Side }) | null = null;
+  private draft: (Draft & { side: Side; selected?: string | null }) | null = null;
   private anchor: { side: Side; line: number } | null = null;
 
   constructor() {
@@ -230,6 +254,51 @@ export class DiffEditor {
     this.pushDraft();
   }
 
+  protected pickMenu(id: string): void {
+    this.menuAt.set(null);
+    const selection = this.picked;
+    this.picked = null;
+    if (!selection) return;
+    if (id === "add") this.addSelection(selection);
+    else if (id === "send") this.sendSelection(selection);
+  }
+
+  /** "Add as comment": the draft box for the selected lines. */
+  private addSelection(selection: SelectionRange & { side: Side }): void {
+    const { side, start, end, selected } = selection;
+    this.anchor = { side, line: start };
+    this.draft = { side, start, end, selected };
+    this.pushDraft();
+  }
+
+  /** "Send to agent": the selected lines as a comment without a note, sent at once. */
+  private sendSelection(selection: SelectionRange & { side: Side }): void {
+    this.selectionSent.emit({
+      path: this.filePath(),
+      side: selection.side,
+      start: selection.start,
+      end: selection.end,
+      quote: selection.quote,
+      ...(selection.selected ? { selected: selection.selected } : {}),
+      text: "",
+    });
+  }
+
+  private selectionHandlers(side: Side): SelectionHandlers {
+    return {
+      menu: (at, selection) => {
+        this.picked = { ...selection, side };
+        this.menuAt.set(at);
+      },
+      key: (event, selection) => {
+        if (!selection || !this.keymap.is("sendSelectionToAgent", event)) return false;
+        event.preventDefault();
+        this.sendSelection({ ...selection, side });
+        return true;
+      },
+    };
+  }
+
   private saveDraft(text: string): void {
     const draft = this.draft;
     const view = draft && this.sideView(draft.side);
@@ -247,6 +316,7 @@ export class DiffEditor {
       start: draft.start,
       end: draft.end,
       quote,
+      ...(draft.selected ? { selected: draft.selected } : {}),
       text: value,
     });
   }
@@ -319,7 +389,9 @@ export class DiffEditor {
     ];
     const forSide = (side: Side): Extension[] => [
       ...common,
-      this.commentable ? comments(side) : lineNumbers(),
+      this.commentable
+        ? [comments(side), selectionExtension(this.selectionHandlers(side))]
+        : lineNumbers(),
     ];
     const collapse = { margin: 3, minSize: 4 };
     if (layout === "inline") {

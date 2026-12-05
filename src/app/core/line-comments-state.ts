@@ -7,6 +7,8 @@ export interface LineComment {
   start: number;
   end: number;
   quote: string;
+  /** The selected text when a selection started the comment and it is only part of `quote`. */
+  selected?: string;
   text: string;
 }
 
@@ -38,6 +40,7 @@ function parseComment(value: unknown): LineComment | null {
     start: c["start"] as number,
     end: c["end"] as number,
     quote: c["quote"],
+    ...(typeof c["selected"] === "string" && c["selected"] ? { selected: c["selected"] } : {}),
     text: c["text"],
   };
 }
