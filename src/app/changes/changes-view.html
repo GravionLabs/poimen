@@ -225,6 +225,9 @@
     result.text
   }}</pre>
 }
+@if (resolver.message(); as note) {
+  <hx-message class="problem" severity="error" size="small">{{ note }}</hx-message>
+}
 @if (findings.invalid(); as error) {
   <p class="findings-note invalid" role="status">
     The findings file is not valid and is ignored: {{ error }}
@@ -272,6 +275,23 @@
               </button>
               <span class="tag count">{{ section.files.length }}</span>
               <span class="spacer"></span>
+              @if (section.id === "conflicts") {
+                <button
+                  type="button"
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  class="resolve-all"
+                  [disabled]="!!resolver.blocked()"
+                  [hx-tooltip]="
+                    resolver.blocked() ?? 'Resolve the conflicts of all files with an agent'
+                  "
+                  (click)="resolver.resolve()"
+                >
+                  Resolve with agent
+                </button>
+              }
               <button
                 type="button"
                 hx-button
@@ -324,6 +344,22 @@
         </span>
         @if (changes.scope() === "uncommitted") {
           <span class="actions">
+            @if (file.conflicted) {
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                class="resolve"
+                [disabled]="!!resolver.blocked()"
+                [hx-tooltip]="resolver.blocked() ?? 'Resolve this file with an agent'"
+                [attr.aria-label]="'Resolve ' + file.path + ' with an agent'"
+                (click)="$event.stopPropagation(); resolver.resolve([file.path])"
+              >
+                Resolve with agent
+              </button>
+            }
             <button
               type="button"
               hx-button
