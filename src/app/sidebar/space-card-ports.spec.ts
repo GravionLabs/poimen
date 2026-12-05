@@ -76,7 +76,7 @@ async function setup(panes: Partial<Terminal>[]) {
     fixture.detectChanges();
     await fixture.whenStable();
   }
-  return { root: fixture.nativeElement as HTMLElement, openUrl };
+  return { root: fixture.nativeElement as HTMLElement, openUrl, fixture };
 }
 
 describe("space card ports (#1376)", () => {
@@ -109,6 +109,28 @@ describe("space card ports (#1376)", () => {
     expect(tag.textContent).toContain("remote");
     expect(tag.querySelector("button")).toBeNull();
     expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it("sets the label in its own span, the same class as the open button shares", async () => {
+    const { root } = await setup([{ listening_ports: [3000] }]);
+    const label = root.querySelector<HTMLElement>(".ports hx-tag .port-label");
+    expect(label?.textContent?.trim()).toBe(":3000");
+  });
+
+  it("hides the port line with the details and shows it again", async () => {
+    const { root, fixture } = await setup([{ listening_ports: [3000] }]);
+    expect(root.querySelector(".ports")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>("button.details-toggle")!.click();
+    fixture.detectChanges();
+    expect(root.querySelector(".ports")).toBeNull();
+    root.querySelector<HTMLButtonElement>("button.details-toggle")!.click();
+    fixture.detectChanges();
+    expect(root.querySelector(".ports")).not.toBeNull();
+  });
+
+  it("has the info toggle for a card with ports and no details line", async () => {
+    const { root } = await setup([{ listening_ports: [3000] }]);
+    expect(root.querySelector(".details-toggle")).not.toBeNull();
   });
 
   it("shows nothing without ports or without the field", async () => {
