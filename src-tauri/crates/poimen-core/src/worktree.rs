@@ -350,7 +350,7 @@ pub(crate) fn canonical(path: &Path) -> PathBuf {
 /// own `cwd` of the poimen backend is in it) and those with only some of their terminals in it.
 /// The space's own `cwd` is matched by containment, as the terminals are, unlike the exact rule of
 /// `spaces::find_space`; it only counts for a space without terminals.
-fn spaces_in(view: &Snapshot, worktree: &Path) -> (Vec<String>, Vec<String>) {
+pub(crate) fn spaces_in(view: &Snapshot, worktree: &Path) -> (Vec<String>, Vec<String>) {
     let root = canonical(worktree);
     let mut seen: Vec<(String, bool, bool)> = Vec::new(); // (space, all in, any in)
     for terminal in &view.terminals {

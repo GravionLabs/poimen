@@ -21,6 +21,7 @@ pub mod keep_awake;
 pub mod layout;
 pub mod machines;
 pub mod multi_task;
+pub mod multi_task_cleanup;
 pub mod notify;
 pub mod order;
 mod pr_worktree;

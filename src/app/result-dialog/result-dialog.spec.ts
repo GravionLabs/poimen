@@ -31,6 +31,30 @@ describe("ResultDialog", () => {
     });
   });
 
+  it("lists the rows with their label and state (#1440)", () => {
+    const { state, fixture, root } = setup();
+    expect(root.querySelector(".rows")).toBeNull();
+    state.show({
+      title: "Clean up task x",
+      summary: "Removes…",
+      text: "",
+      rows: [
+        { label: "o/api (feat/1-x)", detail: "merged (PR #11)" },
+        { label: "o/web (feat/1-x)", detail: "not merged" },
+      ],
+    });
+    fixture.detectChanges();
+    const rows = [...root.querySelectorAll(".rows li")].map((li) => [
+      li.querySelector(".row-label")?.textContent,
+      li.querySelector(".row-detail")?.textContent,
+    ]);
+    expect(rows).toEqual([
+      ["o/api (feat/1-x)", "merged (PR #11)"],
+      ["o/web (feat/1-x)", "not merged"],
+    ]);
+    expect(root.querySelector(".output")).toBeNull();
+  });
+
   it("shows nothing until a result is shown", () => {
     const { state, fixture, root } = setup();
     state.close();

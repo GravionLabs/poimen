@@ -2169,6 +2169,8 @@ pub fn run() {
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
             worktree_commands::multi_task_worktrees,
+            worktree_commands::multi_task_cleanup_plan,
+            worktree_commands::multi_task_cleanup,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,

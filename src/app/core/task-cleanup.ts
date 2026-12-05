@@ -8,6 +8,7 @@ import { SpaceActions } from "./space-actions";
 import { TaskLog } from "./task-log";
 import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
+import { multiRepos, type SpaceRepo } from "./space-repos";
 
 /** A worktree the cleanup removed (`Removed` of `worktree.rs`). */
 export interface CleanupRemoved {
@@ -122,6 +123,7 @@ export class TaskCleanup {
   private readonly dialog = inject(ResultDialog);
   private readonly machines = inject(Machines);
   private readonly remote = inject(RemoteSpaces);
+  private readonly folder = inject(TaskFolderCleanup);
 
   /**
    * Cleans up the repository at `dir` (a local clone) on this Mac and the connected machines, or
@@ -180,6 +182,16 @@ export class TaskCleanup {
     return outcomes;
   }
 
+  /**
+   * The menu entry and the palette for the space `spaceId` (`null`: none focused): a local
+   * multi-repo space asks to clean up its task (#1440), any other cleans up the repository `dir`.
+   */
+  forSpace(spaceId: string | null, dir: string | undefined, focused = spaceId): void {
+    if (this.folder.task(spaceId)) void this.folder.ask(spaceId as string);
+    else if (dir) void this.run(dir, focused);
+    else this.spaces.notify("Clean up merged tasks: the active pane is not in a repository");
+  }
+
   /** One target: its report, after which its spaces are read again; a failure is its reason. */
   private async runOn(
     target: CleanupTarget,
@@ -209,6 +221,208 @@ export class TaskCleanup {
       return { target, report };
     } catch (err) {
       return { target, error: reasonOf(err) };
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A multi-repo task (#1440, ADR 0029): cleaned up as a whole, after a dialog that lists each
+// repository's state. `multi_task_cleanup.rs` checks every repository before it removes anything.
+// ---------------------------------------------------------------------------------------------
+
+/** One repository of `multi_task_cleanup_plan` (`RepoState` of `multi_task_cleanup.rs`). */
+export interface TaskRepoState {
+  owner: string;
+  repo: string;
+  path: string;
+  branch: string;
+  merged: number | null;
+  mergeError: string | null;
+  unpushed: number;
+  teardown: "none" | "run" | "untrusted";
+  gone: boolean;
+  blocked: string | null;
+}
+
+/** What `multi_task_cleanup_plan` returns. */
+export interface TaskCleanupPlan {
+  folder: string;
+  repos: TaskRepoState[];
+  blocked: string | null;
+  spaces: string[];
+}
+
+/** The confirmations the dialog gives (`Confirmed` of `multi_task_cleanup.rs`). */
+export interface TaskConfirmed {
+  unmerged: boolean;
+  unpushed: boolean;
+  skipTeardown: boolean;
+}
+
+/** What `multi_task_cleanup` returns. */
+export interface TaskCleanupReport {
+  removed: boolean;
+  reason: string | null;
+  repos: { owner: string; repo: string; path: string; removed: boolean; note: string | null }[];
+  plan: TaskCleanupPlan;
+}
+
+/** The task's name in the messages: the last segment of its folder. */
+const taskName = (folder: string): string =>
+  folder
+    .replace(/[/\\]+$/, "")
+    .split(/[/\\]/)
+    .pop() ?? folder;
+
+/** The state of one repository as the dialog lists it. */
+export function repoStateText(r: TaskRepoState): string {
+  if (r.blocked) return `stays: ${r.blocked}`;
+  if (r.gone) return "worktree already gone";
+  const parts = [
+    r.merged !== null
+      ? `merged (PR #${r.merged})`
+      : r.mergeError
+        ? `merge state unknown: ${r.mergeError}`
+        : "not merged",
+  ];
+  if (r.unpushed > 0) parts.push(`${r.unpushed} commit(s) on no remote branch; the branch stays`);
+  if (r.teardown === "run") parts.push("teardown runs first");
+  if (r.teardown === "untrusted") parts.push("teardown not trusted, skipped");
+  return parts.join("; ");
+}
+
+/** Why nothing can be removed, or `null`. */
+function planBlocked(plan: TaskCleanupPlan): string | null {
+  if (plan.blocked) return plan.blocked;
+  const repo = plan.repos.find((r) => r.blocked);
+  return repo ? `${repo.owner}/${repo.repo}: ${repo.blocked}` : null;
+}
+
+/** The confirmations the plan needs: what removing it would accept. */
+export function neededConfirmations(plan: TaskCleanupPlan): TaskConfirmed {
+  const live = plan.repos.filter((r) => !r.gone);
+  return {
+    unmerged: live.some((r) => r.merged === null),
+    unpushed: live.some((r) => r.unpushed > 0),
+    skipTeardown: live.some((r) => r.teardown === "untrusted"),
+  };
+}
+
+/** The sentence above the list of repositories. */
+export function taskCleanupQuestion(plan: TaskCleanupPlan): string {
+  const blocked = planBlocked(plan);
+  if (blocked) return `Nothing is removed: ${blocked}.`;
+  const need = neededConfirmations(plan);
+  const accepts = [
+    need.unmerged ? "the branch is not merged in every repository" : "",
+    need.unpushed ? "commits on no remote branch stay only on their kept branch" : "",
+    need.skipTeardown ? "an untrusted teardown does not run" : "",
+  ].filter(Boolean);
+  const what = `Removes the worktree of each repository and the task folder ${plan.folder}, and closes the task's space.`;
+  return accepts.length > 0 ? `${what} Note: ${accepts.join("; ")}.` : what;
+}
+
+/** The notice after a cleanup of the task. */
+export function taskCleanupSummary(report: TaskCleanupReport): string {
+  const name = taskName(report.plan.folder);
+  return report.removed
+    ? `Clean up task ${name}: removed`
+    : `Clean up task ${name}: kept, ${report.reason ?? "unknown reason"}`;
+}
+
+/** The lines for the Log tab: the summary and each repository with its note. */
+export function taskCleanupLog(report: TaskCleanupReport): { text: string; detail?: boolean }[] {
+  return [
+    { text: taskCleanupSummary(report) },
+    ...report.repos.map((r) => ({
+      text: `${r.removed ? "Removed" : "Kept"} ${r.path} (${r.owner}/${r.repo})${r.note ? `: ${r.note}` : ""}`,
+      detail: true,
+    })),
+  ];
+}
+
+/**
+ * "Clean up task…" of a multi-repo space on this Mac: reads the state of each repository, shows
+ * it in the dialog and, on the user's choice, removes the task as a whole with the confirmations
+ * the dialog showed. The backend reads every rule again and removes nothing when one fails.
+ */
+@Injectable({ providedIn: "root" })
+export class TaskFolderCleanup {
+  private readonly bridge = inject(TauriBridge);
+  private readonly spaces = inject(SpaceActions);
+  private readonly store = inject(SpacesStore);
+  private readonly log = inject(TaskLog);
+  private readonly ui = inject(UiState);
+  private readonly dialog = inject(ResultDialog);
+
+  /** The local multi-repo space `spaceId` with its folder and repositories, else `undefined`. */
+  task(spaceId: string | null): { folder: string; repos: readonly SpaceRepo[] } | undefined {
+    const space = this.store.snapshot().spaces.find((s) => s.space_id === spaceId);
+    const repos = multiRepos(space);
+    return space?.cwd && repos ? { folder: space.cwd, repos } : undefined;
+  }
+
+  /** Opens the dialog for the task of `spaceId`; resolves once it is shown (or failed). */
+  async ask(spaceId: string): Promise<void> {
+    const task = this.task(spaceId);
+    if (!task) {
+      this.spaces.notify("Clean up task: the space is not a multi-repo task on this Mac", "error");
+      return;
+    }
+    let plan: TaskCleanupPlan;
+    try {
+      plan = await this.bridge.invoke<TaskCleanupPlan>("multi_task_cleanup_plan", {
+        folder: task.folder,
+        repos: task.repos,
+      });
+    } catch (err) {
+      this.spaces.notify(`Clean up task failed: ${reasonOf(err)}`, "error");
+      return;
+    }
+    const blocked = planBlocked(plan) !== null;
+    const need = neededConfirmations(plan);
+    const confirm = need.unmerged || need.unpushed || need.skipTeardown;
+    this.dialog.show({
+      title: `Clean up task ${taskName(plan.folder)}`,
+      summary: taskCleanupQuestion(plan),
+      text: "",
+      rows: plan.repos.map((r) => ({
+        label: `${r.owner}/${r.repo} (${r.branch})`,
+        detail: repoStateText(r),
+      })),
+      ...(blocked
+        ? {}
+        : {
+            action: {
+              label: confirm ? "Remove anyway" : "Remove task",
+              run: () => void this.remove(task.folder, task.repos, need),
+            },
+          }),
+    });
+  }
+
+  /** Removes the task with `confirmed`; notifies, logs and reads the spaces again. */
+  async remove(
+    folder: string,
+    repos: readonly SpaceRepo[],
+    confirmed: TaskConfirmed,
+  ): Promise<TaskCleanupReport | null> {
+    try {
+      const report = await this.bridge.invoke<TaskCleanupReport>("multi_task_cleanup", {
+        folder,
+        repos,
+        confirmed,
+      });
+      this.log.add(taskCleanupLog(report));
+      if (!report.removed) this.ui.selectPanelTab("log");
+      this.spaces.notify(taskCleanupSummary(report), report.removed ? "success" : "error");
+      await this.store.refresh();
+      return report;
+    } catch (err) {
+      const text = `Clean up task ${taskName(folder)} failed: ${reasonOf(err)}`;
+      this.log.add([{ text }]);
+      this.spaces.notify(text, "error");
+      return null;
     }
   }
 }

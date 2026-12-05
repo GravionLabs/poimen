@@ -118,3 +118,65 @@ pub async fn multi_task_worktrees(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// The merged pull request of a task repository's branch, from the local `gh`.
+fn merged_of(r: &multi_task::TaskRepo) -> Result<Option<u64>, String> {
+    let repo = crate::github::Repo {
+        owner: r.owner.clone(),
+        name: r.repo.clone(),
+    };
+    let merged = worktree::merged_prs(&crate::github::SystemRunner, &repo)?;
+    Ok(merged
+        .iter()
+        .find(|p| p.branch == r.branch)
+        .map(|p| p.number))
+}
+
+/// The state of the multi-repo task in `folder` with the repositories `repos` (the space's
+/// `repos` field) and of each repository, for the dialog of "Clean up task" (#1440). Reads only.
+#[tauri::command]
+pub async fn multi_task_cleanup_plan(
+    backend: tauri::State<'_, crate::Shared>,
+    folder: String,
+    repos: Vec<multi_task::TaskRepo>,
+) -> Result<poimen_core::multi_task_cleanup::Plan, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        poimen_core::multi_task_cleanup::plan(
+            std::path::Path::new(&folder),
+            &repos,
+            &merged_of,
+            &get_settings().trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Removes the multi-repo task in `folder` as a whole (`multi_task_cleanup::cleanup`): every
+/// worktree, the task record and the folder, after the teardowns; its space is closed. Nothing is
+/// removed when one repository fails a rule or `confirmed` lacks a needed confirmation. Local
+/// spaces only; destructive, so only on a user action.
+#[tauri::command]
+pub async fn multi_task_cleanup(
+    backend: tauri::State<'_, crate::Shared>,
+    folder: String,
+    repos: Vec<multi_task::TaskRepo>,
+    confirmed: poimen_core::multi_task_cleanup::Confirmed,
+) -> Result<poimen_core::multi_task_cleanup::Report, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        poimen_core::multi_task_cleanup::cleanup(
+            std::path::Path::new(&folder),
+            &repos,
+            &merged_of,
+            &get_settings().trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+            confirmed,
+            &poimen_core::project_runner::SystemRunner,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

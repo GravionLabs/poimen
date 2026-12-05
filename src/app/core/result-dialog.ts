@@ -7,6 +7,8 @@ export interface ResultContent {
   summary: string;
   /** Preformatted text (captured output); may be empty. */
   text: string;
+  /** Labelled lines above the text: the state of each item (a repository of a task, #1440). */
+  rows?: { label: string; detail: string }[];
   /** Offers a second button next to "Close". */
   action?: { label: string; run: () => void };
 }

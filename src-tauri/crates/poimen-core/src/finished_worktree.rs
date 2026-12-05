@@ -126,6 +126,16 @@ pub struct Removable {
 /// own branch (or none) checked out, nothing uncommitted and every commit on a remote branch.
 /// `Err` is why it stays.
 pub fn check_local(check: &Check<'_>) -> Result<Removable, String> {
+    match local_state(check)? {
+        (removable, 0) => Ok(removable),
+        (_, n) => Err(format!("{n} commit(s) are on no remote branch")),
+    }
+}
+
+/// [`check_local`] without its last rule: the worktree as it may be removed and how many of its
+/// commits are on no remote branch (a multi-repo task asks before it removes such a worktree and
+/// then keeps the branch, #1440).
+pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
     let path = check.path;
     let root = crate::worktree::main_worktree(path)?;
     let here = canonical(path);
@@ -189,8 +199,7 @@ pub fn check_local(check: &Check<'_>) -> Result<Removable, String> {
     args.extend(["--not", "--remotes"]);
     args.extend(pushed);
     match git(path, &args)?.parse::<u64>() {
-        Ok(0) => Ok(Removable { root, branch }),
-        Ok(n) => Err(format!("{n} commit(s) are on no remote branch")),
+        Ok(n) => Ok((Removable { root, branch }, n)),
         Err(_) => Err("its commits could not be checked".into()),
     }
 }
