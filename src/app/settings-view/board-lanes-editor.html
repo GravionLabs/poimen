@@ -20,15 +20,18 @@
 <ul class="rows" aria-label="Board lanes">
   @for (lane of lanes(); track lane.id; let i = $index; let first = $first; let last = $last) {
     <li class="row-item">
-      <input
-        hx-input
-        class="color"
-        type="color"
-        [attr.name]="'color-' + lane.id"
-        [attr.aria-label]="'Color of ' + lane.name"
-        [value]="lane.color ?? '#808080'"
-        (change)="recolor(lane.id, $event)"
-      />
+      <hx-field class="cell">
+        <input
+          hx-input
+          class="color"
+          size="small"
+          type="color"
+          [attr.name]="'color-' + lane.id"
+          [attr.aria-label]="'Color of ' + lane.name"
+          [value]="lane.color ?? '#808080'"
+          (change)="recolor(lane.id, $event)"
+        />
+      </hx-field>
       @if (lane.color) {
         <button
           hx-button
@@ -42,16 +45,17 @@
           No color
         </button>
       }
-      <input
-        hx-input
-        class="name"
-        size="small"
-        type="text"
-        [attr.name]="'name-' + lane.id"
-        [attr.aria-label]="'Name of ' + lane.id"
-        [value]="lane.name"
-        (change)="rename(lane.id, $event)"
-      />
+      <hx-field class="cell name">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          [attr.name]="'name-' + lane.id"
+          [attr.aria-label]="'Name of ' + lane.id"
+          [value]="lane.name"
+          (change)="rename(lane.id, $event)"
+        />
+      </hx-field>
       <span class="id">{{ lane.id }}</span>
       <label class="check">
         <input
@@ -63,13 +67,15 @@
         />
         Start
       </label>
-      <hx-select
-        size="small"
-        [ariaLabel]="'Hint of ' + lane.name"
-        [options]="suggests"
-        [value]="lane.suggest ?? ''"
-        (valueChange)="setSuggest(lane.id, $event)"
-      />
+      <hx-field class="cell">
+        <hx-select
+          size="small"
+          [ariaLabel]="'Hint of ' + lane.name"
+          [options]="suggests"
+          [value]="lane.suggest ?? ''"
+          (valueChange)="setSuggest(lane.id, $event)"
+        />
+      </hx-field>
       <span class="actions">
         <button
           hx-button

@@ -1,11 +1,15 @@
-/* Board lanes page: one row per lane. */
+/* Board lanes page: one row per lane. The fields of a row have no visible label (aria-label). */
+.cell {
+  min-width: 0;
+}
+
 .name {
   flex: 1;
   min-width: 8rem;
 }
 
 .id {
-  font-family: var(--h-font-family-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--h-font-size-xs);
   color: var(--h-text-muted-color);
 }
