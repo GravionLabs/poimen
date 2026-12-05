@@ -370,6 +370,15 @@
             Too large to show a diff (over 120,000 changed lines or 1 MiB). Open the file in an
             external editor.
           </p>
+        } @else if (content?.state === "text" && selectedConflicted()) {
+          @defer {
+            <app-conflict-view
+              [path]="changes.selected() ?? ''"
+              [content]="content.new"
+              [jump]="jump()"
+              (staged)="stageSelected()"
+            />
+          }
         } @else if (content?.state === "text") {
           @defer {
             <app-diff-editor

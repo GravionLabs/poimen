@@ -1,0 +1,33 @@
+<div class="bar">
+  @if (conflicts().length) {
+    <span class="count" data-testid="conflict-count">{{ count() }}</span>
+    <button
+      hx-button
+      type="button"
+      size="small"
+      variant="outlined"
+      severity="secondary"
+      class="prev"
+      (click)="step(-1)"
+    >
+      Previous conflict
+    </button>
+    <button
+      hx-button
+      type="button"
+      size="small"
+      variant="outlined"
+      severity="secondary"
+      class="next"
+      (click)="step(1)"
+    >
+      Next conflict
+    </button>
+  } @else {
+    <span class="none" data-testid="no-conflicts">No conflicts left</span>
+    <button hx-button type="button" size="small" class="stage-file" (click)="staged.emit()">
+      Stage
+    </button>
+  }
+</div>
+<div class="editor"></div>
