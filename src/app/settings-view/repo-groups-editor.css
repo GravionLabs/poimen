@@ -1,0 +1,31 @@
+/* Repository groups page: the entries of a group. */
+.entries {
+  margin: var(--h-space-2) 0;
+}
+
+.entry-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.members {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.add-entry {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+  margin-top: var(--h-space-2);
+}
+
+.grow {
+  flex: 1;
+}

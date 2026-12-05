@@ -4,8 +4,10 @@ use poimen_protocol::{AttachMode, Placement, SplitDirection};
 
 mod integration;
 mod layout;
+mod skills;
 pub use integration::Integration;
 pub use layout::TrustFlag;
+pub use skills::SkillsCommand;
 
 /// A raw string: a `\` line continuation would drop the indentation of the next line.
 pub const USAGE: &str = r#"usage: poimen [<command>]
@@ -53,6 +55,12 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       the agent's status hooks and its `poimen mcp` entry
   doctor [--json] [--bundle <file>]   checks console, server, PTY host, state, agent hooks, tools;
                                       --bundle writes a local diagnostics file (never uploaded)
+  skills list [--json]                the agent guides compiled into this binary
+  skills get <topic> [--reference <name>] [--full] [--json]
+                                      prints a guide (its references are named in it); --full adds
+                                      all references. Unknown topic or reference: exit 2 with a list
+  skills install|uninstall [--agent <id>] [--dry-run] [--json]
+                                      guide stubs in the skill directory of an agent
   -V, --version                       prints the version
   attach [--control [--takeover]] <terminal>
                                       shows a terminal; observes by default, --control sends your
@@ -169,6 +177,8 @@ pub enum Command {
     },
     /// `poimen integration install|uninstall|status <kind> [--settings <path>]` (#1173).
     Integration(Integration),
+    /// `poimen skills list|get|install|uninstall` (#1344, #1345): guides compiled into the binary.
+    Skills(SkillsCommand),
     /// No arguments: the TUI.
     Tui,
     Help,
@@ -208,6 +218,11 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             Command::Doctor { .. } => {
                 return Err("`poimen doctor` checks this machine only".into());
             }
+            Command::Skills(_) => {
+                return Err(
+                    "`poimen skills` prints guides of this binary; it takes no --machine".into(),
+                );
+            }
             Command::Machines { .. } => {
                 return Err("`poimen machines` lists the machines; it takes no --machine".into());
             }
@@ -234,6 +249,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "tab" => layout::parse_tab(rest),
         "mcp" => no_more(rest, 0).map(|()| Command::Mcp),
         "doctor" => parse_doctor(rest),
+        "skills" => skills::parse(rest),
         "machines" => {
             let (json, pos) = switch(rest, "--json")?;
             no_more(&pos, 0)?;

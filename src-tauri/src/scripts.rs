@@ -5,14 +5,15 @@
 
 use agent_scripts::dir::{self, Entry, Source};
 use agent_scripts::expand;
-use notify::{EventKind, RecursiveMode, Watcher};
-use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trusted_scripts};
+use poimen_core::script_trust::{
+    ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+
+pub use poimen_core::script_watch::{Handle, resolved, watch};
 use tauri::{AppHandle, Emitter, State};
 
 /// One script file of the list.
@@ -33,6 +34,12 @@ pub struct ScriptRow {
     pub hidden: Option<String>,
     /// Project scripts only; user scripts need no trust.
     pub trust: Option<ScriptTrust>,
+    /// A trusted project script with `triggers` whose content has no schedule consent (#1357): it
+    /// runs by hand, and its schedule waits for the consent.
+    pub needs_schedule_consent: bool,
+    /// The tools of the script a triggered run does not get (#1358): the ones the harness's
+    /// triggered list leaves out. Empty without `triggers`, and for a harness with no such list.
+    pub dropped_tools: Vec<String>,
     /// The declared inputs, by name; a run asks for them first (#1094).
     pub inputs: Vec<ScriptInput>,
     /// The prompt uses `{file}`: a run needs a file.
@@ -69,14 +76,39 @@ pub(crate) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The entries of `tools` whose tool the triggered list of the harness does not hold (ADR 0020
+/// "Tools of a triggered run"). A rule that only narrows a listed tool is the runner's to judge.
+fn dropped_tools_of(harness: &str, tools: &[String]) -> Vec<String> {
+    let config = dir::user_config_dir().map(|d| d.join("config.json"));
+    let Ok(found) = agent_scripts::harness::find(harness, &[], config.as_deref()) else {
+        return Vec::new();
+    };
+    let Some(limits) = found.triggered else {
+        return Vec::new();
+    };
+    tools
+        .iter()
+        .filter(|entry| {
+            let name = entry.split('(').next().unwrap_or(entry);
+            !limits
+                .read_tools
+                .iter()
+                .chain(&limits.write_tools)
+                .any(|t| t == name)
+        })
+        .cloned()
+        .collect()
+}
+
 fn row(entry: Entry) -> ScriptRow {
     let name = entry.name().to_owned();
     let mut inputs = Vec::new();
     let (mut uses_file, mut uses_selection) = (false, false);
+    let mut dropped_tools = Vec::new();
     let (file, description, harness, triggers, errors) = match entry.script {
         Ok(s) => {
             // `{ schedule, timezone }` (ADR 0020); the library keeps the entries as written.
-            let triggers = s
+            let triggers: Vec<String> = s
                 .triggers
                 .iter()
                 .map(|t| {
@@ -88,6 +120,9 @@ fn row(entry: Entry) -> ScriptRow {
                     }
                 })
                 .collect();
+            if !triggers.is_empty() {
+                dropped_tools = dropped_tools_of(&s.harness, &s.tools);
+            }
             inputs = s
                 .inputs
                 .iter()
@@ -121,6 +156,8 @@ fn row(entry: Entry) -> ScriptRow {
         errors,
         hidden: None,
         trust: None,
+        needs_schedule_consent: false,
+        dropped_tools,
         inputs,
         uses_file,
         uses_selection,
@@ -180,7 +217,12 @@ pub fn list_scripts(
                 let relative = format!("{}/{}", dir::PROJECT_SCRIPTS, script.file_name);
                 // A file that cannot be read matches no stored hash.
                 let content = std::fs::read(&script.path).unwrap_or_default();
-                script.trust = Some(script_trust(trusted, &text(root), &relative, &content));
+                let trust = script_trust(trusted, &text(root), &relative, &content);
+                script.needs_schedule_consent = trust == ScriptTrust::Trusted
+                    && !script.triggers.is_empty()
+                    && script.errors.is_empty()
+                    && !schedule_consent(trusted, &text(root), &relative, &content);
+                script.trust = Some(trust);
             }
             script
         })
@@ -210,114 +252,6 @@ pub async fn scripts_list(dir: Option<String>) -> Result<ScriptList, String> {
 fn watched_dirs(space_dir: Option<&Path>) -> Vec<PathBuf> {
     let project = space_dir.map(|d| dir::project_root(d).join(dir::PROJECT_SCRIPTS));
     project.into_iter().chain(dir::user_scripts_dir()).collect()
-}
-
-/// `path` with its deepest existing ancestor (or itself) resolved, as events carry resolved paths.
-fn resolved(path: &Path) -> PathBuf {
-    for ancestor in path.ancestors() {
-        if let Ok(real) = ancestor.canonicalize() {
-            return match path.strip_prefix(ancestor) {
-                Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
-                _ => real,
-            };
-        }
-    }
-    path.to_owned()
-}
-
-/// What to watch for `target`: the directory and its parent when it exists (so that its removal is
-/// seen), else its deepest existing ancestor, in which its parents appear.
-fn watch_points(target: &Path) -> Vec<PathBuf> {
-    if target.is_dir() {
-        return [Some(target), target.parent()]
-            .into_iter()
-            .flatten()
-            .map(Path::to_owned)
-            .collect();
-    }
-    let existing = target.ancestors().skip(1).find(|a| a.is_dir());
-    existing.map(Path::to_owned).into_iter().collect()
-}
-
-/// Whether a change of `path` can change what `target` holds: the directory, a file in it, or one
-/// of its ancestors.
-fn concerns(path: &Path, target: &Path) -> bool {
-    target.starts_with(path) || path.parent() == Some(target)
-}
-
-enum Msg {
-    Changed,
-    Stop,
-}
-
-/// A running watch of the script directories; dropping it stops the thread and the watcher.
-pub struct Handle {
-    stop: Sender<Msg>,
-}
-
-impl Drop for Handle {
-    fn drop(&mut self) {
-        let _ = self.stop.send(Msg::Stop);
-    }
-}
-
-/// Watches what exists of `targets`, dropping the watches of `before`. Returns what is watched.
-fn arm(watcher: &mut impl Watcher, targets: &[PathBuf], before: &[PathBuf]) -> Vec<PathBuf> {
-    for path in before {
-        // Fails for a removed directory, whose watch is gone already.
-        let _ = watcher.unwatch(path);
-    }
-    let mut points: Vec<PathBuf> = targets.iter().flat_map(|t| watch_points(t)).collect();
-    points.sort();
-    points.dedup();
-    points.retain(|p| watcher.watch(p, RecursiveMode::NonRecursive).is_ok());
-    points
-}
-
-/// Calls `changed` after a file of one of the directories `targets` is added, changed or removed
-/// (bursts coalesced). A directory that does not exist (yet) is followed through its ancestors.
-pub fn watch(targets: &[PathBuf], changed: impl Fn() + Send + 'static) -> Option<Handle> {
-    let targets: Vec<PathBuf> = targets.iter().map(|t| resolved(t)).collect();
-    let (tx, rx) = mpsc::channel();
-    let notifier = tx.clone();
-    let filter = targets.clone();
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        // Reading a file is an access event: reacting to it would reload forever.
-        if let Ok(event) = event
-            && !matches!(event.kind, EventKind::Access(_))
-            && event
-                .paths
-                .iter()
-                .any(|p| filter.iter().any(|t| concerns(p, t)))
-        {
-            let _ = notifier.send(Msg::Changed);
-        }
-    })
-    .ok()?;
-    let mut armed = arm(&mut watcher, &targets, &[]);
-    std::thread::spawn(move || {
-        while let Ok(Msg::Changed) = rx.recv() {
-            // A burst of writes becomes one call: wait until the channel is quiet for a moment.
-            let mut stopped = false;
-            loop {
-                match rx.recv_timeout(Duration::from_millis(60)) {
-                    Ok(Msg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        stopped = true;
-                        break;
-                    }
-                    Ok(Msg::Changed) => {}
-                    Err(mpsc::RecvTimeoutError::Timeout) => break,
-                }
-            }
-            if stopped {
-                break;
-            }
-            // Directories may have appeared or gone: watch them before the list is read again.
-            armed = arm(&mut watcher, &targets, &armed);
-            changed();
-        }
-    });
-    Some(Handle { stop: tx })
 }
 
 /// The running watches by space directory (empty without one).
@@ -354,6 +288,12 @@ pub mod edit;
 
 #[path = "scripts_run.rs"]
 pub mod run;
+
+#[path = "scripts_schedule.rs"]
+pub mod schedule;
+
+#[path = "scripts_remote.rs"]
+pub mod remote;
 
 #[cfg(test)]
 #[path = "scripts_tests.rs"]

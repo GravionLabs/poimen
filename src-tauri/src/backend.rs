@@ -81,6 +81,8 @@ pub struct LayoutRequest<'a> {
     pub env: Option<&'a std::collections::BTreeMap<String, String>>,
     /// The issue the new space is linked to (a task start, #1478).
     pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
+    /// The lane the new space starts in (a task start, #1605); an older server ignores it.
+    pub status: Option<&'a str>,
 }
 
 /// A layout the backend builds into an existing space itself (poimen-server's
@@ -221,6 +223,33 @@ pub trait Backend: Send + Sync {
     fn close_space(&self, space_id: &str) -> Result<(), String>;
     /// Renames a space; the label must not be blank.
     fn rename_space(&self, space_id: &str, label: &str) -> Result<(), String>;
+    /// `space.set_status` (ADR 0028): the board lane and rank of a space, before the space
+    /// `before` of the same server (the end of the lane without it). A server that does not know
+    /// the request answers `unknown_method`.
+    fn set_space_status(
+        &self,
+        _space_id: &str,
+        _status: &str,
+        _before: Option<&str>,
+    ) -> Result<(), String> {
+        Err("this backend has no space status".into())
+    }
+    /// `terminal.processes` (#1608): the processes of a terminal's tree, read now. A server that
+    /// does not know the request answers `unknown_method`.
+    fn terminal_processes(
+        &self,
+        _terminal_id: &str,
+    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String> {
+        Err("this backend has no process list".into())
+    }
+    /// `terminal.resources` (#1609): the short history and last peaks of a terminal's memory and
+    /// CPU load. A server that does not know the request answers `unknown_method`.
+    fn terminal_resources(
+        &self,
+        _terminal_id: &str,
+    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String> {
+        Err("this backend has no resource history".into())
+    }
     /// A new terminal in a space (a new tab); returns its id.
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String>;
     /// A new terminal in a space that runs `argv` (a program and its arguments, never through a

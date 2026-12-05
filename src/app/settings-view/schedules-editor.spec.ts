@@ -48,6 +48,24 @@ const LIST: ScheduleList = {
   ],
 };
 
+const SCRIPT = {
+  key: "script|/repo|.agents/scripts/tidy.md|0 9 * * *|UTC",
+  kind: "script" as const,
+  cron: "0 9 * * *",
+  timezone: "UTC",
+  dir: "/repo",
+  mode: ".agents/scripts/tidy.md",
+  root: "/repo",
+  path: ".agents/scripts/tidy.md",
+  enabled: true,
+  next_ms: new Date(2026, 0, 11, 9, 0).getTime(),
+  last: {
+    outcome: "failed" as const,
+    at_ms: new Date(2026, 0, 10, 9, 0).getTime(),
+    reason: "exit 3",
+  },
+};
+
 async function setup(answer: () => unknown = () => LIST) {
   tauri.reset();
   tauri.answer("schedules_list", answer);
@@ -78,6 +96,67 @@ describe("SchedulesEditor", () => {
       "Last: skipped: paused (2026-01-10 09:00)",
       "Last: No run yet",
     ]);
+  });
+
+  it("lists the schedule of an agent script in its own group with the same switch (#1358)", async () => {
+    const fixture = await setup(() => ({ ...LIST, schedules: [...LIST.schedules, SCRIPT] }));
+    const host = fixture.nativeElement as HTMLElement;
+    // The command group is unchanged.
+    expect(texts(host, "schedule-next")).toEqual(["Next: 2026-01-11 09:00", "Next: Off"]);
+    expect(texts(host, "script-next")).toEqual(["Next: 2026-01-11 09:00"]);
+    expect(texts(host, "script-last")).toEqual(["Last: failed: exit 3 (2026-01-10 09:00)"]);
+    const box = host.querySelector<HTMLInputElement>(
+      '[aria-label="Run .agents/scripts/tidy.md in /repo"]',
+    )!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await fixture.whenStable();
+    expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+      { root: "/repo", path: ".agents/scripts/tidy.md", enabled: false },
+    ]);
+    expect(tauri.calls("set_schedule_enabled")).toEqual([]);
+  });
+
+  it("lists the schedule of a machine's script with the machine and switches it there (#1599)", async () => {
+    const remote = { ...SCRIPT, key: "box|" + SCRIPT.key, machine: "box" };
+    const fixture = await setup(() => ({ ...LIST, schedules: [SCRIPT, remote] }));
+    const host = fixture.nativeElement as HTMLElement;
+    // The same root and path on this machine and on the machine are two scripts.
+    expect(texts(host, "script-next").length).toBe(2);
+    expect(texts(host, "script-machine")).toEqual(["box"]);
+    const box = host.querySelector<HTMLInputElement>(
+      '[aria-label="Run .agents/scripts/tidy.md in /repo on box"]',
+    )!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await fixture.whenStable();
+    expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+      { root: "box::/repo", path: ".agents/scripts/tidy.md", enabled: false },
+    ]);
+  });
+
+  it("says why a script is not scheduled and shows a switched off one as off", async () => {
+    const waiting = { ...SCRIPT, reason: "the harness copilot cannot run", next_ms: undefined };
+    const off = { ...SCRIPT, path: ".agents/scripts/b.md", enabled: false, next_ms: undefined };
+    const host = (await setup(() => ({ ...LIST, schedules: [waiting, off] })))
+      .nativeElement as HTMLElement;
+    expect(texts(host, "script-next")).toEqual(["Next: Not scheduled", "Next: Off"]);
+    expect(texts(host, "script-reason")).toEqual(["Not scheduled: the harness copilot cannot run"]);
+  });
+
+  it("puts a script switch back that could not be written", async () => {
+    const fixture = await setup(() => ({ ...LIST, schedules: [SCRIPT] }));
+    tauri.answer("set_script_schedule_enabled", () => {
+      throw "triggers.disabledScripts is not an object";
+    });
+    const host = fixture.nativeElement as HTMLElement;
+    const box = host.querySelector<HTMLInputElement>(
+      '[aria-label="Run .agents/scripts/tidy.md in /repo"]',
+    )!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(box.checked).toBe(true));
   });
 
   it("switches a schedule off and reads the list again", async () => {

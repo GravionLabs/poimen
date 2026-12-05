@@ -251,12 +251,19 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     let ping = client
         .ping()
         .unwrap_or_else(|e| panic!("{ctx}: ping failed with {e}"));
+    // Protocols 14 (#1096, `schedule.register` and script schedules in `schedule.list`) and 15
+    // (#1359, the handoff of a machine's script schedule) are steps the app handles through
+    // `Incompatible`: the last release (0.50.0) speaks 13. Lower the step by one with each
+    // release, and set this to `PROTOCOL_VERSION` again once a release with protocol 15 is the
+    // last one.
     assert_eq!(
-        ping.protocol, PROTOCOL_VERSION,
-        "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: the app \
-         would report it as incompatible (docs/agents/backend-and-server.md, \"Compatibility with \
-         the last release\")",
-        ping.protocol, ping.version
+        ping.protocol,
+        PROTOCOL_VERSION - 2,
+        "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: the \
+         expected step is two protocol versions (docs/agents/backend-and-server.md, \"Compatibility \
+         with the last release\")",
+        ping.protocol,
+        ping.version
     );
 
     let space = client.create_space("work", &old.dir.work()).unwrap().id;

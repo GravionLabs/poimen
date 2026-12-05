@@ -141,11 +141,31 @@ fn shutdown_ends_the_terminals_removes_the_socket_and_runs_the_hook() {
 }
 
 #[test]
+fn a_second_shutdown_while_the_first_waits_only_answers() {
+    let env = Env::new("shutdown-twice");
+    let config = env.config();
+    let server = Server::bind(config.clone()).unwrap();
+    let (done_tx, done_rx) = mpsc::channel();
+    server.on_shutdown(move || done_tx.send(()).unwrap());
+    env.dir.serve(server);
+    let client = Client::new(&config.socket);
+
+    // The second request arrives while the first waits for its answer to go out: it must not
+    // shut down again after the first released the lock (a test guard removes the directory then).
+    client.shutdown_keeping_terminals().unwrap();
+    client.shutdown().unwrap();
+
+    done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let log = std::fs::read_to_string(config.state_file.with_file_name("server.log")).unwrap();
+    assert_eq!(log.matches("shutting down").count(), 1, "{log}");
+}
+
+#[test]
 fn ping_reports_the_protocol_version() {
     let env = Env::new("ping");
     let client = start(&env.dir, &env.config());
     let ping = client.ping().unwrap();
-    assert_eq!(ping.protocol, 13);
+    assert_eq!(ping.protocol, 15);
     assert_eq!(ping.pid, std::process::id());
 }
 

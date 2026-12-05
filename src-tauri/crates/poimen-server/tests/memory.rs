@@ -1,4 +1,5 @@
-//! `terminal.list` carries the resident memory of a terminal's process tree (#971).
+//! `terminal.list` carries the resident memory (#971) and the CPU load (#1607) of a terminal's
+//! process tree.
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
@@ -7,7 +8,7 @@ mod server_dir;
 use server_dir::ServerDir;
 
 use poimen_client::Client;
-use poimen_client::protocol::TerminalCreate;
+use poimen_client::protocol::{MemoryKind, TerminalCreate};
 use poimen_server::{Config, PtyHost, Server};
 
 #[test]
@@ -59,4 +60,13 @@ fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
     let (r, e) = (find(&running), find(&exited));
     assert!(r.memory_bytes.is_some_and(|b| b > 0), "{r:?}");
     assert_eq!(e.memory_bytes, None);
+    let kind = if cfg!(target_os = "linux") {
+        MemoryKind::Pss
+    } else {
+        MemoryKind::Rss
+    };
+    assert_eq!(r.memory_kind, Some(kind));
+    assert_eq!(e.memory_kind, None);
+    assert!(r.cpu_percent.is_some(), "{r:?}");
+    assert_eq!(e.cpu_percent, None);
 }

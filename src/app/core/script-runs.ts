@@ -1,19 +1,25 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import type { BackendEvent } from "./backend";
 import { EditorTabs, SCRIPTS_TAB, previewPath } from "./editor-tabs";
+import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { PreviewSelections } from "./preview-selection";
+import type { MachineEvent } from "./remote-spaces";
 import {
   inputStart,
   missingInputs,
   runBlock,
   runEnd,
   type RunContext,
+  type ScriptAsk,
   type ScriptPlace,
   type ScriptRow,
   type ScriptRunOutcome,
+  type ScriptTrustOutcome,
+  type TrustAnswer,
 } from "./scripts";
+import { splitId } from "./snapshot";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
 import { TauriBridge } from "./tauri";
@@ -35,20 +41,25 @@ export interface InputsRequest extends Pending {
   busy: boolean;
 }
 
-/** The trust dialog of a script: what was read, whose hash a yes stores. */
-export interface ScriptTrustRequest extends Pending {
-  name: string;
-  path: string;
-  text: string;
-  hash: string;
-  changed: boolean;
+/**
+ * The trust dialog of a script: what was read, whose hash a yes stores. `run` is the run that
+ * asked; `null` when the Scripts tab opened it for the schedule consent (#1357).
+ */
+export interface ScriptTrustRequest extends ScriptAsk {
+  run: Pending | null;
+  /** The space directory and the file name of the project script. */
+  dir: string;
+  file: string;
+  /** The qualified space of a machine's script (#1599): the trust is stored for that machine. */
+  remoteSpace?: string;
 }
 
 /**
  * Runs agent scripts by hand (#1094, ADR 0019 "poimen as a host"): asks for the declared inputs,
  * asks for trust of a project script, starts the run in a new pane of the space and reports how it
  * ended in the notification center. Everything that decides (trust, the hash, the arguments) is
- * `scripts_run`'s; this only collects the answers and passes them on.
+ * `scripts_run`'s, for a space of a machine `scripts_remote_run`'s (#1097, the run is a terminal on
+ * that machine); this only collects the answers and passes them on.
  */
 @Injectable({ providedIn: "root" })
 export class ScriptRuns {
@@ -59,6 +70,7 @@ export class ScriptRuns {
   private readonly selections = inject(PreviewSelections);
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly entries = inject(ScriptEntries);
+  private readonly machines = inject(Machines);
 
   private readonly _inputs = signal<InputsRequest | null>(null);
   /** The inputs dialog; `null` when closed. */
@@ -66,7 +78,7 @@ export class ScriptRuns {
   private readonly _trust = signal<ScriptTrustRequest | null>(null);
   /** The trust question; `null` when none. */
   readonly trust = this._trust.asReadonly();
-  /** Panes of runs that are on, by terminal id, with the script's name. */
+  /** Panes of runs that are on, by terminal id (qualified for a machine), with the script's name. */
   private readonly running = new Map<string, string>();
   /** Exits seen for a terminal not yet known as a run: the end can come before the start resolves. */
   private readonly early = new Map<string, number | null | undefined>();
@@ -95,13 +107,22 @@ export class ScriptRuns {
   private listen(): void {
     if (this.listening) return;
     this.listening = true;
-    void this.bridge.listen<BackendEvent>("backend", (event) => this.onEvent(event));
+    void this.bridge.listen<BackendEvent>("backend", (event) => this.onEvent(event, null));
+    void this.bridge.listen<MachineEvent>("machine:event", (event) =>
+      this.onEvent(event, event.machine),
+    );
   }
 
-  /** Starts a script of the palette in the focused space; a remote space runs nothing (#1097). */
+  /** Why a run in `spaceId` cannot start: its machine is not connected (#693), or `runBlock`. */
+  blockOf(row: ScriptRow, spaceId: string): string | null {
+    const remote = splitId(spaceId).machine !== undefined;
+    return this.machines.blockedReason(spaceId) ?? runBlock(row, this.context(), remote);
+  }
+
+  /** Starts a script of the palette in the focused space, also one of a machine (#1097). */
   startFocused(entry: ScriptEntry): void {
     const space = this.entries.space();
-    if (space?.dir && !space.remote) {
+    if (space?.dir) {
       this.start(entry.row, entry.place, space.spaceId, space.dir);
     } else this.spaces.notify(`Script: ${entry.row.name}: there is no focused space`);
   }
@@ -112,7 +133,7 @@ export class ScriptRuns {
    */
   start(row: ScriptRow, place: ScriptPlace, spaceId: string, dir: string): void {
     const context = this.context();
-    const blocked = runBlock(row, context);
+    const blocked = this.blockOf(row, spaceId);
     if (blocked) {
       this.spaces.notify(`Script: ${row.name}: ${blocked}`);
       return;
@@ -153,62 +174,161 @@ export class ScriptRuns {
     this._inputs.set(null);
   }
 
-  /** The answer to the trust dialog; a no starts nothing. */
-  async answerTrust(trust: boolean): Promise<void> {
+  /**
+   * The answer to the trust dialog. Cancel stores and starts nothing; "manual" trusts without the
+   * schedule consent, "schedule" with it (#1357). A run that asked starts after the trust.
+   */
+  async answerTrust(answer: TrustAnswer): Promise<void> {
     const request = this._trust();
     this._trust.set(null);
-    if (request && trust) await this.submit(request, request.hash);
+    if (!request || answer === "cancel") return;
+    const schedule = answer === "schedule" && request.schedule !== null;
+    if (request.run) await this.submit(request.run, request.hash, schedule);
+    else await this.storeTrust(request, schedule);
   }
 
-  private async submit(pending: Pending, trustedHash: string | null): Promise<void> {
+  /**
+   * The trust dialog for the schedule consent of a project script, opened from the Scripts tab
+   * ("Schedule needs consent"): no run follows the answer.
+   */
+  async askSchedule(row: ScriptRow, dir: string, spaceId?: string): Promise<void> {
+    // A space of a machine reads the file there and keeps its trust for that machine (#1599).
+    const remoteSpace =
+      spaceId !== undefined && splitId(spaceId).machine !== undefined ? spaceId : undefined;
+    const where = remoteSpace === undefined ? {} : { remoteSpace };
+    try {
+      const ask =
+        remoteSpace === undefined
+          ? await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", { dir, file: row.fileName })
+          : await this.bridge.invoke<ScriptAsk>("scripts_remote_trust_ask", {
+              spaceId: remoteSpace,
+              dir,
+              file: row.fileName,
+            });
+      this._trust.set({ ...ask, run: null, dir, file: row.fileName, ...where });
+    } catch (err) {
+      this.spaces.fail(`Script: ${row.name}: ${errorText(err)}`);
+    }
+  }
+
+  private async storeTrust(request: ScriptTrustRequest, schedule: boolean): Promise<void> {
+    const { dir, file, hash, name, remoteSpace } = request;
+    const where = remoteSpace === undefined ? {} : { remoteSpace };
+    let outcome: ScriptTrustOutcome;
+    try {
+      outcome =
+        remoteSpace === undefined
+          ? await this.bridge.invoke<ScriptTrustOutcome>("scripts_trust", {
+              dir,
+              file,
+              hash,
+              schedule,
+            })
+          : await this.bridge.invoke<ScriptTrustOutcome>("scripts_remote_trust", {
+              spaceId: remoteSpace,
+              dir,
+              file,
+              hash,
+              schedule,
+            });
+    } catch (err) {
+      this.spaces.fail(`Script: ${name} was not trusted: ${errorText(err)}`);
+      return;
+    }
+    if (outcome.status === "ask") {
+      this._trust.set({ ...outcome, run: null, dir, file, ...where });
+      return;
+    }
+    this.reportSchedule(name, outcome.scheduleError);
+  }
+
+  /** A trust was stored, but the local server did not take the schedule. */
+  private reportSchedule(name: string, error: string | undefined): void {
+    if (error) this.spaces.fail(`Script: ${name}: the schedule could not be registered: ${error}`);
+  }
+
+  private async submit(
+    pending: Pending,
+    trustedHash: string | null,
+    schedule = false,
+  ): Promise<void> {
     const { row, place, spaceId, dir, inputs, context } = pending;
     let outcome: ScriptRunOutcome;
     this.starting++;
     // Before the first start, so a run that ends at once is still reported.
     this.listen();
+    const machine = splitId(spaceId).machine;
+    const activeFile = row.usesFile ? context.file : null;
     try {
-      outcome = await this.bridge.invoke<ScriptRunOutcome>("scripts_run", {
-        spaceId,
-        dir,
-        place,
-        file: row.fileName,
-        inputs,
-        activeFile: row.usesFile ? context.file : null,
-        selection: row.usesSelection ? context.selection : null,
-        trustedHash,
-      });
+      outcome =
+        machine === undefined
+          ? await this.bridge.invoke<ScriptRunOutcome>("scripts_run", {
+              spaceId,
+              dir,
+              place,
+              file: row.fileName,
+              inputs,
+              activeFile,
+              selection: row.usesSelection ? context.selection : null,
+              trustedHash,
+              schedule,
+            })
+          : await this.bridge.invoke<ScriptRunOutcome>("scripts_remote_run", {
+              spaceId,
+              dir,
+              file: row.fileName,
+              inputs,
+              activeFile,
+              trustedHash,
+              schedule,
+            });
     } catch (err) {
       this.starting--;
       if (this.starting === 0) this.early.clear();
-      const reason = err && typeof err === "object" && "message" in err ? err.message : err;
-      this.spaces.fail(`Script: ${row.name} did not start: ${String(reason)}`);
+      this.spaces.fail(`Script: ${row.name} did not start: ${errorText(err)}`);
       return;
     }
     this.starting--;
     if (outcome.status === "ask") {
       if (this.starting === 0) this.early.clear();
-      this._trust.set({ ...pending, ...outcome });
+      this._trust.set({ ...outcome, run: pending, dir, file: row.fileName });
       return;
     }
+    this.reportSchedule(outcome.name, outcome.scheduleError);
+    // The end notification names the machine of a remote run.
+    const name = machine === undefined ? outcome.name : `${outcome.name} on ${machine}`;
     if (this.early.has(outcome.terminalId)) {
       const end = runEnd(this.early.get(outcome.terminalId));
-      this.notifications.recordScriptRun(outcome.terminalId, outcome.name, end, Date.now());
-    } else this.running.set(outcome.terminalId, outcome.name);
+      this.notifications.recordScriptRun(outcome.terminalId, name, end, Date.now());
+    } else this.running.set(outcome.terminalId, name);
     if (this.starting === 0) this.early.clear();
     await this.store.refresh();
   }
 
-  private onEvent(event: BackendEvent): void {
+  /** An event of this machine's server (`machine` null) or of a machine's (#1097). */
+  private onEvent(event: BackendEvent | MachineEvent, machine: string | null): void {
     if (event.kind !== "terminal.exited") return;
-    const id = event.data?.terminal_id;
-    const name = id === undefined ? undefined : this.running.get(id);
-    if (id === undefined) return;
+    const own = event.data?.terminal_id;
+    if (own === undefined) return;
+    const id = machine === null ? own : `${machine}::${own}`;
+    const name = this.running.get(id);
     if (name === undefined) {
       // Kept while a start is in flight; `submit` matches it when the start resolves.
-      if (this.starting > 0) this.early.set(id, event.data?.exit_code);
+      if (this.starting > 0) this.early.set(id, exitCode(event));
       return;
     }
     this.running.delete(id);
-    this.notifications.recordScriptRun(id, name, runEnd(event.data?.exit_code), Date.now());
+    this.notifications.recordScriptRun(id, name, runEnd(exitCode(event)), Date.now());
   }
+}
+
+/** The text of an error of a command. */
+function errorText(err: unknown): string {
+  const reason = err && typeof err === "object" && "message" in err ? err.message : err;
+  return String(reason);
+}
+
+/** The exit code of a `terminal.exited` event; `null`/`undefined`: ended by a signal. */
+function exitCode(event: BackendEvent | MachineEvent): number | null | undefined {
+  return (event.data as { exit_code?: number | null } | null)?.exit_code;
 }

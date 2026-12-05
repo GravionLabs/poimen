@@ -249,3 +249,207 @@ fn an_unreachable_server_is_an_error_naming_it() {
     .unwrap_err();
     assert!(m.contains("not reachable"), "{m}");
 }
+
+fn skills(args: &[&str]) -> std::process::Output {
+    poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        .arg("skills")
+        .args(args)
+        .env_remove("POIMEN_SOCKET")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn skills_list_names_the_topic_and_its_references() {
+    let o = skills(&["list"]);
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.contains("poimen  "), "{text}");
+    assert!(text.contains("--reference mcp"), "{text}");
+    assert!(text.contains(&format!("poimen {}", env!("CARGO_PKG_VERSION"))));
+}
+
+#[test]
+fn skills_get_ends_with_the_next_step_and_the_version() {
+    let o = skills(&["get", "poimen"]);
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    let mut lines = text.lines().rev();
+    assert_eq!(
+        lines.next(),
+        Some(format!("poimen {}", env!("CARGO_PKG_VERSION")).as_str())
+    );
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .starts_with("Next: poimen skills get poimen --reference ")
+    );
+
+    let j: Value = serde_json::from_slice(&skills(&["get", "poimen", "--json"]).stdout).unwrap();
+    assert_eq!(j["topic"], "poimen");
+    assert_eq!(j["version"], env!("CARGO_PKG_VERSION"));
+    assert!(j["text"].as_str().unwrap().starts_with("# poimen"));
+}
+
+#[test]
+fn skills_get_a_reference_and_full() {
+    let o = skills(&["get", "poimen", "--reference", "sessions"]);
+    assert!(o.status.success());
+    assert!(
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .starts_with("# poimen sessions")
+    );
+    let full = String::from_utf8(skills(&["get", "poimen", "--full"]).stdout).unwrap();
+    assert!(full.contains("# poimen mcp") && full.contains("# poimen commands"));
+}
+
+#[test]
+fn skills_unknown_topic_or_reference_exits_2_with_the_list() {
+    let o = skills(&["get", "nope"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        err.contains("unknown topic `nope`") && err.contains("poimen  "),
+        "{err}"
+    );
+
+    let o = skills(&["get", "poimen", "--reference", "nope"]);
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        err.contains("unknown reference `nope`") && err.contains("commands, sessions, mcp"),
+        "{err}"
+    );
+}
+
+/// `poimen skills <args>` with `home` as the home directory and no config file (#1345).
+fn skills_in(home: &std::path::Path, args: &[&str]) -> std::process::Output {
+    poimen_core::gui_path::command(env!("CARGO_BIN_EXE_poimen"))
+        .arg("skills")
+        .args(args)
+        .env("HOME", home)
+        .env_remove("POIMEN_SOCKET")
+        .output()
+        .unwrap()
+}
+
+fn stub_of(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(".claude/skills/poimen/SKILL.md")
+}
+
+fn manifest_of(home: &std::path::Path) -> Value {
+    let text = std::fs::read_to_string(home.join(".claude/skills/.poimen-skills.json")).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn skills_install_writes_the_stubs_of_present_agents_only() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join(".claude")).unwrap();
+    let dry = skills_in(home.path(), &["install", "--dry-run", "--json"]);
+    assert!(dry.status.success());
+    let plan: Value = serde_json::from_slice(&dry.stdout).unwrap();
+    assert_eq!(plan["agents"][0]["agent"], "claude");
+    assert_eq!(plan["agents"][0]["files"][0]["action"], "write");
+    assert!(!stub_of(home.path()).exists(), "a dry run writes nothing");
+
+    let o = skills_in(home.path(), &["install"]);
+    assert!(o.status.success(), "{o:?}");
+    let text = std::fs::read_to_string(stub_of(home.path())).unwrap();
+    assert!(text.contains("poimen skills get poimen"), "{text}");
+    assert_eq!(
+        manifest_of(home.path())["files"]["poimen/SKILL.md"],
+        poimen_core::trust::sha256_hex(&text)
+    );
+    assert!(
+        !home.path().join(".copilot").exists(),
+        "copilot is not set up"
+    );
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(out.contains("write"), "{out}");
+
+    let again = String::from_utf8(skills_in(home.path(), &["install"]).stdout).unwrap();
+    assert!(again.contains("unchanged"), "{again}");
+}
+
+#[test]
+fn skills_install_updates_an_untouched_copy_and_keeps_a_changed_one() {
+    let home = tempfile::tempdir().unwrap();
+    let skills = home.path().join(".claude/skills");
+    std::fs::create_dir_all(skills.join("poimen")).unwrap();
+    // The stub of an older version, untouched since poimen wrote it.
+    let old = "old stub\n";
+    std::fs::write(stub_of(home.path()), old).unwrap();
+    let manifest =
+        serde_json::json!({"files": {"poimen/SKILL.md": poimen_core::trust::sha256_hex(old)}});
+    std::fs::write(skills.join(".poimen-skills.json"), manifest.to_string()).unwrap();
+    let o = skills_in(home.path(), &["install", "--agent", "claude"]);
+    assert!(String::from_utf8(o.stdout).unwrap().contains("update"));
+    let current = std::fs::read_to_string(stub_of(home.path())).unwrap();
+    assert!(current.contains("poimen skills get poimen"));
+
+    // Changed by the user: kept with a note, by install and by uninstall.
+    std::fs::write(stub_of(home.path()), "my own text\n").unwrap();
+    let o = skills_in(home.path(), &["install", "--agent", "claude"]);
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(
+        out.contains("skip") && out.contains("changed since poimen wrote it"),
+        "{out}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(stub_of(home.path())).unwrap(),
+        "my own text\n"
+    );
+    let o = skills_in(home.path(), &["uninstall"]);
+    assert!(String::from_utf8(o.stdout).unwrap().contains("skip"));
+    assert!(stub_of(home.path()).exists());
+}
+
+#[test]
+fn skills_uninstall_removes_only_unchanged_stubs() {
+    let home = tempfile::tempdir().unwrap();
+    assert!(
+        skills_in(home.path(), &["install", "--agent", "copilot"])
+            .status
+            .success()
+    );
+    assert!(
+        skills_in(home.path(), &["install", "--agent", "claude"])
+            .status
+            .success()
+    );
+    let user_file = home.path().join(".claude/skills/poimen/notes.md");
+    std::fs::write(&user_file, "mine").unwrap();
+
+    let o = skills_in(home.path(), &["uninstall", "--json"]);
+    assert!(o.status.success());
+    let j: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let agents: Vec<_> = j["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["agent"].clone())
+        .collect();
+    assert_eq!(agents, ["claude", "copilot"]);
+    assert!(!stub_of(home.path()).exists());
+    assert!(user_file.exists(), "a file poimen did not write stays");
+    assert!(!home.path().join(".copilot/skills/poimen").exists());
+    assert!(
+        !home
+            .path()
+            .join(".claude/skills/.poimen-skills.json")
+            .exists()
+    );
+
+    let o = skills_in(home.path(), &["uninstall"]);
+    assert!(
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .contains("no poimen skill stubs installed")
+    );
+    let o = skills_in(home.path(), &["install", "--agent", "nope"]);
+    assert_eq!(o.status.code(), Some(2));
+}

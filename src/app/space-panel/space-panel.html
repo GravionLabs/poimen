@@ -2,7 +2,7 @@
   class="resizer"
   role="separator"
   aria-orientation="vertical"
-  aria-label="Resize space panel"
+  aria-label="Resize project panel"
   tabindex="0"
   [attr.aria-valuenow]="panel.width()"
   [attr.aria-valuemin]="minWidth"
@@ -21,29 +21,11 @@
   } @else if (!space.cwd) {
     <p class="note">This space has no directory.</p>
   } @else {
-    <div class="sections">
-      @for (section of sections(); track section.id) {
-        @let open = !panel.collapsed().has(section.id);
-        <section [attr.aria-label]="section.title">
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="section-toggle"
-            [attr.aria-expanded]="open"
-            (click)="panel.toggleSection(section.id)"
-          >
-            <app-icon [name]="open ? 'chevronDown' : 'chevronRight'" [size]="14" />
-            {{ section.title }}
-          </button>
-          @if (open) {
-            <ng-container [ngComponentOutlet]="section.component" />
-          }
-        </section>
-      }
-    </div>
+    @if (views.shown(); as view) {
+      <section class="view" [attr.aria-label]="view.title">
+        <ng-container [ngComponentOutlet]="view.component" />
+      </section>
+    }
   }
 } @else {
   <p class="empty">No space is active</p>

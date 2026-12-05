@@ -58,6 +58,8 @@ export interface TrustPending {
   env?: Record<string, string>;
   /** The issue the new space is linked to (a task start, #1478). */
   issue?: SpaceIssue;
+  /** The space starts in the start lane of the board (a task start, #1605). */
+  start?: boolean;
   /** Runs once the space exists, also after the trust answer (a task tab in the space). */
   after?: (outcome: SpaceOutcome) => Promise<void>;
   /** Set when no space is created: "trust" calls it with the answer instead of `create_space`. */
@@ -280,6 +282,7 @@ export class SpaceActions {
     after?: (outcome: SpaceOutcome) => Promise<void>,
     env?: Record<string, string>,
     issue?: SpaceIssue,
+    start?: boolean,
   ): Promise<SpaceOutcome | undefined> {
     this._error.set(null);
     this._busy.set(true);
@@ -291,6 +294,8 @@ export class SpaceActions {
         command,
         ...(env ? { env } : {}),
         ...(issue ? { issue } : {}),
+        // The backend reads the lane flagged `start` of the user's lanes; none: no status.
+        ...(start ? { start } : {}),
       });
       this._open.set(false);
       if (outcome.trust) {
@@ -301,6 +306,7 @@ export class SpaceActions {
           command,
           env,
           issue,
+          start,
           after,
           request: outcome.trust,
         });
@@ -347,6 +353,7 @@ export class SpaceActions {
       pending.after,
       pending.env,
       pending.issue,
+      pending.start,
     );
   }
 

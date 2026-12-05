@@ -11,7 +11,6 @@ import { PaletteVisibility } from "./palette-visibility";
 import { isHidden, sourceShown } from "./palette-settings";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
-import { runBlock } from "./scripts";
 import { ProjectEntries, isSkill, type DetectedEntry, type ProjectEntry } from "./project-entries";
 import type { Terminal } from "./snapshot";
 import type { ShortcutAction } from "./shortcuts";
@@ -26,7 +25,10 @@ import {
   type PaletteSource,
   type PaletteTab,
 } from "./palette-tabs";
+import { SpaceBoardMove } from "./space-board-move";
 import { offeredFor, type Snippet } from "./snippets-model";
+import { PanelViews } from "../space-panel/panel-views";
+import { commandView } from "../space-panel/project-rail";
 import { SpacesStore } from "./spaces-store";
 import { UiState } from "./ui-state";
 
@@ -62,6 +64,7 @@ export interface PoimenCommand {
     | "sortSpacesRecent"
     | "sortSpacesNow"
     | "startTask"
+    | "startMultiTask"
     | "newSpace"
     | "newWorktreeSpace"
     | "resumeSession"
@@ -75,6 +78,8 @@ export interface PoimenCommand {
     | "agentScript"
     | "agentAction"
     | "snippet"
+    | "openSpaceBoard"
+    | "moveSpaceToLane"
     | "prAction";
   title: string;
 }
@@ -107,8 +112,12 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "jump", title: "Jump to…" },
   { id: "nextWaiting", title: "Next Waiting Agent" },
   { id: "openAgents", title: "Open Agents" },
+  { id: "openSpaceBoard", title: "Open Space Board" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
-  { id: "toggleSpacePanel", title: "Toggle Space Panel" },
+  { id: "toggleSpacePanel", title: "Toggle Project Panel" },
+  { id: "toggleProjectFiles", title: "Toggle Project Files" },
+  { id: "toggleProjectChanges", title: "Toggle Project Changes" },
+  { id: "toggleProjectChecks", title: "Toggle Project Checks" },
   { id: "nextTab", title: "Next Tab" },
   { id: "previousTab", title: "Previous Tab" },
   { id: "showShortcuts", title: "Keyboard Shortcuts" },
@@ -129,6 +138,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "markUnread", title: "Mark Agent as Unread" },
   { id: "showSpaceOverview", title: "Show Space Overview" },
   { id: "startTask", title: "Start task from issue…" },
+  { id: "startMultiTask", title: "Start multi-repo task…" },
   { id: "openTerminalHere", title: "Open terminal in the selected folder" },
   { id: "resumeSession", title: "Resume session..." },
   { id: "openInEditor", title: "Open in Editor" },
@@ -157,6 +167,8 @@ export interface PaletteItem {
   agentActionId?: string;
   /** A write on the open pull request (`command` is `prAction`). */
   prAction?: PrAction;
+  /** The lane id of "Move Space to <lane>" (`command` is `moveSpaceToLane`, #1603). */
+  moveToLane?: string;
   /** A saved prompt or command (`command` is `snippet`). */
   snippet?: Snippet;
   /** The project file is not trusted: running the entry asks first. */
@@ -204,6 +216,8 @@ export class CommandPalette {
   private readonly store = inject(SpacesStore);
   private readonly scripts = inject(ScriptEntries);
   private readonly scriptRuns = inject(ScriptRuns);
+  private readonly board = inject(SpaceBoardMove);
+  private readonly panelViews = inject(PanelViews);
 
   private readonly _open = signal(false);
   private readonly _query = signal("");
@@ -220,7 +234,9 @@ export class CommandPalette {
         (this.settings.settings().sidebarSort === "manual" ||
           (c.id !== "moveSpaceUp" && c.id !== "moveSpaceDown")) &&
         // A loop starts on this Mac only (#746): a space on a machine has no such entry.
-        (c.id !== "deliverMilestone" || this.activePane()?.machine === undefined),
+        (c.id !== "deliverMilestone" || this.activePane()?.machine === undefined) &&
+        // A view the active space has not (no repository, no pull request) is not offered (#1632).
+        (commandView(c.id) === undefined || this.panelViews.has(commandView(c.id)!)),
     ).map((c): PaletteItem => ({
       key: `command:${c.id}`,
       title: c.title,
@@ -252,6 +268,7 @@ export class CommandPalette {
         c.id === "sortSpacesRecent" ||
         c.id === "sortSpacesNow" ||
         c.id === "startTask" ||
+        c.id === "startMultiTask" ||
         c.id === "newSpace" ||
         c.id === "newWorktreeSpace" ||
         c.id === "resumeSession" ||
@@ -265,6 +282,8 @@ export class CommandPalette {
         c.id === "agentScript" ||
         c.id === "agentAction" ||
         c.id === "snippet" ||
+        c.id === "openSpaceBoard" ||
+        c.id === "moveSpaceToLane" ||
         c.id === "startIssueTask" ||
         c.id === "prAction"
           ? ""
@@ -277,6 +296,7 @@ export class CommandPalette {
     ...this.detectedItems(),
     ...this.scriptItems(),
     ...this.snippetItems(),
+    ...this.laneItems(),
     ...this.issueTaskItems(),
     ...this.agentActions.entries().map((e): PaletteItem => ({
       key: `agentAction:${e.action.id}`,
@@ -352,12 +372,13 @@ export class CommandPalette {
 
   /**
    * "Script: <name>" per agent script of the focused space and the user (#1094). One that needs
-   * `{file}` or `{selection}` without an open file preview is disabled with the reason.
+   * `{file}` or `{selection}` without an open file preview is disabled with the reason, and so is
+   * every script of a machine that is not connected and one that needs `{selection}` there (#1097).
    */
   private scriptItems(): PaletteItem[] {
-    const context = this.scriptRuns.context();
+    const spaceId = this.scripts.space()?.spaceId ?? "";
     return this.scripts.entries().map((entry) => {
-      const disabled = runBlock(entry.row, context);
+      const disabled = this.scriptRuns.blockOf(entry.row, spaceId);
       return {
         key: `agentScript:${entry.place}:${entry.row.path}`,
         title: `Script: ${entry.row.name}`,
@@ -375,6 +396,26 @@ export class CommandPalette {
   activePane(): Terminal | undefined {
     const id = this.tabs?.activeId();
     return id != null && tabKind(id) === "pane" ? this.store.panes().get(id) : undefined;
+  }
+
+  /** "Move Space to <lane>" per lane of the board, for the space of the active pane (#1603). */
+  private laneItems(): PaletteItem[] {
+    const spaceId = this.activePane()?.space_id;
+    const card = spaceId ? this.board.cards().find((c) => c.spaceId === spaceId) : undefined;
+    if (!card) return [];
+    const blocked = this.board.blockedReason(card);
+    const current = this.board.laneOf(card);
+    return this.board.lanes().map((lane) => ({
+      key: `moveSpaceToLane:${lane.id}`,
+      title: `Move Space to ${lane.name}`,
+      shortcut: "",
+      command: "moveSpaceToLane",
+      source: "poimen",
+      moveToLane: lane.id,
+      ...(blocked || lane.id === current
+        ? { disabled: blocked ?? `The space is already in ${lane.name}` }
+        : {}),
+    }));
   }
 
   /** "Snippet: <label>" per saved snippet that suits the active pane (an agent one needs an agent). */

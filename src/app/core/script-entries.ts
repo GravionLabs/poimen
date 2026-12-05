@@ -1,7 +1,11 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { EditorTabs } from "./editor-tabs";
+import { scriptRoot } from "./pinned-scripts-model";
+import type { MachineEvent } from "./remote-spaces";
 import {
   focusedScriptSpace,
+  scriptsChangedRoot,
+  scriptsListCall,
   type ScriptList,
   type ScriptPlace,
   type ScriptRow,
@@ -19,9 +23,9 @@ export interface ScriptEntry {
 
 /**
  * The scripts of the focused space and of the user, for the palette (#1094): project and user
- * scripts with the precedence of the Scripts tab, invalid and hidden ones left out. A remote
- * space has none (#1097). The space is the one the Scripts tab shows, so it is the same while a
- * file preview is the active tab.
+ * scripts with the precedence of the Scripts tab, invalid and hidden ones left out. A space of a
+ * machine has the project scripts its server lists (#1097). The space is the one the Scripts tab
+ * shows, so it is the same while a file preview is the active tab.
  */
 @Injectable({ providedIn: "root" })
 export class ScriptEntries {
@@ -32,6 +36,7 @@ export class ScriptEntries {
   /** The list of the focused space as last read; `null` before the first read or without a space. */
   readonly listing = this.list.asReadonly();
   private dir: string | undefined;
+  private machine: string | null = null;
   private listening = false;
   private seq = 0;
 
@@ -57,8 +62,9 @@ export class ScriptEntries {
   /** Reads the scripts of the focused space again (the palette opens; a file may have changed). */
   async reload(): Promise<void> {
     const space = this.space();
-    const dir = space && !space.remote ? space.dir : undefined;
+    const dir = space?.dir;
     this.dir = dir;
+    this.machine = space?.machine ?? null;
     const seq = ++this.seq;
     if (dir === undefined) {
       this.list.set(null);
@@ -67,11 +73,18 @@ export class ScriptEntries {
     if (!this.listening) {
       this.listening = true;
       void this.bridge.listen<ScriptsChanged>("scripts", (e) => {
-        if (e.dir === this.dir) void this.reload();
+        if (this.machine === null && e.dir === this.dir) void this.reload();
+      });
+      void this.bridge.listen<MachineEvent>("machine:event", (e) => {
+        const root = scriptsChangedRoot(e);
+        if (root === null || e.machine !== this.machine) return;
+        const listed = scriptRoot(this.list()?.projectDir);
+        if (listed === null || listed === root) void this.reload();
       });
     }
+    const call = scriptsListCall(space);
     try {
-      const list = await this.bridge.invoke<ScriptList>("scripts_list", { dir });
+      const list = await this.bridge.invoke<ScriptList>(call.command, call.args);
       if (seq === this.seq) this.list.set(list);
     } catch {
       if (seq === this.seq) this.list.set(null);

@@ -1,0 +1,12 @@
+<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor">
+  @for (bar of bars; track bar) {
+    <rect
+      [attr.x]="(bar - 1) * 3.5"
+      [attr.y]="10 - bar * 3 - 0.5"
+      width="2.5"
+      [attr.height]="bar * 3"
+      stroke-width="1"
+      [attr.fill]="bar <= tier ? 'currentColor' : 'none'"
+    />
+  }
+</svg>

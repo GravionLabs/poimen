@@ -12,6 +12,50 @@ fn memory_bytes_of_a_terminal_is_optional() {
 }
 
 #[test]
+fn cpu_percent_of_a_terminal_is_optional() {
+    let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running"});
+    let old: Terminal = serde_json::from_value(base.clone()).unwrap();
+    assert_eq!(old.cpu_percent, None);
+    assert_eq!(serde_json::to_value(&old).unwrap(), base);
+    let mut with = base;
+    with["cpu_percent"] = json!(42);
+    let t: Terminal = serde_json::from_value(with.clone()).unwrap();
+    assert_eq!(t.cpu_percent, Some(42));
+    assert_eq!(serde_json::to_value(&t).unwrap(), with);
+}
+
+#[test]
+fn listening_ports_of_a_terminal_are_optional() {
+    let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running"});
+    let old: Terminal = serde_json::from_value(base.clone()).unwrap();
+    assert_eq!(old.listening_ports, None);
+    assert_eq!(serde_json::to_value(&old).unwrap(), base);
+    for ports in [json!([]), json!([3000, 8080])] {
+        let mut with = base.clone();
+        with["listening_ports"] = ports.clone();
+        let t: Terminal = serde_json::from_value(with.clone()).unwrap();
+        assert_eq!(json!(t.listening_ports), ports);
+        assert_eq!(serde_json::to_value(&t).unwrap(), with);
+    }
+}
+
+#[test]
+fn ports_changed_event_parses() {
+    let line = r#"{"event":"terminal.ports_changed","data":{"terminal_id":"t1","listening_ports":[5173]}}"#;
+    let ServerLine::Event(event) = parse_server_line(line).unwrap() else {
+        panic!("not an event");
+    };
+    assert_eq!(
+        event,
+        Event::TerminalPortsChanged {
+            terminal_id: "t1".into(),
+            listening_ports: vec![5173],
+        }
+    );
+    assert_eq!(serde_json::to_string(&event).unwrap(), line);
+}
+
+#[test]
 fn agent_info_times_are_additive() {
     let old: AgentInfo = serde_json::from_value(json!({"status":"idle"})).unwrap();
     assert_eq!((old.reported_at, old.status_since), (None, None));
@@ -621,4 +665,19 @@ fn an_ended_terminal_with_a_session_to_resume_is_from_history_and_hibernated() {
         ("claude", "abc", 5)
     );
     assert_eq!(serde_json::to_value(&t).unwrap(), wire);
+}
+
+#[test]
+fn memory_kind_of_a_terminal_is_optional() {
+    let base = json!({"id":"t1","space_id":"s1","name":"zsh","cwd":"/","cols":80,"rows":24,"status":"running","memory_bytes":1024});
+    let old: Terminal = serde_json::from_value(base.clone()).unwrap();
+    assert_eq!(old.memory_kind, None);
+    assert_eq!(serde_json::to_value(&old).unwrap(), base);
+    for (text, kind) in [("pss", MemoryKind::Pss), ("rss", MemoryKind::Rss)] {
+        let mut with = base.clone();
+        with["memory_kind"] = json!(text);
+        let t: Terminal = serde_json::from_value(with.clone()).unwrap();
+        assert_eq!(t.memory_kind, Some(kind));
+        assert_eq!(serde_json::to_value(&t).unwrap(), with);
+    }
 }

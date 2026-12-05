@@ -14,7 +14,8 @@ use std::time::Duration;
 use poimen_client::agent::{self, PromptResult};
 use poimen_client::protocol::{
     self as wire, AgentStatus, AttachMode, DetachReason, ErrorCode, Event, Node, PROTOCOL_VERSION,
-    Space, SpaceApplyLayout, SpaceCreate, SpaceList, Tab, TabSplit, Terminal, TerminalCreate,
+    SpaceApplyLayout, SpaceCreate, SpaceList, TabSplit, Terminal, TerminalCreate, TerminalProcess,
+    TerminalResourcesResult,
 };
 use poimen_client::{Client, ClientError};
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ use crate::backend::{
     StreamRequest,
 };
 use answers::{applied, laid_out, trust_answer};
-use snapshot_terminal::snapshot_terminal;
+use snapshot_terminal::{number, snapshot_terminal, tabs_of};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
 mod answers;
@@ -191,6 +192,8 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
             // The space's own directory, so a space without terminals is still found by it.
             cwd: Some(space.cwd.clone()).filter(|c| !c.is_empty()),
             issue: space.issue.clone(),
+            status: space.status.clone(),
+            status_order: space.status_order,
         });
         let mut placed = HashSet::new();
         let mut count = 0;
@@ -244,27 +247,6 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
         }
     }
     snapshot
-}
-
-/// The 1-based number of the record at `index`.
-fn number(index: usize) -> u32 {
-    u32::try_from(index + 1).unwrap_or(u32::MAX)
-}
-
-/// The tabs of `space`: those of its `tabs` order first, then any other tab of the space.
-fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> {
-    let mine = |t: &&Tab| t.space_id == space.id;
-    let mut ordered: Vec<&Tab> = space
-        .tabs
-        .iter()
-        .filter_map(|id| layout.tabs.iter().filter(mine).find(|t| &t.tab_id == id))
-        .collect();
-    for tab in layout.tabs.iter().filter(mine) {
-        if !ordered.iter().any(|t| t.tab_id == tab.tab_id) {
-            ordered.push(tab);
-        }
-    }
-    ordered
 }
 
 /// The status of the most urgent terminal, `unknown` for none.
@@ -399,14 +381,11 @@ impl Backend for PoimenBackend {
             command: request.command.map(str::to_owned),
             env,
             issue: request.issue.cloned(),
+            status: request.status.map(str::to_owned),
             ..SpaceCreate::with_layout(request.label, request.cwd)
         };
-        Some(
-            self.client
-                .create_space_with(&params)
-                .map(laid_out)
-                .map_err(text),
-        )
+        let sent = self.client.create_space_with(&params);
+        Some(sent.map(laid_out).map_err(text))
     }
 
     /// `space.apply_layout`: the server builds the space's resolved layout (or the preset) into
@@ -437,6 +416,21 @@ impl Backend for PoimenBackend {
             .rename_space(space_id, label)
             .map(drop)
             .map_err(text)
+    }
+
+    fn set_space_status(&self, id: &str, status: &str, before: Option<&str>) -> Result<(), String> {
+        let sent = self.client.set_space_status(id, status, before);
+        sent.map(drop).map_err(crate::space_status::error_text)
+    }
+
+    fn terminal_processes(&self, id: &str) -> Result<Vec<TerminalProcess>, String> {
+        let read = self.client.terminal_processes(id);
+        read.map_err(crate::space_status::error_text)
+    }
+
+    fn terminal_resources(&self, id: &str) -> Result<TerminalResourcesResult, String> {
+        let read = self.client.terminal_resources(id);
+        read.map_err(crate::space_status::error_text)
     }
 
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
@@ -832,6 +826,7 @@ pub fn backend_event(event: &Event) -> BackendEvent {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use poimen_client::protocol::{Space, Tab};
     use std::io::{BufRead, BufReader, Write};
     use std::path::PathBuf;
     use std::sync::mpsc;
@@ -1816,25 +1811,6 @@ mod tests {
         assert!(!lock(&log).iter().any(|l| l.starts_with("terminal.create")));
     }
 
-    #[test]
-    fn sent_text_ends_with_enter_and_a_blank_label_falls_back_to_the_directory() {
-        let (backend, log, _dir) = backend_for("input", vec![], false);
-        backend.send_input("t1", "claude").unwrap();
-        assert_eq!(params_of(&log, "terminal.input")["data"], "claude\r");
-        backend.rename_terminal("t1", Some("  ")).unwrap();
-        assert_eq!(params_of(&log, "terminal.rename")["name"], "api");
-    }
-
-    #[test]
-    fn renaming_the_only_terminal_of_a_tab_renames_the_tab_too() {
-        let (backend, log, _dir) = backend_for("rename-alone", vec![], false);
-        backend.rename_terminal("t1", Some(" build ")).unwrap();
-        assert_eq!(
-            params_of(&log, "tab.rename"),
-            json!({"tab_id": "tab1", "name": "build"})
-        );
-    }
-
     /// A backend whose server renames terminals but fails `failing` (`space.list` or
     /// `tab.rename`).
     fn backend_failing(
@@ -1937,6 +1913,8 @@ mod tests {
 
     #[path = "../../poimen_backend_env_tests.rs"]
     mod env_tests;
+    #[path = "../../poimen_backend_terminal_tests.rs"]
+    mod terminal_tests;
     use env_tests::layout_request;
 
     #[test]
@@ -2065,7 +2043,7 @@ mod tests {
         let info = backend.info().unwrap();
         assert_eq!(
             (info.version.as_str(), info.protocol, info.supported),
-            ("0.9.0", Some(13), 13)
+            ("0.9.0", Some(15), 15)
         );
     }
 

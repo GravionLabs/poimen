@@ -5,7 +5,9 @@
 //! time, two runs of a schedule never overlap, and the global pause and the runs per day limit
 //! hold. Only the user config is read: nothing of a project starts anything.
 //!
-//! Agent script schedules (#1096) use this scheduler too; they are not built yet.
+//! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
+//! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
+//! handed to an app at their due times (`remote.rs`, #1359).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -26,8 +28,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod remote;
+mod script_runs;
+mod scripts;
 pub(crate) use alerts::Alerts;
 use alerts::Subject;
+use scripts::Registrations;
+pub(crate) use scripts::ScriptRegistration;
 
 use crate::{
     ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal,
@@ -105,6 +112,8 @@ impl StoredSchedule {
 pub(crate) struct Persisted {
     pub(crate) list: Vec<StoredSchedule>,
     pub(crate) alerts: Alerts,
+    /// The registered script schedules (#1096).
+    pub(crate) scripts: Vec<ScriptRegistration>,
 }
 
 /// Schedules without alerts.
@@ -112,7 +121,7 @@ impl From<Vec<StoredSchedule>> for Persisted {
     fn from(list: Vec<StoredSchedule>) -> Self {
         Self {
             list,
-            alerts: Alerts::default(),
+            ..Self::default()
         }
     }
 }
@@ -128,16 +137,40 @@ pub(crate) struct State {
     halted: bool,
     /// What no app has acknowledged yet.
     alerts: Alerts,
+    /// The registered script schedules (#1096).
+    scripts: Registrations,
+    /// The `agent-scripts` runner of script runs; `None` looks for it (#1597), tests set a fake.
+    runner: Option<std::path::PathBuf>,
+    /// The script schedules of remote machines (#1359).
+    remote: remote::Remote,
+    /// When the pending due times of `remote` were last sent to the apps.
+    announced: remote::Announced,
 }
 
 impl State {
     pub(crate) fn load(stored: Persisted) -> Self {
-        let Persisted { list, alerts } = stored;
+        let Persisted {
+            list,
+            alerts,
+            scripts,
+        } = stored;
+        let (remote, scripts): (Vec<_>, Vec<_>) =
+            scripts.into_iter().partition(|r| r.machine.is_some());
         Self {
             entries: list.into_iter().map(|s| (s.key.clone(), s)).collect(),
             starting: HashSet::new(),
             halted: false,
             alerts,
+            scripts: scripts
+                .into_iter()
+                .map(|r| ((r.root.clone(), r.path.clone()), r))
+                .collect(),
+            runner: None,
+            remote: remote
+                .into_iter()
+                .map(|r| (remote::key_of(&r), r))
+                .collect(),
+            announced: remote::Announced::default(),
         }
     }
 
@@ -149,11 +182,22 @@ impl State {
         Persisted {
             list: self.entries.values().cloned().collect(),
             alerts: self.alerts.clone(),
+            scripts: (self.scripts.values())
+                .chain(self.remote.values())
+                .cloned()
+                .collect(),
         }
     }
 
     /// Records the end of the run in `terminal_id`; `false` when no run is in it.
     pub(crate) fn ended(&mut self, terminal_id: &str, exit_code: Option<u32>, now: u64) -> bool {
+        if self
+            .scripts
+            .values_mut()
+            .any(|r| r.ended(&mut self.alerts, terminal_id, exit_code, now))
+        {
+            return true;
+        }
         for entry in self.entries.values_mut() {
             let Some(run) = entry
                 .runs
@@ -397,6 +441,8 @@ impl Shared {
             // A thread each: a slow precheck holds up no other schedule.
             thread::spawn(move || shared.run_due(d));
         }
+        self.sweep_scripts(&config, now);
+        self.sweep_remote(&config, now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.
@@ -538,11 +584,12 @@ impl Shared {
 /// Ends the runs whose terminal is gone or has exited without the server noting it (closed, or
 /// ended while no server ran).
 fn end_lost_runs(inner: &mut Inner, now: u64) -> bool {
-    let lost: Vec<(String, Option<u32>)> = inner
-        .schedules
+    let state = &inner.schedules;
+    let lost: Vec<(String, Option<u32>)> = state
         .entries
         .values()
         .flat_map(|e| &e.runs)
+        .chain(state.scripts.values().flat_map(|r| &r.runs))
         .filter(|r| r.outcome == ScheduleOutcome::Running)
         .filter_map(
             |r| match inner.terminals.iter().find(|t| t.info.id == r.terminal_id) {
@@ -557,11 +604,28 @@ fn end_lost_runs(inner: &mut Inner, now: u64) -> bool {
     !lost.is_empty()
 }
 
-/// `schedule.list`: the schedules of the user config with what the server keeps of them.
+/// `schedule.list`: the schedules of the user config with what the server keeps of them, then
+/// the registered script schedules (#1096).
 fn list(shared: &Shared) -> ApiResult {
     let config = configured(shared.home.as_deref()).unwrap_or_default();
+    let trusted = shared
+        .home
+        .as_deref()
+        .map(poimen_core::script_trust::trusted_scripts)
+        .unwrap_or_default();
     let now = shared.clock_ms();
+    let registrations: Vec<ScriptRegistration> = lock(&shared.inner)
+        .schedules
+        .scripts
+        .values()
+        .cloned()
+        .collect();
+    // Read outside the lock: each lists by reading its file.
+    let scripts = registrations
+        .iter()
+        .flat_map(|r| scripts::infos(r, &config, &trusted, now));
     let inner = lock(&shared.inner);
+    let remote = remote::infos(&inner.schedules.remote, &config, &trusted, now);
     let schedules = config
         .list
         .iter()
@@ -580,8 +644,11 @@ fn list(shared: &Shared) -> ApiResult {
                     .flatten(),
                 last: entry.and_then(|e| e.last.clone()),
                 runs: entry.map(|e| e.runs.clone()).unwrap_or_default(),
+                ..ScheduleInfo::default()
             }
         })
+        .chain(scripts)
+        .chain(remote)
         .collect();
     Ok(json!(ScheduleList {
         paused: config.paused,
@@ -595,6 +662,11 @@ pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
         "schedule.list" => list(shared),
         "schedule.alerts" => alerts(shared),
         "schedule.ack_alerts" => ack_alerts(shared, parsed(request)?),
+        "schedule.register" => scripts::register(shared, parsed(request)?),
+        "schedule.unregister" => scripts::unregister(shared, parsed(request)?),
+        "schedule.claim" => remote::claim(shared, parsed(request)?),
+        "schedule.started" => remote::started(shared, parsed(request)?),
+        "schedule.ended" => remote::ended(shared, parsed(request)?),
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
 }
@@ -617,6 +689,13 @@ fn ack_alerts(shared: &Shared, params: ScheduleAckAlerts) -> ApiResult {
 }
 
 impl Server {
+    /// Replaces the `agent-scripts` runner of scheduled script runs (#1597); tests give a fake
+    /// before `serve`.
+    #[doc(hidden)]
+    pub fn set_script_runner(&self, runner: impl Into<std::path::PathBuf>) {
+        lock(&self.shared.inner).schedules.runner = Some(runner.into());
+    }
+
     /// Replaces the clock of the scheduler (milliseconds since the epoch); tests give their own
     /// before `serve`.
     #[doc(hidden)]

@@ -30,6 +30,9 @@ fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
         hook_agent: None,
         status_history: Vec::new(),
         memory_bytes: None,
+        memory_kind: None,
+        cpu_percent: None,
+        listening_ports: None,
         from_history: false,
     }
 }
@@ -77,6 +80,8 @@ fn model() -> Model {
         spaces: vec![
             Space {
                 issue: None,
+                status: None,
+                status_order: None,
                 id: "s1".into(),
                 name: "work".into(),
                 cwd: "/home/u/work".into(),
@@ -85,6 +90,8 @@ fn model() -> Model {
             },
             Space {
                 issue: None,
+                status: None,
+                status_order: None,
                 id: "s2".into(),
                 name: "empty".into(),
                 cwd: "/srv".into(),
@@ -296,6 +303,8 @@ fn configured_rows_show_tokens_and_notifications() {
 fn repo_space(id: &str, name: &str, cwd: &str) -> Space {
     Space {
         issue: None,
+        status: None,
+        status_order: None,
         id: id.into(),
         name: name.into(),
         cwd: cwd.into(),
@@ -581,6 +590,8 @@ fn attention_sort_ranks_by_the_most_urgent_agent_then_by_name() {
     for (id, name) in [("s3", "Zed"), ("s4", "Mid"), ("s5", "Alpha")] {
         m.spaces.push(Space {
             issue: None,
+            status: None,
+            status_order: None,
             id: id.into(),
             name: name.into(),
             cwd: "/srv".into(),
@@ -641,6 +652,8 @@ fn name_sort_moves_a_later_space_first_and_manual_keeps_server_order() {
     m.terminals.push(term("t9", "s3", "z", "/srv"));
     m.spaces.push(Space {
         issue: None,
+        status: None,
+        status_order: None,
         id: "s3".into(),
         name: "Alpha 9".into(),
         cwd: "/srv".into(),

@@ -116,6 +116,17 @@
               }
             </button>
           </span>
+        } @else if (seg.terminalId; as terminalId) {
+          @if (seg.sep && !chip) {
+            <span class="text">· </span>
+          }
+          <app-terminal-resources
+            [text]="seg.text"
+            [terminalId]="terminalId"
+            [tip]="seg.tip ?? ''"
+            [dim]="seg.dim"
+            [tabbable]="!!nav && nav === stopSignal()"
+          />
         } @else {
           <span
             class="text"
@@ -156,6 +167,9 @@
     (contextmenu)="askMenu($event, 'pane', d.row.pane.terminal_id)"
   >
     <app-icon class="icon" [name]="kindIcon(d.row)" [size]="16" [label]="kindLabel(d.row)" />
+    @if (modelTier(d.row); as t) {
+      <app-model-bars [tier]="t" [hx-tooltip]="kindLabel(d.row)" />
+    }
     <span class="main">
       @for (line of d.lines; track $index) {
         <span class="line">
@@ -496,6 +510,13 @@
             [ngTemplateOutletContext]="{ $implicit: line, label: label() }"
           />
         </span>
+      }
+      @if (ports(); as tags) {
+        @if (tags.length) {
+          <div class="ports" role="group" aria-label="Listening ports">
+            <app-port-tags [tags]="tags" [tabbable]="stopSignal() === id()" />
+          </div>
+        }
       }
       <div class="body" role="none">
         @for (child of rows(); track child.key) {

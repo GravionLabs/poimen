@@ -19,11 +19,14 @@ import { NotificationCenter } from "./notification-center";
 import { PreviewSelections } from "./preview-selection";
 import { ScriptEntries } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
+import { SpaceBoardMove } from "./space-board-move";
 import type { ScriptList, ScriptRow } from "./scripts";
 import { SpaceActions } from "./space-actions";
 import type { Snapshot } from "./snapshot";
+import { PanelViews } from "../space-panel/panel-views";
 import { SpacesStore } from "./spaces-store";
 import { Keymap } from "./keymap";
+import { Machines } from "./machines";
 import { UI_STORAGE, UiState } from "./ui-state";
 import { DEFAULT_SETTINGS, SettingsStore } from "./settings";
 import type { Snippet } from "./snippets-model";
@@ -79,6 +82,10 @@ describe("CommandPalette", () => {
         ProjectEntries,
         ScriptEntries,
         ScriptRuns,
+        Machines,
+        SpaceBoardMove,
+        // The test space has no repository and no pull request: only Files is offered.
+        { provide: PanelViews, useValue: { has: (id: string) => id === "files" } },
         PreviewSelections,
         NotificationCenter,
         PaletteVisibility,
@@ -243,7 +250,48 @@ describe("CommandPalette", () => {
     palette.open();
     const items = palette.items();
     expect(items[0]).toMatchObject({ command: "newTerminal" });
-    expect(items.map((i) => i.command)).toEqual(POIMEN_COMMANDS.map((c) => c.id));
+    const commands = items.map((i) => i.command).filter((c) => c !== "moveSpaceToLane");
+    // The test space has no repository and no pull request: only the Files view is offered.
+    const withoutViews = POIMEN_COMMANDS.filter(
+      (c) => c.id !== "toggleProjectChanges" && c.id !== "toggleProjectChecks",
+    );
+    expect(commands).toEqual(withoutViews.map((c) => c.id));
+  });
+
+  it("offers Toggle Project Files, and Changes and Checks only while the space has them (#1632)", () => {
+    palette.open();
+    const titles = palette.items().map((i) => i.title);
+    expect(titles).toContain("Toggle Project Files");
+    expect(titles).not.toContain("Toggle Project Changes");
+    expect(titles).not.toContain("Toggle Project Checks");
+    expect(palette.items().find((i) => i.command === "toggleProjectFiles")?.shortcut).toBe("");
+  });
+
+  it("offers Move Space to <lane> for the space of the active pane, not into its own lane (#1603)", () => {
+    palette.open();
+    const lanes = () => palette.items().filter((i) => i.command === "moveSpaceToLane");
+    expect(lanes().map((i) => i.title)).toEqual([
+      "Move Space to Todo",
+      "Move Space to In progress",
+      "Move Space to In review",
+      "Move Space to Done",
+    ]);
+    // A space without a status is in the first lane already.
+    expect(lanes().map((i) => [i.moveToLane, !!i.disabled])).toEqual([
+      ["todo", true],
+      ["in-progress", false],
+      ["in-review", false],
+      ["done", false],
+    ]);
+    active.set(null);
+    expect(lanes()).toEqual([]);
+  });
+
+  it("offers Open Space Board", () => {
+    palette.open();
+    expect(palette.items().find((i) => i.command === "openSpaceBoard")).toMatchObject({
+      title: "Open Space Board",
+    });
   });
 
   it("offers the sort commands, and Move Space only in manual mode", async () => {
@@ -425,6 +473,8 @@ describe("CommandPalette", () => {
       inputs: [],
       usesFile: false,
       usesSelection: false,
+      needsScheduleConsent: false,
+      droppedTools: [],
       ...more,
     });
     const list = (more: Partial<ScriptList>): ScriptList => ({

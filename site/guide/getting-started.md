@@ -31,7 +31,7 @@ Leave the tab and do something else. When the agent needs you, its tab and sideb
 ## Where to go next
 
 - [Spaces and layouts](/guide/spaces): sidebar, tabs, splits, templates and the project file.
-- [Files and editor](/guide/files): the space panel, the pane editor and file preview.
+- [Files and editor](/guide/files): the Project panel, the pane editor and file preview.
 - [Agents](/guide/agents): status, attention, prompts, subagents, tokens and hibernation.
 - [GitHub and tasks](/guide/github): pull requests, issues, milestones and starting a task from an issue.
 - [Runs](/guide/runs): the deliver loop and other agent runs.

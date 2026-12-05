@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { ScriptRuns } from "../core/script-runs";
+import { scheduleTime } from "../core/schedules-model";
+import type { TrustAnswer, TriggerAsk } from "../core/scripts";
 import { SpaceActions } from "../core/space-actions";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { HxButton } from "@gravionlabs/helix-ui";
@@ -8,7 +10,9 @@ import { HxButton } from "@gravionlabs/helix-ui";
  * Asks whether to trust the project file of a repository before its commands run. Lists every
  * command of the file; nothing was created or run yet. The script variant (#1094, ADR 0019) asks
  * the same for one project agent script and shows its frontmatter and prompt as one read of the
- * file, the read whose hash a yes stores.
+ * file, the read whose hash a yes stores. For a script with `triggers` it also asks the schedule
+ * consent of ADR 0020 (#1357): the schedule, the statement and the tools of a triggered run, with
+ * "Trust for manual runs only" as a choice of its own.
  */
 @Component({
   selector: "app-trust-dialog",
@@ -21,8 +25,14 @@ export class TrustDialog {
   protected readonly actions = inject(SpaceActions);
   protected readonly scripts = inject(ScriptRuns);
 
-  protected answerScript(trust: boolean): void {
-    void this.scripts.answerTrust(trust);
+  protected answerScript(answer: TrustAnswer): void {
+    void this.scripts.answerTrust(answer);
+  }
+
+  /** `0 9 * * * (UTC)`, then the next run or why the trigger cannot be read. */
+  protected trigger(t: TriggerAsk): string {
+    const when = t.error ?? (t.nextMs === null ? "never" : `next ${scheduleTime(t.nextMs)}`);
+    return `${t.cron} (${t.timezone}): ${when}`;
   }
 
   protected answer(answer: "trust" | "without" | "cancel"): void {

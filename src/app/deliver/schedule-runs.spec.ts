@@ -22,7 +22,7 @@ beforeAll(() => {
 
 afterEach(() => TestBed.resetTestingModule());
 
-async function setup(runs: unknown[]) {
+async function setup(runs: unknown[], extra: Record<string, unknown> = {}) {
   tauri.reset();
   tauri.answer("schedules_list", () => ({
     paused: false,
@@ -35,11 +35,16 @@ async function setup(runs: unknown[]) {
         mode: "loop",
         enabled: true,
         runs,
+        ...extra,
       },
     ],
   }));
+  const panes = new Map([
+    ["t2", {}],
+    ["box::t7", {}],
+  ]);
   TestBed.configureTestingModule({
-    providers: [{ provide: SpacesStore, useValue: { panes: signal(new Map([["t2", {}]])) } }],
+    providers: [{ provide: SpacesStore, useValue: { panes: signal(panes) } }],
   });
   TestBed.overrideComponent(ScheduleRuns, {
     set: {
@@ -86,5 +91,24 @@ describe("ScheduleRuns", () => {
     expect(buttons.length).toBe(1);
     buttons[0]!.click();
     expect(chosen).toEqual(["t2"]);
+  });
+
+  it("names the machine of a remote script's run and opens its qualified terminal (#1599)", async () => {
+    const run = { terminal_id: "t7", due_ms: 0, started_ms: 1, outcome: "running" };
+    const fixture = await setup([run], {
+      kind: "script",
+      root: "/srv/app",
+      path: ".agents/scripts/nightly.md",
+      mode: ".agents/scripts/nightly.md",
+      machine: "box",
+    });
+    const chosen: string[] = [];
+    fixture.componentInstance.paneChosen.subscribe((id) => chosen.push(id));
+    const host = fixture.nativeElement as HTMLElement;
+    const line = host.querySelector("li")!.textContent!.replace(/\s+/g, " ");
+    expect(line).toContain("schedule");
+    expect(host.querySelector("[data-testid=run-machine]")?.textContent?.trim()).toBe("box");
+    host.querySelector("button")!.click();
+    expect(chosen).toEqual(["box::t7"]);
   });
 });

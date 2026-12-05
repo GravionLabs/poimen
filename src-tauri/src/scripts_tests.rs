@@ -1,7 +1,8 @@
 use super::*;
 use crate::test_dir::TestDir;
 use std::collections::BTreeMap;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 /// A repository with a project script directory, and a user script directory.
 struct Fixture {
@@ -125,13 +126,12 @@ fn a_project_script_is_trusted_untrusted_or_changed_by_the_stored_hash() {
         f.project(file, PLAIN);
     }
     f.user("mine.md", PLAIN);
-    let store = TrustedScripts::from([(
-        text(&f.repo),
-        BTreeMap::from([
-            (".agents/scripts/trusted.md".into(), PLAIN_SHA.into()),
-            (".agents/scripts/changed.md".into(), "0".repeat(64)),
-        ]),
-    )]);
+    let store = poimen_core::script_trust::parse_trusted_scripts(&serde_json::json!({
+        text(&f.repo): {
+            ".agents/scripts/trusted.md": PLAIN_SHA,
+            ".agents/scripts/changed.md": "0".repeat(64),
+        }
+    }));
     let list = f.list(&store);
     let trust: Vec<_> = list.project.iter().map(|s| s.trust).collect();
     assert_eq!(
@@ -143,6 +143,42 @@ fn a_project_script_is_trusted_untrusted_or_changed_by_the_stored_hash() {
         ]
     );
     assert_eq!(list.user[0].trust, None);
+}
+
+#[test]
+fn a_trusted_script_with_triggers_needs_the_schedule_consent_until_it_has_it() {
+    let f = fixture("consent");
+    let timed = "---\ntriggers:\n  - schedule: \"0 9 * * *\"\n    timezone: UTC\n---\nTidy.\n";
+    for file in ["consented.md", "manual.md", "new.md"] {
+        f.project(file, timed);
+    }
+    f.project("plain.md", PLAIN);
+    let hash = poimen_core::trust::sha256_hex(timed.as_bytes());
+    let store = poimen_core::script_trust::parse_trusted_scripts(&serde_json::json!({
+        text(&f.repo): {
+            ".agents/scripts/consented.md": { "sha256": hash, "schedule": true },
+            ".agents/scripts/manual.md": hash,
+            ".agents/scripts/plain.md": PLAIN_SHA,
+        }
+    }));
+    let list = f.list(&store);
+    let needs: BTreeMap<_, _> = list
+        .project
+        .iter()
+        .map(|s| (s.file_name.as_str(), s.needs_schedule_consent))
+        .collect();
+    assert_eq!(
+        needs,
+        BTreeMap::from([
+            ("consented.md", false),
+            ("manual.md", true),
+            // Not trusted at all: the trust asks first, with the schedule.
+            ("new.md", false),
+            ("plain.md", false),
+        ])
+    );
+    let json = serde_json::to_value(&list).unwrap();
+    assert!(json["project"][0].get("needsScheduleConsent").is_some());
 }
 
 #[test]
@@ -291,4 +327,28 @@ fn a_row_lists_the_inputs_and_whether_the_prompt_needs_a_file_or_a_selection() {
     assert!(ask.uses_selection && !ask.uses_file);
     let plain = list.user.iter().find(|r| r.name == "plain").unwrap();
     assert!(plain.inputs.is_empty() && !plain.uses_selection && !plain.uses_file);
+}
+
+#[test]
+fn the_tools_a_triggered_run_drops_are_named_for_a_script_with_triggers() {
+    let f = fixture("dropped");
+    let timed = "triggers:\n  - schedule: \"0 9 * * *\"\n    timezone: UTC\n";
+    f.project(
+        "timed.md",
+        &format!("---\ntools: [Read, Edit, Bash, WebFetch]\n{timed}---\nTidy.\n"),
+    );
+    f.project("manual.md", "---\ntools: [Read, Bash]\n---\nTidy.\n");
+    let list = f.list(&TrustedScripts::new());
+    let dropped: BTreeMap<_, _> = list
+        .project
+        .iter()
+        .map(|s| (s.file_name.as_str(), s.dropped_tools.clone()))
+        .collect();
+    assert_eq!(
+        dropped,
+        BTreeMap::from([
+            ("manual.md", Vec::<String>::new()),
+            ("timed.md", vec!["Bash".to_owned(), "WebFetch".to_owned()]),
+        ])
+    );
 }

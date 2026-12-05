@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use poimen_protocol::{Node, TabPlace};
+use poimen_protocol::{MemoryKind, Node, TabPlace};
 use serde::{Deserialize, Serialize};
 
 /// What the agent of a terminal (or the most urgent one of a tab or space) is doing; `unknown`
@@ -80,6 +80,12 @@ pub struct Space {
     /// The linked issue (#1478).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue: Option<poimen_protocol::SpaceIssue>,
+    /// The board lane id of the space (#1603, ADR 0028); absent: the default lane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// The rank within the lane on its server, lowest first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_order: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -205,7 +211,8 @@ pub struct Terminal {
     /// What the agent reported with `report_done` (#980): `outcome` and `summary`, for the tooltip of a worker row (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<ReportView>,
-    /// The model the agent was started with (`--model`), when its command line says so (#1575).
+    /// The model of the agent: the one its hooks last reported (#1397), else the one it was started
+    /// with (`--model`), when its command line says so (#1575).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// The child records of the terminal, least recently updated first (#684).
@@ -225,9 +232,19 @@ pub struct Terminal {
     /// Runs in a PTY host that a restarted poimen-server adopts (#604).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub survives_restart: bool,
-    /// Resident memory in bytes of the terminal's process tree (#971); absent where unknown.
+    /// Memory in bytes of the terminal's process tree (#971, PSS or RSS: `memory_kind`); absent where unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// What `memory_bytes` measures (#1606); absent where unknown or from an older server (`rss`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_kind: Option<MemoryKind>,
+    /// The CPU load of the terminal's process tree in percent of one core (#1607); absent where
+    /// unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<u32>,
+    /// The TCP ports the terminal's process tree listens on, sorted (#1375); absent where unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listening_ports: Option<Vec<u16>>,
     /// The program the terminal runs (poimen-server).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,

@@ -11,9 +11,11 @@ import {
   HxSettingsRegistry,
   type HxSettingsPage,
 } from "@gravionlabs/helix-desktop";
-import { HxMessage } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { SettingsTransfer } from "../core/settings-transfer";
+import { actionLabel, SkillStubs } from "../core/skill-stubs";
 import { Onboarding } from "../onboarding/onboarding";
+import { LoadingRows } from "../ui/loading/loading-rows";
 import { SettingsImportPanel } from "./settings-import-panel";
 
 /** What the items of the General pages read and call. */
@@ -22,15 +24,19 @@ export interface GeneralValues {
   readonly exportSettings: () => Promise<void>;
   readonly importSettings: () => Promise<void>;
   readonly openSetup: () => void;
+  /** The skill stubs (#1345): busy or nothing to write, and the install. */
+  readonly skillsDisabled: () => boolean;
+  readonly installSkills: () => Promise<void>;
 }
 
 /**
  * The poimen pages of helix's General group. `importPlan` renders the outcome of an export or import
- * and the confirmation of a pending import.
+ * and the confirmation of a pending import; `skillFiles` the files the skill install would write.
  */
 export function generalPages(
   importPlan: () => TemplateRef<unknown>,
   values: GeneralValues,
+  skillFiles: () => TemplateRef<unknown>,
 ): HxSettingsPage[] {
   const sections = [
     {
@@ -90,6 +96,35 @@ export function generalPages(
         },
       ],
     },
+    {
+      id: "skills",
+      title: "Agent skills",
+      description:
+        "A short skill per poimen guide in the skill directory of each agent that is set up " +
+        "(~/.claude/skills, ~/.copilot/skills, ~/.config/opencode/skills). The skill tells the " +
+        "agent to read the guide from the poimen binary. A file you changed is kept.",
+      items: [
+        {
+          id: "install-skills",
+          kind: "action" as const,
+          label: "Install or update skills",
+          buttonLabel: "Install skills",
+          severity: "secondary" as const,
+          disabled: values.skillsDisabled,
+          run: values.installSkills,
+        },
+        {
+          id: "skill-files",
+          kind: "custom" as const,
+          // No label: the template lists the files per agent.
+          label: "",
+          keywords: ["skills", "SKILL.md", "poimen skills install"],
+          get template() {
+            return skillFiles();
+          },
+        },
+      ],
+    },
   ];
   return [
     {
@@ -113,27 +148,39 @@ export function generalPages(
  */
 @Component({
   selector: "app-general-settings",
-  imports: [HxMessage, SettingsImportPanel],
+  imports: [HxButton, HxMessage, HxTag, LoadingRows, SettingsImportPanel],
   templateUrl: "./general-settings.html",
   styleUrl: "./general-settings.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GeneralSettings {
   protected readonly transfer = inject(SettingsTransfer);
+  protected readonly skills = inject(SkillStubs);
+  protected readonly actionLabel = actionLabel;
 
   /** A static query: helix reads the template in the first change detection. */
   @ViewChild("importPlan", { static: true })
   private importPlanTemplate!: TemplateRef<unknown>;
 
+  @ViewChild("skillFiles", { static: true })
+  private skillFilesTemplate!: TemplateRef<unknown>;
+
   constructor() {
     const registry = inject(HxSettingsRegistry);
     const onboarding = inject(Onboarding);
-    const pages = generalPages(() => this.importPlanTemplate, {
-      busy: () => this.transfer.busy(),
-      exportSettings: () => this.transfer.export(),
-      importSettings: () => this.transfer.choose("all"),
-      openSetup: () => onboarding.open(),
-    });
+    const pages = generalPages(
+      () => this.importPlanTemplate,
+      {
+        busy: () => this.transfer.busy(),
+        exportSettings: () => this.transfer.export(),
+        importSettings: () => this.transfer.choose("all"),
+        openSetup: () => onboarding.open(),
+        skillsDisabled: () => this.skills.busy() || this.skills.upToDate(),
+        installSkills: () => this.skills.install(),
+      },
+      () => this.skillFilesTemplate,
+    );
+    void this.skills.load();
     const undo = pages.map((page) => registry.registerPage(page));
     inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));
   }

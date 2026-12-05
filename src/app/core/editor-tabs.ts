@@ -1,4 +1,6 @@
+import { BOARD_TAB } from "./board-tab";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
+import { AgentBoardFocus } from "./agent-board-focus";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -120,6 +122,7 @@ export type TabKind =
   | "deliver"
   | "scripts"
   | "agents"
+  | "board"
   | "flow"
   | "changes"
   | "preview"
@@ -132,6 +135,7 @@ export function tabKind(id: string): TabKind {
   if (id === DELIVER_TAB) return "deliver";
   if (id === SCRIPTS_TAB) return "scripts";
   if (id === AGENTS_TAB) return "agents";
+  if (id === BOARD_TAB) return "board";
   if (changesDir(id) !== null) return "changes";
   if (previewPath(id) !== null) return "preview";
   if (paneEditorPane(id) !== null) return "editor";
@@ -145,6 +149,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   deliver: "runs",
   scripts: "scripts",
   agents: "agents",
+  board: "board",
   flow: "flow",
   changes: "changes",
   editor: "folderTree",
@@ -320,6 +325,7 @@ export interface OpenAt {
 @Injectable({ providedIn: "root" })
 export class EditorTabs {
   private readonly ui = inject(UiState);
+  private readonly boardFocus = inject(AgentBoardFocus);
   private readonly restored = parseEditor(this.ui.storedEditor, this.ui.legacyPluginPaneIds);
   readonly groups = signal<readonly EditorGroup[]>(
     this.restored?.groups ?? [{ id: 1, tabs: [], activeId: null }],
@@ -449,9 +455,10 @@ export class EditorTabs {
     this.openPinned(SCRIPTS_TAB);
   }
 
-  /** Opens the Agents tab (at most one) as a pinned tab, or activates it. */
+  /** Opens the Agents tab (at most one) as a pinned tab, or activates it, and focuses its search (#1372). */
   openAgents(): void {
     this.openPinned(AGENTS_TAB);
+    this.boardFocus.ask();
   }
 
   /** Opens the flow tab of `paneId` (at most one per pane) as a pinned tab, or activates it. */
@@ -548,7 +555,7 @@ export class EditorTabs {
   }
 
   /** Appends a pinned tab to the focused group, or activates it when it is open anywhere. */
-  private openPinned(id: string): void {
+  openPinned(id: string): void {
     if (this.groupOf(id)) {
       this.activate(id);
       return;

@@ -1,3 +1,4 @@
+import { DEFAULT_BOARD_LANES } from "./board-lanes";
 import { Injector } from "@angular/core";
 import { lastToast, testMessages } from "../../testing/toasts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +160,7 @@ describe("parseSettings", () => {
       sidebarSort: "manual",
       sidebarGroupWorktrees: true,
       sidebarShowBaseBranch: false,
+      boardLanes: DEFAULT_BOARD_LANES,
       explorerRoots: ["~"],
       explorerShowHidden: false,
       claudeClassicRenderer: false,
@@ -189,6 +191,7 @@ describe("parseSettings", () => {
       tasks: DEFAULT_SETTINGS.tasks,
       machines: [],
       snippets: [],
+      repoGroups: [],
       sounds: { blocked: false, done: false },
       usage: { claude: true },
       repoColors: {},
@@ -526,5 +529,14 @@ describe("parseHarnesses slashSkills", () => {
       { id: "c", slashSkills: "yes" },
     ]);
     expect([a.slashSkills, b.slashSkills, c.slashSkills]).toEqual([true, false, false]);
+  });
+});
+
+describe("parseSettings board lanes (#1603)", () => {
+  it("reads the lanes the backend resolved and falls back to the defaults", () => {
+    const lanes = [{ id: "next", name: "Next", color: "#112233", suggest: "pr_open", start: true }];
+    expect(parseSettings({ boardLanes: lanes }).boardLanes).toEqual(lanes);
+    expect(parseSettings({}).boardLanes).toEqual(DEFAULT_BOARD_LANES);
+    expect(parseSettings({ boardLanes: [] }).boardLanes).toEqual(DEFAULT_BOARD_LANES);
   });
 });

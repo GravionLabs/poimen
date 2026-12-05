@@ -3,7 +3,8 @@ name = "poimen-server"
 version.workspace = true
 description = "Headless daemon of poimen: spaces, tabs and the terminals it runs in PTY hosts"
 edition.workspace = true
-rust-version.workspace = true
+# `agent-scripts` needs it; the other crates keep the workspace's version.
+rust-version = "1.100"
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -23,6 +24,9 @@ poimen-core = { path = "../poimen-core" }
 poimen-protocol = { path = "../poimen-protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The format and the listing of agent scripts (ADR 0019), read for `schedule.list` (#1096) and
+# `scripts.list` (#1097); the same tag as the app's.
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 
 [dev-dependencies]
 # Test directories that remove themselves, also when the test panics (docs/agents/tests.md).

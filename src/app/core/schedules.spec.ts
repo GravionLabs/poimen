@@ -87,7 +87,7 @@ describe("Schedules.readAlerts", () => {
     // The first poll of the list reads the alerts too; wait for it before the session starts.
     await schedules().readAlerts();
     tauri.answer("schedules_alerts", () => ({ alerts: [alert(1)] }));
-    listeners.forEach((l) => l({} as Snapshot));
+    listeners.forEach((l) => l({ spaces: [], tabs: [], terminals: [] }));
     await vi.waitFor(() => expect(entries()).toHaveLength(1));
     destroy.forEach((fn) => fn());
     expect(listeners.size).toBe(0);

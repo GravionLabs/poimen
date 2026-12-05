@@ -1,32 +1,22 @@
 import { NgComponentOutlet } from "@angular/common";
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  computed,
-  inject,
-  signal,
-} from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from "@angular/core";
 import { EDITOR_MIN_WIDTH, SPACE_PANEL_MIN_WIDTH } from "../core/space-panel-state";
-import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
-import { Icon } from "../ui/icon/icon";
 import { ActiveSpace } from "./active-space";
-import { SPACE_PANEL_SECTIONS } from "./sections";
+import { PanelViews } from "./panel-views";
 
 /** Keyboard step of the resize handle in px; Shift takes four, as the sidebar's. */
 const STEP = 10;
 
-/** The panel on the right of the editor area: collapsible sections of the active space. */
+/** The panel on the right of the editor area: the shown view of the active space. */
 @Component({
   selector: "app-space-panel",
-  imports: [HxButton, Icon, NgComponentOutlet],
+  imports: [NgComponentOutlet],
   templateUrl: "./space-panel.html",
   styleUrl: "./space-panel.css",
   host: {
     role: "complementary",
-    "aria-label": "Space panel",
+    "aria-label": "Project",
     "[style.width.px]": "panel.width()",
   },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,18 +24,7 @@ const STEP = 10;
 export class SpacePanel {
   protected readonly panel = inject(UiState).spacePanel;
   protected readonly space = inject(ActiveSpace).space;
-  private readonly store = inject(SpacesStore);
-  private readonly allSections = inject(SPACE_PANEL_SECTIONS);
-  /** The sections that have something to show for the active space. */
-  protected readonly sections = computed(() => {
-    const space = this.space();
-    if (!space) return [];
-    const context = {
-      node: this.store.spaces().find((n) => n.workspace.space_id === space.space_id),
-      pull: space.cwd ? this.store.pulls().get(space.cwd) : undefined,
-    };
-    return this.allSections.filter((section) => section.visible?.(context) ?? true);
-  });
+  protected readonly views = inject(PanelViews);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   protected readonly minWidth = SPACE_PANEL_MIN_WIDTH;
   /** The widest the window allowed at the last measure, for assistive technology. */

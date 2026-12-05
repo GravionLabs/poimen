@@ -72,10 +72,6 @@ export class Toolbar {
   readonly outputOpen = input(false);
   /** The user clicked the Output button. */
   readonly outputToggle = output<void>();
-  /** Whether the space panel on the right is shown. */
-  readonly spacePanelOpen = input(false);
-  /** The user clicked the Space panel button. */
-  readonly spacePanelToggle = output<void>();
 
   private readonly pinned = inject(PinnedScripts);
 

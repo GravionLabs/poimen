@@ -1,8 +1,10 @@
 //! Schedules of command task modes (`schedules[]` and `triggers` of the user config, #1000,
 //! ADR 0020): parsing, the due times of a cron expression in a time zone, and the in-place edits
 //! of the settings page. The timer itself is `poimen-server`'s. Only the user config is read: a
-//! project file cannot define or change a schedule.
+//! project file cannot define or change a schedule. `triggers.disabledScripts` switches off the
+//! schedule of a registered agent script (#1096).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -116,6 +118,63 @@ pub struct Schedules {
     pub paused: bool,
     /// `triggers.maxRunsPerDay`.
     pub max_runs_per_day: u32,
+    /// `triggers.disabledScripts`: repository root to the script paths (relative, `/` separated)
+    /// whose schedules are switched off.
+    pub disabled_scripts: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Schedules {
+    /// Whether the schedule of the script `path` (relative to `root`) is switched on.
+    pub fn script_enabled(&self, root: &str, path: &str) -> bool {
+        !self
+            .disabled_scripts
+            .get(root)
+            .is_some_and(|paths| paths.contains(&script_path(path)))
+    }
+}
+
+/// A script path relative to its root as the config and the registrations compare it: `/`
+/// separated, without a leading `./`.
+pub fn script_path(path: &str) -> String {
+    let path = path.trim().replace('\\', "/");
+    path.strip_prefix("./").unwrap_or(&path).to_owned()
+}
+
+/// `triggers.disabledScripts`: an object of repository roots to arrays of script paths. What is
+/// not of that shape warns and is left out.
+fn disabled_scripts(
+    value: &Value,
+    home: Option<&Path>,
+    warnings: &mut Vec<String>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut out = BTreeMap::new();
+    let Some(roots) = value.as_object() else {
+        warnings.push("triggers.disabledScripts must be an object; ignored".into());
+        return out;
+    };
+    for (root, paths) in roots {
+        let Some(items) = paths.as_array() else {
+            warnings.push(format!(
+                "triggers.disabledScripts.{root} must be an array of script paths; ignored"
+            ));
+            continue;
+        };
+        let mut set = BTreeSet::new();
+        for item in items {
+            match item.as_str().map(script_path).filter(|p| !p.is_empty()) {
+                Some(path) => {
+                    set.insert(path);
+                }
+                None => warnings.push(format!(
+                    "triggers.disabledScripts.{root}: {item} is not a script path; ignored"
+                )),
+            }
+        }
+        out.entry(expand_home(root.trim(), home))
+            .or_insert_with(BTreeSet::new)
+            .extend(set);
+    }
+    out
 }
 
 fn expand_home(dir: &str, home: Option<&Path>) -> String {
@@ -243,6 +302,9 @@ pub fn parse(root: &Value, home: Option<&Path>, warnings: &mut Vec<String>) -> S
                     )),
                 }
             }
+            if let Some(v) = triggers.get("disabledScripts") {
+                out.disabled_scripts = disabled_scripts(v, home, warnings);
+            }
         }
         Some(_) => {
             out.paused = true;
@@ -292,6 +354,51 @@ pub fn set_enabled_text(
     item["enabled"] = Value::Bool(enabled);
     let value = serde_json::to_string_pretty(&Value::Array(items)).map_err(|e| e.to_string())?;
     set_key_text(text, "schedules", &value)
+}
+
+/// The config `text` with the schedule of the script `path` (relative to `root`) switched on or
+/// off in `triggers.disabledScripts` (#1358); the script file and every other key stay as they
+/// are. A root written as `~/…` is matched by its expansion; a root left without a path is removed.
+pub fn set_script_enabled_text(
+    text: &str,
+    home: Option<&Path>,
+    root: &str,
+    path: &str,
+    enabled: bool,
+) -> Result<String, String> {
+    let config: Value =
+        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+    let path = script_path(path);
+    if path.is_empty() {
+        return Err("the script path is empty".into());
+    }
+    let mut roots = match config.pointer("/triggers/disabledScripts") {
+        None => serde_json::Map::new(),
+        Some(Value::Object(roots)) => roots.clone(),
+        Some(_) => return Err("triggers.disabledScripts in config.json is not an object".into()),
+    };
+    let wanted = expand_home(root.trim(), home);
+    let name = roots
+        .keys()
+        .find(|k| expand_home(k.trim(), home) == wanted)
+        .cloned()
+        .unwrap_or_else(|| wanted.clone());
+    let mut paths: Vec<Value> = match roots.get(&name) {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items.clone(),
+        Some(_) => return Err(format!("triggers.disabledScripts.{name} is not an array")),
+    };
+    paths.retain(|p| p.as_str().map(script_path).as_deref() != Some(path.as_str()));
+    if !enabled {
+        paths.push(Value::String(path));
+    }
+    if paths.is_empty() {
+        roots.remove(&name);
+    } else {
+        roots.insert(name, Value::Array(paths));
+    }
+    let value = serde_json::to_string_pretty(&Value::Object(roots)).map_err(|e| e.to_string())?;
+    set_path_text(text, &["triggers", "disabledScripts"], &value)
 }
 
 /// The config `text` with the global pause `triggers.paused` set.

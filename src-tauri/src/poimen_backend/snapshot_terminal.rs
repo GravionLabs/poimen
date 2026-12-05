@@ -1,6 +1,6 @@
 //! A server terminal in the backend-neutral snapshot.
 
-use poimen_client::protocol::Terminal;
+use poimen_client::protocol::{Space, SpaceList, Tab, Terminal};
 use poimen_core::snapshot as snap;
 
 use super::{default_name, snap_status, status_of, worker};
@@ -40,6 +40,10 @@ pub(super) fn snapshot_terminal(
         agent_kind: agent.and_then(|a| a.kind.clone()),
         agent_tone: agent.and_then(|a| a.tone.clone()),
         agent_title: agent.and_then(|a| a.title.clone()),
+        // The model the hooks reported follows a switch; the command line is the fallback.
+        model: agent
+            .and_then(|a| a.model.clone())
+            .or_else(|| worker::fields(terminal).model),
         records: terminal
             .records
             .iter()
@@ -61,6 +65,9 @@ pub(super) fn snapshot_terminal(
         // The restart confirmation names only the terminals a restart ends.
         survives_restart: terminal.survives_restart,
         memory_bytes: terminal.memory_bytes,
+        memory_kind: terminal.memory_kind,
+        cpu_percent: terminal.cpu_percent,
+        listening_ports: terminal.listening_ports.clone(),
         program: terminal.program.clone(),
         // The mark on a terminal whose host is older than the bundled one (#606).
         host_version: terminal
@@ -73,4 +80,25 @@ pub(super) fn snapshot_terminal(
             .and(terminal.host_bundled_version.clone()),
         ..worker::fields(terminal)
     }
+}
+
+/// The 1-based number of the record at `index`.
+pub(super) fn number(index: usize) -> u32 {
+    u32::try_from(index + 1).unwrap_or(u32::MAX)
+}
+
+/// The tabs of `space`: those of its `tabs` order first, then any other tab of the space.
+pub(super) fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> {
+    let mine = |t: &&Tab| t.space_id == space.id;
+    let mut ordered: Vec<&Tab> = space
+        .tabs
+        .iter()
+        .filter_map(|id| layout.tabs.iter().filter(mine).find(|t| &t.tab_id == id))
+        .collect();
+    for tab in layout.tabs.iter().filter(mine) {
+        if !ordered.iter().any(|t| t.tab_id == tab.tab_id) {
+            ordered.push(tab);
+        }
+    }
+    ordered
 }

@@ -4,6 +4,8 @@ import { TestBed } from "@angular/core/testing";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackendSettings } from "./backend-settings";
 import { GeneralSettings } from "./general-settings";
+import { BoardLaneRemoveDialog } from "./board-lane-remove-dialog";
+import { BoardLanesEditor } from "./board-lanes-editor";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
 import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
@@ -11,6 +13,7 @@ import { SchedulesEditor } from "./schedules-editor";
 import { SettingsImportPanel } from "./settings-import-panel";
 import { ShortcutsEditor } from "./shortcuts-editor";
 import { NotificationsPage } from "./notifications-page";
+import { RepoGroupsEditor } from "./repo-groups-editor";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
 import { WorkspaceSettings } from "./workspace-settings";
@@ -26,6 +29,9 @@ export const EDITORS: [Type<unknown>, string][] = [
   [SettingsImportPanel, "settings-import-panel"],
   [SpaceTemplatesEditor, "space-templates-editor"],
   [SnippetsEditor, "snippets-editor"],
+  [RepoGroupsEditor, "repo-groups-editor"],
+  [BoardLanesEditor, "board-lanes-editor"],
+  [BoardLaneRemoveDialog, "board-lane-remove-dialog"],
   [NotificationsPage, "notifications-page"],
   [PaletteEditor, "palette-editor"],
   [SchedulesEditor, "schedules-editor"],

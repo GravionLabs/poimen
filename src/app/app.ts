@@ -1,3 +1,4 @@
+import { tabHeader } from "./core/tab-header";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,6 @@ import {
   paneTitle,
   rowName,
   splitId,
-  tabHeader,
   treeTerminals,
   withMachine,
   type Tab,
@@ -57,7 +57,8 @@ import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { runViewAction } from "./core/view-actions";
-import { ActiveSpace } from "./space-panel/active-space";
+import { PanelViews } from "./space-panel/panel-views";
+import { RailIcon } from "./space-panel/rail-icon";
 import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
@@ -88,6 +89,7 @@ import { Deliver } from "./deliver/deliver";
 import { DeliverView } from "./deliver/deliver-view";
 import { ScriptsView } from "./scripts/scripts-view";
 import { AgentBoard } from "./agent-board/agent-board";
+import { SpaceBoard } from "./space-board/space-board";
 import { AgentSeen } from "./core/agent-seen";
 import { boardLanes, laneCounts } from "./core/agent-board";
 import { Keymap } from "./core/keymap";
@@ -95,7 +97,7 @@ import { TerminalSearch } from "./terminal-view/search";
 import type { ShortcutAction } from "./core/shortcuts";
 import type { LayoutNode } from "./core/editor-layout";
 import { BottomPanel } from "./bottom-panel/bottom-panel";
-import { ChangesView } from "./changes/changes-view";
+import { ChangesRepos } from "./changes/changes-repos";
 import { FilePreview } from "./file-preview/file-preview";
 import { paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
@@ -172,6 +174,7 @@ import {
     GithubView,
     DeliverView,
     AgentBoard,
+    SpaceBoard,
     ScriptsView,
     TabBar,
     TabHead,
@@ -181,8 +184,9 @@ import {
     Toolbar,
     BottomPanel,
     SpacePanel,
+    RailIcon,
     FlowTab,
-    ChangesView,
+    ChangesRepos,
     FilePreview,
     PaneEditor,
     SpaceOverview,
@@ -378,18 +382,15 @@ export class App {
       const panes = new Map<string, string>();
       for (const pane of this.store.panes().values()) {
         const session = flowSession(pane);
-        // A machine that is not connected is not followed: its watch ends with the connection
-        // and starts again (from the beginning) when the machine is back.
+        // A machine that is not connected is not followed: its watch ends and restarts with it.
         if (session && !this.machines.blockedReason(pane.terminal_id)) {
           panes.set(pane.terminal_id, session);
         }
       }
       void this.tokenTotals.follow(panes);
     });
-    // Instantiated for their effects: the dock badge follows `Attention.count`; the space panel
-    // follows the active tab also while it is hidden.
+    // For their effects: the dock badge follows `Attention.count`, the Project panel (`PanelViews`, field below) the active tab.
     inject(DockBadge);
-    inject(ActiveSpace);
     const title = inject(Title);
     // Marks follow herdr's statuses; the active tab of each group counts as viewed.
     effect(() => {
@@ -497,6 +498,7 @@ export class App {
   }
 
   /** Shortcut of the output panel toggle, for the status bar button. */
+  protected readonly panelViews = inject(PanelViews);
   protected readonly panelShortcut = computed(() => this.keymap.label("toggleOutput"));
   protected readonly shortcutsShortcut = computed(() => this.keymap.label("showShortcuts"));
 
@@ -570,7 +572,14 @@ export class App {
       if (t?.kind === "issue") void this.issueTasks.start(t.root, t.number);
       return;
     }
-    if (id === "startTask") return this.startTaskInActiveRepo();
+    if (id === "startTask") {
+      // The picker for the repository of the active pane.
+      const repo = this.activeRepo();
+      if (repo) void this.tasks.start(repo);
+      else this.spaceActions.notify("Start task: the active pane is not in a repository");
+      return;
+    }
+    if (id === "startMultiTask") return this.tasks.openMulti();
     if (id === "deliverMilestone")
       return void this.deliverLauncher.openMilestone(this.activeRepo());
     if (id === "resumeSession") return this.sessionResume.openActive(this.activePaneId());
@@ -586,7 +595,7 @@ export class App {
       return;
     }
     const action = id as ShortcutAction;
-    if (runViewAction(this.ui, action)) return;
+    if (runViewAction(this.ui, this.panelViews, action)) return;
     const active = this.editor.activeId();
     switch (action) {
       case "closeTab":
@@ -660,18 +669,9 @@ export class App {
     void this.paneActions.openTerminalIn(dir).then((pane) => pane && this.open(pane, true));
   }
 
-  /** The palette entry: the picker for the repository of the active pane. */
-  private startTaskInActiveRepo(): void {
-    const repo = this.activeRepo();
-    if (repo) void this.tasks.start(repo);
-    else this.spaceActions.notify("Start task: the active pane is not in a repository");
-  }
-
-  /** The palette entry: clean up the merged tasks of the repository of the active pane. */
+  /** The palette entry: clean up the task of a multi-repo space, else the active repository. */
   private cleanupInActiveRepo(): void {
-    const repo = this.activeRepo();
-    if (repo) void this.cleanup.run(repo, this.focusedSpace());
-    else this.spaceActions.notify("Clean up merged tasks: the active pane is not in a repository");
+    this.cleanup.forSpace(this.focusedSpace(), this.activeRepo());
   }
 
   /** A command or preset of the project file, run in the space of the active pane. */
@@ -719,7 +719,7 @@ export class App {
       if (dir) void this.tasks.start(dir);
     } else if (event.action === "cleanup-tasks") {
       const dir = spaceRepoDir(this.store.spaces(), event.id);
-      if (dir) void this.cleanup.run(dir, this.focusedSpace());
+      this.cleanup.forSpace(event.id, dir, this.focusedSpace());
     } else this.paneAction(event.id, event.action);
   }
 
@@ -906,10 +906,6 @@ export class App {
     const id = this.editor.activeId();
     return id !== null && tabKind(id) === "pane" ? id : null;
   });
-
-  protected isSettings(id: string | null): boolean {
-    return id !== null && tabKind(id) === "settings";
-  }
 
   /** A subagent node of a flow tab was clicked: show its transcript in the Output tab. */
   protected openAgentOutput(agentId: string): void {

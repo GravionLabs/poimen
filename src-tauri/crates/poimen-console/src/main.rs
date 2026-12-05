@@ -103,6 +103,23 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::Machines { json }) => machines(json),
+        Ok(Command::Skills(c)) => match poimen_console::skills::run(
+            &c,
+            std::env::home_dir()
+                .filter(|h| !h.as_os_str().is_empty())
+                .as_deref(),
+            &mut std::io::stdout(),
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(poimen_console::skills::Error::Usage(m)) => {
+                eprintln!("poimen: {m}");
+                ExitCode::from(2)
+            }
+            Err(poimen_console::skills::Error::Io(e)) => {
+                eprintln!("poimen: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Ok(cmd)
             if local
                 && !matches!(cmd, Command::Doctor { .. } | Command::Integration(_))

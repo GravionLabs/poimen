@@ -33,6 +33,30 @@ pub fn revoke_project(root: String) -> Result<(), String> {
     crate::settings::revoke_project(&home, &root)
 }
 
+/// Writes only `spaces.layout` after validating it; the settings watcher emits the change.
+#[tauri::command]
+pub fn set_spaces_layout(layout: serde_json::Value) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    crate::settings::save_spaces_layout(&home, &layout)
+}
+
+/// Removes `spaces.layout`, so new spaces use the built-in default again.
+#[tauri::command]
+pub fn remove_spaces_layout() -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    crate::settings::remove_spaces_layout(&home)
+}
+
+/// Writes only `spaces.board.lanes` (the lanes of the space board, #1604) after validating it;
+/// the settings watcher emits the change.
+#[tauri::command]
+pub fn set_board_lanes(lanes: serde_json::Value) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::spaces_setting::set_lanes_text(text, &lanes)
+    })
+}
+
 /// Writes only `palette` (detected sources and hidden entries, #1218) after validating it.
 #[tauri::command]
 pub fn set_palette(palette: serde_json::Value) -> Result<(), String> {

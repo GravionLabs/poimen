@@ -32,7 +32,7 @@ use start::start_agent;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
-use terminal::{terminal_detail, terminal_json};
+use terminal::{space_totals, terminal_detail, terminal_json, with_resources};
 
 use poimen_client::Client;
 use poimen_client::agent::{
@@ -172,19 +172,19 @@ fn tools() -> Value {
     json!([
         {
             "name": "list_spaces",
-            "description": "The poimen spaces: id, name, directory and tab ids.",
+            "description": "The poimen spaces: id, name, directory and tab ids; a multi-repo task space also has `repos`, its repositories (`owner`, `repo`, `path` of the worktree, `branch`, `base`).",
             "inputSchema": none,
         },
         {
             "name": "list_terminals",
-            "description": "The poimen terminals: id, space, name, state, agent kind and status, tokens. Optionally of one space. Compact: `get_terminal` has the source of a status, its times and its recent changes.",
+            "description": "The poimen terminals: id, space, name, state, agent kind and status, tokens, and `memory_bytes`, `memory_kind` (`pss` or `rss`) and `cpu_percent` (percent of one core) where the server reports them (absent otherwise, never zero). Optionally of one space, then with `totals` of that space. Compact: `get_terminal` has the source of a status, its times and its recent changes.",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; all spaces when absent."}
             }},
         },
         {
             "name": "get_terminal",
-            "description": "One terminal in full: what list_terminals has, plus where the agent status came from (`source`: `osc7501` or the hook kind), its times, title, progress, tone, hibernation, the OSC 7501 child records and the last status changes (at most 20, newest last; only since the server started). A read tool: any space, no confirmation.",
+            "description": "One terminal in full: what list_terminals has, plus where the agent status came from (`source`: `osc7501` or the hook kind), its times, title, progress, tone, hibernation, `processes` (the tree with memory and CPU), `memory_peak` and `cpu_peak` (the highest values since the server sampled the terminal, with their three largest processes; absent before a sample), the OSC 7501 child records and the last status changes (at most 20, newest last; only since the server started). A read tool: any space, no confirmation.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."}
             }, "required": ["terminal"], "additionalProperties": false},
@@ -199,7 +199,7 @@ fn tools() -> Value {
         },
         {
             "name": "whoami",
-            "description": "The terminal and space this agent runs in (from POIMEN_TERMINAL_ID); empty outside a poimen terminal.",
+            "description": "The terminal and space this agent runs in (from POIMEN_TERMINAL_ID); empty outside a poimen terminal. In a multi-repo task the space has `repos`: each repository with the `path` of its worktree, `branch` and `base`.",
             "inputSchema": none,
         },
         {
@@ -318,14 +318,26 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
             let spaces = client.list_spaces().map_err(server_error)?;
             let list: Vec<Value> = spaces
                 .iter()
-                .map(|s| json!({"id": s.id, "name": s.name, "directory": s.cwd, "tabs": s.tabs}))
+                .map(|s| {
+                    let mut v =
+                        json!({"id": s.id, "name": s.name, "directory": s.cwd, "tabs": s.tabs});
+                    space::with_repos(&mut v, &s.cwd);
+                    v
+                })
                 .collect();
             Ok(json!({"spaces": list}))
         }
         "list_terminals" => {
             let space = args.get("space").and_then(Value::as_str);
             let terminals = client.list_terminals(space).map_err(server_error)?;
-            Ok(json!({"terminals": terminals.iter().map(terminal_json).collect::<Vec<_>>()}))
+            let mut v =
+                json!({"terminals": terminals.iter().map(terminal_json).collect::<Vec<_>>()});
+            if space.is_some()
+                && let Some(totals) = space_totals(&terminals)
+            {
+                v["totals"] = totals;
+            }
+            Ok(v)
         }
         "get_terminal" => {
             runs::only_keys(args, &["terminal"])?;
@@ -339,7 +351,9 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
                 .iter()
                 .find(|t| t.id == id)
                 .ok_or_else(|| Fail::Tool(format!("terminal {id} is not known to the server")))?;
-            Ok(terminal_detail(t))
+            let mut v = terminal_detail(t);
+            with_resources(&mut v, client, id);
+            Ok(v)
         }
         "read_terminal" => screen::read_terminal(client, args),
         "whoami" => {
@@ -356,7 +370,11 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
             Ok(json!({
                 "in_poimen": true,
                 "terminal": terminal_json(t),
-                "space": space.map(|s| json!({"id": s.id, "name": s.name, "directory": s.cwd})),
+                "space": space.map(|s| {
+                    let mut v = json!({"id": s.id, "name": s.name, "directory": s.cwd});
+                    space::with_repos(&mut v, &s.cwd);
+                    v
+                }),
             }))
         }
         "list_runs" => runs::list_runs(env.events_dir.as_deref(), args),

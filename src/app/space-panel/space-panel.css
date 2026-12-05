@@ -35,16 +35,10 @@
   white-space: nowrap;
 }
 
-.sections {
+.view {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-}
-
-.section-toggle {
-  width: 100%;
-  justify-content: flex-start;
-  gap: var(--h-space-1);
 }
 
 .note {

@@ -1,6 +1,7 @@
 //! The commands that make a worktree for new work: for an issue, a branch name and a pull request.
 
 use crate::{get_settings, git, tasks, trust, worktree};
+use poimen_core::{multi_task, repos};
 
 /// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
 fn task_modes(repo_dir: &str) -> tasks::Resolved {
@@ -75,4 +76,138 @@ pub async fn worktree_branches(dir: String) -> Result<Vec<worktree::Checkout>, S
     tauri::async_runtime::spawn_blocking(move || worktree::list_worktrees(&dir))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Creates the multi-repo task `name` (ADR 0029, `poimen_core::multi_task::create`): the task
+/// folder under `tasksDir` with one worktree per repository of `repos` on `branch`, each from its
+/// base, the trusted setups and the task record. Every clone is located or cloned
+/// (`repos::ensure`) before anything is created; a failure names the repository.
+#[tauri::command]
+pub async fn multi_task_worktrees(
+    name: String,
+    branch: String,
+    repos: Vec<multi_task::RepoSpec>,
+) -> Result<multi_task::Created, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::home_dir();
+        let template = repos::user_repos_dir(home.as_deref());
+        let tasks_dir = multi_task::user_tasks_dir(home.as_deref())?;
+        let mut clones = Vec::with_capacity(repos.len());
+        for spec in repos {
+            let clone = repos::ensure(
+                &repos::SystemGh,
+                home.as_deref(),
+                &template,
+                &spec.owner,
+                &spec.repo,
+            )
+            .map_err(|e| format!("{}: {e}", spec.full_name()))?;
+            clones.push((spec, std::path::PathBuf::from(clone.path)));
+        }
+        let trusted = get_settings().trusted_projects;
+        multi_task::create(
+            &tasks_dir,
+            &name,
+            &branch,
+            &clones,
+            &trusted,
+            &poimen_core::project_runner::SystemRunner,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The merged pull request of a task repository's branch, from the local `gh`.
+fn merged_of(r: &multi_task::TaskRepo) -> Result<Option<u64>, String> {
+    let repo = crate::github::Repo {
+        owner: r.owner.clone(),
+        name: r.repo.clone(),
+    };
+    let merged = worktree::merged_prs(&crate::github::SystemRunner, &repo)?;
+    Ok(merged
+        .iter()
+        .find(|p| p.branch == r.branch)
+        .map(|p| p.number))
+}
+
+/// The state of the multi-repo task in `folder` with the repositories `repos` (the space's
+/// `repos` field) and of each repository, for the dialog of "Clean up task" (#1440). Reads only.
+#[tauri::command]
+pub async fn multi_task_cleanup_plan(
+    backend: tauri::State<'_, crate::Shared>,
+    folder: String,
+    repos: Vec<multi_task::TaskRepo>,
+) -> Result<poimen_core::multi_task_cleanup::Plan, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        poimen_core::multi_task_cleanup::plan(
+            std::path::Path::new(&folder),
+            &repos,
+            &merged_of,
+            &get_settings().trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Removes the multi-repo task in `folder` as a whole (`multi_task_cleanup::cleanup`): every
+/// worktree, the task record and the folder, after the teardowns; its space is closed. Nothing is
+/// removed when one repository fails a rule or `confirmed` lacks a needed confirmation. Local
+/// spaces only; destructive, so only on a user action.
+#[tauri::command]
+pub async fn multi_task_cleanup(
+    backend: tauri::State<'_, crate::Shared>,
+    folder: String,
+    repos: Vec<multi_task::TaskRepo>,
+    confirmed: poimen_core::multi_task_cleanup::Confirmed,
+) -> Result<poimen_core::multi_task_cleanup::Report, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        poimen_core::multi_task_cleanup::cleanup(
+            std::path::Path::new(&folder),
+            &repos,
+            &merged_of,
+            &get_settings().trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+            confirmed,
+            &poimen_core::project_runner::SystemRunner,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Removes the worktrees, spaces and local branches of the repository of `dir` whose pull request
+/// is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
+/// built-in removal. `focused_space` is never touched. Destructive, so only on a user action.
+#[tauri::command]
+pub async fn task_cleanup(
+    backend: tauri::State<'_, crate::Shared>,
+    dir: String,
+    focused_space: Option<String>,
+    skip_teardown: Option<bool>,
+) -> Result<worktree::CleanupReport, String> {
+    let backend = backend.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = worktree::main_worktree(std::path::Path::new(&dir))?;
+        let repo = poimen_core::github::repo_of(&root)
+            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
+        let merged = worktree::merged_prs(&poimen_core::github::SystemRunner, &repo)?;
+        let settings = get_settings();
+        worktree::cleanup_merged(
+            &root,
+            &merged,
+            &settings.tasks,
+            &settings.trusted_projects,
+            &worktree::BackendSpaces(backend.as_ref()),
+            focused_space.as_deref(),
+            skip_teardown == Some(true),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

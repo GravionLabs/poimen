@@ -6,7 +6,9 @@ pub use crate::pr_worktree::pr_worktree;
 use crate::snapshot::Snapshot;
 use crate::tasks::{TaskVars, expand};
 use serde::{Deserialize, Serialize};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+
+pub(crate) use crate::paths::{canonical, normalize};
 
 /// The issue a worktree is for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -70,23 +72,6 @@ pub fn main_worktree(dir: &Path) -> Result<PathBuf, String> {
             dir.display()
         )),
     }
-}
-
-/// `path` without `.` and `..` components (lexically; the path need not exist).
-pub(crate) fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
-                }
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
 }
 
 /// A path of `git worktree list` as this platform writes it: git lists `/` on Windows too, so
@@ -342,15 +327,11 @@ pub fn manual_command(path: &str, branch: &str) -> String {
     )
 }
 
-pub(crate) fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| normalize(path))
-}
-
 /// The spaces in `worktree`: those with all their terminals in it (or, without terminals, whose
 /// own `cwd` of the poimen backend is in it) and those with only some of their terminals in it.
 /// The space's own `cwd` is matched by containment, as the terminals are, unlike the exact rule of
 /// `spaces::find_space`; it only counts for a space without terminals.
-fn spaces_in(view: &Snapshot, worktree: &Path) -> (Vec<String>, Vec<String>) {
+pub(crate) fn spaces_in(view: &Snapshot, worktree: &Path) -> (Vec<String>, Vec<String>) {
     let root = canonical(worktree);
     let mut seen: Vec<(String, bool, bool)> = Vec::new(); // (space, all in, any in)
     for terminal in &view.terminals {
@@ -1257,7 +1238,7 @@ mod tests {
         let wt = f.task(7);
         let seen = std::cell::RefCell::new(vec![]);
         let teardown = |dir: &Path| -> Result<(), String> {
-            seen.borrow_mut().push((dir.to_path_buf(), dir.exists()));
+            seen.borrow_mut().push((canonical(dir), dir.exists()));
             Ok(())
         };
         let report = cleanup(
@@ -1564,13 +1545,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn normalize_resolves_parent_components() {
-        assert_eq!(
-            normalize(Path::new("/a/app/../app-7")),
-            PathBuf::from("/a/app-7")
-        );
-    }
     // --- pull request worktrees -------------------------------------------------------------
 
     impl Fixture {

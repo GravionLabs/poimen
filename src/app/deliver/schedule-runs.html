@@ -1,7 +1,10 @@
 <ul aria-labelledby="runs-scheduled">
-  @for (r of rows(); track r.key + r.terminal_id) {
+  @for (r of rows(); track r.key + r.pane) {
     <li>
       <hx-tag severity="secondary">schedule</hx-tag>
+      @if (r.machine; as m) {
+        <hx-tag severity="secondary" data-testid="run-machine">{{ m }}</hx-tag>
+      }
       <strong>{{ r.mode }}</strong>
       <span class="hint">{{ r.dir }}</span>
       <hx-tag [severity]="r.severity">{{ r.outcome }}</hx-tag>
@@ -15,7 +18,7 @@
           hx-button
           variant="text"
           size="small"
-          (click)="paneChosen.emit(r.terminal_id)"
+          (click)="paneChosen.emit(r.pane)"
         >
           Show terminal
         </button>

@@ -334,8 +334,15 @@ pub fn prepare_task(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let plan = task_start::plan(&resolved.modes, &harnesses, &repo, issue, mode)
-        .map_err(|e| format!("task mode: {e}"))?;
+    let plan = task_start::plan(
+        &resolved.modes,
+        &harnesses,
+        Path::new(dir),
+        &repo,
+        issue,
+        mode,
+    )
+    .map_err(|e| format!("task mode: {e}"))?;
     if !plan.worktree {
         return Ok(Prepared {
             create: SpaceCreate::with_layout(super::palette::space_name_of(&root), root.clone()),

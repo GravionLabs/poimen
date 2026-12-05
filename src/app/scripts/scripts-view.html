@@ -26,6 +26,28 @@
     @if (state.error(); as e) {
       <hx-message severity="error" data-testid="editor-error">{{ e }}</hx-message>
     }
+    @if (outdated(); as m) {
+      <div class="notice" data-testid="outdated">
+        <hx-message severity="warn"
+          >The poimen-server on {{ m.name }} is too old for agent scripts.</hx-message
+        >
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          data-testid="update-server"
+          (click)="updateServer()"
+        >
+          Update server…
+        </button>
+      </div>
+    } @else if (blocked(); as b) {
+      <hx-message severity="warn" data-testid="remote-blocked"
+        >The scripts of {{ machine() }} cannot be read: {{ b }}</hx-message
+      >
+    }
     @if (error(); as e) {
       <hx-message severity="error" data-testid="error"
         >The scripts cannot be listed: {{ e }}</hx-message
@@ -37,9 +59,7 @@
       }
       <section data-testid="project" aria-labelledby="scripts-project">
         <h2 id="scripts-project">Project scripts</h2>
-        @if (space()?.remote) {
-          <p class="hint" data-testid="remote">Scripts of remote spaces come with #1097</p>
-        } @else if (!l.projectDir) {
+        @if (!l.projectDir) {
           <p class="hint" data-testid="no-space">
             No space is focused. Focus a terminal of a space to list the scripts in its
             <code>.agents/scripts/</code>.
@@ -90,7 +110,11 @@
       }
       <section data-testid="user" aria-labelledby="scripts-user">
         <h2 id="scripts-user">User scripts</h2>
-        @if (l.user.length === 0) {
+        @if (machine(); as m) {
+          <p class="hint" data-testid="user-remote">
+            The user scripts of {{ m }} are not listed; a space of {{ m }} runs its project scripts.
+          </p>
+        } @else if (l.user.length === 0) {
           <p class="hint" data-testid="user-empty">
             No user scripts.
             @if (l.userDir) {
@@ -110,7 +134,7 @@
           </ul>
         }
       </section>
-    } @else if (!error()) {
+    } @else if (!error() && !blocked()) {
       <app-loading-rows
         [active]="true"
         label="Loading scripts"
@@ -164,17 +188,20 @@
 
 <ng-template #script let-row let-place="place">
   <div class="title">
-    <button
-      type="button"
-      hx-button
-      variant="text"
-      size="small"
-      [severity]="row.hidden ? 'secondary' : 'primary'"
-      data-testid="title"
-      (click)="open(place, row)"
-    >
-      {{ title(row) }}
-    </button>
+    <span [hx-tooltip]="readOnly() ?? ''">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        size="small"
+        [severity]="row.hidden ? 'secondary' : 'primary'"
+        data-testid="title"
+        [disabled]="readOnly() !== null"
+        (click)="open(place, row)"
+      >
+        {{ title(row) }}
+      </button>
+    </span>
     @if (state.unsaved(row.path)) {
       <hx-tag severity="warn" data-testid="unsaved">Unsaved</hx-tag>
     }
@@ -188,6 +215,9 @@
       <hx-tag severity="warn" data-testid="trust">Not trusted</hx-tag>
     } @else if (row.trust === "changed") {
       <hx-tag severity="warn" data-testid="trust">Changed</hx-tag>
+    }
+    @if (row.needsScheduleConsent && place === "project") {
+      <hx-tag severity="warn" data-testid="schedule-consent">Schedule needs consent</hx-tag>
     }
     @if (row.errors.length === 0) {
       <span class="spacer"></span>
@@ -218,6 +248,19 @@
           </button>
         }
       }
+      @if (row.needsScheduleConsent && place === "project" && space()?.dir) {
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          data-testid="review-schedule"
+          (click)="reviewSchedule(row)"
+        >
+          Review schedule
+        </button>
+      }
       <span [hx-tooltip]="runReason(row) ?? ''">
         <button
           type="button"
@@ -245,5 +288,36 @@
     }
   } @else {
     <p class="hint" data-testid="meta">{{ row.harness }} · triggers: {{ triggers(row) }}</p>
+    @if (schedule(row, place); as s) {
+      <div class="schedule" data-testid="schedule">
+        <span data-testid="schedule-next">Next: {{ s.next }}</span>
+        @if (s.last; as last) {
+          <hx-tag [severity]="last.severity" [hx-tooltip]="last.tip" data-testid="schedule-last">{{
+            last.outcome
+          }}</hx-tag>
+        } @else {
+          <span class="hint" data-testid="schedule-last">No run yet</span>
+        }
+        @if (s.switch; as sw) {
+          <label class="check">
+            <input
+              hx-checkbox
+              type="checkbox"
+              data-testid="schedule-switch"
+              [checked]="sw.enabled"
+              [attr.aria-label]="'Schedule on/off: ' + row.name"
+              (change)="toggleSchedule(sw, $event)"
+            />
+            Schedule on/off
+          </label>
+        }
+      </div>
+      @if (s.reason; as why) {
+        <p class="hint" data-testid="schedule-reason">Not scheduled: {{ why }}</p>
+      }
+      @if (s.dropped; as d) {
+        <p class="hint" data-testid="schedule-dropped">{{ d }}</p>
+      }
+    }
   }
 </ng-template>

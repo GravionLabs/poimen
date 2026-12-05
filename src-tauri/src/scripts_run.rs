@@ -5,6 +5,7 @@
 //! argv, never through a shell.
 
 use super::edit::{Place, Places, target};
+use super::schedule::{ScheduleAsk, schedule_of};
 use super::text;
 use agent_scripts::dir;
 use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trust_script};
@@ -29,6 +30,9 @@ pub struct Request {
     pub selection: Option<String>,
     /// The hash the user trusted in the dialog.
     pub trusted_hash: Option<String>,
+    /// The user gave the schedule consent with that trust (#1357); counts for a script with
+    /// `triggers` only.
+    pub schedule: bool,
 }
 
 /// What the trust dialog shows: the content of the read whose hash a trust would store.
@@ -42,6 +46,10 @@ pub struct Ask {
     pub hash: String,
     /// The script was trusted before, and its file changed.
     pub changed: bool,
+    /// This content is trusted for manual runs; only the schedule consent is asked (#1357).
+    pub trusted: bool,
+    /// The schedule of a script with `triggers`, for the schedule consent (#1357).
+    pub schedule: Option<ScheduleAsk>,
 }
 
 /// What `prepare` decided.
@@ -59,6 +67,9 @@ pub enum Outcome {
     Started {
         terminal_id: String,
         name: String,
+        /// The trust was stored, but the schedule could not be registered or removed.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        schedule_error: Option<String>,
     },
     Ask(Ask),
 }
@@ -219,11 +230,14 @@ pub fn prepare(
                     text: String::from_utf8_lossy(&bytes).into_owned(),
                     hash,
                     changed: state == ScriptTrust::Changed,
+                    trusted: false,
+                    schedule: schedule_of(&script),
                 }));
             }
             let home = home.ok_or("the home directory is not known")?;
             // The bytes of the read above: what the user saw is what is stored.
-            trust_script(home, root, relative, &bytes)?;
+            let consent = request.schedule && !script.triggers.is_empty();
+            trust_script(home, root, relative, &bytes, consent)?;
         }
     }
     let selection_file = match (&request.selection, wants_selection) {
@@ -270,6 +284,7 @@ pub async fn scripts_run(
     active_file: Option<String>,
     selection: Option<String>,
     trusted_hash: Option<String>,
+    schedule: Option<bool>,
 ) -> Result<Outcome, String> {
     crate::on_backend(backend.inner(), move |b| {
         let runner = crate::agent_scripts_bin::locate().map_err(|e| e.to_string())?;
@@ -279,6 +294,7 @@ pub async fn scripts_run(
             .map(poimen_core::script_trust::trusted_scripts)
             .unwrap_or_default();
         let places = Places::new(Some(Path::new(&dir)), dir::user_scripts_dir());
+        let answered = trusted_hash.is_some();
         let request = Request {
             place: Some(place),
             file,
@@ -286,6 +302,7 @@ pub async fn scripts_run(
             active_file,
             selection,
             trusted_hash,
+            schedule: schedule.unwrap_or(false),
         };
         let selections = selections_dir(home.as_deref())?;
         match prepare(
@@ -299,12 +316,23 @@ pub async fn scripts_run(
         )? {
             Prepared::Ask(ask) => Ok(Outcome::Ask(ask)),
             Prepared::Ready { name, argv } => {
+                // A trust just answered registers (or removes) the schedule of this file.
+                let schedule_error = match (answered, home.as_deref()) {
+                    (true, Some(home)) => target(&places, place, &request.file)
+                        .ok()
+                        .and_then(|t| t.trust)
+                        .and_then(|(root, path)| {
+                            super::schedule::sync_local(home, &root, &path).err()
+                        }),
+                    _ => None,
+                };
                 let terminal = b
                     .create_program_terminal(&space_id, &dir, &name, &argv)?
                     .ok_or("the backend did not report the new pane")?;
                 Ok(Outcome::Started {
                     terminal_id: terminal,
                     name,
+                    schedule_error,
                 })
             }
         }

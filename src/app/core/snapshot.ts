@@ -4,14 +4,18 @@ import { HOOK_AGENTS, agentName, hasTranscripts } from "./backend";
 import type { SessionLink } from "./session-link";
 import type { BranchPull } from "./branch-pull";
 import type { ChildRecord } from "./child-record";
+import type { RepoInfo } from "./repo-info";
 import type { SidebarSort } from "./settings";
 import type { SpaceIssue } from "./space-issue";
+import { repoStatesOf, type RepoState, type SpaceRepo } from "./space-repos";
 import { naturalCompare } from "./natural-compare";
 import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
+import { qualifyId, splitId } from "./qualified-id";
+import { tabHeader } from "./tab-header";
 
-export { naturalCompare, plainText };
+export { naturalCompare, plainText, qualifyId, splitId };
 export { stateText, type StateDetails };
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error" | "unknown";
@@ -55,6 +59,8 @@ export interface Space {
   cwd?: string;
   /** The linked issue (#1478), set by a task start. */
   issue?: SpaceIssue;
+  /** The repositories of a multi-repo task (ADR 0029, #1439); server-owned. */
+  repos?: SpaceRepo[];
   /** The machine the space lives on (remote spaces only, #280); its ids are qualified. */
   machine?: string;
 }
@@ -201,8 +207,14 @@ export interface Terminal extends SessionLink {
   tokens?: Record<string, string>;
   /** Runs in a PTY host that a restarted poimen-server adopts (poimen backend, #604). */
   survives_restart?: boolean;
-  /** Resident memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
+  /** Memory in bytes of the terminal's process tree (poimen backend, #971); absent where unknown. */
   memory_bytes?: number;
+  /** What `memory_bytes` measures (#1606): PSS on Linux, RSS elsewhere; absent (read as `rss`) from older servers. */
+  memory_kind?: "pss" | "rss";
+  /** CPU load of the terminal's process tree in percent of one core (poimen backend, #1607); absent where unknown. */
+  cpu_percent?: number;
+  /** TCP ports the terminal's process tree listens on, sorted (poimen backend, #1375); absent where unknown. */
+  listening_ports?: number[];
   /** The program the terminal runs (poimen backend). */
   program?: string;
   /** Version of the PTY host the terminal runs in, and of the one the server ships with (#606). */
@@ -214,23 +226,9 @@ export interface Terminal extends SessionLink {
   machine?: string;
 }
 
-/** Branch and worktree flag of a directory (answer of the `repo_info` command). */
-export interface RepoInfo {
-  branch: string | null;
-  worktree: boolean;
-  /** Canonical git common dir: the same for a repository's main checkout and its worktrees. */
-  common_dir?: string;
-  /** Changed plus untracked files; null/absent when unknown. */
-  dirty?: number | null;
-  /** Commits ahead of / behind the upstream; null/absent without upstream. */
-  ahead?: number | null;
-  behind?: number | null;
-  /** The branch is the base branch of the repository (`git::base_ref`). */
-  on_base?: boolean;
-}
-
 export type { BranchPull } from "./branch-pull";
 export type { ChildRecord } from "./child-record";
+export type { RepoInfo } from "./repo-info";
 
 /** The backend-neutral state: spaces hold tabs hold terminals (a terminal is identified by `terminal_id`). */
 export interface Snapshot {
@@ -287,19 +285,6 @@ function plainRecord(r: ChildRecord): ChildRecord {
   }
   if (isWarning(r.status, r.tone)) next.tone = WARNING_TONE;
   return next;
-}
-
-const QUALIFIER = "::";
-
-/** The id of `id` on `machine`: ids of two machines (and of this Mac) never collide. */
-export function qualifyId(machine: string, id: string): string {
-  return `${machine}${QUALIFIER}${id}`;
-}
-
-/** The machine and the machine's own id of an id from `qualifyId`; a local id has no machine. */
-export function splitId(id: string): { machine?: string; id: string } {
-  const at = id.lastIndexOf(QUALIFIER);
-  return at < 0 ? { id } : { machine: id.slice(0, at), id: id.slice(at + QUALIFIER.length) };
 }
 
 function qualifyTree(machine: string, tree: TabTree): TabTree {
@@ -524,15 +509,6 @@ export function rowName(pane: Terminal, tabLabel?: string): string {
   );
 }
 
-/** Tab header of a pane: workspace (shown uppercase), a slash, the pane name last; `title` is the full text. */
-export function tabHeader(
-  workspace: string | undefined,
-  name: string,
-): { group?: string; label: string; title: string } {
-  const group = workspace?.trim() || undefined;
-  return { group, label: name, title: group ? `${group.toUpperCase()} / ${name}` : name };
-}
-
 /** Panes whose agent waits for the user. */
 export function waitingCount(panes: Terminal[]): number {
   return panes.filter(paneNeedsAttention).length;
@@ -669,6 +645,8 @@ export interface SpaceNode {
   repo?: RepoInfo;
   /** `space_id` of the head when this space is a linked worktree listed below it. */
   parent?: string;
+  /** Multi-repo space (#1439): branch state and pull request of each repository. */
+  repoStates?: RepoState[];
 }
 
 /**
@@ -752,6 +730,7 @@ export function buildSpaces(
     ({ workspace, tabs }) => ({
       workspace,
       ...(workspace.cwd && repos.has(workspace.cwd) ? { repo: repos.get(workspace.cwd) } : {}),
+      ...repoStatesOf(workspace, repos, pulls),
       rows: tabs.flatMap(({ tab, panes }) =>
         panes.map((pane): PaneRow => {
           const dir = paneDir(pane);

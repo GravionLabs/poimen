@@ -17,9 +17,11 @@ on:
   push:
     branches: ["release/**"]
 
+# A pull request cancels its older run. A push does not: each push is checked, so a change of a cancelled push is
+# never left without its e2e run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -33,6 +35,7 @@ jobs:
       frontend: ${{ steps.diff.outputs.frontend }}
       rust: ${{ steps.diff.outputs.rust }}
       compat: ${{ steps.diff.outputs.compat }}
+      e2e: ${{ steps.diff.outputs.e2e }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -41,13 +44,24 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" != "pull_request" ]; then
-            printf '%s\n' frontend=true rust=true compat=true >> "$GITHUB_OUTPUT"
+          # The path rules are in scripts/changed-paths.json, shared with `pnpm check:changed`.
+          if [ "$EVENT" = "pull_request" ]; then
+            GITHUB_OUTPUT="$RUNNER_TEMP/pr-areas" node scripts/check-changed.mjs --github-output "$BASE_SHA"
+            cat "$RUNNER_TEMP/pr-areas" >> "$GITHUB_OUTPUT"
+            sed -n 's/^frontend=/e2e=/p' "$RUNNER_TEMP/pr-areas" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The path rules are in scripts/changed-paths.json, shared with `pnpm check:changed`.
-          node scripts/check-changed.mjs --github-output "$BASE_SHA"
+          # Not a pull request: every area runs; e2e only when the push changed the frontend area (diff to the
+          # commit before the push), or everything when that commit is unknown.
+          printf '%s\n' frontend=true rust=true compat=true >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            GITHUB_OUTPUT="$RUNNER_TEMP/push-areas" node scripts/check-changed.mjs --github-output "$BEFORE"
+            sed -n 's/^frontend=/e2e=/p' "$RUNNER_TEMP/push-areas" >> "$GITHUB_OUTPUT"
+          else
+            echo e2e=true >> "$GITHUB_OUTPUT"
+          fi
 
   frontend:
     needs: changes
@@ -69,10 +83,12 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # UI end-to-end tests (#1156, advisory: not a required check): Playwright against the demo build, Chromium only.
+  # UI end-to-end tests (#1156): Playwright against the demo build, Chromium only. They run when the frontend area
+  # changed, on pull requests and on pushes to a release branch, and count in `ci`, so a red e2e on the base is seen
+  # by the delivery loop's base check (#1655).
   e2e:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     name: e2e (Playwright, Chromium)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -103,7 +119,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - run: node --test scripts/ratchets/core.test.mjs scripts/check-changed.test.mjs
+      - run: node --test scripts/ratchets/core.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts
       - run: node scripts/ratchets/run.mjs
 
   # The server crates and the formatting of the whole workspace: no Tauri libraries, no frontend build.
@@ -244,7 +260,8 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, ratchets, frontend, rust-server, cargo-deny, rust, windows, previous-release]
+    needs:
+      [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

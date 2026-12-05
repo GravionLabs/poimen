@@ -83,3 +83,9 @@ The tree is one component over the file backend of [#1401](https://github.com/Gr
 
 - **(a) Panel tree only, the pane editor opens files from it.** One tree on screen and less to build in #1402. But the panel follows the active space, while a pane editor is bound to its pane's root: with another root the panel cannot offer that editor's files, unless it follows the focused pane editor and then no longer shows the space. A hidden panel would leave the pane editor without navigation, and #1400 asks for a tree of the pane's root. Rejected.
 - **(c) No panel.** Nothing to build beyond #1400 and the editor area keeps its width. But files need a pane editor first, changed files and checks stay in the Changes and GitHub tabs, and Feature #1422 would be closed. Rejected.
+
+## Amendment (#1562)
+
+The panel is called **Project** in the UI (code ids keep `space-panel`). A small activity bar at the right window edge (`hx-activity-bar` `side="right"` `size="small"`, slot `activity-end` of `hx-app-shell`, helix 22.15.0) is always visible and replaces the toolbar button; its item toggles the panel like the left bar. `toggleSpacePanel` and Mod+L stay.
+
+Amendment (#1632): the sections are not stacked. The panel shows one view (Files, Changes or Checks) at a time, filling its height; the rail has one item per visible view, a click shows that view and a click on the shown one collapses the panel. Mod+L opens the last shown view; palette commands "Toggle Project Files/Changes/Checks" act like the rail items. The chevron headers and the collapsed state are gone.

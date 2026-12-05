@@ -84,6 +84,9 @@ mod pane_editor;
 mod pinned_scripts;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
+#[path = "settings_spaces.rs"]
+pub(crate) mod spaces_setting;
+use spaces_setting::resolve_spaces;
 #[path = "settings_usage.rs"]
 mod usage_setting;
 pub use file_links::{Open as FileLinksOpen, set_text as set_file_links_open_text};
@@ -121,28 +124,6 @@ fn resolve_layout_names(root: &Value, s: &mut Settings) {
             ));
         }
     }
-}
-
-fn resolve_sounds(value: &Value, warnings: &mut Vec<String>) -> Sounds {
-    let mut sounds = Sounds::default();
-    let Some(obj) = value.as_object() else {
-        warnings.push("sounds must be an object".into());
-        return sounds;
-    };
-    for (key, slot) in [("blocked", &mut sounds.blocked), ("done", &mut sounds.done)] {
-        match obj.get(key) {
-            None => {}
-            Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => *slot = SoundSetting::Builtin,
-            Some(Value::String(p)) if !p.trim().is_empty() => {
-                *slot = SoundSetting::File(p.trim().to_owned());
-            }
-            Some(other) => warnings.push(format!(
-                "sounds.{key} {other} must be true, false or the path of an audio file"
-            )),
-        }
-    }
-    sounds
 }
 
 /// Reads the audio file of `sounds.<kind>` for the `sound_file` command: the path comes from the
@@ -210,6 +191,8 @@ pub struct Settings {
     pub scrollback: u32,
     /// The pane layout of a new space (`spaces.layout`); `None` uses the built-in default.
     pub spaces_layout: Option<crate::layout::Layout>,
+    /// `spaces.board.lanes[]`: the lanes of the space board (#1603), the defaults when absent.
+    pub board_lanes: Vec<spaces_setting::BoardLane>,
     /// The named layouts (`layouts[]`, ADR 0011); invalid entries are skipped with a warning.
     pub layouts: Vec<poimen_core::layout::NamedLayout>,
     /// The space templates (`spaceTemplates`); invalid entries are skipped with a warning.
@@ -226,6 +209,8 @@ pub struct Settings {
     pub agent_actions: Vec<crate::agent_actions::Spec>,
     /// Saved prompts and commands (`snippets[]`, #1007); invalid entries are skipped with a warning.
     pub snippets: Vec<crate::snippets::Snippet>,
+    /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
+    pub repo_groups: Vec<crate::repo_groups::RepoGroup>,
     /// The remote machines (`machines`); invalid entries are skipped with a warning.
     pub machines: Vec<crate::machines::MachineConfig>,
     /// What plays when an agent is blocked or done (`sounds`).
@@ -290,6 +275,7 @@ impl Default for Settings {
             explorer_show_hidden: false,
             scrollback: DEFAULT_SCROLLBACK,
             spaces_layout: None,
+            board_lanes: spaces_setting::default_lanes(),
             layouts: Vec::new(),
             space_templates: Vec::new(),
             trusted_projects: BTreeMap::new(),
@@ -298,6 +284,7 @@ impl Default for Settings {
             agent_actions: Vec::new(),
             machines: Vec::new(),
             snippets: Vec::new(),
+            repo_groups: Vec::new(),
             sounds: Sounds::default(),
             usage: Usage::default(),
             palette: Default::default(),
@@ -329,22 +316,6 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
     let hex = value.trim().trim_start_matches('#');
     (matches!(hex.len(), 3 | 6) && hex.chars().all(|c| c.is_ascii_hexdigit()))
         .then(|| format!("#{hex}"))
-}
-
-/// `spaces.layout` (the layout-bootstrap schema); an invalid one warns and keeps the default.
-fn resolve_spaces(value: &Value, s: &mut Settings) {
-    let Some(obj) = value.as_object() else {
-        s.warnings.push("spaces must be an object".into());
-        return;
-    };
-    if let Some(layout) = obj.get("layout") {
-        match crate::layout::parse_layout_value(layout) {
-            Ok(l) => s.spaces_layout = Some(l),
-            Err(e) => s
-                .warnings
-                .push(format!("spaces.layout: {e}; using the default layout")),
-        }
-    }
 }
 
 /// `trustedProjects`: root to hash; entries that are not strings are skipped with a warning.
@@ -472,8 +443,11 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     if let Some(value) = root.get("snippets") {
         s.snippets = crate::snippets::parse(value, &mut s.warnings);
     }
+    if let Some(value) = root.get("repoGroups") {
+        s.repo_groups = crate::repo_groups::parse(value, &mut s.warnings);
+    }
     if let Some(value) = root.get("sounds") {
-        s.sounds = resolve_sounds(value, &mut s.warnings);
+        s.sounds = crate::settings_sound_parse::resolve_sounds(value, &mut s.warnings);
     }
     if let Some(value) = root.get("palette") {
         s.palette = palette_setting::resolve(value, &mut s.warnings);

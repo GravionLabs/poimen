@@ -1,10 +1,19 @@
 //! Schedules of command task modes (#1000, ADR 0020) against the server with a fake clock and a
 //! fake command: a shell script that writes a line and ends with the code the test chose.
 //!
-//! Unix-only like `agent.rs`: the fake command is a shell script.
+//! Unix-only like `agent.rs`: the fake command is a shell script. The schedules of agent scripts
+//! are in `schedule/scripts.rs` (registration, #1096) and `schedule/script_runs.rs` (firing with a
+//! fake `agent-scripts` runner, #1597); the handoff of a machine's script to an app is in
+//! `schedule/remote.rs` (#1359).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/remote.rs"]
+mod remote;
+#[path = "schedule/script_runs.rs"]
+mod script_runs;
+#[path = "schedule/scripts.rs"]
+mod scripts;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -54,6 +63,21 @@ impl Dirs {
              exit $(cat \"$d/code\" 2>/dev/null || echo 0)\n",
         )
         .unwrap();
+        // The fake `agent-scripts`: writes its arguments, waits while `hold` exists, ends with the
+        // code in `code`.
+        let runner = root.join("runner");
+        std::fs::write(
+            &runner,
+            format!(
+                "#!/bin/sh\nd='{}'\necho \"$*\" >> \"$d/runner.log\"\n\
+                 while [ -e \"$d/hold\" ]; do sleep 0.05; done\n\
+                 exit $(cat \"$d/code\" 2>/dev/null || echo 0)\n",
+                root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&runner, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
         Self {
             root,
             clock: Arc::new(AtomicU64::new(BEFORE)),
@@ -120,6 +144,7 @@ impl Dirs {
         };
         let clock = Arc::clone(&self.clock);
         server.set_clock(move || clock.load(Ordering::SeqCst));
+        server.set_script_runner(self.root.join("runner"));
         let sweep = Box::new(server.schedule_sweeper());
         let (stop_tx, stopped) = mpsc::channel();
         server.on_shutdown(move || {

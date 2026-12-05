@@ -6,8 +6,10 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsStore } from "../core/settings";
 import { EditorTabs, SCRIPTS_TAB, spaceTab, tabKind } from "../core/editor-tabs";
+import { Machines, type MachineStatus } from "../core/machines";
 import type { ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
+import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
@@ -44,6 +46,8 @@ const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 
@@ -68,6 +72,17 @@ const space = (id: string, more: Partial<Space> = {}): Space => ({
 
 const spaces = signal<Space[]>([]);
 const panes = signal(new Map<string, Terminal>());
+/** The answer of `list_machines`. */
+let machineList: MachineStatus[] = [];
+const box = (more: Partial<MachineStatus> = {}): MachineStatus =>
+  ({
+    name: "box",
+    ssh: "box",
+    reposDir: "~/Source/{owner}/{repo}",
+    state: "connected",
+    serverVersion: "1",
+    ...more,
+  }) as MachineStatus;
 
 async function render(list: ScriptList = listOf(), focus: string | null = "app") {
   TestBed.resetTestingModule();
@@ -91,6 +106,9 @@ async function render(list: ScriptList = listOf(), focus: string | null = "app")
     set: { templateUrl: undefined, styleUrl: undefined, template: "" },
   });
   tauri.answer("scripts_list", () => list);
+  tauri.answer("scripts_remote_list", () => list);
+  tauri.answer("list_machines", () => machineList);
+  await TestBed.inject(Machines).refresh();
   const editor = TestBed.inject(EditorTabs);
   if (focus) editor.openSpace(focus);
   TestBed.tick();
@@ -113,6 +131,7 @@ const rows = (el: Element) => [...el.querySelectorAll("[data-testid=script]")];
 
 beforeEach(() => {
   tauri.reset();
+  machineList = [];
   spaces.set([space("app"), space("other"), space("box::far", { machine: "box" })]);
 });
 
@@ -191,17 +210,329 @@ describe("ScriptsView", () => {
     expect(tags).toEqual(["Not trusted", "Changed", "", ""]);
   });
 
-  it("shows the hint for a remote space and the user scripts of this machine only", async () => {
-    const { el } = await render(
-      listOf({ projectDir: null, projectDirExists: false, user: [row("mine")] }),
-      "box::far",
+  it("tags a trusted script whose schedule needs consent and opens the dialog for it (#1357)", async () => {
+    const { el, show } = await render(
+      listOf({
+        project: [
+          row("timed", {
+            trust: "trusted",
+            needsScheduleConsent: true,
+            triggers: ["schedule x"],
+          }),
+          row("plain", { trust: "trusted" }),
+        ],
+      }),
     );
-    expect(text(el.querySelector("[data-testid=remote]"))).toBe(
-      "Scripts of remote spaces come with #1097",
+    const [timed, plain] = rows(el);
+    expect(text(timed.querySelector("[data-testid=schedule-consent]"))).toBe(
+      "Schedule needs consent",
     );
-    expect(rows(group(el, "user"))).toHaveLength(1);
-    expect(tauri.calls("scripts_list")).toEqual([{ dir: null }]);
-    expect(tauri.calls("scripts_watch")).toEqual([{ dir: null }]);
+    expect(plain.querySelector("[data-testid=schedule-consent]")).toBeNull();
+    expect(plain.querySelector("[data-testid=review-schedule]")).toBeNull();
+    tauri.answer("scripts_trust_ask", () => ({}));
+    timed.querySelector<HTMLButtonElement>("[data-testid=review-schedule]")!.click();
+    await show();
+    expect(tauri.calls("scripts_trust_ask")).toEqual([{ dir: "/work/app", file: "timed.md" }]);
+    expect(tauri.calls("scripts_run")).toEqual([]);
+  });
+
+  describe("schedules (#1358)", () => {
+    const timed = (more: Partial<ScriptRow> = {}) =>
+      row("timed", {
+        trust: "trusted",
+        triggers: ["schedule 0 9 * * * (UTC)"],
+        droppedTools: ["Bash", "WebFetch"],
+        ...more,
+      });
+    const entry = (more: Record<string, unknown> = {}) => ({
+      key: "script|/work/app|.agents/scripts/timed.md|0 9 * * *|UTC",
+      kind: "script",
+      cron: "0 9 * * *",
+      timezone: "UTC",
+      dir: "/work/app",
+      mode: ".agents/scripts/timed.md",
+      root: "/work/app",
+      path: ".agents/scripts/timed.md",
+      enabled: true,
+      next_ms: new Date(2026, 0, 11, 9, 0).getTime(),
+      last: { outcome: "skipped", at_ms: new Date(2026, 0, 10, 9, 0).getTime(), reason: "paused" },
+      ...more,
+    });
+    const one = (more?: Record<string, unknown>) => {
+      tauri.answer("schedules_list", () => ({ paused: false, schedules: [entry(more)] }));
+    };
+    const sched = async (r: ScriptRow = timed()) => {
+      const out = await render(listOf({ project: [r] }));
+      return { ...out, item: rows(out.el)[0] };
+    };
+
+    it("shows the next run, the last result, the switch and the dropped tools", async () => {
+      one();
+      const { item } = await sched();
+      expect(text(item.querySelector("[data-testid=schedule-next]"))).toBe(
+        "Next: 2026-01-11 09:00",
+      );
+      expect(text(item.querySelector("[data-testid=schedule-last]"))).toBe("skipped");
+      expect(item.querySelector("[data-testid=schedule-reason]")).toBeNull();
+      expect(item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!.checked).toBe(
+        true,
+      );
+      expect(text(item.querySelector("[data-testid=schedule-dropped]"))).toBe(
+        "A triggered run drops: Bash, WebFetch",
+      );
+    });
+
+    it("writes triggers.disabledScripts and not the script when the switch goes off", async () => {
+      one();
+      const { item, show } = await sched();
+      const box = item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!;
+      box.checked = false;
+      box.dispatchEvent(new Event("change"));
+      await show();
+      expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+        { root: "/work/app", path: ".agents/scripts/timed.md", enabled: false },
+      ]);
+      expect(tauri.calls("scripts_write")).toEqual([]);
+    });
+
+    it("puts a failed switch back and says why in a toast", async () => {
+      one();
+      const { item, show } = await sched();
+      tauri.answer("set_script_schedule_enabled", () => {
+        throw new Error("disk full");
+      });
+      const fail = vi.spyOn(TestBed.inject(SpaceActions), "fail");
+      const box = item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!;
+      box.checked = false;
+      box.dispatchEvent(new Event("change"));
+      await vi.waitFor(() => expect(fail).toHaveBeenCalled());
+      await show();
+      expect(box.checked).toBe(true);
+      expect(fail).toHaveBeenCalledOnce();
+      expect(fail.mock.calls[0][0]).toContain("disk full");
+    });
+
+    it("says why a script is not scheduled", async () => {
+      one({ reason: "the runner refuses a triggered run with the harness copilot", next_ms: null });
+      const server = await sched();
+      expect(text(server.item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        "Not scheduled: the runner refuses a triggered run with the harness copilot",
+      );
+      expect(text(server.item.querySelector("[data-testid=schedule-next]"))).toBe(
+        "Next: Not scheduled",
+      );
+      const waiting = await sched(timed({ trust: "changed" }));
+      expect(text(waiting.item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        "Not scheduled: waiting for trust",
+      );
+      const consent = await sched(timed({ needsScheduleConsent: true }));
+      expect(text(consent.item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        "Not scheduled: needs consent",
+      );
+    });
+
+    it("gives a user script no switch and the reason", async () => {
+      one();
+      const { el } = await render(listOf({ user: [timed({ trust: null })] }));
+      const item = rows(el)[0];
+      expect(item.querySelector("[data-testid=schedule-switch]")).toBeNull();
+      expect(text(item.querySelector("[data-testid=schedule-reason]"))).toContain("user script");
+    });
+
+    it("shows the schedule of a machine's script that the local server holds for it (#1599)", async () => {
+      machineList = [box()];
+      // The same root and path on this machine is another script.
+      const remote = entry({
+        key: "box|script|/srv/app|.agents/scripts/timed.md|0 9 * * *|UTC",
+        dir: "/srv/app",
+        root: "/srv/app",
+        machine: "box",
+        last: { outcome: "ok", at_ms: new Date(2026, 0, 10, 9, 0).getTime() },
+      });
+      const local = entry({ root: "/srv/app", dir: "/srv/app", enabled: false });
+      tauri.answer("schedules_list", () => ({ paused: false, schedules: [local, remote] }));
+      const list = listOf({
+        projectDir: "/srv/app/.agents/scripts",
+        userDir: null,
+        project: [timed({ droppedTools: [] })],
+      });
+      const { el, show } = await render(list, "box::far");
+      const item = rows(el)[0]!;
+      expect(text(item.querySelector("[data-testid=schedule-next]"))).toBe(
+        "Next: 2026-01-11 09:00",
+      );
+      expect(text(item.querySelector("[data-testid=schedule-last]"))).toBe("ok");
+      const sw = item.querySelector<HTMLInputElement>("[data-testid=schedule-switch]")!;
+      expect(sw.checked).toBe(true);
+      sw.checked = false;
+      sw.dispatchEvent(new Event("change"));
+      await show();
+      expect(tauri.calls("set_script_schedule_enabled")).toEqual([
+        { root: "box::/srv/app", path: ".agents/scripts/timed.md", enabled: false },
+      ]);
+    });
+
+    it("offers the schedule consent of a machine's script and asks the machine (#1599)", async () => {
+      machineList = [box()];
+      tauri.answer("schedules_list", () => ({ paused: false, schedules: [] }));
+      tauri.answer("scripts_remote_trust_ask", () => ({
+        name: "timed",
+        path: "/srv/app/.agents/scripts/timed.md",
+        text: "x",
+        hash: "h",
+        changed: false,
+        trusted: true,
+        schedule: null,
+      }));
+      const list = listOf({
+        projectDir: "/srv/app/.agents/scripts",
+        userDir: null,
+        project: [timed({ needsScheduleConsent: true })],
+      });
+      const { el, show } = await render(list, "box::far");
+      const item = rows(el)[0]!;
+      expect(text(item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        "Not scheduled: needs consent",
+      );
+      item.querySelector<HTMLButtonElement>("[data-testid=review-schedule]")!.click();
+      await show();
+      expect(tauri.calls("scripts_remote_trust_ask")).toEqual([
+        { spaceId: "box::far", dir: "/work/box::far", file: "timed.md" },
+      ]);
+      expect(tauri.calls("scripts_trust_ask")).toEqual([]);
+    });
+
+    it("shows nothing for a script without triggers", async () => {
+      one();
+      const { item } = await sched(row("plain", { trust: "trusted" }));
+      expect(item.querySelector("[data-testid=schedule]")).toBeNull();
+    });
+  });
+
+  it("brings the registrations in line when a file of its directory changes (#1357)", async () => {
+    const { show } = await render();
+    tauri.emit("scripts", { dir: "/work/app" });
+    await show();
+    expect(tauri.calls("scripts_schedules_reconcile")).toEqual([{ dirs: ["/work/app"] }]);
+  });
+
+  describe("a space of a machine (#1097)", () => {
+    const remoteList = (more: Partial<ScriptList> = {}) =>
+      listOf({ projectDir: "/srv/app/.agents/scripts", userDir: null, ...more });
+
+    it("lists the machine's project scripts read-only with their trust, no user scripts", async () => {
+      machineList = [box()];
+      const { el } = await render(
+        remoteList({ project: [row("r", { trust: "untrusted" }), row("s", { trust: "trusted" })] }),
+        "box::far",
+      );
+      expect(tauri.calls("scripts_remote_list")).toEqual([
+        { machine: "box", dir: "/work/box::far" },
+      ]);
+      expect(tauri.calls("scripts_list")).toEqual([]);
+      expect(tauri.calls("scripts_watch")).toEqual([]);
+      const [r, s] = rows(group(el, "project"));
+      expect(text(r.querySelector("[data-testid=trust]"))).toBe("Not trusted");
+      expect(s.querySelector("[data-testid=trust]")).toBeNull();
+      expect(r.querySelector<HTMLButtonElement>("[data-testid=title]")!.disabled).toBe(true);
+      expect(text(el.querySelector("[data-testid=user-remote]"))).toContain("box");
+      expect(el.querySelector("[data-testid=remote]")).toBeNull();
+    });
+
+    it("reads again on scripts.changed of its machine and root only", async () => {
+      machineList = [box()];
+      const { show } = await render(remoteList(), "box::far");
+      tauri.invoke.mockClear();
+      tauri.emit("machine:event", {
+        machine: "lab",
+        kind: "scripts.changed",
+        data: { root: "/srv/app" },
+      });
+      tauri.emit("machine:event", {
+        machine: "box",
+        kind: "scripts.changed",
+        data: { root: "/srv/x" },
+      });
+      await show();
+      expect(tauri.calls("scripts_remote_list")).toEqual([]);
+      tauri.emit("machine:event", {
+        machine: "box",
+        kind: "scripts.changed",
+        data: { root: "/srv/app" },
+      });
+      await show();
+      expect(tauri.calls("scripts_remote_list")).toHaveLength(1);
+    });
+
+    it("says why a machine that is not connected is not read", async () => {
+      machineList = [box({ state: "offline", error: "timed out" } as Partial<MachineStatus>)];
+      const { el } = await render(remoteList(), "box::far");
+      expect(text(el.querySelector("[data-testid=remote-blocked]"))).toBe(
+        "The scripts of box cannot be read: box is offline: timed out",
+      );
+      expect(tauri.calls("scripts_remote_list")).toEqual([]);
+      expect(el.querySelector("[data-testid=scripts-loading]")).toBeNull();
+    });
+
+    it("offers the update of a server too old for scripts", async () => {
+      machineList = [
+        box({
+          state: "incompatible",
+          serverVersion: "0.49.0",
+          serverProtocol: 13,
+          appVersion: "0.51.0",
+          appProtocol: 14,
+        } as Partial<MachineStatus>),
+      ];
+      tauri.answer("machine_install_plan", () => null);
+      const { el, show, editor } = await render(remoteList(), "box::far");
+      expect(text(el.querySelector("[data-testid=outdated]"))).toContain(
+        "The poimen-server on box is too old for agent scripts.",
+      );
+      el.querySelector<HTMLButtonElement>("[data-testid=update-server]")!.click();
+      await show();
+      expect(editor.activeId()).toContain("settings");
+      expect(tauri.calls("machine_install_plan")).toEqual([{ name: "box" }]);
+    });
+
+    it("runs a script there and refuses one that needs a selection", async () => {
+      machineList = [box()];
+      tauri.answer("scripts_remote_run", () => ({
+        status: "started",
+        terminalId: "box::t9",
+        name: "a",
+      }));
+      const { el, show } = await render(
+        remoteList({ project: [row("a"), row("s", { usesSelection: true })] }),
+        "box::far",
+      );
+      const run = (r: Element) => r.querySelector<HTMLButtonElement>("[data-testid=run]")!;
+      const [a, sel] = rows(group(el, "project"));
+      expect(run(sel).disabled).toBe(true);
+      expect(run(sel).dataset["reason"]).toBe("a selection cannot be passed to a remote run yet");
+      run(a).click();
+      await show();
+      expect(tauri.calls("scripts_remote_run")).toEqual([
+        {
+          spaceId: "box::far",
+          dir: "/work/box::far",
+          file: "a.md",
+          inputs: {},
+          activeFile: null,
+          trustedHash: null,
+          schedule: false,
+        },
+      ]);
+      expect(tauri.calls("scripts_run")).toEqual([]);
+    });
+
+    it("pins under the machine and its root", async () => {
+      machineList = [box()];
+      const { el, show } = await render(remoteList({ project: [row("a")] }), "box::far");
+      el.querySelector<HTMLButtonElement>("[data-testid=pin]")!.click();
+      await show();
+      expect(tauri.calls("set_pinned_scripts")).toEqual([{ pinned: { "box::/srv/app": ["a"] } }]);
+    });
   });
 
   it("names the directory in the empty state of a space without scripts", async () => {
@@ -284,6 +615,7 @@ describe("ScriptsView", () => {
           activeFile: null,
           selection: null,
           trustedHash: null,
+          schedule: false,
         },
       ]);
       run(rows(group(el, "user"))[0]).click();
@@ -305,10 +637,12 @@ describe("ScriptsView", () => {
       expect(tauri.calls("scripts_run")).toEqual([]);
     });
 
-    it("runs nothing for a remote space", async () => {
-      const { el } = await render(listOf({ user: [row("u")] }), "box::far");
-      expect(run(rows(group(el, "user"))[0]).disabled).toBe(true);
+    it("runs nothing in a space of a machine that is not connected", async () => {
+      machineList = [box({ state: "connecting" } as Partial<MachineStatus>)];
+      const { el } = await render(listOf(), "box::far");
+      expect(rows(el)).toHaveLength(0);
       expect(tauri.calls("scripts_run")).toEqual([]);
+      expect(tauri.calls("scripts_remote_run")).toEqual([]);
     });
   });
 

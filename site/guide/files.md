@@ -2,15 +2,15 @@
 
 poimen shows the files of a space next to its terminals: a panel on the right for the active space, an editor beside a pane, and preview tabs for single files. All of this reads local files; a space or pane on a [remote machine](/guide/remote-machines) is not read.
 
-## The space panel
+## The Project panel
 
-*Space Panel* in the toolbar, `CmdOrCtrl+L` or the command palette opens a panel on the right. It follows the space of the active tab, and you can drag it wider or narrower.
+The rail at the right window edge has one icon per view (Files, Changes, Checks). A click shows that view in the *Project* panel on the right and opens it; a click on the icon of the shown view collapses the panel. The panel shows one view at a time, filling its height. `CmdOrCtrl+L` or the command palette (*Toggle Project Panel*) opens it with the last shown view; *Toggle Project Files*, *Toggle Project Changes* and *Toggle Project Checks* act like the icons (bind a shortcut in the settings). It follows the space of the active tab, and you can drag it wider or narrower.
 
 - **Files.** The file tree of the space's directory, with the git status of each file against the base branch. A folder shows the strongest change below it. The filter field narrows the names already loaded, and *Ignored* shows or hides ignored files.
 - **Changes.** Inside a git repository: the changed files with their added and removed lines. A click opens the diff in the [Changes view](/guide/spaces#changes-view).
 - **Checks.** When the branch has a pull request: its check runs. A failing check has *Log*, which opens it in the browser.
 
-<Screenshot src="space-panel-dark.png" light="space-panel-light.png" alt="The space panel on the right of the window with the sections Files, Changes and Checks: the file tree with git status letters, three changed files with line counts and a pull request with two passing checks and one failing check" caption="The space panel: files, changes and checks of the active space (demo data)." />
+<Screenshot src="space-panel-dark.png" light="space-panel-light.png" alt="The Project panel on the right of the window with its views Files, Changes and Checks (one shown at a time): the file tree with git status letters, three changed files with line counts and a pull request with two passing checks and one failing check" caption="The Project panel: files, changes and checks of the active space (demo data)." />
 
 A click on a file opens a preview tab, a double click pins it. The context menu of a file or folder offers *New File*, *New Folder*, *Rename* and *Delete* (to the trash of your system, after a confirmation), copies the path and opens it elsewhere. poimen writes only inside the directories of open spaces.
 

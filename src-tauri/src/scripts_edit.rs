@@ -1,12 +1,16 @@
 //! Reading and writing one agent script (#1315, ADR 0019). A file is named by its place (the
 //! project or the user directory) and its file name, and never resolves beyond that directory.
 //! Every write is validated with the runner's library first, and a project script the app saved is
-//! trusted with the hash of the bytes written (`trustedScripts`).
+//! trusted with the hash of the bytes written (`trustedScripts`), without the schedule consent
+//! (#1357): a changed script asks for it again, and every write brings the registration of its
+//! schedule with the local server in line.
 
 use super::text;
 use agent_scripts::dir::{self, Loaded};
 use agent_scripts::format;
-use poimen_core::script_trust::{forget_script, trust_script};
+use poimen_core::script_trust::{
+    ScriptTrust, forget_script, script_trust, trust_script, trusted_scripts,
+};
 use serde::{Deserialize, Serialize};
 use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
@@ -210,8 +214,12 @@ pub fn save_script(
     }
     replace_file(&target.path, content).map_err(failed)?;
     if let Some((root, relative)) = &target.trust {
-        trust_script(home, root, relative, content.as_bytes())
-            .map_err(|e| format!("saved, but the trust could not be stored: {e}"))?;
+        // The same content keeps what was trusted for it, the schedule consent too.
+        let store = trusted_scripts(home);
+        if script_trust(&store, root, relative, content.as_bytes()) != ScriptTrust::Trusted {
+            trust_script(home, root, relative, content.as_bytes(), false)
+                .map_err(|e| format!("saved, but the trust could not be stored: {e}"))?;
+        }
     }
     Ok(Saved::Written)
 }
@@ -391,7 +399,7 @@ pub fn delete_script(places: &Places, home: &Path, place: Place, file: &str) -> 
 }
 
 /// Runs `work` off the main thread with the directories of the space directory `dir` and the home.
-async fn with_places<T: Send + 'static>(
+pub(super) async fn with_places<T: Send + 'static>(
     dir: Option<String>,
     work: impl FnOnce(&Places, &Path) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -403,6 +411,19 @@ async fn with_places<T: Send + 'static>(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Brings the schedule registration of the project script `file` in line with its consent after a
+/// write. Best effort: a server that cannot be reached is brought in line at the next start of the
+/// app, and it never runs a file whose hash it was not given.
+fn resync(places: &Places, home: &Path, place: Place, file: &str) {
+    if let Ok(Target {
+        trust: Some((root, relative)),
+        ..
+    }) = target(places, place, file)
+    {
+        let _ = super::schedule::sync_local(home, &root, &relative);
+    }
 }
 
 /// The text of one script. Read only.
@@ -424,7 +445,11 @@ pub async fn scripts_save(
     base: Option<String>,
 ) -> Result<Saved, String> {
     with_places(dir, move |places, home| {
-        save_script(places, home, place, &file, &text, base.as_deref())
+        let saved = save_script(places, home, place, &file, &text, base.as_deref())?;
+        if saved == Saved::Written {
+            resync(places, home, place, &file);
+        }
+        Ok(saved)
     })
     .await
 }
@@ -436,7 +461,11 @@ pub async fn scripts_create(
     name: String,
 ) -> Result<Created, String> {
     with_places(dir, move |places, home| {
-        create_script(places, home, place, &name)
+        let created = create_script(places, home, place, &name)?;
+        if let Created::Created { file, .. } = &created {
+            resync(places, home, place, file);
+        }
+        Ok(created)
     })
     .await
 }
@@ -448,7 +477,11 @@ pub async fn scripts_duplicate(
     file: String,
 ) -> Result<Created, String> {
     with_places(dir, move |places, home| {
-        duplicate_script(places, home, place, &file)
+        let created = duplicate_script(places, home, place, &file)?;
+        if let Created::Created { file, .. } = &created {
+            resync(places, home, place, file);
+        }
+        Ok(created)
     })
     .await
 }
@@ -456,7 +489,9 @@ pub async fn scripts_duplicate(
 #[tauri::command]
 pub async fn scripts_delete(dir: Option<String>, place: Place, file: String) -> Result<(), String> {
     with_places(dir, move |places, home| {
-        delete_script(places, home, place, &file)
+        delete_script(places, home, place, &file)?;
+        resync(places, home, place, &file);
+        Ok(())
     })
     .await
 }

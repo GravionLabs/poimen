@@ -1,0 +1,145 @@
+<p class="hint">
+  The lanes of the space board. Rename, recolor and reorder change only the lane list; a lane keeps
+  its id, so a status written on a machine keeps its meaning. "Start" marks the lane that a started
+  task goes to; a hint offers "Move to this lane?" for a card whose pull request matches, and never
+  moves a space by itself.
+</p>
+@if (warnings().length > 0) {
+  <ul class="warnings">
+    @for (w of warnings(); track w) {
+      <li>{{ w }}</li>
+    }
+  </ul>
+}
+@if (writeError(); as m) {
+  <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
+}
+@if (moveError(); as m) {
+  <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
+}
+<ul class="rows" aria-label="Board lanes">
+  @for (lane of lanes(); track lane.id; let i = $index; let first = $first; let last = $last) {
+    <li class="row-item">
+      <hx-field class="cell">
+        <input
+          hx-input
+          class="color"
+          size="small"
+          type="color"
+          [attr.name]="'color-' + lane.id"
+          [attr.aria-label]="'Color of ' + lane.name"
+          [value]="lane.color ?? '#808080'"
+          (change)="recolor(lane.id, $event)"
+        />
+      </hx-field>
+      @if (lane.color) {
+        <button
+          hx-button
+          size="small"
+          variant="text"
+          severity="secondary"
+          type="button"
+          [attr.aria-label]="'No color for ' + lane.name"
+          (click)="clearColor(lane.id)"
+        >
+          No color
+        </button>
+      }
+      <hx-field class="cell name">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          [attr.name]="'name-' + lane.id"
+          [attr.aria-label]="'Name of ' + lane.id"
+          [value]="lane.name"
+          (change)="rename(lane.id, $event)"
+        />
+      </hx-field>
+      <span class="id">{{ lane.id }}</span>
+      <label class="check">
+        <input
+          hx-checkbox
+          type="checkbox"
+          [attr.name]="'start-' + lane.id"
+          [checked]="lane.start === true"
+          (change)="setStart(lane.id, $event)"
+        />
+        Start
+      </label>
+      <hx-field class="cell">
+        <hx-select
+          size="small"
+          [ariaLabel]="'Hint of ' + lane.name"
+          [options]="suggests"
+          [value]="lane.suggest ?? ''"
+          (valueChange)="setSuggest(lane.id, $event)"
+        />
+      </hx-field>
+      <span class="actions">
+        <button
+          hx-button
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          type="button"
+          [disabled]="first"
+          [attr.aria-label]="'Move ' + lane.name + ' up'"
+          (click)="shift(lane.id, -1)"
+        >
+          Up
+        </button>
+        <button
+          hx-button
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          type="button"
+          [disabled]="last"
+          [attr.aria-label]="'Move ' + lane.name + ' down'"
+          (click)="shift(lane.id, 1)"
+        >
+          Down
+        </button>
+        <button
+          hx-button
+          size="small"
+          variant="text"
+          severity="danger"
+          type="button"
+          [disabled]="lanes().length <= 1"
+          [attr.aria-label]="'Remove ' + lane.name"
+          (click)="askRemove(lane)"
+        >
+          Remove
+        </button>
+      </span>
+    </li>
+  }
+</ul>
+<div class="add-lane">
+  <hx-field class="field grow" label="New lane">
+    <input
+      hx-input
+      size="small"
+      type="text"
+      name="lane-new"
+      [value]="newName()"
+      (input)="setNewName($event)"
+      (keydown.enter)="$event.preventDefault(); add()"
+    />
+  </hx-field>
+  <button hx-button size="small" type="button" [disabled]="newName().trim() === ''" (click)="add()">
+    Add lane
+  </button>
+</div>
+@if (removing(); as lane) {
+  <app-board-lane-remove-dialog
+    [lane]="lane"
+    [lanes]="lanes()"
+    [count]="affected().movable.length"
+    [kept]="affected().kept"
+    (cancelled)="cancelRemove()"
+    (confirmed)="confirmRemove($event)"
+  />
+}

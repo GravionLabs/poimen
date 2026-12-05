@@ -1,6 +1,7 @@
 import { Injector, signal } from "@angular/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorTabs } from "./editor-tabs";
+import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { PreviewSelections } from "./preview-selection";
 import { ScriptEntries } from "./script-entries";
@@ -32,6 +33,8 @@ const row = (more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 const input = (name: string, more: Partial<ScriptInput> = {}): ScriptInput => ({
@@ -64,6 +67,7 @@ const space = (id: string, more: Partial<Space> = {}): Space => ({
 });
 
 let runs: ScriptRuns;
+let machines: Machines;
 let notifications: NotificationCenter;
 let selections: PreviewSelections;
 
@@ -93,6 +97,7 @@ beforeEach(() => {
       NotificationCenter,
       ScriptRuns,
       ScriptEntries,
+      Machines,
       { provide: SpaceActions, useValue: notices },
       { provide: SpacesStore, useValue: store },
       {
@@ -106,6 +111,7 @@ beforeEach(() => {
     ],
   });
   runs = injector.get(ScriptRuns);
+  machines = injector.get(Machines);
   notifications = injector.get(NotificationCenter);
   selections = injector.get(PreviewSelections);
   tauri.answer("scripts_run", () => started);
@@ -130,6 +136,7 @@ describe("ScriptRuns", () => {
         activeFile: null,
         selection: null,
         trustedHash: null,
+        schedule: false,
       },
     ]);
     expect(runs.inputs()).toBeNull();
@@ -218,7 +225,7 @@ describe("ScriptRuns", () => {
     runs.start(row({ trust: "untrusted" }), "project", "s1", "/r");
     await flush();
     expect(runs.trust()).toMatchObject({ name: "review", hash: "h1", text: asks().text });
-    await runs.answerTrust(true);
+    await runs.answerTrust("manual");
     expect(calls().map((c) => c["trustedHash"])).toEqual([null, "h1"]);
     expect(runs.trust()).toBeNull();
   });
@@ -227,7 +234,7 @@ describe("ScriptRuns", () => {
     tauri.answer("scripts_run", () => asks());
     runs.start(row({ trust: "changed" }), "project", "s1", "/r");
     await flush();
-    await runs.answerTrust(false);
+    await runs.answerTrust("cancel");
     expect(calls()).toHaveLength(1);
     expect(runs.trust()).toBeNull();
   });
@@ -236,7 +243,7 @@ describe("ScriptRuns", () => {
     tauri.answer("scripts_run", () => asks({ hash: "h2", changed: true }));
     runs.start(row(), "project", "s1", "/r");
     await flush();
-    await runs.answerTrust(true);
+    await runs.answerTrust("manual");
     expect(runs.trust()).toMatchObject({ hash: "h2", changed: true });
   });
 
@@ -318,12 +325,133 @@ describe("ScriptRuns", () => {
       expect(calls()).toMatchObject([{ spaceId: "s1", dir: "/r", place: "project" }]);
     });
 
-    it("starts nothing in a space of another machine and says so", async () => {
-      spaces.set([space("s1", { machine: "box" })]);
-      runs.startFocused(entry);
-      await flush();
+    it("starts nothing in a space of a machine that is not connected and says why", async () => {
+      spaces.set([space("box::s1", { machine: "box" })]);
+      const panes = store.panes;
+      store.panes = () =>
+        new Map([["p1", { terminal_id: "p1", space_id: "box::s1", cwd: "/r" } as Terminal]]);
+      try {
+        runs.startFocused(entry);
+        await flush();
+      } finally {
+        store.panes = panes;
+      }
       expect(calls()).toEqual([]);
-      expect(notices.notify).toHaveBeenCalledWith("Script: review: there is no focused space");
+      expect(tauri.calls("scripts_remote_run")).toEqual([]);
+      expect(notices.notify).toHaveBeenCalledWith(
+        "Script: review: box is not a configured machine",
+      );
+    });
+  });
+
+  describe("on a machine (#1097)", () => {
+    const remoteCalls = () => tauri.calls("scripts_remote_run") as Record<string, unknown>[];
+
+    beforeEach(async () => {
+      tauri.answer("list_machines", () => [
+        { name: "box", ssh: "box", reposDir: "~/x", state: "connected", serverVersion: "1" },
+      ]);
+      await machines.refresh();
+      tauri.answer("scripts_remote_run", () => ({
+        status: "started",
+        terminalId: "box::t7",
+        name: "review",
+      }));
+    });
+
+    it("runs through scripts_remote_run with the qualified space and no selection", async () => {
+      runs.start(row({ usesFile: true }), "project", "box::s1", "/srv/app");
+      expect(notices.notify).toHaveBeenCalledWith("Script: review: needs an open file");
+      runs.start(row(), "project", "box::s1", "/srv/app");
+      await flush();
+      expect(remoteCalls()).toEqual([
+        {
+          spaceId: "box::s1",
+          dir: "/srv/app",
+          file: "review.md",
+          inputs: {},
+          activeFile: null,
+          trustedHash: null,
+          schedule: false,
+        },
+      ]);
+      expect(calls()).toEqual([]);
+    });
+
+    it("refuses a script that uses {selection} with the reason", async () => {
+      selections.set("/r/a.ts", "picked");
+      active.set("preview:/r/a.ts");
+      runs.start(row({ usesSelection: true }), "project", "box::s1", "/srv/app");
+      await flush();
+      expect(remoteCalls()).toEqual([]);
+      expect(notices.notify).toHaveBeenCalledWith(
+        "Script: review: a selection cannot be passed to a remote run yet",
+      );
+    });
+
+    it("asks for trust and answers with the hash of the machine's read", async () => {
+      tauri.answer("scripts_remote_run", (a) =>
+        a?.["trustedHash"] === "h1"
+          ? { status: "started", terminalId: "box::t7", name: "review" }
+          : asks(),
+      );
+      runs.start(row(), "project", "box::s1", "/srv/app");
+      await flush();
+      expect(runs.trust()).toMatchObject({
+        hash: "h1",
+        run: expect.objectContaining({ spaceId: "box::s1" }),
+      });
+      await runs.answerTrust("manual");
+      expect(remoteCalls().at(-1)).toMatchObject({ trustedHash: "h1" });
+    });
+
+    it("passes the schedule consent of the dialog to the machine's run (#1599)", async () => {
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      tauri.answer("scripts_remote_run", (a) =>
+        a?.["trustedHash"] === "h1"
+          ? { status: "started", terminalId: "box::t7", name: "review" }
+          : asks({ schedule }),
+      );
+      runs.start(row(), "project", "box::s1", "/srv/app");
+      await flush();
+      await runs.answerTrust("schedule");
+      expect(remoteCalls().at(-1)).toMatchObject({ trustedHash: "h1", schedule: true });
+    });
+
+    it("reviews the schedule of a machine's script there and stores the consent there (#1599)", async () => {
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      tauri.answer("scripts_remote_trust_ask", () => ({ ...asks({ schedule }), trusted: true }));
+      tauri.answer("scripts_remote_trust", () => ({ status: "trusted" }));
+      await runs.askSchedule(row(), "/srv/app", "box::s1");
+      expect(tauri.calls("scripts_remote_trust_ask")).toEqual([
+        { spaceId: "box::s1", dir: "/srv/app", file: "review.md" },
+      ]);
+      expect(runs.trust()).toMatchObject({ remoteSpace: "box::s1", run: null });
+      await runs.answerTrust("schedule");
+      expect(tauri.calls("scripts_remote_trust")).toEqual([
+        { spaceId: "box::s1", dir: "/srv/app", file: "review.md", hash: "h1", schedule: true },
+      ]);
+      expect(tauri.calls("scripts_trust")).toEqual([]);
+      expect(remoteCalls()).toEqual([]);
+    });
+
+    it("names the machine in the end notification of the run", async () => {
+      runs.start(row(), "project", "box::s1", "/srv/app");
+      await flush();
+      // A local terminal of the same own id is another terminal.
+      tauri.emit("backend", { kind: "terminal.exited", data: { terminal_id: "t7", exit_code: 0 } });
+      expect(notifications.entries()).toEqual([]);
+      tauri.emit("machine:event", {
+        machine: "box",
+        kind: "terminal.exited",
+        data: { terminal_id: "t7", exit_code: 0 },
+      });
+      const [entry] = notifications.entries();
+      expect(entry).toMatchObject({
+        paneId: "box::t7",
+        label: "review on box",
+        message: "Script review on box finished",
+      });
     });
   });
 });

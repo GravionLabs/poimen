@@ -41,21 +41,26 @@ mod pull_request;
 mod quit;
 mod remote_runs;
 mod remote_transcripts;
+mod repo_groups;
 mod schedules;
 mod schemes;
 mod scripts;
 mod server_install;
 mod server_paths;
 mod settings;
+mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
+mod skill_stubs;
 mod snippets;
 mod space_create;
+mod space_status;
 mod spaces;
 mod stream_commands;
 mod task_start;
 mod terminal_colors;
+mod terminal_resources;
 #[cfg(test)]
 mod test_dir;
 mod updater;
@@ -73,7 +78,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use app_menu::build_menu;
 use backend::{Backend, Mode, SplitDirection, StreamRequest};
-use space_create::{create_space_with, qualify_like, remote_create_space};
+use space_create::qualify_like;
 use watches::{FollowHandle, SubagentWatch, TokenWatch};
 
 /// The backend the commands talk to (poimen-server).
@@ -249,27 +254,6 @@ async fn space_close(
             }
             Ok(())
         },
-    )
-    .await
-}
-
-/// Renames a space. A blank label is rejected here too; the UI checks first.
-#[tauri::command]
-async fn space_rename(
-    backend: State<'_, Shared>,
-    machines: State<'_, SharedMachines>,
-    space_id: String,
-    label: String,
-) -> Result<(), String> {
-    let label = label.trim().to_owned();
-    if label.is_empty() {
-        return Err("The name of a space cannot be empty.".into());
-    }
-    on_routed(
-        backend.inner(),
-        machines.inner(),
-        &space_id,
-        move |b, id| b.rename_space(id, &label),
     )
     .await
 }
@@ -706,33 +690,6 @@ async fn resolve_space_template(cwd: String) -> Option<TemplateHint> {
     .flatten()
 }
 
-/// Creates a space for a directory and focuses it; when a space for the directory exists (a pane
-/// exactly in it, else one labelled with its name whose panes report no other directory) that one
-/// is focused.
-#[tauri::command]
-async fn create_space(
-    backend: State<'_, Shared>,
-    cwd: String,
-    label: Option<String>,
-    decision: Option<trust::Decision>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    on_backend(backend.inner(), move |b| {
-        create_space_with(
-            b,
-            home_dir().as_deref(),
-            &cwd,
-            label.as_deref(),
-            decision,
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
-}
-
 /// The template's agent command and the user layout (ADR 0011: the template's inline layout or the
 /// one it names, else `spaces.layout`) for a space of `dir`, with the warnings. Used by
 /// `rebuild_space`, which only needs them to tell what would need consent.
@@ -1141,30 +1098,6 @@ async fn machine_worktree_create(
         .map_err(|e| e.to_string())?
 }
 
-/// Creates the space of a task on a machine, or focuses its existing space for `cwd`.
-#[tauri::command]
-async fn machine_create_space(
-    machines: State<'_, SharedMachines>,
-    name: String,
-    cwd: String,
-    label: Option<String>,
-    command: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
-    issue: Option<poimen_client::protocol::SpaceIssue>,
-) -> Result<spaces::SpaceOutcome, String> {
-    let backend: Shared = machines.backend(&name)?;
-    on_backend(&backend, move |b| {
-        remote_create_space(
-            b,
-            &cwd,
-            label.as_deref().unwrap_or_default(),
-            command.as_deref(),
-            spaces::NewSpace::of(&env, &issue),
-        )
-    })
-    .await
-}
-
 /// A tab with a command in a space of a machine (a task mode without a worktree).
 #[tauri::command]
 async fn machine_task_tab(
@@ -1285,6 +1218,7 @@ fn sync_machines(
             {
                 let handle = handle.clone();
                 move |status| {
+                    schedules::remote::on_machine_state(&handle, status);
                     let _ = handle.emit("machine:state_changed", status);
                 }
             },
@@ -1301,6 +1235,7 @@ fn sync_machines(
                         }
                         return;
                     }
+                    schedules::remote::on_machine_event(&handle, &machine, event);
                     let _ = handle.emit(
                         "machine:event",
                         serde_json::json!({"machine": machine, "kind": event.kind, "data": event.data}),
@@ -1311,25 +1246,6 @@ fn sync_machines(
     });
     let names: Vec<&str> = configs.iter().map(|c| c.name.as_str()).collect();
     runs.retain(&names);
-}
-
-/// Gives `poimen-server` the colors of the active scheme (`foreground`, `background`, `cursor`,
-/// 16 `palette` entries as `#rrggbb`), so it answers color queries while no app is attached. Kept
-/// for when the server starts; an unreachable server is no error.
-#[tauri::command]
-async fn set_terminal_colors(
-    colors: poimen_client::protocol::SetColors,
-    store: State<'_, terminal_colors::TerminalColors>,
-) -> Result<(), String> {
-    let store = store.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let client = poimen_client::Client::default();
-        // The server may not be up yet: the colors are pushed after `ensure_backend`.
-        let _ = store.set(colors, Some(&client as &dyn terminal_colors::ColorSink));
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Version and protocol of the running backend; `None` when unreachable or too old.
@@ -1430,37 +1346,13 @@ async fn task_plan(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        task_start::plan(&resolved.modes, &settings.harnesses, &repo, &issue, &mode)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Removes the worktrees, spaces and local branches of the repository of `dir` whose pull request
-/// is merged (see `worktree::cleanup_merged`). The first task mode with a `cleanup` command replaces the
-/// built-in removal. `focused_space` is never touched. Destructive, so only on a user action.
-#[tauri::command]
-async fn task_cleanup(
-    backend: State<'_, Shared>,
-    dir: String,
-    focused_space: Option<String>,
-    skip_teardown: Option<bool>,
-) -> Result<worktree::CleanupReport, String> {
-    let backend = backend.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = worktree::main_worktree(std::path::Path::new(&dir))?;
-        let repo = github::repo_of(&root)
-            .ok_or_else(|| "the repository has no GitHub origin".to_owned())?;
-        let merged = worktree::merged_prs(&github::SystemRunner, &repo)?;
-        let settings = get_settings();
-        worktree::cleanup_merged(
-            &root,
-            &merged,
-            &settings.tasks,
-            &settings.trusted_projects,
-            &worktree::BackendSpaces(backend.as_ref()),
-            focused_space.as_deref(),
-            skip_teardown == Some(true),
+        task_start::plan(
+            &resolved.modes,
+            &settings.harnesses,
+            std::path::Path::new(&repo_dir),
+            &repo,
+            &issue,
+            &mode,
         )
     })
     .await
@@ -1641,20 +1533,6 @@ fn set_ui_font_family(family: String) -> Result<(), String> {
 fn set_ui_font_size(size: f64) -> Result<(), String> {
     let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
     settings::save_ui_font_size(&home, size)
-}
-
-/// Writes only `spaces.layout` after validating it; the settings watcher emits the change.
-#[tauri::command]
-fn set_spaces_layout(layout: serde_json::Value) -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::save_spaces_layout(&home, &layout)
-}
-
-/// Removes `spaces.layout`, so new spaces use the built-in default again.
-#[tauri::command]
-fn remove_spaces_layout() -> Result<(), String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    settings::remove_spaces_layout(&home)
 }
 
 /// The default pane layout of a new space (the first-start seeding for the installed agents),
@@ -2070,6 +1948,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(server_install::Pending::default()))
         .manage(std::sync::Arc::new(machines::RemoteStreams::default()))
         .manage(std::sync::Arc::new(remote_runs::RemoteRuns::default()))
+        .manage(schedules::remote::shared())
         .setup(move |app| {
             let handle = app.handle().clone();
             if let Some(window) = app.get_webview_window("main") {
@@ -2116,6 +1995,7 @@ pub fn run() {
             }
             std::thread::spawn(move || {
                 backend.watch(&|event| {
+                    schedules::remote::on_local_event(&handle, event);
                     let _ = handle.emit("backend", event);
                 });
             });
@@ -2137,7 +2017,7 @@ pub fn run() {
             machine_snapshot,
             machine_repo_ensure,
             machine_worktree_create,
-            machine_create_space,
+            space_create::machine_create_space,
             machine_task_tab,
             machine_task_cleanup,
             setup_checks::machine_check,
@@ -2146,7 +2026,7 @@ pub fn run() {
             machine_install_plan,
             machine_install_run,
             machine_install_cancel,
-            set_terminal_colors,
+            terminal_colors::set_terminal_colors,
             hooks::hooks_status,
             hooks::hooks_install,
             set_terminal_font_family,
@@ -2174,7 +2054,10 @@ pub fn run() {
             agent_grants::set_worktree_rule,
             pane_commands::pane_rename,
             pane_commands::pane_mark_seen,
-            space_rename,
+            space_status::space_rename,
+            space_status::space_set_status,
+            terminal_resources::terminal_processes,
+            terminal_resources::terminal_resources,
             terminal_create,
             github_pulls,
             github_pull_detail,
@@ -2197,7 +2080,7 @@ pub fn run() {
             github_milestone_title,
             task_issues,
             github_repo,
-            create_space,
+            space_create::create_space,
             rebuild_space,
             list_dirs,
             files::list_child_dirs,
@@ -2216,6 +2099,9 @@ pub fn run() {
             get_task_modes,
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
+            worktree_commands::multi_task_worktrees,
+            worktree_commands::multi_task_cleanup_plan,
+            worktree_commands::multi_task_cleanup,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
@@ -2229,6 +2115,7 @@ pub fn run() {
             pull_request::changes_pr_state,
             pull_request::changes_draft_pull_request,
             pull_request::changes_create_pull_request,
+            pull_request::changes_update_pull_request_body,
             git_fetch,
             git_pull,
             git_fetch_all,
@@ -2236,7 +2123,7 @@ pub fn run() {
             worktree_commands::worktree_branches,
             task_plan,
             task_start::task_tab,
-            task_cleanup,
+            worktree_commands::task_cleanup,
             project_teardown,
             get_color_schemes,
             set_theme,
@@ -2255,9 +2142,13 @@ pub fn run() {
             editor::resolve_file_links,
             paste::paste_image,
             usage_claude,
-            set_spaces_layout,
+            settings_write::set_spaces_layout,
             settings_write::set_layouts,
             settings_write::set_shortcut,
+            repo_groups::set_repo_groups,
+            settings_write::set_board_lanes,
+            repo_groups::scan_repo_folder,
+            repo_groups::repo_group_states,
             snippets::set_snippets,
             snippets::terminal_type,
             stream_commands::terminal_draft,
@@ -2269,7 +2160,9 @@ pub fn run() {
             layout_file::layout_import,
             settings_import_plan,
             settings_import_apply,
-            remove_spaces_layout,
+            skill_stubs::skill_stubs_plan,
+            skill_stubs::skill_stubs_install,
+            settings_write::remove_spaces_layout,
             default_spaces_layout,
             seed_space_defaults,
             project_config,
@@ -2288,6 +2181,7 @@ pub fn run() {
             schedules::schedules_alerts,
             schedules::schedules_ack_alerts,
             schedules::set_schedule_enabled,
+            schedules::set_script_schedule_enabled,
             schedules::set_schedules_paused,
             project::detected_run,
             repo_info,
@@ -2320,6 +2214,13 @@ pub fn run() {
             scripts::edit::scripts_duplicate,
             scripts::edit::scripts_delete,
             scripts::run::scripts_run,
+            scripts::schedule::scripts_schedules_reconcile,
+            scripts::schedule::scripts_trust_ask,
+            scripts::schedule::scripts_trust,
+            scripts::remote::scripts_remote_list,
+            scripts::remote::scripts_remote_run,
+            scripts::remote::scripts_remote_trust_ask,
+            scripts::remote::scripts_remote_trust,
             open_terminal,
             stream_commands::terminal_input,
             stream_commands::terminal_resize,
@@ -2338,6 +2239,7 @@ mod subagent_watches_tests;
 mod build_layout_tests {
     use super::*;
     use crate::backend_fake::FakeBackend;
+    use crate::space_create::{create_space_with, remote_create_space};
     use crate::spaces::is_agent_command;
     use backend::{Snapshot, StreamRecord};
     use serde_json::{Value, json};
@@ -3130,7 +3032,7 @@ mod build_layout_tests {
                 channel.server_program(false),
                 channel.host_program(false),
                 cli.to_owned(),
-                agent_scripts_bin::beside_name(false, channel),
+                poimen_core::script_runner::beside_name(false, channel),
             ];
             let names: Vec<_> = names.iter().map(|n| format!("binaries/{n}")).collect();
             assert_eq!(config["bundle"]["externalBin"], json!(names));

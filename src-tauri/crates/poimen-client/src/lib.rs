@@ -10,7 +10,7 @@ use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -18,7 +18,10 @@ pub mod agent;
 #[cfg(test)]
 mod connector_tests;
 pub mod pipe;
+mod scripts;
+mod space_requests;
 pub mod ssh;
+mod terminal_requests;
 #[cfg(test)]
 mod test_socket;
 pub mod transport;
@@ -27,13 +30,12 @@ use poimen_protocol::{
     AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event,
     MachineCheckResult, PingResult, RepoEnsure, RepoEnsureResult, Request, ServerLine, SetColors,
     Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
-    SpaceList, SpaceRename, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit,
-    TabSplit, TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalList, TerminalRename, TerminalResize, WorktreeCleanup,
-    WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
+    SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
+    TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
+    WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
-use std::sync::Arc;
 
 /// How long a request waits for its response.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -585,17 +587,6 @@ impl Client {
         self.typed("space.apply_layout", to_value(params), None)
     }
 
-    pub fn rename_space(&self, space_id: &str, name: &str) -> Result<Space, ClientError> {
-        self.typed(
-            "space.rename",
-            to_value(&SpaceRename {
-                space_id: space_id.into(),
-                name: name.into(),
-            }),
-            Some("space"),
-        )
-    }
-
     pub fn close_space(&self, space_id: &str) -> Result<(), ClientError> {
         self.request(
             "space.close",
@@ -604,16 +595,6 @@ impl Client {
             }),
         )
         .map(drop)
-    }
-
-    pub fn list_terminals(&self, space_id: Option<&str>) -> Result<Vec<Terminal>, ClientError> {
-        self.typed(
-            "terminal.list",
-            to_value(&TerminalList {
-                space_id: space_id.map(str::to_string),
-            }),
-            Some("terminals"),
-        )
     }
 
     pub fn create_terminal(&self, params: &TerminalCreate) -> Result<Terminal, ClientError> {
@@ -941,7 +922,7 @@ mod tests {
     use transport::Listener;
 
     /// A server that answers each connection with the given lines, after reading one request.
-    fn fake_server(path: &Path, lines: Vec<String>) -> thread::JoinHandle<String> {
+    pub(crate) fn fake_server(path: &Path, lines: Vec<String>) -> thread::JoinHandle<String> {
         let listener = Listener::bind(path).unwrap();
         thread::spawn(move || {
             let stream = listener.accept().unwrap();

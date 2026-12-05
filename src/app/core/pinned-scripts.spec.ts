@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PinnedScripts } from "./pinned-scripts";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
-import type { RunContext, ScriptRow } from "./scripts";
+import { runBlock, type RunContext, type ScriptRow, type ScriptSpace } from "./scripts";
 import { SettingsStore } from "./settings";
 
 const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
@@ -22,6 +22,8 @@ const row = (name: string, more: Partial<ScriptRow> = {}): ScriptRow => ({
   inputs: [],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
+  droppedTools: [],
   ...more,
 });
 const entry = (name: string, more: Partial<ScriptRow> = {}): ScriptEntry => ({
@@ -35,6 +37,10 @@ const pinned = signal<Record<string, string[]>>({});
 const context = signal<RunContext>({ file: null, selection: null });
 const reload = vi.fn(async () => undefined);
 const startFocused = vi.fn();
+const focused = signal<ScriptSpace | null>(null);
+/** The block of the real service: the machine's state is not needed here. */
+const blockOf = (row: ScriptRow, spaceId: string) =>
+  runBlock(row, context(), spaceId.includes("::"));
 
 let service: PinnedScripts;
 
@@ -51,6 +57,7 @@ beforeEach(() => {
   entries.set([entry("review"), entry("fix"), entry("lint")]);
   pinned.set({ "/r": ["lint", "review"] });
   context.set({ file: null, selection: null });
+  focused.set(null);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -60,11 +67,11 @@ beforeEach(() => {
         useValue: {
           listing: () => ({ projectDir: projectDir() }),
           entries,
-          space: signal(null),
+          space: focused,
           reload,
         },
       },
-      { provide: ScriptRuns, useValue: { context, startFocused } },
+      { provide: ScriptRuns, useValue: { context, startFocused, blockOf } },
     ],
   });
   service = TestBed.inject(PinnedScripts);
@@ -102,6 +109,15 @@ describe("PinnedScripts", () => {
     expect(service.buttons().map((b) => b.name)).toEqual(["fix"]);
     projectDir.set(undefined);
     expect(service.buttons()).toEqual([]);
+  });
+
+  it("keys the pins of a space of a machine by machine and root (#1097)", () => {
+    pinned.set({ "/r": ["review"], "box::/r": ["fix"] });
+    focused.set({ spaceId: "box::s", label: "S", dir: "/r", remote: true, machine: "box" });
+    expect(service.root()).toBe("box::/r");
+    expect(service.buttons().map((b) => b.name)).toEqual(["fix"]);
+    entries.set([entry("fix", { usesSelection: true })]);
+    expect(service.buttons()[0].reason).toBe("a selection cannot be passed to a remote run yet");
   });
 
   it("starts the run of the palette with the entry on a click", () => {

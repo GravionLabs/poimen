@@ -672,6 +672,7 @@ fn updates_of_a_remote_machine_fold_into_the_same_totals() {
         tools: 0,
         usage: vec![sample("m1", 4)],
         last_message: None,
+        last_prompt: None,
     };
     assert!(sum.apply(&main));
     assert!(!sum.apply(&main));

@@ -17,8 +17,12 @@ import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { silentLabel } from "../core/agent-priority";
 import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
-import { paneKindLabel, paneRowIcon } from "../core/pane-kind";
+import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
+import { portTags } from "../core/ports";
+import { PortTags } from "../ui/port-tags/port-tags";
+import { TerminalResources } from "../ui/terminal-resources/terminal-resources";
+import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
 import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
@@ -110,7 +114,18 @@ export interface SpaceOrigin {
  */
 @Component({
   selector: "app-space-card",
-  imports: [HxButton, HxTooltip, Icon, NgTemplateOutlet, SpaceEditFocus, HxField, HxInput],
+  imports: [
+    TerminalResources,
+    HxButton,
+    HxTooltip,
+    Icon,
+    ModelBars,
+    PortTags,
+    NgTemplateOutlet,
+    SpaceEditFocus,
+    HxField,
+    HxInput,
+  ],
   templateUrl: "./space-card.html",
   styleUrl: "./space-card.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -511,6 +526,10 @@ export class SpaceCard {
     return paneRowIcon(row.pane);
   }
 
+  protected modelTier(row: PaneRow) {
+    return paneModelTier(row.pane);
+  }
+
   protected kindLabel(row: PaneRow): string {
     return paneKindLabel(row.pane, false);
   }
@@ -547,6 +566,19 @@ export class SpaceCard {
       return next;
     });
   }
+
+  /** The ports the terminals of the space listen on (#1376); a space without any shows nothing. */
+  protected readonly ports = computed(() => {
+    const panes: PaneRow["pane"][] = [];
+    const walk = (nodes: readonly HxTreeNode[]) => {
+      for (const n of nodes) {
+        panes.push(this.row(n).row.pane);
+        walk(n.children ?? []);
+      }
+    };
+    walk(this.rows());
+    return portTags(panes);
+  });
 
   protected openPull(url: string, event: Event): void {
     event.stopPropagation();

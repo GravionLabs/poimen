@@ -1,0 +1,64 @@
+@if (unsupported()) {
+  <span class="text" [class.dim]="dim">{{ text }}</span>
+} @else {
+  <button
+    type="button"
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    class="open text"
+    aria-haspopup="dialog"
+    [class.dim]="dim"
+    [hx-tooltip]="tip"
+    [attr.tabindex]="tabbable ? 0 : -1"
+    (click)="toggle($event)"
+  >
+    {{ text }}
+  </button>
+  <hx-popover #pop ariaLabel="Processes and peak" panelClass="resources-pop">
+    @if (error(); as message) {
+      <p class="note">{{ message }}</p>
+    } @else if (loaded()) {
+      <section aria-label="Processes">
+        <h4>Processes</h4>
+        @if (processes().length) {
+          <table>
+            <tbody>
+              @for (p of processes(); track p.pid) {
+                <tr>
+                  <td class="cmd">{{ p.command }}</td>
+                  <td class="num">{{ mem(p) }}</td>
+                  <td class="num">{{ cpu(p) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p class="note">No running processes.</p>
+        }
+      </section>
+      @for (peak of peaks(); track peak.label) {
+        <section [attr.aria-label]="peak.label">
+          <h4>
+            {{ peak.label }}: {{ peak.value }}
+            <span class="when">at {{ peak.at | date: "mediumTime" }}</span>
+          </h4>
+          <table>
+            <tbody>
+              @for (p of peak.processes; track p.pid) {
+                <tr>
+                  <td class="cmd">{{ p.command }}</td>
+                  <td class="num">{{ mem(p) }}</td>
+                  <td class="num">{{ cpu(p) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
+    } @else {
+      <p class="note">Reading…</p>
+    }
+  </hx-popover>
+}

@@ -82,6 +82,7 @@ export function createPoimenDemo(): DemoBackend {
       { agent: "claude", state: "installed", mcp: "installed" },
       { agent: "copilot", state: "installed", mcp: "installed" },
     ],
+    skill_stubs_plan: [],
     machine_check: MACHINE_CHECK,
     local_check: MACHINE_CHECK,
     setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
@@ -97,6 +98,7 @@ export function createPoimenDemo(): DemoBackend {
     changes_findings: { state: "none" },
     worktree_branches: [],
     scripts_watch: null,
+    scripts_schedules_reconcile: null,
     scripts_unwatch: null,
     changes_pr_state: { branch: null, base: null, pushed: false, existing: null },
   });

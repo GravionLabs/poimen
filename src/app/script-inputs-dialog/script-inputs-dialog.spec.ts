@@ -29,6 +29,8 @@ const script: ScriptRow = {
   ],
   usesFile: false,
   usesSelection: false,
+  needsScheduleConsent: false,
+  droppedTools: [],
 };
 
 async function setup() {
