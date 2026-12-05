@@ -52,6 +52,17 @@ describe("Icon", () => {
     expect(el.querySelector("svg")?.getAttribute("stroke")).toBe("currentColor");
   });
 
+  it("draws the Lucide asterisk for Claude Code and plane for Copilot (#1684)", () => {
+    const claude = render(`<app-icon name="agentClaude" />`);
+    const claudePaths = [...claude.querySelectorAll("svg path")].map((p) => p.getAttribute("d"));
+    expect(claudePaths).toHaveLength(3);
+    expect(claudePaths[0]).toMatch(/^M12 5v14/);
+    const copilot = render(`<app-icon name="agentCopilot" />`);
+    const copilotPaths = [...copilot.querySelectorAll("svg path")].map((p) => p.getAttribute("d"));
+    expect(copilotPaths).toHaveLength(1);
+    expect(copilotPaths[0]).toMatch(/^M17\.8 19\.2/);
+  });
+
   it("draws a monogram badge with its letters and a label (#1215)", () => {
     const el = render(`<app-icon name="agent:CC" label="Claude Code" [size]="16" />`);
     expect(el.querySelector("svg rect")).not.toBeNull();

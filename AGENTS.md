@@ -44,7 +44,7 @@ Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styl
 - poimen console with herdr scope: one `poimen` binary (TUI and CLI), tabs and splits owned by poimen-server, shared code in `poimen-core`; supersedes ADR 0003 in part (proposed, [ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
 - Plugin system with a sandboxed worker and view contexts; supersedes ADR 0005's "no plugin system now" in part (proposed, [ADR 0007](docs/adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)).
 - Remote machines over `poimen-server stdio` through SSH, no open port and no stored secret (proposed, [ADR 0008](docs/adr/0008-remote-machines-over-ssh.md)).
-- Terminals owned by a stable `poimen-pty-host` per terminal, so a server update or crash keeps them (accepted, [ADR 0009](docs/adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)).
+- Terminals owned by a stable `poimen-pty-host` per terminal, so a server update or crash keeps them (accepted, [ADR 0009](docs/adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)); an outdated server restarts without a confirmation when nothing is lost (#1293).
 - Shells in a terminal panel at the bottom of the app by default, agents in editor tabs; the placement (`editor`/`panel`) is a server-owned tab field, splits stay (proposed, [ADR 0010](docs/adr/0010-terminal-panel-for-shells-in-the-app.md)).
 - Named layouts: `layouts[]` in the user config (shape of ADR 0006), referred to by templates; old keys keep working (proposed, [ADR 0011](docs/adr/0011-named-layouts-referenced-by-templates.md)).
 - MCP server for agent sessions: `poimen mcp` over `poimen-client`; writes are free in the caller's own space, any other space needs a confirmation in the app (proposed, [ADR 0012](docs/adr/0012-mcp-server-for-agent-sessions.md)).
@@ -62,6 +62,7 @@ Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styl
 - Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
 - Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repository on one branch, server-owned `repos` record, `repoGroups[]` in the user config (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
+- Azure DevOps through the `az` CLI, source roots in the user config, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
 
 ## Verification
 

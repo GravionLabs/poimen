@@ -493,6 +493,7 @@ mod tests {
             root: "/work/app".into(),
             project: Some(("/work/app/.poimen/config.json".into(), text.into())),
             legacy: None,
+            include: None,
         }
     }
 

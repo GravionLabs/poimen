@@ -30,6 +30,8 @@ pub struct Sources {
     pub root: String,
     pub project: Option<(String, String)>,
     pub legacy: Option<(String, String)>,
+    /// `.worktreeinclude` (#1379): the patterns of ignored files a new task worktree gets.
+    pub include: Option<(String, String)>,
 }
 
 impl Sources {
@@ -44,19 +46,22 @@ impl Sources {
             root: root.to_owned(),
             project: read(PROJECT_FILE),
             legacy: read(REPO_LAYOUT_FILE),
+            include: read(crate::worktree_copy::INCLUDE_FILE),
         }
     }
 
     /// The hash of the file content: of the project file, else of the deprecated file. When both
     /// exist (the deprecated one can still supply the layout) the hash covers both, so a change to
-    /// either revokes the trust. `None` without any file.
+    /// either revokes the trust; `.worktreeinclude` is added the same way. `None` without any file.
     pub fn hash(&self) -> Option<String> {
-        match (&self.project, &self.legacy) {
-            (None, None) => None,
-            (Some((_, p)), None) => Some(sha256_hex(p)),
-            (None, Some((_, l))) => Some(sha256_hex(l)),
-            (Some((_, p)), Some((_, l))) => Some(sha256_hex(format!("{p}\0{l}"))),
-        }
+        let mut texts = [&self.project, &self.legacy, &self.include]
+            .into_iter()
+            .flatten()
+            .map(|(_, t)| t.as_str());
+        let first = texts.next()?;
+        Some(sha256_hex(
+            texts.fold(first.to_owned(), |all, t| format!("{all}\0{t}")),
+        ))
     }
 
     /// The files as `(path, text)` pairs for `layout::resolve`.
@@ -132,6 +137,10 @@ impl Sources {
         {
             panes(&mut out, "deprecated layout file: ", &l);
         }
+        // Copies of ignored files into a new task worktree (#1379) run only when trusted too.
+        for pattern in crate::worktree_copy::patterns(self) {
+            add(&mut out, "worktree copy".into(), &pattern);
+        }
         out
     }
 }
@@ -196,7 +205,7 @@ pub fn gate(
         Some(Decision::Without) => Gate::Strip,
         _ => Gate::Ask(TrustRequest {
             root: sources.root.clone(),
-            files: [&sources.project, &sources.legacy]
+            files: [&sources.project, &sources.legacy, &sources.include]
                 .into_iter()
                 .flatten()
                 .map(|(p, _)| p.clone())
@@ -226,6 +235,7 @@ mod tests {
             root: ROOT.into(),
             project: project.and_then(|t| f(PROJECT_FILE, t)),
             legacy: legacy.and_then(|t| f(REPO_LAYOUT_FILE, t)),
+            include: None,
         }
     }
 

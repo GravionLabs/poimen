@@ -140,9 +140,8 @@ impl std::fmt::Display for TaskWorktreeError {
     }
 }
 
-/// `task_worktree` of #190 for any caller: the task mode `mode` of the repository of `repo_dir`
-/// (user config under `home` and the trusted project file, [`crate::tasks::for_dir`]) and its
-/// worktree created or reused through [`ensure`].
+/// `task_worktree` of #190: the task mode `mode` of `repo_dir` ([`crate::tasks::for_dir`]) and its
+/// worktree through [`ensure`]; a new one gets the listed ignored files (`worktree_copy`).
 pub fn task_worktree(
     home: Option<&Path>,
     repo_dir: &str,
@@ -158,6 +157,7 @@ pub fn task_worktree(
         .ok_or_else(|| TaskWorktreeError::UnknownMode(format!("unknown task mode {mode:?}")))?;
     ensure(repo_dir, issue, &found.branch, &resolved.modes.worktree_dir)
         .map_err(TaskWorktreeError::Failed)
+        .inspect(|wt| crate::worktree_copy::after_task(home, repo_dir, wt))
 }
 
 /// A worktree of a repository and the branch checked out in it.

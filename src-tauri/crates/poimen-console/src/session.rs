@@ -19,7 +19,8 @@ const TICK: Duration = Duration::from_millis(100);
 /// Written to the local terminal when the session ends: leaves the alternate screen, mouse
 /// tracking, bracketed paste, application keys and focus reporting that the stream may have
 /// switched on, then shows the cursor and resets the pen.
-pub const RESET: &[u8] = b"\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\
+pub const RESET: &[u8] =
+    b"\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l\
 \x1b[?2004l\x1b[?1004l\x1b[?1l\x1b>\x1b[?25h\x1b[0m";
 
 #[derive(Debug)]
@@ -177,4 +178,20 @@ pub fn run(
     let _ = out.write_all(RESET);
     let _ = out.flush();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RESET;
+
+    #[test]
+    fn reset_switches_off_every_mouse_mode() {
+        let reset = String::from_utf8_lossy(RESET);
+        for mode in ["1000", "1002", "1003", "1005", "1006", "1015"] {
+            assert!(
+                reset.contains(&format!("\x1b[?{mode}l")),
+                "mode {mode} stays on"
+            );
+        }
+    }
 }
