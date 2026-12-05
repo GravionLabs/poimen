@@ -307,6 +307,7 @@ mod palette {
             root: ROOT.into(),
             project: text.map(|t| (format!("{ROOT}/{PROJECT_FILE}"), t.to_owned())),
             legacy: None,
+            include: None,
         }
     }
 

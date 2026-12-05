@@ -54,6 +54,8 @@ pub struct ProjectConfig {
     pub tasks: Option<crate::settings::TaskOverride>,
     /// `github.agentActions`: entries that override the user's by `id`.
     pub agent_actions: Vec<crate::agent_actions::Spec>,
+    /// `worktree.copy`: ignored files copied into a new task worktree (`worktree_copy`, #1379).
+    pub worktree_copy: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -332,6 +334,23 @@ pub fn parse(file: &str, text: &str, platform: &str) -> Loaded {
         );
         out.warnings
             .extend(warnings.into_iter().map(|w| format!("{file}: {w}")));
+    }
+
+    match &data["worktree"]["copy"] {
+        Value::Null => {}
+        Value::Array(list) => {
+            for (i, raw) in list.iter().enumerate() {
+                match raw.as_str().map(str::trim).filter(|p| !p.is_empty()) {
+                    Some(p) => out.config.worktree_copy.push(p.to_owned()),
+                    None => warn(
+                        &mut out,
+                        &format!("worktree.copy[{i}]"),
+                        "expected a path or glob".into(),
+                    ),
+                }
+            }
+        }
+        _ => warn(&mut out, "worktree.copy", "expected a list".into()),
     }
 
     if !data["schedules"].is_null() {
@@ -671,6 +690,7 @@ mod tests {
             root: "/r".into(),
             project: Some(("/r/.poimen/config.json".into(), text.into())),
             legacy: None,
+            include: None,
         };
         let none = std::collections::BTreeMap::new();
         let trusted = std::collections::BTreeMap::from([("/r".to_owned(), sha256_hex(text))]);

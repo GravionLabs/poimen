@@ -12,7 +12,7 @@ fn task_modes(repo_dir: &str) -> tasks::Resolved {
 }
 
 /// Creates or reuses the git worktree and branch of `issue` for the task mode `mode` of the
-/// repository of `repo_dir` (see `worktree::ensure`).
+/// repository of `repo_dir` (see `worktree::ensure`); a new one gets the listed ignored files.
 #[tauri::command]
 pub async fn task_worktree(
     repo_dir: String,
@@ -27,12 +27,16 @@ pub async fn task_worktree(
             .iter()
             .find(|m| m.name == mode)
             .ok_or_else(|| format!("unknown task mode {mode:?}"))?;
-        worktree::ensure(
+        let wt = worktree::ensure(
             &repo_dir,
             &issue,
             &found.branch,
             &resolved.modes.worktree_dir,
-        )
+        )?;
+        // The listed ignored files of a trusted project (#1379), as `worktree.create` does.
+        let trusted = get_settings().trusted_projects;
+        poimen_core::worktree_copy::after_create(&repo_dir, &wt, &trusted);
+        Ok(wt)
     })
     .await
     .map_err(|e| e.to_string())?

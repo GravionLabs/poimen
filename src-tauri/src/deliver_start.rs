@@ -311,6 +311,7 @@ mod tests {
                 r#"{"setup": "pnpm install"}"#.into(),
             )),
             legacy: None,
+            include: None,
         }
     }
 
