@@ -3,7 +3,8 @@
 //!
 //! A quit the system forces (the macOS Dock menu, logout) reaches the app only as its exit.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Window, WindowEvent};
 
@@ -12,17 +13,62 @@ use crate::{Shared, StartLock, on_backend};
 /// The menu id of "Quit".
 pub const QUIT_MENU_ID: &str = "quit";
 
-/// Whether the frontend holds unsaved files.
+/// How long a close request may stay unanswered before a repeated one exits anyway.
+const ANSWER_DEADLINE: Duration = Duration::from_secs(5);
+
+/// What a close request or Quit leads to.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    /// Nothing is unsaved, or the webview did not answer in time: end the app.
+    Exit,
+    /// Ask the frontend (Save, Discard or Cancel) and wait for `app_quit`.
+    Ask,
+}
+
 #[derive(Default)]
-pub struct Unsaved(AtomicBool);
+struct Pending {
+    unsaved: bool,
+    /// When `close-requested` was emitted and not yet answered.
+    asked_at: Option<Instant>,
+}
+
+/// Whether the frontend holds unsaved files, and since when a question to it is open.
+#[derive(Default)]
+pub struct Unsaved(Mutex<Pending>);
 
 impl Unsaved {
-    fn set(&self, unsaved: bool) {
-        self.0.store(unsaved, Ordering::SeqCst);
+    fn lock(&self) -> std::sync::MutexGuard<'_, Pending> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Also ends an open question: the frontend answers with it (also on Cancel).
+    fn set(&self, unsaved: bool) {
+        let mut state = self.lock();
+        state.unsaved = unsaved;
+        state.asked_at = None;
+    }
+
+    #[cfg(test)]
     fn any(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.lock().unsaved
+    }
+
+    /// Decides a close request at `now`. The first one is asked and stamped; a repeated one
+    /// exits when the question stayed unanswered for more than the deadline, else it asks again
+    /// without moving the stamp.
+    fn decide(&self, now: Instant) -> Verdict {
+        let mut state = self.lock();
+        if !state.unsaved {
+            return Verdict::Exit;
+        }
+        match state.asked_at {
+            Some(at) if now.saturating_duration_since(at) > ANSWER_DEADLINE => Verdict::Exit,
+            Some(_) => Verdict::Ask,
+            None => {
+                state.asked_at = Some(now);
+                Verdict::Ask
+            }
+        }
     }
 }
 
@@ -40,11 +86,11 @@ pub fn app_quit(app: AppHandle) {
 
 /// Hands a close request to the frontend while files are unsaved; `true` when it has to wait.
 fn ask(app: &AppHandle) -> bool {
-    let unsaved = app.state::<Unsaved>().any();
-    if unsaved {
+    let ask = app.state::<Unsaved>().decide(Instant::now()) == Verdict::Ask;
+    if ask {
         let _ = app.emit("close-requested", ());
     }
-    unsaved
+    ask
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -108,6 +154,30 @@ mod tests {
         assert!(state.any());
         state.set(false);
         assert!(!state.any());
+    }
+
+    #[test]
+    fn a_repeated_close_exits_only_after_the_deadline_without_an_answer() {
+        let state = Unsaved::default();
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        assert_eq!(state.decide(at(0)), Verdict::Exit, "nothing unsaved");
+        state.set(true);
+        assert_eq!(state.decide(at(0)), Verdict::Ask);
+        assert_eq!(state.decide(at(3)), Verdict::Ask);
+        assert_eq!(state.decide(at(5)), Verdict::Ask, "exactly 5 s is not more");
+        assert_eq!(state.decide(at(6)), Verdict::Exit);
+    }
+
+    #[test]
+    fn an_answer_from_the_webview_starts_the_deadline_over() {
+        let state = Unsaved::default();
+        let t0 = Instant::now();
+        state.set(true);
+        assert_eq!(state.decide(t0), Verdict::Ask);
+        state.set(true); // Cancel
+        let later = t0 + Duration::from_secs(60);
+        assert_eq!(state.decide(later), Verdict::Ask);
     }
 
     #[test]
