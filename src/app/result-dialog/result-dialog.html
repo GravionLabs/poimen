@@ -1,5 +1,10 @@
 @if (state.content(); as c) {
-  <app-dialog-shell size="md" [heading]="c.title" (cancelled)="state.close()">
+  <app-dialog-shell
+    size="md"
+    [heading]="c.title"
+    [cancelDefault]="!!c.cancelDefault"
+    (cancelled)="state.close()"
+  >
     <p class="summary">{{ c.summary }}</p>
     @if (c.rows?.length) {
       <ul class="rows">

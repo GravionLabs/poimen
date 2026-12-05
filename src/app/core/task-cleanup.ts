@@ -393,6 +393,7 @@ export class TaskFolderCleanup {
       ...(blocked
         ? {}
         : {
+            cancelDefault: true,
             action: {
               label: confirm ? "Remove anyway" : "Remove task",
               run: () => void this.remove(task.folder, task.repos, need),

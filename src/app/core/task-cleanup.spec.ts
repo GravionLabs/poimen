@@ -431,6 +431,7 @@ describe("multi-repo task cleanup (#1440)", () => {
         { label: "o/web (feat/1-x)", detail: "merged (PR #11); teardown runs first" },
       ]);
       expect(dialog.content()?.action?.label).toBe("Remove task");
+      expect(dialog.content()?.cancelDefault).toBe(true);
       dialog.runAction();
       await vi.waitFor(() => expect(lastToast(injector)).toBe("Clean up task x: removed"));
       expect(tauri.calls("multi_task_cleanup")).toEqual([

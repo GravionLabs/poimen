@@ -11,6 +11,8 @@ export interface ResultContent {
   rows?: { label: string; detail: string }[];
   /** Offers a second button next to "Close". */
   action?: { label: string; run: () => void };
+  /** Puts the focus on "Close" instead of the action: a destructive or risky action (#1440). */
+  cancelDefault?: boolean;
 }
 
 /** The dialog for the result of a command run by poimen (teardown output, a confirmation). */

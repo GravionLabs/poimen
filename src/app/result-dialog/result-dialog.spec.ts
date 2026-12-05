@@ -7,7 +7,7 @@ import { ResultDialog as ResultState } from "../core/result-dialog";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { ResultDialog } from "./result-dialog";
 
-function setup(action?: { label: string; run: () => void }) {
+function setup(action?: { label: string; run: () => void }, cancelDefault?: boolean) {
   TestBed.resetTestingModule();
   TestBed.overrideComponent(ResultDialog, {
     set: {
@@ -19,7 +19,7 @@ function setup(action?: { label: string; run: () => void }) {
   const state = TestBed.inject(ResultState);
   const fixture = TestBed.createComponent(ResultDialog);
   fixture.detectChanges();
-  state.show({ title: "Teardown", summary: "It ran.", text: "out", action });
+  state.show({ title: "Teardown", summary: "It ran.", text: "out", action, cancelDefault });
   fixture.detectChanges();
   return { state, fixture, root: fixture.nativeElement as HTMLElement };
 }
@@ -82,5 +82,19 @@ describe("ResultDialog", () => {
     const buttons = [...root.querySelectorAll<HTMLButtonElement>(".dialog-buttons button")];
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Close", "Run again"]);
     expect(document.activeElement).toBe(buttons[1]);
+  });
+
+  it("with cancelDefault Close has the focus and Enter does not run the action (#1440)", async () => {
+    const run = vi.fn();
+    const { state, fixture, root } = setup({ label: "Remove task", run }, true);
+    await fixture.whenStable();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>(".dialog-buttons button")];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Close", "Remove task"]);
+    expect(document.activeElement).toBe(buttons[0]);
+    root
+      .querySelector<HTMLElement>(".summary")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(run).not.toHaveBeenCalled();
+    expect(state.content()).not.toBeNull();
   });
 });
