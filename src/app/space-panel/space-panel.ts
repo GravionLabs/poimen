@@ -26,7 +26,7 @@ const STEP = 10;
   styleUrl: "./space-panel.css",
   host: {
     role: "complementary",
-    "aria-label": "Space panel",
+    "aria-label": "Project",
     "[style.width.px]": "panel.width()",
   },
   changeDetection: ChangeDetectionStrategy.OnPush,

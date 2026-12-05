@@ -112,7 +112,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "openAgents", title: "Open Agents" },
   { id: "openSpaceBoard", title: "Open Space Board" },
   { id: "toggleOutput", title: "Toggle Output Panel" },
-  { id: "toggleSpacePanel", title: "Toggle Space Panel" },
+  { id: "toggleSpacePanel", title: "Toggle Project Panel" },
   { id: "nextTab", title: "Next Tab" },
   { id: "previousTab", title: "Previous Tab" },
   { id: "showShortcuts", title: "Keyboard Shortcuts" },

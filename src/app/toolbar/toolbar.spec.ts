@@ -60,8 +60,6 @@ function mount(options: Options = {}) {
     themeChange = { emit: (t: ThemeSetting) => emitted.theme.push(t) };
     outputOpen = () => options.outputOpen ?? false;
     outputToggle = { emit: () => emitted.output++ };
-    spacePanelOpen = () => false;
-    spacePanelToggle = { emit: () => undefined };
     label = themeLabel;
     next = nextTheme;
     split = () => splitScripts(options.scripts ?? []);

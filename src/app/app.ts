@@ -58,6 +58,7 @@ import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
 import { runViewAction } from "./core/view-actions";
 import { ActiveSpace } from "./space-panel/active-space";
+import { ProjectRail } from "./space-panel/project-rail";
 import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
@@ -160,6 +161,7 @@ import {
   selector: "app-root",
   imports: [
     HxActivityBar,
+    ProjectRail,
     RecentTabs,
     Toasts,
     HxAppShell,
@@ -380,16 +382,14 @@ export class App {
       const panes = new Map<string, string>();
       for (const pane of this.store.panes().values()) {
         const session = flowSession(pane);
-        // A machine that is not connected is not followed: its watch ends with the connection
-        // and starts again (from the beginning) when the machine is back.
+        // A machine that is not connected is not followed: its watch ends and restarts with it.
         if (session && !this.machines.blockedReason(pane.terminal_id)) {
           panes.set(pane.terminal_id, session);
         }
       }
       void this.tokenTotals.follow(panes);
     });
-    // Instantiated for their effects: the dock badge follows `Attention.count`; the space panel
-    // follows the active tab also while it is hidden.
+    // For their effects: the dock badge follows `Attention.count`, the Project panel the active tab.
     inject(DockBadge);
     inject(ActiveSpace);
     const title = inject(Title);

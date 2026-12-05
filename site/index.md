@@ -70,7 +70,7 @@ Statuses come from the agent hooks that report to `poimen-server`. A pane that t
 
 ### Files beside the agent
 
-The space panel shows the files, the changes and the pull request checks of the active space. A pane editor opens the files of a pane beside it, so you can read and edit what the agent works on. See [Files and editor](/guide/files).
+The Project panel shows the files, the changes and the pull request checks of the active space. A pane editor opens the files of a pane beside it, so you can read and edit what the agent works on. See [Files and editor](/guide/files).
 
 <Screenshot src="pane-editor-dark.png" light="pane-editor-light.png" alt="A Claude Code pane with its editor beside it: a file tree with git status letters and an open TypeScript file" caption="An agent's pane with its editor (demo data, follows the site theme)." />
 

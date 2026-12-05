@@ -31,7 +31,7 @@ test("opens the editor of a pane, browses its files and reads one", async ({ pag
   const errors = await openFake(page, answers());
   await openPane(page, "shell");
   // Outside the terminal: a focused terminal keeps Ctrl chords for its program.
-  await page.getByRole("button", { name: "Space Panel", exact: true }).focus();
+  await page.getByRole("button", { name: /^Project/ }).focus();
   await page.keyboard.press("ControlOrMeta+Shift+E");
 
   const editor = page.locator("app-pane-editor");
