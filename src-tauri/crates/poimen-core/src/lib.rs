@@ -24,6 +24,7 @@ pub mod multi_task;
 pub mod multi_task_cleanup;
 pub mod notify;
 pub mod order;
+mod paths;
 mod pr_worktree;
 pub mod project;
 pub mod project_env;
