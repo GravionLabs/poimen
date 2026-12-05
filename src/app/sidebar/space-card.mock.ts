@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
 import { inlineModelBars } from "../ui/model-bars/model-bars.mock";
 import { inlinePortTags } from "../ui/port-tags/port-tags.mock";
+import { inlineTerminalResources } from "../ui/terminal-resources/terminal-resources.mock";
 import { SpaceCard } from "./space-card";
 
 /** Specs run without the Angular resource transform: give the card its template from the file. */
 export function inlineSpaceCard(): void {
   inlineModelBars();
   inlinePortTags();
+  inlineTerminalResources();
   TestBed.overrideComponent(SpaceCard, {
     set: {
       templateUrl: undefined,

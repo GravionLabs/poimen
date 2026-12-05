@@ -443,6 +443,22 @@ impl Backend for PoimenBackend {
         sent.map(drop).map_err(crate::space_status::error_text)
     }
 
+    fn terminal_processes(
+        &self,
+        terminal_id: &str,
+    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String> {
+        let read = self.client.terminal_processes(terminal_id);
+        read.map_err(crate::space_status::error_text)
+    }
+
+    fn terminal_resources(
+        &self,
+        terminal_id: &str,
+    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String> {
+        let read = self.client.terminal_resources(terminal_id);
+        read.map_err(crate::space_status::error_text)
+    }
+
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String> {
         Ok(Some(self.new_terminal(space_id, cwd)?.id))
     }

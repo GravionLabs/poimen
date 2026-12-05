@@ -60,6 +60,7 @@ mod spaces;
 mod stream_commands;
 mod task_start;
 mod terminal_colors;
+mod terminal_resources;
 #[cfg(test)]
 mod test_dir;
 mod updater;
@@ -2084,6 +2085,8 @@ pub fn run() {
             pane_commands::pane_mark_seen,
             space_status::space_rename,
             space_status::space_set_status,
+            terminal_resources::terminal_processes,
+            terminal_resources::terminal_resources,
             terminal_create,
             github_pulls,
             github_pull_detail,

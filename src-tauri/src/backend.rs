@@ -234,6 +234,22 @@ pub trait Backend: Send + Sync {
     ) -> Result<(), String> {
         Err("this backend has no space status".into())
     }
+    /// `terminal.processes` (#1608): the processes of a terminal's tree, read now. A server that
+    /// does not know the request answers `unknown_method`.
+    fn terminal_processes(
+        &self,
+        _terminal_id: &str,
+    ) -> Result<Vec<poimen_client::protocol::TerminalProcess>, String> {
+        Err("this backend has no process list".into())
+    }
+    /// `terminal.resources` (#1609): the short history and last peaks of a terminal's memory and
+    /// CPU load. A server that does not know the request answers `unknown_method`.
+    fn terminal_resources(
+        &self,
+        _terminal_id: &str,
+    ) -> Result<poimen_client::protocol::TerminalResourcesResult, String> {
+        Err("this backend has no resource history".into())
+    }
     /// A new terminal in a space (a new tab); returns its id.
     fn create_terminal(&self, space_id: &str, cwd: Option<&str>) -> Result<Option<String>, String>;
     /// A new terminal in a space that runs `argv` (a program and its arguments, never through a

@@ -306,6 +306,8 @@ export interface Segment {
   issue?: IssueChip;
   /** A repository line of a multi-repo space (#1439): the repository's name. */
   repo?: string;
+  /** `memory` and `cpu` tokens of a terminal row: the terminal whose processes and peak open on a click (#1611). */
+  terminalId?: string;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;
 }
@@ -457,6 +459,8 @@ export function renderRow(
           sep: out.at(-1)?.kind === "text",
           ...(token === "notification" && { tip: text }),
           ...(token === "dir" && { tip: dirPath(pane, ctx) }),
+          ...((token === "memory" || token === "cpu") &&
+            pane && { terminalId: pane.pane.terminal_id }),
           ...(token === "memory" && {
             tip: memoryTip(pane ? [pane.pane] : (space?.rows ?? []).map((r) => r.pane)),
           }),
