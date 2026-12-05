@@ -38,6 +38,7 @@ mod pty;
 mod records;
 pub mod report;
 mod reports;
+mod resources;
 mod revive;
 mod runs;
 mod scheduler;
@@ -78,7 +79,7 @@ use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, RepoEnsure, RepoEnsureResult, Request, Response,
     ServerShutdown, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate,
-    SpaceCreateResult, SpaceCreated, SpaceList, TabClose, TabCreate, TabPlace, TabSplit, Terminal,
+    SpaceCreateResult, SpaceCreated, SpaceList, TabCreate, TabPlace, TabSplit, Terminal,
     TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
     TerminalReportAgent, TerminalResize, TerminalStatus,
 };
@@ -439,6 +440,8 @@ pub(crate) struct Shared {
     processes: Mutex<memory::Cache>,
     /// The listening ports of terminals and the ones each was last listed with (#1375).
     ports: Mutex<ports::Cache>,
+    /// The sampled history and peaks of the terminals' memory and CPU load (#1609).
+    resources: Mutex<resources::Sampler>,
     pty_host: PtyHost,
     /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
     gh: RwLock<Arc<dyn repos::Gh>>,
@@ -745,6 +748,7 @@ impl Server {
             me: std::sync::OnceLock::new(),
             processes: Mutex::new(memory::Cache::default()),
             ports: Mutex::default(),
+            resources: Mutex::default(),
             pty_host: config.pty_host,
             gh: RwLock::new(Arc::new(repos::SystemGh)),
             clock: RwLock::new(Arc::new(now_millis)),
@@ -824,6 +828,7 @@ impl Server {
             loop {
                 thread::sleep(hibernate::SWEEP);
                 hibernation.hibernate_sweep(now_millis());
+                resources::ensure(&hibernation);
             }
         });
         awake::spawn_sweeper(&self.shared);
@@ -1105,13 +1110,14 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
+        "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
         "terminal.close" => terminal_close(shared, parsed(request)?),
         "tab.create" => tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
-        "tab.close" => tab_close(shared, parsed(request)?),
+        "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
         "tab.move" => tab_ops::tab_move(shared, parsed(request)?),
         "tab.split" => tab_split(shared, parsed(request)?),
         "tab.resize_split" => tab_ops::tab_resize_split(shared, parsed(request)?),
@@ -1748,6 +1754,7 @@ fn spawn_terminal(
     shared.publish(Event::TerminalCreated {
         terminal: info.clone(),
     });
+    resources::start(shared);
     Ok(info)
 }
 
@@ -1968,29 +1975,6 @@ fn tab_create(shared: &Arc<Shared>, p: TabCreate) -> ApiResult {
     );
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
-}
-
-/// `tab.close`: closes the terminals of the tab (`terminal.closed` each), then the tab.
-fn tab_close(shared: &Shared, p: TabClose) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let terminals: Vec<String> = inner
-        .layout
-        .tab(&p.tab_id)?
-        .root
-        .terminal_ids()
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    let (closing, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.terminals)
-        .into_iter()
-        .partition(|t| terminals.contains(&t.info.id));
-    inner.terminals = keep;
-    for entry in closing {
-        close_entry(shared, entry);
-    }
-    let (_, events) = inner.layout.remove_tab(&p.tab_id)?;
-    shared.apply(&inner, events);
-    Ok(json!({}))
 }
 
 /// `tab.split`: a new terminal (cwd of the split one by default) as the second child of a split

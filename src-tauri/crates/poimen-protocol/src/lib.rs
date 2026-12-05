@@ -28,6 +28,7 @@ pub mod status;
 mod tab_requests;
 mod terminal_create;
 mod terminal_processes;
+mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
@@ -53,9 +54,8 @@ pub use space_trust::*;
 pub use status::*;
 pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
-pub use terminal_processes::{
-    MemoryKind, TerminalProcess, TerminalProcesses, TerminalProcessesResult,
-};
+pub use terminal_processes::*;
+pub use terminal_resources::*;
 pub use worktree_cleanup::*;
 pub use worktree_rule::*;
 
