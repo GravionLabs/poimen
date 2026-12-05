@@ -80,7 +80,9 @@ describe("editing the new side of the diff", () => {
   it("updates the diff while typing", async () => {
     const { f, root, view } = await render();
     expect(root.querySelectorAll(".cm-changedLine, .cm-insertedLine").length).toBeGreaterThan(0);
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "a\nb\nc\n" } });
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: "a\nb\nc\n" },
+    });
     await settle(f);
     expect(root.querySelector(".cm-changedLine")).toBeNull();
   });
@@ -159,5 +161,28 @@ describe("editing the new side of the diff", () => {
     await settle(f);
     expect(state().marked).toEqual(["B"]);
     expect(state().above).toBe("B");
+  });
+
+  it("keeps a comment on its text when the comments input is pushed again after an edit", async () => {
+    const { f, root, view } = await render();
+    const comments = () => [
+      {
+        id: "1",
+        side: "new" as const,
+        start: 2,
+        end: 2,
+        text: "note",
+        path: "a.ts",
+      },
+    ];
+    f.componentRef.setInput("comments", comments());
+    await settle(f);
+    view.dispatch({ changes: { from: 0, insert: "x\ny\n" } });
+    await settle(f);
+    // A new array with the stored line numbers, as the parent passes it.
+    f.componentRef.setInput("comments", comments());
+    await settle(f);
+    const marked = () => [...root.querySelectorAll(".cm-commented-line")].map((e) => e.textContent);
+    expect(marked()).toEqual(["B"]);
   });
 });

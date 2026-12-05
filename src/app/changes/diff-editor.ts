@@ -15,7 +15,14 @@ import {
 import { HxTheme } from "@gravionlabs/helix-ui";
 import { MergeView, goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Annotation,
+  ChangeSet,
+  Compartment,
+  EditorState,
+  Text,
+  type Extension,
+} from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { diffHighlight, loadLanguage } from "./diff-language";
@@ -33,6 +40,7 @@ import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import {
   commentExtension,
+  movedLines,
   selectionExtension,
   setComments,
   setDraft,
@@ -294,6 +302,11 @@ export class DiffEditor {
     effect((onCleanup) => {
       const path = this.editing();
       this.newText();
+      untracked(() => {
+        this.rebase();
+        this.pushComments();
+        this.pushFindings();
+      });
       if (path === null) return;
       untracked(() => {
         this.documents.hold(this.viewId(), path);
@@ -409,11 +422,12 @@ export class DiffEditor {
       (_, i) => doc.line(draft.start + i).text,
     ).join("\n");
     this.cancelDraft();
+    const lines = draft.side === "new" ? this.toStored(draft.start, draft.end) : draft;
     this.commentAdded.emit({
       path: this.filePath(),
       side: draft.side,
-      start: draft.start,
-      end: draft.end,
+      start: lines.start,
+      end: lines.end,
       quote,
       ...(draft.selected ? { selected: draft.selected } : {}),
       text: value,
@@ -430,19 +444,64 @@ export class DiffEditor {
     return side === "old" ? (this.merge?.a ?? null) : (this.merge?.b ?? this.view);
   }
 
+  /**
+   * The edits of the user since `newText`, the text the stored lines of comments and findings
+   * refer to; `null` while the new side is not editable.
+   */
+  private edits: ChangeSet | null = null;
+
+  /** Starts counting the edits from `newText`: what the new side shows beyond it is an edit. */
+  private rebase(): void {
+    const doc = this.editing() === null ? null : this.sideView("new")?.state.doc.toString();
+    const base = this.newText();
+    this.edits =
+      doc === null || doc === undefined
+        ? null
+        : ChangeSet.of(doc === base ? [] : replacement(base, doc), base.length);
+  }
+
+  /** Lines of the stored text (as read) moved to where they are in the edited new side. */
+  private toShown<T extends { start: number; end: number }>(item: T): T {
+    const edits = this.edits;
+    const doc = this.sideView("new")?.state.doc;
+    if (!edits || !doc) return item;
+    return {
+      ...item,
+      ...movedLines(edits, Text.of(this.newText().split("\n")), doc, item.start, item.end),
+    };
+  }
+
+  /** Lines of the edited new side moved back to the stored text, for a comment to save. */
+  private toStored(start: number, end: number): { start: number; end: number } {
+    const edits = this.edits;
+    const doc = this.sideView("new")?.state.doc;
+    if (!edits || !doc) return { start, end };
+    return movedLines(
+      edits.desc.invertedDesc,
+      doc,
+      Text.of(this.newText().split("\n")),
+      start,
+      end,
+    );
+  }
+
   private pushComments(): void {
     for (const side of ["old", "new"] as const) {
-      const list = this.shown().filter((c) => c.side === side);
+      const all = this.shown().filter((c) => c.side === side);
+      const list = side === "new" ? all.map((c) => this.toShown(c)) : all;
       this.sideView(side)?.dispatch({ effects: setComments.of(list) });
     }
   }
 
   private pushFindings(): void {
-    this.sideView("new")?.dispatch({ effects: setFindings.of(this.marks()) });
+    this.sideView("new")?.dispatch({
+      effects: setFindings.of(this.marks().map((m) => this.toShown(m))),
+    });
   }
 
   private sendFinding(id: string): void {
-    const mark = this.marks().find((m) => m.id === id);
+    const stored = this.marks().find((m) => m.id === id);
+    const mark = stored && this.toShown(stored);
     const doc = this.sideView("new")?.state.doc;
     if (!mark) return;
     const quote =
@@ -473,15 +532,25 @@ export class DiffEditor {
     if (!view || this.editing() === null) return;
     const shown = view.state.doc.toString();
     if (shown === text) return;
-    view.dispatch({ changes: replacement(shown, text), annotations: followed.of(true) });
+    view.dispatch({
+      changes: replacement(shown, text),
+      annotations: followed.of(true),
+    });
   }
 
   /** An edit of the user in the new side goes to the shared buffer. */
   private edited(update: ViewUpdate): void {
+    if (update.docChanged) {
+      const before = ChangeSet.empty(update.startState.doc.length);
+      this.edits = (this.edits ?? before).compose(update.changes);
+    }
     if (!update.docChanged || update.transactions.some((t) => t.annotation(followed))) return;
     const writer = this.session.doc()?.writer ?? null;
     if (writer === null) this.session.claim();
-    this.session.edit({ text: update.state.doc.toString(), history: this.session.history() });
+    this.session.edit({
+      text: update.state.doc.toString(),
+      history: this.session.history(),
+    });
   }
 
   protected save(): void {
@@ -565,6 +634,7 @@ export class DiffEditor {
         gutter: true,
       });
     }
+    this.rebase();
     this.pushComments();
     this.pushFindings();
     const generation = this.generation;

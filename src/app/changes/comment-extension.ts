@@ -1,9 +1,11 @@
 import {
   StateEffect,
   StateField,
+  type ChangeDesc,
   type EditorState,
   type Extension,
   type Range,
+  type Text,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -105,6 +107,20 @@ export function selectionExtension(handlers: SelectionHandlers): Extension {
       return handlers.key(event, selectionRange(view.state));
     },
   });
+}
+
+/** Where the lines `start`..`end` of `before` are in `after`, once `changes` are applied. */
+export function movedLines(
+  changes: ChangeDesc,
+  before: Text,
+  after: Text,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  if (start < 1 || end < start || end > before.lines) return { start, end };
+  const from = after.lineAt(changes.mapPos(before.line(start).from, 1)).number;
+  const to = after.lineAt(changes.mapPos(before.line(end).to, -1)).number;
+  return { start: from, end: Math.max(from, to) };
 }
 
 export const setComments = StateEffect.define<readonly DiffComment[]>();
@@ -284,7 +300,12 @@ function decorate(
  */
 export function commentExtension(handlers: CommentHandlers): Extension {
   const field = StateField.define<Shown>({
-    create: () => ({ comments: [], draft: null, findings: [], decorations: Decoration.none }),
+    create: () => ({
+      comments: [],
+      draft: null,
+      findings: [],
+      decorations: Decoration.none,
+    }),
     update(value, tr) {
       let { comments, draft, findings } = value;
       let changed = false;
@@ -302,14 +323,8 @@ export function commentExtension(handlers: CommentHandlers): Extension {
       }
       if (!changed && tr.docChanged) {
         // Lines move with an edit: comments, findings and the draft follow their text.
-        const before = tr.startState.doc;
-        const after = tr.state.doc;
-        const moved = (start: number, end: number) => {
-          if (start < 1 || end > before.lines) return { start, end };
-          const from = after.lineAt(tr.changes.mapPos(before.line(start).from, 1)).number;
-          const to = after.lineAt(tr.changes.mapPos(before.line(end).to, -1)).number;
-          return { start: from, end: Math.max(from, to) };
-        };
+        const moved = (start: number, end: number) =>
+          movedLines(tr.changes, tr.startState.doc, tr.state.doc, start, end);
         comments = comments.map((c) => ({ ...c, ...moved(c.start, c.end) }));
         findings = findings.map((f) => ({ ...f, ...moved(f.start, f.end) }));
         if (draft) draft = { ...draft, ...moved(draft.start, draft.end) };
@@ -360,7 +375,10 @@ export function commentExtension(handlers: CommentHandlers): Extension {
         color: "var(--term-fg)",
         fontFamily: "inherit",
       },
-      ".cm-comment-range": { color: "var(--term-ansi-8)", fontSize: "var(--h-font-size-xs)" },
+      ".cm-comment-range": {
+        color: "var(--term-ansi-8)",
+        fontSize: "var(--h-font-size-xs)",
+      },
       ".cm-comment-text": { whiteSpace: "pre-wrap" },
       ".cm-comment-input": {
         display: "block",
@@ -396,7 +414,10 @@ export function commentExtension(handlers: CommentHandlers): Extension {
         borderColor: "var(--app-action)",
         color: "var(--h-primary-contrast-color)",
       },
-      ".cm-comment-actions button:disabled": { opacity: "0.6", cursor: "default" },
+      ".cm-comment-actions button:disabled": {
+        opacity: "0.6",
+        cursor: "default",
+      },
     }),
   ];
 }
