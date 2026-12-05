@@ -1,14 +1,26 @@
 # Tests
 
-What a useful test is. Read before you add or review a test. Notes on a change go here, not in `AGENTS.md`. The mechanics (Vitest, `cargo test`, read-only live tests) are in the `ng-test`, `ts-test` and `rust-test` skills and in `AGENTS.md`.
+What a useful test is.
+Read before you add or review a test.
+Notes on a change go here, not in `AGENTS.md`.
+The mechanics (Vitest, `cargo test`, read-only live tests) are in the `ng-test`, `ts-test` and `rust-test` skills and in `AGENTS.md`.
 
 Every change ships with tests, and every test earns its place with three rules.
 
 ## Rules
 
-1. **Revert criterion.** A test must fail when the change is reverted. Before you push, undo the production change (or break the line you wrote) and run the test: if it stays green, it tests nothing, so rewrite or delete it. A test that passes both with and without the change is noise that costs maintenance and hides the tests that matter.
-2. **Written-out expectations.** The expected value is a literal in the test (`"v1:abc"`, `3`, a JSON string), not computed by the code under test or by a copy of its logic. `expect(f(x)).toBe(f(x))` and a test that rebuilds the result with the same formula can never fail.
-3. **One owning layer.** Test a behavior where it lives, once. A parsing rule is tested in the parser's unit test, not again through the server, the Tauri command and the component. Higher layers get one test that the pieces are wired together (an integration or component test), not a copy of the lower cases. Wire shapes belong to `poimen-protocol` (a parsing test per shape, see `AGENTS.md`).
+1. **Revert criterion.**
+   A test must fail when the change is reverted.
+   Before you push, undo the production change (or break the line you wrote) and run the test: if it stays green, it tests nothing, so rewrite or delete it.
+   A test that passes both with and without the change is noise that costs maintenance and hides the tests that matter.
+2. **Written-out expectations.**
+   The expected value is a literal in the test (`"v1:abc"`, `3`, a JSON string), not computed by the code under test or by a copy of its logic.
+   `expect(f(x)).toBe(f(x))` and a test that rebuilds the result with the same formula can never fail.
+3. **One owning layer.**
+   Test a behavior where it lives, once.
+   A parsing rule is tested in the parser's unit test, not again through the server, the Tauri command and the component.
+   Higher layers get one test that the pieces are wired together (an integration or component test), not a copy of the lower cases.
+   Wire shapes belong to `poimen-protocol` (a parsing test per shape, see `AGENTS.md`).
 
 ## What is not tested
 
@@ -24,11 +36,20 @@ An exception is not a loophole: a constant that is a wire value or a user-visibl
 
 ## Test directories
 
-A test that needs a directory under `temp_dir()` creates it with `tempfile::TempDir` (a dev-dependency) and keeps the guard in a variable for as long as it uses the path: the directory is removed when the guard drops, also when the test panics. A helper returns the guard with the path (`(TempDir, PathBuf)`) or a small wrapper (`TestDir` in `src-tauri/crates/poimen-core/src/test_dir.rs` and `src-tauri/src/test_dir.rs`). Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more calls): the directory is gone at the end of the statement.
+A test that needs a directory under `temp_dir()` creates it with `tempfile::TempDir` (a dev-dependency) and keeps the guard in a variable for as long as it uses the path: the directory is removed when the guard drops, also when the test panics.
+A helper returns the guard with the path (`(TempDir, PathBuf)`) or a small wrapper (`TestDir` in `src-tauri/crates/poimen-core/src/test_dir.rs` and `src-tauri/src/test_dir.rs`).
+Do not take the guard as a temporary (`Tracker::new(&helper())` followed by more calls): the directory is gone at the end of the statement.
 
-An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself. On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory. A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479). `ServerDir::new_in` takes another base (`/tmp`) where the socket path must be short. A server test that creates spaces from the user config (schedules, for one) gives it a layout: the built-in layout starts the real `claude` of the machine, which also leaves directories behind.
+An integration test with a server or a PTY host uses `ServerDir` (`src-tauri/test-support/server_dir.rs`, included with `#[path]`): `dir.serve(server)` serves it, or `dir.watch(&socket)` registers a server the test starts itself.
+On drop the guard shuts every such server down with its terminals, waits until it is done, kills the PTY hosts a server left running and then removes the directory.
+A `TempDir` alone is not enough there: `serve()` runs on a detached thread that writes `server.json` and `server.log` and so brings the removed directory back (#1479).
+`ServerDir::new_in` takes another base (`/tmp`) where the socket path must be short.
+A server test that creates spaces from the user config (schedules, for one) gives it a layout: the built-in layout starts the real `claude` of the machine, which also leaves directories behind.
 
-A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) and never removed stays on every run. On Linux `/tmp` is often a tmpfs with a fixed number of inodes: it ran out at about a million leftover files and the desktop stopped (icons gone, apps frozen). The `test-temp-dirs` ratchet (`pnpm ratchets`, no baseline) fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`. In an integration test (a file under `tests/`) it also fails for a path of the test's own (`temp_dir().join(..)`), whatever else the file has.
+A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) and never removed stays on every run.
+On Linux `/tmp` is often a tmpfs with a fixed number of inodes: it ran out at about a million leftover files and the desktop stopped (icons gone, apps frozen).
+The `test-temp-dirs` ratchet (`pnpm ratchets`, no baseline) fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`.
+In an integration test (a file under `tests/`) it also fails for a path of the test's own (`temp_dir().join(..)`), whatever else the file has.
 
 ## TUI tests
 
@@ -36,9 +57,12 @@ A TUI test joins the TUI thread with `join_within` (`src-tauri/crates/poimen-con
 
 ## Review checklist
 
-Ask these of every diff, in this order. A "no" on the first one is blocking.
+Ask these of every diff, in this order.
+A "no" on the first one is blocking.
 
-- [ ] **Revert question:** if the production change were reverted, would a test fail? Name the test. (Run the revert when it is not obvious.)
+- [ ] **Revert question:** if the production change were reverted, would a test fail?
+  Name the test.
+  (Run the revert when it is not obvious.)
 - [ ] Are the expected values literals, not computed by the code under test?
 - [ ] Is each behavior tested at the one layer that owns it, without repeating lower cases higher up?
 - [ ] Does any test only check a constant, a CSS class, third-party code, private state or timing?
@@ -46,6 +70,8 @@ Ask these of every diff, in this order. A "no" on the first one is blocking.
 - [ ] Do tests stay read-only against the user's session (`AGENTS.md` rules)?
 - [ ] Does a test directory remove itself (a `TempDir` guard), also when the test fails?
 
-The `demo-answers` ratchet lists the commands the app invokes (`bridge.invoke("x"` and `invoke<T>("x"` in `src/app`, specs excluded) that `src/demo/poimen/demo.ts` does not answer (#1670); a new command without an answer fails in the pull request that adds it, because the e2e would fail with `UnansweredCommandError`. Answer it in `demo.ts`; answering a baseline command lowers the baseline (`--prune`).
+The `demo-answers` ratchet lists the commands the app invokes (`bridge.invoke("x"` and `invoke<T>("x"` in `src/app`, specs excluded) that `src/demo/poimen/demo.ts` does not answer (#1670); a new command without an answer fails in the pull request that adds it, because the e2e would fail with `UnansweredCommandError`.
+Answer it in `demo.ts`; answering a baseline command lowers the baseline (`--prune`).
 
-The files in `scripts/ratchets/baselines/` merge with git's union driver (`.gitattributes`), so two branches that add different entries do not conflict. They stay sorted (`formatBaseline`); `parseBaseline` keeps the higher count of two lines with one key, and the next `--prune` writes one line.
+The files in `scripts/ratchets/baselines/` merge with git's union driver (`.gitattributes`), so two branches that add different entries do not conflict.
+They stay sorted (`formatBaseline`); `parseBaseline` keeps the higher count of two lines with one key, and the next `--prune` writes one line.
