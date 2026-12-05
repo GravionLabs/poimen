@@ -5,8 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  answeredCommands,
   countTestPatterns,
   denyExceptionProblems,
+  invokedCommands,
   isTrackedPath,
   leaksTempDirs,
   pathsIn,
@@ -185,7 +187,10 @@ test("baselines merge by union without a conflict in a temporary git repository"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-union-"));
   try {
     const git = (...args) =>
-      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: "pipe" });
+      execFileSync("git", ["-C", dir, ...args], {
+        encoding: "utf8",
+        stdio: "pipe",
+      });
     const root = path.resolve(import.meta.dirname, "../..");
     git("init", "-q", "-b", "main");
     git("config", "user.email", "t@example.com");
@@ -210,4 +215,32 @@ test("baselines merge by union without a conflict in a temporary git repository"
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("invoked commands come out of a source text, also over several lines", () => {
+  const text = `
+    await this.bridge.invoke("a_cmd", { x: 1 });
+    await invoke<Foo | null>('b_cmd');
+    await this.bridge.invoke<Partial<T> | null>(
+      "c_cmd",
+      {},
+    );
+    await this.bridge.invoke(command, args);
+  `;
+  assert.deepEqual([...invokedCommands(text)].sort(), ["a_cmd", "b_cmd", "c_cmd"]);
+});
+
+test("answered commands are the keys of the demo tables, not nested keys", () => {
+  const text = `
+  backend.fixed({
+    app_version: "1",
+    snapshot: {
+      nested_key: 1,
+    },
+  });
+  backend.answer({
+    fs_list: (args) => [],
+  });
+`;
+  assert.deepEqual([...answeredCommands(text)].sort(), ["app_version", "fs_list", "snapshot"]);
 });
