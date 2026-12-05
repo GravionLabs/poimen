@@ -30,7 +30,7 @@
     @for (repo of repos; track repo) {
       <li>
         <span class="repo-name">{{ repo }}</span>
-        <hx-field [attr.title]="'Base of ' + repo">
+        <hx-field>
           <input
             hx-input
             size="small"
