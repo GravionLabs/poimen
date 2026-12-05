@@ -11,6 +11,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "tauri": "tauri",
+    "portable": "node scripts/portable.mts",
+    "sidecar": "node scripts/prepare-sidecar.mts",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "ngc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
