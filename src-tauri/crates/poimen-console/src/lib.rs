@@ -14,6 +14,7 @@ pub mod server_start;
 pub mod session;
 pub mod session_run;
 pub mod skills;
+pub mod skills_install;
 pub mod space_tab;
 pub mod tty;
 pub mod tui;

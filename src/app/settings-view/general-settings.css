@@ -16,3 +16,27 @@
   font-size: var(--h-font-size-xs);
   color: var(--h-text-muted-color);
 }
+
+/* The files of the skill install, per agent (Setup page). */
+.skill-agent h3 {
+  margin: var(--h-space-2) 0 var(--h-space-1);
+  font-size: var(--h-font-size-sm);
+}
+
+.skill-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-files li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
+  align-items: center;
+  margin: var(--h-space-1) 0;
+}
+
+.skill-files .hint {
+  margin: 0;
+}
