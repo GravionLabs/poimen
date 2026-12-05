@@ -50,7 +50,7 @@ Every name the RC uses has its own `-rc` form, so read the paths of the items be
 | Copilot CLI hook file    | `~/.copilot/hooks/poimen-agent-state.json`     | `~/.copilot/hooks/poimen-rc-agent-state.json`        |
 
 The RC shows `RC` in the window title and the status bar and never updates itself (no **Check for
-updates**). The update items (M-8, W-S-8, W-M-7, L-D-8, L-R-8, A-10, A-12) are therefore checked
+updates**). The update items (M-8, M-8a, W-S-8, W-M-7, L-D-8, L-R-8, A-10, A-12) are therefore checked
 on the stable app only, when the release is published; mark them **not run** (reason: RC) in the RC
 test.
 
@@ -137,7 +137,8 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
 
 ### M-8 Update to the next version
 
-- **Steps:** run the previous version with a running agent. Click **Check for updates**, then
+- **Steps:** run the previous version with a running agent and a text in its prompt bar (it holds
+  the automatic restart of M-8a). Click **Check for updates**, then
   **Install and restart**. In the new version, read the notice "poimen-server <old> is running,
   <new> is installed": first **Later** (the old server and its terminals stay), then open the
   notice again after a restart of poimen, **Restart server** and read the confirmation.
@@ -149,6 +150,19 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   confirmation, stops the server and quits. With poimen pinned in the Dock, the Dock shows one
   poimen icon after the update (the pinned one, marked as running), never a second one.
 - **Source:** #46, #866, `docs/updater.md`.
+
+### M-8a Automatic restart of an outdated server
+
+- **Steps:** run the previous version with two terminals (a shell and an agent) started on that
+  version, so both run in a host. Close every other poimen client (TUI, `poimen mcp` waits) and
+  leave every prompt bar empty. Install the next version and start it.
+- **Expected:** no notice and no confirmation: a toast says "poimen restarted poimen-server <old>
+  as <new>; every terminal kept running". Both terminals attach again with their output and input
+  control as before. Repeat with a text in a prompt bar (or a running `wait_agent`, or an active
+  write grant): the notice "poimen-server <old> is running, <new> is installed" shows and nothing
+  restarts until **Restart server** is confirmed. A machine over SSH with an older server is never
+  restarted by itself.
+- **Source:** #1293, `docs/updater.md`.
 
 ### M-9 App Translocation of a moved app
 
@@ -236,8 +250,9 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
 
 ### W-S-8 Update to the next version
 
-- **Steps:** run the previous version with a running agent and a PowerShell terminal. Check for
-  updates, then install and restart.
+- **Steps:** run the previous version with a running agent and a PowerShell terminal, and a text
+  in the agent's prompt bar (it holds the automatic restart, M-8a). Check for updates, then install
+  and restart.
 - **Expected:** the update installs although `poimen-server.exe` of the old version runs. The
   terminals survive until the notice "poimen-server <old> is running, <new> is installed" is
   answered with **Restart server** (the confirmation names the terminals that end); **Later**
@@ -425,8 +440,8 @@ section.
 
 ### L-D-8 Update to the next version
 
-- **Steps:** install the next `.deb` (or use the in-app update, if it offers the package), restart
-  poimen.
+- **Steps:** with a text in an agent's prompt bar (it holds the automatic restart, M-8a), install
+  the next `.deb` (or use the in-app update, if it offers the package), restart poimen.
 - **Expected:** poimen runs the new version and shows "poimen-server <old> is running, <new> is
   installed". The server that still runs keeps the terminals until **Restart server** is confirmed
   (the confirmation names the terminals that end); **Later** keeps it. The hooks report status

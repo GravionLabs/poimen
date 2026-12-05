@@ -50,6 +50,17 @@
         }
       }
     },
+    "worktree": {
+      "type": "object",
+      "description": "What a new task worktree gets from the main worktree.",
+      "properties": {
+        "copy": {
+          "type": "array",
+          "description": "Paths or globs (*, **, ?, [...]) relative to the repository root. After a task worktree is created, the matching files git ignores are copied from the main worktree; tracked and untracked-but-not-ignored files are skipped, an existing file is never overwritten, a symlink out of the repository is skipped. The lines of .worktreeinclude at the root are added. Needs trust.",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "commands": {
       "type": "array",
       "description": "Entries need a unique name; an invalid entry is skipped with a warning.",

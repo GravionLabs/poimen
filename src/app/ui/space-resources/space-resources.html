@@ -1,0 +1,53 @@
+<hx-popover #pop [ariaLabel]="'Processes of ' + label" panelClass="resources-pop">
+  <h4>
+    {{ label }}
+    @if (total) {
+      <span class="when">{{ total }}</span>
+    }
+  </h4>
+  @if (loaded()) {
+    @for (section of sections(); track section.id) {
+      <section [attr.aria-label]="section.label">
+        <h5>{{ section.label }}</h5>
+        @if (section.error; as message) {
+          <p class="note">{{ message }}</p>
+        } @else {
+          @if (section.processes.length) {
+            <table>
+              <tbody>
+                @for (p of section.processes; track p.pid) {
+                  <tr>
+                    <td class="cmd">{{ p.command }}</td>
+                    <td class="num">{{ mem(p) }}</td>
+                    <td class="num">{{ cpu(p) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="note">No running processes.</p>
+          }
+          @for (peak of section.peaks; track peak.label) {
+            <p class="note">
+              {{ peak.label }}: {{ peak.value }}
+              <span class="when">at {{ peak.at | date: "mediumTime" }}</span>
+            </p>
+            <table>
+              <tbody>
+                @for (p of peak.processes; track p.pid) {
+                  <tr>
+                    <td class="cmd">{{ p.command }}</td>
+                    <td class="num">{{ mem(p) }}</td>
+                    <td class="num">{{ cpu(p) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </section>
+    }
+  } @else {
+    <p class="note">Reading…</p>
+  }
+</hx-popover>

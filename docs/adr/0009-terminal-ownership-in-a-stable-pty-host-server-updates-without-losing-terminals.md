@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-08
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0006](0006-poimen-console-with-herdr-scope.md)
+- Amended: 2026-12-05 (#1293, automatic restart of an outdated server)
 
 ## Context
 
@@ -63,3 +64,9 @@ Observed result (CI `windows` job on `windows-latest`, 2026-11-11, [run 42981307
 - **Rolling update with two servers side by side.** The new server runs next to the old one, new terminals go to the new one, old ones stay until they close. No handover and no new process type, but the client must talk to several servers, which touches the `Backend` trait and the app, and old servers stay around indefinitely. Kept as a fallback, not chosen.
 - **Save and restore terminals.** Only layout, names, cwd and scrollback can be restored, never the running process. This would not meet the goal.
 - **One host for all terminals.** Fewer processes, but one host crash ends every terminal and the host cannot be restarted per terminal. Rejected.
+
+## Amendment (#1293)
+
+The confirmation of a restart is needed only when the restart loses something. When the local server is `outdated` (same protocol, older version) and a restart loses nothing, the app restarts it without the notice and the confirmation (`server.shutdown` with `keep_terminals`, then the bundled server) and says so in a toast. Nothing is lost when, read from the running server just before the restart, every terminal has `survives_restart` (or there is none), no write grant is active and no client other than the app holds an event subscription (an MCP `wait_agent`/`wait_any`, a scripted run, an open TUI, which ends with its connection), and the app holds no prompt draft and no pending grant request or confirmation. Anything of that live keeps the notice and the confirmation as before; nothing restarts by itself then. At most one automatic attempt per app session; a failed restart, or a server still outdated afterwards, shows the notice with the error.
+
+Unchanged: an `incompatible` server (whether an old server reports `survives_restart` reliably is unverified), a newer server than the app's (never restarted by an older app), the server of a machine over SSH, and "Quit poimen and stop server" always need the user. There is no setting to turn the automatic restart off. Persisting what a restart loses (waits, grants, drafts) is out of scope: such state blocks the restart instead. `poimen attach` does not subscribe to events, so the app cannot see it; it ends with its connection (the terminal keeps running) and is attached again by hand. Code: `src-tauri/src/poimen_server/auto_restart.rs`, `src-tauri/src/server_auto_restart.rs`, `src/app/core/server-restart.ts`.

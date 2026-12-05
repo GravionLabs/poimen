@@ -2,16 +2,25 @@
 //! bracketed paste, switched on by [`ScreenGuard`] and restored when it drops (also on an error
 //! or an unwinding panic) and by the panic hook of [`install_panic_hook`] (release builds abort
 //! on a panic, so no drop runs there).
+//!
+//! The mouse reports only presses, releases and the wheel (modes 1000 and 1006), never plain
+//! motion: the TUI uses no motion, and a motion report that arrives split is typed into the
+//! terminal as characters (#1449).
 
 use std::io::{self, Write};
 
-use crossterm::event::{
-    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-};
+use crossterm::event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste};
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
 use crossterm::{cursor, execute};
 
 use crate::tty::{LocalTerminal, Terminal};
+
+/// Presses, releases and the wheel in SGR encoding; no motion (1002, 1003) and no 1015.
+#[cfg(unix)]
+const MOUSE_ON: crossterm::style::Print<&str> = crossterm::style::Print("\x1b[?1000h\x1b[?1006h");
+/// The Windows console reports mouse input as records, not as bytes that can arrive split.
+#[cfg(windows)]
+const MOUSE_ON: crossterm::event::EnableMouseCapture = crossterm::event::EnableMouseCapture;
 
 /// What the TUI switches on and off in the local terminal.
 pub trait Screen {
@@ -27,12 +36,7 @@ impl Screen for LocalScreen {
     fn enter(&mut self) -> io::Result<()> {
         LocalTerminal.enable_raw()?;
         let mut out = io::stdout();
-        if let Err(e) = execute!(
-            out,
-            EnterAlternateScreen,
-            EnableMouseCapture,
-            EnableBracketedPaste
-        ) {
+        if let Err(e) = execute!(out, EnterAlternateScreen, MOUSE_ON, EnableBracketedPaste) {
             let _ = restore();
             return Err(e);
         }
@@ -110,6 +114,16 @@ mod tests {
             self.calls.push("leave");
             self.on = false;
             Ok(())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_mouse_reports_no_plain_motion() {
+        let on = MOUSE_ON.0;
+        assert!(on.contains("\x1b[?1000h") && on.contains("\x1b[?1006h"));
+        for motion in ["1002", "1003", "1015"] {
+            assert!(!on.contains(motion), "mode {motion} is switched on");
         }
     }
 

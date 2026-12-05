@@ -8,9 +8,10 @@ export const MAX_LINES = 800;
 export const AGENTS_MD_LIMIT = 12 * 1024;
 
 function tracked(root) {
-  const out = execFileSync("git", ["ls-files", "-z"], { cwd: root, maxBuffer: 1 << 28 }).toString(
-    "utf8",
-  );
+  const out = execFileSync("git", ["ls-files", "-z"], {
+    cwd: root,
+    maxBuffer: 1 << 28,
+  }).toString("utf8");
   return out.split("\0").filter((f) => f !== "" && fs.existsSync(path.join(root, f)));
 }
 
@@ -197,8 +198,45 @@ export function denyExceptions(root) {
   return fs.existsSync(path.join(root, file)) ? denyExceptionProblems(read(root, file)) : new Map();
 }
 
+// Every command the app invokes needs an answer in the demo backend, or the e2e run fails with an
+// `UnansweredCommandError` (#1670). Commands that are not string literals (a variable) are not seen.
+const DEMO_FILE = "src/demo/poimen/demo.ts";
+const APP_SOURCE = /^src\/app\/.*\.ts$/;
+
+/** The command names `bridge.invoke("x"` and `invoke<T>("x"` call in a source text. */
+export function invokedCommands(text) {
+  const found = new Set();
+  for (const m of text.matchAll(/\binvoke(?:<[^(]*?>)?\(\s*["'`]([a-z][a-z0-9_]*)["'`]/g))
+    found.add(m[1]);
+  return found;
+}
+
+/** The commands the demo source answers: the keys of its `fixed({...})` and `answer({...})` tables (4 spaces in). */
+export function answeredCommands(text) {
+  const found = new Set();
+  for (const m of text.matchAll(/^ {4}([a-z][a-z0-9_]*):/gm)) found.add(m[1]);
+  return found;
+}
+
+export function demoAnswers(root, files = tracked(root)) {
+  if (!files.includes(DEMO_FILE)) return new Map();
+  const answered = answeredCommands(read(root, DEMO_FILE));
+  const map = new Map();
+  for (const file of files) {
+    if (!APP_SOURCE.test(file) || /\.spec\.ts$/.test(file)) continue;
+    for (const command of invokedCommands(read(root, file))) {
+      if (!answered.has(command)) map.set(command, 1);
+    }
+  }
+  return map;
+}
+
 export const RATCHETS = [
-  { name: "max-lines", measure: maxLines, fix: "split the file; do not raise the baseline" },
+  {
+    name: "max-lines",
+    measure: maxLines,
+    fix: "split the file; do not raise the baseline",
+  },
   {
     name: "test-patterns",
     measure: testPatterns,
@@ -210,7 +248,11 @@ export const RATCHETS = [
     fixed: true,
     fix: "create the directory with tempfile::TempDir (ServerDir when a server runs in it) and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
   },
-  { name: "doc-paths", measure: docPaths, fix: "correct the path in AGENTS.md or docs/agents/" },
+  {
+    name: "doc-paths",
+    measure: docPaths,
+    fix: "correct the path in AGENTS.md or docs/agents/",
+  },
   {
     name: "agents-md-size",
     measure: agentsMdSize,
@@ -222,5 +264,10 @@ export const RATCHETS = [
     measure: denyExceptions,
     fixed: true,
     fix: 'give the exception in src-tauri/deny.toml a reason with "expires YYYY-MM-DD" in the future, or remove it',
+  },
+  {
+    name: "demo-answers",
+    measure: demoAnswers,
+    fix: "answer it in src/demo/poimen/demo.ts",
   },
 ];

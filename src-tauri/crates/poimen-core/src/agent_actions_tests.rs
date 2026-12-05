@@ -199,6 +199,7 @@ fn sources() -> crate::trust::Sources {
         root: "/work/app".into(),
         project: Some(("/work/app/.poimen/config.json".into(), PROJECT.into())),
         legacy: None,
+        include: None,
     }
 }
 
@@ -233,6 +234,7 @@ fn no_project_file_means_user_and_defaults() {
         root: "/x".into(),
         project: None,
         legacy: None,
+        include: None,
     };
     let got = for_project(
         &[],

@@ -212,6 +212,7 @@ mod tests {
             root: ROOT.into(),
             project: project.map(|t| (format!("{ROOT}/.poimen/config.json"), t.to_owned())),
             legacy: None,
+            include: None,
         }
     }
 

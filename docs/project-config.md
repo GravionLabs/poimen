@@ -77,6 +77,19 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   (`"disabled": true` removes one); their prompts count as commands for the trust question and are
   only used in a trusted repository. `get_agent_actions(root)` returns the result with the source
   of each entry.
+- `worktree.copy[]` (#1379): paths or globs (`*`, `**`, `?`, `[...]`) relative to the repository
+  root, for files git ignores that a new task worktree needs (`.env`, local settings). After a
+  task worktree is created (task picker, `worktree.create` of a machine's `poimen-server`), the
+  matching files are copied from the main worktree into it; a reused worktree is never changed.
+  The lines of a `.worktreeinclude` file at the root are added (one pattern per line, blank lines
+  and lines starting with `#` are skipped; root-relative like `worktree.copy`, not `.gitignore`
+  syntax). Only files git ignores are copied: tracked files and untracked files that are not
+  ignored are skipped. An existing file of the worktree is never overwritten, a symlink whose
+  target is outside the repository is skipped (one inside is copied as a file), no directory is
+  created through a symlink of the worktree, and a pattern with `..`, an absolute path, a leading
+  `!` or pathspec magic (`:`) is refused. The patterns count as commands for the trust question
+  and `.worktreeinclude` is part of the trusted content: an untrusted project copies nothing.
+  `worktree.share[]` (shared directories) does not exist yet.
 - `commands[]`: `name` (unique), `command`, `target` (`terminal` or `agent`). Each is a palette
   entry `Project: <name>`: `terminal` opens a tab named after it in the directory of the focused
   space and types the command; `agent` sends it as a prompt to the space's agent (a picker when
@@ -165,7 +178,7 @@ layout shows a warning naming the file and the space gets a single pane.
 ## Trust
 
 Commands of a project file (layout pane commands, `setup`, `teardown`, `commands[]`, the panes of
-`presets[]`) run only after you trusted that repository. Before a new space would type or run one,
+`presets[]`, the copies of `worktree.copy` and `.worktreeinclude`) run only after you trusted that repository. Before a new space would type or run one,
 poimen shows every command of the file and asks:
 
 - **Trust and run** stores the SHA-256 of the file content under the repository root in
@@ -176,7 +189,8 @@ poimen shows every command of the file and asks:
 
 Any change to the file changes its hash and revokes the trust, so the question comes back. With
 both `.poimen/config.json` and the deprecated `.agents/herdr-layout.json` present, the hash covers
-both. The settings view section "Trusted projects" lists the roots with a "Revoke" button. The
+both; a `.worktreeinclude` at the root is covered the same way, so a repository with only that file
+asks too. The settings view section "Trusted projects" lists the roots with a "Revoke" button. The
 layout of `spaces.layout` in the user config and the built-in default need no trust.
 
 ## Editing in the space overview

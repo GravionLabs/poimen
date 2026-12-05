@@ -116,6 +116,27 @@
               }
             </button>
           </span>
+        } @else if (
+          (seg.token === "memory" || seg.token === "cpu") && !seg.terminalId && hasResources()
+        ) {
+          @if (seg.sep && !chip) {
+            <span class="text">· </span>
+          }
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="secondary"
+            size="small"
+            class="text res-link"
+            aria-haspopup="dialog"
+            [class.dim]="seg.dim"
+            [hx-tooltip]="seg.tip ?? ''"
+            [attr.tabindex]="nav && nav === stopSignal() ? 0 : -1"
+            (click)="overview.toggle($event)"
+          >
+            {{ seg.text }}
+          </button>
         } @else if (seg.terminalId; as terminalId) {
           @if (seg.sep && !chip) {
             <span class="text">· </span>
@@ -416,7 +437,25 @@
       </button>
     </span>
     @if (full() && !collapsed()) {
-      @if (details()) {
+      @if (hasResources()) {
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          class="resources-toggle"
+          aria-haspopup="dialog"
+          [attr.tabindex]="stopSignal() === id() ? 0 : -1"
+          [attr.aria-label]="'Processes of ' + label()"
+          [hx-tooltip]="'Processes of ' + label()"
+          (click)="overview.toggle($event)"
+        >
+          <app-icon name="activity" [size]="13" />
+        </button>
+      }
+      @if (details() || ports().length) {
         <button
           type="button"
           hx-button
@@ -511,11 +550,13 @@
           />
         </span>
       }
-      @if (ports(); as tags) {
-        @if (tags.length) {
-          <div class="ports" role="group" aria-label="Listening ports">
-            <app-port-tags [tags]="tags" [tabbable]="stopSignal() === id()" />
-          </div>
+      @if (!detailsHidden()) {
+        @if (ports(); as tags) {
+          @if (tags.length) {
+            <div class="ports" role="group" aria-label="Listening ports">
+              <app-port-tags [tags]="tags" [tabbable]="stopSignal() === id()" />
+            </div>
+          }
         }
       }
       <div class="body" role="none">
@@ -530,4 +571,9 @@
       </div>
     }
   }
+  <app-space-resources
+    [label]="label()"
+    [terminals]="overviewTerminals()"
+    [total]="overviewTotal()"
+  />
 </section>

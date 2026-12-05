@@ -51,6 +51,7 @@ pub mod transcripts;
 pub mod trust;
 pub mod usage;
 pub mod worktree;
+pub mod worktree_copy;
 mod worktree_dir;
 pub mod worktree_rule;
 

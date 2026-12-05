@@ -10,7 +10,9 @@ export function parseBaseline(text) {
     const count = Number(line.slice(tab + 1));
     if (!Number.isInteger(count) || count < 0)
       throw new Error(`baseline line without a count: ${line}`);
-    map.set(line.slice(0, tab), count);
+    const key = line.slice(0, tab);
+    // Two lines for one key come from a union merge: keep the higher count.
+    map.set(key, Math.max(count, map.get(key) ?? 0));
   }
   return map;
 }
