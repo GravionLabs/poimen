@@ -5,6 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.52.0] — 2026-12-05
+
+### Bug Fixes
+- Claude and Copilot agent icons read as feather and compass, not as agents (#1684) (#1685)
+- **tui**: Mouse motion over the console types no characters (#1449) (#1686)
+- **server**: Previous-release expects the protocol of v0.51.0 (#1687) (#1688)
+- Release/next is red (ci) (#1690) (#1691)
+
+
+### Documentation
+- **adr**: Azure DevOps access and source roots (#1378) (#1677)
+
+
+### Features
+- **app**: Restart an outdated poimen-server automatically when no terminal is lost (#1293) (#1679)
+- **worktree**: Copy listed ignored files into a new task worktree (#1379) (#1681)
+
+
 ## [0.51.0] — 2026-12-05
 
 ### Bug Fixes
@@ -14,6 +32,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **adr**: Multi-repo task spaces and repository groups (#1435) (#1642)
 - **agent**: Start agents in a multi-repo space with all repositories in reach (#1438) (#1648)
+- Update CHANGELOG.md for v0.51.0 [skip ci]
 
 
 ### Features
