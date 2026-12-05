@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { TestBed, getTestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import {
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ConflictView, conflictCount } from "./conflict-view";
 
@@ -13,21 +16,32 @@ vi.mock("@tauri-apps/api/event", async () => ({
 
 beforeAll(() => {
   // jsdom has no layout; CodeMirror measures text through ranges.
-  const empty = { length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] };
+  const empty = {
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: [][Symbol.iterator],
+  };
   Range.prototype.getClientRects = () => empty as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
-  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  getTestBed().initTestEnvironment(
+    BrowserTestingModule,
+    platformBrowserTesting(),
+  );
 });
 
-const block = (n: number) => `<<<<<<< HEAD\nmine${n}\n=======\ntheirs${n}\n>>>>>>> other\n`;
+const block = (n: number) =>
+  `<<<<<<< HEAD\nmine${n}\n=======\ntheirs${n}\n>>>>>>> other\n`;
 
-function mount(content: string) {
+function mount(content: string, jump: unknown = null) {
   const fixture = TestBed.createComponent(ConflictView);
   fixture.componentInstance.content = content;
+  // As the template binds it: content first, then the jump present at the first binding.
+  fixture.componentInstance.jump = jump as never;
   fixture.detectChanges();
   return fixture;
 }
-const text = (el: HTMLElement, sel: string) => el.querySelector(sel)?.textContent?.trim();
+const text = (el: HTMLElement, sel: string) =>
+  el.querySelector(sel)?.textContent?.trim();
 
 describe("ConflictView", () => {
   it("counts and wraps through the conflicts", () => {
@@ -45,6 +59,24 @@ describe("ConflictView", () => {
     (el.querySelector(".prev") as HTMLElement).click();
     fixture.detectChanges();
     expect(count()).toBe("3 of 3");
+  });
+
+  it("ignores the jump present at mount", () => {
+    const fixture = mount(`${block(1)}x\n${block(2)}`, { step: "previous" });
+    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe(
+      "1 of 2",
+    );
+  });
+
+  it("starts at the first conflict when the content changes", () => {
+    const fixture = mount(`${block(1)}x\n${block(2)}x\n${block(3)}`);
+    fixture.componentInstance.step(1);
+    fixture.componentInstance.step(1);
+    fixture.componentInstance.content = `${block(4)}x\n${block(5)}x\n${block(6)}`;
+    fixture.detectChanges();
+    expect(text(fixture.nativeElement, "[data-testid=conflict-count]")).toBe(
+      "1 of 3",
+    );
   });
 
   it("colors the parts and labels the markers", () => {

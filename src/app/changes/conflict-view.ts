@@ -61,15 +61,24 @@ export function conflictCount(active: number, total: number): string {
 })
 export class ConflictView {
   private readonly text = signal("");
+  private readonly index = signal(0);
+  private jumpBound = false;
   private readonly filePath = signal("");
   // Decorator inputs: the specs run without Angular's compiler transform.
   @Input({ required: true }) set content(value: string) {
     this.text.set(value);
+    // Another file starts at its first conflict.
+    this.index.set(0);
   }
   @Input() set path(value: string) {
     this.filePath.set(value);
   }
   @Input() set jump(request: DiffJump | null) {
+    // The request present at the first binding is the last `n`/`p` of an earlier file: not ours.
+    if (!this.jumpBound) {
+      this.jumpBound = true;
+      return;
+    }
     if (request?.step === "next") this.step(1);
     else if (request?.step === "previous") this.step(-1);
   }
@@ -77,11 +86,12 @@ export class ConflictView {
   @Output() readonly staged = new EventEmitter<void>();
 
   protected readonly conflicts = computed(() => parseConflicts(this.text()));
-  private readonly index = signal(0);
   protected readonly active = computed(() =>
     Math.min(this.index(), Math.max(0, this.conflicts().length - 1)),
   );
-  protected readonly count = computed(() => conflictCount(this.active(), this.conflicts().length));
+  protected readonly count = computed(() =>
+    conflictCount(this.active(), this.conflicts().length),
+  );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
@@ -120,7 +130,9 @@ export class ConflictView {
   private build(text: string, dark: boolean, path: string): void {
     this.dispose();
     const language = new Compartment();
-    const parent = this.host.nativeElement.querySelector(".editor") ?? this.host.nativeElement;
+    const parent =
+      this.host.nativeElement.querySelector(".editor") ??
+      this.host.nativeElement;
     this.view = new EditorView({
       parent,
       doc: text,
@@ -129,7 +141,10 @@ export class ConflictView {
         diffHighlight(),
         lineNumbers(),
         EditorState.readOnly.of(true),
-        EditorView.theme({ ...diffThemeRules(), ...conflictThemeRules() }, { dark }),
+        EditorView.theme(
+          { ...diffThemeRules(), ...conflictThemeRules() },
+          { dark },
+        ),
         EditorView.lineWrapping,
         conflictExtension(() => this.active()),
       ],
