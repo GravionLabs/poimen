@@ -7,6 +7,12 @@ import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE, type UiStorage } from "../core/ui-state";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { Changes, operationLabel, type ChangeList, type ChangeOperation } from "./changes";
 import { ChangesView } from "./changes-view";
 
@@ -115,5 +121,23 @@ describe("the operation banner", () => {
     f.detectChanges();
     expect(el.querySelector("app-dialog-shell")).toBeNull();
     expect(tauri.calls("changes_abort_operation")).toEqual([]);
+  });
+
+  it("keeps the dialog keyboard contract: focus on Cancel, Escape closes, focus returns", async () => {
+    const { f, el, q } = await open(REBASE);
+    document.body.append(el);
+    const opener = focusOpener();
+    q(".abort-operation")!.click();
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expectFocusInside(el);
+    expect(document.activeElement).toBe(dialogOf(el).querySelector(".cancel"));
+    press("Escape");
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.querySelector("app-dialog-shell")).toBeNull();
+    expect(tauri.calls("changes_abort_operation")).toEqual([]);
+    expect(document.activeElement).toBe(opener);
   });
 });
