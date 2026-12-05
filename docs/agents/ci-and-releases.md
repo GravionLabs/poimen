@@ -32,3 +32,6 @@ Notes on a change go here, not in `AGENTS.md`.
   GravionLabs/ci workflows and actions are pinned to a commit SHA with the version as a comment (the `@v1` above predates that; `AGENTS.md` has the current rule).
 - Issue forms (#1023, #1145): `.github/ISSUE_TEMPLATE/bug_report.yml` is for users (version, OS and package, steps, `poimen doctor`); `bug_internal.yml` is for bugs the team finds itself and renders the body of a PBI (Overview, Repro, Acceptance Criteria, Technical Notes, then the `Tier:` and `Size:` lines and `## Definition of Done` that `planner refine` reads).
   A form cannot set a milestone: `github-milestone assign` after creating the issue.
+- Changelog (#1377): `cliff.toml` sets `split_commits = false`, so only the subject of a commit counts, one entry per pull request.
+  A squash merge on `release/next` keeps the commits of its branch as `* type: message` lines in the body; reading them listed one change several times.
+  Merge commits of the release PR are not conventional and stay filtered.
