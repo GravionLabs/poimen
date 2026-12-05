@@ -25,15 +25,32 @@ test.describe("space panel", () => {
     await expect(page.getByText("alpha").first()).toBeVisible();
     const panel = page.getByRole("complementary", { name: "Project" });
     const button = page.getByRole("button", { name: /^Project/ });
+    // The rail item is marked only while the panel is open, whoever toggles it (#1562).
     await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
 
     await button.click();
     await expect(panel).toBeVisible();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByText("No space is active")).toBeVisible();
 
+    await button.click();
+    await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect(panel).toBeHidden();
+
+    await page.keyboard.press("ControlOrMeta+l");
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("ControlOrMeta+l");
     await expect(panel).toBeHidden();
+    await expect(button).toHaveAttribute("aria-pressed", "false");
 
     await page.keyboard.press("ControlOrMeta+Shift+P");
     await page.locator("app-command-palette").getByRole("combobox").fill("Toggle Project Panel");

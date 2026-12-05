@@ -62,7 +62,9 @@ test.describe("terminal search bar", () => {
   });
 
   test("keeps its size in a wide pane", async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 800 });
+    // Wide enough that the pane is wider than 600 px beside the Project rail (#1562): a wider
+    // pane would reach under the rail.
+    await page.setViewportSize({ width: 2200, height: 800 });
     await search(page);
     expect(await measure(page, 600)).toMatchObject({ ...clean, inputWidth: 180, lines: 1 });
   });
