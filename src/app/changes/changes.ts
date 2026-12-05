@@ -97,6 +97,11 @@ const OPERATION_NAMES: Record<ChangeOperation["kind"], string> = {
   revert: "Revert",
 };
 
+/** "rebase", "cherry-pick": the lowercase name of the operation. */
+export function operationName(op: ChangeOperation): string {
+  return OPERATION_NAMES[op.kind].toLowerCase();
+}
+
 /** "Rebase in progress (3/7)". */
 export function operationLabel(op: ChangeOperation): string {
   const steps = op.step !== null && op.total !== null ? ` (${op.step}/${op.total})` : "";

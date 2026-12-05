@@ -137,7 +137,6 @@
       size="small"
       class="continue-operation"
       [disabled]="changes.busy() || op.conflicts"
-      [attr.title]="op.conflicts ? 'Conflicts are left' : 'Continue'"
       (click)="changes.continueOperation()"
     >
       Continue
@@ -209,7 +208,7 @@
       class="push"
       [attr.title]="
         changes.operation()
-          ? 'Push is refused while a ' + changes.operation()!.kind + ' is in progress'
+          ? 'Push is refused while a ' + operationName(changes.operation()!) + ' is in progress'
           : changes.busy()
             ? 'Another git action is running'
             : 'Push the current branch (never forced; not main, release/* or a detached HEAD)'
@@ -500,14 +499,13 @@
 @if (abortingOperation() && changes.operation(); as op) {
   <app-dialog-shell
     size="sm"
-    heading="Abort in progress"
+    [heading]="'Abort ' + operationName(op)"
     [alert]="true"
     [cancelDefault]="true"
     (cancelled)="abortingOperation.set(false)"
   >
     <p class="hint">
-      Abort the {{ operationLabel(op).replace(" in progress", "").toLowerCase() }} in progress? Its
-      changes in the working tree are lost.
+      Abort the {{ operationName(op) }} in progress? Its changes in the working tree are lost.
     </p>
     <div class="dialog-buttons">
       <button

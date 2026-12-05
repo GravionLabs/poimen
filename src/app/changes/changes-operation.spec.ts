@@ -78,9 +78,12 @@ describe("the operation banner", () => {
   });
 
   it("refuses push in the view while an operation is in progress", async () => {
-    const { changes, q } = await open(REBASE);
-    changes.scope.set("uncommitted");
-    expect(q(".push")?.disabled ?? true).toBe(true);
+    const { f, q, changes } = await open(REBASE);
+    await changes.setScope("uncommitted");
+    await f.whenStable();
+    f.detectChanges();
+    expect(q(".push")).not.toBeNull();
+    expect(q(".push")!.disabled).toBe(true);
   });
 
   it("continues when no conflict is left", async () => {

@@ -37,6 +37,7 @@ import {
   type DiffLayout,
   Changes,
   operationLabel,
+  operationName,
   statusLetter,
   type ChangedFile,
   type ChangesScope,
@@ -258,10 +259,6 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
 
     .operation strong {
       margin-right: auto;
-    }
-
-    .operation .hint ~ button:first-of-type {
-      margin-left: 0;
     }
 
     .git {
@@ -546,6 +543,7 @@ export class ChangesView {
   }
 
   protected readonly operationLabel = operationLabel;
+  protected readonly operationName = operationName;
   /** The Abort of a merge, rebase, cherry-pick or revert waits to confirm. */
   protected readonly abortingOperation = signal(false);
 
