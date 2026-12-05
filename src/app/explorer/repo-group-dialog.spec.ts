@@ -2,14 +2,26 @@
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
-import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import {
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import type { RepoCandidate } from "../core/repo-groups-model";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { RepoGroupDialog } from "./repo-group-dialog";
 
 beforeAll(() => {
-  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  getTestBed().initTestEnvironment(
+    BrowserTestingModule,
+    platformBrowserTesting(),
+  );
 });
 
 const CANDIDATES: RepoCandidate[] = [
@@ -18,7 +30,7 @@ const CANDIDATES: RepoCandidate[] = [
   { name: "web", path: "/w/shop/web", repo: "acme/web" },
 ];
 
-function setup(existing: string[] = []) {
+function setup(existing: string[] = [], attach = false) {
   const setRepoGroups = vi.fn(async () => true);
   const closed = vi.fn();
   TestBed.resetTestingModule();
@@ -47,6 +59,7 @@ function setup(existing: string[] = []) {
   fixture.componentRef.setInput("folder", "/w/shop");
   fixture.componentRef.setInput("candidates", CANDIDATES);
   fixture.componentInstance.closed.subscribe(closed);
+  if (attach) document.body.append(fixture.nativeElement);
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
   const button = (label: string) =>
@@ -57,11 +70,29 @@ function setup(existing: string[] = []) {
 }
 
 describe("RepoGroupDialog", () => {
+  it("keeps the keyboard contract: focus inside, Escape closes, focus returns", async () => {
+    document.body.replaceChildren();
+    const opener = focusOpener();
+    const { fixture, host, closed } = setup([], true);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(dialogOf(host)).toBeTruthy();
+    expectFocusInside(host);
+    press("Escape");
+    expect(closed).toHaveBeenCalled();
+    fixture.destroy();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("preselects the repositories and names the group after the folder", () => {
     const { host } = setup();
-    const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    const boxes = [
+      ...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
     expect(boxes.map((b) => b.checked)).toEqual([true, true]);
-    expect(host.querySelector<HTMLInputElement>('[name="group-name"]')!.value).toBe("shop");
+    expect(
+      host.querySelector<HTMLInputElement>('[name="group-name"]')!.value,
+    ).toBe("shop");
     expect(host.textContent).toContain("local: no GitHub origin, not offered");
   });
 
@@ -73,7 +104,9 @@ describe("RepoGroupDialog", () => {
     fixture.detectChanges();
     button("Create group").click();
     await fixture.whenStable();
-    expect(setRepoGroups).toHaveBeenCalledWith([{ name: "shop", repos: ["acme/api"] }]);
+    expect(setRepoGroups).toHaveBeenCalledWith([
+      { name: "shop", repos: ["acme/api"] },
+    ]);
     expect(closed).toHaveBeenCalled();
   });
 
