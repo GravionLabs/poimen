@@ -97,6 +97,19 @@ export class LineComments {
     });
   }
 
+  /** Pending comments get new lines: their file changed, their lines are elsewhere now (#1338). */
+  move(moves: readonly { id: string; start: number; end: number }[]): void {
+    const moved = new Map(moves.map((m) => [m.id, m]));
+    if (!this.pending().some((c) => moved.has(c.id))) return;
+    this.write({
+      ...this.set(),
+      pending: this.pending().map((c) => {
+        const m = moved.get(c.id);
+        return m ? { ...c, start: m.start, end: m.end } : c;
+      }),
+    });
+  }
+
   remove(id: string): void {
     this.write({ ...this.set(), pending: this.pending().filter((c) => c.id !== id) });
   }

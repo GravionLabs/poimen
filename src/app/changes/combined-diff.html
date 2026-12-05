@@ -80,6 +80,7 @@
                   findingSent.emit({ path: file.path, id: $event.id, quote: $event.quote })
                 "
                 (commentAdded)="lineComments.add($event)"
+                (commentsMoved)="lineComments.move($event)"
               />
             }
           } @else {

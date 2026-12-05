@@ -185,4 +185,56 @@ describe("editing the new side of the diff", () => {
     const marked = () => [...root.querySelectorAll(".cm-commented-line")].map((e) => e.textContent);
     expect(marked()).toEqual(["B"]);
   });
+
+  it("gives the buffer back once its edit is saved, so another view can edit the file", async () => {
+    const { f, root, view, docs } = await render();
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    expect(docs.document(FILE)?.writer).toBe("changes:/r");
+    root.querySelector<HTMLButtonElement>("button.save")!.click();
+    await settle(f);
+    expect(docs.document(FILE)?.writer).toBeNull();
+    // The next edit in the diff takes it again.
+    view.dispatch({ changes: { from: 0, insert: "y" } });
+    await settle(f);
+    expect(docs.document(FILE)?.writer).toBe("changes:/r");
+  });
+
+  it("gives the buffer back when the editor goes with a clean buffer", async () => {
+    const { f, view, docs } = await render();
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    await settle(f);
+    view.dispatch({ changes: { from: 0, to: 1 } });
+    // Destroyed before the effect that releases a clean buffer ran.
+    f.destroy();
+    expect(docs.document(FILE)?.writer).toBeNull();
+    expect(docs.heldBy("changes:/r")).toEqual([]);
+  });
+
+  it("keeps comments and findings on their text after a save and a new read", async () => {
+    const { f, root, view } = await render();
+    let stored = [{ id: "1", side: "new" as const, start: 2, end: 2, text: "note", path: "a.ts" }];
+    f.componentRef.setInput("comments", stored);
+    f.componentRef.setInput("findings", [
+      { id: "f", start: 2, end: 2, severity: "note", title: "t", why: "w", added: false },
+    ]);
+    f.componentInstance.commentsMoved.subscribe((moves) => {
+      stored = stored.map((c) => ({ ...c, ...moves.find((m) => m.id === c.id) }));
+    });
+    await settle(f);
+    view.dispatch({ changes: { from: 0, insert: "x\ny\n" } });
+    await settle(f);
+    root.querySelector<HTMLButtonElement>("button.save")!.click();
+    await settle(f);
+    // Refresh: the Changes tab reads the saved file, the parent passes the moved comments.
+    f.componentRef.setInput("new", onDisk);
+    await settle(f);
+    expect(stored[0]).toMatchObject({ start: 4, end: 4 });
+    f.componentRef.setInput("comments", stored);
+    await settle(f);
+    const marked = (selector: string) =>
+      [...root.querySelectorAll(selector)].map((e) => e.textContent);
+    expect(marked(".cm-commented-line")).toEqual(["B"]);
+    expect(marked(".cm-finding-line")).toEqual(["B"]);
+  });
 });

@@ -426,6 +426,7 @@
               [onLineChosen]="chooseLine"
               (findingSent)="sendMark($event.id, $event.quote)"
               (commentAdded)="lineComments.add($event)"
+              (commentsMoved)="lineComments.move($event)"
               (selectionSent)="lineComments.addAndSend($event)"
             />
           }

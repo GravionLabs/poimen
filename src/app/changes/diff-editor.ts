@@ -27,7 +27,7 @@ import { EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/vi
 import { HxButton } from "@gravionlabs/helix-ui";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
-import { EditorDocuments } from "../core/editor-documents";
+import { EditorDocuments, isDirty } from "../core/editor-documents";
 import { changesTab } from "../core/editor-tabs";
 import { Keymap } from "../core/keymap";
 import { SpaceActions } from "../core/space-actions";
@@ -54,6 +54,11 @@ import {
 import type { NewComment } from "./line-comments";
 import { replacement } from "./replacement";
 
+/** The changes that turn `from` into `to`. */
+function changesBetween(from: string, to: string): ChangeSet {
+  return ChangeSet.of(from === to ? [] : replacement(from, to), from.length);
+}
+
 /** Marks a change the editor makes to follow the buffer: it is no edit of the user. */
 const followed = Annotation.define<boolean>();
 
@@ -62,6 +67,19 @@ type Side = "old" | "new";
 /** A pending comment of the open file, as handed to the editor. */
 export interface FileComment extends DiffComment {
   side: Side;
+}
+
+/** New stored lines of the comment `id`. */
+export interface CommentMove {
+  id: string;
+  start: number;
+  end: number;
+}
+
+/** The changes from `from`, the text stored lines refer to, to the text the new side shows. */
+interface Track {
+  from: string;
+  changes: ChangeSet;
 }
 
 /**
@@ -218,6 +236,11 @@ export class DiffEditor {
    * not an output: an output marks the parent dirty and the next check rebuilds the draft box.
    */
   @Input() onLineChosen: ((chosen: { path: string; line: number }) => void) | null = null;
+  /**
+   * The stored lines of comments of the new side moved: the file was read again after an edit was
+   * saved (or changed on disk), so the lines they refer to are elsewhere in it now.
+   */
+  @Output() readonly commentsMoved = new EventEmitter<CommentMove[]>();
   /** A comment written in the draft box. */
   @Output() readonly commentAdded = new EventEmitter<NewComment>();
   /** "Send to agent" on a selection (menu or shortcut): the comment, its note empty. */
@@ -312,11 +335,22 @@ export class DiffEditor {
         this.documents.hold(this.viewId(), path);
         void this.session.read();
       });
+      const view = this.viewId();
       onCleanup(() => {
         const doc = this.documents.document(path);
         // A dirty buffer stays held: closing the Changes tab asks about it.
-        if (!doc || doc.text === doc.saved) this.documents.unhold(this.viewId(), path);
+        if (doc && isDirty(doc)) return;
+        this.documents.release(path, view);
+        this.documents.unhold(view, path);
       });
+    });
+    // The diff writes the buffer only while its edit is unsaved: a clean buffer has no writer, so a
+    // preview tab or pane editor of the file can edit it again (the diff claims it on its next edit).
+    effect(() => {
+      const doc = this.session.doc();
+      if (doc && doc.writer === this.viewId() && !isDirty(doc)) {
+        untracked(() => this.session.release());
+      }
     });
     effect(() => {
       this.shown();
@@ -385,11 +419,13 @@ export class DiffEditor {
 
   /** "Send to agent": the selected lines as a comment without a note, sent at once. */
   private sendSelection(selection: SelectionRange & { side: Side }): void {
+    const lines =
+      selection.side === "new" ? this.toStored(selection.start, selection.end) : selection;
     this.selectionSent.emit({
       path: this.filePath(),
       side: selection.side,
-      start: selection.start,
-      end: selection.end,
+      start: lines.start,
+      end: lines.end,
       quote: selection.quote,
       ...(selection.selected ? { selected: selection.selected } : {}),
       text: "",
@@ -445,29 +481,67 @@ export class DiffEditor {
   }
 
   /**
-   * The edits of the user since `newText`, the text the stored lines of comments and findings
-   * refer to; `null` while the new side is not editable.
+   * The edits since `newText`, the text the stored lines of comments refer to (the file as last
+   * read); `null` while the new side is not editable.
    */
-  private edits: ChangeSet | null = null;
+  private edits: Track | null = null;
+  /**
+   * The edits since the first read of the file in this editor, the text the lines of findings refer
+   * to: a finding file is not rewritten, so its lines follow every edit and every new read.
+   */
+  private carried: Track | null = null;
+  /** The file `edits` and `carried` belong to. */
+  private tracked: string | null = null;
 
-  /** Starts counting the edits from `newText`: what the new side shows beyond it is an edit. */
+  /**
+   * Counts the edits from `newText` again: what the new side shows beyond it is an edit. When the
+   * same file was read again (after a save, or changed on disk), the stored comment lines move to
+   * where their lines are in the new read.
+   */
   private rebase(): void {
-    const doc = this.editing() === null ? null : this.sideView("new")?.state.doc.toString();
+    const path = this.editing();
+    const doc = path === null ? undefined : this.sideView("new")?.state.doc.toString();
+    if (path === null || doc === undefined) {
+      this.edits = this.carried = null;
+      this.tracked = null;
+      return;
+    }
     const base = this.newText();
-    this.edits =
-      doc === null || doc === undefined
-        ? null
-        : ChangeSet.of(doc === base ? [] : replacement(base, doc), base.length);
+    const same = this.tracked === path;
+    const previous = same ? this.edits : null;
+    if (previous && previous.from !== base) this.moveComments(previous, doc, base);
+    this.edits = { from: base, changes: changesBetween(base, doc) };
+    if (!same || this.carried?.changes.newLength !== doc.length) this.carried = { ...this.edits };
+    this.tracked = path;
   }
 
-  /** Lines of the stored text (as read) moved to where they are in the edited new side. */
-  private toShown<T extends { start: number; end: number }>(item: T): T {
-    const edits = this.edits;
+  /** Writes the comment lines of `previous.from` as lines of `base`, through the shown `doc`. */
+  private moveComments(previous: Track, doc: string, base: string): void {
+    const mapping = previous.changes.compose(changesBetween(doc, base));
+    const before = Text.of(previous.from.split("\n"));
+    const after = Text.of(base.split("\n"));
+    const moves: CommentMove[] = [];
+    for (const comment of this.shown()) {
+      if (comment.side !== "new") continue;
+      const lines = movedLines(mapping, before, after, comment.start, comment.end);
+      if (lines.start !== comment.start || lines.end !== comment.end) {
+        moves.push({ id: comment.id, ...lines });
+      }
+    }
+    if (moves.length === 0) return;
+    // Shown at once; the stored comments come back through `comments` with the same lines.
+    const moved = new Map(moves.map((m) => [m.id, m]));
+    this.shown.update((all) => all.map((c) => ({ ...c, ...(moved.get(c.id) ?? {}) })));
+    this.commentsMoved.emit(moves);
+  }
+
+  /** Lines of `track.from` moved to where they are in the edited new side. */
+  private toShown<T extends { start: number; end: number }>(item: T, track = this.edits): T {
     const doc = this.sideView("new")?.state.doc;
-    if (!edits || !doc) return item;
+    if (!track || !doc) return item;
     return {
       ...item,
-      ...movedLines(edits, Text.of(this.newText().split("\n")), doc, item.start, item.end),
+      ...movedLines(track.changes, Text.of(track.from.split("\n")), doc, item.start, item.end),
     };
   }
 
@@ -477,9 +551,9 @@ export class DiffEditor {
     const doc = this.sideView("new")?.state.doc;
     if (!edits || !doc) return { start, end };
     return movedLines(
-      edits.desc.invertedDesc,
+      edits.changes.desc.invertedDesc,
       doc,
-      Text.of(this.newText().split("\n")),
+      Text.of(edits.from.split("\n")),
       start,
       end,
     );
@@ -495,13 +569,13 @@ export class DiffEditor {
 
   private pushFindings(): void {
     this.sideView("new")?.dispatch({
-      effects: setFindings.of(this.marks().map((m) => this.toShown(m))),
+      effects: setFindings.of(this.marks().map((m) => this.toShown(m, this.carried))),
     });
   }
 
   private sendFinding(id: string): void {
     const stored = this.marks().find((m) => m.id === id);
-    const mark = stored && this.toShown(stored);
+    const mark = stored && this.toShown(stored, this.carried);
     const doc = this.sideView("new")?.state.doc;
     if (!mark) return;
     const quote =
@@ -541,8 +615,9 @@ export class DiffEditor {
   /** An edit of the user in the new side goes to the shared buffer. */
   private edited(update: ViewUpdate): void {
     if (update.docChanged) {
-      const before = ChangeSet.empty(update.startState.doc.length);
-      this.edits = (this.edits ?? before).compose(update.changes);
+      for (const track of [this.edits, this.carried]) {
+        if (track) track.changes = track.changes.compose(update.changes);
+      }
     }
     if (!update.docChanged || update.transactions.some((t) => t.annotation(followed))) return;
     const writer = this.session.doc()?.writer ?? null;
