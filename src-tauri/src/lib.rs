@@ -41,12 +41,14 @@ mod pull_request;
 mod quit;
 mod remote_runs;
 mod remote_transcripts;
+mod repo_groups;
 mod schedules;
 mod schemes;
 mod scripts;
 mod server_install;
 mod server_paths;
 mod settings;
+mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
@@ -2207,6 +2209,9 @@ pub fn run() {
             set_spaces_layout,
             settings_write::set_layouts,
             settings_write::set_shortcut,
+            repo_groups::set_repo_groups,
+            repo_groups::scan_repo_folder,
+            repo_groups::repo_group_states,
             snippets::set_snippets,
             snippets::terminal_type,
             stream_commands::terminal_draft,

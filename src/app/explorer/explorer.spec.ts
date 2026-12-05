@@ -11,6 +11,7 @@ import { ExplorerSelection } from "../core/explorer-selection";
 import { SpaceActions } from "../core/space-actions";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
+import type { RepoCandidate } from "../core/repo-groups-model";
 import { UI_STATE_KEY, UI_STORAGE } from "../core/ui-state";
 import {
   Explorer,
@@ -93,6 +94,9 @@ const tree: Record<string, DirEntry[]> = {
   "/r/locked": [],
 };
 
+/** What `scan_repo_folder` answers per folder. */
+const scans: Record<string, RepoCandidate[]> = {};
+
 async function setup(stored?: object, roots: string[] = ["/r"], spaceCwds: string[] = []) {
   const create = vi.fn(async () => undefined);
   const openTerminalIn = vi.fn(async (dir: string) => ({ terminal_id: "p9", dir }));
@@ -106,7 +110,9 @@ async function setup(stored?: object, roots: string[] = ["/r"], spaceCwds: strin
       {
         provide: TauriBridge,
         useValue: {
-          invoke: vi.fn(async (_: string, args: { path: string; hidden: boolean }) => {
+          invoke: vi.fn(async (command: string, args: { path: string; hidden: boolean }) => {
+            if (command === "repo_info") return {};
+            if (command === "scan_repo_folder") return scans[args.path] ?? [];
             calls.push(args);
             if (args.path === "/r/locked") throw new Error("permission denied");
             return tree[args.path] ?? [];
@@ -230,6 +236,29 @@ describe("Explorer with the real hx-tree", () => {
     await settle();
     expect(create).toHaveBeenCalledWith("/r/a", "");
     expect(root.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("offers to create a repository group on a folder that contains repositories", async () => {
+    scans["/r/a"] = [{ name: "api", path: "/r/a/api", repo: "acme/api" }];
+    const { toggle, item, root, settle } = await setup();
+    await toggle("/r");
+    const entries = async (label: string) => {
+      item(label)
+        .querySelector(".dir")!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await settle();
+      return [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) =>
+        e.textContent?.trim(),
+      );
+    };
+    expect(await entries("locked")).not.toContain("Create repository group…");
+    expect(await entries("a")).toContain("Create repository group…");
+    [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((e) => e.textContent?.trim() === "Create repository group…")!
+      .click();
+    await settle();
+    expect(root.querySelector("app-repo-group-dialog")).not.toBeNull();
+    delete scans["/r/a"];
   });
 
   it("opens a terminal from the context menu and shows it", async () => {

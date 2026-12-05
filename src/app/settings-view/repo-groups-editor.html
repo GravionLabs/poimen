@@ -1,0 +1,127 @@
+@if (editing(); as e) {
+  <section class="group-form" aria-label="Edit repository group">
+    <hx-field class="field" label="Name" [error]="errors()?.name">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="group-name"
+        [value]="e.draft.name"
+        (input)="setName($event)"
+      />
+    </hx-field>
+    <ul class="rows entries" aria-label="Repositories of the group">
+      @for (repo of e.draft.repos; track repo) {
+        <li class="row-item">
+          <span class="entry-name">{{ repo }}</span>
+          @if (label(repo); as l) {
+            <span class="hint">{{ l }}</span>
+          }
+          <span class="actions">
+            <button
+              hx-button
+              size="small"
+              variant="text"
+              severity="danger"
+              type="button"
+              [attr.aria-label]="'Remove ' + repo"
+              (click)="removeEntry(repo)"
+            >
+              Remove
+            </button>
+          </span>
+        </li>
+      } @empty {
+        <li class="row-item"><span class="hint">No repositories yet.</span></li>
+      }
+    </ul>
+    <div class="add-entry">
+      <hx-field class="field grow" label="Add repository" [error]="errors()?.entry">
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="group-entry"
+          placeholder="owner/repo"
+          [value]="e.entry"
+          (input)="setEntry($event)"
+          (keydown.enter)="$event.preventDefault(); addEntry()"
+        />
+      </hx-field>
+      <button
+        hx-button
+        size="small"
+        variant="outlined"
+        severity="secondary"
+        type="button"
+        [disabled]="!canAdd()"
+        (click)="addEntry()"
+      >
+        Add
+      </button>
+    </div>
+    @if (writeError(); as m) {
+      <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
+    }
+    <div class="toolbar-row">
+      <span class="spacer"></span>
+      <button hx-button size="small" variant="text" type="button" (click)="cancel()">Cancel</button>
+      <button hx-button size="small" type="button" [disabled]="!valid()" (click)="save()">
+        Save group
+      </button>
+    </div>
+  </section>
+} @else {
+  <p class="hint">
+    Named lists of repositories (<code>owner/repo</code>) that belong together. A group never stores
+    a path: each entry resolves to its clone under
+    <code>reposDir</code>. An entry without a clone is shown as "not cloned" and stays in the file.
+  </p>
+  @if (warnings().length > 0) {
+    <ul class="warnings">
+      @for (w of warnings(); track w) {
+        <li>{{ w }}</li>
+      }
+    </ul>
+  }
+  @if (writeError(); as m) {
+    <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
+  }
+  <ul class="rows" aria-label="Repository groups">
+    @for (g of groups(); track g.name; let i = $index) {
+      <li class="row-item">
+        <strong>{{ g.name }}</strong>
+        <span class="members">{{ g.repos.join(", ") || "no repositories" }}</span>
+        <span class="actions">
+          <button
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            type="button"
+            [attr.aria-label]="'Edit ' + g.name"
+            (click)="edit(i)"
+          >
+            Edit
+          </button>
+          <button
+            hx-button
+            size="small"
+            variant="text"
+            severity="danger"
+            type="button"
+            [attr.aria-label]="'Remove ' + g.name"
+            (click)="remove(i)"
+          >
+            Remove
+          </button>
+        </span>
+      </li>
+    } @empty {
+      <li class="row-item"><span class="hint">No repository groups yet.</span></li>
+    }
+  </ul>
+  <div class="toolbar-row">
+    <button hx-button size="small" type="button" (click)="add()">Add group</button>
+  </div>
+}

@@ -32,6 +32,8 @@ import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuEntry, type MenuGroup } from "../ui/context-menu/menu-model";
 import { GitSync } from "./git-sync";
 import { LoadingRows } from "../ui/loading/loading-rows";
+import type { RepoCandidate } from "../core/repo-groups-model";
+import { RepoGroupDialog } from "./repo-group-dialog";
 
 /** A directory as the backend lists it (`list_child_dirs`). */
 export interface DirEntry {
@@ -111,6 +113,7 @@ export function spaceDirs(
   imports: [
     LoadingRows,
     ContextMenu,
+    RepoGroupDialog,
     HxTree,
     HxTreeNodeTemplate,
     HxField,
@@ -185,6 +188,14 @@ export class Explorer {
   /** The directory of the open menu is a repository: it offers to start a task. */
   protected readonly menuRepo = signal<boolean | null>(null);
 
+  /** The git repositories one level below the folder of the open menu (not itself a repository). */
+  protected readonly menuCandidates = signal<RepoCandidate[]>([]);
+
+  /** The folder and repositories of the open "Create repository group" dialog. */
+  protected readonly groupDraft = signal<{ path: string; candidates: RepoCandidate[] } | null>(
+    null,
+  );
+
   /** The entries of the open menu; the repository ones follow once `repo_info` answered. */
   protected readonly menuGroups = computed<MenuGroup[]>(() => {
     const repo = this.menuRepo();
@@ -202,6 +213,9 @@ export class Explorer {
       );
     } else if (repo === false) {
       items.push({ id: "fetch-all", label: "Fetch all" });
+      if (this.menuCandidates().length > 0) {
+        items.push({ id: "create-repo-group", label: "Create repository group…" });
+      }
     }
     return plainGroups(items);
   });
@@ -225,6 +239,8 @@ export class Explorer {
         return this.pullRepo(path);
       case "fetch-all":
         return this.fetchAll(path);
+      case "create-repo-group":
+        return this.createRepoGroup(path);
     }
   }
 
@@ -246,6 +262,7 @@ export class Explorer {
     event.preventDefault();
     event.stopPropagation();
     this.menuRepo.set(null);
+    this.menuCandidates.set([]);
     this.menuAt.set({ path, x: event.clientX, y: event.clientY });
     void this.checkRepo(path);
   }
@@ -255,10 +272,30 @@ export class Explorer {
       const found = await this.bridge.invoke<Record<string, unknown> | undefined>("repo_info", {
         dirs: [path],
       });
-      if (this.menuAt()?.path === path) this.menuRepo.set(!!found && path in found);
+      if (this.menuAt()?.path !== path) return;
+      const isRepo = !!found && path in found;
+      this.menuRepo.set(isRepo);
+      if (!isRepo) await this.scanRepos(path);
     } catch {
       // no entry: the menu stays without the task entry
     }
+  }
+
+  /** The repositories one level below `path`, for the "Create repository group…" entry. */
+  private async scanRepos(path: string): Promise<void> {
+    try {
+      const found = await this.bridge.invoke<RepoCandidate[]>("scan_repo_folder", { path });
+      if (this.menuAt()?.path === path) this.menuCandidates.set(found ?? []);
+    } catch {
+      // no entry: the menu stays without the group entry
+    }
+  }
+
+  /** Opens the dialog that makes a repository group of the repositories in `path`. */
+  protected createRepoGroup(path: string): void {
+    const candidates = this.menuCandidates();
+    this.closeMenu();
+    this.groupDraft.set({ path, candidates });
   }
 
   protected closeMenu(): void {

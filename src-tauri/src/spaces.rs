@@ -130,7 +130,7 @@ pub fn space_label(dir: &str, wanted: &str, home: Option<&Path>, spaces: &[Space
         .to_owned()
 }
 
-fn expand_home(input: &str, home: Option<&Path>) -> PathBuf {
+pub(crate) fn expand_home(input: &str, home: Option<&Path>) -> PathBuf {
     match (input.strip_prefix('~'), home) {
         (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
             h.join(rest.trim_start_matches(['/', '\\']))
