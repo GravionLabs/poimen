@@ -96,6 +96,7 @@ pub async fn multi_task_worktrees(
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::home_dir();
         let template = repos::user_repos_dir(home.as_deref());
+        let roots = poimen_core::source_roots::user_roots(home.as_deref());
         let tasks_dir = multi_task::user_tasks_dir(home.as_deref())?;
         let mut clones = Vec::with_capacity(repos.len());
         for spec in repos {
@@ -103,6 +104,7 @@ pub async fn multi_task_worktrees(
                 &repos::SystemGh,
                 home.as_deref(),
                 &template,
+                &roots,
                 &spec.owner,
                 &spec.repo,
             )

@@ -84,6 +84,9 @@
     (closed)="rootDraft.set(null)"
   />
 }
+@if (reposDraft(); as root) {
+  <app-repo-list-dialog [root]="root" (closed)="reposDraft.set(null)" />
+}
 @if (groupDraft(); as draft) {
   <app-repo-group-dialog
     [folder]="draft.path"

@@ -291,6 +291,26 @@ describe("Explorer with the real hx-tree", () => {
     expect(item("locked").querySelector(".root-badge")).toBeNull();
   });
 
+  it("offers Repositories only on a source root and opens the list", async () => {
+    const sourceRoots = [
+      { path: "/r/a/", provider: "github" as const, url: "https://github.com/acme" },
+    ];
+    const { toggle, item, root, settle } = await setup(undefined, ["/r"], [], { sourceRoots });
+    await toggle("/r");
+    const labels = async (name: string) => {
+      item(name)
+        .querySelector(".dir")!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await settle();
+      return [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    };
+    const other = (await labels("locked")).map((e) => e.textContent?.trim());
+    expect(other).not.toContain("Repositories…");
+    (await labels("a")).find((e) => e.textContent?.trim() === "Repositories…")!.click();
+    await settle();
+    expect(root.querySelector("app-repo-list-dialog")).not.toBeNull();
+  });
+
   it("offers to start a multi-repo task with the repositories of the folder", async () => {
     scans["/r/a"] = [
       { name: "api", path: "/r/a/api", repo: "acme/api" },

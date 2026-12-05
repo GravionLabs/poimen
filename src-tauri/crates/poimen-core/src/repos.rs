@@ -1,5 +1,5 @@
-//! A repository under `reposDir` (ADR 0008, `repo.ensure` of `poimen-server`): cloned with
-//! `gh repo clone` when its path is absent, fetched when the path holds a clone of it, and an
+//! A repository below its source root, else under `reposDir` (ADR 0008 and 0030, `repo.ensure` of
+//! `poimen-server`): cloned with `gh repo clone` when its path is absent, fetched when the path holds a clone of it, and an
 //! error naming the path otherwise. A clone never goes into an existing directory, and nothing is
 //! written into a directory that is not a clone of that repository.
 
@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::github::{Output, parse_remote};
 use crate::gui_path;
+use crate::source_roots::{self, SourceRoot};
 
 /// Where a repository goes when the user config sets no `reposDir`.
 pub const DEFAULT_REPOS_DIR: &str = "~/Source/{owner}/{repo}";
@@ -135,12 +136,51 @@ pub fn target(
     Ok(path.components().collect())
 }
 
+/// Where `owner/repo` goes below a GitHub source root of `owner`: `<root>/<repo>` (ADR 0030); the
+/// first root of the owner wins. `None` when no root matches.
+pub fn root_target(
+    roots: &[SourceRoot],
+    home: Option<&Path>,
+    owner: &str,
+    repo: &str,
+) -> Option<PathBuf> {
+    if !valid_name(owner) || !valid_name(repo) {
+        return None;
+    }
+    let root = roots.iter().find(|r| {
+        r.provider == "github"
+            && r.url
+                .rsplit('/')
+                .next()
+                .is_some_and(|o| o.eq_ignore_ascii_case(owner))
+    })?;
+    let dir = source_roots::root_dir(root, home);
+    dir.is_absolute().then(|| dir.join(repo))
+}
+
+/// The paths `owner/repo` may be at, in the order they are tried: below its source root when one
+/// matches, then under `reposDir`.
+fn candidates(
+    home: Option<&Path>,
+    template: &str,
+    roots: &[SourceRoot],
+    owner: &str,
+    repo: &str,
+) -> Result<Vec<PathBuf>, EnsureError> {
+    let under_template = target(template, home, owner, repo)?;
+    let mut paths: Vec<PathBuf> = root_target(roots, home, owner, repo).into_iter().collect();
+    if !paths.contains(&under_template) {
+        paths.push(under_template);
+    }
+    Ok(paths)
+}
+
 fn home_or_err(home: Option<&Path>) -> Result<PathBuf, EnsureError> {
     home.map(Path::to_path_buf)
         .ok_or_else(|| EnsureError::Invalid("reposDir starts with ~ and there is no home".into()))
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = gui_path::command("git")
         .arg("-C")
         .arg(dir)
@@ -163,6 +203,20 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 /// Whether `path` is the top level of a git clone whose `origin` is `owner/repo` on GitHub; the
 /// error says what the path is instead. Only reads.
 fn check_clone(path: &Path, owner: &str, repo: &str) -> Result<(), String> {
+    check_clone_with(path, &format!("{owner}/{repo}"), |url| {
+        parse_remote(url).is_some_and(|r| {
+            r.owner.eq_ignore_ascii_case(owner) && r.name.eq_ignore_ascii_case(repo)
+        })
+    })
+}
+
+/// Whether `path` is the top level of a git clone whose configured `origin` URL `is_origin`
+/// accepts; `what` names the repository in the error. Only reads.
+pub(crate) fn check_clone_with(
+    path: &Path,
+    what: &str,
+    is_origin: impl Fn(&str) -> bool,
+) -> Result<(), String> {
     let shown = path.display();
     if !path.is_dir() {
         return Err(format!("{shown} exists and is not a directory"));
@@ -179,54 +233,62 @@ fn check_clone(path: &Path, owner: &str, repo: &str) -> Result<(), String> {
         ));
     }
     // The configured URL, not `remote get-url` (which applies `insteadOf` rewrites).
-    let url = git(path, &["config", "--get", "remote.origin.url"])
+    let url = origin_url(path)
         .map_err(|_| format!("{shown} exists and is a git clone without an origin"))?;
-    match parse_remote(&url) {
-        Some(r) if r.owner.eq_ignore_ascii_case(owner) && r.name.eq_ignore_ascii_case(repo) => {
-            Ok(())
-        }
-        _ => Err(format!(
-            "{shown} exists and is a clone of {url}, not of {owner}/{repo}"
-        )),
+    if is_origin(&url) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{shown} exists and is a clone of {url}, not of {what}"
+        ))
     }
 }
 
-/// The clone of `owner/repo` at its path under `template`, without cloning or fetching:
-/// `None` when nothing is at the path, `Occupied` when something else is. Only reads.
+/// The configured `remote.origin.url` of the clone at `path`.
+pub(crate) fn origin_url(path: &Path) -> Result<String, String> {
+    git(path, &["config", "--get", "remote.origin.url"])
+}
+
+/// The clone of `owner/repo` at its path (below its source root, else under `template`), without
+/// cloning or fetching: `None` when nothing is at any path, `Occupied` when something else is.
+/// Only reads.
 pub fn locate(
     home: Option<&Path>,
     template: &str,
+    roots: &[SourceRoot],
     owner: &str,
     repo: &str,
 ) -> Result<Option<PathBuf>, EnsureError> {
-    let path = target(template, home, owner, repo)?;
-    if std::fs::symlink_metadata(&path).is_err() {
-        return Ok(None);
+    for path in candidates(home, template, roots, owner, repo)? {
+        if std::fs::symlink_metadata(&path).is_err() {
+            continue;
+        }
+        check_clone(&path, owner, repo).map_err(EnsureError::Occupied)?;
+        return Ok(Some(path));
     }
-    check_clone(&path, owner, repo).map_err(EnsureError::Occupied)?;
-    Ok(Some(path))
+    Ok(None)
 }
 
-/// Clones `owner/repo` into its path under `template` when the path is absent (`gh repo clone`),
-/// fetches `origin` when the path is a clone of it, and refuses anything else at the path.
+/// Fetches `origin` in the clone of `owner/repo` when there is one (below its source root, else
+/// under `template`), clones it into the first path otherwise (`gh repo clone`), and refuses
+/// anything else at a path.
 pub fn ensure(
     gh: &dyn Gh,
     home: Option<&Path>,
     template: &str,
+    roots: &[SourceRoot],
     owner: &str,
     repo: &str,
 ) -> Result<Ensured, EnsureError> {
-    let path = target(template, home, owner, repo)?;
-    let path_str = path.to_string_lossy().into_owned();
-    // `symlink_metadata`: a dangling link is something at the path too.
-    if std::fs::symlink_metadata(&path).is_ok() {
-        check_clone(&path, owner, repo).map_err(EnsureError::Occupied)?;
+    if let Some(path) = locate(home, template, roots, owner, repo)? {
         git(&path, &["fetch", "origin"]).map_err(EnsureError::Failed)?;
         return Ok(Ensured {
-            path: path_str,
+            path: path.to_string_lossy().into_owned(),
             cloned: false,
         });
     }
+    let path = candidates(home, template, roots, owner, repo)?.remove(0);
+    let path_str = path.to_string_lossy().into_owned();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             EnsureError::Failed(format!("{} could not be created: {e}", parent.display()))
@@ -298,6 +360,93 @@ mod tests {
         assert!(matches!(
             target(DEFAULT_REPOS_DIR, None, "o", "r"),
             Err(EnsureError::Invalid(_))
+        ));
+    }
+
+    fn root(path: &str, owner: &str) -> SourceRoot {
+        SourceRoot {
+            path: path.into(),
+            provider: "github".into(),
+            url: format!("https://github.com/{owner}"),
+        }
+    }
+
+    /// `gh repo clone` that only creates the directory, and records the target.
+    struct MakeDir(std::sync::Mutex<Vec<String>>);
+
+    impl Gh for MakeDir {
+        fn run(&self, args: &[String]) -> io::Result<Output> {
+            std::fs::create_dir_all(&args[3]).unwrap();
+            self.0.lock().unwrap().push(args[3].clone());
+            Ok(Output {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn root_target_uses_the_root_of_the_owner_only() {
+        let home = std::env::temp_dir();
+        let roots = [
+            root("~/src/acme", "Acme"),
+            SourceRoot {
+                path: "~/az".into(),
+                provider: "azure-devops".into(),
+                url: "https://dev.azure.com/acme/P".into(),
+            },
+        ];
+        assert_eq!(
+            root_target(&roots, Some(&home), "acme", "app"),
+            Some(home.join("src/acme/app"))
+        );
+        assert_eq!(root_target(&roots, Some(&home), "other", "app"), None);
+        assert_eq!(root_target(&roots, Some(&home), "acme", ".."), None);
+        assert_eq!(root_target(&roots, None, "acme", "app"), None);
+        assert_eq!(root_target(&[], Some(&home), "acme", "app"), None);
+    }
+
+    #[test]
+    fn ensure_clones_below_the_root_and_keeps_repos_dir_without_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let template = home.join("{owner}-{repo}").to_string_lossy().into_owned();
+        let roots = [root(&home.join("src").to_string_lossy(), "acme")];
+        let gh = MakeDir(Default::default());
+
+        // Without a root the target is under `reposDir`.
+        let _ = ensure(&gh, Some(&home), &template, &[], "acme", "app");
+        // With a root of the owner it is below the root; another owner keeps `reposDir`.
+        let _ = ensure(&gh, Some(&home), &template, &roots, "acme", "web");
+        let _ = ensure(&gh, Some(&home), &template, &roots, "other", "web");
+        let made = gh.0.lock().unwrap().clone();
+        assert_eq!(
+            made,
+            [
+                home.join("acme-app"),
+                home.join("src").join("web"),
+                home.join("other-web")
+            ]
+            .map(|p| p.to_string_lossy().into_owned())
+        );
+    }
+
+    #[test]
+    fn locate_refuses_a_foreign_directory_at_the_root_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let template = home.join("{owner}-{repo}").to_string_lossy().into_owned();
+        let roots = [root(&home.join("src").to_string_lossy(), "acme")];
+        assert_eq!(
+            locate(Some(&home), &template, &roots, "acme", "app").unwrap(),
+            None
+        );
+        // Something that is no clone at the root's path stops, as under `reposDir`.
+        std::fs::create_dir_all(home.join("src").join("app")).unwrap();
+        assert!(matches!(
+            locate(Some(&home), &template, &roots, "acme", "app"),
+            Err(EnsureError::Occupied(_))
         ));
     }
 }

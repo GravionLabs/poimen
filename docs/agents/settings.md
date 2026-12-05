@@ -102,7 +102,7 @@ Notes on a change go here, not in `AGENTS.md`.
   UI: page "Repository groups" (`settings-view/repo-groups-editor`, list and edit form, entries shown as "not cloned" or "not owner/repo") and the Explorer folder menu entry "Create repository group…" (`explorer/repo-group-dialog`), offered on a folder that is not itself a repository and has git repositories one level below (`scan_repo_folder`: `.git` entry, `owner/repo` from `origin`; one without a GitHub origin is listed but not offered); they are preselected.
   Not done: grouping spaces in the sidebar, starting the multi-repo task (#1437).
   Export/import treat `repoGroups` like any key.
-- Source roots (#1715, ADR 0030): `sourceRoots[]` in the user config, `{ path, provider: "github" | "azure-devops", url }`, parsed by `src-tauri/src/source_roots.rs` (`parse`, `set_text`, `root_of`; called from `resolve_with`).
+- Source roots (#1715, ADR 0030): `sourceRoots[]` in the user config, `{ path, provider: "github" | "azure-devops", url }`, parsed by `poimen-core/src/source_roots.rs` (`parse`, `set_text`, `root_of`, `user_roots`; the app's `source_roots.rs` re-exports it and holds the `set_source_roots` command; called from `resolve_with`).
   The parser rejects an unknown provider, a URL that does not fit its provider, a relative path and a repeated path; the legacy `<org>.visualstudio.com` and ssh forms of Azure DevOps are accepted and stored as `https://dev.azure.com/<org>/<project>` (project percent-encoded).
   `root_of(dir, roots)` is the longest match by path segments, with the case rules of the platform's file system.
   Written whole by `set_source_roots` (`SettingsStore.setSourceRoots`).

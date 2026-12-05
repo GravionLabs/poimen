@@ -47,7 +47,8 @@ pub(crate) fn worktree_create(shared: &Arc<Shared>, p: WorktreeCreate) -> ApiRes
 pub(crate) fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiResult {
     let home = shared.home.as_deref();
     let template = repos::user_repos_dir(home);
-    let path = match repos::locate(home, &template, p.owner.trim(), p.repo.trim()) {
+    let roots = poimen_core::source_roots::user_roots(home);
+    let path = match repos::locate(home, &template, &roots, p.owner.trim(), p.repo.trim()) {
         Ok(Some(path)) => path,
         Ok(None) => return Ok(json!(WorktreeCleanupResult::default())),
         Err(repos::EnsureError::Invalid(m)) => return Err((ErrorCode::InvalidParams, m)),

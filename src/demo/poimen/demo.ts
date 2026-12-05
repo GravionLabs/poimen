@@ -169,6 +169,19 @@ export function createPoimenDemo(): DemoBackend {
       }
       return dirs.filter((d) => d === root);
     },
+    repo_list: (args) => ({
+      path: args?.["path"],
+      provider: "github",
+      url: "https://github.com/acme",
+      dir: args?.["path"],
+      truncated: false,
+      repos: [
+        { name: "poimen", folder: "poimen", cloned: true, cloned_path: POIMEN, archived: false },
+        { name: "site", folder: "site", cloned: false, archived: false, description: "Website" },
+        { name: "legacy", folder: "legacy", cloned: false, archived: true },
+      ],
+    }),
+    repo_clone: (args) => ({ path: `${args?.["path"]}/${args?.["name"]}`, cloned: true }),
     repo_info: (args) =>
       Object.fromEntries(
         ((args?.["dirs"] as string[] | undefined) ?? []).flatMap((dir) => {

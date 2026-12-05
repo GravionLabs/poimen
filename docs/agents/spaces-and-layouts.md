@@ -93,3 +93,13 @@ Notes on a change go here, not in `AGENTS.md`.
 - Start lane (#1605, ADR 0028): a space made for a started task begins in the lane flagged `start` of `spaces.board.lanes[]` (`poimen_core::board_lanes::start_lane`: `in-progress` without the key, none when lanes flag no start lane, then no `status` is sent).
   The task picker (`TaskStarter`: worktree, tab and machine modes) passes `start: true` to `create_space`/`machine_create_space` (`space_create.rs`, which reads the user config: the lanes are the app's, also on a machine); a worktree start of `start_agent` with `new_space` (`mcp/worktree.rs`) sends it itself.
   A space made any other way (`fromBranch`, the dialog, `create_space` of the MCP) has no status; finishing a task never moves it; an older server ignores `status`.
+
+## Repository list and clone per source root (#1717, ADR 0030)
+
+- The server lists and clones, so a machine uses its own roots: `repo.list` and `repo.clone` (`poimen-server/src/repo_requests.rs`) read `sourceRoots` of the user config of the server's home (`source_roots::user_roots`) and call `poimen-core/src/repo_list.rs`.
+- `repo_list::list` marks a repository cloned when a directory one level below the root has an `origin` that is the repository (`Remote::same` and the name); the directory of the folder name wins.
+- `repo_list::clone` takes the target `<root>/<folder_name(name)>`, shows no other path than that, and stops with `Occupied` (wire `conflict`) for an existing target that is no clone of the repository; GitHub clones with `gh repo clone`, Azure DevOps with `git clone -- <remoteUrl>` (the URL of the listing, `https` only).
+- An authentication failure keeps git's message and adds the hint; nothing retries with a token.
+- `repos::ensure` and `repos::locate` take the roots: a GitHub root of the owner gives `<root>/<repo>`, otherwise (or when only that path holds a clone) `reposDir` stays.
+- Tests fake `gh`, `az` and `git` through `Server::set_gh`, `set_az` and `set_git` (`poimen-server/tests/repo_roots.rs`).
+- UI: "Repositories…" on a source root in the Explorer menu opens `explorer/repo-list-dialog.ts` (the Tauri commands `repo_list` and `repo_clone` of `repo_roots_commands.rs` ask the local server); a clone opens its directory as a space.
