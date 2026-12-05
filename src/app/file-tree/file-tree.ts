@@ -30,6 +30,7 @@ import { agentDoneWithin } from "../changes/changes";
 import { Attention } from "../core/attention";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
+import { Icon } from "../ui/icon/icon";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { DirListings } from "./dir-listings";
 import { FileTreeActions, type MenuTarget } from "./file-tree-actions";
@@ -71,6 +72,7 @@ export interface OpenedFile {
     HxTooltip,
     HxTree,
     HxTreeNodeTemplate,
+    Icon,
     LoadingRows,
     NameField,
   ],
