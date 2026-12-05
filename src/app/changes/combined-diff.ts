@@ -128,6 +128,8 @@ export class CombinedDiff implements AfterViewInit {
   @Input() set layout(value: DiffLayout) {
     this.mode.set(value);
   }
+  /** The git directory the paths are relative to (the line menu, #1325). */
+  @Input() repoDir: string | null = null;
   /** The file the list has selected; a change the view did not report itself scrolls to it. */
   @Input() set selected(path: string | null) {
     this.wanted.set(path);

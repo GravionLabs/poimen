@@ -315,6 +315,7 @@ export function commentExtension(handlers: CommentHandlers): Extension {
     lineNumbers({
       domEventHandlers: {
         mousedown(view, block, event) {
+          if ((event as MouseEvent).button !== 0) return false;
           handlers.line(view.state.doc.lineAt(block.from).number, (event as MouseEvent).shiftKey);
           return true;
         },

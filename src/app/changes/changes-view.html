@@ -305,6 +305,7 @@
       @if (all()) {
         <app-combined-diff
           [list]="changes.files()"
+          [repoDir]="path()"
           [layout]="layout()"
           [selected]="changes.selected()"
           [marksFor]="marksFor"
@@ -344,6 +345,7 @@
           @defer {
             <app-diff-editor
               [path]="changes.selected() ?? ''"
+              [repoDir]="path()"
               [old]="content.old"
               [new]="content.new"
               [layout]="layout()"

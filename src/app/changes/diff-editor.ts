@@ -18,6 +18,9 @@ import { EditorView, lineNumbers } from "@codemirror/view";
 import { diffHighlight, loadLanguage } from "./diff-language";
 import type { DiffJump, DiffLayout } from "./changes";
 import { Keymap } from "../core/keymap";
+import { SpaceActions } from "../core/space-actions";
+import { LineMenu, lineMenuExtension } from "../file-preview/line-menu";
+import { RemoteSources } from "../file-preview/remote-url";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import {
@@ -144,6 +147,11 @@ export class DiffEditor {
   @Input() set layout(value: DiffLayout) {
     this.mode.set(value);
   }
+  private readonly repo = signal<string | null>(null);
+  /** The git directory `path` is relative to, for "Copy remote URL" and "Copy relative path". */
+  @Input() set repoDir(value: string | null) {
+    this.repo.set(value);
+  }
   /** `false`: line numbers without the comments of a review (the compare view of a file). */
   @Input() commentable = true;
   private readonly shown = signal<readonly FileComment[]>([]);
@@ -178,6 +186,16 @@ export class DiffEditor {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly hxTheme = inject(HxTheme);
   private readonly keymap = inject(Keymap);
+  protected readonly lineMenu = new LineMenu(
+    () => {
+      const dir = this.repo()?.replace(/\/+$/, "") ?? null;
+      const relative = this.filePath();
+      return { dir, path: dir ? `${dir}/${relative}` : relative, relative };
+    },
+    () => this.sideView("new")?.state ?? null,
+    inject(RemoteSources),
+    inject(SpaceActions),
+  );
   protected readonly menuAt = signal<{ x: number; y: number } | null>(null);
   protected readonly menuGroups = computed(() =>
     plainGroups([
@@ -392,6 +410,7 @@ export class DiffEditor {
       this.commentable
         ? [comments(side), selectionExtension(this.selectionHandlers(side))]
         : lineNumbers(),
+      side === "new" ? lineMenuExtension((at, range) => this.lineMenu.open(at, range)) : [],
     ];
     const collapse = { margin: 3, minSize: 4 };
     if (layout === "inline") {

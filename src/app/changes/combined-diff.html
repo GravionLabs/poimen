@@ -68,6 +68,7 @@
             @defer {
               <app-diff-editor
                 [path]="file.path"
+                [repoDir]="repoDir"
                 [old]="content.old"
                 [new]="content.new"
                 [layout]="mode()"

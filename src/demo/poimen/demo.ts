@@ -116,6 +116,7 @@ export function createPoimenDemo(): DemoBackend {
     scripts_read: (args) => scriptFile(text(args, "file")),
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
     detected_entries: (args) => (text(args, "dir") === POIMEN ? DETECTED : []),
+    remote_source: () => ({ base: null, sha: null, path: null, text: null }),
     repo_root: (args) => text(args, "dir"),
     fs_list: (args) => FILES[text(args, "dir")] ?? [],
     fs_pane_root: () => POIMEN,
