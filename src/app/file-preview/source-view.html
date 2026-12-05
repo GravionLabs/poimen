@@ -7,3 +7,11 @@
     (closed)="menuAt.set(null)"
   />
 }
+@if (lineMenu.at(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="lineMenu.groups()"
+    (picked)="lineMenu.pick($event.id)"
+    (closed)="lineMenu.close()"
+  />
+}

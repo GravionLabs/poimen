@@ -87,6 +87,7 @@
       @defer {
         <app-source-view
           [path]="filePath()"
+          [repoDir]="worktree()"
           [text]="session.text()!"
           [editable]="session.editing()"
           [history]="session.history()"

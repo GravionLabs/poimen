@@ -36,6 +36,9 @@ import { diffThemeRules } from "../changes/diff-editor";
 import { diffHighlight, loadLanguage } from "../changes/diff-language";
 import type { NewComment } from "../changes/line-comments";
 import { Keymap } from "../core/keymap";
+import { SpaceActions } from "../core/space-actions";
+import { LineMenu, lineMenuExtension } from "./line-menu";
+import { RemoteSources } from "./remote-url";
 import { PreviewSelections } from "../core/preview-selection";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
@@ -109,6 +112,11 @@ export class SourceView {
   @Input() set commentable(value: boolean) {
     this.commentsOn.set(value);
   }
+  private readonly repo = signal<string | null>(null);
+  /** The git directory the file lies in; without it the line menu copies only the full path. */
+  @Input() set repoDir(value: string | null) {
+    this.repo.set(value);
+  }
   private readonly shown = signal<readonly DiffComment[]>([]);
   /** The pending comments of the file, shown as boxes below their lines. */
   @Input() set comments(value: readonly DiffComment[] | null) {
@@ -139,6 +147,21 @@ export class SourceView {
   private readonly hxTheme = inject(HxTheme);
   private readonly selections = inject(PreviewSelections);
   private readonly keymap = inject(Keymap);
+  protected readonly lineMenu = new LineMenu(
+    () => {
+      const dir = this.repo()?.replace(/\/+$/, "") ?? null;
+      const path = this.filePath();
+      const inside = dir !== null && path.startsWith(`${dir}/`);
+      return {
+        dir: inside ? dir : null,
+        path,
+        relative: inside ? path.slice(dir.length + 1) : path,
+      };
+    },
+    () => this.view?.state ?? null,
+    inject(RemoteSources),
+    inject(SpaceActions),
+  );
   protected readonly menuAt = signal<{ x: number; y: number } | null>(null);
   protected readonly menuGroups = computed(() =>
     plainGroups([
@@ -278,8 +301,9 @@ export class SourceView {
                 finding: () => undefined,
               }),
               selectionExtension(this.selectionHandlers()),
+              lineMenuExtension((at, range) => this.lineMenu.open(at, range)),
             ]
-          : lineNumbers(),
+          : lineMenuExtension((at, range) => this.lineMenu.open(at, range)),
       ),
     });
     if (on) this.pushComments();

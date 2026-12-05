@@ -20,9 +20,10 @@ use crate::{
     agent_grants, agent_scripts_bin, agent_session, agent_settings, changes_content, changes_files,
     changes_git, commit_message, deliver_command, deliver_start, editor, file_ops, file_preview,
     file_write, files, hooks, layout_file, notify_settings, pane_commands, paste, project,
-    pull_request, quit, repo_groups, schedules, scripts, server_auto_restart, server_paths,
-    settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create, space_status,
-    stream_commands, task_start, terminal_colors, terminal_resources, updater, worktree_commands,
+    pull_request, quit, remote_source, repo_groups, schedules, scripts, server_auto_restart,
+    server_paths, settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create,
+    space_status, stream_commands, task_start, terminal_colors, terminal_resources, updater,
+    worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -102,6 +103,7 @@ commands! {
         changes::git_fetch,
         changes::git_fetch_all,
         changes::git_pull,
+        remote_source::remote_source,
         changes::repo_info,
     }
     // Files: tree, preview, editing, file links (frontend.md).

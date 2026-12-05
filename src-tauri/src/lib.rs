@@ -41,6 +41,7 @@ mod project_edit;
 mod pull_request;
 mod quit;
 mod remote_runs;
+mod remote_source;
 mod remote_transcripts;
 mod repo_groups;
 mod repo_roots_commands;
