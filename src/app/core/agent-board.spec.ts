@@ -125,6 +125,12 @@ describe("boardLanes", () => {
     expect(lanes.idle).toEqual([]);
   });
 
+  it("gives a known agent its sidebar glyph and an unknown harness its badge (#1707)", () => {
+    const lanes = boardLanes(snapshot);
+    expect(lanes.working[0].icon).toBe("agentClaude");
+    expect(lanes.done[0].icon).toBe("agentCopilot");
+  });
+
   it("returns every lane for an empty snapshot", () => {
     expect(boardLanes({ spaces: [], tabs: [], terminals: [] })).toEqual({
       needs: [],

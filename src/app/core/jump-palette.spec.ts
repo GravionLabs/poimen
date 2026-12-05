@@ -62,6 +62,7 @@ function setup(
       }),
       term("b1", "s2", {
         agent: "claude",
+        hook_agent: "claude",
         agent_status: "blocked",
         cwd: "/src/beta",
       }),
@@ -181,6 +182,12 @@ describe("JumpPalette", () => {
     expect(p.entries().find((e) => e.key === "space:s2")?.pane?.terminal_id).toBe("b1");
     p.setQuery("gamma");
     expect(p.entries().find((e) => e.key === "space:s3")?.pane).toBeUndefined();
+  });
+
+  it("gives an agent entry the sidebar glyph of its kind (#1707)", () => {
+    const p = setup();
+    p.open(null);
+    expect(p.entries().find((e) => e.key === "pane:b1")?.icon).toBe("agentClaude");
   });
 
   it("moves with wrap-around", () => {
