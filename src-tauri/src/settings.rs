@@ -123,28 +123,6 @@ fn resolve_layout_names(root: &Value, s: &mut Settings) {
     }
 }
 
-fn resolve_sounds(value: &Value, warnings: &mut Vec<String>) -> Sounds {
-    let mut sounds = Sounds::default();
-    let Some(obj) = value.as_object() else {
-        warnings.push("sounds must be an object".into());
-        return sounds;
-    };
-    for (key, slot) in [("blocked", &mut sounds.blocked), ("done", &mut sounds.done)] {
-        match obj.get(key) {
-            None => {}
-            Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => *slot = SoundSetting::Builtin,
-            Some(Value::String(p)) if !p.trim().is_empty() => {
-                *slot = SoundSetting::File(p.trim().to_owned());
-            }
-            Some(other) => warnings.push(format!(
-                "sounds.{key} {other} must be true, false or the path of an audio file"
-            )),
-        }
-    }
-    sounds
-}
-
 /// Reads the audio file of `sounds.<kind>` for the `sound_file` command: the path comes from the
 /// settings below `home`, never from the caller. A regular file up to 1 MiB; `~/` is the home.
 pub fn read_sound_file(home: &Path, kind: &str) -> Result<Vec<u8>, String> {
@@ -226,6 +204,8 @@ pub struct Settings {
     pub agent_actions: Vec<crate::agent_actions::Spec>,
     /// Saved prompts and commands (`snippets[]`, #1007); invalid entries are skipped with a warning.
     pub snippets: Vec<crate::snippets::Snippet>,
+    /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
+    pub repo_groups: Vec<crate::repo_groups::RepoGroup>,
     /// The remote machines (`machines`); invalid entries are skipped with a warning.
     pub machines: Vec<crate::machines::MachineConfig>,
     /// What plays when an agent is blocked or done (`sounds`).
@@ -298,6 +278,7 @@ impl Default for Settings {
             agent_actions: Vec::new(),
             machines: Vec::new(),
             snippets: Vec::new(),
+            repo_groups: Vec::new(),
             sounds: Sounds::default(),
             usage: Usage::default(),
             palette: Default::default(),
@@ -472,8 +453,11 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     if let Some(value) = root.get("snippets") {
         s.snippets = crate::snippets::parse(value, &mut s.warnings);
     }
+    if let Some(value) = root.get("repoGroups") {
+        s.repo_groups = crate::repo_groups::parse(value, &mut s.warnings);
+    }
     if let Some(value) = root.get("sounds") {
-        s.sounds = resolve_sounds(value, &mut s.warnings);
+        s.sounds = crate::settings_sound_parse::resolve_sounds(value, &mut s.warnings);
     }
     if let Some(value) = root.get("palette") {
         s.palette = palette_setting::resolve(value, &mut s.warnings);

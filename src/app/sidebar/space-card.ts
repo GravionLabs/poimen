@@ -19,6 +19,8 @@ import { Attention, workspaceUnread } from "../core/attention";
 import { Machines } from "../core/machines";
 import { paneKindLabel, paneModelTier, paneRowIcon } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
+import { portTags } from "../core/ports";
+import { PortTags } from "../ui/port-tags/port-tags";
 import { ModelBars } from "../ui/model-bars/model-bars";
 import { PaneActions } from "../core/pane-actions";
 import { repoColorLabel, repoColorToken } from "../core/repo-color";
@@ -116,6 +118,7 @@ export interface SpaceOrigin {
     HxTooltip,
     Icon,
     ModelBars,
+    PortTags,
     NgTemplateOutlet,
     SpaceEditFocus,
     HxField,
@@ -561,6 +564,19 @@ export class SpaceCard {
       return next;
     });
   }
+
+  /** The ports the terminals of the space listen on (#1376); a space without any shows nothing. */
+  protected readonly ports = computed(() => {
+    const panes: PaneRow["pane"][] = [];
+    const walk = (nodes: readonly HxTreeNode[]) => {
+      for (const n of nodes) {
+        panes.push(this.row(n).row.pane);
+        walk(n.children ?? []);
+      }
+    };
+    walk(this.rows());
+    return portTags(panes);
+  });
 
   protected openPull(url: string, event: Event): void {
     event.stopPropagation();

@@ -61,6 +61,7 @@ Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styl
 - A worktree start needs no confirmation once the user allowed it: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
 - Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
+- Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repository on one branch, server-owned `repos` record, `repoGroups[]` in the user config (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
 
 ## Verification
 

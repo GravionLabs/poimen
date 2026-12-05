@@ -2,12 +2,38 @@
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
   background: var(--h-content-background);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-2) 0;
+}
+
+.search {
+  min-width: 18rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-1);
+}
+
+.card-stale {
+  grid-column: 1 / -1;
+  font-size: var(--h-font-size-xs);
+  color: var(--status-warning);
 }
 
 .board {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--h-space-2);

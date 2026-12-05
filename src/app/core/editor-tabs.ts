@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
+import { AgentBoardFocus } from "./agent-board-focus";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -320,6 +321,7 @@ export interface OpenAt {
 @Injectable({ providedIn: "root" })
 export class EditorTabs {
   private readonly ui = inject(UiState);
+  private readonly boardFocus = inject(AgentBoardFocus);
   private readonly restored = parseEditor(this.ui.storedEditor, this.ui.legacyPluginPaneIds);
   readonly groups = signal<readonly EditorGroup[]>(
     this.restored?.groups ?? [{ id: 1, tabs: [], activeId: null }],
@@ -449,9 +451,10 @@ export class EditorTabs {
     this.openPinned(SCRIPTS_TAB);
   }
 
-  /** Opens the Agents tab (at most one) as a pinned tab, or activates it. */
+  /** Opens the Agents tab (at most one) as a pinned tab, or activates it, and focuses its search (#1372). */
   openAgents(): void {
     this.openPinned(AGENTS_TAB);
+    this.boardFocus.ask();
   }
 
   /** Opens the flow tab of `paneId` (at most one per pane) as a pinned tab, or activates it. */

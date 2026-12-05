@@ -24,6 +24,7 @@ import { LayoutsEditor } from "./layouts-editor";
 import { PaletteEditor } from "./palette-editor";
 import { SchedulesEditor } from "./schedules-editor";
 import { ShortcutsEditor } from "./shortcuts-editor";
+import { RepoGroupsEditor } from "./repo-groups-editor";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
 
@@ -79,6 +80,7 @@ export interface WorkspaceTemplates {
   readonly spaces: TemplateRef<unknown>;
   readonly layouts: TemplateRef<unknown>;
   readonly snippets: TemplateRef<unknown>;
+  readonly repoGroups: TemplateRef<unknown>;
   readonly hiddenEntries: TemplateRef<unknown>;
   readonly schedules: TemplateRef<unknown>;
   readonly keyboard: TemplateRef<unknown>;
@@ -206,6 +208,9 @@ export function workspacePages(
   const snippets = [
     editor("snippets", "snippets", ["Add snippet", "Label", "Text", "Send to", "Press Enter"]),
   ];
+  const repoGroups = [
+    editor("repoGroups", "repo-groups", ["Add group", "Repository groups", "Add repository"]),
+  ];
   const palette: HxSettingsSection[] = [
     {
       id: "sources",
@@ -243,6 +248,7 @@ export function workspacePages(
     ["spaces", "Templates", true, spaces],
     ["layouts", "Layouts", true, layouts],
     ["snippets", "Snippets", true, snippets],
+    ["repo-groups", "Repository groups", true, repoGroups],
     ["palette", "Palette", true, palette],
     ["schedules", "Schedules", true, schedules],
     ["keyboard", "Keyboard", true, keyboard],
@@ -272,6 +278,7 @@ export function workspacePages(
     PaletteEditor,
     SchedulesEditor,
     ShortcutsEditor,
+    RepoGroupsEditor,
     SnippetsEditor,
     SpaceTemplatesEditor,
   ],
@@ -294,6 +301,8 @@ export class WorkspaceSettings {
   private layoutsTemplate!: TemplateRef<unknown>;
   @ViewChild("snippets", { static: true })
   private snippetsTemplate!: TemplateRef<unknown>;
+  @ViewChild("repoGroups", { static: true })
+  private repoGroupsTemplate!: TemplateRef<unknown>;
   @ViewChild("hiddenEntries", { static: true })
   private hiddenEntriesTemplate!: TemplateRef<unknown>;
   @ViewChild("schedulesList", { static: true })
@@ -353,6 +362,7 @@ export class WorkspaceSettings {
       spaces: this.spacesTemplate,
       layouts: this.layoutsTemplate,
       snippets: this.snippetsTemplate,
+      repoGroups: this.repoGroupsTemplate,
       hiddenEntries: this.hiddenEntriesTemplate,
       schedules: this.schedulesTemplate,
       keyboard: this.keyboardTemplate,

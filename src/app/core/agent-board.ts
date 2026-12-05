@@ -33,11 +33,12 @@ export function agentSeen(pane: Pick<Terminal, "agent_seen_at" | "agent_status_s
 /**
  * The lane of a pane, from the status snapshot of the server only (events just invalidate it);
  * undefined for a shell and for an agent whose status is not known (a machine that is not
- * connected). The Done lane holds a finished agent until the server's acknowledgement
+ * connected). A terminal whose process ended is Idle, whatever its last status was (#1372). The Done lane holds a finished agent until the server's acknowledgement
  * (`terminal.mark_seen`), then it is Idle.
  */
 export function laneOf(pane: Terminal): BoardLane | undefined {
   if (!pane.hook_agent?.trim()) return undefined;
+  if (pane.ended) return "idle";
   switch (pane.agent_status) {
     case "blocked":
     case "error":
@@ -69,6 +70,8 @@ export interface BoardCard {
   agent: string;
   /** The space, with its machine in front for a remote one. */
   space: string;
+  /** The space without its machine. */
+  spaceName: string;
   /** The latest notification of the agent, plain text. */
   message: string;
   /** A `done` with a warning (#1152). */
@@ -93,6 +96,10 @@ export interface BoardCard {
   /** The pane runs in a linked worktree. */
   worktree: boolean;
   pr?: BranchPull;
+  /** Set when the server marked the agent silent (`agent_silent_since`); the card is stale. */
+  silentSince?: number;
+  /** The last report of the agent, from which the stale text counts (the mark comes `silentAfter` later). */
+  reportedAt?: number;
 }
 
 /** What the card shows of a pane besides its snapshot: the repository and the pull request. */
@@ -132,6 +139,28 @@ function oneLine(text: string | undefined): string | undefined {
   return plainText(text?.replace(/\s+/g, " ")) || undefined;
 }
 
+/** The server marks silence only for a Working or Needs you agent; the board shows it there only. */
+export function silentSinceOf(pane: Terminal, lane: BoardLane): number | undefined {
+  return (lane === "working" || lane === "needs") && !pane.ended
+    ? pane.agent_silent_since
+    : undefined;
+}
+
+/**
+ * "no update for 12 min" (from an hour on, in hours); empty for a card that is not stale.
+ * The server sets `silentSince` when it detects the silence, `silentAfter` after the last
+ * report, so the time counts from `reportedAt` (the mark when the report time is unknown).
+ */
+export function staleLabel(
+  silentSince: number | undefined,
+  reportedAt: number | undefined,
+  now: number,
+): string {
+  if (silentSince === undefined) return "";
+  const min = Math.max(1, Math.floor((now - (reportedAt ?? silentSince)) / 60_000));
+  return min < 60 ? `no update for ${min} min` : `no update for ${Math.floor(min / 60)} h`;
+}
+
 /** The cards of every lane, newest entry first; every lane is present. */
 export function boardLanes(
   snapshot: Snapshot,
@@ -154,6 +183,7 @@ export function boardLanes(
       lane,
       name: pane.label?.trim() ? rowName(pane, tabs.get(pane.tab_id)) : space,
       agent: agentName(pane.hook_agent!.trim()),
+      spaceName: space,
       space: pane.machine ? `${pane.machine}: ${space}` : space,
       message: asking ? "" : message,
       icon: paneKindIcon(pane),
@@ -168,6 +198,12 @@ export function boardLanes(
       branch: detail?.branch,
       worktree: detail?.worktree ?? false,
       pr: detail?.pr,
+      ...(silentSinceOf(pane, lane) !== undefined
+        ? {
+            silentSince: silentSinceOf(pane, lane),
+            ...(pane.agent_reported_at !== undefined ? { reportedAt: pane.agent_reported_at } : {}),
+          }
+        : {}),
       warning: pane.agent_status === "done" && pane.agent_tone === "warning",
       enteredAt: enteredAt(pane),
     });
@@ -181,4 +217,70 @@ export function laneCounts(lanes: Record<BoardLane, readonly unknown[]>): string
   return BOARD_LANES.map((l) => `${lanes[l].length} ${LANE_TEXT[l].title.toLowerCase()}`).join(
     " · ",
   );
+}
+
+/** The search and the chips of the board (#1372). The chips persist per window, the query does not. */
+export interface BoardFilter {
+  query: string;
+  spaces: readonly string[];
+  repos: readonly string[];
+  machines: readonly string[];
+}
+
+export const NO_FILTER: BoardFilter = { query: "", spaces: [], repos: [], machines: [] };
+
+/** True when a card is hidden by something: a query or a chip. */
+export function filtering(filter: BoardFilter): boolean {
+  return (
+    !!filter.query.trim() || !!(filter.spaces.length + filter.repos.length + filter.machines.length)
+  );
+}
+
+/**
+ * Whether `card` stays: every word of the query is found in the space, repository, agent, terminal
+ * name, last prompt, last answer, last message, question or `#<pr>`, and the card is in one of the
+ * chosen spaces, repositories and machines (a chip group that is empty does not filter).
+ */
+export function matchesFilter(card: BoardCard, filter: BoardFilter): boolean {
+  if (filter.spaces.length && !filter.spaces.includes(card.spaceName)) return false;
+  if (filter.repos.length && !filter.repos.includes(card.repository ?? "")) return false;
+  if (filter.machines.length && !filter.machines.includes(card.machine)) return false;
+  const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [
+    card.spaceName,
+    card.repository,
+    card.agent,
+    card.name,
+    card.prompt,
+    card.answer,
+    card.message,
+    card.question,
+    card.pr ? `#${card.pr.number}` : "",
+  ]
+    .join("\n")
+    .toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+/** The lanes with only the cards that pass `filter`. */
+export function filterLanes(
+  lanes: Record<BoardLane, BoardCard[]>,
+  filter: BoardFilter,
+): Record<BoardLane, BoardCard[]> {
+  if (!filtering(filter)) return lanes;
+  return Object.fromEntries(
+    BOARD_LANES.map((l) => [l, lanes[l].filter((c) => matchesFilter(c, filter))]),
+  ) as Record<BoardLane, BoardCard[]>;
+}
+
+/** The values a chip group offers: those of all cards plus the chosen ones, sorted. */
+export function chipValues(
+  lanes: Record<BoardLane, readonly BoardCard[]>,
+  key: "spaceName" | "repository" | "machine",
+  chosen: readonly string[],
+): string[] {
+  const values = new Set(chosen);
+  for (const l of BOARD_LANES) for (const c of lanes[l]) if (c[key]) values.add(c[key]);
+  return [...values].sort((a, b) => a.localeCompare(b));
 }

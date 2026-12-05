@@ -1,0 +1,63 @@
+@if (repos(); as repos) {
+  <div class="task">
+    <span class="count">{{ repos.length }} repositories</span>
+    <span class="spacer"></span>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="create-prs"
+      [disabled]="pulls.reading()"
+      (click)="pulls.open()"
+    >
+      Create pull requests...
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="refresh-all"
+      (click)="refreshAll()"
+    >
+      Refresh all
+    </button>
+  </div>
+  <div class="repos">
+    @for (repo of repos; track repo.path) {
+      <section class="repo" [class.open]="!collapsed().has(repo.path)">
+        <div class="repo-head">
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="secondary"
+            size="small"
+            class="toggle"
+            [attr.aria-expanded]="!collapsed().has(repo.path)"
+            [attr.aria-label]="(collapsed().has(repo.path) ? 'Show ' : 'Hide ') + repo.repo"
+            [hx-tooltip]="(collapsed().has(repo.path) ? 'Show ' : 'Hide ') + repo.repo"
+            (click)="toggle(repo.path)"
+          >
+            {{ collapsed().has(repo.path) ? "▸" : "▾" }}
+          </button>
+          <span class="name">{{ repo.repo }}</span>
+          <span class="branch">{{ repo.branch }}</span>
+        </div>
+        @if (!collapsed().has(repo.path)) {
+          <div class="repo-body">
+            <app-changes-view [dir]="repo.path" [refreshToken]="refreshToken()" />
+          </div>
+        }
+      </section>
+    }
+  </div>
+  <app-pull-requests-dialog />
+} @else {
+  <div class="plain">
+    <app-changes-view [dir]="path()" />
+  </div>
+}

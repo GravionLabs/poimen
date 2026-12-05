@@ -27,6 +27,7 @@ mod space_trust;
 pub mod status;
 mod tab_requests;
 mod terminal_create;
+mod terminal_processes;
 mod worktree_cleanup;
 mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
@@ -52,6 +53,9 @@ pub use space_trust::*;
 pub use status::*;
 pub use tab_requests::*;
 pub use terminal_create::{TerminalCreate, WorkerWorktree};
+pub use terminal_processes::{
+    MemoryKind, TerminalProcess, TerminalProcesses, TerminalProcessesResult,
+};
 pub use worktree_cleanup::*;
 pub use worktree_rule::*;
 
@@ -605,16 +609,6 @@ pub struct Terminal {
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_history: bool,
-}
-
-/// What [`Terminal::memory_bytes`] measures (#1606).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MemoryKind {
-    /// Proportional set size: a shared page counts in each process by its share.
-    Pss,
-    /// Resident set size: a shared page counts fully in each process that maps it.
-    Rss,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the

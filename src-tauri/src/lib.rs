@@ -41,15 +41,18 @@ mod pull_request;
 mod quit;
 mod remote_runs;
 mod remote_transcripts;
+mod repo_groups;
 mod schedules;
 mod schemes;
 mod scripts;
 mod server_install;
 mod server_paths;
 mod settings;
+mod settings_sound_parse;
 mod settings_transfer;
 mod settings_write;
 mod setup_checks;
+mod skill_stubs;
 mod snippets;
 mod space_create;
 mod spaces;
@@ -1379,7 +1382,14 @@ async fn task_plan(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        task_start::plan(&resolved.modes, &settings.harnesses, &repo, &issue, &mode)
+        task_start::plan(
+            &resolved.modes,
+            &settings.harnesses,
+            std::path::Path::new(&repo_dir),
+            &repo,
+            &issue,
+            &mode,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2165,6 +2175,7 @@ pub fn run() {
             get_task_modes,
             worktree_commands::task_worktree,
             worktree_commands::branch_worktree,
+            worktree_commands::multi_task_worktrees,
             changes_list,
             changes_content::changes_file,
             changes_write_comments,
@@ -2178,6 +2189,7 @@ pub fn run() {
             pull_request::changes_pr_state,
             pull_request::changes_draft_pull_request,
             pull_request::changes_create_pull_request,
+            pull_request::changes_update_pull_request_body,
             git_fetch,
             git_pull,
             git_fetch_all,
@@ -2207,6 +2219,9 @@ pub fn run() {
             set_spaces_layout,
             settings_write::set_layouts,
             settings_write::set_shortcut,
+            repo_groups::set_repo_groups,
+            repo_groups::scan_repo_folder,
+            repo_groups::repo_group_states,
             snippets::set_snippets,
             snippets::terminal_type,
             stream_commands::terminal_draft,
@@ -2218,6 +2233,8 @@ pub fn run() {
             layout_file::layout_import,
             settings_import_plan,
             settings_import_apply,
+            skill_stubs::skill_stubs_plan,
+            skill_stubs::skill_stubs_install,
             remove_spaces_layout,
             default_spaces_layout,
             seed_space_defaults,

@@ -172,7 +172,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "list_spaces",
-            "description": "The poimen spaces: id, name, directory and tab ids.",
+            "description": "The poimen spaces: id, name, directory and tab ids; a multi-repo task space also has `repos`, its repositories (`owner`, `repo`, `path` of the worktree, `branch`, `base`).",
             "inputSchema": none,
         },
         {
@@ -199,7 +199,7 @@ fn tools() -> Value {
         },
         {
             "name": "whoami",
-            "description": "The terminal and space this agent runs in (from POIMEN_TERMINAL_ID); empty outside a poimen terminal.",
+            "description": "The terminal and space this agent runs in (from POIMEN_TERMINAL_ID); empty outside a poimen terminal. In a multi-repo task the space has `repos`: each repository with the `path` of its worktree, `branch` and `base`.",
             "inputSchema": none,
         },
         {
@@ -318,7 +318,12 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
             let spaces = client.list_spaces().map_err(server_error)?;
             let list: Vec<Value> = spaces
                 .iter()
-                .map(|s| json!({"id": s.id, "name": s.name, "directory": s.cwd, "tabs": s.tabs}))
+                .map(|s| {
+                    let mut v =
+                        json!({"id": s.id, "name": s.name, "directory": s.cwd, "tabs": s.tabs});
+                    space::with_repos(&mut v, &s.cwd);
+                    v
+                })
                 .collect();
             Ok(json!({"spaces": list}))
         }
@@ -356,7 +361,11 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
             Ok(json!({
                 "in_poimen": true,
                 "terminal": terminal_json(t),
-                "space": space.map(|s| json!({"id": s.id, "name": s.name, "directory": s.cwd})),
+                "space": space.map(|s| {
+                    let mut v = json!({"id": s.id, "name": s.name, "directory": s.cwd});
+                    space::with_repos(&mut v, &s.cwd);
+                    v
+                }),
             }))
         }
         "list_runs" => runs::list_runs(env.events_dir.as_deref(), args),

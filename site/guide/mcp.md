@@ -39,8 +39,8 @@ Read tools work on every space and never ask.
 
 | Tool | Parameters | Returns |
 | :-- | :-- | :-- |
-| `whoami` | — | The terminal and space this agent runs in. |
-| `list_spaces` | — | The spaces: id, name, directory, tab ids. |
+| `whoami` | — | The terminal and space this agent runs in. The space of a multi-repo task also has `repos`: each repository with its worktree `path`, `branch` and `base`. |
+| `list_spaces` | — | The spaces: id, name, directory, tab ids, and `repos` for a multi-repo task. |
 | `list_terminals` | `space?` | The terminals, compact: id, space, name, state, agent kind and status, tokens. All spaces without `space`. |
 | `get_terminal` | `terminal` | One terminal in full: where the status came from (`osc7501` or the hook), its times, title, progress, tone, hibernation, child records and the last 20 status changes. |
 | `read_terminal` | `terminal`, `lines?` | The last lines (default 50, at most 500) of a terminal's screen and scrollback as plain text, and whether it still runs. Cut to 64 KiB with a note. Observes only. |
