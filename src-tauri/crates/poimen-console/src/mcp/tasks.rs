@@ -36,7 +36,7 @@ pub(super) fn declared(params: &Value) -> bool {
         .is_some()
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
@@ -57,7 +57,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 }
 
 /// `1970-01-01T00:00:00Z` form of a unix time in milliseconds.
-fn iso(ms: u64) -> String {
+pub(super) fn iso(ms: u64) -> String {
     let secs = ms / 1000;
     let (days, rest) = ((secs / 86400) as i64, secs % 86400);
     // Civil date from days since the epoch (Hinnant).

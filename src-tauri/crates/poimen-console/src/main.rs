@@ -133,7 +133,7 @@ fn main() -> ExitCode {
         Ok(Command::Mcp) => {
             let client = Client::new(poimen_protocol::terminal_socket_path());
             let terminal = std::env::var(poimen_protocol::ENV_TERMINAL_ID).ok();
-            let stdin = std::io::stdin().lock();
+            let stdin = std::io::BufReader::new(std::io::stdin());
             let env = poimen_console::mcp::Env {
                 terminal_id: terminal.as_deref(),
                 home: std::env::home_dir().filter(|h| !h.as_os_str().is_empty()),
