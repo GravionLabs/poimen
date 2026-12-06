@@ -382,6 +382,21 @@ fn a_resume_keeps_the_account_the_agent_was_started_with() {
 }
 
 #[test]
+fn the_account_ends_with_its_agent_and_a_running_agent_keeps_its_own() {
+    let env = Env::new("account-ends", Some(ACCOUNTS));
+    let id = env.done_agent_with(Some("work"));
+    // The start of a second agent types nothing: the running one keeps its account.
+    let err = env.client.set_account(&id, "claude", None).unwrap_err();
+    assert!(err.to_string().contains("already has an agent"), "{err}");
+    assert_eq!(env.terminal(&id).account.as_deref(), Some("work"));
+    // The user ends the agent: one started by hand next runs without the account.
+    env.client.input(&id, "/exit\r").unwrap();
+    wait_until("gone", || env.terminal(&id).agent.is_none());
+    assert_eq!(env.terminal(&id).account, None);
+    assert!(env.terminal(&id).hibernated.is_none());
+}
+
+#[test]
 fn an_unknown_account_is_refused_and_a_removed_one_fails_the_resume() {
     let env = Env::new("account-gone", Some(ACCOUNTS));
     let err = env

@@ -21,7 +21,7 @@ use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
 use serde_json::{Value, json};
 
 use crate::stream::TermStream;
-use crate::{ApiResult, Server, Shared, invalid, lock, terminal_mut};
+use crate::{ApiResult, Server, Shared, TerminalEntry, invalid, lock, terminal_mut};
 
 /// How long the PTY keeps the nudge size before it gets its own back.
 const NUDGE_HOLD: Duration = Duration::from_millis(80);
@@ -121,9 +121,29 @@ impl Shared {
         if entry.info.status == TerminalStatus::Exited {
             return Err(invalid("the terminal has ended"));
         }
+        // The start types nothing then: the running agent keeps the account it was started with.
+        if entry.info.agent.is_some() {
+            return Err(invalid("the terminal already has an agent"));
+        }
         entry.info.account = name.map(str::to_owned);
         self.persist(&inner);
         Ok(json!(AccountEnv { env }))
+    }
+}
+
+impl TerminalEntry {
+    /// Notes the status of an agent report for hibernation and the account; answers whether a
+    /// hibernation ended. Any report but `gone` means the agent runs again (the user came back):
+    /// no longer hibernated. A `gone` that is not the server's own exit for a hibernation ends the
+    /// agent the account was set for, so the next one, typed by hand, runs without it (#1351).
+    pub(crate) fn note_status_for_resume(&mut self, status: AgentStatus) -> bool {
+        if status != AgentStatus::Gone {
+            return self.info.hibernated.take().is_some();
+        }
+        if self.info.hibernated.is_none() {
+            self.info.account = None;
+        }
+        false
     }
 }
 

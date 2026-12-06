@@ -47,7 +47,7 @@ pub(super) fn start(
     let env = account_env(backend, terminal_id, kind, account)?;
     let client = &backend.client;
     // Only a kind with hooks reports `SessionStart`; any other would time out although it runs.
-    if poimen_protocol::HOOK_KINDS.contains(&kind) {
+    let started = if poimen_protocol::HOOK_KINDS.contains(&kind) {
         client
             .start_agent_in(terminal_id, &env, kind, args, agent::START_TIMEOUT)
             .map(drop)
@@ -57,6 +57,10 @@ pub(super) fn start(
             .map(|()| {
                 lock(&backend.unreported).insert(terminal_id.to_owned());
             })
+    };
+    // Nothing was typed: the account must not stay for an agent started by hand later.
+    if account.is_some() && matches!(started, Err(agent::AgentError::UnsupportedShell)) {
+        let _ = client.set_account(terminal_id, kind, None);
     }
-    .map_err(|e| e.to_string())
+    started.map_err(|e| e.to_string())
 }

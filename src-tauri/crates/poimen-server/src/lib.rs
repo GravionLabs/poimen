@@ -1730,8 +1730,8 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         return Ok(json!({ "accepted": true }));
     }
     entry.note_session(&p);
-    // Any report but `gone` means the agent runs again (the user came back): no longer hibernated.
-    let came_back = p.status != AgentStatus::Gone && entry.info.hibernated.take().is_some();
+    // Ends the hibernation on a report but `gone`, forgets the account of an ended agent (#1351).
+    let came_back = entry.note_status_for_resume(p.status);
     if came_back {
         // The resume (#904) worked or the user came back: the next hibernation may resume again.
         entry.resuming = false;

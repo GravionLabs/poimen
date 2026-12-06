@@ -257,6 +257,44 @@ fn an_account_on_a_server_without_accounts_is_refused_and_nothing_is_typed() {
 }
 
 #[test]
+fn an_account_is_cleared_again_when_the_shell_cannot_take_the_start() {
+    let (_dir, path) = temp_socket("account-cmd");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut cmd = term_json("t1", "s1");
+    cmd["program"] = json!("cmd.exe");
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "terminal.list" => Ok(json!({"terminals": [cmd.clone()]})),
+            "terminal.set_account" => Ok(json!({"env": {"CLAUDE_CONFIG_DIR": "/h/c"}})),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    let work = crate::backend::AccountChoice {
+        agent: "claude".into(),
+        name: "work".into(),
+    };
+    let err = backend
+        .agent_start("t1", "claude", None, &[], Some(&work))
+        .unwrap_err();
+    assert!(err.contains("cmd.exe"), "{err}");
+    let set: Vec<String> = lock(&log)
+        .iter()
+        .filter(|l| l.starts_with("terminal.set_account"))
+        .cloned()
+        .collect();
+    assert_eq!(set.len(), 2, "{set:?}");
+    assert!(
+        set[1].ends_with(r#"{"agent":"claude","terminal_id":"t1"}"#),
+        "{}",
+        set[1]
+    );
+}
+
+#[test]
 fn the_account_of_a_terminal_reaches_the_snapshot() {
     let mut t = terminal("t1", "s1", "a");
     assert_eq!(snapshot_terminal(&t, "s1", "tab1").account, None);
