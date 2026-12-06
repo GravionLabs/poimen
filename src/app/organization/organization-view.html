@@ -1,0 +1,92 @@
+<div class="head">
+  <strong>{{ folder() }}</strong>
+  @if (provider()) {
+    <hx-tag severity="secondary">{{ provider() }}</hx-tag>
+  }
+  <span class="hint">{{ root()?.url }}</span>
+  <span class="spacer"></span>
+  @if (fetching()) {
+    <span class="hint" role="status" data-testid="progress">
+      Fetching {{ progress()?.done ?? 0 }} of {{ progress()?.total ?? "…" }}
+    </span>
+  }
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    class="fetch-all"
+    [disabled]="fetching() || loading() || !!failed()"
+    (click)="fetchAll()"
+  >
+    Fetch all
+  </button>
+  <button
+    type="button"
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    class="reload"
+    [disabled]="loading()"
+    (click)="load()"
+  >
+    Refresh
+  </button>
+</div>
+@if (fetchError(); as m) {
+  <hx-message severity="error" size="small">{{ m }}</hx-message>
+}
+@if (loading() && !listing()) {
+  <p class="hint" role="status">Loading repositories…</p>
+} @else if (failed(); as m) {
+  <hx-message severity="error" size="small" class="list-error">{{ m }}</hx-message>
+} @else {
+  <ul class="repos" aria-label="Repositories">
+    @for (repo of listing()?.repos ?? []; track repo.name) {
+      <li>
+        <span class="name">
+          {{ repo.name }}
+          @if (cloneErrors().get(repo.name); as m) {
+            <hx-message severity="error" size="small">{{ m }}</hx-message>
+          }
+        </span>
+        @if (repo.archived) {
+          <hx-tag severity="warn">Archived</hx-tag>
+        }
+        @if (repo.cloned) {
+          <span class="state" data-testid="state">{{ state(repo) }}</span>
+          @if (dirty(repo) > 0) {
+            <hx-tag severity="warn" data-testid="dirty">{{ dirty(repo) }} changed</hx-tag>
+          }
+          @if (result(repo); as r) {
+            <span class="hint" data-testid="result" [class.failed]="resultFailed(repo)">
+              {{ r }}
+            </span>
+          }
+          <button type="button" hx-button variant="text" severity="secondary" (click)="open(repo)">
+            Open
+          </button>
+        } @else if (!repo.archived) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            class="clone"
+            [disabled]="cloning().has(repo.name)"
+            (click)="clone(repo)"
+          >
+            {{ cloning().has(repo.name) ? "Cloning…" : "Clone" }}
+          </button>
+        }
+      </li>
+    } @empty {
+      <li class="hint">No repositories</li>
+    }
+  </ul>
+  @if (listing()?.truncated) {
+    <p class="hint">Only the first repositories are listed.</p>
+  }
+}

@@ -1,3 +1,4 @@
+import { orgRoot } from "../core/org-tab";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,6 +85,8 @@ export class RecentTabs {
         return `Space: ${spaceOfTab(id)}`;
       case "changes":
         return `Changes: ${changesDir(id)?.split("/").filter(Boolean).pop() ?? ""}`;
+      case "org":
+        return `Organization: ${orgRoot(id)?.split("/").filter(Boolean).pop() ?? ""}`;
       case "preview":
         return this.editor.previewTitles().get(id) ?? fileName(previewPath(id) ?? "");
       case "editor":

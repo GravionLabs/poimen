@@ -107,6 +107,7 @@ async function setup(
   const create = vi.fn(async () => undefined);
   const openTerminalIn = vi.fn(async (dir: string) => ({ terminal_id: "p9", dir }));
   const open = vi.fn();
+  const openOrganization = vi.fn();
   TestBed.resetTestingModule();
   const calls: { path: string; hidden: boolean }[] = [];
   const data = new Map<string, string>();
@@ -127,7 +128,7 @@ async function setup(
       },
       { provide: SpaceActions, useValue: { create } },
       { provide: PaneActions, useValue: { openTerminalIn } },
-      { provide: EditorTabs, useValue: { open } },
+      { provide: EditorTabs, useValue: { open, openOrganization } },
       {
         provide: SpacesStore,
         useValue: {
@@ -184,7 +185,20 @@ async function setup(
     input.dispatchEvent(new Event("input"));
     await settle();
   };
-  return { calls, data, labels, toggle, create, item, root, settle, type, openTerminalIn, open };
+  return {
+    calls,
+    data,
+    labels,
+    toggle,
+    create,
+    item,
+    root,
+    settle,
+    type,
+    openTerminalIn,
+    open,
+    openOrganization,
+  };
 }
 
 describe("Explorer with the real hx-tree", () => {
@@ -295,7 +309,9 @@ describe("Explorer with the real hx-tree", () => {
     const sourceRoots = [
       { path: "/r/a/", provider: "github" as const, url: "https://github.com/acme" },
     ];
-    const { toggle, item, root, settle } = await setup(undefined, ["/r"], [], { sourceRoots });
+    const { toggle, item, root, settle, openOrganization } = await setup(undefined, ["/r"], [], {
+      sourceRoots,
+    });
     await toggle("/r");
     const labels = async (name: string) => {
       item(name)
@@ -306,9 +322,14 @@ describe("Explorer with the real hx-tree", () => {
     };
     const other = (await labels("locked")).map((e) => e.textContent?.trim());
     expect(other).not.toContain("Repositories…");
+    expect(other).not.toContain("Organization view");
     (await labels("a")).find((e) => e.textContent?.trim() === "Repositories…")!.click();
     await settle();
     expect(root.querySelector("app-repo-list-dialog")).not.toBeNull();
+    (root.querySelector("app-repo-list-dialog") as HTMLElement).remove();
+    (await labels("a")).find((e) => e.textContent?.trim() === "Organization view")!.click();
+    await settle();
+    expect(openOrganization).toHaveBeenCalledWith("/r/a/");
   });
 
   it("offers to start a multi-repo task with the repositories of the folder", async () => {

@@ -254,6 +254,9 @@
             <app-changes-repos [dir]="changesDirOfGroup" />
           }
         }
+        @if (isView(g.activeId, "org")) {
+          <app-organization-view [tab]="g.activeId!" />
+        }
         @for (previewFile of [previewOf(g)]; track previewFile) {
           @if (previewFile) {
             <!-- Loaded when a preview opens: its editing keeps the first bundle small (#1337). -->

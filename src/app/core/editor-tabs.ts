@@ -1,6 +1,7 @@
 import { BOARD_TAB } from "./board-tab";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { AgentBoardFocus } from "./agent-board-focus";
+import { orgRoot, orgTab } from "./org-tab";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -14,6 +15,7 @@ import type { Mode } from "./backend";
 import {
   groupIds,
   removeGroup,
+  validLayout,
   rightGroup,
   setSplitSizes,
   splitGroup,
@@ -127,7 +129,8 @@ export type TabKind =
   | "changes"
   | "preview"
   | "editor"
-  | "space";
+  | "space"
+  | "org";
 
 export function tabKind(id: string): TabKind {
   if (id === SETTINGS_TAB) return "settings";
@@ -140,6 +143,7 @@ export function tabKind(id: string): TabKind {
   if (previewPath(id) !== null) return "preview";
   if (paneEditorPane(id) !== null) return "editor";
   if (spaceOfTab(id) !== null) return "space";
+  if (orgRoot(id) !== null) return "org";
   return flowPane(id) !== null ? "flow" : "pane";
 }
 
@@ -154,6 +158,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   changes: "changes",
   editor: "folderTree",
   space: "space",
+  org: "folderTree",
 };
 
 /** The icon of a preview tab by the kind of its file (#1466). */
@@ -229,27 +234,6 @@ export interface EditorSnapshot {
   groups: readonly EditorGroup[];
   layout: LayoutNode;
   focusedId: number;
-}
-
-function validLayout(node: unknown, seen: number[]): node is LayoutNode {
-  if (typeof node !== "object" || node === null) return false;
-  const n = node as Record<string, unknown>;
-  if (!Number.isInteger(n["id"])) return false;
-  if (n["kind"] === "group") {
-    seen.push(n["id"] as number);
-    return true;
-  }
-  const { children, sizes, dir } = n;
-  return (
-    n["kind"] === "split" &&
-    (dir === "row" || dir === "column") &&
-    Array.isArray(children) &&
-    children.length >= 2 &&
-    Array.isArray(sizes) &&
-    sizes.length === children.length &&
-    sizes.every((s) => typeof s === "number" && Number.isFinite(s) && s > 0) &&
-    children.every((c) => validLayout(c, seen))
-  );
 }
 
 /**
@@ -470,6 +454,11 @@ export class EditorTabs {
   openChanges(dir: string, file?: string): void {
     if (file) this.changesFocus.set({ dir, file });
     this.openPinned(changesTab(dir));
+  }
+
+  /** Opens the organization view of the source root `path` (at most one per root) as a pinned tab, or activates it. */
+  openOrganization(path: string): void {
+    this.openPinned(orgTab(path));
   }
 
   /** The file the next list of the changes tab of `dir` selects ("Show in Changes", #1003); read once. */
