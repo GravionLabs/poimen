@@ -165,6 +165,8 @@ const STACK: PullsResult = {
         },
         { ...pull(13), headRef: "feat/c", baseRef: "feat/b", isDraft: true },
         { ...pull(14), headRef: "feat/d", baseRef: "main" },
+        // A fork whose head is named like the base: no pull request sits on it.
+        { ...pull(15), headRef: "main", baseRef: "main", isCrossRepository: true },
       ],
     },
   ],
@@ -175,7 +177,7 @@ describe("stacked pull requests (#1341)", () => {
     const fixture = await render(() => DETAIL, STACK);
     const el = fixture.nativeElement as HTMLElement;
     const marked = (n: number) => !!q(el, `tr.row[data-key="o/n#${n}"] [data-testid=stacked]`);
-    expect([11, 12, 13, 14].map(marked)).toEqual([true, true, true, false]);
+    expect([11, 12, 13, 14, 15].map(marked)).toEqual([true, true, true, false, false]);
   });
 
   it("shows the chain from the base of the bottom pull request to the tip", async () => {

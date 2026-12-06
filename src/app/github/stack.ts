@@ -15,6 +15,8 @@ function below(rows: readonly PullRow[], row: PullRow): PullRow | undefined {
 
 /** The pull requests on top of `row` (lowest number first). */
 function above(rows: readonly PullRow[], row: PullRow): PullRow | undefined {
+  // A fork's head branch is not in the repository: nothing can be stacked on it.
+  if (row.isCrossRepository) return undefined;
   return rows
     .filter((r) => r.repo === row.repo && r.baseRef === row.headRef && r !== row)
     .sort((a, b) => a.number - b.number)[0];

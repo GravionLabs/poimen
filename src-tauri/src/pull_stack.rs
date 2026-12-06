@@ -23,7 +23,7 @@ pub(crate) fn heads_argv(repo: &Repo) -> Vec<String> {
         "--state",
         "open",
         "--json",
-        "number,headRefName",
+        "number,headRefName,isCrossRepository",
         "--limit",
         "100",
         "-R",
@@ -41,6 +41,10 @@ pub(crate) fn parse_heads(body: &str, own: &str) -> Vec<StackBase> {
     items
         .iter()
         .filter_map(|p| {
+            // A fork's head branch does not exist in the repository.
+            if p.get("isCrossRepository")?.as_bool()? {
+                return None;
+            }
             Some(StackBase {
                 number: p.get("number")?.as_u64()?,
                 branch: p.get("headRefName")?.as_str()?.to_owned(),
@@ -72,8 +76,9 @@ mod tests {
 
     #[test]
     fn heads_list_the_other_open_pull_requests_as_stack_bases() {
-        let body = r#"[{"number":4,"headRefName":"feat/lower"},
-            {"number":5,"headRefName":"feat/top"},{"number":6,"headRefName":"-x"}]"#;
+        let body = r#"[{"number":4,"headRefName":"feat/lower","isCrossRepository":false},
+            {"number":5,"headRefName":"feat/top","isCrossRepository":false},{"number":6,"headRefName":"-x","isCrossRepository":false},
+            {"number":7,"headRefName":"main","isCrossRepository":true}]"#;
         assert_eq!(
             parse_heads(body, "feat/top"),
             vec![StackBase {
@@ -82,7 +87,7 @@ mod tests {
             }]
         );
         assert!(parse_heads("nope", "feat/top").is_empty());
-        assert!(heads_argv(&repo()).contains(&"number,headRefName".to_owned()));
+        assert!(heads_argv(&repo()).contains(&"number,headRefName,isCrossRepository".to_owned()));
     }
 
     #[test]
