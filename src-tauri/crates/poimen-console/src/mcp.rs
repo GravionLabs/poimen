@@ -23,6 +23,7 @@ mod shell;
 mod space;
 mod start;
 mod stop;
+mod tasks;
 mod terminal;
 mod wait_any;
 mod worktree;
@@ -144,10 +145,18 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
     }
     Some(match method {
         "tools/list" => result(id, stateless(json!({"tools": tools()}))),
-        "tools/call" => match tools_call(client, env, &params) {
-            Ok(v) => result(id, stateless(v)),
-            Err(m) => error(id, -32602, &m),
-        },
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            if tasks::declared(&params) && tasks::is_task_tool(name) {
+                return Some(tasks::create(id, &params));
+            }
+            match tools_call(client, env, &params) {
+                Ok(v) => result(id, stateless(v)),
+                Err(m) => error(id, -32602, &m),
+            }
+        }
+        "tasks/get" => tasks::get(client, env, id, &params),
+        "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
     })
 }
@@ -162,7 +171,7 @@ fn supported_versions() -> Vec<&'static str> {
 fn discover() -> Value {
     json!({
         "supportedVersions": supported_versions(),
-        "capabilities": {"tools": {}},
+        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}}},
         "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
     })
 }

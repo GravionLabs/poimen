@@ -54,6 +54,18 @@ Read tools work on every space and never ask.
 
 Terminal output can hold secrets: `read_terminal` shows what the terminal shows, in any space.
 
+### Long waits as tasks
+
+A client that speaks MCP `2026-07-28` and declares the Tasks extension (`io.modelcontextprotocol/tasks` under `extensions` in the `io.modelcontextprotocol/clientCapabilities` of the request's `_meta`) gets a task handle at once from `wait_agent` and `wait_any`, instead of one call held open.
+`server/discover` lists the extension.
+The client polls `tasks/get` with the `taskId`: the status is `working` until the wait would have returned, then `completed` with the result the synchronous call gives (`result`, `timed_out` included).
+`tasks/cancel` is acknowledged; no wait is held between requests, so it ends nothing, never ends a terminal and never sends input.
+
+`poimen mcp` keeps no task store: the task id holds the tool, its arguments and the deadline, and every poll reads the state from `poimen-server`.
+So a restarted `poimen mcp` still answers for a task.
+A task id of a finished wait stays valid.
+Without the extension both tools behave as before.
+
 ### Write tools
 
 | Tool | Parameters | Does |
