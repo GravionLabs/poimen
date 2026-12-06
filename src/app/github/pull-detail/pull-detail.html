@@ -260,6 +260,39 @@
         Could not read the pull request: {{ message }}
       </hx-message>
     } @else if (pulls.detail(); as d) {
+      @if (stack(); as chain) {
+        @if (chain.length > 0) {
+          <section aria-labelledby="pd-stack">
+            <h3 id="pd-stack">Stack</h3>
+            <ol class="list stack" data-testid="detail-stack">
+              <li class="stack-base">
+                <span class="mono">{{ chain[0].baseRef }}</span>
+              </li>
+              @for (p of chain; track p.key) {
+                <li [class.current]="p.number === row.number" [attr.data-number]="p.number">
+                  <button
+                    type="button"
+                    hx-button
+                    variant="text"
+                    severity="secondary"
+                    size="small"
+                    class="link"
+                    data-testid="stack-item"
+                    [attr.aria-current]="p.number === row.number ? 'true' : null"
+                    (click)="pulls.openDetail(p)"
+                  >
+                    #{{ p.number }} {{ p.title }}
+                  </button>
+                  <span class="state">{{ p.isDraft ? "draft" : "open" }}</span>
+                  <span class="hint" data-testid="stack-checks">{{
+                    checksText(p.checks) || "no checks"
+                  }}</span>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+      }
       <section aria-labelledby="pd-desc">
         <h3 id="pd-desc">Description</h3>
         @if (d.body.trim()) {

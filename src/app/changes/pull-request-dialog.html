@@ -11,10 +11,19 @@
         size="small"
         type="text"
         class="base"
+        list="pull-request-bases"
         [value]="d.base"
         [disabled]="d.creating"
         (input)="pr.patch({ base: $any($event.target).value })"
       />
+      <datalist id="pull-request-bases">
+        @if (pr.state()?.base; as base) {
+          <option [value]="base">Base branch</option>
+        }
+        @for (b of d.stackBases; track b.number) {
+          <option [value]="b.branch">Stack on #{{ b.number }}</option>
+        }
+      </datalist>
     </hx-field>
     <hx-field label="Title">
       <input

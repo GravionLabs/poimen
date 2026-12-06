@@ -13,6 +13,7 @@ import { AgentActions, pullTarget, type ActionTarget } from "../agent-actions";
 import { GithubIssues } from "../issues";
 import { ChipPicker } from "../chip-picker/chip-picker";
 import { renderMarkdown } from "../markdown";
+import { stackChain } from "../stack";
 import { checkLogKey, hasCheckLog } from "../check-log";
 import {
   GithubPulls,
@@ -21,6 +22,7 @@ import {
   canEditPeople,
   canMerge,
   canRerun,
+  checksText,
   type MergeMethod,
   errorText,
   isGithubUrl,
@@ -67,6 +69,13 @@ export class PullDetailPane {
   });
   protected readonly offered = computed(() => this.agentActions.offered(this.targets()));
   protected readonly errorText = errorText;
+  protected readonly checksText = checksText;
+  /** The stack of the selected pull request, bottom to tip; empty unless it has two or more. */
+  protected readonly stack = computed(() => {
+    const row = this.pulls.detailRow();
+    const chain = row ? stackChain(this.pulls.rows(), row) : [];
+    return chain.length > 1 ? chain : [];
+  });
   protected readonly body = computed(() => renderMarkdown(this.pulls.detail()?.body ?? ""));
   protected readonly errorMessage = computed(() => {
     const err = this.pulls.detailError();

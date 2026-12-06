@@ -194,6 +194,8 @@ export class Changes {
   private readonly tabs = inject(EditorTabs);
 
   readonly dir = signal("");
+  /** The branch a stacked pull request targets: the base scope compares against it (#1341). */
+  readonly stackBase = signal<string | null>(null);
   readonly scope = signal<ChangesScope>("base");
   readonly list = signal<ChangeList | null>(null);
   readonly error = signal<string | null>(null);
@@ -360,6 +362,7 @@ export class Changes {
       const list = await this.bridge.invoke<ChangeList>("changes_list", {
         dir,
         scope: this.scope(),
+        ...this.stackArgs(),
       });
       if (run !== this.listRun) return;
       this.list.set(list);
@@ -405,7 +408,13 @@ export class Changes {
       scope: this.scope(),
       path,
       ...(full ? { force: true } : {}),
+      ...this.stackArgs(),
     });
+  }
+
+  private stackArgs(): { stackBase?: string } {
+    const base = this.stackBase();
+    return base ? { stackBase: base } : {};
   }
 
   private markForced(path: string): void {
@@ -428,6 +437,7 @@ export class Changes {
         scope: this.scope(),
         path,
         ...(full ? { force: true } : {}),
+        ...this.stackArgs(),
       });
       if (run !== this.fileRun) return;
       this.content.set(content);

@@ -390,7 +390,7 @@ mod tests {
     }
 
     fn staged_of(f: &Fixture) -> Vec<String> {
-        crate::changes::list(f.top(), crate::changes::Scope::Uncommitted, None)
+        crate::changes::list(f.top(), crate::changes::Scope::Uncommitted, None, None)
             .unwrap()
             .files
             .into_iter()
@@ -416,7 +416,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(f.app.join("a.txt")).unwrap(), "a\n");
         assert!(!f.app.join("staged.txt").exists());
         assert!(!f.app.join("loose.txt").exists());
-        let list = crate::changes::list(f.top(), crate::changes::Scope::Uncommitted, None).unwrap();
+        let list =
+            crate::changes::list(f.top(), crate::changes::Scope::Uncommitted, None, None).unwrap();
         assert!(list.files.is_empty());
     }
 

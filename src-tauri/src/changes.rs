@@ -8,7 +8,8 @@ use std::path::Path;
 
 use crate::changes_class::{Class, annotate};
 use crate::changes_content::{read_content, read_worktree_file};
-use crate::git::{base_ref, run_bytes};
+use crate::changes_stack::resolve;
+use crate::git::run_bytes;
 
 pub use crate::changes_content::FileContent;
 
@@ -57,25 +58,6 @@ pub struct ChangeList {
     pub files: Vec<ChangedFile>,
     /// A merge, rebase, cherry-pick or revert in progress (#1329).
     pub operation: Option<crate::changes_op::Operation>,
-}
-
-/// The ref the scope compares against and the revision the old content is read from.
-fn resolve(dir: &str, scope: Scope) -> (String, String) {
-    if scope == Scope::Uncommitted {
-        return ("HEAD".into(), "HEAD".into());
-    }
-    let Some(base) = base_ref(dir) else {
-        return ("HEAD".into(), "HEAD".into());
-    };
-    // Without a merge base the comparison is against `HEAD`, and `base` says so.
-    match run_bytes(dir, &["merge-base", "HEAD", &base])
-        .ok()
-        .map(|b| String::from_utf8_lossy(&b).trim().to_owned())
-        .filter(|s| !s.is_empty())
-    {
-        Some(from) => (base, from),
-        None => ("HEAD".into(), "HEAD".into()),
-    }
 }
 
 pub(crate) fn text(b: &[u8]) -> String {
@@ -154,8 +136,13 @@ pub(crate) fn nul_list(out: &[u8]) -> Vec<String> {
         .collect()
 }
 
+#[cfg(test)]
 fn list_in(dir: &str, scope: Scope) -> Result<ChangeList, String> {
-    let (base, from) = resolve(dir, scope);
+    list_on(dir, scope, None)
+}
+
+fn list_on(dir: &str, scope: Scope, stack: Option<&str>) -> Result<ChangeList, String> {
+    let (base, from) = resolve(dir, scope, stack);
     let name_status = run_bytes(dir, &["diff", "--name-status", "-z", "-M", &from, "--"])?;
     let numstat = parse_numstat(&run_bytes(
         dir,
@@ -210,12 +197,29 @@ pub(crate) fn validate(dir: &str, home: Option<&Path>) -> Result<String, String>
     crate::git::toplevel(&dir).ok_or_else(|| format!("{dir} is not in a git repository"))
 }
 
-pub fn list(dir: &str, scope: Scope, home: Option<&Path>) -> Result<ChangeList, String> {
-    list_in(&validate(dir, home)?, scope)
+/// `stack` is the branch a stacked pull request targets instead of the base (`changes_stack`).
+pub fn list(
+    dir: &str,
+    scope: Scope,
+    stack: Option<&str>,
+    home: Option<&Path>,
+) -> Result<ChangeList, String> {
+    list_on(&validate(dir, home)?, scope, stack)
 }
 
+#[cfg(test)]
 fn file_in(dir: &str, scope: Scope, path: &str, force: bool) -> Result<FileContent, String> {
-    let list = list_in(dir, scope)?;
+    file_on(dir, scope, None, path, force)
+}
+
+fn file_on(
+    dir: &str,
+    scope: Scope,
+    stack: Option<&str>,
+    path: &str,
+    force: bool,
+) -> Result<FileContent, String> {
+    let list = list_on(dir, scope, stack)?;
     let file = list
         .files
         .iter()
@@ -227,11 +231,12 @@ fn file_in(dir: &str, scope: Scope, path: &str, force: bool) -> Result<FileConte
 pub fn file(
     dir: &str,
     scope: Scope,
+    stack: Option<&str>,
     path: &str,
     force: bool,
     home: Option<&Path>,
 ) -> Result<FileContent, String> {
-    file_in(&validate(dir, home)?, scope, path, force)
+    file_on(&validate(dir, home)?, scope, stack, path, force)
 }
 
 pub use crate::changes_files::{write_ci_log, write_comments};
@@ -599,7 +604,7 @@ mod tests {
         std::fs::write(f.app.join("outside.txt"), "o\n").unwrap();
         std::fs::write(f.app.join("sub/loose.txt"), "l\n").unwrap();
         let sub = f.app.join("sub").to_string_lossy().into_owned();
-        let list = list(&sub, Scope::Base, None).unwrap();
+        let list = list(&sub, Scope::Base, None, None).unwrap();
         let paths: Vec<_> = list.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(
             paths,
@@ -607,7 +612,7 @@ mod tests {
         );
         for p in ["keep.txt", "outside.txt", "sub/loose.txt"] {
             assert!(matches!(
-                file(&sub, Scope::Base, p, false, None).unwrap(),
+                file(&sub, Scope::Base, None, p, false, None).unwrap(),
                 FileContent::Text { .. }
             ));
         }
@@ -640,8 +645,8 @@ mod tests {
 
     #[test]
     fn rejects_unusable_directories() {
-        assert!(list("relative/dir", Scope::Base, None).is_err());
-        assert!(list("/definitely/not/here", Scope::Base, None).is_err());
+        assert!(list("relative/dir", Scope::Base, None, None).is_err());
+        assert!(list("/definitely/not/here", Scope::Base, None, None).is_err());
     }
 
     #[test]

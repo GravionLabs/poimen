@@ -38,7 +38,9 @@ import {
   HxCheckbox,
   HxInput,
   HxMessage,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
+import { isStacked } from "./stack";
 import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
@@ -61,6 +63,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxCheckbox,
     HxInput,
     HxMessage,
+    HxTooltip,
   ],
   templateUrl: "./github-view.html",
   styleUrl: "./github-view.css",
@@ -122,6 +125,14 @@ export class GithubView {
   protected readonly scopes = SCOPES;
   protected readonly errorText = errorText;
   protected readonly checksText = checksText;
+  /** Keys of the pull requests that belong to a stack (#1341). */
+  private readonly stackedKeys = computed(() => {
+    const rows = this.pulls.rows();
+    return new Set(rows.filter((r) => isStacked(rows, r)).map((r) => r.key));
+  });
+  protected stacked(row: PullRow): boolean {
+    return this.stackedKeys().has(row.key);
+  }
   protected readonly reviewBadge = reviewBadge;
   protected readonly checkBadges = checkBadges;
   protected readonly isGithubUrl = isGithubUrl;

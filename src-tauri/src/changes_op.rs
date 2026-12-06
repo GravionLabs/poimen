@@ -320,7 +320,8 @@ mod tests {
     fn the_list_reports_the_operation_and_push_is_refused() {
         let r = Repo::new();
         r.conflict(&["merge", "topic"]);
-        let list = crate::changes::list(r.top(), crate::changes::Scope::Uncommitted, None).unwrap();
+        let list =
+            crate::changes::list(r.top(), crate::changes::Scope::Uncommitted, None, None).unwrap();
         assert_eq!(list.operation.unwrap().kind, Kind::Merge);
         let err = crate::changes_git::push(r.top(), None).unwrap_err();
         assert!(err.contains("merge is in progress"), "{err}");
