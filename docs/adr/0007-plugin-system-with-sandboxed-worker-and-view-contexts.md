@@ -45,7 +45,7 @@ Every plugin has one authority level, least first. Each level may do everything 
 - A declarative contribution (level 2) can only name host actions from a closed list. A host action that needs a permission (for example `panes:write`) needs that permission in the manifest and its consent, as for code.
 - A permission never raises the level, and a level never grants a permission. Level and permissions are both shown in the consent dialog and both are part of the consent.
 - An update that raises the level needs consent again, like one that adds a permission (see the pin below).
-- The levels from 5 on are kept free on purpose. A level that runs native code (a companion process, a native webview outside the app window) is added by its own ADR, which states how that code is pinned, started and stopped. The numbering of levels 1 to 4 does not change when it is added. The browser pane ADR ([ADR 0031](0031-browser-pane-for-agents.md), #1353) is expected to be the first.
+- The levels from 5 on are kept free on purpose. A level that runs native code (a companion process, a native webview outside the app window) is added by its own ADR, which states how that code is pinned, started and stopped. The numbering of levels 1 to 4 does not change when it is added. The browser pane ADR ([ADR 0032](0032-browser-pane-for-agents.md), #1353) is expected to be the first.
 
 ### Manifest and discovery
 
@@ -160,7 +160,7 @@ Plugins run only in the app, never on a remote machine. They reach spaces, panes
 - The tree hash makes every changed file visible, including a changed script that keeps its manifest. Computing it costs a read of the plugin directory before each start; plugins are small, so this is accepted.
 - The app webview loses its network for good, not only plugin frames. A frontend feature that wants a remote resource (an avatar, for example) has to fetch it in Rust. A test of the app keeps this true.
 - macOS has no public switch for WebRTC; its replacement (a user script and the frame rule) has to hold in the spike, or level 3 and 4 stay off on macOS.
-- The levels from 5 on (native companion, #1353) are left to their own ADR; this ADR only keeps them free. [ADR 0031](0031-browser-pane-for-agents.md) names the native companion as its first user.
+- The levels from 5 on (native companion, #1353) are left to their own ADR; this ADR only keeps them free. [ADR 0032](0032-browser-pane-for-agents.md) names the native companion as its first user.
 - Code from `asyar-launcher` must not be copied. Contributors read the Asyar docs, not its host sources.
 - Code from Paperclip may be read and used under its MIT license, with its copyright notice kept.
 - Open before acceptance:

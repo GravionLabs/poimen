@@ -1,4 +1,4 @@
-# ADR 0031: Browser pane for agents
+# ADR 0032: Browser pane for agents
 
 - Status: Proposed
 - Date: 2026-12-06
