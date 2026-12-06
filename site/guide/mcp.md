@@ -128,6 +128,7 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 
 - In the **calling agent's own space**, `start_agent` (without `worktree`), `start_shell`, `stop_terminal` and `prompt_agent` just run.
 - A **start on a new worktree** needs no confirmation in any space once you allowed that, see [Agents on new worktrees](#agents-on-new-worktrees).
+- A **`start_shell`, `start_agent` without `worktree` and `create_space`** needs no confirmation in any space once you turned on [starts in other spaces](#starts-in-other-spaces-without-asking).
 - In **any other space**, for every **`create_space`**, and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
 - Every write shows in the notification center with the terminal that made it.
@@ -145,6 +146,19 @@ With a yes:
 - reusing a worktree that is not the caller's own worker (for example one you opened) still asks.
 
 An agent that was misled by a text it read can use this up to the limit: it can start an agent with a prompt of its choice in any repository open in poimen. With a no, every worktree start asks, unless a grant with `worktrees` covers it. Every other write into another space is unchanged.
+
+### Starts in other spaces without asking
+
+Off by default. In **Settings > Agents**, the switch **Let agents start terminals and agents in other spaces without asking** sets `agents.crossSpaceStarts` to `"allow"` (any other value, an unreadable config or a missing home directory ask per call). Each machine reads its own config.
+
+With it on:
+
+- `start_shell`, `start_agent` without `worktree` and `create_space` need no confirmation and no grant, in any local space;
+- the agent that started a terminal this way prompts and stops it without a confirmation;
+- agents started this way count against `agents.worktreeStartLimit` (default 4, "agents started without asking" in the settings) together with the worktree starts above; an agent over the limit is refused and nobody is asked; a shell is never counted;
+- every such start shows in the notification center with the caller, the space and the command line.
+
+`prompt_agent`, `write_terminal` and `stop_terminal` into a terminal the agent did not start, grants, and the trust of a project file for `create_space` are unchanged. An agent that was misled by a text it read can open terminals and start agents with a prompt of its choice in any space open in poimen, and make spaces on any directory; it cannot write into or stop a session it did not start.
 
 ## Leading other agents
 

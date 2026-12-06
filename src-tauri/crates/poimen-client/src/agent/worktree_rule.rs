@@ -96,3 +96,23 @@ pub(super) fn allows_start(
     }
     Ok(true)
 }
+
+/// Whether `agents.crossSpaceStarts` lets the caller start without a question (ADR 0034).
+/// `Ok(false)`: ask per call, also when the server does not know the setting. `Err`: an agent
+/// start over the shared limit, with the reason; nobody is asked.
+pub(super) fn allows_cross_space(
+    client: &Client,
+    caller: &str,
+    agent: bool,
+) -> Result<bool, String> {
+    let Ok(state) = client.worktree_rule(caller) else {
+        return Ok(false);
+    };
+    if !state.cross_space {
+        return Ok(false);
+    }
+    if agent && state.running >= state.limit {
+        return Err(worktree_limit_refusal(state.limit, state.running));
+    }
+    Ok(true)
+}

@@ -74,6 +74,7 @@ export interface BackendValues {
   readonly classicRenderer: Toggle;
   readonly keepAwake: Toggle;
   readonly worktreeStarts: Toggle;
+  readonly crossSpaceStarts: Toggle;
   readonly removeWorktrees: Toggle;
 }
 
@@ -215,7 +216,22 @@ export function backendPages(
             "asks. For agents on this computer.",
           ...values.worktreeStarts,
         },
-        custom("worktree-limit", ["Agents on new worktrees"], () => templates().worktreeLimit),
+        {
+          id: "cross-space-starts",
+          kind: "toggle",
+          label: "Let agents start terminals and agents in other spaces without asking",
+          description:
+            "An agent opens terminals and starts agents in any other space, and makes new spaces, " +
+            "with no question, and prompts and stops what it started; each start shows in the " +
+            "notification center. It cannot write into or stop a session it did not start. Off, " +
+            "every such start asks, unless a grant covers it. For agents on this computer.",
+          ...values.crossSpaceStarts,
+        },
+        custom(
+          "worktree-limit",
+          ["Agents started without asking"],
+          () => templates().worktreeLimit,
+        ),
         {
           id: "remove-worktrees",
           kind: "toggle",
@@ -366,6 +382,10 @@ export class BackendSettings {
       worktreeStarts: {
         get: () => this.worktreeRule.rule().mode === "allow",
         set: async (on) => void (await this.worktreeRule.setAllowed(on)),
+      },
+      crossSpaceStarts: {
+        get: () => this.worktreeRule.rule().crossSpace,
+        set: async (on) => void (await this.worktreeRule.setCrossSpace(on)),
       },
       removeWorktrees: {
         get: () => this.settings().removeFinishedWorktrees,

@@ -5,17 +5,18 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use poimen_client::Client;
+use poimen_client::agent::{Authorized, WriteAsk};
 use poimen_client::protocol::{AgentWriteAction, SpaceCreate, SpaceCreateResult};
 use poimen_core::{git, github, settings, task_reach};
 use serde_json::{Value, json};
 
-use super::{Env, Fail, announce, authorize, runs, server_error, text_arg};
+use super::{Env, Fail, announce, authorize_as, runs, server_error, text_arg};
 
 /// The tool definition of `create_space`.
 pub(super) fn create_tool() -> Value {
     json!({
         "name": "create_space",
-        "description": "Makes a space (a project in the poimen sidebar) for a directory, e.g. the checkout of a repository found with list_repositories, so you can start agents or shells there with start_agent or start_shell (`space`). Use it when no space has that directory yet; if one has, it is returned unchanged with `created: false` and nothing is asked. A new space always needs the user's confirmation in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open). The project's own layout is built as for any new space, and a project file with commands that the user has not trusted yet is refused: nothing is made, the user has to trust it in the app first. To work on an issue in its own worktree use start_agent with `worktree` instead.",
+        "description": "Makes a space (a project in the poimen sidebar) for a directory, e.g. the checkout of a repository found with list_repositories, so you can start agents or shells there with start_agent or start_shell (`space`). Use it when no space has that directory yet; if one has, it is returned unchanged with `created: false` and nothing is asked. A new space needs the user's confirmation in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open), unless the user turned on agents.crossSpaceStarts in the settings: then it is made without a question and shows in the notification center. The project's own layout is built as for any new space, and a project file with commands that the user has not trusted yet is refused: nothing is made, the user has to trust it in the app first. To work on an issue in its own worktree use start_agent with `worktree` instead.",
         "inputSchema": {"type": "object", "properties": {
             "directory": {"type": "string", "description": "An absolute path of an existing directory."},
             "name": {"type": "string", "description": "The name of the space; the name of the directory by default."}
@@ -90,15 +91,19 @@ pub(super) fn create_space(client: &Client, env: &Env, args: &Value) -> Result<V
     };
     let own_space = own_space.unwrap_or_default();
     let text = format!("create a space \"{name}\" for {dir}");
-    let confirmed = authorize(
+    let confirmed = authorize_as(
         client,
         env,
-        &own_space,
-        AgentWriteAction::CreateSpace,
-        None,
-        &text,
-        true,
-    )?;
+        &WriteAsk {
+            space_id: &own_space,
+            action: AgentWriteAction::CreateSpace,
+            terminal_id: None,
+            text: &text,
+            always_ask: true,
+            worktree: false,
+            grant: None,
+        },
+    )? == Authorized::Confirmed;
     let created = match client
         .create_space_with(&SpaceCreate::with_layout(&name, &dir))
         .map_err(server_error)?

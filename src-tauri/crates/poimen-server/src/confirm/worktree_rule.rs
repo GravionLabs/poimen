@@ -35,6 +35,13 @@ struct Worker {
     root: String,
     /// Started by the rule: `starter` prompts and stops it without a question.
     owned: bool,
+    /// Counts against the limit; a shell of `start_shell` (ADR 0034) does not.
+    #[serde(default = "counted")]
+    counted: bool,
+}
+
+fn counted() -> bool {
+    true
 }
 
 /// An open question; the answer is `(allow, limit)`.
@@ -107,7 +114,7 @@ impl Shared {
             .filter(|t| {
                 workers
                     .iter()
-                    .any(|w| w.root == root && w.terminal == t.info.id)
+                    .any(|w| w.counted && w.root == root && w.terminal == t.info.id)
             })
             .filter(|t| t.info.status != TerminalStatus::Exited)
             .filter(|t| match &t.info.agent {
@@ -140,6 +147,7 @@ impl Shared {
             mode: setting.mode,
             limit: setting.limit,
             running,
+            cross_space: setting.cross_space,
         }
     }
 }
@@ -202,7 +210,7 @@ fn ask(shared: &Shared, p: AgentWorktreeRuleAsk) -> ApiResult {
         shared.publish_to_apps(&Event::AgentWorktreeRuleResolved { id });
     }
     if let Some((allow, limit)) = outcome {
-        worktree_rule::save(home, Some(allow), limit.filter(|_| allow)).map_err(|e| {
+        worktree_rule::save(home, Some(allow), limit.filter(|_| allow), None).map_err(|e| {
             (
                 ErrorCode::Internal,
                 format!("the answer was not saved: {e}"),
@@ -241,7 +249,13 @@ fn register(shared: &Shared, p: AgentWorktreeRegister) -> ApiResult {
         )));
     }
     let setting = shared.worktree_setting();
-    if p.by_rule && setting.mode != WorktreeStartMode::Allow {
+    if p.by_rule && p.cross_space && !setting.cross_space {
+        return Err(invalid(
+            "refused: the setting agents.crossSpaceStarts does not allow starts in other spaces \
+             without asking",
+        ));
+    }
+    if p.by_rule && !p.cross_space && setting.mode != WorktreeStartMode::Allow {
         return Err(invalid(
             "refused: the setting does not allow worktree starts without asking",
         ));
@@ -253,7 +267,7 @@ fn register(shared: &Shared, p: AgentWorktreeRegister) -> ApiResult {
         }
         let root = root_of(workers, &p.caller_terminal_id);
         workers.retain(|w| w.terminal != p.terminal_id);
-        if p.by_rule {
+        if p.by_rule && !p.uncounted {
             let running = shared.running_workers(workers, &root);
             if running >= setting.limit {
                 return Err(invalid(worktree_limit_refusal(setting.limit, running)));
@@ -264,6 +278,7 @@ fn register(shared: &Shared, p: AgentWorktreeRegister) -> ApiResult {
             starter: p.caller_terminal_id.clone(),
             root,
             owned: p.by_rule,
+            counted: !p.uncounted,
         });
         Ok(json!({ "counted": true }))
     })
