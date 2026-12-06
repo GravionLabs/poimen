@@ -148,6 +148,15 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// An absolute path on this platform (`/w` is not one on Windows).
+    fn abs(p: &str) -> String {
+        if cfg!(windows) {
+            format!("C:{}", p.replace('/', "\\"))
+        } else {
+            p.to_owned()
+        }
+    }
+
     fn resolved(v: Value) -> (Vec<Account>, Vec<String>) {
         let mut w = Vec::new();
         let a = resolve(&v, &mut w);
@@ -158,7 +167,7 @@ mod tests {
     fn parses_named_directories_per_agent() {
         let (a, w) = resolved(json!({"claude": [
             {"name": " work ", "dir": "~/.claude-work"},
-            {"name": "home", "dir": "/opt/claude home"}
+            {"name": "home", "dir": abs("/opt/claude home")}
         ]}));
         assert!(w.is_empty(), "{w:?}");
         assert_eq!(
@@ -172,7 +181,7 @@ mod tests {
                 Account {
                     agent: "claude".into(),
                     name: "home".into(),
-                    dir: "/opt/claude home".into()
+                    dir: abs("/opt/claude home")
                 }
             ]
         );
@@ -185,16 +194,16 @@ mod tests {
     #[test]
     fn an_entry_with_anything_but_a_name_and_a_dir_is_refused() {
         let (a, w) = resolved(json!({"claude": [
-            {"name": "work", "dir": "/w", "token": "sk-1"},
-            {"name": "", "dir": "/w"},
+            {"name": "work", "dir": abs("/w"), "token": "sk-1"},
+            {"name": "", "dir": abs("/w")},
             {"name": "rel", "dir": "relative/dir"},
-            {"name": "x".repeat(MAX_NAME + 1), "dir": "/w"},
-            {"name": "ok", "dir": "/w"},
-            {"name": "ok", "dir": "/v"},
+            {"name": "x".repeat(MAX_NAME + 1), "dir": abs("/w")},
+            {"name": "ok", "dir": abs("/w")},
+            {"name": "ok", "dir": abs("/v")},
             5
         ], "copilot": "x"}));
         assert_eq!(a.len(), 1);
-        assert_eq!(a[0].dir, "/w");
+        assert_eq!(a[0].dir, abs("/w"));
         assert_eq!(w.len(), 7, "{w:?}");
         assert!(w[0].contains("token is not allowed"), "{w:?}");
         assert!(
@@ -246,7 +255,7 @@ mod tests {
                 .unwrap_err()
                 .contains("no harness")
         );
-        let copilot = json!({"accounts": {"copilot": [{"name": "work", "dir": "/c"}]}});
+        let copilot = json!({"accounts": {"copilot": [{"name": "work", "dir": abs("/c")}]}});
         assert!(
             env_for(&copilot, home, "copilot", "work")
                 .unwrap_err()
