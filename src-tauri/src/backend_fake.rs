@@ -236,11 +236,15 @@ impl Backend for FakeBackend {
         kind: &str,
         name: Option<&str>,
         args: &[String],
+        account: Option<&crate::backend::AccountChoice>,
     ) -> Result<(), String> {
         self.record(format!(
-            "agent_start {terminal_id} {kind} {} {}",
+            "agent_start {terminal_id} {kind} {} {}{}",
             name.unwrap_or("-"),
-            args.join(",")
+            args.join(","),
+            account
+                .map(|a| format!(" account={}", a.name))
+                .unwrap_or_default()
         ))
         .map(drop)
     }

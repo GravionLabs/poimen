@@ -256,6 +256,7 @@ impl TerminalEntry {
             task: self.info.task.clone(),
             report: self.info.report.clone(),
             dispatch: self.info.dispatch.clone(),
+            account: self.info.account.clone(),
             last_agent: self.last_agent.clone(),
             tokens,
         })
@@ -1108,9 +1109,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         ))),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
-        "repo.ensure" => repo_requests::repo_ensure(shared, parsed(request)?),
-        "repo.list" => repo_requests::repo_list(shared, parsed(request)?),
-        "repo.clone" => repo_requests::repo_clone(shared, parsed(request)?),
+        m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
@@ -1145,7 +1144,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
-        "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
+        "terminal.set_account" => shared.set_account(parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
@@ -1678,6 +1677,7 @@ fn spawn_terminal(
         cpu_percent: None,
         listening_ports: None,
         from_history: false,
+        account: None,
     };
     inner.terminals.push(TerminalEntry {
         info: info.clone(),
@@ -1730,8 +1730,8 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         return Ok(json!({ "accepted": true }));
     }
     entry.note_session(&p);
-    // Any report but `gone` means the agent runs again (the user came back): no longer hibernated.
-    let came_back = p.status != AgentStatus::Gone && entry.info.hibernated.take().is_some();
+    // Ends the hibernation on a report but `gone`, forgets the account of an ended agent (#1351).
+    let came_back = entry.note_status_for_resume(p.status);
     if came_back {
         // The resume (#904) worked or the user came back: the next hibernation may resume again.
         entry.resuming = false;

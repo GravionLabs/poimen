@@ -10,16 +10,28 @@ import {
 import { type Terminal } from "../core/snapshot";
 import { HOOK_AGENT_KINDS, startableKinds, statusNote } from "../core/backend";
 import { TauriBridge } from "../core/tauri";
-import { parseHarnesses, type HarnessInfo } from "../core/settings";
+import { parseHarnesses, SettingsStore, type HarnessInfo } from "../core/settings";
+import { accountChoice, accountOptions } from "../core/accounts";
 import { PaneActions, type PaneClosed } from "../core/pane-actions";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { Icon } from "../ui/icon/icon";
+import { NgTemplateOutlet } from "@angular/common";
 import { HxButton, HxField, HxSelect, HxInput, HxMessage, HxRadio } from "@gravionlabs/helix-ui";
 
 /** The question for a new pane (its type) or a pane close (confirmation), and action errors. */
 @Component({
   selector: "app-pane-dialog",
-  imports: [DialogShell, HxButton, Icon, HxField, HxSelect, HxInput, HxMessage, HxRadio],
+  imports: [
+    DialogShell,
+    HxButton,
+    Icon,
+    HxField,
+    HxSelect,
+    HxInput,
+    HxMessage,
+    HxRadio,
+    NgTemplateOutlet,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./pane-dialog.html",
   styleUrl: "./pane-dialog.css",
@@ -47,6 +59,25 @@ export class PaneDialog {
   protected readonly kind = computed(() => this.chosenKind() ?? this.kinds()[0] ?? "");
   /** The types of a new pane besides Terminal: the installed harnesses (#1049). */
   protected readonly agents = computed(() => this.harnesses().filter((h) => h.available));
+  private readonly settings = inject(SettingsStore);
+  /** The type picked in the new pane dialog; every dialog starts with Terminal. */
+  protected readonly chosenType = linkedSignal<unknown, string>({
+    source: () => this.actions.dialog(),
+    computation: () => "terminal",
+  });
+  /** The agent the account select is for: the kind of the agent dialog, the type of a new pane. */
+  private readonly accountAgent = computed(() =>
+    this.actions.dialog()?.kind === "new" ? this.chosenType() : this.kind(),
+  );
+  /** The accounts of that agent (ADR 0031, #1351); empty: no select. */
+  protected readonly accountOptions = computed(() =>
+    accountOptions(this.settings.settings().accounts, this.accountAgent()),
+  );
+  /** The picked account name; `""` is the default directory. Reset with the agent. */
+  protected readonly chosenAccount = linkedSignal<unknown, string>({
+    source: () => [this.actions.dialog(), this.accountAgent()],
+    computation: () => "",
+  });
 
   constructor() {
     this.bridge
@@ -59,6 +90,13 @@ export class PaneDialog {
   protected detail(agent: HarnessInfo): string {
     const program = agent.command.length > 0 ? agent.command.join(" ") : agent.id;
     return `${program}${this.note(agent.id)}`;
+  }
+
+  /** The `account` argument of the start, `null` for the default directory. */
+  private account() {
+    return this.accountOptions().length > 0
+      ? accountChoice(this.accountAgent(), this.chosenAccount())
+      : null;
   }
 
   /** A double click on a type creates the pane. */
@@ -76,7 +114,7 @@ export class PaneDialog {
       : HOOK_AGENT_KINDS.includes(type) || harness.command.length === 0
         ? { kind: type, args: [] }
         : { kind: program, args: base };
-    const pane = await this.actions.confirmNew(agent);
+    const pane = await this.actions.confirmNew(agent, agent ? this.account() : null);
     if (pane) this.created.emit(pane);
   }
 
@@ -99,10 +137,11 @@ export class PaneDialog {
     const harness = this.harnesses().find((h) => h.id === kind);
     if (harness && harness.command.length > 0 && !HOOK_AGENT_KINDS.includes(kind)) {
       const [program = kind, ...base] = harness.command;
-      await this.actions.confirmStartAgent(program, field("name"), [...base, args].join(" "));
+      const line = [...base, args].join(" ");
+      await this.actions.confirmStartAgent(program, field("name"), line, this.account());
       return;
     }
-    await this.actions.confirmStartAgent(kind, field("name"), args);
+    await this.actions.confirmStartAgent(kind, field("name"), args, this.account());
   }
 
   protected async saveLayout(form: HTMLFormElement): Promise<void> {

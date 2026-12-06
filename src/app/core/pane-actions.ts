@@ -1,3 +1,4 @@
+import type { AccountChoice } from "./accounts";
 import { Injectable, inject, signal } from "@angular/core";
 import { PaneCloseGuard } from "./quit-guard";
 import {
@@ -200,7 +201,10 @@ export class PaneActions {
    * default), and resolves to it. With `agent` the agent starts in the new pane; when that fails
    * the pane stays as a shell and `error` says why.
    */
-  async confirmNew(agent?: { kind: string; args: string[] }): Promise<Terminal | undefined> {
+  async confirmNew(
+    agent?: { kind: string; args: string[] },
+    account?: AccountChoice | null,
+  ): Promise<Terminal | undefined> {
     const dialog = this._dialog();
     if (dialog?.kind !== "new") return undefined;
     this._dialog.set(null);
@@ -218,6 +222,7 @@ export class PaneActions {
           kind: agent.kind,
           name: null,
           args: agent.args,
+          ...(account ? { account } : {}),
         }),
       );
     }
@@ -337,7 +342,12 @@ export class PaneActions {
   }
 
   /** Starts `kind` in the pane of the open agent dialog; the `args` field is split on whitespace into argv elements. */
-  async confirmStartAgent(kind: string, name: string, args: string): Promise<boolean> {
+  async confirmStartAgent(
+    kind: string,
+    name: string,
+    args: string,
+    account?: AccountChoice | null,
+  ): Promise<boolean> {
     const dialog = this._dialog();
     if (dialog?.kind !== "agent" || !kind.trim()) return false;
     this._dialog.set(null);
@@ -348,6 +358,7 @@ export class PaneActions {
         kind: kind.trim(),
         name: name.trim() || null,
         args: args.split(/\s+/).filter(Boolean),
+        ...(account ? { account } : {}),
       }),
     );
   }

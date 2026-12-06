@@ -1,0 +1,66 @@
+//! Starting an agent in a terminal of poimen-server, with an account when one is chosen (ADR 0031,
+//! #1351): the server checks the account in its user settings, keeps it on the terminal for a
+//! resume and answers the environment the typed command line sets for the agent only.
+
+use std::collections::BTreeMap;
+
+use poimen_client::agent;
+
+use super::{PoimenBackend, lock};
+use crate::backend::AccountChoice;
+
+/// The environment of the start: the account's, or none. Without an account a server that does
+/// not know `terminal.set_account` (older than #1351) is fine: it has no account to clear.
+fn account_env(
+    backend: &PoimenBackend,
+    terminal_id: &str,
+    kind: &str,
+    account: Option<&AccountChoice>,
+) -> Result<BTreeMap<String, String>, String> {
+    match account {
+        Some(a) => backend
+            .client
+            .set_account(terminal_id, &a.agent, Some(&a.name))
+            .map_err(|e| {
+                if e.is_unknown_method() {
+                    "this poimen-server cannot start an agent with an account; restart it".into()
+                } else {
+                    e.to_string()
+                }
+            }),
+        None => match backend.client.set_account(terminal_id, kind, None) {
+            Err(e) if e.is_unknown_method() => Ok(BTreeMap::new()),
+            other => other.map_err(|e| e.to_string()),
+        },
+    }
+}
+
+/// Runs the agent in the terminal and returns when its `SessionStart` report arrives (30 s); a kind
+/// without hooks returns once the command is typed (it shows no status).
+pub(super) fn start(
+    backend: &PoimenBackend,
+    terminal_id: &str,
+    kind: &str,
+    args: &[String],
+    account: Option<&AccountChoice>,
+) -> Result<(), String> {
+    let env = account_env(backend, terminal_id, kind, account)?;
+    let client = &backend.client;
+    // Only a kind with hooks reports `SessionStart`; any other would time out although it runs.
+    let started = if poimen_protocol::HOOK_KINDS.contains(&kind) {
+        client
+            .start_agent_in(terminal_id, &env, kind, args, agent::START_TIMEOUT)
+            .map(drop)
+    } else {
+        client
+            .start_unreported_in(terminal_id, &env, kind, args)
+            .map(|()| {
+                lock(&backend.unreported).insert(terminal_id.to_owned());
+            })
+    };
+    // Nothing was typed: the account must not stay for an agent started by hand later.
+    if account.is_some() && matches!(started, Err(agent::AgentError::UnsupportedShell)) {
+        let _ = client.set_account(terminal_id, kind, None);
+    }
+    started.map_err(|e| e.to_string())
+}
