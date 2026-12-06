@@ -1,3 +1,4 @@
+import type { ShortcutAction } from "../core/shortcuts";
 import type { MenuEntry, MenuGroup } from "../ui/context-menu/menu-model";
 
 /** A row's context menu: `kind` says what was clicked, `action` what was picked. */
@@ -31,6 +32,10 @@ export interface SidebarMenuAction {
 export interface SidebarMenuItem {
   action: SidebarMenuAction["action"];
   label: string;
+  /** The shortcut of the command the entry runs; its chord is set by the sidebar (#1780). */
+  shortcut?: ShortcutAction;
+  /** The chord of `shortcut` as the keymap shows it; unset when the action is unbound (#1780). */
+  chord?: string;
   /** Why the entry cannot be used (its machine is not connected, #693); set means disabled. */
   disabled?: string;
 }
@@ -86,7 +91,11 @@ export function sidebarMenuItems(
     items:
       kind === "workspace"
         ? [
-            { action: "new-terminal", label: "New pane" },
+            {
+              action: "new-terminal",
+              label: "New pane",
+              shortcut: "newTerminal",
+            },
             create("new-space", "New space…"),
             // A remote space may be a git space we cannot see: the entry says why it is off.
             ...(repo || createBlocked ? [create("new-worktree-space", "New worktree space…")] : []),
@@ -119,8 +128,16 @@ export function sidebarMenuItems(
               label: "Open editor",
               ...(editorBlocked ? { disabled: editorBlocked } : {}),
             },
-            { action: "split-right", label: "Split right" },
-            { action: "split-down", label: "Split down" },
+            {
+              action: "split-right",
+              label: "Split right",
+              shortcut: "splitRight",
+            },
+            {
+              action: "split-down",
+              label: "Split down",
+              shortcut: "splitDown",
+            },
             { action: "start-agent", label: "Start agent..." },
             resume,
             { action: "rename", label: "Rename..." },
@@ -174,6 +191,7 @@ export function spaceMenuGroups(
       g.items.map((i) => ({
         id: i.action,
         label: i.label,
+        ...(i.chord ? { shortcut: i.chord } : {}),
         disabled: i.disabled,
       })),
     ),
@@ -211,6 +229,7 @@ export function paneMenuGroups(
     g.items.map((i) => ({
       id: i.action,
       label: i.label,
+      ...(i.chord ? { shortcut: i.chord } : {}),
       disabled: i.disabled,
     })),
   );
@@ -223,4 +242,21 @@ export function paneMenuGroups(
     { id: "close", items: pick(["close"]) },
   ];
   return groups.filter((g) => g.items.length > 0);
+}
+
+/**
+ * The builtin groups with the chord of each entry that has a shortcut (#1780): `label` gives the
+ * chord of an action (the keymap, settings over defaults); an empty chord leaves the entry bare.
+ */
+export function withChords(
+  groups: SidebarMenuGroup[],
+  label: (action: ShortcutAction) => string,
+): SidebarMenuGroup[] {
+  return groups.map((g) => ({
+    ...g,
+    items: g.items.map((i) => {
+      const chord = i.shortcut ? label(i.shortcut) : "";
+      return chord ? { ...i, chord } : i;
+    }),
+  }));
 }

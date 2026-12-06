@@ -274,11 +274,11 @@ describe("Sidebar cards", () => {
       menu.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
     items[6].focus();
     press("ArrowDown");
-    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
+    expect(document.activeElement?.textContent?.trim()).toMatch(/^Split right/);
     press("End");
     expect(document.activeElement?.textContent?.trim()).toBe("Close pane...");
     press("Home");
-    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
+    expect(document.activeElement?.textContent?.trim()).toMatch(/^Split right/);
     press("r");
     expect(document.activeElement?.textContent?.trim()).toBe("Resume session...");
     press("r");

@@ -227,7 +227,8 @@ describe("Sidebar cards (#934, #1111)", () => {
     const items = [...s.root.querySelectorAll('[role="menuitem"]')].map((e) =>
       e.textContent?.trim(),
     );
-    expect(items).toContain("New pane");
+    // The entry carries its chord after the label (#1780): match the label.
+    expect(items.some((t) => t?.startsWith("New pane"))).toBe(true);
     expect(items).toContain("Rename space...");
     expect(items).toContain("Close space");
   });
