@@ -5,6 +5,43 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.55.0] — 2026-12-06
+
+### Bug Fixes
+- **icons**: The Scripts tab uses the icon of nixe's Scripts view (#1758) (#1759)
+- **console**: Poimen no longer aborts when its terminal window is closed (#1773) (#1775)
+- The Prompt field of the script editor is two lines high (#1755) (#1772)
+- CPU and memory in the space card still open the process overview, only the header button should (#1763) (#1786)
+
+
+### Documentation
+- **adr**: Accounts per agent provider (#1350) (#1749)
+- **adr**: Browser pane for agents (#1353) (#1751)
+- **adr**: Limit-aware pause of agents per harness account (#1508) (#1764)
+- **adr**: Starts in another space without asking behind a setting (#1769) (#1770)
+- **runs**: A GitHub App for the sessions of several loops, with the setup wizard as an example (#1757) (#1784)
+- **scripts**: Cleanup-merged-branches as a worked example with its helper (#1760) (#1785)
+
+
+### Features
+- **github**: Turn on auto-merge for a pull request (#1342) (#1750)
+- **harness**: Start Claude Code with a chosen account (#1351) (#1754)
+- **hooks**: Agent status from Codex CLI (#1380) (#1753)
+- **mcp**: A second worker of a worktree splits its tab (#1549) (#1766)
+- **hooks**: Agent status from opencode (#1382) (#1765)
+- **mcp**: Start_agent starts a worktree detached at a commit (#1586) (#1767)
+- **mcp**: Grants and cross-space confirmations as MCP tasks (#1601) (#1768)
+- **settings**: Add a Claude account with poimen's hooks and a login shell (#1602) (#1774)
+- **hooks**: Agent status from Gemini CLI (#1381) (#1762)
+- **scripts**: CodeMirror with YAML front matter in the Advanced mode of the script editor (#1756) (#1783)
+- **sidebar**: Remove the sort entries from the space context menu (#1777) (#1787)
+- **mcp**: Start_agent takes a cwd inside the target space (#1771) (#1782)
+- **mcp**: Serve the orchestration skill over the MCP skills extension (#1303) (#1748)
+- **sidebar**: Group the space context menu by purpose, Close space last (#1778) (#1788)
+- **sidebar**: Group the pane context menu like the space menu (#1779) (#1789)
+- **sidebar**: Show shortcuts in the space and pane context menus (#1780) (#1790)
+
+
 ## [0.54.0] — 2026-12-06
 
 ### Bug Fixes
@@ -15,6 +52,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: Authority levels, strict manifest, pinned installs and network isolation in ADR 0007 (#1010) (#1740)
+- Update CHANGELOG.md for v0.54.0 [skip ci]
 
 
 ### Features
