@@ -46,7 +46,7 @@ Notes on a change go here, not in `AGENTS.md`.
   A request without it is the old path (`initialize`, `ping`; `2025-06-18`, `2025-03-26`, `2024-11-05`) unchanged.
   Tests: `tests/mcp_revision.rs`.
 - Wait tasks (#1301, ADR 0021, `mcp/tasks.rs`): `server/discover` lists `capabilities.extensions` `io.modelcontextprotocol/tasks`; a `tools/call` of `wait_agent` or `wait_any` whose `_meta` `io.modelcontextprotocol/clientCapabilities.extensions` has it returns a `CreateTaskResult` (`resultType: "task"`, flat fields).
-  No task store: the `taskId` is `wait1-` plus the hex of a JSON `{tool, arguments, created, due}`; `tasks/get` runs the synchronous tool with `timeout_s: 0` and answers `working` until it fired or `due` passed, then `completed` with the tool result in `result`; `tasks/cancel` only acknowledges (nothing is held, no terminal is ended, no input sent).
+  No task store: the `taskId` is `wait1-` plus the hex of a JSON `{tool, arguments, created, due}`; `tasks/get` runs the synchronous tool with `timeout_s: 0` and answers `working` until it fired or `due` passed, then `completed` with the tool result in `result`; `tasks/cancel` answers the Task `cancelled` under a new id (`cancelled: true` in the document; no store records it) that `tasks/get` answers as `cancelled` without running the tool; the old id keeps answering, so a client stops polling on the cancel; no terminal is ended, no input sent.
   `tasks/*` without the extension is `-32021`, an unknown id `-32602`; without the extension the tools are unchanged.
   `request_grant` tasks are #1601.
   Tests: `tests/mcp_tasks.rs`.

@@ -5,8 +5,9 @@
 //! document with the tool, its arguments and the times of the wait, so any `poimen mcp` process
 //! answers `tasks/get` for it. A poll runs the synchronous tool with `timeout_s: 0` (the state the
 //! server owns now): a result that did not time out, or any result after the deadline, is
-//! `completed`; else the task is `working`. `tasks/cancel` only acknowledges: no wait is held, so
-//! nothing is left to end, and it never touches a terminal or sends input.
+//! `completed`; else the task is `working`. With no store, `tasks/cancel` answers with the Task
+//! `cancelled` under a new id (the same document with `cancelled: true`); `tasks/get` of that id
+//! answers `cancelled` and runs nothing. It never touches a terminal or sends input.
 
 use super::{Env, WAIT_DEFAULT_S, WAIT_MAX_S, call, error, result, tool_error, tool_ok};
 use poimen_client::Client;
@@ -108,7 +109,7 @@ pub(super) fn create(id: Value, params: &Value) -> Value {
     });
     let mut v = task_fields("working", now, now);
     v["resultType"] = json!("task");
-    v["taskId"] = json!(format!("{PREFIX}{}", hex(doc.to_string().as_bytes())));
+    v["taskId"] = json!(encode(&doc));
     result(id, v)
 }
 
@@ -117,6 +118,11 @@ struct Decoded {
     arguments: Value,
     created: u64,
     due: u64,
+    cancelled: bool,
+}
+
+fn encode(doc: &Value) -> String {
+    format!("{PREFIX}{}", hex(doc.to_string().as_bytes()))
 }
 
 fn decode(task_id: &str) -> Option<Decoded> {
@@ -129,6 +135,10 @@ fn decode(task_id: &str) -> Option<Decoded> {
         arguments: doc.get("arguments")?.clone(),
         created: doc.get("created")?.as_u64()?,
         due: doc.get("due")?.as_u64()?,
+        cancelled: doc
+            .get("cancelled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -159,9 +169,15 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
         Ok(t) => t,
         Err(e) => return e,
     };
+    let now = now_ms();
+    if task.cancelled {
+        let mut v = task_fields("cancelled", task.created, now);
+        v["resultType"] = json!("complete");
+        v["taskId"] = params["taskId"].clone();
+        return result(id, v);
+    }
     let mut args = task.arguments.clone();
     args["timeout_s"] = json!(0);
-    let now = now_ms();
     let outcome = call(client, env, &task.tool, &args);
     let (value, fired) = match outcome {
         Ok(v) => {
@@ -184,13 +200,25 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
     result(id, v)
 }
 
-/// `tasks/cancel`: an acknowledgement. No wait is held between requests, so there is nothing to
-/// end; a terminal is never ended and no input is sent.
+/// `tasks/cancel`: the Task `cancelled`, under a new id that `tasks/get` answers as `cancelled`
+/// (no store records the cancel, so the id changes). No wait is held, so nothing else is ended; a
+/// terminal is never ended and no input is sent.
 pub(super) fn cancel(id: Value, params: &Value) -> Value {
-    match task_of(&id, params) {
-        Ok(_) => result(id, json!({"resultType": "complete"})),
-        Err(e) => e,
-    }
+    let task = match task_of(&id, params) {
+        Ok(t) => t,
+        Err(e) => return e,
+    };
+    let doc = json!({
+        "tool": task.tool,
+        "arguments": task.arguments,
+        "created": task.created,
+        "due": task.due,
+        "cancelled": true,
+    });
+    let mut v = task_fields("cancelled", task.created, now_ms());
+    v["resultType"] = json!("complete");
+    v["taskId"] = json!(encode(&doc));
+    result(id, v)
 }
 
 #[cfg(test)]

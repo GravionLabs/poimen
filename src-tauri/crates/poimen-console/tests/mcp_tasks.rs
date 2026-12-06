@@ -199,12 +199,17 @@ fn a_bad_argument_completes_with_the_tool_error() {
 }
 
 #[test]
-fn cancel_acknowledges_and_leaves_the_terminal_running() {
+fn cancel_ends_the_wait_and_leaves_the_terminal_running() {
     let f = fixture("cancel");
     let t = terminal(&f, "w");
     let task = start_wait(&f, "wait_agent", json!({"terminal": t, "timeout_s": 600}));
     let r = rpc(&f, "tasks/cancel", json!({"taskId": task}), true);
     assert_eq!(r["result"]["resultType"], "complete");
+    assert_eq!(r["result"]["status"], "cancelled");
+    let cancelled = r["result"]["taskId"].as_str().unwrap().to_string();
+    // A later poll, from a fresh process, answers cancelled and stays cancelled.
+    assert_eq!(get(&f, &cancelled)["status"], "cancelled");
+    assert_eq!(get(&f, &cancelled)["status"], "cancelled");
     let listed = f.client.list_terminals(None).unwrap();
     assert!(listed.iter().any(|x| x.id == t), "the terminal stays");
 }
