@@ -60,10 +60,8 @@ pub fn run(client: &Client, request: &Request, out: &mut dyn Write) -> Result<()
                 terminal_id: terminal.clone(),
                 direction: *direction,
                 ratio: *ratio,
-                cwd: None,
-                name: None,
                 command: command.clone(),
-                env: Default::default(),
+                ..Default::default()
             })?;
             writeln!(out, "{}", t.id)?;
             Ok(())

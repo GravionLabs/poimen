@@ -20,7 +20,8 @@
 ### How a space shows several workers
 
 - Each worker gets a tab of its own, named after the terminal (`name`), so the caller names it after the issue and the role: `#845 implement`, `#845 review`.
-- One tab per worktree (a second worker splitting the first one's tab) was the first choice. It needs `started_by` on `tab.split`, so that a worker made by a split counts for the grant's limit and for `stop_terminal`; that protocol change touches files at their line ratchet and follows as its own PBI of #1516.
+- One worktree is one tab (#1549): a later worker of a worktree splits the tab of a terminal still running in that worktree in the same space; a worktree with no running terminal there gets a new tab.
+- `tab.split` takes the optional `started_by`, so that a worker made by a split counts for the grant's limit and for `stop_terminal`; an old client without it still splits.
 
 ### Grant (ADR 0018)
 

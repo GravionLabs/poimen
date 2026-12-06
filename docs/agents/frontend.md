@@ -101,7 +101,8 @@ The reformat commit of the switch is listed in `.git-blame-ignore-revs` (`git co
 - Line 1 of a card: origin symbol, repository color mark, status dot (`role="img"`, tooltip and `aria-label` carry the state), name, badge, and the actions `+` and `…` (shown on hover, focus inside the card and on the card of the open terminal).
   The state word is shown only for `blocked` and `error`.
   It only takes the width the name leaves (`.head .state`, zero basis; the full word is the tooltip when cut, #1560; `e2e/sidebar-card.spec.ts` measures it, jsdom cannot).
-  Gear, close, pin, copy path, details and the sort entries are entries of the `…` menu (`sidebar/card-menu.ts`).
+  Gear, close, pin, copy path and details are entries of the `…` menu (`sidebar/card-menu.ts`).
+  `spaceMenuGroups` (`sidebar/sidebar-menu.ts`) orders the space menu by id in four groups: the actions without a heading (New pane, New space, New worktree space, Resume session), "Repository" (Show changes, Start task, Clean up, Open in editor, Copy path, Change color; "Folder" with only editor and path outside a repository), "Space" (Configure, Rename, Pin, details) and "Close space" alone at the end (#1778).
 - Repository color mark (#1433): a bar (`.repo-mark`) on a card whose space directory has a git `common_dir` (`SpaceNode.repo`; so none outside git and none on a machine's card, whose repos are not read).
   `core/repo-color.ts` derives it from a hash of the common dir over the six `--origin-<n>` tokens (the same palette as the machine stripe, contrast checked in `sidebar-contrast.spec.ts`); `spaceNodes` puts it in the node, so the card stays pure. "Change color…" of the space menu opens a second menu (`colorGroups`) and writes `repoColors` of the user config (`set_repo_colors`, `src-tauri/src/settings_repo_colors.rs`).
 - Line 2 (details): chevron, branch (cut in the middle: `middleParts`), directory (only when its last segment differs from the name, cut before the branch), chips right-aligned.
@@ -419,4 +420,8 @@ The browser pane (#1352) is not shipped: switch `openPort` then.
   Both Tauri commands (`src-tauri/src/terminal_resources.rs`) route by the qualified terminal id, so a remote terminal asks its machine's server.
   An `unknown_method` answer (older server) turns the value into plain text for good; a failed peak request keeps the list; an empty peak shows no section.
 The space card's header has an `activity` button (#1692) that opens `app-space-resources`: one section per terminal in the order of the rows, with the space total on top.
-The memory and CPU chips of the space's details line open the same overview, since they carry no `terminalId`.
+The memory and CPU values of the space's details line are plain text (`.res-value`, #1763), so the header button is the one control of the overview; the values carry no `terminalId` and no tab stop.
+
+The Advanced mode of the script editor is `app-script-source-editor` (#1756): CodeMirror with `yamlFrontmatter({ content: markdown() })`, the diff's highlight and theme, line numbers, history and `findExtension`.
+It reports only the user's edits; an outside text is applied as a remote transaction and only when it differs (CRLF normalized), so the cursor stays.
+Tab indents, Escape blurs the editor (or closes the search panel first).

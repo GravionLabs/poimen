@@ -48,7 +48,14 @@ import { resumeUnavailable } from "../core/session-resume";
 import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
-import { sidebarMenuItems, type SidebarMenuAction } from "./sidebar-menu";
+import {
+  paneMenuGroups,
+  sidebarMenuItems,
+  spaceMenuGroups,
+  withChords,
+  type SidebarMenuAction,
+} from "./sidebar-menu";
+import { Keymap } from "../core/keymap";
 import { paneEditorUnavailable } from "../core/pane-editor";
 import { SpaceCard } from "./space-card";
 import { WORKSPACE_PREFIX, nestTabs, spaceNodes, type SpaceData } from "./space-nodes";
@@ -112,6 +119,7 @@ export function isDoubleClick(
 })
 export class Sidebar {
   protected readonly machines = inject(Machines);
+  private readonly keymap = inject(Keymap);
   private readonly editor = inject(ExternalEditor);
   private readonly taskCleanup = inject(TaskFolderCleanup);
   /** Ids of the panes that have an open view. */
@@ -188,26 +196,21 @@ export class Sidebar {
 
   /** The entries of the open menu as the shared menu shows them. */
   protected menuGroups(kind: SidebarMenuAction["kind"], id: string): MenuGroup[] {
-    const groups: MenuGroup[] = this.menuItems(kind, id).map((g) => ({
-      id: g.id,
-      label: g.label,
-      items: g.items.map((i) => ({ id: i.action, label: i.label, disabled: i.disabled })),
-    }));
-    if (kind !== "workspace") {
-      const snippets = snippetMenuGroup(this.settings.settings().snippets, this.paneOf(id));
-      return snippets ? [...groups, snippets] : groups;
+    const builtin = withChords(this.menuItems(kind, id), (a) => this.keymap.label(a));
+    if (kind === "workspace") {
+      const blocked = this.machines.blockedReason(id);
+      return spaceMenuGroups(builtin, cardMenuGroups(id, this.cardMenu), blocked);
     }
-    return [...groups, ...cardMenuGroups(id, this.cardMenu)];
+    const snippets = snippetMenuGroup(this.settings.settings().snippets, this.paneOf(id));
+    return paneMenuGroups(builtin, snippets);
   }
 
   private get cardMenu() {
     return {
       ui: this.ui,
-      sort: this.sort,
       dir: (id: string) => spaceDirOf(this.store.allSpaces(), id),
       repo: (id: string) => spaceCommonDir(this.store.allSpaces(), id),
       configure: (id: string) => this.configOpened.emit(id),
-      chooseSort: (mode: string) => this.chooseSort(mode),
     };
   }
 
@@ -236,13 +239,19 @@ export class Sidebar {
   }
 
   /** Where the color menu of a repository is open (#1433); `null` when closed. */
-  protected readonly colorMenuAt = signal<{ repo: string; x: number; y: number } | null>(null);
+  protected readonly colorMenuAt = signal<{
+    repo: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   /** Opens after the space menu is gone, so closing this one returns the focus to its opener. */
   private openColorMenu(spaceId: string, at: { x: number; y: number }): void {
     const repo = spaceCommonDir(this.store.allSpaces(), spaceId);
     if (!repo) return;
-    afterNextRender(() => this.colorMenuAt.set({ repo, ...at }), { injector: this.injector });
+    afterNextRender(() => this.colorMenuAt.set({ repo, ...at }), {
+      injector: this.injector,
+    });
   }
 
   protected colorGroups(repo: string): MenuGroup[] {
@@ -291,7 +300,10 @@ export class Sidebar {
     if (!dropAllowed(this.store.spaces(), source, workspaceId)) return;
     event.preventDefault();
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    this.dropMark.set({ id: workspaceId, after: event.clientY > box.top + box.height / 2 });
+    this.dropMark.set({
+      id: workspaceId,
+      after: event.clientY > box.top + box.height / 2,
+    });
   }
 
   protected drop(event: DragEvent, workspaceId: string): void {
@@ -358,7 +370,10 @@ export class Sidebar {
     }
     event.preventDefault();
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    this.tabMark.set({ pane: pane.terminal_id, after: event.clientY > box.top + box.height / 2 });
+    this.tabMark.set({
+      pane: pane.terminal_id,
+      after: event.clientY > box.top + box.height / 2,
+    });
   }
 
   protected tabDrop(event: DragEvent, row: PaneRow): void {

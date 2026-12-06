@@ -30,6 +30,7 @@ use answers::{applied, laid_out, trust_answer};
 use snapshot_terminal::{number, snapshot_terminal, tabs_of};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
+mod agent_start;
 mod answers;
 mod snapshot_terminal;
 mod stream_closed;
@@ -461,9 +462,8 @@ impl Backend for PoimenBackend {
                 },
                 ratio,
                 cwd: cwd.map(str::to_owned),
-                name: None,
-                command: None,
                 env: self.terminal_env(),
+                ..Default::default()
             })
             .map_err(text)?;
         Ok(Some(terminal.id))
@@ -482,7 +482,6 @@ impl Backend for PoimenBackend {
             .split(&TabSplit {
                 terminal_id: old.id.clone(),
                 direction: wire::SplitDirection::Right,
-                ratio: None,
                 cwd: Some(old.cwd.clone()),
                 name: Some(old.name.clone()),
                 command: old.program.clone().map(|p| {
@@ -491,6 +490,7 @@ impl Backend for PoimenBackend {
                     argv
                 }),
                 env: self.terminal_env(),
+                ..Default::default()
             })
             .map_err(text)?;
         self.client.close_terminal(&old.id).map_err(text)?;
@@ -550,29 +550,17 @@ impl Backend for PoimenBackend {
         self.client.input(terminal_id, text_).map_err(text)
     }
 
-    /// Runs the agent in the terminal and returns when its `SessionStart` report arrives (30 s); a kind
-    /// without hooks returns once the command is typed (it shows no status).
-    /// A name renames the terminal; without one the terminal keeps its name.
+    /// Runs the agent in the terminal (`agent_start.rs`); a name renames the terminal, without one
+    /// the terminal keeps its name.
     fn agent_start(
         &self,
         terminal_id: &str,
         kind: &str,
         name: Option<&str>,
         args: &[String],
+        account: Option<&crate::backend::AccountChoice>,
     ) -> Result<(), String> {
-        // Only a kind with hooks reports `SessionStart`; any other would time out although it runs.
-        if poimen_protocol::HOOK_KINDS.contains(&kind) {
-            self.client
-                .start_agent(terminal_id, kind, args, agent::START_TIMEOUT)
-                .map(drop)
-        } else {
-            self.client
-                .start_unreported(terminal_id, kind, args)
-                .map(|()| {
-                    lock(&self.unreported).insert(terminal_id.to_owned());
-                })
-        }
-        .map_err(|e| e.to_string())?;
+        agent_start::start(self, terminal_id, kind, args, account)?;
         match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(name) => self.agent_rename(terminal_id, Some(name)),
             None => Ok(()),
@@ -2113,7 +2101,7 @@ mod tests {
     #[test]
     fn a_prompt_to_an_agent_started_without_hooks_is_typed() {
         let (backend, log, _dir) = agent_backend("prompt-unreported", None);
-        backend.agent_start("t1", "aider", None, &[]).unwrap();
+        backend.agent_start("t1", "aider", None, &[], None).unwrap();
         lock(&log).clear();
         let outcome = backend.agent_prompt("t1", "hi");
         assert!(
@@ -2136,7 +2124,9 @@ mod tests {
     #[test]
     fn starting_in_a_terminal_that_has_an_agent_is_refused_untouched() {
         let (backend, log, _dir) = agent_backend("start-busy", Some("idle"));
-        let err = backend.agent_start("t1", "claude", None, &[]).unwrap_err();
+        let err = backend
+            .agent_start("t1", "claude", None, &[], None)
+            .unwrap_err();
         assert!(err.contains("already has an agent"));
         assert!(!typed(&log));
     }

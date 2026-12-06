@@ -856,11 +856,7 @@ fn split(app: &mut App, client: &Client, tx: &Sender<Msg>, direction: SplitDirec
     let params = TabSplit {
         terminal_id: id,
         direction,
-        ratio: None,
-        cwd: None,
-        name: None,
-        command: None,
-        env: Default::default(),
+        ..Default::default()
     };
     match client.split(&params) {
         Ok((_, terminal)) => {

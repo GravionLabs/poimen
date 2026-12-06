@@ -14,6 +14,36 @@ Today you (or a lead agent) keep the order between the repositories: start the l
   env -u AGENT_EVENTS_DIR deliver-loop --milestone M005
   ```
 
+## Several loops: a GitHub App for the sessions
+
+GitHub limits the REST requests of one login to 5000 per hour.
+Every loop of a login spends from the same budget, so three loops on one login can exhaust it, and then the loops wait ten minutes and more.
+A GitHub App has its own limit per installation, not per repository, so loops that act through the app do not use the login's budget.
+
+The setup is one wizard, <a href="/examples/setup-deliver-app.sh" download>`setup-deliver-app.sh`</a>, to download and run in a terminal:
+
+```sh
+bash setup-deliver-app.sh                      # GravionLabs poimen nixe skills
+bash setup-deliver-app.sh GravionLabs poimen   # owner, then the repositories
+```
+
+It walks you through five steps:
+
+1. Create the app *GravionLabs deliver* on GitHub: no webhook, read and write on contents, issues and pull requests, installable on this account only.
+2. Copy its App ID.
+3. Generate a private key; the wizard moves the downloaded `.pem` to `~/.config/gravionlabs/deliver-app.pem` with mode 600.
+4. Install the app on the repositories.
+5. Check that GitHub gives a token for each repository, then write `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` to `~/.config/gravionlabs/deliver-app.env`.
+
+A loop reads these variables from its environment, so a loop started from poimen needs them loaded first:
+
+```sh
+set -a; . ~/.config/gravionlabs/deliver-app.env; set +a
+deliver-loop --milestone M005
+```
+
+The wizard can add the first line to `~/.zshrc` instead, so every new shell loads them; a running loop keeps the environment it started with.
+
 ## Loops in panes
 
 Each loop runs in a terminal of its repository's space, where you can watch it and stop it.

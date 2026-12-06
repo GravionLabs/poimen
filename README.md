@@ -174,6 +174,9 @@ The read tools:
 
 To lead other agents with these tools (when to split, one worktree per worker, wait instead of polling, a blocked worker) install the short `poimen-lead` skill of [GravionLabs/skills](https://github.com/GravionLabs/skills/tree/main/skills/delivery/poimen-lead); it needs no CLI.
 
+With `"mcp": {"skills": true}` in `config.json` (off by default) `poimen mcp` serves its own orchestration skill over the MCP Skills extension (`skill://poimen-orchestrate/SKILL.md`, the files of `poimen skills get poimen`, compiled into the binary).
+This repository is the source of truth for the text of that skill (`src-tauri/crates/poimen-console/skills/`, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
+
 The write tools act freely in the space of the agent that calls them.
 For any other space poimen asks you in the app (who asks, what, where) and the call waits up to 60 s; declined, no answer, poimen closed or an agent outside a poimen terminal are refused.
 Every write shows in the notification center with the calling terminal.

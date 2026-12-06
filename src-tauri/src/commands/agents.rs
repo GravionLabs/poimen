@@ -7,7 +7,8 @@ use poimen_core::{agent_actions, git, trust};
 use crate::commands::settings::get_settings;
 use crate::{Shared, SharedMachines, on_routed};
 
-/// Starts a supported agent in an existing pane at a shell prompt; can take a while.
+/// Starts a supported agent in an existing pane at a shell prompt, with an account when one is
+/// chosen (#1351); can take a while.
 #[tauri::command]
 pub(crate) async fn agent_start(
     backend: State<'_, Shared>,
@@ -16,12 +17,13 @@ pub(crate) async fn agent_start(
     kind: String,
     name: Option<String>,
     args: Vec<String>,
+    account: Option<crate::backend::AccountChoice>,
 ) -> Result<(), String> {
     on_routed(
         backend.inner(),
         machines.inner(),
         &terminal_id,
-        move |b, id| b.agent_start(id, &kind, name.as_deref(), &args),
+        move |b, id| b.agent_start(id, &kind, name.as_deref(), &args, account.as_ref()),
     )
     .await
 }

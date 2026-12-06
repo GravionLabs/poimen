@@ -87,6 +87,45 @@ pub(crate) async fn github_pr_merge(
     })?
 }
 
+/// Turns on auto-merge of a pull request (explicit user input only): GitHub merges it once the
+/// requirements are met.
+#[tauri::command]
+pub(crate) async fn github_pr_auto_merge(
+    client: State<'_, GithubClient>,
+    root: String,
+    number: u64,
+    method: github_pulls::MergeMethod,
+    delete_branch: bool,
+) -> Result<(), github::GhError> {
+    let client = client.inner().clone();
+    let root = github_pulls::expand_home(&root, home_dir().as_deref());
+    tauri::async_runtime::spawn_blocking(move || {
+        github_pulls::run_auto_merge(&client, &root, number, method, delete_branch)
+    })
+    .await
+    .map_err(|e| github::GhError::Other {
+        message: e.to_string(),
+    })?
+}
+
+/// Cancels the auto-merge of a pull request.
+#[tauri::command]
+pub(crate) async fn github_pr_disable_auto_merge(
+    client: State<'_, GithubClient>,
+    root: String,
+    number: u64,
+) -> Result<(), github::GhError> {
+    let client = client.inner().clone();
+    let root = github_pulls::expand_home(&root, home_dir().as_deref());
+    tauri::async_runtime::spawn_blocking(move || {
+        github_pulls::run_disable_auto_merge(&client, &root, number)
+    })
+    .await
+    .map_err(|e| github::GhError::Other {
+        message: e.to_string(),
+    })?
+}
+
 /// Re-runs the failed jobs of the failed runs of the head commit; answers the number of runs.
 #[tauri::command]
 pub(crate) async fn github_pr_rerun(

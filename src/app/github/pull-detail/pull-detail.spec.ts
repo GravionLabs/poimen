@@ -99,6 +99,8 @@ const DETAIL: PullDetail = {
   viewerCanMergeAsAdmin: false,
   headSha: "0123456789abcdef",
   mergeMethods: ["squash", "rebase"],
+  autoMergeAllowed: true,
+  autoMerge: null,
   mergeBlock: null,
   reviewers: ["octocat"],
   labels: ["bug"],
@@ -438,6 +440,8 @@ describe("merge, re-run and people", () => {
 
   async function open(detail: Partial<PullDetail> = {}) {
     tauri.answer("github_pr_merge", () => null);
+    tauri.answer("github_pr_auto_merge", () => null);
+    tauri.answer("github_pr_disable_auto_merge", () => null);
     tauri.answer("github_pr_rerun", () => 2);
     tauri.answer("github_pr_edit", () => null);
     tauri.answer("github_labels", () => ["bug", "github"]);
@@ -521,6 +525,45 @@ describe("merge, re-run and people", () => {
     expect(tauri.calls("github_pr_merge")).toEqual([
       { root: "/src/n", number: 1, method: "rebase", deleteBranch: true },
     ]);
+  });
+
+  it("confirms 'Merge when ready' with the method, base branch and a note, even while blocked", async () => {
+    const { fixture, el } = await open({
+      mergeStateStatus: "BLOCKED",
+      mergeBlock: "Required reviews or checks are missing.",
+    });
+    q(el, "[data-testid=pr-auto-merge]")!.click();
+    fixture.detectChanges();
+    expect(tauri.calls("github_pr_auto_merge")).toHaveLength(0);
+    const text = q(el, "[data-testid=merge-confirm]")!.textContent!;
+    expect(text).toContain("main");
+    expect(text).toContain("Squash and merge");
+    expect(q(el, "[data-testid=auto-merge-note]")!.textContent).toContain("without asking again");
+    q(el, "[data-testid=merge-submit]")!.click();
+    await fixture.whenStable();
+    expect(tauri.calls("github_pr_auto_merge")).toEqual([
+      { root: "/src/n", number: 1, method: "squash", deleteBranch: true },
+    ]);
+    expect(tauri.calls("github_pr_merge")).toHaveLength(0);
+  });
+
+  it("hides 'Merge when ready' when the repository does not allow auto-merge", async () => {
+    const { el } = await open({ autoMergeAllowed: false });
+    expect(q(el, "[data-testid=pr-auto-merge]")).toBeNull();
+  });
+
+  it("hides 'Merge when ready' without viewerCanUpdate", async () => {
+    const { el } = await open({ viewerCanUpdate: false });
+    expect(q(el, "[data-testid=pr-auto-merge]")).toBeNull();
+  });
+
+  it("shows an auto-merge that is on and cancels it", async () => {
+    const { fixture, el } = await open({ autoMerge: "rebase" });
+    expect(q(el, "[data-testid=pr-auto-merge]")).toBeNull();
+    expect(q(el, "[data-testid=auto-merge-state]")!.textContent).toContain("Rebase and merge");
+    q(el, "[data-testid=pr-auto-merge-cancel]")!.click();
+    await fixture.whenStable();
+    expect(tauri.calls("github_pr_disable_auto_merge")).toEqual([{ root: "/src/n", number: 1 }]);
   });
 
   it("can keep the branch and cancel without sending", async () => {

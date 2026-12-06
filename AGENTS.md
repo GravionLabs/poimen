@@ -73,11 +73,15 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
 - Space panel on the right: Files, Changes and Checks of the active space; the pane editor keeps its tree, both trees are one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
 - Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
-- A worktree start needs no confirmation once the user allowed it: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
+- A worktree start needs no confirmation once allowed: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
 - Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
-- Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repository on one branch, server-owned `repos` record, `repoGroups[]` in the user config (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
-- Azure DevOps through the `az` CLI, source roots in the user config, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
+- Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repo on one branch, `repoGroups[]` (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
+- Azure DevOps via the `az` CLI, source roots, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
+- Accounts per agent provider: a config directory per account, no token (proposed, [ADR 0031](docs/adr/0031-accounts-per-agent-provider.md)).
+- Browser pane: CDP to an installed browser over a pipe (proposed, [ADR 0032](docs/adr/0032-browser-pane-for-agents.md)).
+- Limit-aware pause of agents per harness account: a limit reading per account, a start gate, a pause at a turn boundary, a signal as last resort (proposed, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)).
+- Starts in another space without asking: `start_shell`, `start_agent` without a worktree, `create_space`, behind a setting, limit shared with ADR 0026; supersedes ADR 0012 in part (proposed, [ADR 0034](docs/adr/0034-starts-in-another-space-without-asking-behind-a-setting.md)).
 
 ## Verification
 
@@ -105,6 +109,4 @@ Run it alone and first (it takes seconds, no build): after a change near a limit
 - Work is integrated on `release/next`: every PBI branch is cut from it and its PR targets it (squash); `main` only receives the release PR (merge commit).
   `release.yml` versions with GitVersion, writes `CHANGELOG.md` with git-cliff and tags `v<version>`.
   README "Releases" has the rules.
-- Release flow: release review -> pre-release (`release.yml` dispatched on `release/next`, the channel comes from the branch: `v<version>-rc<nnn>`, GitHub pre-release, installers without MSI and RPM, no commit, no changelog, no issue closing) built as **Poimen RC** (`POIMEN_CHANNEL=rc` and the overlay `src-tauri/tauri.rc.conf.json`: identifier `dev.gravionlabs.poimen.rc`, `mainBinaryName` `poimen-rc`, sidecar `poimen-server-rc` from `scripts/prepare-sidecar.sh`, no updater artifacts or endpoint), installed next to the stable app; `RC` in the window title (`lib.rs::window_title`, `core/backend.ts::windowTitle`) and the status bar (`app_channel`) -> release PR open at once -> manual RC test beside it (`docs/manual-acceptance.md`) -> bugs in the milestone while the release PR is open become a new RC, otherwise they go to the next milestone -> human merge of the release PR.
-  GitVersion (`tag-prefix`) and git-cliff (`tag_pattern`) ignore `-rc` tags; `releases/latest` ignores pre-releases (`docs/updater.md`).
-  A dispatch on any other branch builds `-beta<nnn>` installers as workflow artifacts (no tag, release or commit).
+- Release flow (pre-release, Poimen RC, the RC test, the release PR): `docs/agents/ci-and-releases.md`.

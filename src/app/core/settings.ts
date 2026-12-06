@@ -20,6 +20,8 @@ import {
 import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
 import { parseSourceRoots, type SourceRoot } from "./source-roots-model";
+import { parseAccounts, type Account } from "./accounts";
+export { parseHarnesses, type HarnessInfo } from "./harnesses";
 import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
 import {
@@ -107,49 +109,6 @@ export const DEFAULT_TASKS: TaskModes = {
   ],
   worktreeDir: ".worktrees",
 };
-
-/** An agent harness with its availability (`get_harnesses`, wire shape of `harness.rs`). */
-export interface HarnessInfo {
-  id: string;
-  command: string[];
-  models: string[];
-  defaultModel: string | null;
-  /** Text typed at the agent's prompt to end its session. */
-  exitInput: string | null;
-  /** Argv template appended to the command to resume a session (`{session}`); empty: none. */
-  resumeArgs: string[];
-  /** Argv template appended to the command for a headless one-shot call (`{prompt}`); empty: none. */
-  printArgs: string[];
-  /** The agent runs a skill typed as `/<skill>` (the palette Skills tab sends to such agents). */
-  slashSkills: boolean;
-  /** The program was found on the `PATH` of a child. */
-  available: boolean;
-}
-
-/** The harnesses of a `get_harnesses` answer; malformed entries are skipped. */
-export function parseHarnesses(raw: unknown): HarnessInfo[] {
-  if (!Array.isArray(raw)) return [];
-  const strings = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  return raw.flatMap((item): HarnessInfo[] => {
-    if (typeof item !== "object" || item === null) return [];
-    const r = item as Record<string, unknown>;
-    if (typeof r["id"] !== "string") return [];
-    return [
-      {
-        id: r["id"],
-        command: strings(r["command"]),
-        models: strings(r["models"]),
-        defaultModel: typeof r["defaultModel"] === "string" ? r["defaultModel"] : null,
-        exitInput: typeof r["exitInput"] === "string" ? r["exitInput"] : null,
-        resumeArgs: strings(r["resumeArgs"]),
-        printArgs: strings(r["printArgs"]),
-        slashSkills: r["slashSkills"] === true,
-        available: r["available"] === true,
-      },
-    ];
-  });
-}
 
 /** When an agent action is offered (`When` of `agent_actions.rs`); every given condition must hold. */
 export interface AgentActionWhen {
@@ -308,6 +267,8 @@ export interface Settings {
   repoGroups: RepoGroup[];
   /** `sourceRoots`: directories of one organization's repositories, per machine (#1715). */
   sourceRoots: SourceRoot[];
+  /** `accounts`: named configuration directories per agent (ADR 0031, #1351), never a token. */
+  accounts: Account[];
   /** `sounds`: what plays when an agent is blocked or done and not viewed. */
   sounds: SoundSettings;
   /** `usage`: which provider limits the status bar asks for (#784). */
@@ -433,6 +394,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snippets: [],
   repoGroups: [],
   sourceRoots: [],
+  accounts: [],
   sounds: { blocked: false, done: false },
   usage: { claude: true },
   palette: DEFAULT_PALETTE,
@@ -514,6 +476,7 @@ export function parseSettings(raw: unknown): Settings {
     snippets: parseSnippets(r["snippets"]),
     repoGroups: parseRepoGroups(r["repoGroups"]),
     sourceRoots: parseSourceRoots(r["sourceRoots"]),
+    accounts: parseAccounts(r["accounts"]),
     sounds: parseSounds(r["sounds"]),
     usage: parseUsage(r["usage"]),
     palette: parsePalette(r["palette"]),
@@ -770,6 +733,11 @@ export class SettingsStore {
       Object.entries(this._settings().trustedProjects).filter(([r]) => r !== root),
     );
     await this.write({ trustedProjects: rest }, "the revoked project", "revoke_project", { root });
+  }
+
+  /** Shows a change a command has written already; the file watcher confirms it. */
+  patch(patch: Partial<Settings>): void {
+    this._settings.update((s) => ({ ...s, ...patch }));
   }
 
   /** Optimistic write: applies `patch`, calls `command`, goes back and reports a failure. */

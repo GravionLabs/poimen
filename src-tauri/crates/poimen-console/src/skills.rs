@@ -10,6 +10,9 @@ use crate::cli::SkillsCommand;
 /// One guide: the core text and its named references.
 pub struct Guide {
     pub topic: &'static str,
+    /// The name of the same skill over MCP (`skill://<name>/SKILL.md`, #1303).
+    pub skill: &'static str,
+    pub description: &'static str,
     pub summary: &'static str,
     pub text: &'static str,
     pub references: &'static [(&'static str, &'static str)],
@@ -17,6 +20,8 @@ pub struct Guide {
 
 pub const GUIDES: &[Guide] = &[Guide {
     topic: "poimen",
+    skill: "poimen-orchestrate",
+    description: "Lead other agents through poimen: start workers in spaces and worktrees, wait for them, read and report their results, and the grant rules. Use when a task splits across agents.",
     summary: "poimen console: spaces, tabs, terminals, agent sessions and the MCP server",
     text: include_str!("../skills/poimen/GUIDE.md"),
     references: &[

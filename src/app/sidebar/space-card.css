@@ -95,8 +95,8 @@
   color: var(--h-text-muted-color);
 }
 
-/* The memory or CPU chip of the space's details line: the text of the chip as a button. */
-.res-link {
+/* The memory or CPU value of the space's details line: text, not a control (#1763). */
+.res-value {
   height: auto;
   min-height: 0;
   padding: 0;

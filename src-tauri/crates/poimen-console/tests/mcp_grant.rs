@@ -639,11 +639,12 @@ fn an_answer_cannot_add_worktrees_that_were_not_asked() {
 }
 
 #[test]
-fn a_grant_does_not_cover_a_start_that_reports_no_status() {
-    let f = fixture("hookless");
-    let (home, _) = opencode::home(&f._dir.join("."));
-    let (_, _seen) = grant(&f, &[&f.api], &["start_agent"], 1);
-    let asked = answer_confirm(&f, false);
+fn a_grant_covers_an_opencode_start_and_counts_it_now_that_it_reports() {
+    // opencode reports through its plugin (#1382): the start is waited for like Claude Code's,
+    // the grant covers it without a question and its limit counts it.
+    let f = fixture("opencode");
+    let (home, seen_args) = opencode::home(&f._dir.join("."));
+    let (_, seen) = grant(&f, &[&f.api], &["start_agent"], 1);
     let env = Env {
         terminal_id: Some(&f.lead),
         home: Some(home),
@@ -654,10 +655,13 @@ fn a_grant_does_not_cover_a_start_that_reports_no_status() {
         "params": {"name": "start_agent", "arguments": {"space": f.api, "harness": "opencode"}}});
     let mut out = Vec::new();
     mcp::serve_with(&f.client, &env, Cursor::new(format!("{msg}\n")), &mut out).unwrap();
-    let Event::AgentConfirmRequested { text, .. } = asked.join().unwrap() else {
-        unreachable!()
-    };
-    assert!(text.contains("grant cannot count it"), "{text}");
-    let answer = String::from_utf8(out).unwrap();
-    assert!(answer.contains("declined"), "{answer}");
+    let line = String::from_utf8(out).unwrap();
+    let r = serde_json::from_str::<Value>(line.lines().next().unwrap()).unwrap()["result"].clone();
+    assert_eq!(r["isError"], Value::Null, "{r}");
+    assert_eq!(r["structuredContent"]["status"], "idle", "{r}");
+    assert_eq!(r["structuredContent"]["note"], Value::Null, "{r}");
+    opencode::arguments(&seen_args);
+    no_question(&seen);
+    let info = &f.client.agent_grants().unwrap().grants[0];
+    assert_eq!((info.running, info.max_agents), (1, 1));
 }

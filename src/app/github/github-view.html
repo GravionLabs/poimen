@@ -197,6 +197,14 @@
                             @if (row.isDraft) {
                               <span class="badge badge-neutral" data-testid="draft">Draft</span>
                             }
+                            @if (row.autoMerge) {
+                              <span
+                                class="badge badge-neutral"
+                                data-testid="auto-merge"
+                                [hx-tooltip]="'Auto-merge on: ' + row.autoMerge"
+                                >Auto-merge</span
+                              >
+                            }
                             @if (stacked(row)) {
                               <span
                                 class="badge badge-neutral"

@@ -10,6 +10,8 @@
 //! refuse with the reason. The target space is the id the server holds for the target, never a
 //! name the agent supplies.
 
+mod confirm_task;
+mod discover;
 mod events;
 mod events_stream;
 mod grant;
@@ -22,8 +24,10 @@ mod run_writer;
 mod runs;
 mod screen;
 mod shell;
+mod skills;
 mod space;
 mod start;
+mod start_cwd;
 mod stop;
 mod tasks;
 mod terminal;
@@ -41,7 +45,7 @@ use terminal::{space_totals, terminal_detail, terminal_json, with_resources};
 
 use poimen_client::Client;
 use poimen_client::agent::{
-    self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_as,
+    self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_with,
 };
 use poimen_client::protocol::{AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState};
 use poimen_core::{agent_events, harness};
@@ -255,7 +259,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         .and_then(|m| m.get(META_VERSION))
         .and_then(Value::as_str);
     if method == "server/discover" {
-        return Some(result(id, stateless(discover())));
+        return Some(result(id, stateless(discover::discover(env))));
     }
     let Some(wanted) = wanted else {
         return Some(handle_legacy(client, env, id, method, &params));
@@ -266,7 +270,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             UNSUPPORTED_VERSION,
             &format!("unsupported protocol version `{wanted}`"),
         );
-        e["error"]["data"] = json!({"supported": supported_versions()});
+        e["error"]["data"] = json!({"supported": discover::supported_versions()});
         return Some(e);
     }
     Some(match method {
@@ -276,34 +280,30 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             if tasks::declared(&params) && tasks::is_task_tool(name) {
                 return Some(tasks::create(id, &params));
             }
+            let args = params.get("arguments").unwrap_or(&Value::Null);
+            if tasks::declared(&params) && confirm_task::is_task_tool(name, args) {
+                return Some(confirm_task::tools_call(client, env, id, &params));
+            }
             match tools_call(client, env, &params) {
                 Ok(v) => result(id, stateless(v)),
                 Err(m) => error(id, -32602, &m),
             }
         }
+        m if skills::handles(env, m) => skills::answer(id, m, &params, stateless),
         "events/list" => result(id, stateless(events::list())),
         "events/poll" => match events::poll(env, &params) {
             Ok(v) => result(id, stateless(v)),
             Err(e) => e.response(id),
         },
+        "tasks/get" | "tasks/cancel" if tasks::declared(&params) && confirm_task::owns(&params) => {
+            match method {
+                "tasks/get" => confirm_task::get(client, env, id, &params),
+                _ => confirm_task::cancel(client, env, id, &params),
+            }
+        }
         "tasks/get" => tasks::get(client, env, id, &params),
         "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
-    })
-}
-
-fn supported_versions() -> Vec<&'static str> {
-    std::iter::once(STATELESS_VERSION)
-        .chain(PROTOCOL_VERSIONS)
-        .collect()
-}
-
-/// The answer of `server/discover`: revisions, capabilities and server info.
-fn discover() -> Value {
-    json!({
-        "supportedVersions": supported_versions(),
-        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}, events::EXTENSION: {"listChanged": false}}},
-        "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
     })
 }
 
@@ -322,6 +322,8 @@ fn tools_call(client: &Client, env: &Env, params: &Value) -> Result<Value, Strin
         Ok(v) => Ok(tool_ok(&v)),
         Err(Fail::Unknown) => Err(format!("unknown tool `{name}`")),
         Err(Fail::Tool(m)) => Ok(tool_error(&m)),
+        // Only a call that declared the Tasks extension opens a question (`confirm_task`).
+        Err(Fail::Pending(_)) => Ok(tool_error("the write waits for the user's answer")),
     }
 }
 
@@ -338,12 +340,13 @@ fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &V
                 id,
                 json!({
                     "protocolVersion": version,
-                    "capabilities": {"tools": {}},
+                    "capabilities": skills::legacy_capabilities(env),
                     "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
                 }),
             )
         }
         "ping" => result(id, json!({})),
+        m if skills::handles(env, m) => skills::answer(id, m, params, |v| v),
         "tools/list" => result(id, json!({"tools": tools()})),
         "tools/call" => match tools_call(client, env, params) {
             Ok(v) => result(id, v),
@@ -431,19 +434,21 @@ fn tools() -> Value {
         },
         {
             "name": "start_agent",
-            "description": "Starts an agent in a new terminal of a space. A harness without hooks (opencode) returns once its command is typed, with status `unknown`, and always asks where a grant would cover it. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. Without `worktree`, in your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open). With `worktree` see there: a new worktree needs no confirmation once the user allowed that.",
+            "description": "Starts an agent in a new terminal of a space. A harness without hooks returns once its command is typed, with status `unknown`, and always asks where a grant would cover it. With a `prompt` the answer names its `dispatch` id, which the prompt carries for `report_done`. Without `worktree`, in your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s, refused when declined, not answered, or poimen is not open). With `worktree` see there: a new worktree needs no confirmation once the user allowed that.",
             "inputSchema": {"type": "object", "properties": {
                 "space": {"type": "string", "description": "Space id; your own space when absent."},
                 "harness": {"type": "string", "description": "A harness id of the user's config, e.g. claude or copilot."},
                 "model": {"type": "string", "description": "A model of the harness."},
                 "prompt": {"type": "string", "description": "The first prompt of the agent."},
                 "name": {"type": "string", "description": "The name of the new terminal; the harness id by default."},
-                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default) or {branch: name}. An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A start that creates a new worktree needs no confirmation and no grant, in any space, once the user allowed it: the first worktree start asks the user once (the answer is saved; a setting of poimen changes it and the limit). Such a worker counts as yours: prompt_agent and stop_terminal on it need no confirmation. At most the set number (default 4) of agents started this way, with the agents those workers start, run at once; a start over the limit is refused, wait for one to finish or close its terminal. Every such start shows in the user's notification center. A start your grant (request_grant with `worktrees`) covers follows the grant instead, and its new space joins the grant. Reusing an existing worktree needs no question only when everything open on it is your own worker (or, under a grant, already in the grant); any other reuse asks per call. When the user did not allow it, a worktree start asks per call, also from your own space. Close the agent's terminal with stop_terminal when its work is done. A worktree this start created is also cleaned up by poimen (setting agents.removeFinishedWorktrees): two minutes after its agents are done and it is detached, or its branch is merged or deleted on the remote, its terminals are closed (wait_any answers `gone`) and it is removed with the local branch, so read a report_done report right away; with uncommitted changes, unpushed commits or a terminal that still works it stays. The answer names the space, the worktree path and the branch.",
+                "cwd": {"type": "string", "description": "Working directory: an absolute path of an existing directory inside the directory of `space`, e.g. a repository below a space on a root folder; the space directory by default. Not with `worktree`."},
+                "worktree": {"type": "object", "description": "Start in a task worktree of the repository of `space` (or your own space): {issue: number, title?, mode?} (the task mode, `agent` by default), {branch: name}, or {ref: commit or ref} for a new worktree detached at that commit with no branch (a reviewer's start on the head of a pull request; a ref not known locally, e.g. refs/pull/N/head, is fetched from origin first, a ref still unknown is refused and nothing is created). An existing worktree of that branch is reused, never changed. The agent opens in `space` itself, in a tab of its own with the worktree as its directory (ADR 0025); give it a `name` such as `#12 implement`. With `new_space` it opens in a new space on the worktree instead. A start that creates a new worktree needs no confirmation and no grant, in any space, once the user allowed it: the first worktree start asks the user once (the answer is saved; a setting of poimen changes it and the limit). Such a worker counts as yours: prompt_agent and stop_terminal on it need no confirmation. At most the set number (default 4) of agents started this way, with the agents those workers start, run at once; a start over the limit is refused, wait for one to finish or close its terminal. Every such start shows in the user's notification center. A start your grant (request_grant with `worktrees`) covers follows the grant instead, and its new space joins the grant. Reusing an existing worktree needs no question only when everything open on it is your own worker (or, under a grant, already in the grant); any other reuse asks per call. When the user did not allow it, a worktree start asks per call, also from your own space. Close the agent's terminal with stop_terminal when its work is done. A worktree this start created is also cleaned up by poimen (setting agents.removeFinishedWorktrees): two minutes after its agents are done and it is detached, or its branch is merged or deleted on the remote, its terminals are closed (wait_any answers `gone`) and it is removed with the local branch, so read a report_done report right away; with uncommitted changes, unpushed commits or a terminal that still works it stays. The answer names the space, the worktree path and the branch (null for a detached one).",
                     "properties": {
                         "issue": {"type": "integer"},
                         "title": {"type": "string"},
                         "mode": {"type": "string"},
-                        "branch": {"type": "string"}
+                        "branch": {"type": "string"},
+                        "ref": {"type": "string"}
                     }},
                 "new_space": {"type": "boolean", "default": false, "description": "With `worktree`: open the agent in a new space on the worktree instead of in `space`."}
             }, "required": ["harness"]},
@@ -508,6 +513,8 @@ fn tools() -> Value {
 enum Fail {
     Unknown,
     Tool(String),
+    /// The question is open in the app; the call answers a task (#1601).
+    Pending(confirm_task::Pending),
 }
 
 impl<E: std::fmt::Display> From<E> for Fail {
@@ -648,8 +655,17 @@ fn authorize_as(client: &Client, env: &Env, ask: &WriteAsk<'_>) -> Result<Author
         grant: held.as_ref().map(|h| h.grant.as_str()),
         ..*ask
     };
-    authorize_write_as(client, env.terminal_id, &ask, env.confirm_wait).map_err(|e| match e {
+    let mut confirm = |asked: &_| confirm_task::confirm(client, env, asked);
+    let allowed = authorize_write_with(
+        client,
+        env.terminal_id,
+        &ask,
+        env.confirm_wait,
+        &mut confirm,
+    );
+    allowed.map_err(|e| match e {
         WriteError::Refused(m) => Fail::Tool(m),
+        WriteError::Pending(id) => confirm_task::pending_confirm(&id, env),
         WriteError::GrantLost { message, .. } => Fail::Tool(match held.as_ref() {
             // The refusal stands whether or not the attention could be written.
             Some(h) => match lead::raise_grant_lost(client, env, h) {

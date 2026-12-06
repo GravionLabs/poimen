@@ -22,8 +22,11 @@ use serde_json::{Value, json};
 #[path = "mcp_write/group.rs"]
 mod group;
 #[cfg(unix)]
-#[path = "mcp_write/hookless.rs"]
-mod hookless;
+#[path = "mcp_write/opencode_start.rs"]
+mod opencode_start;
+
+#[path = "mcp_write/start_cwd.rs"]
+mod start_cwd;
 
 struct Fixture {
     dir: ServerDir,

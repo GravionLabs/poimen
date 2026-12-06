@@ -91,7 +91,7 @@ describe("AgentStep (#1443)", () => {
       layouts: { opencode: layout("opencode", "claude") },
     };
     const { choose, writes } = await setup({ found });
-    await choose("opencode");
+    await choose("OpenCode");
     expect(writes()).toEqual([
       ["set_space_templates", { templates: [{ name: "default", match: {}, agent: "opencode" }] }],
       ["set_spaces_layout", { layout: layout("opencode", "claude") }],

@@ -504,6 +504,7 @@ fn fail_text(f: Fail) -> String {
     match f {
         Fail::Tool(m) => m,
         Fail::Unknown => "unknown tool".into(),
+        Fail::Pending(_) => "the write waits for the user's answer".into(),
     }
 }
 

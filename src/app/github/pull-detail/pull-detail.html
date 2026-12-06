@@ -136,7 +136,7 @@
         }
       }
       @if (pulls.detail(); as d) {
-        @if (canMerge(d) || canRerun(d)) {
+        @if (canMerge(d) || canRerun(d) || canCancelAutoMerge(d)) {
           <div class="actions" role="toolbar" aria-label="Merge and checks" data-testid="merge-bar">
             @if (canMerge(d)) {
               <button
@@ -154,6 +154,39 @@
               @if (d.mergeBlock; as why) {
                 <span class="hint" data-testid="merge-reason">{{ why }}</span>
               }
+            }
+            @if (canAutoMerge(d)) {
+              <button
+                type="button"
+                hx-button
+                variant="outlined"
+                severity="secondary"
+                size="small"
+                data-testid="pr-auto-merge"
+                [disabled]="pulls.actionBusy()"
+                (click)="pulls.startAutoMerge()"
+              >
+                Merge when ready
+              </button>
+            }
+            @if (d.autoMerge; as method) {
+              <span class="hint" data-testid="auto-merge-state"
+                >Auto-merge on: {{ mergeLabels[method] }}</span
+              >
+            }
+            @if (canCancelAutoMerge(d)) {
+              <button
+                type="button"
+                hx-button
+                variant="outlined"
+                severity="secondary"
+                size="small"
+                data-testid="pr-auto-merge-cancel"
+                [disabled]="pulls.actionBusy()"
+                (click)="pulls.cancelAutoMerge()"
+              >
+                Cancel auto-merge
+              </button>
             }
             @if (canRerun(d)) {
               <button
@@ -177,10 +210,16 @@
               (submit)="$event.preventDefault(); pulls.merge()"
             >
               <p>
-                Merge #{{ row.number }} into <strong>{{ row.baseRef }}</strong> with
+                {{ m.auto ? "Merge when ready:" : "Merge" }} #{{ row.number }} into
+                <strong>{{ row.baseRef }}</strong> with
                 <strong data-testid="merge-method-label">{{ mergeLabels[m.method] }}</strong
                 >?
               </p>
+              @if (m.auto) {
+                <p class="hint" data-testid="auto-merge-note">
+                  GitHub merges as soon as the requirements are met, without asking again.
+                </p>
+              }
               <hx-field>
                 <hx-select
                   size="small"
@@ -209,7 +248,7 @@
                 data-testid="merge-submit"
                 [disabled]="pulls.actionBusy()"
               >
-                Confirm merge
+                {{ m.auto ? "Confirm merge when ready" : "Confirm merge" }}
               </button>
               <button
                 type="button"

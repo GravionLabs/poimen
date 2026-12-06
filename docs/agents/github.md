@@ -51,3 +51,7 @@ Notes on a change go here, not in `AGENTS.md`.
   `pull_request.rs` dispatches `changes_pr_state` and `changes_create_pull_request` on `Provider::of(top)`: Azure DevOps creates through `az repos pr create --source-branch --target-branch --title=… [--description=…] [--draft]` with `--organization`/`--project` (`azure_devops::Client::mutate`, uncached, clears the cache); title and body are `--flag=value`, so a text starting with `-` is never an option.
   `PullState` carries `provider` and, for Azure DevOps, `error` (`azure_pulls::error_text`: cause and fix command); the button stays and the dialog shows the error; after creation an Azure DevOps pull request does not open the GitHub tab.
   The sidebar chip opens `https://dev.azure.com/` URLs too (`isPullUrl` in `github/pulls.ts`).
+
+- Auto-merge (#1342): `autoMergeAllowed` and `autoMergeRequest` are read with the detail, `autoMergeRequest` also in the list.
+  "Merge when ready" runs `gh pr merge --auto` and does not need a clean merge state; "Cancel auto-merge" runs `--disable-auto`.
+  The merge code is in `github_pulls_merge.rs` and `pull-merge.ts`.

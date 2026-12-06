@@ -51,7 +51,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   machines [--json]                   the machines of config.json and whether their server answers
   mcp                                 a stdio MCP server for agents: read tools, start_agent,
                                       prompt_agent, wait_agent, report_done
-  integration install|uninstall|status claude|copilot|gemini [--settings <path>]
+  integration install|uninstall|status claude|copilot|gemini|codex|opencode [--settings <path>]
                                       the agent's status hooks and its `poimen mcp` entry
   doctor [--json] [--bundle <file>]   checks console, server, PTY host, state, agent hooks, tools;
                                       --bundle writes a local diagnostics file (never uploaded)

@@ -4,6 +4,7 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorView } from "@codemirror/view";
 import { choose, optionLabels, shown } from "../../testing/select";
 import { EditorTabs } from "../core/editor-tabs";
 import { Machines } from "../core/machines";
@@ -71,7 +72,10 @@ function backend(): void {
       errors: [],
     };
   });
-  tauri.answer("scripts_read", (a) => ({ path: path(file(a)), text: files.get(file(a)) ?? null }));
+  tauri.answer("scripts_read", (a) => ({
+    path: path(file(a)),
+    text: files.get(file(a)) ?? null,
+  }));
   tauri.answer("scripts_save", (a) => {
     const disk = files.get(file(a)) ?? null;
     if (disk !== a!["base"] && disk !== a!["text"]) return { status: "changed", disk };
@@ -86,7 +90,10 @@ function backend(): void {
   tauri.answer("scripts_create", (a) => {
     const name = `${String(a!["name"]).replace(/\.md$/, "")}.md`;
     if (files.has(name))
-      return { status: "refused", reason: `A file named ${name} exists already` };
+      return {
+        status: "refused",
+        reason: `A file named ${name} exists already`,
+      };
     return add(name, "---\nname: new\n---\n\nTemplate.\n");
   });
   tauri.answer("scripts_duplicate", (a) =>
@@ -107,10 +114,16 @@ async function render(spaces: Space[] = [space]) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
+      {
+        provide: UI_STORAGE,
+        useValue: { getItem: () => null, setItem: () => {} },
+      },
       {
         provide: SpacesStore,
-        useValue: { all: () => ({ spaces }), panes: signal(new Map<string, Terminal>()) },
+        useValue: {
+          all: () => ({ spaces }),
+          panes: signal(new Map<string, Terminal>()),
+        },
       },
     ],
   });
@@ -176,9 +189,31 @@ async function render(spaces: Space[] = [space]) {
     await show();
   };
   await show();
-  const raw = () => $<HTMLTextAreaElement>("[data-testid=raw]").value;
+  const raw = () => rawView().state.doc.toString();
+  const rawView = () => EditorView.findFromDOM($("[data-testid=raw]"))!;
+  /** Types into the editor of Advanced mode as the user does. */
+  const typeRaw = async (value: string) => {
+    const v = rawView();
+    v.dispatch({
+      changes: { from: 0, to: v.state.doc.length, insert: value },
+      userEvent: "input.type",
+    });
+    await show();
+  };
   const value = (name: string) => $<HTMLInputElement>(`[name=${name}]`).value;
-  return { el, $, click, type, open, reopen, changed, show, raw, value };
+  return {
+    el,
+    $,
+    click,
+    type,
+    typeRaw,
+    open,
+    reopen,
+    changed,
+    show,
+    raw,
+    value,
+  };
 }
 
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, " ").trim() ?? "";
@@ -212,6 +247,22 @@ describe("the script editor", () => {
     });
   });
 
+  it("gives the prompt its rows of height, not the height of a one-line input", async () => {
+    const view = await render();
+    await view.open("a");
+    expect(view.$<HTMLTextAreaElement>("[name=prompt]").rows).toBe(12);
+    // jsdom has no layout: the global height rule of the one-line inputs is read from the stylesheet.
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(
+      /:where\(\.hx-input\.hx-input-sm:not\(\.hx-input-group\):not\(textarea\)\) \{\s*height: var\(--control-height\)/,
+    );
+    expect(css).not.toMatch(/:not\(\.hx-input-group\)\) \{\s*height: var\(--control-height\)/);
+    // The prompt field takes the height the form has left (no layout in jsdom: the rule is read).
+    const editorCss = readFileSync("src/app/scripts/script-editor.css", "utf8");
+    expect(editorCss).toMatch(/\.prompt \{[^}]*flex: 1/);
+    expect(view.$("[data-testid=field-prompt]").classList).toContain("prompt");
+  });
+
   it("keeps the form and the raw file in step, both ways", async () => {
     const view = await render();
     await view.open("a");
@@ -228,7 +279,7 @@ describe("the script editor", () => {
     expect(view.raw()).toBe(
       "---\nname: a\ndescription: Does a\ntools: [Read, Grep]\nmodel: sonnet\ninputs:\n  topic:\n    default: all\ntriggers:\n  - schedule: 0 9 * * 1\n    timezone: UTC\noutput:\n  target: append\n  path: out.md\n---\n\nDo it.\n",
     );
-    await view.type("[data-testid=raw]", "---\nname: b\ntimeout: 90s\n---\n\nRaw.\n");
+    await view.typeRaw("---\nname: b\ntimeout: 90s\n---\n\nRaw.\n");
     await view.click("[data-testid=advanced]");
     expect(view.value("name")).toBe("b");
     expect(view.value("timeout")).toBe("90s");
@@ -436,7 +487,13 @@ describe("new script", () => {
 
   it("offers only the user directory for a remote space", async () => {
     tauri.answer("list_machines", () => [
-      { name: "box", ssh: "box", reposDir: "~/x", state: "connected", serverVersion: "1" },
+      {
+        name: "box",
+        ssh: "box",
+        reposDir: "~/x",
+        state: "connected",
+        serverVersion: "1",
+      },
     ]);
     tauri.answer("scripts_remote_list", (): ScriptList => ({
       projectDir: "/srv/app/.agents/scripts",

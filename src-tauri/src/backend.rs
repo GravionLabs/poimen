@@ -44,6 +44,14 @@ impl fmt::Display for StartError {
 
 pub use poimen_core::layout::SplitDirection;
 
+/// The account an agent starts with (#1351): the harness id and the name of one of its
+/// `accounts` in the user settings of the terminal's server.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct AccountChoice {
+    pub agent: String,
+    pub name: String,
+}
+
 /// How a terminal stream is attached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -336,12 +344,15 @@ pub trait Backend: Send + Sync {
     fn terminal_draft(&self, _terminal_id: &str, _draft: bool) -> Result<(), String> {
         Err("this backend does not hold prompt drafts".into())
     }
+    /// Starts the agent `kind` in the terminal; with `account` the harness's account directory
+    /// is set for the agent (ADR 0031, #1351).
     fn agent_start(
         &self,
         terminal_id: &str,
         kind: &str,
         name: Option<&str>,
         args: &[String],
+        account: Option<&AccountChoice>,
     ) -> Result<(), String>;
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String>;
     fn agent_prompt(&self, target: &str, text: &str) -> PromptOutcome;

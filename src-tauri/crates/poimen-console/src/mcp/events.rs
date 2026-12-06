@@ -66,7 +66,7 @@ impl Rpc {
     fn from_fail(fail: Fail) -> Rpc {
         match fail {
             Fail::Tool(m) => Rpc::invalid(m),
-            Fail::Unknown => Rpc::invalid("unknown request"),
+            Fail::Unknown | Fail::Pending(_) => Rpc::invalid("unknown request"),
         }
     }
 

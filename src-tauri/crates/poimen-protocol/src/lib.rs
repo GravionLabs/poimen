@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod account;
 mod attach;
 mod channel;
 mod codec;
@@ -18,6 +19,7 @@ mod grant;
 pub mod host;
 pub mod lead;
 mod machine_check;
+mod question;
 mod repo_list;
 pub mod report;
 mod schedule;
@@ -35,10 +37,7 @@ mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
-pub use confirm::{
-    AgentConfirm, AgentConfirmAnswer, AgentWriteAction, AgentWriteNotice, CONFIRM_WAIT_MS,
-    ConfirmReason, ConfirmResult, Placement,
-};
+pub use confirm::*;
 pub use event::Event;
 pub use files::windows_dir_from;
 pub use grant::{
@@ -47,6 +46,7 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
+pub use question::*;
 pub use repo_list::*;
 pub use schedule::*;
 pub use scripts::*;
@@ -69,7 +69,7 @@ pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
 
 /// The agent kinds with hooks, the one list of them on the Rust side: `poimen-server`'s
 /// `integration::KINDS` (checked against it by a test) and the app's hook installer use it.
-pub const HOOK_KINDS: [&str; 3] = ["claude", "copilot", "gemini"];
+pub const HOOK_KINDS: [&str; 5] = ["claude", "copilot", "gemini", "codex", "opencode"];
 
 /// Environment variable set in every terminal: its own id.
 pub const ENV_TERMINAL_ID: &str = "POIMEN_TERMINAL_ID";
@@ -388,15 +388,6 @@ pub struct Space {
     pub status_order: Option<u64>,
 }
 
-/// How a split arranges its two children: `right` puts the second one right of the first,
-/// `down` below it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitDirection {
-    Right,
-    Down,
-}
-
 /// The ratio a split gets when `tab.split` names none.
 pub const DEFAULT_SPLIT_RATIO: f64 = 0.5;
 
@@ -585,20 +576,16 @@ pub struct Terminal {
     /// The last status changes, newest last, in memory only (#1153).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub status_history: Vec<StatusChange>,
-    /// Memory in bytes of the child of the terminal's host and its descendants (#971): the sum of
-    /// PSS on Linux (#1606), of RSS elsewhere, see `memory_kind`; only in `terminal.list`, read at
-    /// most every 30 s. Absent where it cannot be read (Windows,
-    /// an exited terminal, an older server).
+    /// Memory in bytes of the child of the terminal's host and its descendants (#971): the sum of PSS on Linux (#1606), of RSS elsewhere, see `memory_kind`;
+    /// only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows, an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
     /// What `memory_bytes` measures (#1606): `pss` on Linux, `rss` elsewhere; set with every
     /// value. Absent from older servers, which read it as `rss`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_kind: Option<MemoryKind>,
-    /// The CPU load of the child of the terminal's host and its descendants in percent of one
-    /// core, summed over the tree and rounded (#1607): `%cpu` of the same `ps` table as
-    /// `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot
-    /// be read (Windows, an exited terminal, an older server).
+    /// The CPU load of the child of the terminal's host and its descendants in percent of one core, summed over the tree and rounded (#1607): `%cpu` of the
+    /// same `ps` table as `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows, an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_percent: Option<u32>,
     /// The TCP ports the child of the terminal's host and its descendants listen on, sorted
@@ -611,6 +598,9 @@ pub struct Terminal {
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_history: bool,
+    /// The account the agent was started with (`terminal.set_account`, ADR 0031, #1351); a hibernation resume uses it. Absent: the default directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the

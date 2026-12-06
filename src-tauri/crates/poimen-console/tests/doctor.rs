@@ -51,7 +51,7 @@ fn fixture(name: &str, serve: bool) -> Fixture {
     }
 }
 
-/// Fake programs on the `PATH`: `gh`, `git`, and the agent CLIs `claude` and `copilot`.
+/// Fake programs on the `PATH`: `gh`, `git`, and the agent CLIs of `HOOK_KINDS`.
 fn programs(f: &Fixture, names: &[&str]) {
     for n in names {
         std::fs::write(f.dir.join("bin").join(n), "#!/bin/sh\n").unwrap();
@@ -89,7 +89,9 @@ fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
     let host = poimen_protocol::CHANNEL.host_program(false);
     programs(
         f,
-        &[&server, &host, "gh", "git", "claude", "copilot", "gemini"],
+        &[
+            &server, &host, "gh", "git", "claude", "copilot", "gemini", "codex", "opencode",
+        ],
     );
     let env = Env {
         client: &f.client,

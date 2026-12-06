@@ -122,21 +122,9 @@
           @if (seg.sep && !chip) {
             <span class="text">· </span>
           }
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="text res-link"
-            aria-haspopup="dialog"
-            [class.dim]="seg.dim"
-            [hx-tooltip]="seg.tip ?? ''"
-            [attr.tabindex]="nav && nav === stopSignal() ? 0 : -1"
-            (click)="overview.toggle($event)"
-          >
-            {{ seg.text }}
-          </button>
+          <span class="text res-value" [class.dim]="seg.dim" [hx-tooltip]="seg.tip ?? ''">{{
+            seg.text
+          }}</span>
         } @else if (seg.terminalId; as terminalId) {
           @if (seg.sep && !chip) {
             <span class="text">· </span>
