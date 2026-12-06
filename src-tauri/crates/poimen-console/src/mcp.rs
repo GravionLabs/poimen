@@ -45,6 +45,12 @@ use serde_json::{Value, json};
 /// The MCP revisions this server speaks, newest first.
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+/// The stateless revision (ADR 0021, #1300): no `initialize`, the revision in each request's `_meta`.
+const STATELESS_VERSION: &str = "2026-07-28";
+const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+/// `UnsupportedProtocolVersion` of `2026-07-28`.
+const UNSUPPORTED_VERSION: i64 = -32022;
+
 /// How long a write into another space waits for the user.
 pub const CONFIRM_WAIT: Duration = agent::CONFIRM_WAIT;
 
@@ -117,7 +123,71 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
     };
     let id = message.get("id").cloned()?;
     let params = message.get("params").cloned().unwrap_or(Value::Null);
+    let wanted = params
+        .get("_meta")
+        .and_then(|m| m.get(META_VERSION))
+        .and_then(Value::as_str);
+    if method == "server/discover" {
+        return Some(result(id, stateless(discover())));
+    }
+    let Some(wanted) = wanted else {
+        return Some(handle_legacy(client, env, id, method, &params));
+    };
+    if wanted != STATELESS_VERSION {
+        let mut e = error(
+            id,
+            UNSUPPORTED_VERSION,
+            &format!("unsupported protocol version `{wanted}`"),
+        );
+        e["error"]["data"] = json!({"supported": supported_versions()});
+        return Some(e);
+    }
     Some(match method {
+        "tools/list" => result(id, stateless(json!({"tools": tools()}))),
+        "tools/call" => match tools_call(client, env, &params) {
+            Ok(v) => result(id, stateless(v)),
+            Err(m) => error(id, -32602, &m),
+        },
+        other => error(id, -32601, &format!("method `{other}` not found")),
+    })
+}
+
+fn supported_versions() -> Vec<&'static str> {
+    std::iter::once(STATELESS_VERSION)
+        .chain(PROTOCOL_VERSIONS)
+        .collect()
+}
+
+/// The answer of `server/discover`: revisions, capabilities and server info.
+fn discover() -> Value {
+    json!({
+        "supportedVersions": supported_versions(),
+        "capabilities": {"tools": {}},
+        "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
+    })
+}
+
+/// A result of `2026-07-28`: `resultType` and the cache fields (nothing is cached).
+fn stateless(mut v: Value) -> Value {
+    v["resultType"] = json!("complete");
+    v["ttlMs"] = json!(0);
+    v["cacheScope"] = json!("private");
+    v
+}
+
+fn tools_call(client: &Client, env: &Env, params: &Value) -> Result<Value, String> {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+    let args = params.get("arguments").cloned().unwrap_or(json!({}));
+    match call(client, env, name, &args) {
+        Ok(v) => Ok(tool_ok(&v)),
+        Err(Fail::Unknown) => Err(format!("unknown tool `{name}`")),
+        Err(Fail::Tool(m)) => Ok(tool_error(&m)),
+    }
+}
+
+/// The revisions before `2026-07-28`: `initialize` handshake, `ping`.
+fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &Value) -> Value {
+    match method {
         "initialize" => {
             let wanted = params.get("protocolVersion").and_then(Value::as_str);
             let version = PROTOCOL_VERSIONS
@@ -135,17 +205,12 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         }
         "ping" => result(id, json!({})),
         "tools/list" => result(id, json!({"tools": tools()})),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            match call(client, env, name, &args) {
-                Ok(v) => result(id, tool_ok(&v)),
-                Err(Fail::Unknown) => error(id, -32602, &format!("unknown tool `{name}`")),
-                Err(Fail::Tool(m)) => result(id, tool_error(&m)),
-            }
-        }
+        "tools/call" => match tools_call(client, env, params) {
+            Ok(v) => result(id, v),
+            Err(m) => error(id, -32602, &m),
+        },
         other => error(id, -32601, &format!("method `{other}` not found")),
-    })
+    }
 }
 
 fn result(id: Value, result: Value) -> Value {
