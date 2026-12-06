@@ -46,9 +46,44 @@ impl<T: Terminal> Drop for RawGuard<'_, T> {
     }
 }
 
+/// Writes one line of a message to `w`, ignoring a failed write: after the window closed, stderr
+/// is a pty that is gone, and `eprintln!` would panic and abort the process (#1773).
+pub fn note(w: &mut impl io::Write, msg: std::fmt::Arguments<'_>) {
+    let _ = writeln!(w, "{msg}");
+}
+
+/// `eprintln!` that never panics: [`note`] to stderr.
+#[macro_export]
+macro_rules! note {
+    ($($arg:tt)*) => {
+        $crate::tty::note(&mut ::std::io::stderr(), format_args!($($arg)*))
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Gone;
+    impl io::Write for Gone {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from_raw_os_error(5))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::from_raw_os_error(5))
+        }
+    }
+
+    #[test]
+    fn a_note_to_a_closed_terminal_does_not_panic() {
+        note(
+            &mut Gone,
+            format_args!("[interrupted; the terminals keep running]"),
+        );
+        let mut out = Vec::new();
+        note(&mut out, format_args!("[detached{}]", "!"));
+        assert_eq!(out, b"[detached!]\n");
+    }
 
     #[derive(Default)]
     struct Fake {
