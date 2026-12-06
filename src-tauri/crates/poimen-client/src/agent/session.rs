@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 use poimen_core::{harness, settings};
 use poimen_protocol::{
     AgentConfirm, AgentGrantCheck, AgentStatus, AgentWorktreeRuleAsk, AgentWriteAction,
-    ConfirmReason, Event, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement, TerminalCreate,
+    ConfirmReason, ConfirmResult, Event, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement,
+    TerminalCreate,
 };
 use serde_json::Value;
 
@@ -42,6 +43,9 @@ pub enum WriteError {
     /// Refused without a question: the `grant` the caller's lead run records is unknown to the
     /// server (#1454). `message` starts with `grant_lost`.
     GrantLost { grant: String, message: String },
+    /// The question is open in the app for an MCP task to poll (#1601): the id of
+    /// `agent.confirm_open`. Nothing was written.
+    Pending(String),
     /// A request failed.
     Client(ClientError),
 }
@@ -105,6 +109,36 @@ pub fn authorize_write_as(
     caller: Option<&str>,
     ask: &WriteAsk<'_>,
     confirm_wait: Duration,
+) -> Result<Authorized, WriteError> {
+    authorize_write_with(client, caller, ask, confirm_wait, &mut |asked| {
+        Ok(client.confirm_agent_write(asked, confirm_wait)?)
+    })
+}
+
+/// The refusal of an answer that is not a yes; `None` for a yes.
+pub fn confirm_refusal(answer: &ConfirmResult) -> Option<&'static str> {
+    Some(match answer.reason {
+        ConfirmReason::Approved if answer.approved => return None,
+        ConfirmReason::Declined => "refused: the user declined the write into another space",
+        ConfirmReason::Timeout => {
+            "refused: the user did not answer in time (the write into another space was not made)"
+        }
+        ConfirmReason::NoApp => {
+            "refused: poimen is not open, so nobody can confirm a write into another space"
+        }
+        ConfirmReason::Approved => "refused: the server did not approve",
+    })
+}
+
+/// [`authorize_write_as`] where `confirm` asks the user the question of a write that needs one,
+/// in place of a held `agent.confirm`: an MCP task opens it and answers
+/// [`WriteError::Pending`], and applies the answer it took later (#1601).
+pub fn authorize_write_with(
+    client: &Client,
+    caller: Option<&str>,
+    ask: &WriteAsk<'_>,
+    confirm_wait: Duration,
+    confirm: &mut dyn FnMut(&AgentConfirm) -> Result<ConfirmResult, WriteError>,
 ) -> Result<Authorized, WriteError> {
     let WriteAsk {
         space_id,
@@ -201,17 +235,9 @@ pub fn authorize_write_as(
         text: text.to_owned(),
         wait_ms: None,
     };
-    let answer = client.confirm_agent_write(&asked, confirm_wait)?;
-    let refusal = match answer.reason {
-        ConfirmReason::Approved if answer.approved => return Ok(Authorized::Confirmed),
-        ConfirmReason::Declined => "refused: the user declined the write into another space",
-        ConfirmReason::Timeout => {
-            "refused: the user did not answer in time (the write into another space was not made)"
-        }
-        ConfirmReason::NoApp => {
-            "refused: poimen is not open, so nobody can confirm a write into another space"
-        }
-        ConfirmReason::Approved => "refused: the server did not approve",
+    let answer = confirm(&asked)?;
+    let Some(refusal) = confirm_refusal(&answer) else {
+        return Ok(Authorized::Confirmed);
     };
     Err(WriteError::Refused(match ended {
         Some((grant, reason)) => format!(
@@ -572,6 +598,10 @@ pub fn run_session(
     .map_err(|e| match e {
         WriteError::Refused(m) | WriteError::GrantLost { message: m, .. } => {
             SessionError::PermissionRefused(m)
+        }
+        // A held `agent.confirm` never leaves the question open.
+        WriteError::Pending(id) => {
+            SessionError::PermissionRefused(format!("refused: the confirmation {id} was left open"))
         }
         WriteError::Client(e) => failed(e),
     })?;

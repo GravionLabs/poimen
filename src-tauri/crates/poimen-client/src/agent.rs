@@ -4,6 +4,7 @@
 //! `agent` field.
 
 mod grant;
+mod question;
 mod session;
 mod worktree_rule;
 
@@ -16,7 +17,7 @@ use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, Termin
 pub use session::{
     Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
     SessionRequest, Watched, WriteAsk, WriteError, authorize_write, authorize_write_as,
-    harnesses_of, run_session, watch_agent,
+    authorize_write_with, confirm_refusal, harnesses_of, run_session, watch_agent,
 };
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};

@@ -7,9 +7,7 @@
 //! grants are kept as `{id, reason}` for a while, so a lead whose run records a grant the server
 //! knows nothing of gets `lost` instead of a dialog nobody answers (#1454).
 
-use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use poimen_protocol::{
@@ -37,16 +35,20 @@ struct Grant {
     expires_at: u64,
 }
 
-/// A request the app has not answered yet; what the answer may narrow.
-struct Ask {
-    answer: Sender<Option<Narrowed>>,
+/// A grant request as it was asked: what the answer may narrow and what a yes makes.
+#[derive(Clone)]
+pub(super) struct Ask {
+    pub(super) lead: String,
     spaces: Vec<String>,
+    tools: Vec<AgentWriteAction>,
     max_agents: u32,
     worktrees: bool,
+    duration_s: u64,
 }
 
 /// The user's yes: all the spaces, the limit and the worktree starts asked for, or less.
-struct Narrowed {
+#[derive(Clone)]
+pub(super) struct Narrowed {
     spaces: Vec<String>,
     max_agents: u32,
     worktrees: bool,
@@ -106,7 +108,8 @@ pub(super) struct Grants {
     active: std::sync::Mutex<Vec<Grant>>,
     /// Ended grants, oldest first; at most [`ENDED_MAX`].
     ended: std::sync::Mutex<Vec<Ended>>,
-    asks: std::sync::Mutex<HashMap<String, Ask>>,
+    /// The requests the app has not answered, or whose answer a task has not taken (#1601).
+    pub(super) asks: super::questions::Questions<Ask, Option<Narrowed>>,
 }
 
 impl Shared {
@@ -389,6 +392,9 @@ pub(super) fn dispatch(shared: &Shared, method: &str, req: &Request) -> ApiResul
     match method {
         "agent.grant_request" => parsed(req).and_then(|p| request(shared, p)),
         "agent.grant_answer" => parsed(req).and_then(|p| answer(shared, p)),
+        "agent.grant_open" => parsed(req).and_then(|p| super::open::grant_open(shared, p)),
+        "agent.grant_take" => parsed(req).and_then(|p| super::open::grant_take(shared, &p)),
+        "agent.grant_withdraw" => parsed(req).and_then(|p| super::open::grant_withdraw(shared, &p)),
         "agent.grant_revoke" => parsed(req).and_then(|p| revoke(shared, p)),
         "agent.grant_check" => parsed(req).map(|p| check(shared, &p)),
         "agent.grant_add_worktree_space" => {
@@ -402,10 +408,38 @@ pub(super) fn dispatch(shared: &Shared, method: &str, req: &Request) -> ApiResul
     }
 }
 
-/// `agent.grant_request`: blocks this connection until the user answered, `wait_ms` passed or no
-/// app is connected. Never grants by itself; a second request of the lead replaces its grant once
-/// confirmed.
-fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
+/// A checked grant request: the question for the app and what a yes makes.
+pub(super) struct Prepared {
+    pub(super) ask: Ask,
+    pub(super) wait_ms: u64,
+    lead_name: String,
+    plan: String,
+    spaces: Vec<GrantSpace>,
+}
+
+impl Prepared {
+    /// The event that shows the request in the app.
+    pub(super) fn requested(&self, id: &str) -> Event {
+        Event::AgentGrantRequested {
+            id: id.to_owned(),
+            lead_terminal_id: self.ask.lead.clone(),
+            lead_name: self.lead_name.clone(),
+            plan: self.plan.clone(),
+            spaces: self.spaces.clone(),
+            tools: self.ask.tools.clone(),
+            max_agents: self.ask.max_agents,
+            worktrees: self.ask.worktrees,
+            duration_s: self.ask.duration_s,
+            wait_ms: self.wait_ms,
+        }
+    }
+}
+
+/// Checks a grant request; nothing is asked or changed.
+pub(super) fn prepare(
+    shared: &Shared,
+    p: AgentGrantRequest,
+) -> Result<Prepared, (ErrorCode, String)> {
     if !shared.terminal_alive(&p.caller_terminal_id) {
         return Err(not_found("terminal", &p.caller_terminal_id));
     }
@@ -443,59 +477,77 @@ fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
         .unwrap_or(GRANT_DEFAULT_SECS)
         .clamp(1, GRANT_MAX_SECS);
     let wait_ms = p.wait_ms.unwrap_or(GRANT_WAIT_MS).min(GRANT_WAIT_MS);
-
-    let id = shared.secret_id("grant");
-    let (tx, rx) = mpsc::channel();
-    lock(&shared.confirms.grants.asks).insert(
-        id.clone(),
-        Ask {
-            answer: tx,
+    Ok(Prepared {
+        ask: Ask {
+            lead: p.caller_terminal_id,
             spaces: ids,
+            tools,
             max_agents: p.max_agents,
             worktrees: p.worktrees,
+            duration_s,
         },
-    );
-    let sent = shared.publish_to_apps(&Event::AgentGrantRequested {
-        id: id.clone(),
-        lead_terminal_id: p.caller_terminal_id.clone(),
+        wait_ms,
         lead_name,
         plan: p.plan,
         spaces,
-        tools: tools.clone(),
-        max_agents: p.max_agents,
-        worktrees: p.worktrees,
-        duration_s,
-        wait_ms,
-    });
+    })
+}
+
+/// `agent.grant_request`: blocks this connection until the user answered, `wait_ms` passed or no
+/// app is connected. Never grants by itself; a second request of the lead replaces its grant once
+/// confirmed.
+fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
+    let prepared = prepare(shared, p)?;
+    let id = shared.secret_id("grant");
+    let now = now_millis();
+    let rx = shared.confirms.grants.asks.wait(
+        &id,
+        &prepared.ask.lead,
+        prepared.ask.clone(),
+        now,
+        now.saturating_add(prepared.wait_ms),
+    );
+    let sent = shared.publish_to_apps(&prepared.requested(&id));
     let (outcome, reason) = if !sent {
         (None, ConfirmReason::NoApp)
     } else {
-        match rx.recv_timeout(Duration::from_millis(wait_ms)) {
+        match rx.recv_timeout(Duration::from_millis(prepared.wait_ms)) {
             Ok(Some(n)) => (Some(n), ConfirmReason::Approved),
             Ok(None) => (None, ConfirmReason::Declined),
             Err(_) => (None, ConfirmReason::Timeout),
         }
     };
-    lock(&shared.confirms.grants.asks).remove(&id);
+    shared.confirms.grants.asks.remove(&id);
     if sent {
         shared.publish_to_apps(&Event::AgentGrantResolved { id: id.clone() });
     }
+    settle(shared, id, &prepared.ask, outcome, reason).map(|r| json!(r))
+}
+
+/// What an answer makes: with a yes the grant (it replaces the lead's grant), else nothing.
+pub(super) fn settle(
+    shared: &Shared,
+    id: String,
+    ask: &Ask,
+    outcome: Option<Narrowed>,
+    reason: ConfirmReason,
+) -> Result<GrantResult, (ErrorCode, String)> {
     let Some(n) = outcome else {
-        return Ok(json!(GrantResult {
+        return Ok(GrantResult {
             granted: false,
             reason,
-            grant: None
-        }));
+            grant: None,
+        });
     };
     let grant = Grant {
         id,
-        lead: p.caller_terminal_id,
+        lead: ask.lead.clone(),
         spaces: n.spaces,
-        tools,
+        tools: ask.tools.clone(),
         max_agents: n.max_agents,
         // Both the lead and the user said yes to it: an answer cannot add it (see `answer`).
-        worktrees: p.worktrees && n.worktrees,
-        expires_at: now_millis() + duration_s * 1000,
+        worktrees: ask.worktrees && n.worktrees,
+        expires_at: now_millis() + ask.duration_s * 1000,
     };
     let info = shared.grant_info(&grant);
     // A grant this one replaces counts as revoked (ADR 0018 amendment, #1448).
@@ -504,23 +556,22 @@ fn request(shared: &Shared, p: AgentGrantRequest) -> ApiResult {
         active.push(grant);
         ((), true)
     })?;
-    Ok(json!(GrantResult {
+    Ok(GrantResult {
         granted: true,
         reason,
-        grant: Some(info)
-    }))
+        grant: Some(info),
+    })
 }
 
 /// `agent.grant_answer`: the user's answer. A yes can only narrow what was asked (fewer spaces, a
 /// lower limit, no worktree starts); an answer that widens it is `invalid_params` and leaves the
 /// request open. A settled id is `not_found`.
 fn answer(shared: &Shared, p: AgentGrantAnswer) -> ApiResult {
-    let mut asks = lock(&shared.confirms.grants.asks);
-    let Some(ask) = asks.get(&p.id) else {
-        return Err(not_found("grant request", &p.id));
-    };
-    let decision = if p.approve {
-        let spaces = match p.spaces {
+    let check = |ask: &Ask| -> Result<Option<Narrowed>, (ErrorCode, String)> {
+        if !p.approve {
+            return Ok(None);
+        }
+        let spaces = match &p.spaces {
             None => ask.spaces.clone(),
             Some(s) => {
                 if s.is_empty() {
@@ -529,7 +580,7 @@ fn answer(shared: &Shared, p: AgentGrantAnswer) -> ApiResult {
                 if let Some(extra) = s.iter().find(|id| !ask.spaces.contains(id)) {
                     return Err(invalid(format!("space {extra} was not asked for")));
                 }
-                s
+                s.clone()
             }
         };
         let max_agents = p.max_agents.unwrap_or(ask.max_agents);
@@ -546,18 +597,28 @@ fn answer(shared: &Shared, p: AgentGrantAnswer) -> ApiResult {
                 ));
             }
         };
-        Some(Narrowed {
+        Ok(Some(Narrowed {
             spaces,
             max_agents,
             worktrees,
-        })
-    } else {
-        None
+        }))
     };
-    if let Some(ask) = asks.remove(&p.id) {
-        let _ = ask.answer.send(decision);
+    match shared
+        .confirms
+        .grants
+        .asks
+        .answer(&p.id, now_millis(), check)
+    {
+        Ok(polled) => {
+            // A task takes the answer later (#1601): the app's dialog is settled now.
+            if polled {
+                shared.publish_to_apps(&Event::AgentGrantResolved { id: p.id.clone() });
+            }
+            Ok(json!({ "accepted": true }))
+        }
+        Err(super::questions::AnswerError::NotFound) => Err(not_found("grant request", &p.id)),
+        Err(super::questions::AnswerError::Invalid(e)) => Err(e),
     }
-    Ok(json!({ "accepted": true }))
 }
 
 /// `agent.grant_revoke`: by id, or the grant of the caller's terminal. Ends no terminal and sends

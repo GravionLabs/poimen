@@ -19,6 +19,7 @@ mod grant;
 pub mod host;
 pub mod lead;
 mod machine_check;
+mod question;
 mod repo_list;
 pub mod report;
 mod schedule;
@@ -36,10 +37,7 @@ mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
-pub use confirm::{
-    AgentConfirm, AgentConfirmAnswer, AgentWriteAction, AgentWriteNotice, CONFIRM_WAIT_MS,
-    ConfirmReason, ConfirmResult, Placement,
-};
+pub use confirm::*;
 pub use event::Event;
 pub use files::windows_dir_from;
 pub use grant::{
@@ -48,6 +46,7 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
+pub use question::*;
 pub use repo_list::*;
 pub use schedule::*;
 pub use scripts::*;
