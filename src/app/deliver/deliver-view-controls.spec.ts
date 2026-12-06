@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { TestBed, getTestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { tauri } from "../core/tauri.mock";
+import { UI_STORAGE } from "../core/ui-state";
+import { Deliver } from "./deliver";
+import { DeliverView } from "./deliver-view";
+import type { DeliverRead } from "./deliver-status";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("../core/tauri.mock")).tauri.listen,
+}));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+beforeAll(() => {
+  try {
+    getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  } catch {
+    // already initialized by the shared setup
+  }
+});
+
+beforeEach(() => tauri.reset());
+
+const AT = Date.parse("2026-11-08T12:00:00Z");
+
+async function render() {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } }],
+  });
+  TestBed.overrideComponent(DeliverView, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/deliver/deliver-view.html", "utf8"),
+    },
+  });
+  const fixture = TestBed.createComponent(DeliverView);
+  const show = async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await show();
+  return { el: fixture.nativeElement as HTMLElement, deliver: TestBed.inject(Deliver), show };
+}
+
+describe("run controls on the Runs view (#747)", () => {
+  it("offer stop on the running card only for a run that accepts it", async () => {
+    const { el, deliver, show } = await render();
+    const run = JSON.parse(
+      readFileSync("src/app/deliver/fixtures/events-milestone.json", "utf8"),
+    ) as Record<string, unknown>;
+    const read = (extra: object): DeliverRead => ({ kind: "events", runs: [{ ...run, ...extra }] });
+    deliver.apply("/r", read({}));
+    deliver.now.set(AT);
+    await show();
+    expect(el.querySelector("[data-testid=stop-after]")).toBeNull();
+    deliver.apply("/r", read({ accepts: ["run.stop"] }));
+    await show();
+    expect(el.querySelector("[data-testid=running] [data-testid=stop-after]")).not.toBeNull();
+  });
+});

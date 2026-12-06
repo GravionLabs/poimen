@@ -18,7 +18,12 @@ beforeAll(() => {
   }
 });
 
-const attention = { id: "a1", reason: "needs-decision", needsYou: true, choices: ["a", "b"] };
+const attention = {
+  id: "a1",
+  reason: "needs-decision",
+  needsYou: true,
+  choices: ["a", "b"],
+};
 const raw = (extra: Record<string, unknown> = {}) => ({
   v: 1,
   run: "r1",
@@ -90,7 +95,9 @@ describe("stop controls", () => {
     await show();
     expect(tauri.invoke).toHaveBeenCalledWith(
       "deliver_run_command",
-      expect.objectContaining({ request: { type: "run.stop", when: "after-task" } }),
+      expect.objectContaining({
+        request: { type: "run.stop", when: "after-task" },
+      }),
     );
     expect(outcomeText(el)).toBe("Stop after this task: sent, waiting for the run");
   });
@@ -122,7 +129,14 @@ describe("stop controls", () => {
     [[{ command: "c1", status: "accepted" }], "Stop after this task: accepted by the run"],
     [[{ command: "c1", status: "applied" }], "Stop after this task: applied"],
     [
-      [{ command: "c1", status: "rejected", reason: "run-finished", text: "run already ended" }],
+      [
+        {
+          command: "c1",
+          status: "rejected",
+          reason: "run-finished",
+          text: "run already ended",
+        },
+      ],
       "Stop after this task: rejected (run already ended)",
     ],
   ])("show what the run's events say: %j", async (commands, expected) => {
@@ -130,7 +144,10 @@ describe("stop controls", () => {
     q(el, "stop-after")!.click();
     await show();
     expect(outcomeText(el)).toContain("waiting for the run");
-    fixture.componentRef.setInput("run", { ...groupRun(), status: withCommands(commands) });
+    fixture.componentRef.setInput("run", {
+      ...groupRun(),
+      status: withCommands(commands),
+    });
     await show();
     expect(outcomeText(el)).toBe(expected);
   });
@@ -166,26 +183,119 @@ describe("answer field", () => {
 
   it("sends the text and the picked choice, then waits for the run", async () => {
     const { el, show } = await render(groupRun(), a());
-    el.querySelectorAll<HTMLElement>("[data-testid=choice]")[1]!.click();
+    el.querySelectorAll<HTMLElement>("[data-testid=choice] button")[1]!.click();
     await show();
     const input = q(el, "answer-text") as HTMLInputElement;
     expect(input.value).toBe("b");
-    input.value = "Use option B";
-    input.dispatchEvent(new Event("input"));
-    await show();
     q(el, "answer-send")!.click();
     await show();
     expect(tauri.invoke).toHaveBeenCalledWith(
       "deliver_run_command",
       expect.objectContaining({
-        request: { type: "attention.answer", attention: "a1", text: "Use option B", choice: "b" },
+        request: {
+          type: "attention.answer",
+          attention: "a1",
+          text: "b",
+          choice: "b",
+        },
       }),
     );
-    expect(outcomeText(el)).toBe("Answer: sent, waiting for the run");
+    expect(outcomeText(el)).toMatch(/^Answer to .*: sent, waiting for the run$/);
   });
 
   it("sends nothing for an empty answer", async () => {
     const { el } = await render(groupRun(), a());
-    expect((q(el, "answer-send") as HTMLButtonElement).disabled).toBe(true);
+    q(el, "answer-send")!.click();
+    expect(tauri.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("outcomes after the control is gone", () => {
+  const finished = (commands: unknown[]) =>
+    ({
+      ...groupRun(),
+      status: groupRun({ status: "finished", outcome: "cancelled", commands }).status,
+    }) as GroupRun;
+
+  it("keeps the outcome of an applied stop on a finished run", async () => {
+    const { fixture, el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    fixture.componentRef.setInput("run", finished([{ command: "c1", status: "applied" }]));
+    await show();
+    expect(q(el, "stop-controls")).toBeNull();
+    expect(outcomeText(el)).toBe("Stop after this task: applied");
+  });
+
+  it("keeps the rejection `run finished` and shows it as an error", async () => {
+    const { fixture, el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    fixture.componentRef.setInput(
+      "run",
+      finished([
+        {
+          command: "c1",
+          status: "rejected",
+          reason: "run-finished",
+          text: "it ended",
+        },
+      ]),
+    );
+    await show();
+    expect(q(el, "outcome")!.tagName).toBe("HX-MESSAGE");
+    expect(outcomeText(el)).toBe("Stop after this task: rejected (it ended)");
+  });
+
+  it("keeps the outcome of an answer once its attention is resolved", async () => {
+    const att = (parseStatus(raw()) as DeliverStatus).attentions[0]!;
+    const first = await render(groupRun(), att);
+    first.el.querySelector<HTMLInputElement>("[data-testid=answer-text]")!.value = "yes";
+    q(first.el, "answer-text")!.dispatchEvent(new Event("input"));
+    await first.show();
+    q(first.el, "answer-send")!.click();
+    await first.show();
+    const resolved = {
+      ...groupRun(),
+      status: groupRun({
+        attentions: [],
+        commands: [{ command: "c1", status: "applied" }],
+      }).status,
+    } as GroupRun;
+    first.fixture.componentRef.setInput("attention", null);
+    first.fixture.componentRef.setInput("run", resolved);
+    await first.show();
+    const el = first.el;
+    expect(outcomeText(el)).toMatch(/^Answer to .*: applied$/);
+  });
+});
+
+describe("one command at a time and the choice", () => {
+  it("disables the stop buttons while the command is pending", async () => {
+    const { el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    expect((q(el, "stop-after") as HTMLButtonElement).disabled).toBe(true);
+    expect((q(el, "stop-now") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("drops the picked choice when the text is edited", async () => {
+    const att = (parseStatus(raw()) as DeliverStatus).attentions[0]!;
+    const { el, show } = await render(groupRun(), att);
+    el.querySelector<HTMLElement>("[data-testid=choice] button")!.click();
+    await show();
+    const input = q(el, "answer-text") as HTMLInputElement;
+    expect(input.value).toBe("a");
+    input.value = "no, reject";
+    input.dispatchEvent(new Event("input"));
+    await show();
+    q(el, "answer-send")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith("deliver_run_command", {
+      root: "/src/api",
+      run: "r1",
+      request: { type: "attention.answer", attention: "a1", text: "no, reject" },
+      ts: expect.any(String),
+    });
   });
 });

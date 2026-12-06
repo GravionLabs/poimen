@@ -1,17 +1,26 @@
+import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from "@angular/core";
-import { HxButton, HxField, HxInput } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxMessage, HxToggleButton } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import type { Attention, GroupRun } from "./deliver-status";
-import { RunCommands, controlsOf, outcomeLabel, outcomeOf } from "./run-commands";
+import { outcomeText, type Attention, type GroupRun } from "./deliver-status";
+import { RunCommands, controlsOf, outcomeLabel, outcomeOf, type Sent } from "./run-commands";
+
+/** What a control shows of a sent command: its state and sentence. */
+interface Shown {
+  key: string;
+  state: string;
+  text: string;
+}
 
 /**
  * The controls of a run that takes commands (#747): "Stop after this task" and, behind a
  * confirmation, "Stop now"; with `attention` the answer field of an open attention. Shown only
- * for the command types in the run's `accepts`; the outcome comes from the run's events.
+ * for the command types in the run's `accepts`; the outcome comes from the run's events and
+ * stays after the control is gone (a stopped run, a resolved attention).
  */
 @Component({
   selector: "app-run-controls",
-  imports: [DialogShell, HxButton, HxField, HxInput],
+  imports: [NgTemplateOutlet, DialogShell, HxButton, HxField, HxInput, HxMessage, HxToggleButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./run-controls.html",
   styles: `
@@ -26,15 +35,14 @@ import { RunCommands, controlsOf, outcomeLabel, outcomeOf } from "./run-commands
     }
     .outcome {
       margin: var(--h-space-1) 0 0;
-    }
-    .rejected,
-    .failed {
-      color: var(--h-color-danger, inherit);
+      font-size: var(--h-font-size-sm, 0.85em);
+      opacity: 0.8;
     }
   `,
 })
 export class RunControls {
   private readonly commands = inject(RunCommands);
+  /** `@Input()` and not `input()`: the specs compile with JIT and no signal-input transform. */
   @Input({ required: true }) run!: GroupRun;
   /** Set: the answer field of this attention; unset: the stop controls of the run. */
   @Input() attention: Attention | null = null;
@@ -42,59 +50,113 @@ export class RunControls {
   protected readonly confirming = signal(false);
   protected readonly text = signal("");
   protected readonly choice = signal("");
+  /** A write is under way: the control stays off until it is done. */
+  protected readonly sending = signal(false);
 
   protected controls() {
     return controlsOf(this.run.card, this.run.status);
   }
 
   private control(): string {
-    return this.attention ? `answer:${this.attention.id}` : "stop";
+    const a = this.attention;
+    return a ? `answer:${a.id}` : "stop";
+  }
+
+  private shownOf(sent: Sent | undefined): Shown | null {
+    if (!sent) return null;
+    const outcome = outcomeOf(sent, this.run.status.commands);
+    return {
+      key: sent.control,
+      state: outcome.state,
+      text: outcomeLabel(sent, outcome),
+    };
   }
 
   /** The outcome of the latest command of this control, from the run's events. */
-  protected shown(): { state: string; text: string } | null {
-    const sent = this.commands.latest(this.run.card.run, this.control());
-    if (!sent) return null;
-    const outcome = outcomeOf(sent, this.run.status.commands);
-    return { state: outcome.state, text: outcomeLabel(sent, outcome) };
+  protected shown(): Shown | null {
+    return this.shownOf(this.commands.latest(this.run.card.run, this.control()));
   }
 
-  protected stop(when: "after-task" | "now"): void {
-    this.confirming.set(false);
-    void this.commands.send(
-      this.run.card,
-      { type: "run.stop", when },
-      when === "now" ? "Stop now" : "Stop after this task",
-      "stop",
+  /** A command of this control is on its way or not yet answered by the run. */
+  protected busy(): boolean {
+    const s = this.shown();
+    return this.sending() || s?.state === "pending";
+  }
+
+  /**
+   * The outcomes of answers whose attention is no longer open, shown on the run's own controls:
+   * an applied answer resolves its attention, which takes the field away.
+   */
+  protected closedAnswers(): Shown[] {
+    if (this.attention) return [];
+    const run = this.run;
+    const open = new Set(
+      run.status.attentions.filter((a) => a.needsYou).map((a) => `answer:${a.id}`),
     );
+    const controls = new Set(
+      this.commands
+        .sent()
+        .filter((s) => s.run === run.card.run && s.control.startsWith("answer:"))
+        .map((s) => s.control),
+    );
+    return [...controls]
+      .filter((c) => !open.has(c))
+      .flatMap((c) => this.shownOf(this.commands.latest(run.card.run, c)) ?? []);
   }
 
+  protected async stop(when: "after-task" | "now"): Promise<void> {
+    this.confirming.set(false);
+    this.sending.set(true);
+    try {
+      await this.commands.send(
+        this.run.card,
+        { type: "run.stop", when },
+        when === "now" ? "Stop now" : "Stop after this task",
+        "stop",
+      );
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  /** Editing the text drops a picked choice: the command never carries a contradicting one. */
   protected setText(event: Event): void {
     this.text.set((event.target as HTMLInputElement).value);
+    this.choice.set("");
   }
 
-  protected pick(choice: string): void {
-    this.choice.set(choice);
-    this.text.set(choice);
+  /** Picks a choice, or unpicks it again. */
+  protected pick(choice: string, on: boolean): void {
+    this.choice.set(on ? choice : "");
+    this.text.set(on ? choice : "");
   }
 
-  protected answer(): void {
+  protected async answer(event?: Event): Promise<void> {
+    event?.preventDefault();
     const a = this.attention;
     const text = this.text().trim();
-    if (!a || !text) return;
+    if (!a || !text || this.busy()) return;
     const choice = this.choice();
-    void this.commands.send(
-      this.run.card,
-      {
-        type: "attention.answer",
-        attention: a.id,
-        text,
-        ...(choice && a.choices?.includes(choice) ? { choice } : {}),
-      },
-      "Answer",
-      this.control(),
-    );
-    this.text.set("");
-    this.choice.set("");
+    this.sending.set(true);
+    try {
+      await this.commands.send(
+        this.run.card,
+        {
+          type: "attention.answer",
+          attention: a.id,
+          text,
+          ...(choice && a.choices?.includes(choice) ? { choice } : {}),
+        },
+        `Answer to ${outcomeText(a) ?? a.id}`,
+        this.control(),
+      );
+    } finally {
+      this.sending.set(false);
+    }
+    // The text stays when the write failed, so the answer is not lost.
+    if (this.shown()?.state !== "failed") {
+      this.text.set("");
+      this.choice.set("");
+    }
   }
 }

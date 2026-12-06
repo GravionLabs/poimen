@@ -351,8 +351,13 @@
       </p>
       <app-run-controls [run]="run" />
       @for (a of alerts(run.status); track a.id) {
+        <p class="hint" data-testid="alert-text">
+          {{ outcomeText(a) ?? a.reason }}
+        </p>
         <app-run-controls [run]="run" [attention]="a" />
       }
+    } @else {
+      <app-run-controls [run]="g.runs[0]" />
     }
 
     <footer>

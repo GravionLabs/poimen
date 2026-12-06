@@ -205,6 +205,7 @@ export function createPoimenDemo(): DemoBackend {
       }
       return dirs.filter((d) => d === root);
     },
+    deliver_run_command: () => "demo-command",
     repo_list: (args) => ({
       path: args?.["path"],
       provider: "github",
