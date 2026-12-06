@@ -83,7 +83,10 @@ pub(crate) async fn usage_claude() -> Result<Vec<poimen_core::usage::Window>, St
         return Ok(Vec::new());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        poimen_core::usage::claude_windows(&poimen_core::usage::System { home })
+        poimen_core::usage::claude_windows(&poimen_core::usage::System {
+            home,
+            login: poimen_core::usage::Login::Process,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
