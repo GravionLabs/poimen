@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use poimen_client::Client;
-use poimen_client::protocol::{SpaceCreate, SpaceCreateResult, WorkerWorktree};
+use poimen_client::protocol::{SpaceCreate, SpaceCreateResult, TerminalStatus, WorkerWorktree};
 use serde_json::Value;
 
 use super::{Env, Fail, server_error};
@@ -145,6 +145,18 @@ impl WorktreeSpace {
             new_space: self.space.is_some(),
         }
     }
+}
+
+/// A terminal of `space_id` that still runs in the worktree at `path`: the one whose tab a later
+/// worker of the worktree splits (#1549).
+pub(super) fn running_in(client: &Client, space_id: &str, path: &str) -> Option<String> {
+    let terminals = client.list_terminals(None).ok()?;
+    terminals
+        .into_iter()
+        .find(|t| {
+            t.space_id == space_id && t.status != TerminalStatus::Exited && same_dir(&t.cwd, path)
+        })
+        .map(|t| t.id)
 }
 
 fn same_dir(a: &str, b: &str) -> bool {

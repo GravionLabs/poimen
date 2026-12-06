@@ -260,7 +260,7 @@ fn tab_of(f: &Fixture, space: &str, terminal: &str) -> String {
 }
 
 #[test]
-fn worktree_workers_open_in_the_leads_space_each_in_a_tab() {
+fn worktree_workers_open_in_the_leads_space_one_tab_per_worktree() {
     let f = fixture("in-place");
     let (_, seen) = grant(&f, &[&f.repo], ALL, true);
     let before = space_count(&f);
@@ -281,16 +281,23 @@ fn worktree_workers_open_in_the_leads_space_each_in_a_tab() {
         (AgentWriteAction::StartAgent, f.repo.clone(), false)
     );
 
-    // A second worker of the same worktree reuses it without a question, in a tab of its own.
+    // A second worker of the same worktree reuses it without a question and splits the first
+    // one's tab (#1549).
     let review = start_in_place(&f, &f.lead, &f.repo, "w1", "#1 review");
     assert_eq!(review["isError"], Value::Null, "{review}");
     assert_eq!(review["structuredContent"]["worktree"]["created"], false);
     let second = review["structuredContent"]["terminal"].as_str().unwrap();
-    assert_ne!(tab_of(&f, &f.repo, first), tab_of(&f, &f.repo, second));
+    assert_eq!(tab_of(&f, &f.repo, first), tab_of(&f, &f.repo, second));
     assert_eq!(
         terminal_of(&f, second).started_by.as_deref(),
         Some(f.lead.as_str())
     );
+
+    // Another worktree gets a tab of its own.
+    let other = start_in_place(&f, &f.lead, &f.repo, "w2", "#2 implement");
+    assert_eq!(other["isError"], Value::Null, "{other}");
+    let third = other["structuredContent"]["terminal"].as_str().unwrap();
+    assert_ne!(tab_of(&f, &f.repo, first), tab_of(&f, &f.repo, third));
 
     assert_eq!(space_count(&f), before, "no space was made");
     assert_eq!(granted_spaces(&f), std::slice::from_ref(&f.repo));

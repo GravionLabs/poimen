@@ -6,7 +6,7 @@ use std::time::Duration;
 use poimen_client::agent::{self, Authorized, WriteAsk};
 use poimen_client::protocol::{
     AgentGrantAddWorktreeSpace, AgentWorktreeRegister, AgentWriteAction, AgentWriteNotice,
-    TerminalCreate, WorktreeStartMode,
+    SplitDirection, TabSplit, TerminalCreate, WorktreeStartMode,
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::harness::{self, Reach};
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::worktree::{
     WorktreeSpace, WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered,
+    running_in,
 };
 use super::{
     Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
@@ -169,22 +170,38 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             let _ = client.close_space(&space_id);
         }
     };
-    // In the source space a worker gets a tab of its own with the worktree as its directory
-    // (#1515, ADR 0025).
+    // In the source space the first worker of a worktree gets a tab of its own with the worktree
+    // as its directory (#1515, ADR 0025); a later one splits the tab of a terminal still running
+    // there (#1549).
     let in_place = made.as_ref().filter(|m| m.space.is_none());
-    let terminal = client
-        .create_terminal(&TerminalCreate {
+    let name = text_arg(args, "name").unwrap_or(id).to_owned();
+    let started_by = env.terminal_id.map(str::to_owned);
+    let anchor = in_place.and_then(|m| running_in(client, &space_id, &m.path));
+    let terminal = match (anchor, in_place) {
+        (Some(anchor), Some(m)) => client
+            .split(&TabSplit {
+                terminal_id: anchor,
+                direction: SplitDirection::Right,
+                cwd: Some(m.path.clone()),
+                name: Some(name),
+                started_by,
+                worker_worktree: made.as_ref().map(WorktreeSpace::worker),
+                ..Default::default()
+            })
+            .map(|(_, terminal)| terminal),
+        _ => client.create_terminal(&TerminalCreate {
             space_id: space_id.clone(),
             cwd: in_place.map(|m| m.path.clone()),
-            name: Some(text_arg(args, "name").unwrap_or(id).to_owned()),
-            started_by: env.terminal_id.map(str::to_owned),
+            name: Some(name),
+            started_by,
             worker_worktree: made.as_ref().map(WorktreeSpace::worker),
             ..Default::default()
-        })
-        .map_err(|e| {
-            drop_new_space();
-            server_error(e)
-        })?;
+        }),
+    }
+    .map_err(|e| {
+        drop_new_space();
+        server_error(e)
+    })?;
     // The server counts the terminal against the limit of the chain before its agent starts;
     // over the limit a start under the rule is refused (ADR 0026).
     let by_rule = allowed == Authorized::Rule;

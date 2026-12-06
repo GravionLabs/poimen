@@ -79,6 +79,15 @@ fn tab_request_params() {
         .unwrap();
     assert_eq!(p.ratio, Some(0.3));
     assert_eq!(p.command.unwrap(), ["tail", "-f", "x"]);
+    assert_eq!(p.started_by, None);
+    let p: TabSplit =
+        serde_json::from_value(json!({"terminal_id":"t1","direction":"right","started_by":"t0"}))
+            .unwrap();
+    assert_eq!(p.started_by.as_deref(), Some("t0"));
+    assert_eq!(
+        serde_json::to_value(TabSplit::default()).unwrap(),
+        json!({"terminal_id":"","direction":"right"})
+    );
     assert!(serde_json::from_value::<TabSplit>(json!({"terminal_id":"t1"})).is_err());
 
     let p: TabResizeSplit = serde_json::from_value(

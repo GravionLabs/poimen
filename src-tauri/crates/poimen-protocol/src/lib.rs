@@ -389,15 +389,6 @@ pub struct Space {
     pub status_order: Option<u64>,
 }
 
-/// How a split arranges its two children: `right` puts the second one right of the first,
-/// `down` below it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitDirection {
-    Right,
-    Down,
-}
-
 /// The ratio a split gets when `tab.split` names none.
 pub const DEFAULT_SPLIT_RATIO: f64 = 0.5;
 
