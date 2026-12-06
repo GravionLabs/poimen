@@ -741,7 +741,7 @@ mod tests {
         let cache = crate::test_dir::TestDir::new("poimen-pr-cache-");
         let g = gh(&[
             r#"[{"number":7,"url":"https://github.com/o/n/pull/7","baseRefName":"feat/lower"}]"#,
-            r#"[{"number":6,"headRefName":"feat/lower"},{"number":7,"headRefName":"feat/x"}]"#,
+            r#"[{"number":6,"headRefName":"feat/lower","isCrossRepository":false},{"number":7,"headRefName":"feat/x","isCrossRepository":false}]"#,
             "https://github.com/o/n/pull/8\n",
         ]);
         let client = Client::new(&g, cache.to_path_buf());
