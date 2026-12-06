@@ -34,6 +34,16 @@ It succeeds only for a file that the release workflow of `GravionLabs/poimen` bu
 
 ## macOS (Apple Silicon)
 
+### Homebrew
+
+```sh
+brew install --cask gravionlabs/tap/poimen
+```
+
+The cask installs the app of the latest stable release into `Applications` and links the `poimen` console onto the `PATH`. poimen updates itself, so `brew upgrade` skips it (`brew upgrade --greedy` does not). `brew uninstall --cask poimen` removes the app; a running `poimen-server` and its terminals keep running. `--zap` also removes the settings (`~/.config/poimen`) and the server state (`~/.local/state/poimen`).
+
+### From the `.dmg`
+
 1. Open the `.dmg` and drag poimen to `Applications`.
 2. The app is not signed or notarized, so Gatekeeper refuses the first start ("poimen is damaged" or "cannot be opened because the developer cannot be verified"). Remove the quarantine flag once:
 
@@ -77,7 +87,7 @@ Pick one:
 
 The `poimen` binary (TUI and CLI, see [Console](/guide/console)) ships with every installer and as its own download:
 
-- **macOS:** inside the app at `/Applications/poimen.app/Contents/MacOS/poimen`. Link it onto the PATH with `sudo ln -sf /Applications/poimen.app/Contents/MacOS/poimen /usr/local/bin/poimen`.
+- **macOS:** inside the app at `/Applications/poimen.app/Contents/MacOS/poimen`; the Homebrew cask links it onto the PATH. Without Homebrew, link it onto the PATH with `sudo ln -sf /Applications/poimen.app/Contents/MacOS/poimen /usr/local/bin/poimen`.
 - **Windows:** the `-setup.exe` and the `.msi` install `poimen.exe` next to the app and add that directory to your user PATH (open a new terminal afterwards).
 - **Linux:** the `.deb` and `.rpm` of the app install `/usr/bin/poimen`. For a host without the app, install the `poimen-cli` package (`.deb` or `.rpm` of the release; it conflicts with the app package). It holds the console and the server: `/usr/bin/poimen`, `/usr/bin/poimen-server` and `/usr/bin/poimen-pty-host`. The package starts no server, see [Console setup](/guide/console#the-server-must-run).
 - **Without the app:** the release assets `poimen-<version>-<target>.tar.gz` (Linux, macOS) and `.zip` (Windows) hold only the binary.

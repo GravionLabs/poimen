@@ -191,6 +191,17 @@ Expected: both ask Save, Discard or Cancel; "Cancel" keeps the app open; "Save" 
   host started before the update. macOS runs the installed binary (no copy under a staging root).
 - **Source:** #605, ADR 0009.
 
+### M-12 Homebrew cask
+
+- **Steps:** with no poimen in Applications, run `brew install --cask gravionlabs/tap/poimen`, start poimen and, in a new
+  terminal, `which poimen` and `poimen --version`. Open a terminal in a space, then run `brew upgrade` and
+  `brew uninstall --cask poimen`; run `pgrep -fl poimen-server`.
+- **Expected:** the cask installs the latest stable release; the app starts without an unidentified-developer warning;
+  `poimen` resolves to the link of brew (`$(brew --prefix)/bin/poimen`) and prints the app's version. `brew upgrade`
+  leaves poimen alone (`auto_updates`). After the uninstall the app and the link are gone, and the server and its
+  terminals still run.
+- **Source:** #1025.
+
 ## Windows: `-setup.exe`
 
 The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats the core flows.
