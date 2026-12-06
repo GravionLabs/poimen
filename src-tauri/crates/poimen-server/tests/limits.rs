@@ -96,7 +96,7 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
     assert_eq!(names, ["broken", "default", "work"]);
     let work = &snap.accounts[2];
     assert_eq!(work.readings[0].window, "five_hour");
-    assert_eq!(work.readings[0].utilization, Some(40.0));
+    assert_eq!(work.readings[0].utilization, Some(0.4));
     assert_eq!(work.error, None);
     assert!(snap.accounts[0].readings.is_empty());
     assert_eq!(
@@ -122,5 +122,5 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
     let snap: LimitsSnapshot =
         serde_json::from_value(client.request("limits.get", serde_json::json!({})).unwrap())
             .unwrap();
-    assert_eq!(snap.accounts[2].readings[0].utilization, Some(55.0));
+    assert_eq!(snap.accounts[2].readings[0].utilization, Some(0.55));
 }

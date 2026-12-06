@@ -169,8 +169,8 @@ pub fn keychain_item(dir: &Path) -> String {
 /// not a refused login (401, 403) or an unreadable answer.
 pub fn is_transient(error: &str) -> bool {
     error.starts_with("the usage request failed:")
-        && !error.contains("401")
-        && !error.contains("403")
+        && !error.contains("returned error: 401")
+        && !error.contains("returned error: 403")
 }
 
 /// The real source: files, `security` and `curl`.
@@ -376,7 +376,12 @@ mod tests {
         assert!(is_transient(
             "the usage request failed: curl: (28) timed out"
         ));
-        assert!(!is_transient("the usage request failed: curl: (22) 401"));
+        assert!(!is_transient(
+            "the usage request failed: curl: (22) The requested URL returned error: 401"
+        ));
+        assert!(is_transient(
+            "the usage request failed: curl: (28) Failed to connect after 403 ms"
+        ));
         assert!(!is_transient("no Claude Code login found"));
     }
 

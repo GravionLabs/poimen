@@ -101,7 +101,7 @@ impl State {
                     .map(|w| LimitReading {
                         account: account.to_owned(),
                         window: usage::window_key(&w.label).to_owned(),
-                        utilization: w.used_percent,
+                        utilization: w.used_percent.map(|p| p / 100.0),
                         resets_at: w.resets_at,
                         read_at: now_ms,
                     })
@@ -145,7 +145,7 @@ impl State {
 }
 
 /// The logins of the accounts: the `claude` entries of the config, then the default one. A config
-/// entry named `default` is that account's directory.
+/// entry named `default` is ignored: a terminal without an account runs on `~/.claude`.
 fn logins(shared: &Shared) -> Vec<(String, Login)> {
     let Some(home) = shared.home.as_deref() else {
         return Vec::new();
@@ -153,12 +153,10 @@ fn logins(shared: &Shared) -> Vec<(String, Login)> {
     let root = config_root(shared).unwrap_or(serde_json::Value::Null);
     let mut out: Vec<(String, Login)> = accounts::from_root(&root, &mut Vec::new())
         .iter()
-        .filter(|a| a.agent == "claude")
+        .filter(|a| a.agent == "claude" && a.name != DEFAULT_ACCOUNT)
         .map(|a| (a.name.clone(), Login::Dir(accounts::dir_path(a, home))))
         .collect();
-    if !out.iter().any(|(n, _)| n == DEFAULT_ACCOUNT) {
-        out.push((DEFAULT_ACCOUNT.to_owned(), Login::Default));
-    }
+    out.push((DEFAULT_ACCOUNT.to_owned(), Login::Default));
     out
 }
 
@@ -227,7 +225,7 @@ pub(crate) fn spawn_poller(shared: &Arc<Shared>) {
     let shared = Arc::clone(shared);
     thread::spawn(move || {
         loop {
-            thread::sleep(SWEEP);
+            thread::park_timeout(SWEEP);
             shared.limits_sweep(Instant::now());
         }
     });
@@ -340,7 +338,9 @@ mod tests {
         let t = Instant::now();
         s.apply(
             "a",
-            Err("the usage request failed: curl: (22) 401".into()),
+            Err(
+                "the usage request failed: curl: (22) The requested URL returned error: 401".into(),
+            ),
             t,
             1,
         );
