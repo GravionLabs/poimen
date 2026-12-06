@@ -318,16 +318,11 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         }
     }
     let mut terminals: Vec<TerminalTarget> = Vec::new();
+    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 drops
+    // it, so no thread or socket outlives the call (#1301).
+    let mut pending = None;
     if !ids.is_empty() {
-        let stream = client.subscribe().map_err(server_error)?;
-        let events = tx.clone();
-        std::thread::spawn(move || {
-            for event in stream {
-                if events.send(Msg::Event(Box::new(event))).is_err() {
-                    break;
-                }
-            }
-        });
+        pending = Some((client.subscribe().map_err(server_error)?, tx.clone()));
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -362,6 +357,18 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
             });
         if let Some(hit) = hit {
             break Some(hit);
+        }
+        if let Some((stream, events)) = pending.take() {
+            if Instant::now() >= deadline {
+                break None;
+            }
+            std::thread::spawn(move || {
+                for event in stream {
+                    if events.send(Msg::Event(Box::new(event))).is_err() {
+                        break;
+                    }
+                }
+            });
         }
         let msg = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
         match msg {
