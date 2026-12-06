@@ -79,6 +79,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repo on one branch, `repoGroups[]` (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
 - Azure DevOps via the `az` CLI, source roots, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
 - Accounts per agent provider: a config directory per account, no token (proposed, [ADR 0031](docs/adr/0031-accounts-per-agent-provider.md)).
+- Browser pane: CDP to an installed browser over a pipe (proposed, [ADR 0032](docs/adr/0032-browser-pane-for-agents.md)).
 
 ## Verification
 
@@ -106,6 +107,4 @@ Run it alone and first (it takes seconds, no build): after a change near a limit
 - Work is integrated on `release/next`: every PBI branch is cut from it and its PR targets it (squash); `main` only receives the release PR (merge commit).
   `release.yml` versions with GitVersion, writes `CHANGELOG.md` with git-cliff and tags `v<version>`.
   README "Releases" has the rules.
-- Release flow: release review -> pre-release (`release.yml` dispatched on `release/next`, the channel comes from the branch: `v<version>-rc<nnn>`, GitHub pre-release, installers without MSI and RPM, no commit, no changelog, no issue closing) built as **Poimen RC** (`POIMEN_CHANNEL=rc` and the overlay `src-tauri/tauri.rc.conf.json`: identifier `dev.gravionlabs.poimen.rc`, `mainBinaryName` `poimen-rc`, sidecar `poimen-server-rc` from `scripts/prepare-sidecar.sh`, no updater artifacts or endpoint), installed next to the stable app; `RC` in the window title (`lib.rs::window_title`, `core/backend.ts::windowTitle`) and the status bar (`app_channel`) -> release PR open at once -> manual RC test beside it (`docs/manual-acceptance.md`) -> bugs in the milestone while the release PR is open become a new RC, otherwise they go to the next milestone -> human merge of the release PR.
-  GitVersion (`tag-prefix`) and git-cliff (`tag_pattern`) ignore `-rc` tags; `releases/latest` ignores pre-releases (`docs/updater.md`).
-  A dispatch on any other branch builds `-beta<nnn>` installers as workflow artifacts (no tag, release or commit).
+- Release flow (pre-release, Poimen RC, the RC test, the release PR): `docs/agents/ci-and-releases.md`.

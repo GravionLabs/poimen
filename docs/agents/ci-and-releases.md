@@ -35,3 +35,9 @@ Notes on a change go here, not in `AGENTS.md`.
 - Changelog (#1377): `cliff.toml` sets `split_commits = false`, so only the subject of a commit counts, one entry per pull request.
   A squash merge on `release/next` keeps the commits of its branch as `* type: message` lines in the body; reading them listed one change several times.
   Merge commits of the release PR are not conventional and stay filtered.
+
+## Release flow
+
+- Release flow: release review -> pre-release (`release.yml` dispatched on `release/next`, the channel comes from the branch: `v<version>-rc<nnn>`, GitHub pre-release, installers without MSI and RPM, no commit, no changelog, no issue closing) built as **Poimen RC** (`POIMEN_CHANNEL=rc` and the overlay `src-tauri/tauri.rc.conf.json`: identifier `dev.gravionlabs.poimen.rc`, `mainBinaryName` `poimen-rc`, sidecar `poimen-server-rc` from `scripts/prepare-sidecar.sh`, no updater artifacts or endpoint), installed next to the stable app; `RC` in the window title (`lib.rs::window_title`, `core/backend.ts::windowTitle`) and the status bar (`app_channel`) -> release PR open at once -> manual RC test beside it (`docs/manual-acceptance.md`) -> bugs in the milestone while the release PR is open become a new RC, otherwise they go to the next milestone -> human merge of the release PR.
+  GitVersion (`tag-prefix`) and git-cliff (`tag_pattern`) ignore `-rc` tags; `releases/latest` ignores pre-releases (`docs/updater.md`).
+  A dispatch on any other branch builds `-beta<nnn>` installers as workflow artifacts (no tag, release or commit).
