@@ -15,11 +15,9 @@ describe("space menu color entry (#1433)", () => {
   const entries = (id: string) =>
     cardMenuGroups(id, {
       ui: { hiddenDetails: signal<string[]>([]), setDetailsHidden: () => undefined },
-      sort: () => "manual",
       dir: () => undefined,
       repo: (of) => spaceCommonDir(spaces, of),
       configure: () => undefined,
-      chooseSort: () => undefined,
     }).flatMap((g) => g.items);
 
   it("offers Change color… for a repository only", () => {

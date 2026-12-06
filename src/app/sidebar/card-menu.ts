@@ -45,10 +45,10 @@ export function colorGroups(commonDir: string, chosen: RepoColors): MenuGroup[] 
 
 /**
  * The entries the card header gave up as buttons (#1075): configure (not for a machine), copy path,
- * the details line, and the sort entries in their groups.
+ * change color and the details line. The sort entries are in the sort menu of the header only.
  */
 export function cardMenuGroups(id: string, ctx: CardMenuContext): MenuGroup[] {
-  const { sort, ui } = ctx;
+  const { ui } = ctx;
   return [
     {
       id: "card",
@@ -64,24 +64,16 @@ export function cardMenuGroups(id: string, ctx: CardMenuContext): MenuGroup[] {
         },
       ],
     },
-    ...sortGroups(sort()).map((g, i) => ({
-      ...g,
-      id: "sort-" + g.id,
-      label: i === 0 ? "Sort spaces" : null,
-      items: g.items.map((item) => ({ ...item, id: "sort:" + item.id })),
-    })),
   ];
 }
 
 /** What the card menu needs from the sidebar. */
 export interface CardMenuContext {
   ui: Pick<UiState, "hiddenDetails" | "setDetailsHidden">;
-  sort: () => SortMode;
   dir: (id: string) => string | undefined;
   /** The git common dir of the space; `undefined` outside git. */
   repo: (id: string) => string | undefined;
   configure: (id: string) => void;
-  chooseSort: (mode: string) => void;
 }
 
 /** Runs a picked id of {@link cardMenuGroups}; `false` for an id of the built-in menu. */
@@ -93,19 +85,17 @@ export function runCardEntry(
 ): boolean {
   const entry = cardEntry(picked);
   if (entry === null) return false;
-  if (entry.kind === "sort") ctx.chooseSort(entry.mode);
-  else if (entry.kind === "configure") ctx.configure(id);
+  if (entry.kind === "configure") ctx.configure(id);
   else if (entry.kind === "details")
     ctx.ui.setDetailsHidden(id, !ctx.ui.hiddenDetails().includes(id));
   else copyText(ctx.dir(id), toast);
   return true;
 }
 
-export type CardEntry = { kind: "sort"; mode: string } | { kind: "configure" | "details" | "path" };
+export type CardEntry = { kind: "configure" | "details" | "path" };
 
 /** What a picked id of {@link cardMenuGroups} stands for; `null` for an id of the built-in menu. */
 export function cardEntry(id: string): CardEntry | null {
-  if (id.startsWith("sort:")) return { kind: "sort", mode: id.slice(5) };
   const kinds: Record<string, "configure" | "details" | "path"> = {
     "configure-space": "configure",
     "toggle-details": "details",

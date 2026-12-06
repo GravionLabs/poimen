@@ -178,25 +178,18 @@ describe("Sidebar cards (#934, #1111)", () => {
     expect(s.configured).toEqual(["w1"]);
   });
 
-  it("has Close space, the sort entries and the details toggle in the more menu", async () => {
+  it("has Close space and the details toggle in the more menu, and no sort entry", async () => {
     const s = await setup();
     s.cards()[0].querySelector<HTMLButtonElement>(".more")!.click();
     await s.settle();
     const items = [...s.root.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map(
       (e) => e.textContent?.trim(),
     );
-    expect(items).toEqual(
-      expect.arrayContaining([
-        "Close space",
-        "Pin space",
-        "Hide details",
-        "✓ Manual",
-        "By name",
-        "By attention",
-        "Most recent",
-        "Sort alphabetically now",
-      ]),
+    expect(items).toEqual(expect.arrayContaining(["Close space", "Pin space", "Hide details"]));
+    expect(items).not.toEqual(
+      expect.arrayContaining(["By name", "By attention", "Most recent", "Sort alphabetically now"]),
     );
+    expect(s.root.querySelectorAll('[role="menuitemradio"]')).toHaveLength(0);
     [...s.root.querySelectorAll<HTMLElement>('[role="menuitem"]')]
       .find((e) => e.textContent?.trim() === "Hide details")!
       .click();

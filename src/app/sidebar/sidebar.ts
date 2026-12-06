@@ -203,11 +203,9 @@ export class Sidebar {
   private get cardMenu() {
     return {
       ui: this.ui,
-      sort: this.sort,
       dir: (id: string) => spaceDirOf(this.store.allSpaces(), id),
       repo: (id: string) => spaceCommonDir(this.store.allSpaces(), id),
       configure: (id: string) => this.configOpened.emit(id),
-      chooseSort: (mode: string) => this.chooseSort(mode),
     };
   }
 
