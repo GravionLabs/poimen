@@ -19,10 +19,20 @@ const pane = (id: string, status: Terminal["agent_status"] = "idle"): Terminal =
 
 const spaces: SpaceNode[] = [
   {
-    workspace: { space_id: "w1", label: "One", number: 1, agent_status: "idle" },
+    workspace: {
+      space_id: "w1",
+      label: "One",
+      number: 1,
+      agent_status: "idle",
+    },
     rows: [
       { pane: pane("w1:p1"), tab: "a", name: "claude", worktree: false },
-      { pane: pane("w1:p2", "working"), tab: "b", name: "shell", worktree: false },
+      {
+        pane: pane("w1:p2", "working"),
+        tab: "b",
+        name: "shell",
+        worktree: false,
+      },
     ],
   },
 ];
@@ -250,7 +260,12 @@ describe("Sidebar cards", () => {
     await settle();
 
     const groups = [...root.querySelectorAll('.menu [role="group"]')];
-    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Actions"]);
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Actions",
+      "Agent",
+      "Pane",
+      "Actions",
+    ]);
 
     const menu = root.querySelector<HTMLElement>(".menu")!;
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
@@ -259,11 +274,11 @@ describe("Sidebar cards", () => {
       menu.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
     items[6].focus();
     press("ArrowDown");
-    expect(document.activeElement?.textContent?.trim()).toBe("Open editor");
+    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
     press("End");
     expect(document.activeElement?.textContent?.trim()).toBe("Close pane...");
     press("Home");
-    expect(document.activeElement?.textContent?.trim()).toBe("Open editor");
+    expect(document.activeElement?.textContent?.trim()).toBe("Split right");
     press("r");
     expect(document.activeElement?.textContent?.trim()).toBe("Resume session...");
     press("r");
