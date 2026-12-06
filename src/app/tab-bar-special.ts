@@ -1,3 +1,4 @@
+import { orgRoot } from "./core/org-tab";
 import {
   changesDir,
   flowPane,
@@ -8,6 +9,7 @@ import {
   type EditorTabs,
 } from "./core/editor-tabs";
 import type { Space } from "./core/snapshot";
+import { SOURCE_PROVIDERS, type SourceRoot } from "./core/source-roots-model";
 import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
@@ -19,6 +21,7 @@ export function specialTabItem(
   id: string,
   spaces: readonly Space[],
   editor?: Pick<EditorTabs, "previewTitles" | "unsaved">,
+  roots: readonly SourceRoot[] = [],
 ): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
@@ -38,6 +41,17 @@ export function specialTabItem(
   if (changesOf !== null) {
     const name = changesOf.split("/").filter(Boolean).pop() ?? changesOf;
     return { id, label: `Changes: ${name}`, title: `Changes of ${changesOf}` };
+  }
+  const orgOf = orgRoot(id);
+  if (orgOf !== null) {
+    const name = orgOf.split(/[\\/]/).filter(Boolean).pop() ?? orgOf;
+    const provider = roots.find((r) => r.path === orgOf)?.provider;
+    const label = SOURCE_PROVIDERS.find((p) => p.value === provider)?.label;
+    return {
+      id,
+      label: `Organization: ${name}`,
+      title: `Organization view of ${orgOf}${label ? ` (${label})` : ""}`,
+    };
   }
   const previewOf = previewPath(id);
   if (previewOf !== null) {

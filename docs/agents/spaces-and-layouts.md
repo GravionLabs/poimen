@@ -103,3 +103,5 @@ Notes on a change go here, not in `AGENTS.md`.
 - `repos::ensure` and `repos::locate` take the roots: a GitHub root of the owner gives `<root>/<repo>`, otherwise (or when only that path holds a clone) `reposDir` stays.
 - Tests fake `gh`, `az` and `git` through `Server::set_gh`, `set_az` and `set_git` (`poimen-server/tests/repo_roots.rs`).
 - UI: "Repositories…" on a source root in the Explorer menu opens `explorer/repo-list-dialog.ts` (the Tauri commands `repo_list` and `repo_clone` of `repo_roots_commands.rs` ask the local server); a clone opens its directory as a space.
+- Organization view (#1719): "Organization view" on a source root opens the tab `org:<root path>` (`organization/organization-view.ts`, `orgTab`/`orgRoot` in `core/org-tab.ts`), one per root.
+  It lists the `repo_list` repositories with branch, dirty and ahead/behind of each clone (`repo_info`), Clone per missing one, and Fetch all; the dialog stays as it is.
