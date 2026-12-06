@@ -78,6 +78,8 @@ export function createPoimenDemo(): DemoBackend {
     ssh_config_hosts: [{ host: "build-box", configured: true }],
     subagents_unwatch: null,
     tokens_unwatch: null,
+    github_pr_auto_merge: null,
+    github_pr_disable_auto_merge: null,
     github_pull_detail: { ...BRANCH_PULL, checks: PULL_CHECKS },
     hooks_status: [
       { agent: "claude", state: "installed", mcp: "installed" },

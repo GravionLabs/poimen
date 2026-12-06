@@ -6,11 +6,14 @@ use serde_json::{Value, json};
 
 use crate::git;
 use crate::github::{Client, GhError, Repo, Runner, failed_logs, failed_runs, repo_of};
+pub use crate::github_pulls_merge::{
+    MergeMethod, run_auto_merge, run_disable_auto_merge, run_merge,
+};
 
 pub(crate) const QUERY: &str = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { \
 pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { \
 number title url author { login } isDraft additions deletions createdAt headRefName isCrossRepository baseRefName mergeable \
-reviewDecision reviewRequests(first: 20) { nodes { requestedReviewer { __typename \
+autoMergeRequest { mergeMethod } reviewDecision reviewRequests(first: 20) { nodes { requestedReviewer { __typename \
 ... on User { login } ... on Team { slug } } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { \
 checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } } } } } }";
@@ -43,6 +46,8 @@ pub struct Pull {
     pub base_ref: String,
     /// `MERGEABLE`, `CONFLICTING` or `UNKNOWN`.
     pub mergeable: String,
+    /// The method of the pending auto-merge (`squash`, `merge`, `rebase`); `None` when it is off.
+    pub auto_merge: Option<String>,
     /// `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or `None` (no review rule).
     pub review_decision: Option<String>,
     /// Logins of requested users and slugs of requested teams.
@@ -160,6 +165,7 @@ fn parse_pull(node: &Value) -> Option<Pull> {
         is_cross_repository: node["isCrossRepository"].as_bool().unwrap_or(true),
         base_ref: text(&node["baseRefName"]),
         mergeable: node["mergeable"].as_str().unwrap_or("UNKNOWN").to_owned(),
+        auto_merge: auto_merge_of(node),
         review_decision: node["reviewDecision"].as_str().map(str::to_owned),
         review_requests,
         checks: parse_checks(node),
@@ -253,14 +259,14 @@ pub fn load<R: Runner + Sync>(client: &Client<R>, dirs: &[String]) -> Pulls {
 
 const DETAIL_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { \
 pullRequest(number: $number) { number title url body state isDraft author { login } headRefName baseRefName \
-mergeable mergeStateStatus viewerCanUpdate viewerDidAuthor viewerCanMergeAsAdmin headRefOid \
+mergeable mergeStateStatus autoMergeRequest { mergeMethod } viewerCanUpdate viewerDidAuthor viewerCanMergeAsAdmin headRefOid \
 reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } } } } \
 labels(first: 50) { nodes { name } } assignees(first: 20) { nodes { login } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename \
 ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } } \
 reviews(last: 50) { nodes { author { login } state submittedAt } } \
 closingIssuesReferences(first: 20) { nodes { number title url state repository { nameWithOwner } } } } \
-squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed \
+squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed \
 assignableUsers(first: 100) { nodes { login } } } }";
 
 /// One check context of the last commit; `state` is `passing`, `failing`, `pending` or `skipped`.
@@ -307,6 +313,10 @@ pub struct PullDetail {
     /// `MERGEABLE`, `CONFLICTING` or `UNKNOWN`.
     pub mergeable: String,
     pub merge_state_status: String,
+    /// The repository allows auto-merge.
+    pub auto_merge_allowed: bool,
+    /// The method of the pending auto-merge; `None` when it is off.
+    pub auto_merge: Option<String>,
     pub checks: Vec<CheckContext>,
     pub reviews: Vec<Review>,
     pub linked_issues: Vec<LinkedIssue>,
@@ -345,6 +355,17 @@ pub fn merge_block(state: &str, is_draft: bool, merge_state_status: &str) -> Opt
         _ => "GitHub has not decided yet whether it can be merged.",
     };
     Some(reason.into())
+}
+
+/// `squash`, `merge` or `rebase` of the `autoMergeRequest { mergeMethod }` of a pull request.
+fn auto_merge_of(node: &Value) -> Option<String> {
+    let method = match node["autoMergeRequest"]["mergeMethod"].as_str()? {
+        "SQUASH" => "squash",
+        "MERGE" => "merge",
+        "REBASE" => "rebase",
+        _ => return None,
+    };
+    Some(method.to_owned())
 }
 
 fn opt_text(v: &Value) -> Option<String> {
@@ -437,6 +458,8 @@ pub fn parse_detail(answer: &Value) -> Result<PullDetail, GhError> {
         base_ref: text(&node["baseRefName"]),
         mergeable: node["mergeable"].as_str().unwrap_or("UNKNOWN").to_owned(),
         merge_state_status,
+        auto_merge_allowed: repo["autoMergeAllowed"].as_bool().unwrap_or(false),
+        auto_merge: auto_merge_of(node),
         checks: list(
             &node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"],
         )
@@ -552,71 +575,6 @@ pub fn run_action<R: Runner>(
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
     let argv = action_argv(&repo, number, action, body)?;
     client.mutate(&repo, &argv).map(|_| ())
-}
-
-/// How to merge (`github_pr_merge`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MergeMethod {
-    Squash,
-    Merge,
-    Rebase,
-}
-
-impl MergeMethod {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Squash => "squash",
-            Self::Merge => "merge",
-            Self::Rebase => "rebase",
-        }
-    }
-}
-
-/// `gh pr merge` argv; argv only.
-pub fn merge_argv(
-    repo: &Repo,
-    number: u64,
-    method: MergeMethod,
-    delete_branch: bool,
-) -> Vec<String> {
-    let mut argv: Vec<String> = vec![
-        "pr".into(),
-        "merge".into(),
-        number.to_string(),
-        format!("--{}", method.name()),
-    ];
-    if delete_branch {
-        argv.push("--delete-branch".into());
-    }
-    argv.extend(["-R".into(), format!("{}/{}", repo.owner, repo.name)]);
-    argv
-}
-
-/// Merges pull request `number` after checking against a fresh read that the repository allows
-/// `method` and the merge state permits it.
-pub fn run_merge<R: Runner>(
-    client: &Client<R>,
-    root: &str,
-    number: u64,
-    method: MergeMethod,
-    delete_branch: bool,
-) -> Result<(), GhError> {
-    let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
-    let detail = load_detail(client, root, number)?;
-    let refuse = |message: String| Err(GhError::Other { message });
-    if let Some(reason) = &detail.merge_block {
-        return refuse(reason.clone());
-    }
-    if !detail.merge_methods.iter().any(|m| m == method.name()) {
-        return refuse(format!(
-            "The repository does not allow {} merges.",
-            method.name()
-        ));
-    }
-    client
-        .mutate(&repo, &merge_argv(&repo, number, method, delete_branch))
-        .map(|_| ())
 }
 
 /// `gh run rerun <id> --failed` argv.
