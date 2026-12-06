@@ -24,6 +24,7 @@ check "installs the app" grep -qx '  app "poimen.app"' <<< "$cask"
 check "links the console onto the PATH" grep -qF 'binary "#{appdir}/poimen.app/Contents/MacOS/poimen"' <<< "$cask"
 check "leaves updates to the app" grep -qx '  auto_updates true' <<< "$cask"
 check "requires Apple Silicon" grep -qx '  depends_on arch: :arm64' <<< "$cask"
+check "is macOS only (brew style Homebrew/OSDependsOn)" grep -qx '  depends_on :macos' <<< "$cask"
 check "ends the cask" test "$(tail -n 1 <<< "$cask")" = end
 
 check "refuses an rc version" bash -c '! bash "$1" 1.2.3-rc004 "$2" 2> /dev/null' _ "$script" "$sha"
