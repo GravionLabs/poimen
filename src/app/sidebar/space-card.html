@@ -125,17 +125,13 @@
           <span class="text res-value" [class.dim]="seg.dim" [hx-tooltip]="seg.tip ?? ''">{{
             seg.text
           }}</span>
-        } @else if (seg.terminalId; as terminalId) {
+        } @else if (seg.terminalId) {
           @if (seg.sep && !chip) {
             <span class="text">· </span>
           }
-          <app-terminal-resources
-            [text]="seg.text"
-            [terminalId]="terminalId"
-            [tip]="seg.tip ?? ''"
-            [dim]="seg.dim"
-            [tabbable]="!!nav && nav === stopSignal()"
-          />
+          <span class="text res-value" [class.dim]="seg.dim" [hx-tooltip]="seg.tip ?? ''">{{
+            seg.text
+          }}</span>
         } @else {
           <span
             class="text"
@@ -233,6 +229,13 @@
         </span>
       }
     </span>
+    @if (paneResources(d.lines); as terminalId) {
+      <app-terminal-resources
+        [terminalId]="terminalId"
+        [label]="d.row.name"
+        [tabbable]="d.row.pane.terminal_id === stopSignal()"
+      />
+    }
     @if (silentMark(d.row); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>
     }
