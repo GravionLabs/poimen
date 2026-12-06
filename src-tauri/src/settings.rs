@@ -1164,10 +1164,10 @@ mod tests {
     #[test]
     fn harnesses_default_and_resolve_from_config() {
         let d = resolve(None, none);
-        assert_eq!(d.harnesses.len(), 3);
+        assert_eq!(d.harnesses.len(), 4);
         let s = rows(r#"{"harnesses":{"x":{"command":["x"]},"bad":{"command":[]}}}"#);
-        assert_eq!(s.harnesses.len(), 4);
-        assert_eq!(s.harnesses[3].id, "x");
+        assert_eq!(s.harnesses.len(), 5);
+        assert_eq!(s.harnesses[4].id, "x");
         assert_eq!(s.warnings.len(), 1);
         assert!(s.warnings[0].starts_with("harnesses.bad:"));
     }

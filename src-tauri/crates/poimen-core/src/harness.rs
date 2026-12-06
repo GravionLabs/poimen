@@ -110,6 +110,23 @@ pub fn default_harnesses() -> Vec<Harness> {
             // opencode reads global skills from `~/.config/opencode/skills/<name>/SKILL.md`.
             skills_dir: Some("~/.config/opencode/skills".into()),
         },
+        // Codex CLI (#1380): the prompt is the positional argument, `exec` is its one-shot mode.
+        // No resume (its `resume` is a subcommand and the hook reports `done` only) and no
+        // skill folder poimen knows.
+        Harness {
+            id: "codex".into(),
+            command: strings(&["codex"]),
+            model_args: strings(&["--model", "{model}"]),
+            prompt_args: strings(&["{prompt}"]),
+            add_dir_args: Vec::new(),
+            models: Vec::new(),
+            default_model: None,
+            exit_input: Some("/exit".into()),
+            resume_args: Vec::new(),
+            print_args: strings(&["exec", "--", "{prompt}"]),
+            slash_skills: false,
+            skills_dir: None,
+        },
     ]
 }
 

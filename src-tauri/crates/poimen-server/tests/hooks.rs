@@ -398,3 +398,53 @@ fn permission_requests_and_errors_report_from_copilot_cli() {
     wait_for(&client, &id, AgentStatus::Error);
     assert_eq!(env.log(), "", "nothing failed");
 }
+
+#[test]
+fn a_codex_notify_payload_in_the_arguments_reports_done_with_its_thread() {
+    let env = Env::new("codex");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let socket = env.config("run").socket;
+    let payload = include_str!("../fixtures/codex-notify.json");
+    // Codex appends the payload as the last argument; nothing is on stdin.
+    let (status, stdout, _) = env.hook(
+        &["hook", "codex", "poimen-agent-hook", payload],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert_eq!(stdout, "");
+    let info = wait_for(&client, &id, AgentStatus::Done);
+    assert_eq!(info.agent.as_deref(), Some("codex"));
+    assert_eq!(
+        info.session_id.as_deref(),
+        Some("b5f6c1c2-1111-4abc-9def-000000000001")
+    );
+    // Another event type and a payload that is not JSON report nothing and fail nothing.
+    let (status, ..) = env.hook(
+        &[
+            "hook",
+            "codex",
+            "poimen-agent-hook",
+            r#"{"type":"approval-requested"}"#,
+        ],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert_eq!(env.log(), "");
+    let (status, ..) = env.hook(
+        &["hook", "codex", "poimen-agent-hook", "not json"],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert!(env.log().contains("hook codex"), "{}", env.log());
+}

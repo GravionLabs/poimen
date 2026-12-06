@@ -103,6 +103,7 @@ export const HOOK_AGENTS = [
   { kind: "claude", name: "Claude Code", transcripts: true, monogram: "CC" },
   { kind: "copilot", name: "GitHub Copilot CLI", transcripts: true, monogram: "CP" },
   { kind: "gemini", name: "Gemini CLI", transcripts: false, monogram: "GM" },
+  { kind: "codex", name: "Codex CLI", transcripts: false, monogram: "CX" },
 ] as const;
 
 /**
@@ -111,7 +112,6 @@ export const HOOK_AGENTS = [
  * `derivedMonogram` of its display name.
  */
 export const HARNESS_MONOGRAMS: Readonly<Record<string, string>> = {
-  codex: "CX",
   opencode: "OC",
 };
 

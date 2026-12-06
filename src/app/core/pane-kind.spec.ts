@@ -14,7 +14,7 @@ describe("pane kind icon (#1215)", () => {
   });
 
   it("is the glyph of a known agent and a monogram badge for the others", () => {
-    const kinds = [...HOOK_AGENTS.map((a) => a.kind), "codex", "opencode"];
+    const kinds = [...HOOK_AGENTS.map((a) => a.kind), "opencode"];
     expect(kinds.map((k) => paneKindIcon(hooks(k)))).toEqual([
       "agentClaude",
       "agentCopilot",
@@ -22,7 +22,7 @@ describe("pane kind icon (#1215)", () => {
       "agentCodex",
       "agentOpencode",
     ]);
-    expect(Object.keys(HARNESS_MONOGRAMS)).toEqual(["codex", "opencode"]);
+    expect(Object.keys(HARNESS_MONOGRAMS)).toEqual(["opencode"]);
   });
 
   it("is the shell icon for a pane with only a program status (#1314)", () => {

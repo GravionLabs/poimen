@@ -71,7 +71,7 @@ mod tests {
         for bad in [
             &["integration"][..],
             &["integration", "install"],
-            &["integration", "install", "codex"],
+            &["integration", "install", "nope"],
             &["integration", "enable", "claude"],
             &["integration", "status", "claude", "--settings"],
             &["integration", "status", "claude", "x"],

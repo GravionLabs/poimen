@@ -17,12 +17,19 @@ Notes on a change go here, not in `AGENTS.md`.
   Copilot has no version gate (unverified for older versions).
 - Model of the agent (#1396): `AgentInfo.model` comes from `SessionStart.model` and `PostModelSwitch.to_model` (`claude::Report.model`; a switch is sent as `terminal.report_model` (`HookRequest::Model`), applied by `Shared::terminal_report_model` to the known agent without touching status, text or session; an older server answers `unknown_method` and the hook ignores it, never a stand-in status).
   Keep/clear rule is in `agent_state::reported_model`: no model keeps the one of the same session, a new session id clears it.
-  Copilot and Gemini report none.
+  Copilot, Gemini and Codex report none.
   No UI yet.
 - Failed turn reset (#1110): `agent_state::reset_error_on_input` (called by `terminal.input`) sets an `error` status to `idle` when the input holds Enter (a prompt, `clear`); the server owns it, clients show the snapshot.
   A program with its own OSC 7501 status is left alone; a new turn is reported `working` by the hooks anyway.
 - `src-tauri/crates/poimen-server/src/integration.rs` (#731): `KINDS`, the one table of agent kinds with hooks (`hook <kind>` and `integration install|uninstall|status <kind>` dispatch through it); `gemini.rs` is the third kind (Gemini CLI, `~/.gemini/settings.json`, status only, no transcripts) and reuses `claude::install_events`/`status_events`.
   Frontend side: `HOOK_AGENTS` in `core/backend.ts` (kinds, names, transcripts; `agentName`, `hasTranscripts`, `agentSupport`, `supportsFlow` derive from it); `hooks.rs::AGENTS` lists the kinds for the app.
+- Codex CLI (#1380, `codex.rs`, fourth kind): Codex has no OSC 7501 report (poimen's own sequence; nothing in Codex emits it), so it reports through `notify`.
+  Version checked: the `notify` contract of Codex CLI 0.x as documented in its `config.md` (a program in `~/.codex/config.toml`, run after a turn with the JSON event `agent-turn-complete` as its last argument, not on stdin); no `codex` binary was installed where this was written, so re-check the payload against the installed version before relying on more than `done` and the `thread-id` (session id).
+  `poimen-server hook codex <marker> <json>` maps it to `done`; `main.rs` hands the last argument to `run_hook`, which `codex` reads as the payload (Copilot's event is the same last argument).
+  The hooks of newer Codex versions (working, blocked) are not used: no stable documented format yet.
+  The installer edits the file as text with `toml_edit` (other keys and comments stay); `notify` holds one program, so a `notify` of the user (or of the other channel) is never replaced: install refuses and says why, uninstall removes only ours (`[exe, "hook", "codex", "poimen-agent-hook"]`, `poimen-rc-agent-hook` on rc).
+  Transcripts, tokens and the model of Codex are not read; no MCP entry.
+  The harness default `codex` (`poimen-core/src/harness.rs`) has no resume.
 - `src-tauri/crates/poimen-server/src/copilot.rs`: Copilot CLI integration, same pattern as `claude.rs`: `map_hook` accepts camelCase and PascalCase/snake_case payloads (event from the payload or the command line, `poimen-server hook copilot <event>`), the installer owns `~/.copilot/hooks/poimen-agent-state.json` (`poimen-rc-agent-state.json` on rc).
 - `src-tauri/crates/poimen-client/src/agent.rs`: `Client::start_agent` (types the quoted command line, resolves on the `SessionStart` report, 30 s) and `prompt_agent` (types text and Enter, refused while the agent is working or blocked); `PoimenBackend::agent_start`/`agent_prompt`/`agent_rename` use them (agent name = terminal name).
   Tested end to end with a fake agent script that reports through `poimen-server hook claude` (`crates/poimen-server/tests/agent.rs`).
