@@ -287,6 +287,12 @@ pub fn watch_agent(
     if is_final(now) {
         return Ok(Some(last));
     }
+    // A deadline that has passed (a poll with `timeout_s` 0) ends the wait here: the stream is
+    // dropped with this call, no thread holds it (#1301).
+    if deadline.is_some_and(|at| at <= Instant::now()) {
+        last.timed_out = true;
+        return Ok(Some(last));
+    }
     // The stream blocks in a thread of its own so the wait can end at the deadline; the thread
     // ends at the next event after that (or when the process does).
     let (tx, rx) = mpsc::channel();
