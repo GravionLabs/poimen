@@ -18,7 +18,9 @@ use serde_json::Value;
 
 use poimen_core::agent_events::{self, RECENT_SECS, Run, SubjectKey};
 
+mod command;
 mod tail;
+pub use command::{Request as CommandRequest, send as send_command};
 pub use tail::{Context, Sources, Tailer, TerminalDir};
 
 /// The status file relative to a repository root.

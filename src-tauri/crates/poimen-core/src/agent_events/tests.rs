@@ -22,7 +22,7 @@ fn pinned_tag() -> String {
 
 #[test]
 fn the_pinned_tag_is_recorded_in_source_txt() {
-    assert_eq!(pinned_tag(), "v0.3.0");
+    assert_eq!(pinned_tag(), "v0.4.0");
 }
 
 /// Every reader fixture of agent-events: events in, run state out. `<case>.now` fixes the
@@ -37,7 +37,7 @@ fn every_reader_fixture_of_agent_events_folds_to_its_state() {
         })
         .collect();
     names.sort();
-    assert_eq!(names.len(), 12, "{names:?}");
+    assert_eq!(names.len(), 13, "{names:?}");
     for name in names {
         let clock = std::fs::read_to_string(format!("{DIR}/{name}.now"))
             .unwrap_or_else(|_| "2026-11-08T10:30:00.000Z".into());
@@ -423,4 +423,72 @@ fn the_deliver_run_fixture_has_its_workers_under_their_tasks() {
     assert_eq!(workers[0].0, "issue-101");
     assert_eq!(workers[1].2.role, "fix");
     assert_eq!(workers[2].0, "issue-102");
+}
+
+#[test]
+fn accepts_of_run_started_are_kept_and_a_run_without_them_has_none() {
+    let with = reduce(
+        r#"{"v":1,"seq":1,"ts":"2026-11-26T10:00:01.000Z","run":"r1","type":"run.started","tone":"neutral","accepts":["run.stop","attention.answer",7]}
+"#,
+        now(),
+        &|_| true,
+    )
+    .unwrap();
+    assert_eq!(with.accepts, ["run.stop", "attention.answer"]);
+    let without = reduce(
+        r#"{"v":1,"seq":1,"ts":"2026-11-26T10:00:01.000Z","run":"r1","type":"run.started","tone":"neutral"}
+"#,
+        now(),
+        &|_| true,
+    )
+    .unwrap();
+    assert!(without.accepts.is_empty());
+    assert!(
+        serde_json::to_value(&without)
+            .unwrap()
+            .get("accepts")
+            .is_none()
+    );
+}
+
+#[test]
+fn command_events_fold_to_one_outcome_per_command() {
+    let run = reduce(&fixture("commands", "jsonl"), now(), &|_| true).unwrap();
+    let got: Vec<(&str, &str)> = run
+        .state
+        .commands
+        .iter()
+        .map(|c| (c.command.as_str(), c.status.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("c1", "applied"),
+            ("c2", "rejected"),
+            ("c3", "rejected"),
+            ("c4", "accepted")
+        ]
+    );
+    assert_eq!(run.state.commands[1].reason.as_deref(), Some("duplicate"));
+    assert_eq!(
+        run.state.commands[1].text.as_deref(),
+        Some("command already handled")
+    );
+    assert_eq!(run.accepts.len(), 3);
+}
+
+#[test]
+fn an_attention_keeps_the_choices_it_lists() {
+    let run = reduce(
+        r#"{"v":1,"seq":1,"ts":"2026-11-26T10:00:01.000Z","run":"r1","type":"run.started","tone":"neutral"}
+{"v":1,"seq":2,"ts":"2026-11-26T10:00:02.000Z","run":"r1","type":"attention","tone":"warning","id":"a1","reason":"needs-decision","needsYou":true,"choices":["a","b",3]}
+{"v":1,"seq":3,"ts":"2026-11-26T10:00:03.000Z","run":"r1","type":"attention","tone":"warning","id":"a2","reason":"x","needsYou":true}
+"#,
+        now(),
+        &|_| true,
+    )
+    .unwrap();
+    assert_eq!(run.state.attentions[0].choices, ["a", "b"]);
+    let json = serde_json::to_value(&run.state.attentions[1]).unwrap();
+    assert!(json.get("choices").is_none());
 }

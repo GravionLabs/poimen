@@ -1,4 +1,4 @@
-Source: GravionLabs/agent-events, fixtures/state and fixtures/directory at tag v0.3.0 (commit 6690cc15aadc9fa350ca72ea1bc4e1bc7aa16159)
-tag: v0.3.0
+Source: GravionLabs/agent-events, fixtures/state and fixtures/directory at tag v0.4.0 (directory fixtures unchanged since v0.3.0)
+tag: v0.4.0
 
 The pinned tag is the line "tag:" above and nowhere else. To update: copy fixtures/state/* of the new tag here and fixtures/directory/* into directory/, and change the line.

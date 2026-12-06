@@ -45,6 +45,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "create_space",
     "default_spaces_layout",
     "deliver_plan",
+    "deliver_run_command",
     "deliver_start",
     "deliver_watch",
     "detected_entries",

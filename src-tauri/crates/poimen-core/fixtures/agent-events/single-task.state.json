@@ -29,6 +29,7 @@
   },
   "attentions": [],
   "needsYou": false,
+  "commands": [],
   "links": [
     {
       "rel": "pull-request",

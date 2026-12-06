@@ -10,7 +10,10 @@
  */
 
 import { qualifyId } from "../core/snapshot";
-import { asPullUrl, withLeftOpen, type RunWorker } from "./run-wire";
+import { asPullUrl, withLeftOpen, type RunEventRow } from "./run-wire";
+import { parseAccepts, parseCommands, type CommandOutcome } from "./run-commands";
+
+export type { RunEventRow };
 
 /** The legacy status file schema version this build understands. */
 export const SUPPORTED_SCHEMA = 1;
@@ -88,25 +91,8 @@ export interface Attention {
   tone: Tone | null;
   needsYou: boolean;
   links: Link[];
-}
-
-/** One event of a run, as the Events tab of the bottom panel lists it. */
-export interface RunEventRow {
-  seq: number | null;
-  ts: string | null;
-  type: string;
-  tone: Tone;
-  task: string | null;
-  step: string | null;
-  outcome: string | null;
-  link: string | null;
-  /** Core `reason` of the event (#781). */
-  reason?: string | null;
-  /** Core `text` of the event. */
-  text?: string | null;
-  /** Title (else id) of the event's `subject`. */
-  subject?: string | null;
-  worker?: RunWorker; // a `deliver.worker` row (#1738)
+  /** The answers the writer offers, when it lists any (#747). */
+  choices?: string[];
 }
 
 /** A run as the panel shows it: the core run state plus tone and host. */
@@ -132,6 +118,10 @@ export interface DeliverStatus {
   harness: string | null;
   model: string | null;
   events: RunEventRow[];
+  /** `accepts` of `run.started`: the command types the writer handles (#747). */
+  accepts?: string[];
+  /** The outcome of each command sent to the run, from its events. */
+  commands?: CommandOutcome[];
   updated: string;
 }
 
@@ -263,6 +253,7 @@ function attentions(v: unknown): Attention[] {
         tone: isTone(a["tone"]) ? a["tone"] : null,
         needsYou: a["needsYou"] === true,
         links: links(a["links"]),
+        choices: Array.isArray(a["choices"]) ? a["choices"].filter(isString) : [],
       },
     ];
   });
@@ -325,6 +316,8 @@ export function parseStatus(raw: unknown): DeliverStatus | string {
     harness: str(agent["harness"]),
     model: str(agent["model"]),
     events: eventRows(value["events"]),
+    accepts: parseAccepts(value["accepts"]),
+    commands: parseCommands(value["commands"]),
     updated,
   };
 }

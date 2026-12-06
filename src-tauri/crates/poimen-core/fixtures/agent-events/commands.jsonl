@@ -1,0 +1,9 @@
+{"v":1,"seq":1,"ts":"2026-11-26T10:00:01.000Z","run":"r1","type":"run.started","tone":"neutral","profiles":[],"host":{},"accepts":["run.stop","attention.answer","deliver.release"]}
+{"v":1,"seq":2,"ts":"2026-11-26T10:00:02.000Z","run":"r1","type":"attention","tone":"warning","id":"a1","reason":"needs-decision","needsYou":true}
+{"v":1,"seq":3,"ts":"2026-11-26T10:00:03.000Z","run":"r1","type":"command.accepted","tone":"neutral","command":"c1"}
+{"v":1,"seq":4,"ts":"2026-11-26T10:00:04.000Z","run":"r1","type":"command.applied","tone":"neutral","command":"c1"}
+{"v":1,"seq":5,"ts":"2026-11-26T10:00:05.000Z","run":"r1","type":"command.rejected","tone":"warning","command":"c2","reason":"duplicate","text":"command already handled"}
+{"v":1,"seq":6,"ts":"2026-11-26T10:00:06.000Z","run":"r1","type":"command.rejected","tone":"warning","command":"c3","reason":"attention-not-open"}
+{"v":1,"seq":7,"ts":"2026-11-26T10:00:07.000Z","run":"r1","type":"command.accepted","tone":"neutral","command":"c4"}
+{"v":1,"seq":8,"ts":"2026-11-26T10:00:08.000Z","run":"r1","type":"command.applied","tone":"neutral","command":"c9"}
+{"v":1,"seq":9,"ts":"2026-11-26T10:00:09.000Z","run":"r1","type":"command.accepted","tone":"neutral","command":"c1"}
