@@ -85,7 +85,7 @@ impl Env {
             )
         };
         let script = format!(
-            "#!/bin/sh\necho started >> '{}'\n{}\nwhile IFS= read -r line; do\n  echo \"$line\" >> '{}'\n  if [ \"$line\" = /exit ]; then {}; exit 0; fi\n  {}\n  sleep 0.2\n  {}\ndone\n",
+            "#!/bin/sh\necho \"started $CLAUDE_CONFIG_DIR\" >> '{}'\n{}\nwhile IFS= read -r line; do\n  echo \"$line\" >> '{}'\n  if [ \"$line\" = /exit ]; then {}; exit 0; fi\n  {}\n  sleep 0.2\n  {}\ndone\n",
             self.dir.join("starts.log").display(),
             report("SessionStart"),
             log.display(),
@@ -107,12 +107,26 @@ impl Env {
             .count()
     }
 
+    /// The lines of `starts.log`: `started` and the `CLAUDE_CONFIG_DIR` of each start.
+    fn start_lines(&self) -> Vec<String> {
+        std::fs::read_to_string(self.dir.join("starts.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.trim_end().to_owned())
+            .collect()
+    }
+
     fn typed(&self) -> String {
         std::fs::read_to_string(self.dir.join("typed.log")).unwrap_or_default()
     }
 
     /// A terminal whose fake agent is `done` after one prompt.
     fn done_agent(&self) -> String {
+        self.done_agent_with(None)
+    }
+
+    /// [`Env::done_agent`], started with the `claude` account `account` (#1351).
+    fn done_agent_with(&self, account: Option<&str>) -> String {
         let work = self.dir.join("work").canonicalize().unwrap();
         let space = self
             .client
@@ -127,8 +141,9 @@ impl Env {
             })
             .unwrap()
             .id;
+        let env = self.client.set_account(&id, "claude", account).unwrap();
         self.client
-            .start_agent(&id, &self.agent(), &[], LONG)
+            .start_agent_in(&id, &env, &self.agent(), &[], LONG)
             .unwrap();
         self.client.prompt_agent(&id, "work", LONG).unwrap();
         wait_until("done", || {
@@ -337,6 +352,72 @@ fn a_controller_attach_resumes_the_hibernated_agent_once() {
     thread::sleep(Duration::from_millis(500));
     assert_eq!(env.starts(), 2, "nothing is hibernated any more");
     drop(third);
+}
+
+/// [`RESUMING`] with a `claude` account `work` in `{dir}/claude-work`.
+const ACCOUNTS: &str = r#"{"agents":{"hibernateAfter":30},"accounts":{"claude":[{"name":"work","dir":"{dir}/claude-work"}]},"harnesses":{"claude":{"command":["{agent}"],"exitInput":"/exit","resumeArgs":["--resume","{session}"],"accountEnv":"CLAUDE_CONFIG_DIR"}}}"#;
+
+#[test]
+fn a_resume_keeps_the_account_the_agent_was_started_with() {
+    let env = Env::new("account", Some(ACCOUNTS));
+    let dir = env.dir.join("claude-work").display().to_string();
+    let id = env.done_agent_with(Some("work"));
+    assert_eq!(env.terminal(&id).account.as_deref(), Some("work"));
+    (env.sweep)(now_ms() + 31 * MINUTE_MS);
+    wait_until("gone", || env.terminal(&id).agent.is_none());
+    let state: serde_json::Value = serde_json::from_str(&env.state_text()).unwrap();
+    assert!(
+        state.to_string().contains(r#""account":"work""#),
+        "kept for a restart"
+    );
+
+    let control = env.client.attach(&id, AttachMode::Control, false).unwrap();
+    wait_until("resumed", || env.start_lines().len() == 2);
+    assert_eq!(
+        env.start_lines(),
+        [format!("started {dir}"), format!("started {dir}")]
+    );
+    assert_eq!(env.terminal(&id).account.as_deref(), Some("work"));
+    drop(control);
+}
+
+#[test]
+fn an_unknown_account_is_refused_and_a_removed_one_fails_the_resume() {
+    let env = Env::new("account-gone", Some(ACCOUNTS));
+    let err = env
+        .client
+        .set_account(&env.done_agent(), "claude", Some("other"));
+    assert!(
+        err.unwrap_err()
+            .to_string()
+            .contains("no claude account other")
+    );
+    let id = env.done_agent_with(Some("work"));
+    (env.sweep)(now_ms() + 31 * MINUTE_MS);
+    wait_until("gone", || env.terminal(&id).agent.is_none());
+    let path = poimen_core::settings::config_path(&env.dir.join("home"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace(r#""name":"work""#, r#""name":"home""#)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stream = env.client.subscribe().unwrap();
+    thread::spawn(move || {
+        for event in stream.flatten() {
+            if let poimen_client::protocol::Event::TerminalResumeFailed { reason, .. } = event {
+                let _ = tx.send(reason);
+                break;
+            }
+        }
+    });
+    let control = env.client.attach(&id, AttachMode::Control, false).unwrap();
+    wait_until("failed", || env.terminal(&id).hibernated.is_none());
+    let reason = rx.recv_timeout(LONG).expect("a failure event");
+    assert!(reason.contains("no claude account work"), "{reason}");
+    assert_eq!(
+        env.start_lines().len(),
+        2,
+        "the agent was not started again"
+    );
+    drop(control);
 }
 
 #[test]

@@ -28,6 +28,7 @@ pub(super) fn snapshot_terminal(
         hibernated: terminal.hibernated.is_some(),
         ended: terminal.from_history,
         started_by: terminal.started_by.clone(),
+        account: terminal.account.clone(),
         run: terminal.run.clone(),
         task: terminal.task.clone(),
         agent_message_at: message.as_ref().and(agent.and_then(|a| a.message_at)),

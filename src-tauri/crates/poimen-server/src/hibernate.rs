@@ -4,7 +4,8 @@
 //! and showing it are other work.
 //!
 //! Resuming (#904): the first controller attach of a hibernated terminal types the harness's
-//! resume command line; an observer never does.
+//! resume command line; an observer never does. An agent started with an account
+//! (`terminal.set_account`, ADR 0031, #1351) is resumed with the same account's environment.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,13 +13,15 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use poimen_client::agent::{ShellKind, command_line};
+use poimen_client::agent::{ShellKind, command_line_with_env};
 use poimen_core::settings::{config_path, hibernate_after_minutes};
-use poimen_core::{harness, task_reach};
+use poimen_core::{accounts, harness, task_reach};
+use poimen_protocol::account::{AccountEnv, TerminalSetAccount};
 use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
+use serde_json::{Value, json};
 
 use crate::stream::TermStream;
-use crate::{Server, Shared, lock};
+use crate::{ApiResult, Server, Shared, invalid, lock, terminal_mut};
 
 /// How long the PTY keeps the nudge size before it gets its own back.
 const NUDGE_HOLD: Duration = Duration::from_millis(80);
@@ -75,13 +78,58 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 const PROMPT_SETTLE: Duration = Duration::from_millis(300);
 const POLL: Duration = Duration::from_millis(50);
 
-/// The harnesses of the user config, read now (the defaults without a config).
-pub(crate) fn harnesses_of(shared: &Shared) -> Vec<harness::Harness> {
-    let root = shared
+/// The user config, read now; `None` without a home, a file or valid JSON.
+fn config_root(shared: &Shared) -> Option<Value> {
+    let home = shared.home.as_deref()?;
+    let text = std::fs::read_to_string(config_path(home)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// The environment of the account `name` for the harness `agent`, from the user config read now.
+fn account_env(
+    shared: &Shared,
+    agent: &str,
+    name: &str,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let home = shared
         .home
         .as_deref()
-        .and_then(|home| std::fs::read_to_string(config_path(home)).ok())
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        .ok_or("the server has no home directory")?;
+    accounts::env_for(
+        &config_root(shared).unwrap_or(Value::Null),
+        home,
+        agent,
+        name,
+    )
+}
+
+impl Shared {
+    /// `terminal.set_account` (#1351): checks the account in the user settings, keeps its name on
+    /// the terminal for a resume and answers the environment of the start. No account clears it.
+    pub(crate) fn set_account(&self, p: TerminalSetAccount) -> ApiResult {
+        let name = p
+            .account
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty());
+        let env = match name {
+            Some(name) => account_env(self, &p.agent, name).map_err(invalid)?,
+            None => Default::default(),
+        };
+        let mut inner = lock(&self.inner);
+        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+        if entry.info.status == TerminalStatus::Exited {
+            return Err(invalid("the terminal has ended"));
+        }
+        entry.info.account = name.map(str::to_owned);
+        self.persist(&inner);
+        Ok(json!(AccountEnv { env }))
+    }
+}
+
+/// The harnesses of the user config, read now (the defaults without a config).
+pub(crate) fn harnesses_of(shared: &Shared) -> Vec<harness::Harness> {
+    let root = config_root(shared);
     match root.as_ref().and_then(|r| r.get("harnesses")) {
         Some(v) => harness::resolve(v, &mut Vec::new()),
         None => harness::default_harnesses(),
@@ -91,9 +139,7 @@ pub(crate) fn harnesses_of(shared: &Shared) -> Vec<harness::Harness> {
 /// The setting and the harnesses of the user config, read now; `None` while hibernation is off
 /// (no config, no key, `0`, or an invalid value).
 fn wanted(shared: &Shared) -> Option<(u64, Vec<harness::Harness>)> {
-    let home = shared.home.as_deref()?;
-    let text = std::fs::read_to_string(config_path(home)).ok()?;
-    let root: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let root = config_root(shared)?;
     let minutes = hibernate_after_minutes(&root).ok().flatten()?;
     let mut warnings = Vec::new();
     let harnesses = match root.get("harnesses") {
@@ -201,6 +247,13 @@ impl Shared {
             .find(|t| t.info.id == terminal_id)
             .map(|t| t.info.cwd.clone());
         let reach = cwd.map_or_else(Default::default, |c| task_reach::reach_of(Path::new(&c)));
+        // The account's directory is read before the lock too: the resume runs with it (#1351).
+        let account = lock(&self.inner)
+            .terminals
+            .iter()
+            .find(|t| t.info.id == terminal_id)
+            .and_then(|t| Some((t.info.hibernated.clone()?.agent, t.info.account.clone()?)))
+            .map(|(agent, name)| account_env(self, &agent, &name));
         let started = {
             let mut inner = lock(&self.inner);
             let Some(entry) = inner
@@ -216,28 +269,35 @@ impl Shared {
             if entry.resuming {
                 return;
             }
-            let plan = (|| {
-                let h = harnesses.iter().find(|h| h.id == hibernated.agent)?;
-                let argv = harness::build_resume_argv(h, &hibernated.session_id, &reach)?;
-                let kind = entry
-                    .info
-                    .program
-                    .as_deref()
-                    .map_or(ShellKind::Posix, ShellKind::of);
-                let line = command_line(&argv[0], &argv[1..], kind)?;
-                let writer = entry.host.as_ref()?.writer();
-                Some(Resume { writer, line })
-            })();
-            match plan {
-                Some(plan) => {
-                    entry.resuming = true;
-                    Ok(plan)
-                }
-                None => Err(format!(
-                    "no way to resume the {} session in this terminal",
-                    hibernated.agent
-                )),
+            let env = match account {
+                Some(Err(e)) => Err(format!("the session was not resumed: {e}")),
+                Some(Ok(env)) => Ok(env),
+                None => Ok(Default::default()),
+            };
+            let plan = env.and_then(|env| {
+                (|| {
+                    let h = harnesses.iter().find(|h| h.id == hibernated.agent)?;
+                    let argv = harness::build_resume_argv(h, &hibernated.session_id, &reach)?;
+                    let kind = entry
+                        .info
+                        .program
+                        .as_deref()
+                        .map_or(ShellKind::Posix, ShellKind::of);
+                    let line = command_line_with_env(&env, &argv[0], &argv[1..], kind)?;
+                    let writer = entry.host.as_ref()?.writer();
+                    Some(Resume { writer, line })
+                })()
+                .ok_or_else(|| {
+                    format!(
+                        "no way to resume the {} session in this terminal",
+                        hibernated.agent
+                    )
+                })
+            });
+            if plan.is_ok() {
+                entry.resuming = true;
             }
+            plan
         };
         match started {
             Ok(plan) => {

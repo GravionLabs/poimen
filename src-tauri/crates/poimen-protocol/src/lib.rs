@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod account;
 mod attach;
 mod channel;
 mod codec;
@@ -585,20 +586,16 @@ pub struct Terminal {
     /// The last status changes, newest last, in memory only (#1153).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub status_history: Vec<StatusChange>,
-    /// Memory in bytes of the child of the terminal's host and its descendants (#971): the sum of
-    /// PSS on Linux (#1606), of RSS elsewhere, see `memory_kind`; only in `terminal.list`, read at
-    /// most every 30 s. Absent where it cannot be read (Windows,
-    /// an exited terminal, an older server).
+    /// Memory in bytes of the child of the terminal's host and its descendants (#971): the sum of PSS on Linux (#1606), of RSS elsewhere, see `memory_kind`;
+    /// only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows, an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
     /// What `memory_bytes` measures (#1606): `pss` on Linux, `rss` elsewhere; set with every
     /// value. Absent from older servers, which read it as `rss`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_kind: Option<MemoryKind>,
-    /// The CPU load of the child of the terminal's host and its descendants in percent of one
-    /// core, summed over the tree and rounded (#1607): `%cpu` of the same `ps` table as
-    /// `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot
-    /// be read (Windows, an exited terminal, an older server).
+    /// The CPU load of the child of the terminal's host and its descendants in percent of one core, summed over the tree and rounded (#1607): `%cpu` of the
+    /// same `ps` table as `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows, an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_percent: Option<u32>,
     /// The TCP ports the child of the terminal's host and its descendants listen on, sorted
@@ -611,6 +608,9 @@ pub struct Terminal {
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_history: bool,
+    /// The account the agent was started with (`terminal.set_account`, ADR 0031, #1351); a hibernation resume uses it. Absent: the default directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the

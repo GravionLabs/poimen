@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SpacesStore } from "../core/spaces-store";
 import { PaneActions } from "../core/pane-actions";
 import { TauriBridge } from "../core/tauri";
+import { SettingsStore } from "../core/settings";
 import { PaneDialog } from "./pane-dialog";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { choose, optionLabels, shown } from "../../testing/select";
@@ -82,6 +83,75 @@ describe("PaneDialog start agent (#410)", () => {
         kind: "aider-bin",
         name: null,
         args: ["--no-auto-commits", "--yes"],
+      }),
+    );
+  });
+
+  /** Settings with two `claude` accounts (#1351), then `ask`. */
+  const withAccounts = (ask: (a: PaneActions) => void) => (a: PaneActions) => {
+    const accounts = [
+      { agent: "claude", name: "work", dir: "~/.claude-work" },
+      { agent: "claude", name: "home", dir: "/opt/c" },
+    ];
+    (TestBed.inject(SettingsStore) as unknown as { apply(raw: unknown): void }).apply({ accounts });
+    ask(a);
+  };
+
+  it("start agent: offers the accounts of the agent and starts with the picked one (#1351)", async () => {
+    const { bridge, root, fixture } = await setup(
+      [],
+      withAccounts((a) => a.askStartAgent("p1")),
+    );
+    const account = root.querySelector("hx-select[name='account']")!;
+    expect(shown(account)).toBe("Default");
+    expect(await optionLabels(account, () => fixture.detectChanges())).toEqual([
+      "Default",
+      "work (~/.claude-work)",
+      "home (/opt/c)",
+    ]);
+    await choose(account, "work (~/.claude-work)", () => fixture.detectChanges());
+    root.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await vi.waitFor(() =>
+      expect(bridge.invoke).toHaveBeenCalledWith("agent_start", {
+        terminalId: "p1",
+        kind: "claude",
+        name: null,
+        args: [],
+        account: { agent: "claude", name: "work" },
+      }),
+    );
+  });
+
+  it("start agent: an agent without accounts has no account field (#1351)", async () => {
+    const { root, fixture } = await setup(
+      [],
+      withAccounts((a) => a.askStartAgent("p1")),
+    );
+    await choose(root.querySelector("hx-select[name='kind']")!, "copilot", () =>
+      fixture.detectChanges(),
+    );
+    expect(root.querySelector("hx-select[name='account']")).toBeNull();
+  });
+
+  it("new pane: the account select follows the type and the default starts without one (#1351)", async () => {
+    const { root, bridge, fixture } = await setup(
+      [{ id: "claude", command: ["claude"], available: true }],
+      withAccounts((a) => a.askNew("w1")),
+    );
+    expect(root.querySelector("hx-select[name='account']")).toBeNull();
+    bridge.invoke.mockImplementation(async (command: string): Promise<unknown> =>
+      command === "terminal_create" ? "p9" : undefined,
+    );
+    root.querySelectorAll<HTMLInputElement>("input[name='type']")[1]!.click();
+    fixture.detectChanges();
+    expect(shown(root.querySelector("hx-select[name='account']")!)).toBe("Default");
+    root.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await vi.waitFor(() =>
+      expect(bridge.invoke).toHaveBeenCalledWith("agent_start", {
+        terminalId: "p9",
+        kind: "claude",
+        name: null,
+        args: [],
       }),
     );
   });

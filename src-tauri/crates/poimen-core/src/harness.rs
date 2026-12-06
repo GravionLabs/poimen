@@ -42,6 +42,9 @@ pub struct Harness {
     /// The user-level skill directory of the agent (`~` is the home directory); `poimen skills
     /// install` writes its stubs there (#1345). None: the agent takes no installed skills.
     pub skills_dir: Option<String>,
+    /// The environment variable that points the CLI at the configuration directory of an account
+    /// (`CLAUDE_CONFIG_DIR`, ADR 0031, #1351). None: the harness takes no account.
+    pub account_env: Option<String>,
 }
 
 /// A harness with whether its program was found on the `PATH` of a child.
@@ -78,6 +81,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
             skills_dir: Some("~/.claude/skills".into()),
+            account_env: Some("CLAUDE_CONFIG_DIR".into()),
         },
         Harness {
             id: "copilot".into(),
@@ -92,6 +96,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
             skills_dir: Some("~/.copilot/skills".into()),
+            account_env: None,
         },
         Harness {
             id: "opencode".into(),
@@ -109,6 +114,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             slash_skills: false,
             // opencode reads global skills from `~/.config/opencode/skills/<name>/SKILL.md`.
             skills_dir: Some("~/.config/opencode/skills".into()),
+            account_env: None,
         },
     ]
 }
@@ -166,7 +172,21 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
             Some(Value::String(d)) if !d.trim().is_empty() => Some(d.clone()),
             Some(_) => return Err("skillsDir must be a non-empty string".into()),
         },
+        account_env: match obj.get("accountEnv") {
+            None => None,
+            Some(Value::String(v)) if is_env_name(v) => Some(v.clone()),
+            Some(_) => return Err("accountEnv must be an environment variable name".into()),
+        },
     })
+}
+
+/// Whether `name` is a portable environment variable name: `[A-Za-z_][A-Za-z0-9_]*`.
+pub fn is_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Resolves the `harnesses` map. Invalid entries warn and are skipped; a valid entry with the id
@@ -545,6 +565,45 @@ mod tests {
             Some("/opt/skills".into())
         );
         assert_eq!(skills_dir_path(by_id("tilde"), home), Some(home.into()));
+    }
+
+    #[test]
+    fn claude_takes_an_account_through_its_config_dir_and_the_argv_stays() {
+        let d = default_harnesses();
+        let dir = std::path::Path::new("/home/u/.claude work");
+        let env = crate::accounts::env_of(&d[0], dir).unwrap();
+        assert_eq!(env.len(), 1);
+        assert_eq!(env["CLAUDE_CONFIG_DIR"], "/home/u/.claude work");
+        // The account is only the environment: the argv of a start and a resume is the same.
+        assert_eq!(plain_argv(&d[0], None, Some("go")), ["claude", "go"]);
+        assert_eq!(
+            plain_resume(&d[0], "s1").unwrap(),
+            ["claude", "--resume", "s1"]
+        );
+        assert_eq!(crate::accounts::env_of(&d[1], dir), None);
+        assert_eq!(crate::accounts::env_of(&d[2], dir), None);
+        assert_eq!(
+            serde_json::to_value(&d[0]).unwrap()["accountEnv"],
+            "CLAUDE_CONFIG_DIR"
+        );
+    }
+
+    #[test]
+    fn a_config_entry_sets_or_refuses_an_account_env() {
+        let (h, w) = resolved(json!({
+            "claude": {"command": ["claude"]},
+            "other": {"command": ["other"], "accountEnv": "CODEX_HOME"},
+            "bad": {"command": ["bad"], "accountEnv": "X=1; rm"}
+        }));
+        assert_eq!(w.len(), 1);
+        let by_id = |id: &str| h.iter().find(|x| x.id == id).unwrap();
+        assert_eq!(
+            by_id("claude").account_env,
+            None,
+            "an entry replaces the default"
+        );
+        assert_eq!(by_id("other").account_env.as_deref(), Some("CODEX_HOME"));
+        assert!(is_env_name("_A1") && !is_env_name("1A") && !is_env_name(""));
     }
 
     #[test]
