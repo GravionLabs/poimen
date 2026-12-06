@@ -656,7 +656,7 @@ fn install_writes_only_the_events_the_cli_knows() {
 
 #[test]
 fn status_reports_the_events_missing_for_the_installed_cli() {
-    let path = temp("missing");
+    let path = temp("missing-events");
     let exe = fake_exe(&path);
     super::install(&path, &exe, Channel::Stable, None).unwrap();
     let new = Some((2, 1, 329));
@@ -750,4 +750,27 @@ fn uninstall_removes_the_new_entries_and_leaves_other_channels_and_the_user_alon
     assert!(uninstall(&path, Channel::Rc).unwrap());
     assert_eq!(read(&path), herdr_settings());
     cleanup(&path);
+}
+
+#[test]
+fn an_account_directory_gets_our_hooks_and_keeps_its_login() {
+    // `CLAUDE_CONFIG_DIR` of an account (#1602): the hooks go to its `settings.json`, the
+    // credentials next to it are never read or touched, and uninstall leaves the directory.
+    let dir = tempfile::tempdir().unwrap();
+    let account = dir.path().join(".claude-work");
+    std::fs::create_dir_all(&account).unwrap();
+    let credentials = account.join(".credentials.json");
+    std::fs::write(&credentials, r#"{"token":"secret"}"#).unwrap();
+    let path = account.join("settings.json");
+    let exe = fake_exe(&path);
+    install(&path, &exe, Channel::Stable).unwrap();
+    assert_eq!(status(&path, Channel::Stable).unwrap(), EVENTS.to_vec());
+    assert!(uninstall(&path, Channel::Stable).unwrap());
+    assert!(status(&path, Channel::Stable).unwrap().is_empty());
+    assert_eq!(read(&path), json!({}));
+    assert!(account.is_dir());
+    assert_eq!(
+        std::fs::read_to_string(&credentials).unwrap(),
+        r#"{"token":"secret"}"#
+    );
 }

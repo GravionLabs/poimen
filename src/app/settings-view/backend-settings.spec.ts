@@ -72,6 +72,7 @@ describe("registered Backend pages", () => {
       ["Notifications", false],
       ["Machines", true],
       ["Agents", false],
+      ["Accounts", false],
     ]);
     fixture.destroy();
     expect(backend()).toBeUndefined();
@@ -134,6 +135,7 @@ describe("registered Backend pages", () => {
       agents: read(own),
       notifications: read("settings-view/notifications-page.html"),
       machines: read("machines-page/machines-page.html", "machines-page/machines-page.ts"),
+      accounts: read("settings-view/accounts-editor.html"),
     };
     const pages = backendPages(() => ({}) as BackendTemplates, {
       writeError: () => null,

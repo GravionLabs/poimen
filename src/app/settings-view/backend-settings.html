@@ -53,9 +53,14 @@
         </tr>
       </thead>
       <tbody>
-        @for (h of hooks.statuses(); track h.agent) {
-          <tr [attr.data-agent]="h.agent">
-            <th scope="row">{{ agentName(h.agent) }}</th>
+        @for (h of hookRows(); track hookKey(h.agent, h.account)) {
+          <tr [attr.data-agent]="h.agent" [attr.data-account]="h.account ?? null">
+            <th scope="row">
+              {{ agentName(h.agent) }}
+              @if (h.account) {
+                · {{ h.account }}
+              }
+            </th>
             @if (hooks.cli().has(h.agent)) {
               <td>
                 <hx-tag severity="success">✓ found</hx-tag>
@@ -73,7 +78,7 @@
                 }
               </td>
               <td>
-                @if (hooks.installing() === h.agent) {
+                @if (hooks.installing() === hookKey(h.agent, h.account)) {
                   <span class="progress" role="status">Installing…</span>
                 } @else if (installAction(h); as label) {
                   <button
@@ -83,12 +88,12 @@
                     variant="outlined"
                     severity="secondary"
                     [disabled]="hooks.busy()"
-                    (click)="hooks.installAgent(h.agent)"
+                    (click)="hooks.installAgent(h.agent, h.account)"
                   >
                     {{ label }}
                   </button>
                 }
-                @if (hooks.errors()[h.agent]; as err) {
+                @if (hooks.errors()[hookKey(h.agent, h.account)]; as err) {
                   <hx-message class="error" severity="error" size="small">{{ err }}</hx-message>
                 }
               </td>
@@ -251,5 +256,11 @@
 <ng-template #machinesPage>
   <div class="page-content">
     <app-machines-page />
+  </div>
+</ng-template>
+
+<ng-template #accountsPage>
+  <div class="page-content">
+    <app-accounts-editor [harnesses]="harnesses()" />
   </div>
 </ng-template>

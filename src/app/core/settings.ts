@@ -735,6 +735,11 @@ export class SettingsStore {
     await this.write({ trustedProjects: rest }, "the revoked project", "revoke_project", { root });
   }
 
+  /** Shows a change a command has written already; the file watcher confirms it. */
+  patch(patch: Partial<Settings>): void {
+    this._settings.update((s) => ({ ...s, ...patch }));
+  }
+
   /** Optimistic write: applies `patch`, calls `command`, goes back and reports a failure. */
   async write(
     patch: Partial<Settings>,
