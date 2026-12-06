@@ -24,6 +24,9 @@ poimen-core = { path = "../poimen-core" }
 poimen-protocol = { path = "../poimen-protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Edits `~/.codex/config.toml` for the Codex `notify` entry, keeping other keys and comments (#1380);
+# the version `toml` of the app already resolves.
+toml_edit = "0.25"
 # The format and the listing of agent scripts (ADR 0019), read for `schedule.list` (#1096) and
 # `scripts.list` (#1097); the same tag as the app's.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }

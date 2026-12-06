@@ -89,7 +89,9 @@ fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
     let host = poimen_protocol::CHANNEL.host_program(false);
     programs(
         f,
-        &[&server, &host, "gh", "git", "claude", "copilot", "gemini"],
+        &[
+            &server, &host, "gh", "git", "claude", "copilot", "gemini", "codex",
+        ],
     );
     let env = Env {
         client: &f.client,
