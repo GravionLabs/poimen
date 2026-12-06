@@ -8,6 +8,7 @@ Today you (or a lead agent) keep the order between the repositories: start the l
 
 - A space per repository. A [remote machine](/guide/remote-machines) shows its runs in the app too, but *Deliver milestone…* is for local spaces only, and the MCP run tools read only the runs of the computer the agent runs on.
 - `deliver-loop` installed and on your `PATH` (`/skills-manage delivery`).
+- A GitHub App for the loop's agent sessions: without one every session uses your login and shares its 5 000 requests per hour, which several loops can exhaust; the [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) shows the steps.
 - A loop that writes the `origin` of its run. poimen sets `AGENT_EVENTS_DIR` in its terminals, and it can place a run of that directory in a repository only through `origin`. A loop that follows the variable but writes no `origin` does not show in the Runs view; this is so for the `deliver-loop` of skills 5.16.0. Until your version writes it, start the loop without the variable, so it writes into the repository (macOS and Linux):
 
   ```sh

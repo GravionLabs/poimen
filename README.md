@@ -208,6 +208,10 @@ pnpm install
 pnpm tauri dev
 ```
 
+Every task worktree builds `src-tauri` cold, so a machine-wide sccache shares the Rust build across worktrees.
+It is set with `rustc-wrapper` in `~/.cargo/config.toml`, never in the repository.
+The [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) has the steps.
+
 A complete app without an installer (app, `poimen-server`, `poimen-pty-host`, `poimen` and `agent-scripts` in one directory) for the host, or a given target, on Linux, macOS and Windows:
 
 ```sh
