@@ -10,6 +10,12 @@ import { HooksOffer, type HookStatus } from "../core/hooks-offer";
 import { PaneActions } from "../core/pane-actions";
 import { DEFAULT_SETTINGS, SettingsStore, type HarnessInfo } from "../core/settings";
 import { tauri } from "../core/tauri.mock";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { AccountsEditor } from "./accounts-editor";
 import { overrideEditors } from "./settings-editors.mock";
 
@@ -166,6 +172,36 @@ describe("AccountsEditor", () => {
     expect(tauri.calls("account_remove")).toEqual([{ agent: "claude", name: "work" }]);
     expect(host.querySelector("dialog")).toBeNull();
     expect(TestBed.inject(SettingsStore).settings().accounts).toEqual([]);
+  });
+});
+
+describe("AccountsEditor dialogs keep the keyboard contract", () => {
+  it("Add account takes the focus, closes on Escape and gives the focus back", async () => {
+    const { host, button, settle } = await setup([]);
+    const opener = focusOpener();
+    button("Add account").click();
+    await settle();
+    expect(dialogOf(host).textContent).toContain("Add account");
+    expectFocusInside(host);
+    press("Escape");
+    await settle();
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(tauri.calls("account_add")).toEqual([]);
+  });
+
+  it("Remove account starts on Cancel, closes on Escape and gives the focus back", async () => {
+    const { host, button, settle } = await setup();
+    const opener = focusOpener();
+    button("Remove work").click();
+    await settle();
+    expectFocusInside(host);
+    expect(document.activeElement).toBe(dialogOf(host).querySelector(".cancel"));
+    press("Escape");
+    await settle();
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(tauri.calls("account_remove")).toEqual([]);
   });
 });
 
