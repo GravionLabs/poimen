@@ -44,7 +44,7 @@ fn machine_target(name: &str) -> Result<Target, String> {
     let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
     let (machines, warnings) = remote::load(home.as_deref())?;
     for w in warnings {
-        eprintln!("poimen: config.json: {w}");
+        poimen_console::note!("poimen: config.json: {w}");
     }
     let machine = remote::find(&machines, name)?;
     remote::require(&machine)?;
@@ -57,17 +57,17 @@ fn machines(json: bool) -> ExitCode {
     let (list, warnings) = match remote::load(home.as_deref()) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("poimen: {e}");
+            poimen_console::note!("poimen: {e}");
             return ExitCode::FAILURE;
         }
     };
     for w in warnings {
-        eprintln!("poimen: config.json: {w}");
+        poimen_console::note!("poimen: config.json: {w}");
     }
     match remote::list(&list, json, &mut std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("poimen: {e}");
+            poimen_console::note!("poimen: {e}");
             ExitCode::FAILURE
         }
     }
@@ -87,7 +87,7 @@ fn main() -> ExitCode {
         (_, Some(name)) => match machine_target(&name) {
             Ok(t) => t,
             Err(e) => {
-                eprintln!("poimen: {e}");
+                poimen_console::note!("poimen: {e}");
                 return ExitCode::FAILURE;
             }
         },
@@ -112,11 +112,11 @@ fn main() -> ExitCode {
         ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(poimen_console::skills::Error::Usage(m)) => {
-                eprintln!("poimen: {m}");
+                poimen_console::note!("poimen: {m}");
                 ExitCode::from(2)
             }
             Err(poimen_console::skills::Error::Io(e)) => {
-                eprintln!("poimen: {e}");
+                poimen_console::note!("poimen: {e}");
                 ExitCode::FAILURE
             }
         },
@@ -143,7 +143,7 @@ fn main() -> ExitCode {
             match poimen_console::mcp::serve_with(&client, &env, stdin, &mut std::io::stdout()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
-                    eprintln!("poimen: {e}");
+                    poimen_console::note!("poimen: {e}");
                     ExitCode::FAILURE
                 }
             }
@@ -155,13 +155,13 @@ fn main() -> ExitCode {
             match commands::run(&client, &r, commands::PROMPT_WAIT, &mut std::io::stdout()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(commands::Failure(m)) => {
-                    eprintln!("poimen: {m}");
+                    poimen_console::note!("poimen: {m}");
                     ExitCode::FAILURE
                 }
             }
         }
         Err(e) => {
-            eprintln!("poimen: {e}\n{USAGE}");
+            poimen_console::note!("poimen: {e}\n{USAGE}");
             ExitCode::from(2)
         }
     }
@@ -172,7 +172,7 @@ fn start_server() -> bool {
     match poimen_console::server_start::ensure_for_console() {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("poimen: {e}");
+            poimen_console::note!("poimen: {e}");
             false
         }
     }
@@ -216,7 +216,7 @@ fn attach(a: cli::AttachArgs, target: &Target) -> ExitCode {
         let guard = match RawGuard::new(&mut tty) {
             Ok(g) => g,
             Err(e) => {
-                eprintln!("poimen: this is not a terminal: {e}");
+                poimen_console::note!("poimen: this is not a terminal: {e}");
                 return ExitCode::FAILURE;
             }
         };
@@ -227,28 +227,28 @@ fn attach(a: cli::AttachArgs, target: &Target) -> ExitCode {
     let _ = std::io::stdout().flush();
     match result {
         Ok(Outcome::Detached) => {
-            eprintln!("[detached; the terminal keeps running]");
+            poimen_console::note!("[detached; the terminal keeps running]");
             ExitCode::SUCCESS
         }
         Ok(Outcome::Exited(code)) => {
             let with = code.map(|c| format!(" with {c}")).unwrap_or_default();
-            eprintln!("[terminal exited{with}]");
+            poimen_console::note!("[terminal exited{with}]");
             ExitCode::SUCCESS
         }
         Ok(Outcome::ServerDetached(reason)) => {
-            eprintln!("[detached by the server: {reason:?}]");
+            poimen_console::note!("[detached by the server: {reason:?}]");
             ExitCode::FAILURE
         }
         Ok(Outcome::Interrupted) => {
-            eprintln!("[interrupted]");
+            poimen_console::note!("[interrupted]");
             ExitCode::FAILURE
         }
         Ok(Outcome::Closed(e)) => {
-            eprintln!("[connection ended: {e}]");
+            poimen_console::note!("[connection ended: {e}]");
             ExitCode::FAILURE
         }
         Err(e) => {
-            eprintln!("poimen: {e}");
+            poimen_console::note!("poimen: {e}");
             ExitCode::FAILURE
         }
     }
@@ -290,7 +290,7 @@ fn tui(target: &Target) -> ExitCode {
         let _guard = match ScreenGuard::new(&mut screen) {
             Ok(g) => g,
             Err(e) => {
-                eprintln!("poimen: this is not a terminal: {e}");
+                poimen_console::note!("poimen: this is not a terminal: {e}");
                 return ExitCode::FAILURE;
             }
         };
@@ -301,19 +301,19 @@ fn tui(target: &Target) -> ExitCode {
     };
     match result {
         Ok(tui::Outcome::Detached) => {
-            eprintln!("[detached; the terminals keep running]");
+            poimen_console::note!("[detached; the terminals keep running]");
             ExitCode::SUCCESS
         }
         Ok(tui::Outcome::Interrupted) => {
-            eprintln!("[interrupted; the terminals keep running]");
+            poimen_console::note!("[interrupted; the terminals keep running]");
             ExitCode::FAILURE
         }
         Ok(tui::Outcome::ServerGone(e)) => {
-            eprintln!("[connection to poimen-server ended: {e}]");
+            poimen_console::note!("[connection to poimen-server ended: {e}]");
             ExitCode::FAILURE
         }
         Err(e) => {
-            eprintln!("poimen: {e}");
+            poimen_console::note!("poimen: {e}");
             ExitCode::FAILURE
         }
     }
@@ -379,9 +379,11 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
         let value = doctor::bundle::build(&inputs, &state_file, &hosts, home.as_deref());
         match doctor::bundle::write(std::path::Path::new(out), &value) {
             // On stderr, so `--json` stays one document.
-            Ok(()) => eprintln!("wrote the diagnostics bundle to {out}; nothing was uploaded"),
+            Ok(()) => {
+                poimen_console::note!("wrote the diagnostics bundle to {out}; nothing was uploaded")
+            }
             Err(e) => {
-                eprintln!("poimen: {e}");
+                poimen_console::note!("poimen: {e}");
                 return ExitCode::FAILURE;
             }
         }
