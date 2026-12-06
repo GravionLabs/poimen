@@ -349,3 +349,78 @@ fn the_left_open_tasks_of_a_finished_run_are_serialized_as_left_open_in_camel_ca
     );
     assert!(json.get("left_open").is_none());
 }
+
+fn worker_run(lines: &[&str]) -> Run {
+    let head = r#"{"v":1,"seq":1,"ts":"2026-11-08T11:00:00Z","run":"r","type":"run.started","tone":"neutral"}"#;
+    let text = format!("{head}\n{}\n", lines.join("\n"));
+    reduce(&text, now(), &|_| true).unwrap()
+}
+
+#[test]
+fn a_deliver_worker_event_is_a_row_with_its_worker() {
+    let run = worker_run(&[
+        r#"{"v":1,"seq":2,"ts":"2026-11-08T11:01:00Z","run":"r","type":"deliver.worker","data":{"deliver":{"repo":"o/r","issue":12,"role":"fix","step":"fix-1","handle":"t9","name":"fix #12","session":"s-1"}}}"#,
+    ]);
+    assert_eq!(run.events.len(), 2);
+    let row = &run.events[1];
+    assert_eq!(row.kind, "deliver.worker");
+    assert_eq!(row.task.as_deref(), Some("issue-12"));
+    assert_eq!(row.step.as_deref(), Some("fix-1"));
+    let want = Worker {
+        name: "fix #12".into(),
+        role: "fix".into(),
+        handle: "t9".into(),
+        session: Some("s-1".into()),
+    };
+    assert_eq!(row.worker.as_ref(), Some(&want));
+    let json = serde_json::to_value(row).unwrap();
+    assert_eq!(json["worker"]["session"], "s-1");
+}
+
+#[test]
+fn a_worker_without_session_omits_it_and_other_rows_have_no_worker() {
+    let run = worker_run(&[
+        r#"{"v":1,"seq":2,"run":"r","type":"deliver.worker","data":{"deliver":{"repo":"o/r","issue":"7","role":"implement","step":"implement","handle":"t1","name":"impl"}}}"#,
+    ]);
+    assert_eq!(run.events[1].task.as_deref(), Some("issue-7"));
+    let json = serde_json::to_value(&run.events[1]).unwrap();
+    assert!(json["worker"].get("session").is_none());
+    assert!(
+        serde_json::to_value(&run.events[0])
+            .unwrap()
+            .get("worker")
+            .is_none()
+    );
+    // The worker neither counts as a run event nor sets the run tone.
+    assert_eq!(run.tone, "neutral");
+}
+
+#[test]
+fn unknown_profile_types_and_malformed_workers_are_still_dropped() {
+    let run = worker_run(&[
+        r#"{"v":1,"seq":2,"run":"r","type":"deliver.other","data":{"deliver":{"issue":1}}}"#,
+        r#"{"v":1,"seq":3,"run":"r","type":"deliver.worker","data":{"deliver":{"issue":1,"role":"fix"}}}"#,
+        r#"{"v":1,"seq":4,"run":"r","type":"deliver.worker"}"#,
+    ]);
+    assert_eq!(run.events.len(), 1);
+}
+
+/// The real deliver run (two tasks, a fix round, two workers) the Flow spec of #1695 reads too.
+#[test]
+fn the_deliver_run_fixture_has_its_workers_under_their_tasks() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/fixtures/deliver-run.jsonl"
+    ))
+    .unwrap();
+    let run = reduce(&text, now(), &|_| true).unwrap();
+    let workers: Vec<_> = run
+        .events
+        .iter()
+        .filter_map(|r| Some((r.task.as_deref()?, r.step.as_deref()?, r.worker.as_ref()?)))
+        .collect();
+    assert_eq!(workers.len(), 3);
+    assert_eq!(workers[0].0, "issue-101");
+    assert_eq!(workers[1].2.role, "fix");
+    assert_eq!(workers[2].0, "issue-102");
+}
