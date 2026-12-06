@@ -1,3 +1,5 @@
+import type { MenuEntry, MenuGroup } from "../ui/context-menu/menu-model";
+
 /** A row's context menu: `kind` says what was clicked, `action` what was picked. */
 export interface SidebarMenuAction {
   kind: "workspace" | "pane";
@@ -130,4 +132,50 @@ export function sidebarMenuItems(
       ? { ...builtin, items: builtin.items.map((item) => ({ ...item, disabled: blocked })) }
       : builtin,
   ];
+}
+
+/** Where each entry of a space menu stands: its group, in the order of the group (#1778). */
+const SPACE_MENU_ORDER: Record<"top" | "place" | "space", string[]> = {
+  top: ["new-terminal", "new-space", "new-worktree-space", "resume-session"],
+  place: [
+    "show-changes",
+    "start-task",
+    "cleanup-tasks",
+    "open-in-editor",
+    "copy-path",
+    "change-color",
+  ],
+  space: ["configure-space", "rename-space", "pin-space", "unpin-space", "toggle-details"],
+};
+
+/**
+ * The space menu in one order: the actions without a heading, "Repository" (or "Folder" outside a
+ * repository), "Space", and "Close space" alone at the end. `builtin` and `extra` give the entries,
+ * each is placed by its id; an empty group is left out. `blocked` disables every entry.
+ */
+export function spaceMenuGroups(
+  builtin: SidebarMenuGroup[],
+  extra: MenuGroup[],
+  blocked: string | null = null,
+): MenuGroup[] {
+  const all: MenuEntry[] = [
+    ...builtin.flatMap((g) =>
+      g.items.map((i) => ({
+        id: i.action,
+        label: i.label,
+        disabled: i.disabled,
+      })),
+    ),
+    ...extra.flatMap((g) => g.items),
+  ].map((i) => (blocked ? { ...i, disabled: blocked } : i));
+  const pick = (ids: string[]) => ids.flatMap((id) => all.filter((i) => i.id === id));
+  const place = pick(SPACE_MENU_ORDER.place);
+  const repo = place.some((i) => ["show-changes", "start-task", "cleanup-tasks"].includes(i.id));
+  const groups: MenuGroup[] = [
+    { id: "top", items: pick(SPACE_MENU_ORDER.top) },
+    { id: "place", label: repo ? "Repository" : "Folder", items: place },
+    { id: "space", label: "Space", items: pick(SPACE_MENU_ORDER.space) },
+    { id: "close", items: pick(["close-space"]) },
+  ];
+  return groups.filter((g) => g.items.length > 0);
 }
