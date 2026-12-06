@@ -42,7 +42,9 @@ The server keeps the latest reading per account in memory and sends it to client
 ### Mapping a pane to an account
 
 A terminal maps to an account through its harness and its account setting (ADR 0031).
+A terminal of Claude without an account is on the default login, the account named `default` (`~/.claude`, no `CLAUDE_CONFIG_DIR`); it gets readings like a named account (amended in #1509).
 A terminal whose harness has no account, or whose account has no config directory, is unmapped: it is never gated and never paused, and the UI says so.
+The default login of a harness other than Claude stays unmapped until its source exists (#1514).
 The mapping is computed by the server when the terminal starts; it is not stored in the pane itself.
 
 ### Stages and default thresholds
@@ -85,6 +87,10 @@ A pause never hibernates an agent by itself.
 The server may hibernate a paused agent only when the hibernation setting is on and the agent meets all of ADR 0014's rules; the resume then happens on the first controller attach, not when the limit resets, so a pause does not wake agents on a timer.
 
 ### Fallback reading
+
+Amendment (#1509): the first source is the usage endpoint only.
+`rate_limit_event` from stream-json is not read yet: poimen sees no stream-json today, because its terminals run interactive sessions, and a later PBI decides how a runner reports it.
+The server polls the endpoint per account every 5 minutes while the account is in use (a running agent of it, or a connected client), doubles the wait up to 30 minutes after a 429 or a network error, and keeps the last reading when a request fails.
 
 When no session reports a reading (no stream-json event yet, or a harness that reports none), the server reads the existing OAuth usage endpoint (#784).
 The fallback is the endpoint and not a Haiku probe: the endpoint exists, costs no tokens and is tested, while a probe spends a turn of the very account it is meant to measure.

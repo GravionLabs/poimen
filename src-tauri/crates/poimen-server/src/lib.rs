@@ -23,7 +23,9 @@ pub mod history;
 pub mod hook;
 mod host;
 mod input;
+pub mod limits;
 mod lock_file;
+mod replace;
 mod tab_split;
 use lock_file::open_lock;
 pub mod integration;
@@ -428,6 +430,8 @@ pub(crate) struct Shared {
     history_read: Mutex<Option<Instant>>,
     scrollback: usize,
     home: Option<PathBuf>,
+    /// The limit readings per account and where they come from (ADR 0033, #1509).
+    limits: limits::Limits,
     /// The sleep inhibitor of `agents.keepAwake` (#987).
     awake: Mutex<awake::Awake>,
     /// `agents.silentAfter` in minutes with the time it was read (#898).
@@ -748,6 +752,7 @@ impl Server {
             state_file: config.state_file,
             scrollback: config.scrollback,
             home: config.home,
+            limits: limits::Limits::default(),
             awake: Mutex::default(),
             silent_after: Mutex::new(None),
             notified: Mutex::new(Default::default()),
@@ -815,22 +820,6 @@ impl Server {
         *lock(&self.shared.on_shutdown) = Some(Box::new(f));
     }
 
-    /// Replaces the `gh` that `repo.ensure` clones with (tests map `gh repo clone` onto a local
-    /// origin, so they need no network).
-    pub fn set_gh(&self, gh: Arc<dyn repos::Gh>) {
-        *self.shared.gh.write().unwrap_or_else(|e| e.into_inner()) = gh;
-    }
-
-    /// Replaces the `az` that `repo.list` and `repo.clone` list Azure DevOps with (tests).
-    pub fn set_az(&self, az: Arc<dyn poimen_core::azure_devops::Runner + Send + Sync>) {
-        *self.shared.az.write().unwrap_or_else(|e| e.into_inner()) = az;
-    }
-
-    /// Replaces the `git` that `repo.clone` clones Azure DevOps repositories with (tests).
-    pub fn set_git(&self, git: Arc<dyn poimen_core::repo_list::GitRunner>) {
-        *self.shared.git.write().unwrap_or_else(|e| e.into_inner()) = git;
-    }
-
     /// Accepts connections forever, one thread each.
     pub fn serve(self) {
         let shared = Arc::clone(&self.shared);
@@ -851,6 +840,7 @@ impl Server {
             }
         });
         awake::spawn_sweeper(&self.shared);
+        limits::spawn_poller(&self.shared);
         finished::spawn_sweeper(&self.shared);
         scheduler::spawn_sweeper(&self.shared);
         reports::spawn_sweeper(&self.shared);
@@ -1129,6 +1119,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
+        "limits.get" => limits::limits_get(shared),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),

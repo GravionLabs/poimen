@@ -79,7 +79,7 @@ const PROMPT_SETTLE: Duration = Duration::from_millis(300);
 const POLL: Duration = Duration::from_millis(50);
 
 /// The user config, read now; `None` without a home, a file or valid JSON.
-fn config_root(shared: &Shared) -> Option<Value> {
+pub(crate) fn config_root(shared: &Shared) -> Option<Value> {
     let home = shared.home.as_deref()?;
     let text = std::fs::read_to_string(config_path(home)).ok()?;
     serde_json::from_str(&text).ok()

@@ -387,6 +387,8 @@ fn a_start_over_the_limit_is_refused_by_name_and_a_changed_limit_holds_at_once()
         caller_terminal_id: f.lead.clone(),
         terminal_id: extra.clone(),
         by_rule: true,
+        cross_space: false,
+        uncounted: false,
     };
     let error = f.client.register_worktree_worker(&register).unwrap_err();
     assert!(error.to_string().contains("limit of 1"), "{error}");
@@ -394,7 +396,7 @@ fn a_start_over_the_limit_is_refused_by_name_and_a_changed_limit_holds_at_once()
 
     // The user raises the limit: it holds for the next start.
     let home = f.config.home.as_ref().unwrap();
-    poimen_core::worktree_rule::save(home, Some(true), Some(2)).unwrap();
+    poimen_core::worktree_rule::save(home, Some(true), Some(2), None).unwrap();
     started(&start(&f, &f.lead, &f.other, "w2"));
     refused(&start(&f, &f.lead, &f.own, "w3"), "limit of 2 agents");
 
@@ -616,6 +618,8 @@ fn a_worker_cannot_be_registered_for_another_caller_or_while_the_setting_asks() 
             caller_terminal_id: f.lead.clone(),
             terminal_id: terminal.into(),
             by_rule,
+            cross_space: false,
+            uncounted: false,
         })
     };
     assert!(register(&pane, true).is_err(), "not started by the caller");

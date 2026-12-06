@@ -199,4 +199,39 @@ describe("process overview of a space (#1692)", () => {
     );
     expect(order).toEqual(["t0", "t2", "t1"]);
   });
+
+  it("shows memory and CPU of a pane row as text and opens its processes from the row's activity button (#1792)", async () => {
+    const { root, fixture, invoke } = await setup([{ memory_bytes: 10 * MB, cpu_percent: 5 }]);
+    const row = root.querySelector<HTMLElement>(".row[data-nav='t0']")!;
+    expect(row.querySelector("app-terminal-resources button:not(.pane-resources)")).toBeNull();
+    const values = [...row.querySelectorAll<HTMLElement>(".res-value")];
+    expect(values.map((v) => v.textContent?.trim())).toEqual(
+      expect.arrayContaining([expect.stringContaining("MB")]),
+    );
+    for (const value of values) {
+      expect(value.tagName).toBe("SPAN");
+      expect(value.hasAttribute("tabindex")).toBe(false);
+    }
+    values[0].click();
+    await flush(fixture);
+    expect(invoke).not.toHaveBeenCalledWith("terminal_processes", expect.anything());
+
+    const open = row.querySelector<HTMLButtonElement>("button.pane-resources")!;
+    expect(open.getAttribute("aria-label")).toBe("Processes of t0");
+    open.focus();
+    open.click();
+    await flush(fixture);
+    expect(invoke).toHaveBeenCalledWith("terminal_processes", { terminalId: "t0" });
+    expect(document.body.textContent).toContain("Processes");
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await flush(fixture);
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("has no activity button in a pane row without resources (#1792)", async () => {
+    const { root } = await setup([{}]);
+    expect(root.querySelector("button.pane-resources")).toBeNull();
+  });
 });

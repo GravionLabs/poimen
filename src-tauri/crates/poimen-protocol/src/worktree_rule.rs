@@ -28,12 +28,16 @@ pub struct WorktreeRuleState {
     pub limit: u32,
     /// The agents counted against the limit of the caller's chain that still run.
     pub running: u32,
+    /// `agents.crossSpaceStarts` is `"allow"` (ADR 0034). Absent from an older server: ask.
+    #[serde(default)]
+    pub cross_space: bool,
 }
 
-/// The reason a start over the limit is refused with.
+/// The reason a start over the limit is refused with. The limit counts the agents started without
+/// asking on a worktree (ADR 0026) and in another space (ADR 0034).
 pub fn worktree_limit_refusal(limit: u32, running: u32) -> String {
     format!(
-        "refused: the limit of {limit} agents started on worktrees without asking is reached \
+        "refused: the limit of {limit} agents started without asking is reached \
          ({running} are running; setting agents.worktreeStartLimit); wait for one to finish or \
          close its terminal with stop_terminal"
     )
@@ -80,6 +84,14 @@ pub struct AgentWorktreeRegister {
     pub terminal_id: String,
     #[serde(default)]
     pub by_rule: bool,
+    /// With `by_rule`: the start is under the cross-space setting (ADR 0034, `start_agent` or
+    /// `start_shell` without a worktree) and not under the worktree setting.
+    #[serde(default)]
+    pub cross_space: bool,
+    /// With `by_rule`: the terminal is the caller's own to prompt and stop but does not count
+    /// against the limit (a shell of `start_shell`).
+    #[serde(default)]
+    pub uncounted: bool,
 }
 
 /// Params of `agent.worktree_owned`: whether the caller started the terminal by the rule.
@@ -101,6 +113,12 @@ mod tests {
         let s: WorktreeRuleState =
             serde_json::from_value(json!({"mode": "unset", "limit": 4, "running": 0})).unwrap();
         assert_eq!(s.mode, WorktreeStartMode::Unset);
+        assert!(!s.cross_space, "absent asks");
+        let s: WorktreeRuleState = serde_json::from_value(
+            json!({"mode": "ask", "limit": 4, "running": 1, "cross_space": true}),
+        )
+        .unwrap();
+        assert!(s.cross_space);
         assert_eq!(
             serde_json::to_value(WorktreeStartMode::Allow).unwrap(),
             "allow"
@@ -121,6 +139,13 @@ mod tests {
             serde_json::from_value(json!({"caller_terminal_id": "t1", "terminal_id": "t2"}))
                 .unwrap();
         assert!(!register.by_rule, "absent claims nothing");
+        assert!(!register.cross_space && !register.uncounted);
+        let shell: AgentWorktreeRegister = serde_json::from_value(json!({
+            "caller_terminal_id": "t1", "terminal_id": "t2",
+            "by_rule": true, "cross_space": true, "uncounted": true
+        }))
+        .unwrap();
+        assert!(shell.by_rule && shell.cross_space && shell.uncounted);
         let owned: AgentWorktreeOwned =
             serde_json::from_value(json!({"caller_terminal_id": "t1", "terminal_id": "t2"}))
                 .unwrap();

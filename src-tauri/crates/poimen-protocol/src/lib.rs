@@ -18,6 +18,7 @@ pub mod files;
 mod grant;
 pub mod host;
 pub mod lead;
+mod limits;
 mod machine_check;
 mod question;
 mod repo_list;
@@ -45,6 +46,7 @@ pub use grant::{
     AgentGrantRevoke, AgentGrants, GRANT_DEFAULT_SECS, GRANT_MAX_SECS, GRANT_WAIT_MS,
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
+pub use limits::*;
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
 pub use question::*;
 pub use repo_list::*;
@@ -990,8 +992,6 @@ pub struct TerminalAttach {
     #[serde(default)]
     pub take_over: bool,
 }
-
-// --- events ------------------------------------------------------------------------------------
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

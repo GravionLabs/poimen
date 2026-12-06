@@ -225,8 +225,12 @@ export class Explorer {
       { id: "define-source-root", label: "Define as source root" },
     ];
     const at = this.menuAt();
-    if (at && this.sourceRootAt(at.path))
-      items.push({ id: "repositories", label: "Repositories…" });
+    if (at && this.sourceRootAt(at.path)) {
+      items.push(
+        { id: "repositories", label: "Repositories…" },
+        { id: "organization", label: "Organization view" },
+      );
+    }
     if (repo === true) {
       items.push(
         { id: "show-changes", label: "Show changes" },
@@ -271,6 +275,11 @@ export class Explorer {
         this.closeMenu();
         const root = this.sourceRootAt(path);
         return root ? this.reposDraft.set(root) : undefined;
+      }
+      case "organization": {
+        this.closeMenu();
+        const root = this.sourceRootAt(path);
+        return root ? this.editor.openOrganization(root.path) : undefined;
       }
       case "define-source-root":
         this.closeMenu();

@@ -6,16 +6,22 @@ export interface WorktreeRule {
   /** `unset`: the first worktree start of an agent asks. */
   mode: "unset" | "allow" | "ask";
   limit: number;
+  /** `agents.crossSpaceStarts` is `allow` (ADR 0034). */
+  crossSpace: boolean;
 }
 
-export const DEFAULT_WORKTREE_RULE: WorktreeRule = { mode: "unset", limit: 4 };
+export const DEFAULT_WORKTREE_RULE: WorktreeRule = {
+  mode: "unset",
+  limit: 4,
+  crossSpace: false,
+};
 
 /** The command's answer; anything else is the unchosen default. */
 export function parseWorktreeRule(raw: unknown): WorktreeRule {
-  const r = raw as Partial<WorktreeRule> | null | undefined;
+  const r = raw as (Partial<WorktreeRule> & { cross_space?: unknown }) | null | undefined;
   const mode = r?.mode === "allow" || r?.mode === "ask" ? r.mode : "unset";
   const limit = Number.isInteger(r?.limit) && r!.limit! >= 1 ? r!.limit! : 4;
-  return { mode, limit };
+  return { mode, limit, crossSpace: r?.cross_space === true };
 }
 
 /** Reads and writes the setting of the worktree start rule; config.json holds it. */
@@ -40,6 +46,10 @@ export class WorktreeRuleSetting {
     return this.write({ allow });
   }
 
+  setCrossSpace(on: boolean): Promise<boolean> {
+    return this.write({ crossSpace: on });
+  }
+
   /** A whole number of at least 1; anything else is refused and not written. */
   async setLimit(limit: number): Promise<boolean> {
     if (!Number.isInteger(limit) || limit < 1) {
@@ -49,7 +59,11 @@ export class WorktreeRuleSetting {
     return this.write({ limit });
   }
 
-  private async write(change: { allow?: boolean; limit?: number }): Promise<boolean> {
+  private async write(change: {
+    allow?: boolean;
+    limit?: number;
+    crossSpace?: boolean;
+  }): Promise<boolean> {
     this.error.set(null);
     try {
       this._rule.set(parseWorktreeRule(await this.bridge.invoke("set_worktree_rule", change)));
