@@ -28,7 +28,7 @@ pub use location::{
     DIR_ENV, Head, Heads, Origin, RESOLVE_TTL, RepoCache, RepoRef, attribute, first_head,
     legacy_dir, repo_name, shared_dir, shared_dir_here,
 };
-pub use poimen_protocol::Worker;
+pub use poimen_protocol::report::Worker;
 use worker::{WORKER_TYPE, worker_of};
 
 /// The event version this build understands.

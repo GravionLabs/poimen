@@ -1,6 +1,6 @@
 //! The worker of a `deliver.worker` event (#1738): the one profile type the run reducer keeps.
 
-use poimen_protocol::Worker;
+use poimen_protocol::report::Worker;
 use serde_json::Value;
 
 use super::text;

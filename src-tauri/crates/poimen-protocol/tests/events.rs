@@ -169,12 +169,12 @@ fn the_report_read_params_parse_with_an_optional_dispatch() {
 
 #[test]
 fn a_run_worker_parses_with_and_without_session() {
-    let w: poimen_protocol::Worker = serde_json::from_str(
+    let w: poimen_protocol::report::Worker = serde_json::from_str(
         r#"{"name":"fix #12","role":"fix","handle":"t9","session":"s-1","future":1}"#,
     )
     .unwrap();
     assert_eq!(w.session.as_deref(), Some("s-1"));
-    let w: poimen_protocol::Worker =
+    let w: poimen_protocol::report::Worker =
         serde_json::from_str(r#"{"name":"impl","role":"implement","handle":"t1"}"#).unwrap();
     assert_eq!(w.session, None);
     assert_eq!(
