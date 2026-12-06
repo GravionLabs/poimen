@@ -54,6 +54,13 @@ Read tools work on every space and never ask.
 
 Terminal output can hold secrets: `read_terminal` shows what the terminal shows, in any space.
 
+### The orchestration skill
+
+With `"mcp": {"skills": true}` in `config.json` (off by default), `poimen mcp` declares `resources` and the Skills extension (`io.modelcontextprotocol/skills`, `directoryRead: false`) and serves the skill `skill://poimen-orchestrate/SKILL.md`, the guide `poimen skills get poimen` prints.
+`skills/list` lists it, `skills/get` returns its frontmatter and a manifest with the SHA-256 digest and size of each file, and `resources/read` serves the files.
+The skill is compiled into the binary, so it matches the tools of the same version; no file of a project is served.
+Any other URI is answered with `-32602`.
+
 ### Long waits as tasks
 
 A client that speaks MCP `2026-07-28` and declares the Tasks extension (`io.modelcontextprotocol/tasks` under `extensions` in the `io.modelcontextprotocol/clientCapabilities` of the request's `_meta`) gets a task handle at once from `wait_agent` and `wait_any`, instead of one call held open.

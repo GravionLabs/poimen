@@ -113,3 +113,5 @@ Notes on a change go here, not in `AGENTS.md`.
   The Scripts tab row (`ScriptsView.schedule`) shows next run, the last result as a tag (the reason as tooltip), the switch, why it is not scheduled (waiting for trust, needs consent, the server's reason, paused; a user script has none) and the tools a triggered run drops (`ScriptRow.droppedTools`, from the harness's `triggered` lists); the schedules page has its own group "Agent scripts".
   There is no schedule event: both views poll `schedule.list` through `Schedules.watch`.
   A remote space's scripts show no schedule row, only the hint of #1093.
+- `mcp.skills` (#1303, ADR 0021): `true` makes `poimen mcp` serve the orchestration skill over the MCP Skills extension; absent, `false` and anything but a boolean are off.
+  Only `poimen mcp` reads it (`mcp/skills.rs::enabled_in`, from the file on every request); the app has no switch yet, edit `config.json`.

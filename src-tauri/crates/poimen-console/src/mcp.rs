@@ -20,6 +20,7 @@ mod run_writer;
 mod runs;
 mod screen;
 mod shell;
+mod skills;
 mod space;
 mod start;
 mod stop;
@@ -129,7 +130,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         .and_then(|m| m.get(META_VERSION))
         .and_then(Value::as_str);
     if method == "server/discover" {
-        return Some(result(id, stateless(discover())));
+        return Some(result(id, stateless(discover(env))));
     }
     let Some(wanted) = wanted else {
         return Some(handle_legacy(client, env, id, method, &params));
@@ -155,10 +156,18 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
                 Err(m) => error(id, -32602, &m),
             }
         }
+        m if skills::handles(env, m) => skills::answer(id, m, &params, stateless),
         "tasks/get" => tasks::get(client, env, id, &params),
         "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
     })
+}
+
+/// The capabilities of `server/discover`: `resources` and the Skills extension only with `mcp.skills`.
+fn capabilities(env: &Env) -> Value {
+    let mut c = json!({"tools": {}, "extensions": {tasks::EXTENSION: {}}});
+    skills::declare(env, &mut c);
+    c
 }
 
 fn supported_versions() -> Vec<&'static str> {
@@ -168,10 +177,10 @@ fn supported_versions() -> Vec<&'static str> {
 }
 
 /// The answer of `server/discover`: revisions, capabilities and server info.
-fn discover() -> Value {
+fn discover(env: &Env) -> Value {
     json!({
         "supportedVersions": supported_versions(),
-        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}}},
+        "capabilities": capabilities(env),
         "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
     })
 }
@@ -207,12 +216,13 @@ fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &V
                 id,
                 json!({
                     "protocolVersion": version,
-                    "capabilities": {"tools": {}},
+                    "capabilities": skills::legacy_capabilities(env),
                     "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
                 }),
             )
         }
         "ping" => result(id, json!({})),
+        m if skills::handles(env, m) => skills::answer(id, m, params, |v| v),
         "tools/list" => result(id, json!({"tools": tools()})),
         "tools/call" => match tools_call(client, env, params) {
             Ok(v) => result(id, v),
