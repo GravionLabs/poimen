@@ -63,7 +63,15 @@ mod tests {
 
         assert_eq!(taken(inside(&sub, &space)), sub);
         assert_eq!(taken(inside(&space, &space)), space);
-        let up = format!("{sub}/../..");
+        // Built from the path as given, not the canonical one: on Windows that is a verbatim
+        // `\\?\` path, in which `..` is a name and not a step up.
+        let up = tmp
+            .path()
+            .join("space")
+            .join("poimen")
+            .join("..")
+            .join("..");
+        let up = up.display().to_string();
         assert!(refused(inside(&up, &space)).starts_with("refused:"));
         let sibling = root.join("space2").display().to_string();
         assert!(refused(inside(&sibling, &space)).starts_with("refused:"));
