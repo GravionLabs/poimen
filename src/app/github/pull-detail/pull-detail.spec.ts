@@ -116,8 +116,8 @@ function withTemplate(component: unknown, file: string) {
   });
 }
 
-async function render(detail: () => unknown = () => DETAIL) {
-  tauri.answer("github_pulls", () => RESULT);
+async function render(detail: () => unknown = () => DETAIL, result: PullsResult = RESULT) {
+  tauri.answer("github_pulls", () => result);
   tauri.answer("github_pull_detail", detail);
   withTemplate(GithubView, "github-view.html");
   withTemplate(AgentActionMenu, "agent-action-menu/agent-action-menu.html");
@@ -144,6 +144,62 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [{ provide: UI_STORAGE, useValue: localStorage }],
+  });
+});
+
+/** #11 on main, #12 on #11's branch, #13 on #12's branch, #14 alone. */
+const STACK: PullsResult = {
+  viewer: "jk",
+  repos: [
+    {
+      root: "/src/n",
+      repo: "o/n",
+      status: "ok",
+      pulls: [
+        { ...pull(11), headRef: "feat/a", baseRef: "main" },
+        {
+          ...pull(12),
+          headRef: "feat/b",
+          baseRef: "feat/a",
+          checks: { state: "failing", passed: 1, failed: 2, pending: 0 },
+        },
+        { ...pull(13), headRef: "feat/c", baseRef: "feat/b", isDraft: true },
+        { ...pull(14), headRef: "feat/d", baseRef: "main" },
+      ],
+    },
+  ],
+};
+
+describe("stacked pull requests (#1341)", () => {
+  it("marks stacked pull requests in the list and no others", async () => {
+    const fixture = await render(() => DETAIL, STACK);
+    const el = fixture.nativeElement as HTMLElement;
+    const marked = (n: number) => !!q(el, `tr.row[data-key="o/n#${n}"] [data-testid=stacked]`);
+    expect([11, 12, 13, 14].map(marked)).toEqual([true, true, true, false]);
+  });
+
+  it("shows the chain from the base of the bottom pull request to the tip", async () => {
+    const fixture = await render(() => DETAIL, STACK);
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, 'tr.row[data-key="o/n#12"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const chain = q(el, "[data-testid=detail-stack]")!;
+    expect(chain.querySelector(".stack-base")!.textContent!.trim()).toBe("main");
+    const items = [...chain.querySelectorAll<HTMLElement>("li[data-number]")];
+    expect(items.map((li) => li.dataset["number"])).toEqual(["11", "12", "13"]);
+    expect(items[1]!.textContent).toContain("1 passed, 2 failed");
+    expect(items[2]!.textContent).toContain("draft");
+    expect(items[1]!.querySelector("[aria-current=true]")).not.toBeNull();
+  });
+
+  it("shows no chain for a pull request that is alone", async () => {
+    const fixture = await render(() => DETAIL, STACK);
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, 'tr.row[data-key="o/n#14"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=detail-stack]")).toBeNull();
   });
 });
 

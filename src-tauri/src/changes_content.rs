@@ -103,10 +103,18 @@ pub async fn changes_file(
     scope: crate::changes::Scope,
     path: String,
     force: Option<bool>,
+    stack_base: Option<String>,
 ) -> Result<FileContent, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let force = force.unwrap_or(false);
-        crate::changes::file(&dir, scope, &path, force, crate::home_dir().as_deref())
+        crate::changes::file(
+            &dir,
+            scope,
+            stack_base.as_deref(),
+            &path,
+            force,
+            crate::home_dir().as_deref(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?

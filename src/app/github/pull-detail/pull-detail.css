@@ -34,3 +34,10 @@
   border: 1px solid var(--h-content-border-color);
   border-radius: 4px;
 }
+.stack {
+  list-style: none;
+  padding: 0;
+}
+.stack .current .link {
+  font-weight: 600;
+}
