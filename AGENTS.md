@@ -80,6 +80,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Azure DevOps via the `az` CLI, source roots, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
 - Accounts per agent provider: a config directory per account, no token (proposed, [ADR 0031](docs/adr/0031-accounts-per-agent-provider.md)).
 - Browser pane: CDP to an installed browser over a pipe (proposed, [ADR 0032](docs/adr/0032-browser-pane-for-agents.md)).
+- Limit-aware pause of agents per harness account: a limit reading per account, a start gate, a pause at a turn boundary, a signal as last resort (proposed, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)).
 
 ## Verification
 
