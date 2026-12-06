@@ -90,7 +90,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -am "chore(release): set version $VERSION [skip ci]"
-            git push "https://x-access-token:${GH_TOKEN}@github.com/GravionLabs/homebrew-tap.git" HEAD:main
+            git push origin HEAD:main
           }
 
       # Commits CHANGELOG.md to main, then tags that commit (create-version-tag runs inside gh-release; a tag created
