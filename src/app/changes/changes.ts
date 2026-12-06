@@ -40,6 +40,35 @@ export interface ChangedFile {
   staged: boolean;
   /** The file has an unresolved merge conflict. */
   conflicted: boolean;
+  /** `source`, `tests` or `generated` (`classify` of `changes_class.rs`). */
+  class?: FileClass;
+}
+
+export type FileClass = "source" | "tests" | "generated";
+export const FILE_CLASSES: readonly FileClass[] = ["source", "tests", "generated"];
+
+/** The rule behind each class, for the tooltip. */
+export const CLASS_RULES: Record<FileClass, string> = {
+  source: "Source: every file that is not tests or generated",
+  tests: "Tests: a tests/, test/ or __tests__/ directory, *.spec.*, *.test.* and *_test.* files",
+  generated:
+    ".gitattributes linguist-generated, or a lockfile (pnpm-lock.yaml, Cargo.lock, package-lock.json, …)",
+};
+
+/** Added and removed lines per class. */
+export function classTotals(
+  files: readonly ChangedFile[],
+): Record<FileClass, { additions: number; deletions: number; files: number }> {
+  const out = Object.fromEntries(
+    FILE_CLASSES.map((c) => [c, { additions: 0, deletions: 0, files: 0 }]),
+  ) as Record<FileClass, { additions: number; deletions: number; files: number }>;
+  for (const f of files) {
+    const t = out[f.class ?? "source"];
+    t.additions += f.additions;
+    t.deletions += f.deletions;
+    t.files += 1;
+  }
+  return out;
 }
 
 /** The answer of `changes_list`: `base` is the ref used, `from` the commit the old content comes from. */
@@ -48,6 +77,35 @@ export interface ChangeList {
   scope: ChangesScope;
   from: string;
   files: ChangedFile[];
+  /** A merge, rebase, cherry-pick or revert in progress (`Operation` of `changes_op.rs`). */
+  operation?: ChangeOperation | null;
+}
+
+export interface ChangeOperation {
+  kind: "merge" | "rebase" | "cherry_pick" | "revert";
+  /** Rebase only. */
+  step: number | null;
+  total: number | null;
+  /** Unmerged files are left. */
+  conflicts: boolean;
+}
+
+const OPERATION_NAMES: Record<ChangeOperation["kind"], string> = {
+  merge: "Merge",
+  rebase: "Rebase",
+  cherry_pick: "Cherry-pick",
+  revert: "Revert",
+};
+
+/** "rebase", "cherry-pick": the lowercase name of the operation. */
+export function operationName(op: ChangeOperation): string {
+  return OPERATION_NAMES[op.kind].toLowerCase();
+}
+
+/** "Rebase in progress (3/7)". */
+export function operationLabel(op: ChangeOperation): string {
+  const steps = op.step !== null && op.total !== null ? ` (${op.step}/${op.total})` : "";
+  return `${OPERATION_NAMES[op.kind]} in progress${steps}`;
 }
 
 /** One version of a changed image (`ImageSide` of `changes_content/image.rs`); `data` is base64. */
@@ -136,6 +194,8 @@ export class Changes {
   private readonly tabs = inject(EditorTabs);
 
   readonly dir = signal("");
+  /** The branch a stacked pull request targets: the base scope compares against it (#1341). */
+  readonly stackBase = signal<string | null>(null);
   readonly scope = signal<ChangesScope>("base");
   readonly list = signal<ChangeList | null>(null);
   readonly error = signal<string | null>(null);
@@ -154,11 +214,23 @@ export class Changes {
   readonly collapsed = signal<ReadonlySet<SectionId>>(new Set());
   /** The files picked with Shift-click (empty: only the opened file counts). */
   readonly picked = signal<ReadonlySet<string>>(new Set());
+  /** Files read with "Load diff" (above the soft limit): their diff stays read-only (#1338). */
+  readonly forced = signal<ReadonlySet<string>>(new Set());
   private anchor: string | null = null;
 
-  readonly files = computed(() => this.list()?.files ?? []);
-  readonly totals = computed(() => totals(this.files()));
-  readonly stagedCount = computed(() => this.files().filter((f) => f.staged).length);
+  /** Every changed file of the scope (the counts); `files` is what the class filter leaves. */
+  readonly allFiles = computed(() => this.list()?.files ?? []);
+  /** The class the file list is limited to (null: all). */
+  readonly classFilter = signal<FileClass | null>(null);
+  readonly files = computed(() => {
+    const only = this.classFilter();
+    return only ? this.allFiles().filter((f) => (f.class ?? "source") === only) : this.allFiles();
+  });
+  readonly totals = computed(() => totals(this.allFiles()));
+  readonly classTotals = computed(() => classTotals(this.allFiles()));
+  readonly operation = computed(() => this.list()?.operation ?? null);
+
+  readonly stagedCount = computed(() => this.allFiles().filter((f) => f.staged).length);
   /** Something is staged, the message is not blank and no action is running. */
   readonly canCommit = computed(
     () => !this.busy() && this.stagedCount() > 0 && this.commitMessage().trim() !== "",
@@ -170,7 +242,7 @@ export class Changes {
   private generation = 0;
   private currentGeneration: string | null = null;
 
-  readonly selectedFile = computed(() => this.files().find((f) => f.path === this.selected()));
+  readonly selectedFile = computed(() => this.allFiles().find((f) => f.path === this.selected()));
 
   private listRun = 0;
   private fileRun = 0;
@@ -264,7 +336,10 @@ export class Changes {
 
   /** Starts following `dir` (the tab's directory) and reads it. */
   follow(dir: string): Promise<void> {
-    if (this.dir() !== dir) void this.cancelGenerate();
+    if (this.dir() !== dir) {
+      void this.cancelGenerate();
+      this.forced.set(new Set());
+    }
     this.dir.set(dir);
     void this.loadMessageHarness();
     return this.refresh();
@@ -273,6 +348,7 @@ export class Changes {
   setScope(scope: ChangesScope): Promise<void> {
     if (scope === this.scope()) return Promise.resolve();
     this.scope.set(scope);
+    this.forced.set(new Set());
     return this.refresh();
   }
 
@@ -286,6 +362,7 @@ export class Changes {
       const list = await this.bridge.invoke<ChangeList>("changes_list", {
         dir,
         scope: this.scope(),
+        ...this.stackArgs(),
       });
       if (run !== this.listRun) return;
       this.list.set(list);
@@ -323,7 +400,29 @@ export class Changes {
     return this.read(this.selected(), true, true);
   }
 
+  /** Reads one file without selecting it (a section of the combined diff, #1322). */
+  fetchFile(path: string, full = false): Promise<FileContent> {
+    if (full) this.markForced(path);
+    return this.bridge.invoke<FileContent>("changes_file", {
+      dir: this.dir(),
+      scope: this.scope(),
+      path,
+      ...(full ? { force: true } : {}),
+      ...this.stackArgs(),
+    });
+  }
+
+  private stackArgs(): { stackBase?: string } {
+    const base = this.stackBase();
+    return base ? { stackBase: base } : {};
+  }
+
+  private markForced(path: string): void {
+    if (!this.forced().has(path)) this.forced.update((set) => new Set(set).add(path));
+  }
+
   private async read(path: string | null, force: boolean, full: boolean): Promise<void> {
+    if (full && path !== null) this.markForced(path);
     if (!force && path === this.selected()) return;
     this.selected.set(path);
     const run = ++this.fileRun;
@@ -338,6 +437,7 @@ export class Changes {
         scope: this.scope(),
         path,
         ...(full ? { force: true } : {}),
+        ...this.stackArgs(),
       });
       if (run !== this.fileRun) return;
       this.content.set(content);
@@ -407,6 +507,13 @@ export class Changes {
     }
   }
 
+  /** Limits the list to a class; the same class again shows all. */
+  toggleClass(c: FileClass): void {
+    this.classFilter.set(this.classFilter() === c ? null : c);
+    const shown = new Set(this.files().map((f) => f.path));
+    this.picked.set(new Set([...this.picked()].filter((p) => shown.has(p))));
+  }
+
   clearPicked(): void {
     this.picked.set(new Set());
   }
@@ -440,6 +547,26 @@ export class Changes {
         dir: this.dir(),
       });
       return out || "Pushed.";
+    });
+  }
+
+  /** Aborts the operation in progress (the view asks first). */
+  async abortOperation(): Promise<void> {
+    if (this.busy()) return;
+    await this.act(async () => {
+      const out = await this.bridge.invoke<string>("changes_abort_operation", { dir: this.dir() });
+      return out || "Aborted.";
+    });
+  }
+
+  /** Continues the operation in progress; git never opens an editor. */
+  async continueOperation(): Promise<void> {
+    if (this.busy() || this.operation()?.conflicts) return;
+    await this.act(async () => {
+      const out = await this.bridge.invoke<string>("changes_continue_operation", {
+        dir: this.dir(),
+      });
+      return out || "Continued.";
     });
   }
 

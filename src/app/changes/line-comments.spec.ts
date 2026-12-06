@@ -89,6 +89,18 @@ describe("pending comments", () => {
     expect(c.pending()).toEqual([]);
   });
 
+  it("moves pending comments to new lines and leaves the others", () => {
+    const c = service();
+    c.add(NEW);
+    c.add({ ...NEW, start: 7, end: 7 });
+    const [first, second] = c.pending();
+    c.move([{ id: first.id, start: 5, end: 6 }]);
+    expect(c.pending().map((x) => [x.id, x.start, x.end])).toEqual([
+      [first.id, 5, 6],
+      [second.id, 7, 7],
+    ]);
+  });
+
   it("survives a new session and stays per worktree", () => {
     const first = service();
     first.add(NEW);
@@ -274,5 +286,13 @@ describe("send to agent", () => {
     expect(await c.send()).toBe(true);
     expect(c.pending().map((x) => x.path)).toEqual(["late.ts"]);
     expect(c.sent().map((x) => x.path)).toEqual(["src/a.ts"]);
+  });
+
+  it("keeps comments of several files of one tab in one pending list (combined diff)", () => {
+    const comments = service();
+    comments.add(NEW);
+    comments.add({ ...NEW, path: "src/b.ts", text: "Second section" });
+    expect(comments.pending().map((c) => c.path)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(comments.forFile("src/b.ts")).toHaveLength(1);
   });
 });

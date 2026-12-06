@@ -15,9 +15,19 @@ export interface PullState {
   branch: string | null;
   base: string | null;
   pushed: boolean;
-  existing: { number: number; url: string } | null;
+  existing: { number: number; url: string; base?: string | null } | null;
+  /** Head branches of the other open pull requests: what this branch can be stacked on (#1341). */
+  stackBases?: StackBase[];
+  /** This branch's pull request targets the head branch of another open one: its base. */
+  stackBase?: string | null;
   /** Azure DevOps: the lookup failed (no `az`, extension or login); the text names the fix. */
   error?: string | null;
+}
+
+/** `StackBase` of `pull_request.rs`: the head branch of an open pull request. */
+export interface StackBase {
+  number: number;
+  branch: string;
 }
 
 interface Draft {
@@ -42,6 +52,8 @@ export interface PullDialog {
   creating: boolean;
   /** The error of the last draft or create; the fields stay as they are. */
   error: string | null;
+  /** "Stack on #N" choices of the base field (#1341). */
+  stackBases: StackBase[];
   /** The provider of the repository: what happens after the creation depends on it. */
   provider: PullProvider;
 }
@@ -81,10 +93,19 @@ export class CreatePullRequest {
     const run = ++this.run;
     try {
       const state = await this.bridge.invoke<PullState>("changes_pr_state", { dir });
-      if (run === this.run) this.state.set(state);
+      if (run !== this.run) return;
+      this.state.set(state);
+      this.useStackBase(state.stackBase ?? null);
     } catch {
       if (run === this.run) this.state.set(null);
     }
+  }
+
+  /** The Changes diff compares against the stacked branch; a change reads the list again. */
+  private useStackBase(base: string | null): void {
+    if (this.changes.stackBase() === base) return;
+    this.changes.stackBase.set(base);
+    void this.changes.refresh();
   }
 
   open(): void {
@@ -98,6 +119,7 @@ export class CreatePullRequest {
       drafting: false,
       creating: false,
       error: s.error ?? null,
+      stackBases: s.stackBases ?? [],
       provider: s.provider ?? "github",
     });
   }

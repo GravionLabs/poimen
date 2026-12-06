@@ -26,6 +26,10 @@
   width: 100%;
 }
 
+.ignored-toggle {
+  flex: none;
+}
+
 .ignored-toggle[aria-pressed="true"] {
   background: var(--h-content-hover-background);
 }

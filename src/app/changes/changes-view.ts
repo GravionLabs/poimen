@@ -11,8 +11,16 @@ import {
   inject,
   signal,
   untracked,
+  ViewChild,
 } from "@angular/core";
-import { HxButton, HxSelectButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxSelectButton,
+  HxField,
+  HxInput,
+  HxMessage,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { EditorTabs } from "../core/editor-tabs";
 import { ExternalEditor, joinPath } from "../core/external-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -22,15 +30,21 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { sectionsOf, splitPath } from "./change-sections";
 import {
   CHANGES_SCOPES,
+  CLASS_RULES,
+  FILE_CLASSES,
   effectiveLayout,
   type DiffJump,
   type DiffLayout,
   Changes,
+  operationLabel,
+  operationName,
   statusLetter,
   type ChangedFile,
   type ChangesScope,
 } from "./changes";
+import { CombinedDiff } from "./combined-diff";
 import { CommentsPanel } from "./comments-panel";
+import { ConflictView } from "./conflict-view";
 import { DiffEditor } from "./diff-editor";
 import type { FindingMark } from "./comment-extension";
 import {
@@ -43,6 +57,7 @@ import {
 } from "./findings";
 import { FindingsPanel } from "./findings-panel";
 import { ImageDiff } from "./image-diff";
+import { ConflictResolve } from "./conflict-resolve";
 import { LineComments } from "./line-comments";
 import { CreatePullRequest } from "./pull-request";
 import { PullRequestDialog } from "./pull-request-dialog";
@@ -61,11 +76,14 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
   selector: "app-changes-view",
   imports: [
     LoadingRows,
+    ConflictView,
     DiffEditor,
+    CombinedDiff,
     CommentsPanel,
     FindingsPanel,
     ImageDiff,
     HxButton,
+    HxTooltip,
     HxSelectButton,
     ContextMenu,
     DialogShell,
@@ -75,7 +93,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     HxInput,
     HxMessage,
   ],
-  providers: [Changes, LineComments, Findings, CreatePullRequest],
+  providers: [Changes, LineComments, ConflictResolve, Findings, CreatePullRequest],
   templateUrl: "./changes-view.html",
   styles: `
     :host {
@@ -111,6 +129,14 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     }
     .del {
       color: var(--term-ansi-1);
+    }
+    .classes {
+      display: inline-flex;
+      gap: var(--h-space-1);
+    }
+    .class {
+      display: inline-flex;
+      gap: var(--h-space-1);
     }
     .totals {
       display: inline-flex;
@@ -219,6 +245,25 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
     .diff app-diff-editor {
       flex: 1;
     }
+    .operation {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-2);
+      padding: calc(var(--h-space-1) * 1.5) var(--h-space-3);
+      border-bottom: 1px solid var(--h-content-border-color);
+      background: var(--h-content-hover-background);
+    }
+
+    .operation .hint {
+      flex: 1;
+      min-width: 0;
+      color: var(--h-text-muted-color);
+    }
+
+    .operation strong {
+      margin-right: auto;
+    }
+
     .git {
       display: flex;
       align-items: center;
@@ -277,6 +322,7 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
 export class ChangesView {
   protected readonly changes = inject(Changes);
   protected readonly lineComments = inject(LineComments);
+  protected readonly resolver = inject(ConflictResolve);
   protected readonly findings = inject(Findings);
   protected readonly pullRequest = inject(CreatePullRequest);
   private readonly ui = inject(UiState);
@@ -320,12 +366,16 @@ export class ChangesView {
     const content = this.changes.content();
     // A file shown without a diff (binary, too large) cannot hold markers.
     let selected: { path: string; lines: number } | null = null;
-    if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
+    // In the combined diff `content` belongs to the file last opened in the single view, not to
+    // the file in view: every section keeps the unknown line count of its file.
+    if (this.all()) selected = null;
+    else if (path && content?.state === "text") selected = { path, lines: countLines(content.new) };
     else if (path && content) selected = { path, lines: 0 };
     return mapFindings(this.findings.all(), lineCounts(this.changes.files(), selected));
   });
-  protected readonly marks = computed<FindingMark[]>(() => {
-    const path = this.changes.selected();
+  protected readonly marks = computed<FindingMark[]>(() => this.marksFor(this.changes.selected()));
+  /** The findings of one file as markers (a function: every section of the combined diff asks). */
+  protected readonly marksFor = (path: string | null): FindingMark[] => {
     const added = this.findings.added();
     return (path ? (this.mapped().located.get(path) ?? []) : []).map(({ id, finding }) => ({
       id,
@@ -336,13 +386,23 @@ export class ChangesView {
       why: finding.why,
       added: added.has(id),
     }));
-  });
+  };
 
+  /** The file of the diff when its new side is editable: a working tree file that is not deleted. */
+  protected readonly editPath = computed(() => {
+    const selected = this.changes.selected();
+    const file = this.changes.allFiles().find((f) => f.path === selected);
+    return file && file.status !== "deleted" && !this.changes.forced().has(file.path)
+      ? joinPath(this.path(), file.path)
+      : null;
+  });
   protected readonly scopeOptions = CHANGES_SCOPES.map((value) => ({
     value,
     label: SCOPE_LABEL[value],
   }));
   protected readonly statusLetter = statusLetter;
+  protected readonly classes = FILE_CLASSES;
+  protected readonly classRules = CLASS_RULES;
   protected readonly split = splitPath;
   protected readonly sections = computed(() => sectionsOf(this.changes.files()));
   /** The files a Discard waits to confirm. */
@@ -439,6 +499,28 @@ export class ChangesView {
     this.findings.markAdded(item.id);
   }
 
+  /** Every changed file in one scroll (#1322); persisted like the layout. */
+  protected readonly all = this.ui.changesAll;
+  @ViewChild(CombinedDiff) private combined?: CombinedDiff;
+
+  /**
+   * Opens a file from the list or the comments: in the combined diff it scrolls to its section,
+   * also when it is the selected file already, and reads nothing for the hidden single view.
+   */
+  protected open(path: string): void {
+    const combined = this.combined;
+    if (this.all() && combined) {
+      this.changes.selected.set(path);
+      combined.scrollTo(path);
+    } else void this.changes.select(path);
+  }
+
+  protected setAll(all: boolean): void {
+    this.ui.setChangesAll(all);
+    // Back to one file: read the one the scroll left selected.
+    if (!all) void this.changes.select(this.changes.selected(), true);
+  }
+
   protected setLayout(layout: DiffLayout): void {
     this.ui.setChangesLayout(layout);
   }
@@ -460,7 +542,19 @@ export class ChangesView {
 
   protected clickRow(event: MouseEvent, file: ChangedFile): void {
     this.changes.pick(file.path, event.shiftKey);
-    void this.changes.select(file.path);
+    this.open(file.path);
+  }
+
+  /** The open file has an unresolved merge conflict (#1327). */
+  protected selectedConflicted(): boolean {
+    const path = this.changes.selected();
+    return this.changes.files().some((f) => f.path === path && f.conflicted);
+  }
+
+  protected stageSelected(): void {
+    const path = this.changes.selected();
+    const file = this.changes.files().find((f) => f.path === path);
+    if (file) void this.changes.setStagedMany([file], true);
   }
 
   protected stage(file: ChangedFile): void {
@@ -470,6 +564,16 @@ export class ChangesView {
       targets.filter((f) => f.staged !== stage),
       stage,
     );
+  }
+
+  protected readonly operationLabel = operationLabel;
+  protected readonly operationName = operationName;
+  /** The Abort of a merge, rebase, cherry-pick or revert waits to confirm. */
+  protected readonly abortingOperation = signal(false);
+
+  protected confirmAbort(): void {
+    this.abortingOperation.set(false);
+    void this.changes.abortOperation();
   }
 
   protected askDiscard(file: ChangedFile): void {

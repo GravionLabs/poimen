@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { EditorView } from "@codemirror/view";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";
 import { renderDiagrams } from "../github/markdown-diagrams";
@@ -245,5 +248,90 @@ describe("FilePreview", () => {
     expect(tauri.calls("open_in_editor")).toEqual([
       { path: "/r/PLAN.md", line: null, column: null },
     ]);
+  });
+
+  describe("a selection in the source", () => {
+    const worktree = (agents: boolean) =>
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: SpacesStore,
+            useValue: {
+              snapshot: signal({ spaces: [{ cwd: "/r" }] }),
+              panes: signal(
+                new Map(
+                  agents
+                    ? [
+                        [
+                          "p1",
+                          {
+                            terminal_id: "p1",
+                            tab_id: "t",
+                            space_id: "s",
+                            cwd: "/r",
+                            agent: "claude",
+                          },
+                        ],
+                      ]
+                    : [],
+                ),
+              ),
+            },
+          },
+        ],
+      });
+
+    async function select(from: number, to: number) {
+      const f = await render("/r/a.ts", text("one\ntwo three\nfour"));
+      const content = await source(f);
+      const view = EditorView.findFromDOM(content as HTMLElement)!;
+      view.dispatch({ selection: { anchor: from, head: to } });
+      content.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      f.detectChanges();
+      return f;
+    }
+    const entry = (f: { nativeElement: HTMLElement }, id: string) =>
+      f.nativeElement.querySelector<HTMLElement>(`[data-testid="selection-${id}"]`)!;
+
+    it("offers Add as comment and Send to agent for a file in a worktree", async () => {
+      worktree(false);
+      const f = await select(8, 13);
+      expect(entry(f, "add").textContent).toContain("Add as comment");
+      expect(entry(f, "send").textContent).toContain("Send to agent");
+    });
+
+    it("has no menu for a file outside every space", async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: SpacesStore,
+            useValue: { snapshot: signal({ spaces: [] }), panes: signal(new Map()) },
+          },
+        ],
+      });
+      const f = await select(8, 13);
+      expect(f.nativeElement.querySelector("app-context-menu")).toBeNull();
+    });
+
+    it("adds the comment to the worktree and lists it", async () => {
+      worktree(false);
+      const f = await select(8, 13);
+      entry(f, "send").click();
+      await settle(f);
+      expect(f.nativeElement.querySelector("app-comments-panel")!.textContent).toContain("a.ts:2");
+    });
+
+    it("sends the prompt of the selected line with the selection marked", async () => {
+      worktree(true);
+      tauri.answer("agent_prompt", () => ({ kind: "started", status: "working" }));
+      const f = await select(8, 13);
+      entry(f, "send").click();
+      await settle(f);
+      const prompt = tauri.calls("agent_prompt")[0] as { target: string; text?: string };
+      expect(prompt.target).toBe("p1");
+      expect(JSON.stringify(prompt)).toContain("a.ts:2");
+      expect(JSON.stringify(prompt)).toContain("two three");
+      expect(JSON.stringify(prompt)).toContain("Selected: ` three `");
+    });
   });
 });

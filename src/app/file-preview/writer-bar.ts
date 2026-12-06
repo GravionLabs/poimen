@@ -7,7 +7,7 @@ import {
   inject,
 } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
-import { paneEditorPane } from "../core/editor-tabs";
+import { changesDir, paneEditorPane } from "../core/editor-tabs";
 import { rowName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import type { DocumentSession } from "./document-session";
@@ -39,7 +39,9 @@ export class WriterBar {
   @Output() readonly taken = new EventEmitter<void>();
 
   protected message(): string {
-    const paneId = paneEditorPane(this.session.elsewhere() ?? "");
+    const writer = this.session.elsewhere() ?? "";
+    if (changesDir(writer) !== null) return "Edited in the Changes tab";
+    const paneId = paneEditorPane(writer);
     if (paneId === null) return "Edited in the preview tab";
     const pane = this.store.panes().get(paneId);
     const tab = this.store.all().tabs.find((t) => t.tab_id === pane?.tab_id)?.label;

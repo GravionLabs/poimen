@@ -1,4 +1,12 @@
-import { StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import {
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+  type Range,
+  type Text,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -40,6 +48,79 @@ export interface CommentHandlers {
   cancel(): void;
   /** "Send to agent" on a finding. */
   finding(id: string): void;
+}
+
+/** The lines a text selection covers. */
+export interface SelectionRange {
+  start: number;
+  end: number;
+  /** The covered lines. */
+  quote: string;
+  /** The selected text when it is only part of `quote`, else `null`. */
+  selected: string | null;
+}
+
+/**
+ * The line range of the main selection, `null` for a cursor. A selection that ends at the start
+ * of a line does not cover that line. A selection inside the lines marks what is selected.
+ */
+export function selectionRange(state: EditorState): SelectionRange | null {
+  const { from, to } = state.selection.main;
+  if (from === to) return null;
+  const doc = state.doc;
+  const first = doc.lineAt(from);
+  const last = doc.lineAt(to);
+  const lastLine =
+    last.number > first.number && to === last.from ? doc.line(last.number - 1) : last;
+  const lines = [];
+  for (let n = first.number; n <= lastLine.number; n++) lines.push(doc.line(n).text);
+  const quote = lines.join("\n");
+  const selected = state.sliceDoc(from, to);
+  const whole = selected === quote || selected === `${quote}\n`;
+  return {
+    start: first.number,
+    end: lastLine.number,
+    quote,
+    selected: whole ? null : selected.replace(/\n$/, ""),
+  };
+}
+
+/** What the editor tells its owner about a selection: its menu and its shortcut. */
+export interface SelectionHandlers {
+  /** A context menu on a selection, at the pointer. */
+  menu(at: { x: number; y: number }, selection: SelectionRange): void;
+  /** A key down in the editor; `selection` is `null` without one. Return `true` when handled. */
+  key(event: KeyboardEvent, selection: SelectionRange | null): boolean;
+}
+
+/** Reports a context menu on a selection (the browser's menu stays without one) and key downs. */
+export function selectionExtension(handlers: SelectionHandlers): Extension {
+  return EditorView.domEventHandlers({
+    contextmenu(event, view) {
+      const selection = selectionRange(view.state);
+      if (!selection) return false;
+      event.preventDefault();
+      handlers.menu({ x: event.clientX, y: event.clientY }, selection);
+      return true;
+    },
+    keydown(event, view) {
+      return handlers.key(event, selectionRange(view.state));
+    },
+  });
+}
+
+/** Where the lines `start`..`end` of `before` are in `after`, once `changes` are applied. */
+export function movedLines(
+  changes: ChangeDesc,
+  before: Text,
+  after: Text,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  if (start < 1 || end < start || end > before.lines) return { start, end };
+  const from = after.lineAt(changes.mapPos(before.line(start).from, 1)).number;
+  const to = after.lineAt(changes.mapPos(before.line(end).to, -1)).number;
+  return { start: from, end: Math.max(from, to) };
 }
 
 export const setComments = StateEffect.define<readonly DiffComment[]>();
@@ -219,7 +300,12 @@ function decorate(
  */
 export function commentExtension(handlers: CommentHandlers): Extension {
   const field = StateField.define<Shown>({
-    create: () => ({ comments: [], draft: null, findings: [], decorations: Decoration.none }),
+    create: () => ({
+      comments: [],
+      draft: null,
+      findings: [],
+      decorations: Decoration.none,
+    }),
     update(value, tr) {
       let { comments, draft, findings } = value;
       let changed = false;
@@ -234,6 +320,15 @@ export function commentExtension(handlers: CommentHandlers): Extension {
           draft = effect.value;
           changed = true;
         }
+      }
+      if (!changed && tr.docChanged) {
+        // Lines move with an edit: comments, findings and the draft follow their text.
+        const moved = (start: number, end: number) =>
+          movedLines(tr.changes, tr.startState.doc, tr.state.doc, start, end);
+        comments = comments.map((c) => ({ ...c, ...moved(c.start, c.end) }));
+        findings = findings.map((f) => ({ ...f, ...moved(f.start, f.end) }));
+        if (draft) draft = { ...draft, ...moved(draft.start, draft.end) };
+        changed = true;
       }
       if (!changed) return value;
       return {
@@ -250,6 +345,7 @@ export function commentExtension(handlers: CommentHandlers): Extension {
     lineNumbers({
       domEventHandlers: {
         mousedown(view, block, event) {
+          if ((event as MouseEvent).button !== 0) return false;
           handlers.line(view.state.doc.lineAt(block.from).number, (event as MouseEvent).shiftKey);
           return true;
         },
@@ -279,7 +375,10 @@ export function commentExtension(handlers: CommentHandlers): Extension {
         color: "var(--term-fg)",
         fontFamily: "inherit",
       },
-      ".cm-comment-range": { color: "var(--term-ansi-8)", fontSize: "var(--h-font-size-xs)" },
+      ".cm-comment-range": {
+        color: "var(--term-ansi-8)",
+        fontSize: "var(--h-font-size-xs)",
+      },
       ".cm-comment-text": { whiteSpace: "pre-wrap" },
       ".cm-comment-input": {
         display: "block",
@@ -315,7 +414,10 @@ export function commentExtension(handlers: CommentHandlers): Extension {
         borderColor: "var(--app-action)",
         color: "var(--h-primary-contrast-color)",
       },
-      ".cm-comment-actions button:disabled": { opacity: "0.6", cursor: "default" },
+      ".cm-comment-actions button:disabled": {
+        opacity: "0.6",
+        cursor: "default",
+      },
     }),
   ];
 }

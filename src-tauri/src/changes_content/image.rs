@@ -180,7 +180,7 @@ mod tests {
     }
 
     fn content(dir: &Path, scope: Scope, path: &str) -> FileContent {
-        file(&dir.to_string_lossy(), scope, path, false, None).unwrap()
+        file(&dir.to_string_lossy(), scope, None, path, false, None).unwrap()
     }
 
     fn png(data: &str, size: u64) -> Option<ImageSide> {

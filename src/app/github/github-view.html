@@ -197,6 +197,14 @@
                             @if (row.isDraft) {
                               <span class="badge badge-neutral" data-testid="draft">Draft</span>
                             }
+                            @if (stacked(row)) {
+                              <span
+                                class="badge badge-neutral"
+                                data-testid="stacked"
+                                [hx-tooltip]="'Stacked: ' + row.headRef + ' → ' + row.baseRef"
+                                >Stacked</span
+                              >
+                            }
                           </td>
                           <td class="c-author">{{ row.author ?? "ghost" }}</td>
                           <td class="c-checks">

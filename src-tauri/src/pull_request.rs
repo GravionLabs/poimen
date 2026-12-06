@@ -17,6 +17,7 @@ use crate::changes::validate;
 use crate::commit_message::{DIFF_LIMIT, TIMEOUT, clean, run, shorten, tracked};
 use crate::git::{base_ref, run_bytes};
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
+use crate::pull_stack::{StackBase, heads_argv, parse_heads, stack_base_of};
 use poimen_core::azure_devops::{Client as AzClient, Runner as AzRunner};
 
 /// Bytes of the commit list given to the harness.
@@ -27,6 +28,8 @@ const LOG_LIMIT: usize = 8_000;
 pub struct OpenPull {
     pub number: u64,
     pub url: String,
+    /// The branch the pull request targets (`baseRefName`); unknown for Azure DevOps.
+    pub base: Option<String>,
 }
 
 /// Where the pull request of a repository lives, by its `origin`.
@@ -63,6 +66,12 @@ pub struct PullState {
     pub pushed: bool,
     /// An open pull request has this branch as head.
     pub existing: Option<OpenPull>,
+    /// Head branches of the open pull requests other than this branch's own ("Stack on #N"); GitHub
+    /// only, empty when the lookup fails.
+    pub stack_bases: Vec<StackBase>,
+    /// The base of the open pull request of this branch when it is the head of another open pull
+    /// request, so this branch is stacked on it; the Changes diff compares against it.
+    pub stack_base: Option<String>,
     /// Azure DevOps only: the lookup failed (no `az`, no extension, not logged in); the text names
     /// the fix. The dialog shows it; `existing` is then unknown.
     pub error: Option<String>,
@@ -105,7 +114,7 @@ fn list_argv(repo: &Repo, branch: &str) -> Vec<String> {
         "--state",
         "open",
         "--json",
-        "number,url",
+        "number,url,baseRefName",
         "--limit",
         "1",
         "-R",
@@ -123,6 +132,10 @@ fn parse_open(body: &str) -> Result<Option<OpenPull>, GhError> {
         Some(OpenPull {
             number: p.get("number")?.as_u64()?,
             url: p.get("url")?.as_str()?.to_owned(),
+            base: p
+                .get("baseRefName")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         })
     }))
 }
@@ -153,6 +166,7 @@ pub fn state<R: Runner, A: AzRunner>(
     });
     let mut existing = None;
     let mut error = None;
+    let mut stack_bases = Vec::new();
     if let (true, Some(b)) = (pushed, branch.as_deref()) {
         match &provider {
             Provider::GitHub => {
@@ -162,19 +176,32 @@ pub fn state<R: Runner, A: AzRunner>(
                     .read_fresh(&list_argv(&repo, b))
                     .map_err(|e| format!("{e:?}"))?;
                 existing = parse_open(&out).map_err(|e| format!("{e:?}"))?;
+                // A failed lookup only leaves the picker without suggestions.
+                if let Ok(heads) = client.read_fresh(&heads_argv(&repo)) {
+                    stack_bases = parse_heads(&heads, b);
+                }
             }
             Provider::AzureDevOps(repo) => match azure_pulls::open_pull(az, repo, b) {
-                Ok(open) => existing = open.map(|(number, url)| OpenPull { number, url }),
+                Ok(open) => {
+                    existing = open.map(|(number, url)| OpenPull {
+                        number,
+                        url,
+                        base: None,
+                    });
+                }
                 Err(e) => error = Some(azure_pulls::error_text(&e)),
             },
         }
     }
+    let stack_base = stack_base_of(existing.as_ref(), &stack_bases);
     Ok(PullState {
         provider: provider.name(),
         branch,
         base,
         pushed,
         existing,
+        stack_bases,
+        stack_base,
         error,
     })
 }
@@ -515,6 +542,21 @@ mod tests {
     }
 
     #[test]
+    fn create_argv_stacks_on_the_chosen_head_branch() {
+        let a = create_argv(&repo(), "feat/top", "feat/lower", "T", false).unwrap();
+        let at = a.iter().position(|x| x == "--base").unwrap();
+        assert_eq!(a[at + 1], "feat/lower");
+    }
+
+    #[test]
+    fn the_open_pull_request_carries_its_base() {
+        let open = parse_open(r#"[{"number":5,"url":"u","baseRefName":"feat/lower"}]"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!(open.base.as_deref(), Some("feat/lower"));
+    }
+
+    #[test]
     fn create_argv_refuses_a_blank_title_and_option_like_branches() {
         assert!(create_argv(&repo(), "b", "main", "  ", false).is_err());
         assert!(create_argv(&repo(), "b", "--web", "t", false).is_err());
@@ -698,17 +740,26 @@ mod tests {
         let top = dir.to_str().unwrap();
         let cache = crate::test_dir::TestDir::new("poimen-pr-cache-");
         let g = gh(&[
-            r#"[{"number":7,"url":"https://github.com/o/n/pull/7"}]"#,
+            r#"[{"number":7,"url":"https://github.com/o/n/pull/7","baseRefName":"feat/lower"}]"#,
+            r#"[{"number":6,"headRefName":"feat/lower","isCrossRepository":false},{"number":7,"headRefName":"feat/x","isCrossRepository":false}]"#,
             "https://github.com/o/n/pull/8\n",
         ]);
         let client = Client::new(&g, cache.to_path_buf());
         let a = fake(vec![]);
         let az = AzClient::new(&a);
         let s = state(&client, &az, top, None).unwrap();
+        assert_eq!(s.stack_base.as_deref(), Some("feat/lower"));
+        assert_eq!(
+            s.stack_bases,
+            vec![StackBase {
+                number: 6,
+                branch: "feat/lower".into()
+            }]
+        );
         assert_eq!((s.provider, s.existing.unwrap().number), ("github", 7));
         let c = create(&client, &az, top, "release/next", "t", "b", false, None).unwrap();
         assert_eq!(c.number, 8);
-        assert_eq!(&g.calls.borrow()[1][..2], ["pr", "create"]);
+        assert_eq!(&g.calls.borrow()[2][..2], ["pr", "create"]);
         assert!(a.calls.borrow().is_empty());
     }
 

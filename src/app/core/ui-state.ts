@@ -7,6 +7,7 @@ import {
   parseEventColumns,
   type EventColumn,
 } from "./event-columns";
+import { EXPANDED_RUNS_LIMIT, parseKeys, withKey } from "./key-sets";
 import { PaneEditorLayouts, parsePaneEditors, type StoredPaneEditor } from "./pane-editor-layouts";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
@@ -47,6 +48,7 @@ export const UI_STORAGE = new InjectionToken<UiStorage | null>("UI_STORAGE", {
   },
 });
 
+export { EXPANDED_RUNS_LIMIT };
 export { parseLineComments, type CommentSet, type LineComment } from "./line-comments-state";
 
 export type GithubPage = "inbox" | "pulls" | "issues" | "milestones";
@@ -92,6 +94,8 @@ export interface LayoutState {
   tabOrder?: Record<string, string[]>;
   /** How the Changes tab shows a diff: `inline` (unified) or `split` (side by side). */
   changesLayout?: string;
+  /** The Changes tab shows every changed file in one scrolling diff (#1322). */
+  changesAll?: boolean;
   /** How the Changes tab compares a changed image; side by side when absent. */
   imageDiffMode?: ImageDiffMode;
   /** Layout direction of the Flow tab: `TB` (top to bottom); left to right when absent. */
@@ -142,22 +146,6 @@ export function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)));
 }
 
-/** How many expanded groups and runs of the Runs view are kept; the oldest fall off. */
-export const EXPANDED_RUNS_LIMIT = 200;
-
-/** Distinct non-empty strings, the newest {@link EXPANDED_RUNS_LIMIT}; `undefined` when none. */
-function parseKeys(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const keys = [...new Set(value.filter((k): k is string => typeof k === "string" && k !== ""))];
-  return keys.length ? keys.slice(-EXPANDED_RUNS_LIMIT) : undefined;
-}
-
-/** `keys` with `key` added last (keeping the newest {@link EXPANDED_RUNS_LIMIT}) or removed. */
-function withKey(keys: ReadonlySet<string>, key: string, add: boolean): ReadonlySet<string> {
-  const rest = [...keys].filter((k) => k !== key);
-  return new Set(add ? [...rest, key].slice(-EXPANDED_RUNS_LIMIT) : rest);
-}
-
 /** Reads stored layout JSON; anything missing or malformed falls back to the defaults. */
 export function parseLayout(raw: string | null): LayoutState {
   const state: LayoutState = {
@@ -193,6 +181,7 @@ export function parseLayout(raw: string | null): LayoutState {
       taskMachine,
       eventsAll,
       changesLayout,
+      changesAll,
       imageDiffMode,
       flowDirection,
       eventColumns,
@@ -230,6 +219,7 @@ export function parseLayout(raw: string | null): LayoutState {
     if (Object.keys(comments).length) state.lineComments = comments;
     if (changesLayout === "inline" || changesLayout === "split")
       state.changesLayout = changesLayout;
+    if (changesAll === true) state.changesAll = true;
     if (imageDiffMode === "swipe" || imageDiffMode === "onion") state.imageDiffMode = imageDiffMode;
     if (flowDirection === "TB" || flowDirection === "LR") state.flowDirection = flowDirection;
     const columns = parseEventColumns(eventColumns);
@@ -376,6 +366,8 @@ export class UiState {
   readonly changesLayout = signal<"inline" | "split">(
     this.initial.changesLayout === "inline" ? "inline" : "split",
   );
+  /** The Changes tab shows all changed files in one scroll (off by default). */
+  readonly changesAll = signal(this.initial.changesAll === true);
   /** How the Changes tab compares a changed image (side by side by default). */
   readonly imageDiffMode = signal<ImageDiffMode>(this.initial.imageDiffMode ?? "split");
   /** Layout direction of the Flow tab (left to right by default). */
@@ -429,6 +421,11 @@ export class UiState {
 
   setChangesLayout(layout: "inline" | "split"): void {
     this.changesLayout.set(layout);
+    this.save();
+  }
+
+  setChangesAll(all: boolean): void {
+    this.changesAll.set(all);
     this.save();
   }
 
@@ -774,6 +771,7 @@ export class UiState {
       githubShowEmpty: this.githubShowEmpty() ? true : undefined,
       agentBoardChips: cleanChips(this.agentBoardChips()),
       changesLayout: this.changesLayout() === "inline" ? "inline" : undefined,
+      changesAll: this.changesAll() ? true : undefined,
       imageDiffMode: this.imageDiffMode() === "split" ? undefined : this.imageDiffMode(),
       flowDirection: this.flowDirection() === "TB" ? "TB" : undefined,
       eventColumns: this.customEventColumns(),

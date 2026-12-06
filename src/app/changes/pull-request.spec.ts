@@ -50,7 +50,12 @@ function setup(state: PullState | Error = READY, harness: string | null = "claud
       { provide: TauriBridge, useValue: bridge },
       {
         provide: Changes,
-        useValue: { dir: signal("/w/p"), messageHarness: signal(harness) },
+        useValue: {
+          dir: signal("/w/p"),
+          messageHarness: signal(harness),
+          stackBase: signal<string | null>(null),
+          refresh: vi.fn(async () => undefined),
+        },
       },
       { provide: EditorTabs, useValue: tabs },
       { provide: UiState, useValue: ui },
@@ -64,7 +69,7 @@ function setup(state: PullState | Error = READY, harness: string | null = "claud
     },
   });
   const pr = TestBed.inject(CreatePullRequest);
-  return { pr, bridge, calls, pulls, tabs, ui, handlers };
+  return { pr, bridge, calls, pulls, tabs, ui, handlers, changes: TestBed.inject(Changes) };
 }
 
 describe("CreatePullRequest (#996)", () => {
@@ -250,5 +255,63 @@ describe("PullRequestDialog (#996)", () => {
     const fixture = TestBed.createComponent(PullRequestDialog);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain("Draft with agent");
+  });
+});
+
+describe("stacking on another pull request (#1341)", () => {
+  const STACKED: PullState = {
+    ...READY,
+    stackBases: [
+      { number: 4, branch: "feat/lower" },
+      { number: 6, branch: "feat/other" },
+    ],
+  };
+
+  it("lists the base branch and the head branches of open pull requests", async () => {
+    const { pr } = setup(STACKED);
+    await pr.load();
+    pr.open();
+    const fixture = TestBed.createComponent(PullRequestDialog);
+    fixture.detectChanges();
+    const options = [...(fixture.nativeElement as HTMLElement).querySelectorAll("datalist option")];
+    expect(options.map((o) => [o.getAttribute("value"), o.textContent!.trim()])).toEqual([
+      ["release/next", "Base branch"],
+      ["feat/lower", "Stack on #4"],
+      ["feat/other", "Stack on #6"],
+    ]);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector("input.base")!.getAttribute("list"),
+    ).toBe("pull-request-bases");
+  });
+
+  it("creates the pull request with the picked head branch as the base", async () => {
+    const { pr, calls } = setup(STACKED);
+    await pr.load();
+    pr.open();
+    pr.patch({ base: "feat/lower", title: "feat: top" });
+    await pr.create();
+    expect(calls.find((c) => c["cmd"] === "changes_create_pull_request")).toMatchObject({
+      base: "feat/lower",
+    });
+  });
+
+  it("makes the Changes diff use the stacked base and reads the list again once", async () => {
+    const { pr, changes } = setup({
+      ...STACKED,
+      existing: { number: 5, url: "u", base: "feat/lower" },
+      stackBase: "feat/lower",
+    });
+    await pr.load();
+    expect(changes.stackBase()).toBe("feat/lower");
+    expect(changes.refresh).toHaveBeenCalledTimes(1);
+    await pr.load();
+    expect(changes.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the diff on the repository base for a pull request that is not stacked", async () => {
+    const { pr, changes } = setup({ ...READY, existing: { number: 5, url: "u", base: "main" } });
+    await pr.load();
+    expect(changes.stackBase()).toBeNull();
+    expect(changes.refresh).not.toHaveBeenCalled();
   });
 });

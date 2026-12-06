@@ -32,6 +32,8 @@ import {
   type FlowNode,
   type StartedTerminal,
 } from "../core/flow-graph";
+import { buildRunFlow, runFlowDuration, type RunFlowNode } from "../core/run-flow";
+import type { DeliverStatus } from "../deliver/deliver-status";
 import { TokenTotalsService } from "../core/token-totals";
 import { FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH, layoutFlow } from "../core/flow-layout";
 import { Subagents, formatDuration } from "../core/transcripts";
@@ -59,13 +61,24 @@ export class FlowView {
   private readonly tokenTotals = inject(TokenTotalsService);
   /** Clock for the durations of running nodes. */
   readonly now = input.required<number>();
+  /**
+   * A script's run (#1695): drawn instead of an agent's flow. `tokens` is the run's total text.
+   */
+  readonly run = input<{
+    status: DeliverStatus;
+    root: string;
+    tokens: string;
+  } | null>(null);
   /** A subagent node was clicked: show its transcript. */
   readonly openAgent = output<string>();
 
   /** A node of a started terminal was clicked: focus that terminal. */
   readonly paneChosen = output<string>();
   /** What was last seen of the terminals this agent started, so a closed one stays a node. */
-  private readonly seen = signal<{ paneId: string; list: readonly StartedTerminal[] }>({
+  private readonly seen = signal<{
+    paneId: string;
+    list: readonly StartedTerminal[];
+  }>({
     paneId: "",
     list: [],
   });
@@ -93,17 +106,35 @@ export class FlowView {
     );
   });
 
+  /** The graph of the run, when one is shown; the agent graph stays unbuilt then. */
+  protected readonly runGraph = computed(() => {
+    const run = this.run();
+    return run ? buildRunFlow(run.status, run.root, this.now(), run.tokens) : null;
+  });
+  protected readonly runNodes = computed(() => {
+    const graph = this.runGraph();
+    if (!graph) return [];
+    const positions = layoutFlow(graph, this.direction());
+    return graph.nodes.map((node) => ({
+      node,
+      position: positions.get(node.id) ?? { x: 0, y: 0 },
+    }));
+  });
+
   protected readonly graph = computed(() =>
-    withStartedTerminals(
-      buildFlowGraph(
-        this.subagents.agents(),
-        this.subagents.entries(),
-        this.subagents.main(),
-        flowAgentName(this.store.panes().get(this.subagents.paneId() ?? "")),
-      ),
-      this.started(),
-    ),
+    this.run()
+      ? { nodes: [], edges: [] }
+      : withStartedTerminals(
+          buildFlowGraph(
+            this.subagents.agents(),
+            this.subagents.entries(),
+            this.subagents.main(),
+            flowAgentName(this.store.panes().get(this.subagents.paneId() ?? "")),
+          ),
+          this.started(),
+        ),
   );
+  protected readonly edges = computed(() => this.runGraph()?.edges ?? this.graph().edges);
   protected readonly positions = computed(() => layoutFlow(this.graph(), this.direction()));
   protected readonly nodes = computed(() => {
     const positions = this.positions();
@@ -129,6 +160,11 @@ export class FlowView {
           this.seen.set({ paneId, list: started });
       });
     });
+  }
+
+  protected runDuration(node: RunFlowNode): string {
+    const ms = runFlowDuration(node, this.now());
+    return ms === null ? "" : formatDuration(ms);
   }
 
   protected duration(node: FlowNode): string {

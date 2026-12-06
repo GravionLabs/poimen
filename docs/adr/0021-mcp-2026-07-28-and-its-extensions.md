@@ -1,6 +1,6 @@
 # ADR 0021: MCP 2026-07-28 and its extensions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-25
 - Issues: #1299, Feature #1298, #1182
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
@@ -50,7 +50,7 @@ The server decides per request, and only when the request declared `io.modelcont
 - **Result.** The result of a `completed` task is the result the synchronous call gives, including a refusal, a denied confirmation and a timeout. `failed` is for what is a tool error today (unknown terminal, lost server). A blocked agent ends `wait_agent` as today (`completed`, status `blocked`); the task does not use `input_required`, because the input belongs in the agent's pane or in `prompt_agent`, not to the waiter.
 - **Where a task lives.** A wait task is a handle minted by `poimen mcp` that encodes the request (tool, arguments, start, deadline). `tasks/get` evaluates it again against the server: one `terminal.list` and the run files read with the core `Tailer`, no loop. So any `poimen mcp` process answers it, also after the client or the MCP process restarted, and no store is added. A handle carries only what the agent could pass to the read tool itself; a forged handle reads no more than the read tools do.
 - A confirmation task needs the pending write to outlive the MCP process. `confirm.rs` already gives each question an id (`secret_id("confirm")`) but drops it when the waiting request ends; it keeps the question and its answer until the confirm wait ends, the handle names the id, and the write runs once, on the first `tasks/get` that sees "yes" (the server marks the confirmation used). A server restart loses it, and the task is `failed` with that reason; asking again is cheap (as for grants in ADR 0018).
-- `tasks/cancel` ends the wait and withdraws a pending confirmation. It never ends a terminal and never sends input (non-destructive).
+- `tasks/cancel` ends the wait (a wait task has no store, so the answer is the Task `cancelled` under a new handle with `cancelled: true`; the old handle keeps answering, a client stops polling on the cancel) and withdraws a pending confirmation. It never ends a terminal and never sends input (non-destructive).
 - `pollIntervalMs` is 2000 ms. With Events (below) a client can be told instead of polling; `poimen mcp` itself never polls the server.
 - `ttlMs` of a wait task is its deadline (`timeout_s`, default 300 s, at most 3600 s as today); of a confirmation task the confirm wait.
 

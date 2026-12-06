@@ -14,10 +14,13 @@ use crate::{changes, git_sync, home_dir};
 pub(crate) async fn changes_list(
     dir: String,
     scope: changes::Scope,
+    stack_base: Option<String>,
 ) -> Result<changes::ChangeList, String> {
-    tauri::async_runtime::spawn_blocking(move || changes::list(&dir, scope, home_dir().as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        changes::list(&dir, scope, stack_base.as_deref(), home_dir().as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Writes review comments to a new `.agents/state/comments-<timestamp>.md` of the worktree `dir`

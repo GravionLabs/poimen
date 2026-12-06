@@ -1,7 +1,14 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { PaneEditorStates } from "../pane-editor/pane-editor-state";
 import { EditorDocuments } from "./editor-documents";
-import { EditorTabs, paneEditorPane, paneEditorTab, previewPath, previewTab } from "./editor-tabs";
+import {
+  EditorTabs,
+  changesDir,
+  paneEditorPane,
+  paneEditorTab,
+  previewPath,
+  previewTab,
+} from "./editor-tabs";
 import { PaneCloseGuard, QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 
@@ -35,6 +42,11 @@ export class UnsavedChanges {
     effect(() => {
       const dirty = this.docs.dirtyPaths();
       const ids = new Set(dirty.map(previewTab));
+      for (const id of this.editor.openIds()) {
+        if (changesDir(id) !== null && this.heldIn(id).some((p) => dirty.includes(p))) {
+          ids.add(id);
+        }
+      }
       for (const id of this.editor.openIds()) {
         const paneId = paneEditorPane(id);
         if (paneId === null) continue;
@@ -71,6 +83,8 @@ export class UnsavedChanges {
   /** The window or "Quit": the app ends once nothing unsaved is left to decide. */
   private async quit(): Promise<void> {
     if (await this.ask(this.docs.dirtyPaths())) await this.bridge.invoke("app_quit");
+    // Cancel: the question is answered, so the backend's 5 s deadline for it starts over.
+    else await this.bridge.invoke("set_unsaved", { unsaved: this.docs.dirtyPaths().length > 0 });
   }
 
   /** Shows `path` in the file tabs of the pane editor of `paneId` (see `PaneEditorState.open`). */
@@ -107,12 +121,18 @@ export class UnsavedChanges {
   private pathsOf(id: string): string[] {
     const preview = previewPath(id);
     if (preview !== null) return [preview];
+    if (changesDir(id) !== null) return this.heldIn(id);
     const paneId = paneEditorPane(id);
     if (paneId === null) return [];
     return this.paneEditors
       .of(paneId)
       .files()
       .map((f) => f.path);
+  }
+
+  /** The files held by the Changes tab `id` and, in a task space, by the views of its repositories. */
+  private heldIn(id: string): string[] {
+    return [...new Set(this.docs.viewsUnder(id).flatMap((view) => this.docs.heldBy(view)))];
   }
 
   /** The files that keep a view when the tabs `ids` and the file tabs `files` close. */
@@ -147,9 +167,13 @@ export class UnsavedChanges {
     held: ReadonlySet<string>,
     views: readonly string[],
   ): void {
+    const all = views.flatMap((view) =>
+      changesDir(view) !== null ? this.docs.viewsUnder(view) : [view],
+    );
     for (const path of paths) {
       if (!held.has(path)) this.docs.drop(path);
-      else for (const view of views) this.docs.release(path, view);
+      else for (const view of all) this.docs.release(path, view);
+      for (const view of all) this.docs.unhold(view, path);
     }
   }
 

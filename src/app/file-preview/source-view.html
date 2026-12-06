@@ -1,1 +1,17 @@
 <!-- CodeMirror mounts itself into the host element -->
+@if (menuAt(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="menuGroups()"
+    (picked)="pickMenu($event.id)"
+    (closed)="menuAt.set(null)"
+  />
+}
+@if (lineMenu.at(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="lineMenu.groups()"
+    (picked)="lineMenu.pick($event.id)"
+    (closed)="lineMenu.close()"
+  />
+}

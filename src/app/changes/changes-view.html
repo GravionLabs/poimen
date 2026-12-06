@@ -21,6 +21,31 @@
       >{{ changes.totals().files }} {{ changes.totals().files === 1 ? "file" : "files" }}</span
     >
   </span>
+  <span class="classes" role="group" aria-label="Line counts by class">
+    @for (c of classes; track c) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        severity="secondary"
+        class="class"
+        [variant]="changes.classFilter() === c ? 'outlined' : 'text'"
+        [class.on]="changes.classFilter() === c"
+        [attr.aria-pressed]="changes.classFilter() === c"
+        [hx-tooltip]="
+          classRules[c] +
+          (changes.classFilter() === c
+            ? ' (click to show all files)'
+            : ' (click to list only these files)')
+        "
+        (click)="changes.toggleClass(c)"
+      >
+        {{ c }}
+        <span class="add">+{{ changes.classTotals()[c].additions }}</span>
+        <span class="del">−{{ changes.classTotals()[c].deletions }}</span>
+      </button>
+    }
+  </span>
   <span class="spacer"></span>
   <hx-select-button
     class="layout"
@@ -34,6 +59,19 @@
     [value]="layout()"
     (valueChange)="setLayout($any($event))"
   />
+  <button
+    type="button"
+    hx-button
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    class="all-files"
+    [attr.aria-pressed]="all()"
+    hx-tooltip="Show every changed file in one scrolling diff"
+    (click)="setAll(!all())"
+  >
+    {{ all() ? "Single file" : "All files" }}
+  </button>
   <button
     type="button"
     hx-button
@@ -75,6 +113,36 @@
   </button>
 </header>
 
+@if (changes.operation(); as op) {
+  <div class="operation" role="status">
+    <strong>{{ operationLabel(op) }}</strong>
+    @if (op.conflicts) {
+      <span class="hint">Resolve and stage the conflicting files to continue.</span>
+    }
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="abort-operation"
+      [disabled]="changes.busy()"
+      (click)="abortingOperation.set(true)"
+    >
+      Abort
+    </button>
+    <button
+      type="button"
+      hx-button
+      size="small"
+      class="continue-operation"
+      [disabled]="changes.busy() || op.conflicts"
+      (click)="changes.continueOperation()"
+    >
+      Continue
+    </button>
+  </div>
+}
 @if (changes.scope() === "uncommitted" && changes.list()) {
   <div class="git" role="group" aria-label="Commit and push">
     <hx-field>
@@ -139,11 +207,13 @@
       size="small"
       class="push"
       [attr.title]="
-        changes.busy()
-          ? 'Another git action is running'
-          : 'Push the current branch (never forced; not main, release/* or a detached HEAD)'
+        changes.operation()
+          ? 'Push is refused while a ' + operationName(changes.operation()!) + ' is in progress'
+          : changes.busy()
+            ? 'Another git action is running'
+            : 'Push the current branch (never forced; not main, release/* or a detached HEAD)'
       "
-      [disabled]="changes.busy()"
+      [disabled]="changes.busy() || !!changes.operation()"
       (click)="changes.push()"
     >
       Push
@@ -154,6 +224,9 @@
   <pre class="result" [class.failed]="!result.ok" [attr.role]="result.ok ? 'status' : 'alert'">{{
     result.text
   }}</pre>
+}
+@if (resolver.message(); as note) {
+  <hx-message class="problem" severity="error" size="small">{{ note }}</hx-message>
 }
 @if (findings.invalid(); as error) {
   <p class="findings-note invalid" role="status">
@@ -167,8 +240,12 @@
   <hx-message class="problem" severity="error" size="small">{{ error }}</hx-message>
 } @else if (changes.loading() && !changes.list()) {
   <app-loading-rows [active]="true" label="Loading changes" testId="changes-loading" [rows]="8" />
-} @else if (changes.list() && !changes.files().length) {
+} @else if (changes.list() && !changes.allFiles().length) {
   <p class="empty">No changes against {{ changes.list()?.base }}.</p>
+} @else if (changes.list() && !changes.files().length) {
+  <p class="empty">
+    No {{ changes.classFilter() }} files changed against {{ changes.list()?.base }}.
+  </p>
 } @else if (changes.list()) {
   <div class="body">
     <div
@@ -198,6 +275,23 @@
               </button>
               <span class="tag count">{{ section.files.length }}</span>
               <span class="spacer"></span>
+              @if (section.id === "conflicts") {
+                <button
+                  type="button"
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  class="resolve-all"
+                  [disabled]="!!resolver.blocked()"
+                  [hx-tooltip]="
+                    resolver.blocked() ?? 'Resolve the conflicts of all files with an agent'
+                  "
+                  (click)="resolver.resolve()"
+                >
+                  Resolve with agent
+                </button>
+              }
               <button
                 type="button"
                 hx-button
@@ -237,7 +331,7 @@
         tabindex="-1"
         (click)="clickRow($event, file)"
         (contextmenu)="openFileMenu($event, file.path)"
-        (keydown.enter)="changes.select(file.path)"
+        (keydown.enter)="open(file.path)"
       >
         <span class="status s-{{ file.status }}" [attr.aria-label]="file.status">{{
           statusLetter(file.status)
@@ -250,6 +344,22 @@
         </span>
         @if (changes.scope() === "uncommitted") {
           <span class="actions">
+            @if (file.conflicted) {
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                class="resolve"
+                [disabled]="!!resolver.blocked()"
+                [hx-tooltip]="resolver.blocked() ?? 'Resolve this file with an agent'"
+                [attr.aria-label]="'Resolve ' + file.path + ' with an agent'"
+                (click)="$event.stopPropagation(); resolver.resolve([file.path])"
+              >
+                Resolve with agent
+              </button>
+            }
             <button
               type="button"
               hx-button
@@ -289,7 +399,18 @@
       </div>
     </ng-template>
     <section class="diff" aria-label="Diff">
-      @if (changes.contentError(); as error) {
+      @if (all()) {
+        <app-combined-diff
+          [list]="changes.files()"
+          [repoDir]="path()"
+          [layout]="layout()"
+          [selected]="changes.selected()"
+          [marksFor]="marksFor"
+          [onLineChosen]="chooseLine"
+          (inView)="changes.selected.set($event)"
+          (findingSent)="sendMark($event.id, $event.quote)"
+        />
+      } @else if (changes.contentError(); as error) {
         <hx-message class="problem" severity="error" size="small">{{ error }}</hx-message>
       } @else {
         @let content = changes.content();
@@ -317,10 +438,21 @@
             Too large to show a diff (over 120,000 changed lines or 1 MiB). Open the file in an
             external editor.
           </p>
+        } @else if (content?.state === "text" && selectedConflicted()) {
+          @defer {
+            <app-conflict-view
+              [path]="changes.selected() ?? ''"
+              [content]="content.new"
+              [jump]="jump()"
+              (staged)="stageSelected()"
+            />
+          }
         } @else if (content?.state === "text") {
           @defer {
             <app-diff-editor
               [path]="changes.selected() ?? ''"
+              [repoDir]="path()"
+              [editPath]="editPath()"
               [old]="content.old"
               [new]="content.new"
               [layout]="layout()"
@@ -330,6 +462,8 @@
               [onLineChosen]="chooseLine"
               (findingSent)="sendMark($event.id, $event.quote)"
               (commentAdded)="lineComments.add($event)"
+              (commentsMoved)="lineComments.move($event)"
+              (selectionSent)="lineComments.addAndSend($event)"
             />
           }
         } @else if (content) {
@@ -339,7 +473,7 @@
         }
       }
       @if (lineComments.pending().length || lineComments.sent().length) {
-        <app-comments-panel (open)="changes.select($event.path)" />
+        <app-comments-panel (open)="open($event.path)" />
       }
     </section>
   </div>
@@ -404,6 +538,41 @@
         (click)="confirmDiscard()"
       >
         Discard
+      </button>
+    </div>
+  </app-dialog-shell>
+}
+
+@if (abortingOperation() && changes.operation(); as op) {
+  <app-dialog-shell
+    size="sm"
+    [heading]="'Abort ' + operationName(op)"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="abortingOperation.set(false)"
+  >
+    <p class="hint">
+      Abort the {{ operationName(op) }} in progress? Its changes in the working tree are lost.
+    </p>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="abortingOperation.set(false)"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        severity="danger"
+        class="confirm-abort"
+        (click)="confirmAbort()"
+      >
+        Abort
       </button>
     </div>
   </app-dialog-shell>

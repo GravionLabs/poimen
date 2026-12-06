@@ -87,10 +87,15 @@
       @defer {
         <app-source-view
           [path]="filePath()"
+          [repoDir]="worktree()"
           [text]="session.text()!"
           [editable]="session.editing()"
           [history]="session.history()"
           (edited)="session.edit($event)"
+          [commentable]="!!worktree() && !session.editing()"
+          [comments]="fileComments()"
+          (commentAdded)="lineComments.add(relativeComment($event))"
+          (selectionSent)="lineComments.addAndSend(relativeComment($event))"
         />
       }
     }
@@ -100,3 +105,6 @@
     <p class="note">Loading…</p>
   }
 </section>
+@if (lineComments.pending().length || lineComments.sent().length) {
+  <app-comments-panel (open)="openComment($event.path)" />
+}

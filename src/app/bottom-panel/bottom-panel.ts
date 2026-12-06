@@ -16,7 +16,9 @@ import { Icon } from "../ui/icon/icon";
 import { FlowView } from "./flow-view";
 import { EditorTabs, tabPaneId } from "../core/editor-tabs";
 import { FlowFollow, flowPaneLabel } from "../core/flow-follow";
-import { paneDir, transcriptEmptyText, type Terminal } from "../core/snapshot";
+import { paneDir, supportsFlow, transcriptEmptyText, type Terminal } from "../core/snapshot";
+import { compactTotal } from "../core/token-totals";
+import { cardKey } from "../deliver/deliver-status";
 import { Deliver } from "../deliver/deliver";
 import { SpacesStore } from "../core/spaces-store";
 import { Machines } from "../core/machines";
@@ -144,6 +146,25 @@ export class BottomPanel {
   protected readonly run = computed(() =>
     selectRun(this.spaceRuns(), this.activePane()?.terminal_id, this.pickedRun(), this.now()),
   );
+  /**
+   * The run the Flow tab draws (#1695): the active pane is no supported agent and has a run (its
+   * own, or the latest of the repository when no agent of the space could be followed). An agent
+   * tab keeps its agent flow.
+   */
+  protected readonly flowRun = computed(() => {
+    const active = this.activePane();
+    const run = this.run();
+    if (!active || !run || supportsFlow(active)) return null;
+    const own = run.status.host["poimen.terminal"] === active.terminal_id;
+    if (!own && this.flowPane() !== undefined) return null;
+    const card = this.deliver.cards().find((c) => cardKey(c) === run.key);
+    const totals = card ? this.deliver.tokensOf()(card) : null;
+    return {
+      status: run.status,
+      root: run.root,
+      tokens: totals ? `${compactTotal(totals)} tokens` : "",
+    };
+  });
   /** The runs by subject, for the picker (#780). */
   protected readonly groups = computed(() => groupBySubject(this.spaceRuns()));
   /** The group whose runs are listed together: the stored choice of the repository, if it holds. */

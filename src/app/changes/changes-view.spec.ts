@@ -3,6 +3,7 @@ import { signal, type DebugElement } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { EditorView } from "@codemirror/view";
 import { goToNextChunk, goToPreviousChunk } from "@codemirror/merge";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Attention } from "../core/attention";
@@ -324,6 +325,9 @@ describe("large diffs", () => {
       force: true,
     });
     expect(el(f).querySelector(".note.large")).toBeNull();
+    // A diff loaded above the soft limit stays read-only (#1338).
+    const views = el(f).querySelectorAll<HTMLElement>(".cm-content");
+    expect(EditorView.findFromDOM(views[views.length - 1]!)!.state.readOnly).toBe(true);
 
     CONTENT["src/a.ts"] = { state: "too_large" };
     click(button(f, "Refresh"));
@@ -773,5 +777,22 @@ describe("Changes tab preview (#1004)", () => {
     expect(entries.map((e) => e.textContent!.trim())).toEqual(["Open in editor", "Preview"]);
     click(entries[1]);
     expect(tabs.activeId()).toBe(previewTab("/repo/big.txt"));
+  });
+
+  it("toggles all files in one scroll and keeps the choice", async () => {
+    const f = await render();
+    expect(el(f).querySelector("app-combined-diff")).toBeNull();
+    click(button(f, "All files"));
+    await settle(f);
+    expect(el(f).querySelector("app-combined-diff")).not.toBeNull();
+    expect(el(f).querySelectorAll("app-combined-diff .section")).toHaveLength(3);
+    expect(JSON.parse(storage.getItem(UI_STATE_KEY) ?? "{}").changesAll).toBe(true);
+    TestBed.resetTestingModule();
+    const again = await render();
+    expect(el(again).querySelector("app-combined-diff")).not.toBeNull();
+    click(button(again, "Single file"));
+    await settle(again);
+    expect(el(again).querySelector("app-combined-diff")).toBeNull();
+    expect(el(again).querySelector(".cm-mergeView")).not.toBeNull();
   });
 });

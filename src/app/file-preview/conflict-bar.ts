@@ -33,6 +33,8 @@ import type { DocumentSession } from "./document-session";
 export class ConflictBar {
   /** A decorator input: the specs run without the compiler transform. */
   @Input({ required: true }) session!: DocumentSession;
+  /** `false` where there is no view of the disk version to compare with (the diff). */
+  @Input() comparable = true;
 
   protected message(): string | null {
     const conflict = this.session.doc()?.conflict;

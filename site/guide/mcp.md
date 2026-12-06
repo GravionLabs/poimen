@@ -54,6 +54,40 @@ Read tools work on every space and never ask.
 
 Terminal output can hold secrets: `read_terminal` shows what the terminal shows, in any space.
 
+### Long waits as tasks
+
+A client that speaks MCP `2026-07-28` and declares the Tasks extension (`io.modelcontextprotocol/tasks` under `extensions` in the `io.modelcontextprotocol/clientCapabilities` of the request's `_meta`) gets a task handle at once from `wait_agent` and `wait_any`, instead of one call held open.
+`server/discover` lists the extension.
+The client polls `tasks/get` with the `taskId`: the status is `working` until the wait would have returned, then `completed` with the result the synchronous call gives (`result`, `timed_out` included).
+What would be a tool error of the synchronous call (an unknown terminal, a bad argument, a lost server) makes the task `failed`, with the reason in `statusMessage`.
+`tasks/cancel` answers the task as `cancelled` under a new `taskId`; polling that id keeps answering `cancelled`. It never ends a terminal and never sends input.
+
+`poimen mcp` keeps no task store: the task id holds the tool, its arguments and the deadline, and every poll reads the state from `poimen-server`.
+So a restarted `poimen mcp` still answers for a task.
+A task id stays valid, and each poll answers the state at that poll: a `completed` wait of an agent that was prompted again before the deadline answers `working` again.
+Without the extension both tools behave as before.
+
+### Events
+
+A client that speaks MCP `2026-07-28` can be told when an agent or a run changes, instead of calling `wait_any` or `get_events` in a loop.
+`server/discover` lists the Events extension (`io.modelcontextprotocol/events`); `events/list` names the events:
+
+| Event | Arguments | Payload | Delivery | Cursor |
+| ----- | --------- | ------- | -------- | ------ |
+| `terminal.status` | `terminals` or `space` | `terminal`, `status`, `text` (the question of a blocked agent), `report` (the `report_done` report of a done agent) | push | none: `cursor: null` means from now |
+| `run.event` | `run`, `repository?`, `types?` | the agent-events record as written | push, poll | `<run>:<seq>` |
+| `attention` | `space`, or `run` and `repository?` | `terminal`, `status`, `text` of a blocked agent in the space; or `run`, `task`, `text`, `reason`, `needsYou` of a run's attention | push; poll for a run | as its source |
+
+- **Push** is `events/stream`: a request that stays open. `notifications/events/active` comes first, then `notifications/events/event` for each event and `notifications/events/heartbeat` (`heartbeatMs`, default 15 s), all with the request id in `_meta`. A client ends the stream with `notifications/cancelled`, or by closing the input.
+- **Poll** is `events/poll` with `name`, `arguments`, `cursor` and `maxEvents?`. It answers `events`, `cursor`, `truncated`, `hasMore` and `nextPollMs`. Poll of a push-only event (`terminal.status`, `attention` of a space) is an error (`-32026`).
+- **Webhook** (`events/subscribe`) is not offered: it needs an open port and a stored callback.
+- **Cursors.** `run.event` and the run form of `attention` resume from `<run>:<seq>`; a `null` cursor starts from now. `truncated` is true when the run file no longer holds the record after the cursor (or the cursor is past its end): events were skipped. `terminal.status` has no history: the cursor is always `null`, a client that reconnects starts from now and reads `get_terminal` for what it missed.
+- **Read-only.** A subscription needs no confirmation and works in any space, like the read tools. It never sends input to a terminal.
+- An unknown event or run is `-32023`, bad arguments `-32602`.
+
+The events come from the same sources as `wait_any`: the server's event subscription and the run files. The run files stay the truth.
+`wait_any` stays for clients without the extension.
+
 ### Write tools
 
 | Tool | Parameters | Does |

@@ -46,27 +46,27 @@ struct TerminalTarget {
 }
 
 /// A run to wait for: where it may be and what was read of it.
-struct RunTarget {
-    repository: Option<String>,
+pub(super) struct RunTarget {
+    pub(super) repository: Option<String>,
     repo: Option<RepoRef>,
-    run: String,
+    pub(super) run: String,
     shared: Option<PathBuf>,
     /// The legacy directory of `repo`, when it is read.
     legacy: Option<PathBuf>,
     /// The files read so far, the shared one first.
-    files: Vec<RunFile>,
+    pub(super) files: Vec<RunFile>,
     reducer: Reducer,
 }
 
-struct RunFile {
+pub(super) struct RunFile {
     path: PathBuf,
     tail: LineTail,
-    events: Vec<Value>,
+    pub(super) events: Vec<Value>,
 }
 
 impl RunTarget {
     /// Reads what the files of the run gained; the run is folded again when anything changed.
-    fn refresh(&mut self, attribution: &mut Attribution) {
+    pub(super) fn refresh(&mut self, attribution: &mut Attribution) {
         let paths = run_files::files_of(
             self.shared.as_deref(),
             self.legacy.as_deref(),
@@ -229,7 +229,7 @@ fn run_specs(args: &Value) -> Result<Vec<(Option<String>, String)>, Fail> {
 
 /// The targets of `specs` and the directories to watch for them. The shared directory is made
 /// when it is missing, so it can be watched; a legacy directory is read only when it exists.
-fn run_targets(
+pub(super) fn run_targets(
     shared: Option<&Path>,
     specs: Vec<(Option<String>, String)>,
 ) -> Result<(Vec<RunTarget>, Vec<PathBuf>), Fail> {
@@ -270,6 +270,28 @@ fn run_targets(
     Ok((targets, dirs))
 }
 
+/// Watches `dirs` and calls `changed` for every change in them; `None` when there is nothing to
+/// watch. Shared with the events of `events/stream`.
+pub(super) fn watch_dirs(
+    dirs: &[PathBuf],
+    changed: impl Fn() + Send + 'static,
+) -> Result<Option<notify::RecommendedWatcher>, Fail> {
+    if dirs.is_empty() {
+        return Ok(None);
+    }
+    let fail = |e: notify::Error| Fail::Tool(format!("cannot watch the runs: {e}"));
+    let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
+        if e.is_ok() {
+            changed();
+        }
+    })
+    .map_err(fail)?;
+    for dir in dirs {
+        w.watch(dir, RecursiveMode::NonRecursive).map_err(fail)?;
+    }
+    Ok(Some(w))
+}
+
 /// `wait_any {terminals?, runs?, timeout_s?}`.
 pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
     only_keys(args, &["terminals", "runs", "timeout_s"])?;
@@ -294,22 +316,10 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
     let (tx, rx) = mpsc::channel();
     let shared = env.events_dir.as_deref();
     let (mut runs, dirs) = run_targets(shared, specs)?;
-    let watcher = if dirs.is_empty() {
-        None
-    } else {
-        let notifier = tx.clone();
-        let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
-            if e.is_ok() {
-                let _ = notifier.send(Msg::Files);
-            }
-        })
-        .map_err(|e| Fail::Tool(format!("cannot watch the runs: {e}")))?;
-        for dir in &dirs {
-            w.watch(dir, RecursiveMode::NonRecursive)
-                .map_err(|e| Fail::Tool(format!("cannot watch the runs: {e}")))?;
-        }
-        Some(w)
-    };
+    let notifier = tx.clone();
+    let watcher = watch_dirs(&dirs, move || {
+        let _ = notifier.send(Msg::Files);
+    })?;
     let mut attribution = Attribution::default();
     for r in &mut runs {
         r.refresh(&mut attribution);
@@ -318,16 +328,11 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         }
     }
     let mut terminals: Vec<TerminalTarget> = Vec::new();
+    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 drops
+    // it, so no thread or socket outlives the call (#1301).
+    let mut pending = None;
     if !ids.is_empty() {
-        let stream = client.subscribe().map_err(server_error)?;
-        let events = tx.clone();
-        std::thread::spawn(move || {
-            for event in stream {
-                if events.send(Msg::Event(Box::new(event))).is_err() {
-                    break;
-                }
-            }
-        });
+        pending = Some((client.subscribe().map_err(server_error)?, tx.clone()));
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -362,6 +367,18 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
             });
         if let Some(hit) = hit {
             break Some(hit);
+        }
+        if let Some((stream, events)) = pending.take() {
+            if Instant::now() >= deadline {
+                break None;
+            }
+            std::thread::spawn(move || {
+                for event in stream {
+                    if events.send(Msg::Event(Box::new(event))).is_err() {
+                        break;
+                    }
+                }
+            });
         }
         let msg = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
         match msg {

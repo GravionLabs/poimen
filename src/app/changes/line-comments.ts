@@ -74,12 +74,39 @@ export class LineComments {
     this.write({ ...this.set(), pending: [...this.pending(), { ...comment, text, id }] });
   }
 
+  /**
+   * Adds a comment that came from a selection (the note may be empty) and sends the pending
+   * comments at once. With several agents and none picked it stays pending: the panel's picker
+   * asks, `error` says why.
+   */
+  async addAndSend(comment: NewComment): Promise<boolean> {
+    const id = `c${Date.now().toString(36)}-${counter++}`;
+    this.write({
+      ...this.set(),
+      pending: [...this.pending(), { ...comment, text: comment.text.trim(), id }],
+    });
+    return this.send();
+  }
+
   edit(id: string, text: string): void {
     const value = text.trim();
     if (!value) return;
     this.write({
       ...this.set(),
       pending: this.pending().map((c) => (c.id === id ? { ...c, text: value } : c)),
+    });
+  }
+
+  /** Pending comments get new lines: their file changed, their lines are elsewhere now (#1338). */
+  move(moves: readonly { id: string; start: number; end: number }[]): void {
+    const moved = new Map(moves.map((m) => [m.id, m]));
+    if (!this.pending().some((c) => moved.has(c.id))) return;
+    this.write({
+      ...this.set(),
+      pending: this.pending().map((c) => {
+        const m = moved.get(c.id);
+        return m ? { ...c, start: m.start, end: m.end } : c;
+      }),
     });
   }
 

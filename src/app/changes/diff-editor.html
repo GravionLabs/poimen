@@ -1,0 +1,39 @@
+@if (editing() !== null) {
+  @if (session.elsewhere()) {
+    <app-writer-bar [session]="session" />
+  } @else {
+    <app-conflict-bar [session]="session" [comparable]="false" />
+    @if (session.dirty() || session.doc()?.saving) {
+      <div class="edit-bar">
+        <span class="dirty" data-testid="dirty">Unsaved changes</span>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          class="save"
+          [disabled]="session.doc()?.saving || !!session.doc()?.conflict"
+          (click)="save()"
+        >
+          Save
+        </button>
+      </div>
+    }
+  }
+}
+<!-- CodeMirror mounts itself into the host element -->
+@if (menuAt(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="menuGroups()"
+    (picked)="pickMenu($event.id)"
+    (closed)="menuAt.set(null)"
+  />
+}
+@if (lineMenu.at(); as at) {
+  <app-context-menu
+    [at]="at"
+    [groups]="lineMenu.groups()"
+    (picked)="lineMenu.pick($event.id)"
+    (closed)="lineMenu.close()"
+  />
+}

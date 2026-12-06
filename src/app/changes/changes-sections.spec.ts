@@ -11,6 +11,7 @@ import { UI_STORAGE } from "../core/ui-state";
 import { rangeBetween, sectionsOf, splitPath } from "./change-sections";
 import type { ChangedFile, ChangeList } from "./changes";
 import { ChangesView } from "./changes-view";
+import { CombinedDiff } from "./combined-diff";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -251,5 +252,18 @@ describe("Changes file list sections", () => {
     expect(
       [...root(f).querySelectorAll(".file.picked")].map((r) => r.getAttribute("data-path")),
     ).toEqual(["c.ts", "src/m1.ts", "m2.ts"]);
+  });
+
+  it("in All files a click on a row scrolls to its section, also on the selected row", async () => {
+    const f = await render();
+    pressed(f, "All files").click();
+    await settle(f);
+    const scrollTo = vi.spyOn(CombinedDiff.prototype, "scrollTo");
+    const selected = root(f).querySelector<HTMLElement>(".file.selected")!;
+    const path = selected.getAttribute("data-path")!;
+    selected.click();
+    selected.click();
+    expect(scrollTo.mock.calls).toEqual([[path], [path]]);
+    scrollTo.mockRestore();
   });
 });
