@@ -8,6 +8,8 @@
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/limit_gate.rs"]
+mod limit_gate;
 #[path = "schedule/remote.rs"]
 mod remote;
 #[path = "schedule/script_runs.rs"]
@@ -46,6 +48,7 @@ const NINE: u64 = MIDNIGHT + 9 * HOUR;
 struct Dirs {
     root: PathBuf,
     clock: Arc<AtomicU64>,
+    usage: Arc<limit_gate::Usage>,
     dir: ServerDir,
 }
 
@@ -81,6 +84,7 @@ impl Dirs {
         Self {
             root,
             clock: Arc::new(AtomicU64::new(BEFORE)),
+            usage: Arc::default(),
             dir,
         }
     }
@@ -145,6 +149,8 @@ impl Dirs {
         let clock = Arc::clone(&self.clock);
         server.set_clock(move || clock.load(Ordering::SeqCst));
         server.set_script_runner(self.root.join("runner"));
+        server.set_limit_source(self.usage.clone());
+        let read_limits = Box::new(server.limits_sweeper());
         let sweep = Box::new(server.schedule_sweeper());
         let (stop_tx, stopped) = mpsc::channel();
         server.on_shutdown(move || {
@@ -165,6 +171,7 @@ impl Dirs {
             dirs: self,
             client,
             sweep,
+            read_limits,
             stopped,
             events,
         }
@@ -176,6 +183,7 @@ struct Env<'a> {
     dirs: &'a Dirs,
     client: Client,
     sweep: Box<dyn Fn() + Send + Sync>,
+    read_limits: Box<dyn Fn(Instant) + Send + Sync>,
     stopped: Receiver<()>,
     events: Receiver<()>,
 }

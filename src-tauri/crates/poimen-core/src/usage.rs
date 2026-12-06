@@ -54,6 +54,14 @@ pub fn window_key(label: &str) -> &str {
         .map_or(label, |(key, _)| key)
 }
 
+/// The short name of the window with the JSON key `key`, the reverse of [`window_key`].
+pub fn window_label(key: &str) -> &str {
+    CLAUDE_WINDOWS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or(key, |(_, label)| label)
+}
+
 /// `utilization` as 0 to 100: below 1 it is a fraction, otherwise already a percentage.
 pub fn to_percent(utilization: f64) -> f64 {
     let percent = if utilization < 1.0 {

@@ -52,6 +52,7 @@ The mapping is computed by the server when the terminal starts; it is not stored
 Three stages, each one tighter than the one before:
 
 1. **Start gate.** Starting a new agent or a new turn in a space of an account above its threshold asks for a confirmation that shows the window and its reset time. It never blocks silently.
+   Amendment (#1510): MCP `start_agent` and scheduled runs have nobody to ask, so they are refused with the reason instead of confirmed; without a valid reading (none, an error, older than 30 minutes) they start and it is logged.
 2. **Pause at a turn boundary.** A running agent is paused when its turn ends: the server holds the next prompt, the agent process is kept, and the terminal shows the pause and the reset time. This is the normal path; no turn is cut in the middle.
 3. **Signal as last resort.** When the account is above its hard threshold and the agent is still working, the server sends the harness's interrupt signal. It is the only stage that can lose an unfinished turn, so it is off by default and needs an explicit setting.
 
