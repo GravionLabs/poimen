@@ -80,9 +80,10 @@ pub const KINDS: [Kind; 4] = [
         uninstall: codex::uninstall,
         status: codex::status,
         mcp: None,
-        // Codex appends the event as the last argument; there is no stdin.
-        run_hook: |payload, env| {
-            codex::run_hook(payload, env);
+        // A hook names its event last and sends the payload on stdin; `notify` appends the
+        // payload as the last argument.
+        run_hook: |last, env| {
+            codex::run_hook(std::io::stdin(), last, env);
         },
     },
 ];

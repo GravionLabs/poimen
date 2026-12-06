@@ -448,3 +448,54 @@ fn a_codex_notify_payload_in_the_arguments_reports_done_with_its_thread() {
     assert!(status.success());
     assert!(env.log().contains("hook codex"), "{}", env.log());
 }
+
+#[test]
+fn codex_hooks_on_stdin_report_working_blocked_and_done() {
+    let env = Env::new("codex-hooks");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let socket = env.config("run").socket;
+    // The installed command is `'<exe>' hook codex <Event> # marker`: the shell drops the
+    // comment, so the event is the last argument and the payload is on stdin.
+    let send = |event: &str, payload: &str| {
+        let (status, stdout, _) = env.hook(
+            &["hook", "codex", event],
+            Some(&id),
+            &socket,
+            payload,
+            Duration::ZERO,
+        );
+        assert!(status.success());
+        assert_eq!(stdout, "");
+    };
+    let payload = |event: &str, extra: &str| {
+        format!(
+            r#"{{"session_id":"thr_1","turn_id":"u1","cwd":"/w","model":"gpt-5","permission_mode":"default","transcript_path":null,"hook_event_name":"{event}"{extra}}}"#
+        )
+    };
+    send(
+        "UserPromptSubmit",
+        &payload("UserPromptSubmit", r#","prompt":"hi""#),
+    );
+    let info = wait_for(&client, &id, AgentStatus::Working);
+    assert_eq!(info.agent.as_deref(), Some("codex"));
+    assert_eq!(info.session_id.as_deref(), Some("thr_1"));
+    send(
+        "PermissionRequest",
+        &payload(
+            "PermissionRequest",
+            r#","tool_name":"Bash","tool_input":{"command":"cargo publish"}"#,
+        ),
+    );
+    wait_for(&client, &id, AgentStatus::Blocked);
+    send(
+        "Stop",
+        &payload(
+            "Stop",
+            r#","stop_hook_active":false,"last_assistant_message":"ok""#,
+        ),
+    );
+    wait_for(&client, &id, AgentStatus::Done);
+    assert_eq!(env.log(), "");
+}
