@@ -81,6 +81,10 @@ pub enum Event {
     /// The server started or stopped holding a sleep inhibitor (`agents.keepAwake`, #987).
     #[serde(rename = "server.awake_changed")]
     ServerAwakeChanged { awake: bool },
+    /// A limit reading or the error of an account changed (ADR 0033, #1509): read `limits.get`
+    /// again. Only to subscriptions that declared a client.
+    #[serde(rename = "limits.changed")]
+    LimitsChanged {},
     /// Progress events of a run (agent-events, jsonl-file binding) in the repository at `root`,
     /// from `<run>.jsonl` of the shared event directory and `<git-common-dir>/.agents/events`:
     /// complete lines, JSON objects, unchanged, each `seq` once. Only with `run_events`.

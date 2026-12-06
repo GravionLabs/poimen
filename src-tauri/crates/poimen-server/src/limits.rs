@@ -1,0 +1,349 @@
+//! The limit readings per Claude account (ADR 0033, #1509): the server asks the usage endpoint
+//! for every account that is in use and keeps the newest reading in memory (nothing in
+//! `server.json`). `limits.get` answers them, `limits.changed` tells a client to ask again.
+//!
+//! An account is in use while a terminal runs an agent of it, or while a client is connected (then
+//! every account is). It is asked every 5 minutes; a 429 or a network error doubles the wait up
+//! to 30 minutes, a success resets it. A failed request keeps the last reading.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, RwLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use poimen_core::accounts;
+use poimen_core::usage::{self, Login, Window};
+use poimen_protocol::{
+    AccountLimits, AgentStatus, DEFAULT_ACCOUNT, Event, LimitReading, LimitsSnapshot,
+    TerminalStatus,
+};
+
+use crate::hibernate::config_root;
+use crate::{ApiResult, Shared, lock, notify_declared, now_millis};
+
+/// How often an account in use is asked.
+pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
+/// The longest wait after failures.
+pub(crate) const MAX_INTERVAL: Duration = Duration::from_secs(1800);
+/// How often the poller looks which accounts are due.
+const SWEEP: Duration = Duration::from_secs(5);
+
+/// Reads the windows of an account's login; replaced by tests, so none goes to the network.
+pub trait LimitSource: Send + Sync {
+    fn read(&self, login: &Login, home: &std::path::Path) -> Result<Vec<Window>, String>;
+}
+
+/// The usage endpoint with the account's credentials.
+pub(crate) struct Endpoint;
+
+impl LimitSource for Endpoint {
+    fn read(&self, login: &Login, home: &std::path::Path) -> Result<Vec<Window>, String> {
+        usage::claude_windows(&usage::System {
+            home: home.to_path_buf(),
+            login: login.clone(),
+        })
+    }
+}
+
+/// The readings and the source they come from.
+pub(crate) struct Limits {
+    state: Mutex<State>,
+    pub(crate) source: RwLock<Arc<dyn LimitSource>>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            state: Mutex::default(),
+            source: RwLock::new(Arc::new(Endpoint)),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Entry {
+    readings: Vec<LimitReading>,
+    error: Option<String>,
+    interval: Duration,
+    next: Option<Instant>,
+}
+
+/// The readings and when each account is asked next.
+#[derive(Default)]
+pub(crate) struct State {
+    accounts: BTreeMap<String, Entry>,
+}
+
+impl State {
+    /// Whether `account` is to be asked at `now`.
+    fn due(&self, account: &str, now: Instant) -> bool {
+        self.accounts
+            .get(account)
+            .and_then(|e| e.next)
+            .is_none_or(|next| next <= now)
+    }
+
+    /// Takes the result of a request; true when a reading or the error changed. A failure keeps
+    /// the last reading.
+    fn apply(
+        &mut self,
+        account: &str,
+        result: Result<Vec<Window>, String>,
+        now: Instant,
+        now_ms: u64,
+    ) -> bool {
+        let entry = self.accounts.entry(account.to_owned()).or_default();
+        let before = (entry.readings.clone(), entry.error.clone());
+        match result {
+            Ok(windows) => {
+                entry.readings = windows
+                    .into_iter()
+                    .map(|w| LimitReading {
+                        account: account.to_owned(),
+                        window: usage::window_key(&w.label).to_owned(),
+                        utilization: w.used_percent.map(|p| p / 100.0),
+                        resets_at: w.resets_at,
+                        read_at: now_ms,
+                    })
+                    .collect();
+                entry.error = None;
+                entry.interval = INTERVAL;
+            }
+            Err(error) => {
+                entry.interval = if usage::is_transient(&error) {
+                    (entry.interval.max(INTERVAL) * 2).min(MAX_INTERVAL)
+                } else {
+                    INTERVAL
+                };
+                entry.error = Some(error);
+            }
+        }
+        entry.next = Some(now + entry.interval);
+        let same = |a: &[LimitReading], b: &[LimitReading]| {
+            a.len() == b.len()
+                && a.iter().zip(b).all(|(x, y)| {
+                    (&x.window, x.utilization, &x.resets_at)
+                        == (&y.window, y.utilization, &y.resets_at)
+                })
+        };
+        !same(&before.0, &entry.readings) || before.1 != entry.error
+    }
+
+    fn snapshot(&self) -> LimitsSnapshot {
+        LimitsSnapshot {
+            accounts: self
+                .accounts
+                .iter()
+                .map(|(account, e)| AccountLimits {
+                    account: account.clone(),
+                    readings: e.readings.clone(),
+                    error: e.error.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The logins of the accounts: the `claude` entries of the config, then the default one. A config
+/// entry named `default` is ignored: a terminal without an account runs on `~/.claude`.
+fn logins(shared: &Shared) -> Vec<(String, Login)> {
+    let Some(home) = shared.home.as_deref() else {
+        return Vec::new();
+    };
+    let root = config_root(shared).unwrap_or(serde_json::Value::Null);
+    let mut out: Vec<(String, Login)> = accounts::from_root(&root, &mut Vec::new())
+        .iter()
+        .filter(|a| a.agent == "claude" && a.name != DEFAULT_ACCOUNT)
+        .map(|a| (a.name.clone(), Login::Dir(accounts::dir_path(a, home))))
+        .collect();
+    out.push((DEFAULT_ACCOUNT.to_owned(), Login::Default));
+    out
+}
+
+/// The accounts with a running Claude agent, `default` for a terminal without one.
+fn running(shared: &Shared) -> Vec<String> {
+    let inner = lock(&shared.inner);
+    inner
+        .terminals
+        .iter()
+        .filter(|t| t.info.status == TerminalStatus::Running && t.info.hibernated.is_none())
+        .filter(|t| {
+            t.info.agent.as_ref().is_some_and(|a| {
+                a.agent.as_deref() == Some("claude") && a.status != AgentStatus::Gone
+            })
+        })
+        .map(|t| {
+            t.info
+                .account
+                .clone()
+                .unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned())
+        })
+        .collect()
+}
+
+/// Which of `logins` are in use: all with a client connected, else the ones with a running agent.
+fn in_use(logins: Vec<(String, Login)>, running: &[String], clients: bool) -> Vec<(String, Login)> {
+    logins
+        .into_iter()
+        .filter(|(name, _)| clients || running.contains(name))
+        .collect()
+}
+
+impl Shared {
+    /// One look at the accounts: asks each one in use that is due, tells the subscribers when a
+    /// reading or an error changed.
+    pub(crate) fn limits_sweep(&self, now: Instant) {
+        let Some(home) = self.home.clone() else {
+            return;
+        };
+        let clients = !lock(&self.subscribers).is_empty();
+        let wanted = in_use(logins(self), &running(self), clients);
+        let source = Arc::clone(&self.limits.source.read().unwrap_or_else(|e| e.into_inner()));
+        let mut changed = false;
+        for (account, login) in wanted {
+            if !lock(&self.limits.state).due(&account, now) {
+                continue;
+            }
+            // The request runs without a lock: it can take its whole timeout.
+            let result = source.read(&login, &home);
+            changed |=
+                lock(&self.limits.state).apply(&account, result, Instant::now(), now_millis());
+        }
+        if changed {
+            notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
+        }
+    }
+}
+
+/// `limits.get`: the readings of all accounts read so far.
+pub(crate) fn limits_get(shared: &Shared) -> ApiResult {
+    Ok(serde_json::json!(lock(&shared.limits.state).snapshot()))
+}
+
+/// Starts the poller thread.
+pub(crate) fn spawn_poller(shared: &Arc<Shared>) {
+    let shared = Arc::clone(shared);
+    thread::spawn(move || {
+        loop {
+            thread::park_timeout(SWEEP);
+            shared.limits_sweep(Instant::now());
+        }
+    });
+}
+
+impl crate::Server {
+    /// One look at the accounts (#1509); `serve` runs it on a timer, tests call it themselves.
+    /// Take it before `serve`.
+    pub fn limits_sweeper(&self) -> impl Fn(Instant) + Send + Sync + 'static {
+        let shared = Arc::clone(&self.shared);
+        move |now| shared.limits_sweep(now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn windows(percent: f64) -> Vec<Window> {
+        vec![Window {
+            label: "5h".into(),
+            used_percent: Some(percent),
+            resets_at: Some("2026-12-06T20:00:00Z".into()),
+        }]
+    }
+
+    fn logins3() -> Vec<(String, Login)> {
+        vec![
+            ("work".into(), Login::Dir("/w".into())),
+            ("home".into(), Login::Dir("/h".into())),
+            (DEFAULT_ACCOUNT.into(), Login::Default),
+        ]
+    }
+
+    fn names(v: Vec<(String, Login)>) -> Vec<String> {
+        v.into_iter().map(|(n, _)| n).collect()
+    }
+
+    #[test]
+    fn only_accounts_with_a_running_agent_are_in_use_without_a_client() {
+        let used = in_use(logins3(), &["work".into(), "ghost".into()], false);
+        assert_eq!(names(used), ["work"]);
+        assert!(in_use(logins3(), &[], false).is_empty());
+    }
+
+    #[test]
+    fn a_connected_client_puts_every_account_in_use() {
+        assert_eq!(names(in_use(logins3(), &[], true)).len(), 3);
+    }
+
+    #[test]
+    fn a_success_stores_the_reading_and_waits_five_minutes() {
+        let mut s = State::default();
+        let t0 = Instant::now();
+        assert!(s.due("a", t0));
+        assert!(s.apply("a", Ok(windows(40.0)), t0, 7));
+        assert!(!s.due("a", t0 + Duration::from_secs(299)));
+        assert!(s.due("a", t0 + INTERVAL));
+        let snap = s.snapshot();
+        assert_eq!(snap.accounts[0].readings[0].window, "five_hour");
+        assert_eq!(snap.accounts[0].readings[0].read_at, 7);
+    }
+
+    #[test]
+    fn an_unchanged_reading_is_no_change_but_a_new_one_is() {
+        let mut s = State::default();
+        let t = Instant::now();
+        assert!(s.apply("a", Ok(windows(40.0)), t, 1));
+        assert!(!s.apply("a", Ok(windows(40.0)), t, 2));
+        assert_eq!(s.snapshot().accounts[0].readings[0].read_at, 2);
+        assert!(s.apply("a", Ok(windows(41.0)), t, 3));
+    }
+
+    #[test]
+    fn a_failure_keeps_the_reading_and_records_the_error_once() {
+        let mut s = State::default();
+        let t = Instant::now();
+        s.apply("a", Ok(windows(40.0)), t, 1);
+        assert!(s.apply("a", Err("no Claude Code login found".into()), t, 2));
+        assert!(!s.apply("a", Err("no Claude Code login found".into()), t, 3));
+        let a = &s.snapshot().accounts[0];
+        assert_eq!(a.readings[0].read_at, 1);
+        assert_eq!(a.error.as_deref(), Some("no Claude Code login found"));
+        assert!(s.apply("a", Ok(windows(40.0)), t, 4));
+        assert_eq!(s.snapshot().accounts[0].error, None);
+    }
+
+    #[test]
+    fn a_429_doubles_the_wait_up_to_half_an_hour_and_a_success_resets_it() {
+        let mut s = State::default();
+        let t = Instant::now();
+        let busy = || Err("the usage request failed: curl: (22) 429".to_owned());
+        let wait = |s: &State| s.accounts["a"].interval;
+        s.apply("a", busy(), t, 1);
+        assert_eq!(wait(&s), Duration::from_secs(600));
+        s.apply("a", busy(), t, 2);
+        assert_eq!(wait(&s), Duration::from_secs(1200));
+        s.apply("a", busy(), t, 3);
+        assert_eq!(wait(&s), MAX_INTERVAL);
+        s.apply("a", busy(), t, 4);
+        assert_eq!(wait(&s), MAX_INTERVAL);
+        assert!(!s.due("a", t + Duration::from_secs(1799)));
+        s.apply("a", Ok(windows(1.0)), t, 5);
+        assert_eq!(wait(&s), INTERVAL);
+    }
+
+    #[test]
+    fn a_refused_login_does_not_back_off() {
+        let mut s = State::default();
+        let t = Instant::now();
+        s.apply(
+            "a",
+            Err(
+                "the usage request failed: curl: (22) The requested URL returned error: 401".into(),
+            ),
+            t,
+            1,
+        );
+        assert_eq!(s.accounts["a"].interval, INTERVAL);
+    }
+}
