@@ -46,7 +46,7 @@ Read the file before you touch the area.
 
 ## UI style guide
 
-Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists poimen's rules and deviations; read a deep-dive file of the base when its condition applies.
+Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists poimen's rules (buttons, tooltips, context menus, dialogs, feedback) and deviations; read a deep-dive file of the base when its condition applies.
 Both are binding: a deviation needs a reason in the PR description.
 Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/helix/blob/main/docs/UX-RULES.md).
 
@@ -95,7 +95,7 @@ The full run above stays before the pull request.
 `pnpm ratchets` (`scripts/ratchets/`) runs checks with a baseline that may only shrink: files over 800 lines, real-time waits and unnumbered skips in tests, paths named in the notes that do not exist, and the size of this file.
 When one fails, fix the cause (split the file, wait on a condition, correct the path, move text to `docs/agents/`); never add to a baseline by hand.
 When you fixed entries, `pnpm ratchets --prune` lowers the baselines (it never adds or raises one).
-Run it alone and first: after a change near a limit; a ratchet-only fix needs `pnpm ratchets` and the touched tests, not the full suite.
+Run it alone and first (it takes seconds, no build): after a change near a limit, before build and tests; a fix only a ratchet asked for needs `pnpm ratchets` and the touched tests, not the full suite again.
 
 ## CI and releases
 
@@ -107,6 +107,4 @@ Run it alone and first: after a change near a limit; a ratchet-only fix needs `p
 - Work is integrated on `release/next`: every PBI branch is cut from it and its PR targets it (squash); `main` only receives the release PR (merge commit).
   `release.yml` versions with GitVersion, writes `CHANGELOG.md` with git-cliff and tags `v<version>`.
   README "Releases" has the rules.
-- Release flow: release review -> pre-release (`release.yml` dispatched on `release/next`, the channel comes from the branch: `v<version>-rc<nnn>`, GitHub pre-release, installers without MSI and RPM, no commit, no changelog, no issue closing) built as **Poimen RC** (`POIMEN_CHANNEL=rc` and the overlay `src-tauri/tauri.rc.conf.json`: identifier `dev.gravionlabs.poimen.rc`, `mainBinaryName` `poimen-rc`, sidecar `poimen-server-rc` from `scripts/prepare-sidecar.sh`, no updater artifacts or endpoint), installed next to the stable app; `RC` in the window title (`lib.rs::window_title`, `core/backend.ts::windowTitle`) and the status bar (`app_channel`) -> release PR open at once -> manual RC test beside it (`docs/manual-acceptance.md`) -> bugs in the milestone while the release PR is open become a new RC, otherwise they go to the next milestone -> human merge of the release PR.
-  GitVersion (`tag-prefix`) and git-cliff (`tag_pattern`) ignore `-rc` tags; `releases/latest` ignores pre-releases (`docs/updater.md`).
-  A dispatch on any other branch builds `-beta<nnn>` installers as workflow artifacts (no tag, release or commit).
+- Release flow (pre-release, Poimen RC, the RC test, the release PR): `docs/agents/ci-and-releases.md`.
