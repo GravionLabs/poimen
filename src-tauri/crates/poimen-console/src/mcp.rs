@@ -11,6 +11,7 @@
 //! name the agent supplies.
 
 mod confirm_task;
+mod discover;
 mod events;
 mod events_stream;
 mod grant;
@@ -23,6 +24,7 @@ mod run_writer;
 mod runs;
 mod screen;
 mod shell;
+mod skills;
 mod space;
 mod start;
 mod start_cwd;
@@ -257,7 +259,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         .and_then(|m| m.get(META_VERSION))
         .and_then(Value::as_str);
     if method == "server/discover" {
-        return Some(result(id, stateless(discover())));
+        return Some(result(id, stateless(discover::discover(env))));
     }
     let Some(wanted) = wanted else {
         return Some(handle_legacy(client, env, id, method, &params));
@@ -268,7 +270,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             UNSUPPORTED_VERSION,
             &format!("unsupported protocol version `{wanted}`"),
         );
-        e["error"]["data"] = json!({"supported": supported_versions()});
+        e["error"]["data"] = json!({"supported": discover::supported_versions()});
         return Some(e);
     }
     Some(match method {
@@ -287,6 +289,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
                 Err(m) => error(id, -32602, &m),
             }
         }
+        m if skills::handles(env, m) => skills::answer(id, m, &params, stateless),
         "events/list" => result(id, stateless(events::list())),
         "events/poll" => match events::poll(env, &params) {
             Ok(v) => result(id, stateless(v)),
@@ -301,21 +304,6 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         "tasks/get" => tasks::get(client, env, id, &params),
         "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
-    })
-}
-
-fn supported_versions() -> Vec<&'static str> {
-    std::iter::once(STATELESS_VERSION)
-        .chain(PROTOCOL_VERSIONS)
-        .collect()
-}
-
-/// The answer of `server/discover`: revisions, capabilities and server info.
-fn discover() -> Value {
-    json!({
-        "supportedVersions": supported_versions(),
-        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}, events::EXTENSION: {"listChanged": false}}},
-        "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
     })
 }
 
@@ -352,12 +340,13 @@ fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &V
                 id,
                 json!({
                     "protocolVersion": version,
-                    "capabilities": {"tools": {}},
+                    "capabilities": skills::legacy_capabilities(env),
                     "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
                 }),
             )
         }
         "ping" => result(id, json!({})),
+        m if skills::handles(env, m) => skills::answer(id, m, params, |v| v),
         "tools/list" => result(id, json!({"tools": tools()})),
         "tools/call" => match tools_call(client, env, params) {
             Ok(v) => result(id, v),

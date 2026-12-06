@@ -112,6 +112,8 @@ Notes on a change go here, not in `AGENTS.md`.
   The server (`reports.rs`) refuses a stale dispatch and a second report on the same one; `wait_agent` answers the dispatch current when it started and attaches only a report on it.
   `run.finished` carries `dispatch`.
   The report without `dispatch` and its `deprecation` note go after one release.
+- Orchestration skill over MCP (#1303, ADR 0021): `mcp/skills.rs` serves `skills::GUIDES` (the files of `poimen skills get`, one source; `Guide.skill` is the MCP name `poimen-orchestrate`) through `skills/list`, `skills/get` and `resources/read`, only when `mcp.skills` is `true` in the user config (read from `Env.home` on every request; off otherwise, then `server/discover` declares neither `resources` nor the extension and the methods are `-32601`).
+  `SKILL.md` is the frontmatter plus `GUIDE.md`; the manifest digests are computed from the bytes served.
 - Group prompts (#1348): `mcp/group.rs` resolves `prompt_agent {to}` in the caller's space and calls the single-terminal `prompt_agent` per target, so what that adds to a prompt holds per terminal.
   A hibernated terminal is skipped (the text would reach its shell).
   Targets and kinds come from `Terminal::hook_agent_kind()`, never from `agent`: a program's own status (OSC 7501) can stay on a plain shell.

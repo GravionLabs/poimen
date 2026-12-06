@@ -3536,6 +3536,7 @@ dependencies = [
  "poimen-server",
  "ratatui",
  "serde_json",
+ "sha2 0.11.1",
  "signal-hook 0.4.6",
  "tempfile",
 ]
