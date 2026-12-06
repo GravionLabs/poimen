@@ -22,6 +22,7 @@ pub mod gui_path;
 pub mod harness;
 pub mod keep_awake;
 pub mod layout;
+pub mod limit_gate;
 pub mod machines;
 pub mod multi_task;
 pub mod multi_task_cleanup;

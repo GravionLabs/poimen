@@ -13,7 +13,6 @@ use poimen_core::harness::{self, Reach};
 use poimen_core::task_reach;
 use serde_json::{Value, json};
 
-use super::start_cwd;
 use super::worktree::{
     WorktreeSpace, WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered,
     running_in,
@@ -21,6 +20,7 @@ use super::worktree::{
 use super::{
     Env, Fail, agent_error, announce, authorize_as, harnesses_of, report, server_error, text_arg,
 };
+use super::{limit_gate, start_cwd};
 
 /// How long `start_agent` waits for the agent's first report.
 const START_WAIT: Duration = Duration::from_secs(30);
@@ -86,6 +86,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     let cwd = text_arg(args, "cwd")
         .map(|c| start_cwd::inside(c, &space.cwd))
         .transpose()?;
+    limit_gate::check(client, env, &argv[0])?;
     let command_line = argv.join(" ");
     let confirm_text = match &worktree {
         Some(spec) if new_space => format!(

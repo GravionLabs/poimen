@@ -1,0 +1,199 @@
+//! The start gate of `start_agent` (ADR 0033, #1510) through `poimen mcp` against an in-process
+//! poimen-server with a stubbed limit source: no network, no real agent. Unix-only.
+#![cfg(unix)]
+
+#[path = "../../../test-support/server_dir.rs"]
+mod server_dir;
+use server_dir::ServerDir;
+use std::io::Cursor;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use poimen_client::Client;
+use poimen_client::protocol::{AgentStatus, TerminalCreate};
+use poimen_console::mcp::{self, Env};
+use poimen_core::usage::{Login, Window};
+use poimen_server::limits::LimitSource;
+use poimen_server::{Config, PtyHost, Server};
+use serde_json::{Value, json};
+
+const LATER: &str = "2099-06-15T12:00:00Z";
+
+/// Answers the windows the test set.
+struct Usage(Mutex<Result<Vec<Window>, String>>);
+
+impl LimitSource for Usage {
+    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct Fixture {
+    _guard: ServerDir,
+    config: Config,
+    client: Client,
+    lead: String,
+    usage: Arc<Usage>,
+    sweep: Box<dyn Fn(Instant)>,
+}
+
+/// A server whose harnesses `claude` and `other` are scripts that report themselves idle, with
+/// the `limits` settings; the lead is a terminal with a Claude agent, so the server reads its
+/// account.
+fn fixture(name: &str, limits: Value) -> Fixture {
+    let guard = ServerDir::new(&format!("poimen-mcplg-{name}-"));
+    let dir = guard.canonicalize().unwrap();
+    std::fs::create_dir_all(dir.join("own")).unwrap();
+    for program in ["claude", "other"] {
+        let path = dir.join(program);
+        let text = "#!/bin/sh\nprintf '\\033]7501;state=idle:app=w\\007'\nexec sleep 60\n";
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    let home = dir.join("home");
+    let file = poimen_core::settings::config_path(&home);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let settings = json!({
+        "harnesses": {
+            "claude": {"command": [dir.join("claude")]},
+            "other": {"command": [dir.join("other")]},
+        },
+        "limits": limits,
+    });
+    std::fs::write(file, settings.to_string()).unwrap();
+    let config = Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: Some(home),
+        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+    };
+    let server = Server::bind(config.clone()).unwrap();
+    let usage = Arc::new(Usage(Mutex::new(Err("not set".into()))));
+    server.set_limit_source(usage.clone());
+    let sweep = Box::new(server.limits_sweeper());
+    guard.serve(server);
+    let client = Client::new(&config.socket);
+    let space = client
+        .create_space("own", &dir.join("own").display().to_string())
+        .unwrap()
+        .id;
+    let lead = client
+        .create_terminal(&TerminalCreate {
+            space_id: space,
+            name: Some("lead".into()),
+            command: Some(vec!["sh".into(), "-c".into(), "sleep 60".into()]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    Fixture {
+        _guard: guard,
+        config,
+        client,
+        lead,
+        usage,
+        sweep,
+    }
+}
+
+impl Fixture {
+    /// The server reads this answer for the account of the lead, whatever it read last.
+    fn read(&self, answer: Result<Vec<Window>, String>) {
+        self.client
+            .request(
+                "terminal.report_agent",
+                json!({"terminal_id": self.lead, "seq": 1, "status": AgentStatus::Working,
+                    "agent": "claude"}),
+            )
+            .unwrap();
+        *self.usage.0.lock().unwrap() = answer;
+        (self.sweep)(Instant::now() + Duration::from_secs(3600));
+    }
+
+    fn start(&self, harness: &str) -> Value {
+        let env = Env {
+            terminal_id: Some(&self.lead),
+            home: self.config.home.clone(),
+            confirm_wait: Duration::from_secs(3),
+            events_dir: None,
+        };
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "start_agent", "arguments": {"harness": harness}}});
+        let mut out = Vec::new();
+        mcp::serve_with(
+            &self.client,
+            &env,
+            Cursor::new(format!("{msg}\n")),
+            &mut out,
+        )
+        .unwrap();
+        let line = String::from_utf8(out).unwrap();
+        serde_json::from_str::<Value>(line.lines().next().unwrap()).unwrap()["result"].clone()
+    }
+
+    fn starts(&self, harness: &str) {
+        let before = self.client.list_terminals(None).unwrap().len();
+        let r = self.start(harness);
+        assert_eq!(r["isError"], Value::Null, "{r}");
+        assert_eq!(self.client.list_terminals(None).unwrap().len(), before + 1);
+    }
+
+    /// The start is refused with `why` and leaves no terminal.
+    fn refuses(&self, harness: &str, why: &str) {
+        let before = self.client.list_terminals(None).unwrap().len();
+        let r = self.start(harness);
+        assert_eq!(r["isError"], true, "{r}");
+        let text = r["content"][0]["text"].as_str().unwrap_or("");
+        assert!(text.contains(why), "`{why}` not in: {text}");
+        assert_eq!(self.client.list_terminals(None).unwrap().len(), before);
+    }
+}
+
+fn window(label: &str, percent: f64, resets_at: &str) -> Result<Vec<Window>, String> {
+    Ok(vec![Window {
+        label: label.into(),
+        used_percent: Some(percent),
+        resets_at: Some(resets_at.into()),
+    }])
+}
+
+#[test]
+fn claude_is_refused_from_the_threshold_on_until_a_newer_reading_is_below_it() {
+    let f = fixture("edges", json!({}));
+    f.read(window("5h", 79.9, LATER));
+    f.starts("claude");
+    f.read(window("5h", 80.0, LATER));
+    f.refuses("claude", "Claude 5h at 80 %, resets 2099-06-1");
+    // Another harness has no account with readings.
+    f.starts("other");
+    f.read(window("5h", 3.0, LATER));
+    f.starts("claude");
+    f.read(window("5h", 99.0, LATER));
+    f.refuses("claude", "Claude 5h at 99 %");
+    // The window reset since it was read.
+    f.read(window("5h", 99.0, "2020-01-01T00:00:00Z"));
+    f.starts("claude");
+}
+
+#[test]
+fn a_start_without_a_valid_reading_is_allowed() {
+    let f = fixture("unknown", json!({}));
+    f.starts("claude");
+    f.read(window("5h", 99.0, LATER));
+    f.refuses("claude", "Claude 5h at 99 %");
+    f.read(Err("no Claude Code login found".into()));
+    f.starts("claude");
+}
+
+#[test]
+fn the_threshold_of_the_user_settings_holds() {
+    let f = fixture("settings", json!({"startGate": {"sevenDay": 40}}));
+    f.read(window("7d Opus", 39.0, LATER));
+    f.starts("claude");
+    f.read(window("7d Opus", 40.0, LATER));
+    f.refuses("claude", "Claude 7d Opus at 40 %, resets 2099-06-1");
+}
