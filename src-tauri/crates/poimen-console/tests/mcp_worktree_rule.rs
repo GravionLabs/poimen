@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{
-    AgentGrantAnswer, AgentWorktreeRegister, AgentWorktreeRuleAnswer, ClientInfo, ClientKind,
-    Event, EventsSubscribe, TerminalCreate, WorktreeStartMode,
+    AgentWorktreeRegister, AgentWorktreeRuleAnswer, ClientInfo, ClientKind, Event, EventsSubscribe,
+    TerminalCreate, WorktreeStartMode,
 };
 use poimen_console::mcp::{self, Env};
 use poimen_server::{Config, PtyHost, Server};
@@ -27,7 +27,7 @@ const ASK_WAIT: Duration = Duration::from_secs(3);
 
 /// The harness `worker` reports itself idle (OSC 7501), and after a prompt was typed working;
 /// the next line makes it done.
-const HARNESS: &str = r#""harnesses": {"quiet": {"command": ["opencode"]}, "worker": {"command": ["sh", "-c",
+const HARNESS: &str = r#""harnesses": {"worker": {"command": ["sh", "-c",
     "printf '\\033]7501;state=idle:app=w\\007'; read l; printf '\\033]7501;state=working:app=w\\007'; read l; printf '\\033]7501;state=done:app=w\\007'; sleep 60"]}}"#;
 
 struct Fixture {
@@ -631,47 +631,4 @@ fn a_worker_cannot_be_registered_for_another_caller_or_while_the_setting_asks() 
     assert!(register(&child, true).is_err(), "the setting asks");
     assert!(register(&child, false).is_ok());
     assert!(!f.client.owns_worktree_worker(&f.lead, &child));
-}
-
-#[test]
-fn a_hookless_harness_under_a_grant_starts_free_when_the_rule_allows_it() {
-    let f = fixture("hookless", ALLOW);
-    let events = app(&f.client);
-    let client = f.client.clone();
-    let granting = thread::spawn(move || {
-        loop {
-            if let Event::AgentGrantRequested { id, .. } = events.recv_timeout(WAIT).unwrap() {
-                let answer = AgentGrantAnswer {
-                    id,
-                    approve: true,
-                    spaces: None,
-                    max_agents: None,
-                    worktrees: None,
-                };
-                client.answer_agent_grant(&answer).unwrap();
-                return;
-            }
-        }
-    });
-    let r = call(
-        &f,
-        &f.lead,
-        "request_grant",
-        json!({"plan": "workers", "spaces": [f.own], "tools": ["start_agent"],
-               "max_agents": 2, "worktrees": true}),
-    );
-    granting.join().unwrap();
-    assert_eq!(r["structuredContent"]["granted"], true, "{r}");
-    let (r, asked) = with_app(&f, None, false, || {
-        call(
-            &f,
-            &f.lead,
-            "start_agent",
-            json!({"space": f.own, "harness": "quiet", "worktree": {"branch": "w1"}}),
-        )
-    });
-    let worker = started(&r);
-    assert!(asked.confirm.is_empty(), "{asked:?}");
-    assert!(f.client.owns_worktree_worker(&f.lead, &worker));
-    assert_eq!(f.client.worktree_rule(&f.lead).unwrap().running, 1);
 }

@@ -65,6 +65,7 @@ describe("PaneDialog start agent (#410)", () => {
       "copilot",
       "gemini",
       "codex",
+      "opencode",
     ]);
   });
 

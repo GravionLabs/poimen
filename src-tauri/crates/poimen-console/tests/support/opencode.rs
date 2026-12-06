@@ -1,4 +1,6 @@
-//! A stand-in for opencode: a harness without hooks that writes its arguments and stays.
+//! A stand-in for opencode: it reports itself idle as opencode's plugin does when it loads
+//! (#1382; here through OSC 7501, so the test needs no `poimen-server` binary), writes its
+//! arguments and stays.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,7 @@ use std::time::{Duration, Instant};
 pub fn home(dir: &Path) -> (PathBuf, PathBuf) {
     let (home, program, seen) = (dir.join("home"), dir.join("opencode"), dir.join("seen"));
     let script = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nsleep 20\n",
+        "#!/bin/sh\nprintf '\\033]7501;state=idle:app=opencode\\007'\nprintf '%s\\n' \"$@\" > '{}'\nsleep 20\n",
         seen.display()
     );
     std::fs::write(&program, script).unwrap();

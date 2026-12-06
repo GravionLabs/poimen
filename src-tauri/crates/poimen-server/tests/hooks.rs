@@ -1,4 +1,4 @@
-//! The real `poimen-server hook copilot|claude` against a real server on a temp socket (#485):
+//! The real `poimen-server hook copilot|claude|opencode` against a real server on a temp socket (#485):
 //! run inside terminals of several spaces and of a space restored after a restart, with a stdin
 //! that stays open, and with a server that cannot take the report (the hook log).
 //!
@@ -498,4 +498,28 @@ fn codex_hooks_on_stdin_report_working_blocked_and_done() {
     );
     wait_for(&client, &id, AgentStatus::Done);
     assert_eq!(env.log(), "");
+}
+
+#[test]
+fn the_session_events_of_opencode_report_working_blocked_and_done() {
+    let env = Env::new("opencode");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let opencode = |payload: &str| report(&env, &["hook", "opencode"], &id, payload);
+    // The payloads the plugin sends, as opencode 1.18.3 produced them for one turn.
+    opencode(r#"{"event":"poimen.start"}"#);
+    wait_for(&client, &id, AgentStatus::Idle);
+    opencode(r#"{"event":"chat.message","session_id":"ses_1"}"#);
+    let info = wait_for(&client, &id, AgentStatus::Working);
+    assert_eq!(info.agent.as_deref(), Some("opencode"));
+    assert_eq!(info.session_id.as_deref(), Some("ses_1"));
+    opencode(include_str!("../fixtures/opencode-permission.json"));
+    let info = wait_for(&client, &id, AgentStatus::Blocked);
+    assert_eq!(info.message.as_deref(), Some("bash: rm -rf build"));
+    opencode(r#"{"event":"permission.replied","session_id":"ses_1","child":false}"#);
+    wait_for(&client, &id, AgentStatus::Working);
+    opencode(r#"{"event":"session.status","session_id":"ses_1","child":false,"status":"idle"}"#);
+    wait_for(&client, &id, AgentStatus::Done);
+    assert_eq!(env.log(), "", "nothing failed");
 }

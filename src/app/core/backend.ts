@@ -104,6 +104,7 @@ export const HOOK_AGENTS = [
   { kind: "copilot", name: "GitHub Copilot CLI", transcripts: true, monogram: "CP" },
   { kind: "gemini", name: "Gemini CLI", transcripts: false, monogram: "GM" },
   { kind: "codex", name: "Codex CLI", transcripts: false, monogram: "CX" },
+  { kind: "opencode", name: "OpenCode", transcripts: false, monogram: "OC" },
 ] as const;
 
 /**
@@ -111,9 +112,7 @@ export const HOOK_AGENTS = [
  * poimen's own neutral marks, never a vendor logo. A harness without an entry gets
  * `derivedMonogram` of its display name.
  */
-export const HARNESS_MONOGRAMS: Readonly<Record<string, string>> = {
-  opencode: "OC",
-};
+export const HARNESS_MONOGRAMS: Readonly<Record<string, string>> = {};
 
 export const HOOK_AGENT_KINDS: readonly string[] = HOOK_AGENTS.map((a) => a.kind);
 

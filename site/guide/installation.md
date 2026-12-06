@@ -4,7 +4,7 @@
 
 None. The installers bundle `poimen-server`, the terminal server poimen uses by default. poimen starts it detached when nothing answers on its socket, and never stops it, so your terminals and agents keep running when you close the app.
 
-Optional: Claude Code, GitHub Copilot CLI or Gemini CLI. On the first start the setup dialog offers to install their hooks (`poimen integration install`), which report whether an agent works, waits or is done, and an MCP entry so agents can look around in poimen; "Not now" is remembered. The GitHub views need the GitHub CLI (`gh auth login`).
+Optional: Claude Code, GitHub Copilot CLI, Gemini CLI or opencode. On the first start the setup dialog offers to install their hooks (`poimen integration install`), which report whether an agent works, waits or is done, and an MCP entry so agents can look around in poimen; "Not now" is remembered. The GitHub views need the GitHub CLI (`gh auth login`).
 
 ### Coming from herdr
 

@@ -5,7 +5,6 @@
 //! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
-
 mod adopt;
 mod agent_state;
 mod awake;
@@ -32,6 +31,7 @@ pub mod log;
 pub mod mcp_config;
 mod memory;
 mod notify;
+pub mod opencode;
 mod outbox;
 mod ports;
 mod processes;
