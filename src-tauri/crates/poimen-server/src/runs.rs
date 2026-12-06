@@ -12,19 +12,24 @@
 //! every [`POLL`] (a `stat` per directory and file; no watcher dependency, nothing runs without
 //! such a client) and keeps the events of the recent files, so a new subscription gets them from
 //! the start before it follows ([`Runs::replay`]). Without one the kept events are dropped.
-//! Read-only: the server never writes, moves or deletes an event file.
+//! Read-only: the server never writes, moves or deletes an event file. `run.command` (#1600)
+//! writes a command file beside one ([`run_command`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_core::agent_events::{
-    self, Heads, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef, SubjectKey,
+    self, Heads, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef, Run, SubjectKey,
 };
-use poimen_protocol::{Event, TerminalStatus};
-use serde_json::Value;
+use poimen_core::run_commands::{self, SendError};
+use poimen_protocol::{
+    ErrorCode, Event, RunCommand, RunCommandResult, TerminalStatus, files::utc_now,
+};
+use serde_json::{Value, json};
 
-use crate::{Server, Shared, lock};
+use crate::{ApiResult, Server, Shared, lock};
 
 /// How often the event directories are read while a client follows them.
 pub(crate) const POLL: Duration = Duration::from_millis(500);
@@ -159,6 +164,24 @@ fn list(dir: &Path, now: SystemTime) -> Vec<(String, Found)> {
     out
 }
 
+/// The state of a run from all of its events, read from the start.
+fn fold(run: &str, root: String, files: Vec<Found>, now: SystemTime) -> Option<Run> {
+    let secs = now
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    let mut followed = Followed {
+        root,
+        files: Vec::new(),
+    };
+    let mut reducer = Reducer::new();
+    for event in followed.read(run, files) {
+        if let Event::RunEvents { events, .. } = event {
+            events.iter().for_each(|e| reducer.push(e));
+        }
+    }
+    reducer.snapshot(secs, &agent_events::pid_alive)
+}
+
 impl Runs {
     /// Reads what the run files of the followed repositories gained: the new events per run. The
     /// files are those of the shared directory attributed to a repository
@@ -277,28 +300,29 @@ impl Runs {
         now: SystemTime,
         mut repo_of: impl FnMut(&str) -> Option<RepoRef>,
     ) -> bool {
-        let secs = now
-            .duration_since(UNIX_EPOCH)
-            .map_or(0.0, |d| d.as_secs_f64());
         let (found, _) = self.collect(sources, now, &mut repo_of);
         found.into_iter().any(|(run, (root, files))| {
             if !files.iter().any(|f| f.age.is_some_and(|a| a < RUN_FRESH)) {
                 return false;
             }
-            let mut followed = Followed {
-                root,
-                files: Vec::new(),
-            };
-            let mut reducer = Reducer::new();
-            for event in followed.read(&run, files) {
-                if let Event::RunEvents { events, .. } = event {
-                    events.iter().for_each(|e| reducer.push(e));
-                }
-            }
-            reducer
-                .snapshot(secs, &agent_events::pid_alive)
-                .is_some_and(|run| run.state.status == "running")
+            fold(&run, root, files, now).is_some_and(|run| run.state.status == "running")
         })
+    }
+
+    /// The run `run` of the followed repositories and the directory of its commands,
+    /// `<run>.commands` beside its file (the shared one when both places hold it). The id is
+    /// looked up among the run files found, never joined to a path.
+    fn find(
+        &mut self,
+        run: &str,
+        sources: &Sources,
+        now: SystemTime,
+        mut repo_of: impl FnMut(&str) -> Option<RepoRef>,
+    ) -> Option<(Run, PathBuf)> {
+        let (mut found, _) = self.collect(sources, now, &mut repo_of);
+        let (root, files) = found.remove(run)?;
+        let commands = files.first()?.path.with_extension("commands");
+        Some((fold(run, root, files, now)?, commands))
     }
 
     /// The events of every followed run from the start, for a new subscription.
@@ -444,6 +468,33 @@ impl Shared {
         let mut repo_of = self.repo_lookup();
         let sources = self.sources(&dirs, terminals, &mut repo_of);
         Runs::default().running(&sources, SystemTime::now(), repo_of)
+    }
+}
+
+/// `run.command` (#1600): writes the command file of a running run of a followed repository, for
+/// a command type its `run.started` lists in `accepts`. Anything else is refused and writes
+/// nothing. Whether a client follows the runs does not matter.
+pub(crate) fn run_command(shared: &Arc<Shared>, p: RunCommand) -> ApiResult {
+    let (dirs, terminals) = shared.run_dirs();
+    let mut repo_of = shared.repo_lookup();
+    let sources = shared.sources(&dirs, terminals, &mut repo_of);
+    let found = lock(&shared.runs).find(&p.run, &sources, SystemTime::now(), repo_of);
+    let Some((run, commands)) = found else {
+        let message = format!("no run {} in the repositories of the spaces", p.run);
+        return Err((ErrorCode::NotFound, message));
+    };
+    let refused = |why: String| Err((ErrorCode::InvalidRequest, why));
+    if run.state.status != "running" {
+        return refused(format!("the run {} is not running", p.run));
+    }
+    let kind = p.command.name();
+    if !run.accepts.iter().any(|a| a == kind) {
+        return refused(format!("the run {} does not accept {kind}", p.run));
+    }
+    match run_commands::write(&commands, &p.run, &p.command, &utc_now()) {
+        Ok(id) => Ok(json!(RunCommandResult { id })),
+        Err(SendError::Invalid(why)) => Err((ErrorCode::InvalidParams, why)),
+        Err(SendError::Io(why)) => Err((ErrorCode::Internal, why)),
     }
 }
 

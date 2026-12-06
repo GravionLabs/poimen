@@ -5,10 +5,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use poimen_client::ClientError;
+use poimen_client::protocol::{RunCommand, RunCommandKind, RunCommandResult};
 use poimen_core::agent_events::RepoRef;
+use poimen_core::run_commands;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::{DeliverWatch, Shared, deliver};
+use crate::backend::Backend;
+use crate::space_status::UNKNOWN_METHOD;
+use crate::{DeliverWatch, Shared, SharedMachines, deliver};
 
 /// How old the terminal list may be before a run it does not name asks the backend again.
 const TERMINALS_TTL: Duration = Duration::from_secs(2);
@@ -73,26 +78,80 @@ pub async fn deliver_watch(
     Ok(roots)
 }
 
-/// Writes a run command (`run.stop`, `attention.answer`; agent-events ADR 0005, `jsonl-file`
-/// binding) for a run of the repository at `root` on this machine, next to its run file, and
-/// returns the command id. The command takes effect only when the run's events say so
-/// (`command.accepted`); poimen writes no event file.
+/// The command id of a `run.command` answer (#1600). The error is the server's own message, or
+/// [`UNKNOWN_METHOD`] alone for a server that predates the request: the frontend tells that one
+/// apart and disables the controls.
+fn remote_answer(answer: Result<RunCommandResult, ClientError>) -> Result<String, String> {
+    match answer {
+        Ok(result) => Ok(result.id),
+        Err(e) if e.is_unknown_method() => Err(UNKNOWN_METHOD.to_owned()),
+        Err(ClientError::Server { message, .. }) => Err(message),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Sends a run command (`run.stop`, `attention.answer`; agent-events ADR 0005, `jsonl-file`
+/// binding) to a run and returns the command id: for a run of the repository at `root` on this
+/// machine it writes the file next to the run file; for a run on `machine` it asks that machine's
+/// server, which must be connected now (never queued, never written here). The command takes
+/// effect only when the run's events say so (`command.accepted`); poimen writes no event file.
 #[tauri::command]
 pub async fn deliver_run_command(
+    machines: State<'_, SharedMachines>,
     root: String,
     run: String,
-    request: deliver::CommandRequest,
+    machine: Option<String>,
+    request: RunCommandKind,
     ts: String,
 ) -> Result<String, String> {
+    let remote = machine
+        .map(|name| machines.connected_backend(&name))
+        .transpose()?;
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(backend) = remote {
+            let client = backend
+                .agent_client()
+                .ok_or("this machine takes no run commands")?;
+            let params = RunCommand {
+                run,
+                command: request,
+            };
+            return remote_answer(client.run_command(&params));
+        }
         let sources =
             deliver::Sources::of(std::path::Path::new(&root), deliver::Context::default());
         let dirs: Vec<PathBuf> = [sources.shared, sources.legacy]
             .into_iter()
             .flatten()
             .collect();
-        deliver::send_command(&dirs, &run, &request, &ts)
+        run_commands::send(&dirs, &run, &request, &ts)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use poimen_client::protocol::ErrorCode;
+
+    #[test]
+    fn an_old_server_is_told_apart_from_a_refusal() {
+        let refused = |code| {
+            remote_answer(Err(ClientError::Server {
+                code,
+                message: "the run r1 does not accept run.stop".into(),
+            }))
+        };
+        assert_eq!(
+            refused(ErrorCode::UnknownMethod),
+            Err(UNKNOWN_METHOD.to_owned())
+        );
+        assert_eq!(
+            refused(ErrorCode::InvalidRequest),
+            Err("the run r1 does not accept run.stop".to_owned())
+        );
+        let written = RunCommandResult { id: "c1".into() };
+        assert_eq!(remote_answer(Ok(written)), Ok("c1".to_owned()));
+    }
 }

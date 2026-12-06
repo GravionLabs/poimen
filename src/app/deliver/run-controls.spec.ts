@@ -2,6 +2,7 @@
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Machines } from "../core/machines";
 import { tauri } from "../core/tauri.mock";
 import { choose } from "../../testing/select";
 import { parseStatus, type Attention, type DeliverStatus, type GroupRun } from "./deliver-status";
@@ -88,12 +89,11 @@ beforeEach(() => {
 });
 
 describe("stop controls", () => {
-  it("show nothing for a run without accepts, a run that only answers and a remote run", async () => {
+  it("show nothing for a run without accepts and a run that only answers", async () => {
     expect(q((await render(groupRun({ accepts: [] }))).el, "stop-controls")).toBeNull();
     expect(
       q((await render(groupRun({ accepts: ["attention.answer"] }))).el, "stop-controls"),
     ).toBeNull();
-    expect(q((await render(groupRun({}, "box"))).el, "stop-controls")).toBeNull();
   });
 
   it("send Stop after this task at once and then wait for the run", async () => {
@@ -398,5 +398,85 @@ describe("one command at a time and the choice", () => {
       },
       ts: expect.any(String),
     });
+  });
+});
+
+describe("a run on a machine (#1600)", () => {
+  const box = {
+    name: "box",
+    ssh: "box",
+    state: "connected",
+    serverVersion: "1.0.0",
+  };
+  const button = (el: HTMLElement, id: string) => q(el, id) as HTMLButtonElement;
+
+  async function renderRemote(machine: object, withAttention?: Attention) {
+    tauri.answer("list_machines", () => [machine]);
+    const view = await render(groupRun({}, "box"), withAttention);
+    await TestBed.inject(Machines).refresh();
+    view.fixture.componentRef.changeDetectorRef.markForCheck();
+    await view.show();
+    return view;
+  }
+
+  it("has the same stop controls and shows the outcome from the run's events", async () => {
+    const { fixture, el, show } = await renderRemote(box);
+    expect(q(el, "blocked")).toBeNull();
+    expect(button(el, "stop-after").disabled).toBe(false);
+    q(el, "stop-after")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({
+        machine: "box",
+        request: { type: "run.stop", when: "after-task" },
+      }),
+    );
+    fixture.componentRef.setInput(
+      "run",
+      groupRun({ commands: [{ command: "c1", status: "applied" }] }, "box"),
+    );
+    await show();
+    expect(outcomeText(el)).toBe("Stop after this task: applied");
+  });
+
+  it("disables the stop controls with the reason once the server is too old", async () => {
+    tauri.answer("deliver_run_command", () => {
+      throw "unknown_method";
+    });
+    const { el, show } = await renderRemote(box);
+    q(el, "stop-after")!.click();
+    await show();
+    expect(button(el, "stop-after").disabled).toBe(true);
+    expect(button(el, "stop-now").disabled).toBe(true);
+    expect(q(el, "blocked")!.textContent).toContain("too old for run commands");
+    expect(q(el, "outcome")).toBeNull();
+  });
+
+  it("keeps the typed answer when the server is too old for it", async () => {
+    tauri.answer("deliver_run_command", () => {
+      throw "unknown_method";
+    });
+    const att = groupRun().status.attentions[0]!;
+    const { el, show } = await renderRemote(box, att);
+    const input = q(el, "answer-text") as HTMLInputElement;
+    input.value = "yes";
+    input.dispatchEvent(new Event("input"));
+    q(el, "answer-send")!.click();
+    await show();
+    expect(input.value).toBe("yes");
+    expect(input.readOnly).toBe(true);
+    expect(button(el, "answer-send").disabled).toBe(true);
+    expect(q(el, "blocked")!.textContent).toContain("too old for run commands");
+  });
+
+  it("disables the controls with the reason while the machine is offline", async () => {
+    const { el } = await renderRemote({
+      ...box,
+      state: "offline",
+      error: "timed out",
+    });
+    expect(button(el, "stop-after").disabled).toBe(true);
+    expect(q(el, "blocked")!.textContent).toContain("box is offline: timed out");
   });
 });

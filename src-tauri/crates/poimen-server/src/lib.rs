@@ -1098,6 +1098,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
             PROTOCOL_VERSION,
             proto::CHANNEL,
         ))),
+        "run.command" => runs::run_command(shared, parsed(request)?),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
