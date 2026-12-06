@@ -2,27 +2,34 @@
 //! the apps connected to the server and waits for `agent.confirm_answer`, and `agent.write_notice`
 //! tells them what an agent wrote. The server only relays; `poimen mcp` decides when to ask.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
 use poimen_protocol::{
     AgentConfirm, AgentConfirmAnswer, AgentWriteNotice, CONFIRM_WAIT_MS, ClientKind, ConfirmReason,
     ConfirmResult, ErrorCode, Event,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::{ApiResult, Shared, lock, not_found, parsed};
+use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed};
 
 mod grants;
+mod open;
+mod questions;
 mod worktree_rule;
 
-/// The open `agent.confirm` requests (#615): the answer of the app goes to the waiting one; and
-/// the scoped write grants (ADR 0018, #1211).
+/// A confirmation as it was asked, and what the asker runs with its answer (#1601).
+#[derive(Clone)]
+struct ConfirmAsk {
+    ask: AgentConfirm,
+    context: Value,
+}
+
+/// The `agent.confirm` questions (#615): the answer of the app goes to the waiting call, or is
+/// kept with a used mark for the MCP task that polls it (#1601); and the scoped write grants
+/// (ADR 0018, #1211).
 #[derive(Default)]
 pub(crate) struct Confirms {
-    asks: Mutex<HashMap<String, Sender<bool>>>,
+    asks: questions::Questions<ConfirmAsk, bool>,
     grants: grants::Grants,
     rules: worktree_rule::Rules,
 }
@@ -31,7 +38,13 @@ pub(crate) struct Confirms {
 pub(crate) fn handles(method: &str) -> bool {
     matches!(
         method,
-        "agent.confirm" | "agent.confirm_answer" | "agent.write_notice" | "agent.grants"
+        "agent.confirm"
+            | "agent.confirm_answer"
+            | "agent.confirm_open"
+            | "agent.confirm_take"
+            | "agent.confirm_withdraw"
+            | "agent.write_notice"
+            | "agent.grants"
     ) || method.starts_with("agent.grant_")
         || method.starts_with("agent.worktree_")
 }
@@ -41,6 +54,9 @@ pub(crate) fn dispatch(shared: &Shared, request: &poimen_protocol::Request) -> A
     match request.method.as_str() {
         "agent.confirm" => agent_confirm(shared, parsed(request)?),
         "agent.confirm_answer" => agent_confirm_answer(shared, parsed(request)?),
+        "agent.confirm_open" => open::confirm_open(shared, parsed(request)?),
+        "agent.confirm_take" => open::confirm_take(shared, &parsed(request)?),
+        "agent.confirm_withdraw" => open::confirm_withdraw(shared, &parsed(request)?),
         "agent.write_notice" => agent_write_notice(shared, parsed(request)?),
         other if other.starts_with("agent.worktree_") => {
             worktree_rule::dispatch(shared, other, request)
@@ -92,8 +108,17 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
     let (caller_name, space_name) = shared.names_for_write(&p.caller_terminal_id, &p.space_id)?;
     let wait_ms = p.wait_ms.unwrap_or(CONFIRM_WAIT_MS).min(CONFIRM_WAIT_MS);
     let id = shared.secret_id("confirm");
-    let (tx, rx) = mpsc::channel();
-    lock(&shared.confirms.asks).insert(id.clone(), tx);
+    let now = now_millis();
+    let rx = shared.confirms.asks.wait(
+        &id,
+        &p.caller_terminal_id,
+        ConfirmAsk {
+            ask: p.clone(),
+            context: Value::Null,
+        },
+        now,
+        now.saturating_add(wait_ms),
+    );
     let sent = shared.publish_to_apps(&Event::AgentConfirmRequested {
         id: id.clone(),
         caller_terminal_id: p.caller_terminal_id,
@@ -126,22 +151,28 @@ pub(crate) fn agent_confirm(shared: &Shared, p: AgentConfirm) -> ApiResult {
             },
         }
     };
-    lock(&shared.confirms.asks).remove(&id);
+    shared.confirms.asks.remove(&id);
     if sent {
         shared.publish_to_apps(&Event::AgentConfirmResolved { id });
     }
     Ok(json!(result))
 }
 
-/// `agent.confirm_answer`: the user's answer; an id that is settled already is `not_found`.
+/// `agent.confirm_answer`: the user's answer; an id that is settled already is `not_found`. The
+/// answer of a question an MCP task polls is kept until the task takes it (#1601).
 pub(crate) fn agent_confirm_answer(shared: &Shared, p: AgentConfirmAnswer) -> ApiResult {
-    let tx = lock(&shared.confirms.asks).remove(&p.id);
-    match tx {
-        Some(tx) => {
-            let _ = tx.send(p.approve);
+    match shared
+        .confirms
+        .asks
+        .answer::<()>(&p.id, now_millis(), |_| Ok(p.approve))
+    {
+        Ok(polled) => {
+            if polled {
+                shared.publish_to_apps(&Event::AgentConfirmResolved { id: p.id });
+            }
             Ok(json!({ "accepted": true }))
         }
-        None => Err(not_found("confirmation", &p.id)),
+        Err(_) => Err(not_found("confirmation", &p.id)),
     }
 }
 

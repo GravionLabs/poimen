@@ -116,8 +116,26 @@ pub fn default_harnesses() -> Vec<Harness> {
             skills_dir: Some("~/.config/opencode/skills".into()),
             account_env: None,
         },
-        // Gemini CLI (#1381): offered only when `gemini` resolves. Its hooks are the third agent
-        // kind of poimen-server (`gemini.rs`); it is not seeded into the first-run layout (ADR 0022).
+        // Codex CLI (#1380): the prompt is the positional argument, `exec` is its one-shot mode.
+        // No resume (its `resume` is a subcommand and the hook reports `done` only) and no
+        // skill folder poimen knows.
+        Harness {
+            id: "codex".into(),
+            command: strings(&["codex"]),
+            model_args: strings(&["--model", "{model}"]),
+            prompt_args: strings(&["{prompt}"]),
+            add_dir_args: Vec::new(),
+            models: Vec::new(),
+            default_model: None,
+            exit_input: Some("/exit".into()),
+            resume_args: Vec::new(),
+            print_args: strings(&["exec", "--", "{prompt}"]),
+            slash_skills: false,
+            skills_dir: None,
+            account_env: None,
+        },
+        // Gemini CLI (#1381): offered only when `gemini` resolves. Its hooks are an agent kind of
+        // poimen-server (`gemini.rs`); it is not seeded into the first-run layout (ADR 0022).
         Harness {
             id: "gemini".into(),
             command: strings(&["gemini"]),

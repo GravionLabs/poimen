@@ -5,6 +5,7 @@
 - Issues: #1554
 - Supersedes in part: [ADR 0012](0012-mcp-server-for-agent-sessions.md) (a `start_agent` into another space asks per call: not for a new worktree), [ADR 0025](0025-worktree-workers-open-in-the-calling-space.md) (the grant paragraph "the worktree start itself still needs a grant with `worktrees` or the user's confirmation")
 - Builds on: [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
+- Amended: 2026-12-06 (#1382): opencode reports through its plugin, so a grant counts it like any reporting harness
 
 ## Context
 
@@ -36,5 +37,5 @@ The rule covers one machine: the setting is the one of the server's own user con
 ## Consequences
 
 - A delivery run needs no grant for its worktree starts and no longer fails because nobody answered. Grants stay for the other writes across spaces.
-- A harness without hooks (opencode) may be started under the rule: unlike a grant's limit, this one counts its terminal.
+- A harness without hooks may be started under the rule: unlike a grant's limit, this one counts its terminal. opencode was such a harness until #1382; it now reports through its plugin, so `start_agent` waits for it and a grant covers and counts it like Claude Code. No built-in harness is without hooks now; the exception stays for the next one.
 - Protocol 13 adds the `agent.worktree_*` methods and events. An older server asks per call.

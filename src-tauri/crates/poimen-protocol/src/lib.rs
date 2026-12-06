@@ -19,6 +19,7 @@ mod grant;
 pub mod host;
 pub mod lead;
 mod machine_check;
+mod question;
 mod repo_list;
 pub mod report;
 mod schedule;
@@ -36,10 +37,7 @@ mod worktree_rule;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
-pub use confirm::{
-    AgentConfirm, AgentConfirmAnswer, AgentWriteAction, AgentWriteNotice, CONFIRM_WAIT_MS,
-    ConfirmReason, ConfirmResult, Placement,
-};
+pub use confirm::*;
 pub use event::Event;
 pub use files::windows_dir_from;
 pub use grant::{
@@ -48,6 +46,7 @@ pub use grant::{
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
+pub use question::*;
 pub use repo_list::*;
 pub use schedule::*;
 pub use scripts::*;
@@ -70,7 +69,7 @@ pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
 
 /// The agent kinds with hooks, the one list of them on the Rust side: `poimen-server`'s
 /// `integration::KINDS` (checked against it by a test) and the app's hook installer use it.
-pub const HOOK_KINDS: [&str; 3] = ["claude", "copilot", "gemini"];
+pub const HOOK_KINDS: [&str; 5] = ["claude", "copilot", "gemini", "codex", "opencode"];
 
 /// Environment variable set in every terminal: its own id.
 pub const ENV_TERMINAL_ID: &str = "POIMEN_TERMINAL_ID";
@@ -387,15 +386,6 @@ pub struct Space {
     /// The rank within the lane on this server, lowest first; set with `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_order: Option<u64>,
-}
-
-/// How a split arranges its two children: `right` puts the second one right of the first,
-/// `down` below it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitDirection {
-    Right,
-    Down,
 }
 
 /// The ratio a split gets when `tab.split` names none.

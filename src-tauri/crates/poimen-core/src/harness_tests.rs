@@ -81,11 +81,11 @@ fn a_config_entry_sets_add_dir_args_and_a_spaced_dir_stays_one_element() {
         worktrees: vec!["/t/my task/a; $(x)".into(), "/t/my task/a; $(x)".into()],
     };
     assert_eq!(
-        build_argv(&h[4], None, None, &reach),
+        build_argv(&h[5], None, None, &reach),
         ["other", "--dir", "/t/my task/a; $(x)"]
     );
     assert_eq!(
-        serde_json::to_value(&h[4]).unwrap()["addDirArgs"],
+        serde_json::to_value(&h[5]).unwrap()["addDirArgs"],
         json!(["--dir", "{dir}"])
     );
 }
@@ -97,7 +97,7 @@ fn resolved(v: Value) -> (Vec<Harness>, Vec<String>) {
 }
 
 #[test]
-fn defaults_are_claude_copilot_opencode_and_gemini() {
+fn defaults_are_claude_copilot_opencode_codex_and_gemini() {
     let d = default_harnesses();
     assert_eq!(d[0].id, "claude");
     assert_eq!(d[0].command, ["claude"]);
@@ -106,17 +106,18 @@ fn defaults_are_claude_copilot_opencode_and_gemini() {
     assert_eq!(d[0].models, ["opus", "sonnet", "haiku"]);
     assert_eq!(d[1].id, "copilot");
     assert_eq!(d[1].prompt_args, ["-i", "{prompt}"]);
-    assert_eq!(d.len(), 4);
+    assert_eq!(d.len(), 5);
     assert_eq!(d[2].id, "opencode");
     assert_eq!(d[2].command, ["opencode"]);
     assert_eq!(d[2].model_args, ["--model", "{model}"]);
     assert_eq!(d[2].prompt_args, ["--prompt", "{prompt}"]);
     assert!(d[2].models.is_empty());
-    assert_eq!(d[3].id, "gemini");
-    assert_eq!(d[3].command, ["gemini"]);
-    assert_eq!(d[3].prompt_args, ["--prompt-interactive", "{prompt}"]);
-    assert!(d[3].resume_args.is_empty());
-    assert!(d[3].add_dir_args.is_empty());
+    assert_eq!(d[3].id, "codex");
+    assert_eq!(d[4].id, "gemini");
+    assert_eq!(d[4].command, ["gemini"]);
+    assert_eq!(d[4].prompt_args, ["--prompt-interactive", "{prompt}"]);
+    assert!(d[4].resume_args.is_empty());
+    assert!(d[4].add_dir_args.is_empty());
 }
 
 #[test]
@@ -163,9 +164,9 @@ fn defaults_print_headless_and_a_config_entry_can_drop_it() {
     }));
     assert_eq!(w.len(), 1);
     assert!(h[0].print_args.is_empty());
-    assert_eq!(h[4].print_args, ["--print", "{prompt}"]);
+    assert_eq!(h[5].print_args, ["--print", "{prompt}"]);
     assert_eq!(
-        serde_json::to_value(&h[4]).unwrap()["printArgs"][0],
+        serde_json::to_value(&h[5]).unwrap()["printArgs"][0],
         "--print"
     );
 }
@@ -175,7 +176,7 @@ fn defaults_take_slash_skills_and_a_config_entry_sets_it() {
     for h in default_harnesses() {
         assert_eq!(
             h.slash_skills,
-            !matches!(h.id.as_str(), "opencode" | "gemini"),
+            h.id == "claude" || h.id == "copilot",
             "{}",
             h.id
         );
@@ -296,8 +297,8 @@ fn parses_exit_input_and_resume_args() {
     assert!(w.is_empty());
     assert_eq!(h[0].exit_input.as_deref(), Some("/quit"));
     assert_eq!(h[0].resume_args, ["-r", "{session}"]);
-    assert_eq!(h[4].exit_input, None);
-    assert!(h[4].resume_args.is_empty());
+    assert_eq!(h[5].exit_input, None);
+    assert!(h[5].resume_args.is_empty());
     let wire = serde_json::to_value(&h[0]).unwrap();
     assert_eq!(wire["exitInput"], "/quit");
     assert_eq!(wire["resumeArgs"], json!(["-r", "{session}"]));
@@ -309,7 +310,7 @@ fn invalid_exit_input_and_resume_args_warn() {
         "a": {"command": ["a"], "exitInput": ""},
         "b": {"command": ["b"], "resumeArgs": "x"}
     }));
-    assert_eq!(h.len(), 4);
+    assert_eq!(h.len(), 5);
     assert_eq!(w.len(), 2);
 }
 
@@ -333,7 +334,7 @@ fn resume_argv_expands_per_element() {
 #[test]
 fn a_harness_without_resume_args_has_no_resume_argv() {
     let (h, _) = resolved(json!({"other": {"command": ["other"]}}));
-    assert_eq!(plain_resume(&h[4], "s"), None);
+    assert_eq!(plain_resume(&h[5], "s"), None);
 }
 
 #[test]
@@ -344,11 +345,11 @@ fn parses_an_entry_and_overrides_a_default() {
         "other": {"command": ["other"]}
     }));
     assert!(w.is_empty());
-    assert_eq!(h.len(), 5);
+    assert_eq!(h.len(), 6);
     assert_eq!(h[0].command, ["claude", "--x"]);
     assert_eq!(h[0].default_model.as_deref(), Some("a"));
-    assert_eq!(h[4].id, "other");
-    assert!(h[4].models.is_empty());
+    assert_eq!(h[5].id, "other");
+    assert!(h[5].models.is_empty());
 }
 
 #[test]
@@ -430,8 +431,9 @@ fn availability_follows_the_lookup() {
     assert!(!info[1].available);
     assert!(info[2].available);
     assert!(!info[3].available);
+    assert!(!info[4].available);
     let info = info_with(default_harnesses(), |p| p == "gemini");
-    assert!(info[3].available);
+    assert!(info[4].available);
     assert!(!info[0].available);
     let info = info_with(default_harnesses(), |p| p == "claude");
     assert!(info[0].available);

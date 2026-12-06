@@ -500,15 +500,13 @@ impl Fixture {
             .split(&TabSplit {
                 terminal_id: terminal.into(),
                 direction: SplitDirection::Right,
-                ratio: None,
-                cwd: None,
                 name: Some(name.into()),
                 command: Some(vec![
                     "sh".into(),
                     "-c".into(),
                     format!("printf first-{name}; exec cat"),
                 ]),
-                env: Default::default(),
+                ..Default::default()
             })
             .unwrap();
         new.id

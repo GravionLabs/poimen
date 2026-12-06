@@ -1,5 +1,5 @@
-//! `start_agent` of a harness without hooks (#1518): opencode never reports, so the start must
-//! not wait for a report and close the terminal.
+//! `start_agent` of opencode (#1518, #1382): it reports through its plugin, so the start waits
+//! for its first report like Claude Code's and answers its status, not `unknown`.
 
 use super::*;
 
@@ -7,8 +7,8 @@ use super::*;
 mod opencode;
 
 #[test]
-fn a_harness_without_hooks_starts_without_a_report_and_keeps_running() {
-    let f = fixture("hookless");
+fn an_opencode_start_waits_for_its_report_and_keeps_running() {
+    let f = fixture("opencode");
     let (home, seen) = opencode::home(&f.dir.join("."));
     let r = call(
         &f.client,
@@ -19,8 +19,8 @@ fn a_harness_without_hooks_starts_without_a_report_and_keeps_running() {
     assert_eq!(r["isError"], Value::Null, "{r}");
     let answer = &r["structuredContent"];
     assert_eq!(answer["agent"], "opencode");
-    assert_eq!(answer["status"], "unknown");
-    assert!(answer["note"].as_str().unwrap().contains("read_terminal"));
+    assert_eq!(answer["status"], "idle");
+    assert_eq!(answer["note"], Value::Null, "{r}");
     assert!(answer["dispatch"].is_string(), "{r}");
     let args = opencode::arguments(&seen);
     assert!(

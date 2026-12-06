@@ -262,10 +262,8 @@ pub fn run_entry(
                         terminal_id: from.clone(),
                         direction: direction(s.direction),
                         ratio: Some(s.ratio),
-                        cwd: None,
                         name: Some(pane.name.clone()),
-                        command: None,
-                        env: Default::default(),
+                        ..Default::default()
                     })
                     .map_err(text)?;
                 t.id

@@ -1,5 +1,5 @@
-//! Agent hooks of the poimen backend: whether Claude Code and Copilot CLI call `poimen-server`
-//! for their status, and installing them. Both go through the bundled `poimen-server integration
+//! Agent hooks of the poimen backend: whether the agents of `HOOK_KINDS` (Claude Code, Copilot
+//! CLI, Gemini CLI, opencode's plugin) call `poimen-server` for their status, and installing them. Both go through the bundled `poimen-server integration
 //! status|install <agent>` (the same CLI a user can run by hand); this module never edits the
 //! agents' settings files itself.
 
@@ -11,7 +11,7 @@ use crate::gui_path;
 use crate::poimen_server::{self, Runner, SystemRunner};
 
 /// The agents `poimen-server integration` knows.
-pub const AGENTS: [&str; 3] = poimen_protocol::HOOK_KINDS;
+pub const AGENTS: [&str; 5] = poimen_protocol::HOOK_KINDS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -235,6 +235,16 @@ mod tests {
                     state: HookState::Missing,
                     mcp: None
                 },
+                HookStatus {
+                    agent: "codex".into(),
+                    state: HookState::Missing,
+                    mcp: None
+                },
+                HookStatus {
+                    agent: "opencode".into(),
+                    state: HookState::Missing,
+                    mcp: None
+                },
             ]
         );
         assert_eq!(
@@ -242,7 +252,9 @@ mod tests {
             [
                 "integration status claude",
                 "integration status copilot",
-                "integration status gemini"
+                "integration status gemini",
+                "integration status codex",
+                "integration status opencode"
             ]
         );
     }

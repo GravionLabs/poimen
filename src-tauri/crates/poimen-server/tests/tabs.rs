@@ -108,10 +108,8 @@ fn split_of(terminal_id: &str, direction: SplitDirection, ratio: Option<f64>) ->
         terminal_id: terminal_id.into(),
         direction,
         ratio,
-        cwd: None,
-        name: None,
         command: Some(vec![SHELL.into()]),
-        env: Default::default(),
+        ..Default::default()
     }
 }
 
@@ -206,6 +204,27 @@ fn assert_consistent(client: &Client) {
         own_sorted.sort_unstable();
         assert_eq!(listed, own_sorted, "tabs of {}", space.id);
     }
+}
+
+#[test]
+fn a_split_carries_started_by_and_an_old_client_without_it_still_splits() {
+    let env = Env::new("split-started-by");
+    let client = start(&env.dir, &env.config("run"));
+    let (_, first, _) = space_with_terminal(&client, &env);
+
+    let mut params = split_of(&first.id, SplitDirection::Right, None);
+    params.started_by = Some(first.id.clone());
+    let (_, by) = client.split(&params).unwrap();
+    assert_eq!(by.started_by.as_deref(), Some(first.id.as_str()));
+    let listed = client.list_terminals(None).unwrap();
+    let listed = listed.iter().find(|t| t.id == by.id).unwrap();
+    assert_eq!(listed.started_by.as_deref(), Some(first.id.as_str()));
+
+    let (_, plain) = client
+        .split(&split_of(&first.id, SplitDirection::Down, None))
+        .unwrap();
+    assert_eq!(plain.started_by, None);
+    assert_consistent(&client);
 }
 
 #[test]
