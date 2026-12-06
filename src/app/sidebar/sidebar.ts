@@ -48,7 +48,7 @@ import { resumeUnavailable } from "../core/session-resume";
 import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
-import { sidebarMenuItems, type SidebarMenuAction } from "./sidebar-menu";
+import { sidebarMenuItems, spaceMenuGroups, type SidebarMenuAction } from "./sidebar-menu";
 import { paneEditorUnavailable } from "../core/pane-editor";
 import { SpaceCard } from "./space-card";
 import { WORKSPACE_PREFIX, nestTabs, spaceNodes, type SpaceData } from "./space-nodes";
@@ -188,16 +188,18 @@ export class Sidebar {
 
   /** The entries of the open menu as the shared menu shows them. */
   protected menuGroups(kind: SidebarMenuAction["kind"], id: string): MenuGroup[] {
-    const groups: MenuGroup[] = this.menuItems(kind, id).map((g) => ({
+    const builtin = this.menuItems(kind, id);
+    if (kind === "workspace") {
+      const blocked = this.machines.blockedReason(id);
+      return spaceMenuGroups(builtin, cardMenuGroups(id, this.cardMenu), blocked);
+    }
+    const groups: MenuGroup[] = builtin.map((g) => ({
       id: g.id,
       label: g.label,
       items: g.items.map((i) => ({ id: i.action, label: i.label, disabled: i.disabled })),
     }));
-    if (kind !== "workspace") {
-      const snippets = snippetMenuGroup(this.settings.settings().snippets, this.paneOf(id));
-      return snippets ? [...groups, snippets] : groups;
-    }
-    return [...groups, ...cardMenuGroups(id, this.cardMenu)];
+    const snippets = snippetMenuGroup(this.settings.settings().snippets, this.paneOf(id));
+    return snippets ? [...groups, snippets] : groups;
   }
 
   private get cardMenu() {
