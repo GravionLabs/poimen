@@ -202,7 +202,8 @@ impl Shared {
     }
 }
 
-/// Runs [`Shared::deliver_reports`] and drops ended grants (ADR 0018) on a timer for the life of the server.
+/// Runs [`Shared::deliver_reports`], drops ended grants (ADR 0018) and times out the questions
+/// MCP tasks poll (#1601) on a timer for the life of the server.
 pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
     let shared = std::sync::Arc::clone(shared);
     thread::spawn(move || {
@@ -210,6 +211,7 @@ pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
             thread::sleep(SWEEP);
             shared.deliver_reports();
             shared.prune_grants();
+            shared.sweep_questions();
         }
     });
 }

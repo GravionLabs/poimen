@@ -10,6 +10,7 @@
 //! refuse with the reason. The target space is the id the server holds for the target, never a
 //! name the agent supplies.
 
+mod confirm_task;
 mod events;
 mod events_stream;
 mod grant;
@@ -41,7 +42,7 @@ use terminal::{space_totals, terminal_detail, terminal_json, with_resources};
 
 use poimen_client::Client;
 use poimen_client::agent::{
-    self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_as,
+    self, AgentError, Authorized, WriteAsk, WriteError, authorize_write_with,
 };
 use poimen_client::protocol::{AgentStatus, AgentWriteAction, AgentWriteNotice, TranscriptState};
 use poimen_core::{agent_events, harness};
@@ -276,6 +277,10 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             if tasks::declared(&params) && tasks::is_task_tool(name) {
                 return Some(tasks::create(id, &params));
             }
+            let args = params.get("arguments").unwrap_or(&Value::Null);
+            if tasks::declared(&params) && confirm_task::is_task_tool(name, args) {
+                return Some(confirm_task::tools_call(client, env, id, &params));
+            }
             match tools_call(client, env, &params) {
                 Ok(v) => result(id, stateless(v)),
                 Err(m) => error(id, -32602, &m),
@@ -286,6 +291,12 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             Ok(v) => result(id, stateless(v)),
             Err(e) => e.response(id),
         },
+        "tasks/get" | "tasks/cancel" if tasks::declared(&params) && confirm_task::owns(&params) => {
+            match method {
+                "tasks/get" => confirm_task::get(client, env, id, &params),
+                _ => confirm_task::cancel(client, env, id, &params),
+            }
+        }
         "tasks/get" => tasks::get(client, env, id, &params),
         "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
@@ -322,6 +333,8 @@ fn tools_call(client: &Client, env: &Env, params: &Value) -> Result<Value, Strin
         Ok(v) => Ok(tool_ok(&v)),
         Err(Fail::Unknown) => Err(format!("unknown tool `{name}`")),
         Err(Fail::Tool(m)) => Ok(tool_error(&m)),
+        // Only a call that declared the Tasks extension opens a question (`confirm_task`).
+        Err(Fail::Pending(_)) => Ok(tool_error("the write waits for the user's answer")),
     }
 }
 
@@ -509,6 +522,8 @@ fn tools() -> Value {
 enum Fail {
     Unknown,
     Tool(String),
+    /// The question is open in the app; the call answers a task (#1601).
+    Pending(confirm_task::Pending),
 }
 
 impl<E: std::fmt::Display> From<E> for Fail {
@@ -649,8 +664,17 @@ fn authorize_as(client: &Client, env: &Env, ask: &WriteAsk<'_>) -> Result<Author
         grant: held.as_ref().map(|h| h.grant.as_str()),
         ..*ask
     };
-    authorize_write_as(client, env.terminal_id, &ask, env.confirm_wait).map_err(|e| match e {
+    let mut confirm = |asked: &_| confirm_task::confirm(client, env, asked);
+    let allowed = authorize_write_with(
+        client,
+        env.terminal_id,
+        &ask,
+        env.confirm_wait,
+        &mut confirm,
+    );
+    allowed.map_err(|e| match e {
         WriteError::Refused(m) => Fail::Tool(m),
+        WriteError::Pending(id) => confirm_task::pending_confirm(&id, env),
         WriteError::GrantLost { message, .. } => Fail::Tool(match held.as_ref() {
             // The refusal stands whether or not the attention could be written.
             Some(h) => match lead::raise_grant_lost(client, env, h) {
