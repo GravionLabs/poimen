@@ -16,6 +16,8 @@ pub(super) enum WorktreeSpec {
         mode: String,
     },
     Branch(String),
+    /// A new worktree detached at a commit or ref, no branch (#1586).
+    Ref(String),
 }
 
 impl WorktreeSpec {
@@ -26,9 +28,9 @@ impl WorktreeSpec {
         let bad = |m: &str| Fail::Tool(format!("bad argument `worktree`: {m}"));
         let obj = value
             .as_object()
-            .ok_or_else(|| bad("expected {issue} or {branch}"))?;
-        match (obj.get("issue"), obj.get("branch")) {
-            (Some(n), None) => {
+            .ok_or_else(|| bad("expected {issue}, {branch} or {ref}"))?;
+        match (obj.get("issue"), obj.get("branch"), obj.get("ref")) {
+            (Some(n), None, None) => {
                 let nr = n
                     .as_u64()
                     .filter(|n| *n > 0)
@@ -43,7 +45,7 @@ impl WorktreeSpec {
                         .to_owned(),
                 }))
             }
-            (None, Some(b)) => {
+            (None, Some(b), None) => {
                 let branch = b.as_str().map(str::trim).filter(|b| !b.is_empty());
                 let branch = branch.ok_or_else(|| bad("`branch` is a branch name"))?;
                 if branch.contains(['{', '}']) {
@@ -51,7 +53,12 @@ impl WorktreeSpec {
                 }
                 Ok(Some(Self::Branch(branch.to_owned())))
             }
-            _ => Err(bad("give exactly one of `issue` and `branch`")),
+            (None, None, Some(r)) => {
+                let git_ref = r.as_str().map(str::trim).filter(|r| !r.is_empty());
+                let git_ref = git_ref.ok_or_else(|| bad("`ref` is a commit or a ref"))?;
+                Ok(Some(Self::Ref(git_ref.to_owned())))
+            }
+            _ => Err(bad("give exactly one of `issue`, `branch` and `ref`")),
         }
     }
 
@@ -59,6 +66,7 @@ impl WorktreeSpec {
         match self {
             Self::Issue { nr, .. } => format!("issue #{nr}"),
             Self::Branch(b) => format!("branch {b}"),
+            Self::Ref(r) => format!("detached at {r}"),
         }
     }
 }
@@ -68,7 +76,8 @@ pub(super) struct WorktreeSpace {
     /// The new space on the worktree; `None` when the worker opens in the source space (#1515).
     pub(super) space: Option<poimen_client::protocol::Space>,
     pub(super) path: String,
-    pub(super) branch: String,
+    /// `None` for a worktree detached at a ref.
+    pub(super) branch: Option<String>,
     pub(super) created: bool,
 }
 
@@ -94,7 +103,7 @@ pub(super) fn make_worktree_space(
             let wt = client
                 .create_worktree(repo_dir, issue, mode)
                 .map_err(server_error)?;
-            (wt.path, wt.branch, wt.created)
+            (wt.path, Some(wt.branch), wt.created)
         }
         WorktreeSpec::Branch(branch) => {
             let dir = poimen_core::tasks::for_dir(env.home.as_deref(), repo_dir)
@@ -102,7 +111,15 @@ pub(super) fn make_worktree_space(
                 .worktree_dir;
             let wt = poimen_core::branch_worktree::for_branch(repo_dir, branch, None, &dir)
                 .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
-            (wt.path, wt.branch, wt.created)
+            (wt.path, Some(wt.branch), wt.created)
+        }
+        WorktreeSpec::Ref(git_ref) => {
+            let dir = poimen_core::tasks::for_dir(env.home.as_deref(), repo_dir)
+                .modes
+                .worktree_dir;
+            let wt = poimen_core::branch_worktree::for_ref(repo_dir, git_ref, &dir)
+                .map_err(|e| Fail::Tool(format!("git worktree: {e}")))?;
+            (wt.path, None, true)
         }
     };
     before_space(&path, created)?;
@@ -110,7 +127,7 @@ pub(super) fn make_worktree_space(
         let name = Path::new(&path)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| branch.clone());
+            .unwrap_or_else(|| branch.clone().unwrap_or_default());
         // The space of a started worker begins in the start lane of the board (#1605); an older
         // server ignores `status`, and without a start lane none is sent.
         let params = SpaceCreate {

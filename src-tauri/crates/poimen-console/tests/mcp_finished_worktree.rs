@@ -373,6 +373,47 @@ fn a_detached_worktree_is_removed_when_its_agent_is_done() {
 }
 
 #[test]
+fn a_worktree_started_at_a_ref_is_removed_like_one_with_a_branch() {
+    let f = fixture("at-ref");
+    let r = call(
+        &f,
+        "start_agent",
+        json!({"harness": "worker", "name": "review", "worktree": {"ref": "HEAD"},
+               "new_space": true}),
+    );
+    let v = &r["structuredContent"];
+    assert!(v["worktree"]["branch"].is_null(), "{r}");
+    let w = Worker {
+        terminal: v["terminal"].as_str().unwrap().to_owned(),
+        space: v["space"].as_str().unwrap().to_owned(),
+        path: PathBuf::from(v["worktree"]["path"].as_str().unwrap()),
+    };
+    assert_eq!(
+        git(&w.path, &["rev-parse", "HEAD"]),
+        git(&f.repo, &["rev-parse", "HEAD"])
+    );
+    report(&f, &w, "working", AgentStatus::Working);
+    done(&f, &w);
+    sweep(&f);
+    assert_removed(&f, &w);
+}
+
+#[test]
+fn a_ref_unknown_even_to_origin_is_refused_by_name_and_makes_no_worktree() {
+    let f = fixture("unknown-ref");
+    let before = git(&f.repo, &["worktree", "list"]);
+    let r = call(
+        &f,
+        "start_agent",
+        json!({"harness": "worker", "name": "review",
+               "worktree": {"ref": "refs/pull/99/head"}}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(r.to_string().contains("refs/pull/99/head"), "{r}");
+    assert_eq!(git(&f.repo, &["worktree", "list"]), before);
+}
+
+#[test]
 fn a_worker_the_lead_closed_after_it_was_done_still_counts() {
     let f = fixture("closed");
     let w = start(&f, "review-1");
