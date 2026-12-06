@@ -7,8 +7,11 @@ use serde_json::Value;
 
 use crate::settings::Settings;
 
-/// `agents.claude.classicRenderer`; anything but a boolean warns and keeps the default.
-pub(crate) fn resolve_agents(value: &Value, s: &mut Settings) {
+/// The `agents` object of the config `root`; an invalid value warns and keeps the default.
+pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
+    let Some(value) = root.get("agents") else {
+        return;
+    };
     let Some(agents) = value.as_object() else {
         s.warnings.push("agents must be an object".into());
         return;
@@ -176,6 +179,15 @@ mod tests {
         let path = poimen_core::settings::config_path(home.path());
         let text = std::fs::read_to_string(path).unwrap();
         assert!(!rows(&text).remove_finished_worktrees);
+    }
+
+    #[test]
+    fn an_invalid_start_gate_threshold_is_a_settings_warning() {
+        let s = rows(r#"{"limits":{"startGate":{"fiveHour":101,"sevenDay":90}}}"#);
+        assert_eq!(
+            s.warnings,
+            ["limits.startGate.fiveHour must be a number from 1 to 100; using 80"]
+        );
     }
 
     #[test]

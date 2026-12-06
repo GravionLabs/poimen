@@ -180,3 +180,7 @@ The compatibility is not covered for a release more than one behind.
   A remote machine's server polls its own accounts, the local one forwards nothing.
   The Keychain item of a named directory is `Claude Code-credentials-<first 8 hex of sha256(dir)>` (to confirm on a Mac); the app's status bar still polls on its own (`usage_claude`) until #1512.
   Tests: `limits.rs` (backoff, change detection), `tests/limits.rs` (stubbed `LimitSource`, `Server::limits_sweeper`).
+- Start gate (ADR 0033, #1510): `poimen-core/src/limit_gate.rs` (`start_gate`, pure) refuses a start at the threshold of a window of the account, with the window, use and reset time; no reading, one with an error or one older than 30 minutes allows it and the caller logs it.
+  Callers: MCP `start_agent` (`poimen-console/src/mcp/limit_gate.rs`, over `limits.get`, before anything is asked or created; an older server has no gate; logs to stderr) and the scheduler (`Shared::start_gate`: a script of harness `claude`, a command whose program is `claude`; the due time is skipped with the reason, logs to `server.log`).
+  Both start on the `default` account; a program other than `claude` is never gated.
+  Not gated: app starts, `prompt_agent`, and the scripts of remote machines, which an app starts.

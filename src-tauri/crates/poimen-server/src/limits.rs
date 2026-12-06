@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use poimen_core::accounts;
+use poimen_core::limit_gate::{self, StartGate};
 use poimen_core::usage::{self, Login, Window};
 use poimen_protocol::{
     AccountLimits, AgentStatus, DEFAULT_ACCOUNT, Event, LimitReading, LimitsSnapshot,
@@ -211,6 +212,26 @@ impl Shared {
         }
         if changed {
             notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
+        }
+    }
+}
+
+impl Shared {
+    /// The start gate (#1510) of an agent of `account`: `Err` with the reason at its threshold.
+    /// Without a valid reading the start is allowed and logged; `what` names it in the log.
+    pub(crate) fn start_gate(&self, account: &str, what: &str) -> Result<(), String> {
+        let snapshot = lock(&self.limits.state).snapshot();
+        let found = snapshot.accounts.iter().find(|a| a.account == account);
+        let thresholds = limit_gate::thresholds_in(self.home.as_deref());
+        match limit_gate::start_gate_now(found, &thresholds) {
+            StartGate::Open => Ok(()),
+            StartGate::Unknown(why) => {
+                self.log("limits", &format!("start gate: {why}; {what} is allowed"));
+                Ok(())
+            }
+            StartGate::Refused(reason) => Err(format!(
+                "the account is at its limit for new agents: {reason}"
+            )),
         }
     }
 }
