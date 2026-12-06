@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
-import { TestBed, getTestBed } from "@angular/core/testing";
+import { DeferBlockState, TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EditorTabs } from "../core/editor-tabs";
@@ -11,7 +11,9 @@ import { Deliver } from "../deliver/deliver";
 import { TaskLog } from "../core/task-log";
 import { UiState } from "../core/ui-state";
 import { Subagents } from "../core/transcripts";
-import { parseStatus, type DeliverCard } from "../deliver/deliver-status";
+import { parseStatus, type DeliverCard, type DeliverStatus } from "../deliver/deliver-status";
+import { By } from "@angular/platform-browser";
+import { buildRunFlow } from "../core/run-flow";
 import { BottomPanel } from "./bottom-panel";
 import { FlowView } from "./flow-view";
 import { choose, optionLabels, shown } from "../../testing/select";
@@ -91,7 +93,7 @@ describe("BottomPanel empty states", () => {
             openFlow: vi.fn(),
           },
         },
-        { provide: Deliver, useValue: { cards, openUrl: vi.fn() } },
+        { provide: Deliver, useValue: { cards, openUrl: vi.fn(), tokensOf: signal(() => null) } },
         { provide: TaskLog, useValue: { lines: signal([]) } },
         {
           provide: SpacesStore,
@@ -185,6 +187,67 @@ describe("BottomPanel empty states", () => {
       settle,
     );
     expect(shown(select)).toContain("older");
+  });
+
+  describe("run graph of a script pane (#1695)", () => {
+    const ev = (type: string, task: string, extra: Record<string, unknown> = {}) => ({
+      type,
+      tone: "neutral",
+      task,
+      ts: "2026-12-05T10:00:00.000Z",
+      ...extra,
+    });
+    const card = (events: unknown[]): DeliverCard => {
+      const status = parseStatus({
+        v: 1,
+        run: "a",
+        status: "running",
+        tasks: [],
+        finished: {},
+        attentions: [],
+        needsYou: false,
+        links: [],
+        updated: new Date().toISOString(),
+        tone: "neutral",
+        host: { "poimen.terminal": "w1:p1" },
+        events,
+      });
+      if (typeof status === "string") throw new Error(status);
+      return { root: "/repo", run: "a", state: { kind: "ok", status } };
+    };
+    // The specs run without the signal-input transform: the input is read where the panel binds it.
+    const nodeCount = (panel: ReturnType<typeof render>) => {
+      expect(panel.fixture.debugElement.query(By.directive(FlowView))).not.toBeNull();
+      const bound = (
+        panel.fixture.componentInstance as unknown as {
+          flowRun: () => { status: DeliverStatus; root: string } | null;
+        }
+      ).flowRun();
+      return bound ? buildRunFlow(bound.status, bound.root, Date.now()).nodes.length : -1;
+    };
+
+    it("draws the run for a script pane and grows with new events", async () => {
+      const cards = signal([card([ev("task.started", "t1", { subject: "PBI one" })])]);
+      const panel = render("flow", pane({ cwd: "/repo" }), false, cards);
+      expect(panel.text()).toBeUndefined();
+      const [block] = await panel.fixture.getDeferBlocks();
+      await block!.render(DeferBlockState.Complete);
+      expect(nodeCount(panel)).toBe(2);
+      cards.set([
+        card([
+          ev("task.started", "t1", { subject: "PBI one" }),
+          ev("step.started", "t1", { step: "implement" }),
+        ]),
+      ]);
+      panel.fixture.detectChanges();
+      expect(nodeCount(panel)).toBe(3);
+    });
+
+    it("keeps the empty text for a pane without a run", () => {
+      const panel = render("flow", pane({ cwd: "/repo" }), false, signal<DeliverCard[]>([]));
+      expect(panel.text()).toBeDefined();
+      expect(panel.fixture.debugElement.query(By.directive(FlowView))).toBeNull();
+    });
   });
 
   it("waits for the session of a known agent, on both tabs", () => {

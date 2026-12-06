@@ -1,9 +1,14 @@
-<f-flow fDraggable class="flow" aria-label="Agent flow" (fFullRendered)="fit(false)">
+<f-flow
+  fDraggable
+  class="flow"
+  [attr.aria-label]="run() ? 'Run flow' : 'Agent flow'"
+  (fFullRendered)="fit(false)"
+>
   <f-background>
     <f-circle-pattern />
   </f-background>
   <f-canvas fZoom [fZoomMinimum]="0.25" [fZoomMaximum]="1.8">
-    @for (edge of graph().edges; track edge.id) {
+    @for (edge of edges(); track edge.id) {
       <f-connection
         [fConnectionId]="edge.id"
         [fSourceId]="'out:' + edge.from"
@@ -17,6 +22,55 @@
       >
         <f-connection-marker-arrow />
       </f-connection>
+    }
+    @for (item of runNodes(); track item.node.id) {
+      <div
+        fNode
+        class="node run-node"
+        [class]="'node run-node ' + item.node.kind + ' tone-' + item.node.tone"
+        [class.running]="item.node.running"
+        [fNodeId]="item.node.id"
+        [fNodePosition]="item.position"
+        [fNodeSize]="{ width: width, height: height }"
+        [fNodeDraggingDisabled]="true"
+        [fNodeSelectionDisabled]="true"
+        [fConnectOnNode]="false"
+        [attr.aria-label]="item.node.title + ', ' + item.node.kind + ', ' + item.node.label"
+      >
+        @if (item.node.kind !== "run") {
+          <span
+            fConnector
+            fConnectorType="target"
+            class="dot in"
+            [class.vertical]="direction() === 'TB'"
+            [fConnectorId]="'in:' + item.node.id"
+            [fConnectorConnectableSide]="inSide()"
+            [fConnectorDisabled]="true"
+          ></span>
+        }
+        <div class="row">
+          <span class="kind">{{ item.node.kind }}</span>
+          <span class="status" [attr.data-tone]="item.node.tone">{{ item.node.label }}</span>
+        </div>
+        <div class="title">{{ item.node.title }}</div>
+        <div class="meta">
+          @if (runDuration(item.node); as d) {
+            <span>{{ d }}</span>
+          }
+          @if (item.node.detail) {
+            <span>{{ item.node.detail }}</span>
+          }
+        </div>
+        <span
+          fConnector
+          fConnectorType="source"
+          class="dot out"
+          [class.vertical]="direction() === 'TB'"
+          [fConnectorId]="'out:' + item.node.id"
+          [fConnectorConnectableSide]="outSide()"
+          [fConnectorDisabled]="true"
+        ></span>
+      </div>
     }
     @for (item of nodes(); track item.node.id) {
       <div

@@ -1,0 +1,198 @@
+{
+  "v": 1,
+  "run": "deliver-1",
+  "status": "running",
+  "tasks": [],
+  "finished": {},
+  "attentions": [],
+  "needsYou": false,
+  "links": [],
+  "updated": "2026-12-05T10:15:20.000Z",
+  "tone": "neutral",
+  "host": {
+    "poimen.terminal": "w1:p1"
+  },
+  "subject": {
+    "kind": "github.milestone",
+    "id": "M020",
+    "title": "M020"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "ts": "2026-12-05T10:00:00.000Z",
+      "type": "run.started",
+      "tone": "neutral"
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-05T10:00:05.000Z",
+      "type": "task.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "subject": "feat(flow): a PBI"
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-05T10:00:06.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "implement"
+    },
+    {
+      "seq": 4,
+      "ts": "2026-12-05T10:05:00.000Z",
+      "type": "step.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "step": "implement",
+      "outcome": "succeeded"
+    },
+    {
+      "seq": 5,
+      "ts": "2026-12-05T10:05:01.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "review"
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-05T10:07:00.000Z",
+      "type": "step.finished",
+      "tone": "warning",
+      "task": "issue-1632",
+      "step": "review",
+      "outcome": "failed"
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-05T10:07:01.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "fix"
+    },
+    {
+      "seq": 8,
+      "ts": "2026-12-05T10:10:00.000Z",
+      "type": "step.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "step": "fix",
+      "outcome": "succeeded"
+    },
+    {
+      "seq": 9,
+      "ts": "2026-12-05T10:10:01.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "review"
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-05T10:11:40.000Z",
+      "type": "step.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "step": "review",
+      "outcome": "succeeded"
+    },
+    {
+      "seq": 11,
+      "ts": "2026-12-05T10:11:41.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "checks"
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-05T10:13:20.000Z",
+      "type": "step.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "step": "checks",
+      "outcome": "succeeded"
+    },
+    {
+      "seq": 13,
+      "ts": "2026-12-05T10:13:21.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1632",
+      "step": "merge"
+    },
+    {
+      "seq": 14,
+      "ts": "2026-12-05T10:13:50.000Z",
+      "type": "step.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "step": "merge",
+      "outcome": "succeeded"
+    },
+    {
+      "seq": 15,
+      "ts": "2026-12-05T10:13:51.000Z",
+      "type": "task.finished",
+      "tone": "success",
+      "task": "issue-1632",
+      "outcome": "succeeded",
+      "text": "merged"
+    },
+    {
+      "seq": 16,
+      "ts": "2026-12-05T10:14:00.000Z",
+      "type": "task.started",
+      "tone": "neutral",
+      "task": "issue-1640",
+      "subject": "fix(x): another PBI"
+    },
+    {
+      "seq": 17,
+      "ts": "2026-12-05T10:14:01.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1640",
+      "step": "implement"
+    },
+    {
+      "seq": 18,
+      "ts": "2026-12-05T10:15:00.000Z",
+      "type": "step.finished",
+      "tone": "warning",
+      "task": "issue-1640",
+      "step": "implement",
+      "outcome": "failed"
+    },
+    {
+      "seq": 19,
+      "ts": "2026-12-05T10:15:01.000Z",
+      "type": "task.finished",
+      "tone": "warning",
+      "task": "issue-1640",
+      "outcome": "skipped",
+      "reason": "set-aside",
+      "text": "set aside: needs a decision"
+    },
+    {
+      "seq": 20,
+      "ts": "2026-12-05T10:15:10.000Z",
+      "type": "task.started",
+      "tone": "neutral",
+      "task": "issue-1650",
+      "subject": "chore(y): waiting PBI"
+    },
+    {
+      "seq": 21,
+      "ts": "2026-12-05T10:15:11.000Z",
+      "type": "step.started",
+      "tone": "neutral",
+      "task": "issue-1650",
+      "step": "implement"
+    }
+  ]
+}
