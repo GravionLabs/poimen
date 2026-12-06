@@ -347,7 +347,12 @@
       </button>
     </fieldset>
 
-    <hx-field label="Prompt" data-testid="field-prompt" [error]="errors().fields['prompt']">
+    <hx-field
+      class="prompt"
+      label="Prompt"
+      data-testid="field-prompt"
+      [error]="errors().fields['prompt']"
+    >
       <textarea
         hx-input
         size="small"

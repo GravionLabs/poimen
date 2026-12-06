@@ -212,6 +212,22 @@ describe("the script editor", () => {
     });
   });
 
+  it("gives the prompt its rows of height, not the height of a one-line input", async () => {
+    const view = await render();
+    await view.open("a");
+    expect(view.$<HTMLTextAreaElement>("[name=prompt]").rows).toBe(12);
+    // jsdom has no layout: the global height rule of the one-line inputs is read from the stylesheet.
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(
+      /:where\(\.hx-input\.hx-input-sm:not\(\.hx-input-group\):not\(textarea\)\) \{\s*height: var\(--control-height\)/,
+    );
+    expect(css).not.toMatch(/:not\(\.hx-input-group\)\) \{\s*height: var\(--control-height\)/);
+    // The prompt field takes the height the form has left (no layout in jsdom: the rule is read).
+    const editorCss = readFileSync("src/app/scripts/script-editor.css", "utf8");
+    expect(editorCss).toMatch(/\.prompt \{[^}]*flex: 1/);
+    expect(view.$("[data-testid=field-prompt]").classList).toContain("prompt");
+  });
+
   it("keeps the form and the raw file in step, both ways", async () => {
     const view = await render();
     await view.open("a");

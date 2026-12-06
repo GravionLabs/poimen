@@ -1,6 +1,19 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   font-size: var(--h-font-size-sm);
+}
+/* The prompt is the last field: it takes the height the form has left (#1755). */
+.prompt {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.prompt .source {
+  flex: 1;
 }
 .toolbar,
 .row {
