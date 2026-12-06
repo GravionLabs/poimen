@@ -50,6 +50,13 @@ Notes on a change go here, not in `AGENTS.md`.
   `tasks/*` without the extension is `-32021`, an unknown id `-32602`; without the extension the tools are unchanged.
   `request_grant` tasks are #1601.
   Tests: `tests/mcp_tasks.rs`.
+- Events (#1302, ADR 0021, `mcp/events.rs`, `mcp/events_stream.rs`): `server/discover` lists `io.modelcontextprotocol/events` (`listChanged: false`); `events/list`, `events/poll` and `events/stream` need the `2026-07-28` `_meta`.
+  Events `terminal.status` (`terminals` or `space`, push only, `cursor: null`), `run.event` (`run`, `repository?`, `types?`, cursor `<run>:<seq>`) and `attention` (`space` push only, or `run`); no webhook.
+  The sources are those of `wait_any`: `RunTarget` and `watch_dirs` of `mcp/wait_any.rs` (core `LineTail`, a `notify` watcher) and the server's event subscription (opened before `terminal.list`).
+  `truncated`: the first `seq` the file holds is above `cursor + 1`, or the cursor is past the last `seq`; the cursor then becomes the last held position.
+  `serve_with` has a reader thread for the input and one scoped thread per `events/stream` (a cancel is `notifications/cancelled` with the request id; the end of the input cancels all); stream threads send to the one writer, so the input must be `Send + 'static`.
+  Read-only: no `authorize`, no write to a terminal.
+  Tests: `tests/mcp_events.rs` (stdio JSON-RPC through a pipe).
   Checked by hand on 2026-12-06 with a logging stdio server: Claude Code 2.1.337 and Copilot CLI 1.0.121 each send `server/discover` with `_meta` `protocolVersion` `2026-07-28` (client info and capabilities `roots`/`elicitation` or `sampling`/`elicitation`, no extensions), then, the probe not answered with a valid result by that fake, `initialize` with `2025-11-25` (answered by `2025-06-18` here) and `tools/list` without `_meta` revision.
 - `poimen skills install [--agent <id>] [--dry-run] [--json]` and `poimen skills uninstall [--agent <id>] [--json]` (#1345, `skills_install.rs`): write one stub `<topic>/SKILL.md` per guide (frontmatter `name`/`description`, body: run `poimen skills get <topic>`) into the skill directory of an agent: `skillsDir` of its harness (`poimen_core::harness`, defaults `~/.claude/skills`, `~/.copilot/skills`, `~/.config/opencode/skills`; a config entry without `skillsDir` has none).
   Without `--agent`: install for every harness whose directory or its parent (the agent's config directory) exists, uninstall where a manifest is.
