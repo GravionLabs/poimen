@@ -90,7 +90,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -am "chore(release): set version $VERSION [skip ci]"
-            git push origin HEAD:main
+            git push "https://x-access-token:${GH_TOKEN}@github.com/GravionLabs/homebrew-tap.git" HEAD:main
           }
 
       # Commits CHANGELOG.md to main, then tags that commit (create-version-tag runs inside gh-release; a tag created
@@ -538,3 +538,98 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  # Homebrew (#1025): after a published stable release, Casks/poimen.rb of GravionLabs/homebrew-tap gets the version
+  # and the SHA-256 of the arm64 .dmg (scripts/homebrew-cask.sh), pushed to the tap's main with a token of the
+  # GravionLabs CI app (CI_APP_ID, CI_APP_PRIVATE_KEY; the app is installed on the tap). A beta dispatch is the dry run:
+  # it renders the cask from its own .dmg artifact with the numeric part of its version, fetches the token and shows
+  # the diff against the tap without pushing. An rc gets no cask.
+  homebrew:
+    name: Homebrew cask
+    needs: [release, prerelease, installers, publish]
+    if: ${{ !cancelled() && ((needs.release.outputs.version != '' && needs.publish.result == 'success') || (needs.prerelease.outputs.channel == 'beta' && needs.installers.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the release's SHA256SUMS and the beta artifact
+    env:
+      STABLE: ${{ needs.release.outputs.version }}
+      BETA: ${{ needs.prerelease.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Test the cask script
+        run: bash scripts/homebrew-cask.test.sh
+
+      - name: Download the beta installers
+        if: ${{ env.BETA != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers-aarch64-apple-darwin
+          path: beta
+
+      - name: Checksum of the .dmg
+        id: dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -n "$STABLE" ]; then
+            # The published release's SHA256SUMS (job checksums) lists the .dmg by its bare name.
+            gh release download "v$STABLE" --pattern SHA256SUMS --dir sums --repo "$GITHUB_REPOSITORY"
+            sha="$(awk -v f="poimen_${STABLE}_aarch64.dmg" '$2 == f { print $1 }' sums/SHA256SUMS)"
+            version="$STABLE"
+          else
+            dmg="$(find beta -name '*.dmg' -print -quit)"
+            [ -n "$dmg" ] || { echo "no .dmg in the beta artifact" >&2; exit 1; }
+            sha="$(sha256sum "$dmg" | cut -d' ' -f1)"
+            version="${BETA%%-*}"
+          fi
+          [ -n "$sha" ] || { echo "no checksum of the .dmg" >&2; exit 1; }
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        id: app
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: GravionLabs
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: GravionLabs/homebrew-tap
+          token: ${{ steps.app.outputs.token }}
+          path: tap
+          persist-credentials: false
+
+      - name: Bump the cask
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          VERSION: ${{ steps.dmg.outputs.version }}
+          SHA256: ${{ steps.dmg.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p tap/Casks
+          bash scripts/homebrew-cask.sh "$VERSION" "$SHA256" > tap/Casks/poimen.rb
+          cd tap
+          git add Casks/poimen.rb
+          git diff --cached --stat
+          git diff --cached
+          if [ -z "$STABLE" ]; then
+            echo "dry run (beta $BETA): nothing pushed"
+            exit 0
+          fi
+          if git diff --cached --quiet; then
+            echo "the cask already has $VERSION"
+            exit 0
+          fi
+          user_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git commit -m "poimen $VERSION"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/GravionLabs/homebrew-tap.git" HEAD:main
