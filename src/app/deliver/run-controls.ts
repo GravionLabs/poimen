@@ -7,7 +7,8 @@ import {
   HxForm,
   HxInput,
   HxMessage,
-  HxToggleButton,
+  HxRadio,
+  HxSelect,
 } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { outcomeText, type Attention, type GroupRun } from "./deliver-status";
@@ -36,7 +37,8 @@ interface Shown {
     HxForm,
     HxInput,
     HxMessage,
-    HxToggleButton,
+    HxRadio,
+    HxSelect,
     ReactiveFormsModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +46,16 @@ interface Shown {
   styles: `
     :host {
       display: block;
+    }
+    .answer {
+      display: flex;
+      flex-direction: column;
+      gap: var(--h-space-4);
+    }
+    .choice {
+      display: flex;
+      gap: var(--h-space-2);
+      align-items: center;
     }
     .row {
       display: flex;
@@ -60,7 +72,11 @@ interface Shown {
 })
 export class RunControls {
   private readonly commands = inject(RunCommands);
-  /** `@Input()` and not `input()`: the specs compile with JIT and no signal-input transform. */
+  /**
+   * The same run for the whole life of the controls: the parent keys them by `run.key`, so an open
+   * confirmation or a typed answer never goes to another run. `@Input()` and not `input()`: the
+   * specs compile with JIT and no signal-input transform.
+   */
   @Input({ required: true }) run!: GroupRun;
   /** Set: the answer field of this attention; unset: the stop controls of the run. */
   @Input() attention: Attention | null = null;
@@ -149,10 +165,10 @@ export class RunControls {
     }
   }
 
-  /** Picks a choice, or unpicks it again. */
-  protected pick(choice: string, on: boolean): void {
-    this.choice.set(on ? choice : "");
-    this.form.setValue({ text: on ? choice : "" });
+  /** Picks a choice as the answer; "" unpicks it. */
+  protected pick(choice: string): void {
+    this.choice.set(choice);
+    this.form.setValue({ text: choice });
   }
 
   protected async answer(hxForm: HxForm): Promise<void> {

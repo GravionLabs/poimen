@@ -3,6 +3,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../core/tauri.mock";
+import { choose } from "../../testing/select";
 import { parseStatus, type Attention, type DeliverStatus, type GroupRun } from "./deliver-status";
 import {
   dialogOf,
@@ -179,6 +180,31 @@ describe("answer field", () => {
     expect(
       [...el.querySelectorAll("[data-testid=choice]")].map((c) => c.textContent?.trim()),
     ).toEqual(["a", "b"]);
+    const group = el.querySelector("[role=radiogroup]")!;
+    const label = document.getElementById(group.getAttribute("aria-labelledby")!);
+    expect(label?.textContent?.trim()).toBe("Choices");
+    expect(group.querySelectorAll("input[type=radio]").length).toBe(2);
+  });
+
+  it("offers six or more choices as a select and sends the picked one", async () => {
+    const choices = ["a", "b", "c", "d", "e", "f"];
+    const { el, show } = await render(groupRun(), { ...a(), choices });
+    expect(el.querySelector("input[type=radio]")).toBeNull();
+    await choose(el.querySelector("hx-select")!, "c", show);
+    expect((q(el, "answer-text") as HTMLInputElement).value).toBe("c");
+    q(el, "answer-send")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({
+        request: {
+          type: "attention.answer",
+          attention: "a1",
+          text: "c",
+          choice: "c",
+        },
+      }),
+    );
   });
 
   it("is not there without accepts, or for an attention that does not need you", async () => {
@@ -189,7 +215,7 @@ describe("answer field", () => {
 
   it("sends the text and the picked choice, then waits for the run", async () => {
     const { el, show } = await render(groupRun(), a());
-    el.querySelectorAll<HTMLElement>("[data-testid=choice] button")[1]!.click();
+    el.querySelectorAll<HTMLElement>("[data-testid=choice] input")[1]!.click();
     await show();
     const input = q(el, "answer-text") as HTMLInputElement;
     expect(input.value).toBe("b");
@@ -352,13 +378,14 @@ describe("one command at a time and the choice", () => {
   it("drops the picked choice when the text is edited", async () => {
     const att = (parseStatus(raw()) as DeliverStatus).attentions[0]!;
     const { el, show } = await render(groupRun(), att);
-    el.querySelector<HTMLElement>("[data-testid=choice] button")!.click();
+    el.querySelector<HTMLElement>("[data-testid=choice] input")!.click();
     await show();
     const input = q(el, "answer-text") as HTMLInputElement;
     expect(input.value).toBe("a");
     input.value = "no, reject";
     input.dispatchEvent(new Event("input"));
     await show();
+    expect(el.querySelector("[data-testid=choice] input:checked")).toBeNull();
     q(el, "answer-send")!.click();
     await show();
     expect(tauri.invoke).toHaveBeenCalledWith("deliver_run_command", {

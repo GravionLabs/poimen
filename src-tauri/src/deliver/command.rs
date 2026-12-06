@@ -16,6 +16,9 @@ const ISSUER_ID: &str = "poimen";
 /// The command types poimen offers a control for.
 const TYPES: [&str; 2] = ["run.stop", "attention.answer"];
 
+/// The size limit of a command file in the `jsonl-file` binding; a writer may ignore a larger one.
+const MAX_BYTES: usize = 16384;
+
 /// What the user asked for; the rest of the command (`v`, `id`, `ts`, `run`, `issuer`) is poimen's.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -85,8 +88,18 @@ pub fn body(request: &Request, run: &str, id: &str, ts: &str) -> Result<Value, S
 
 /// Writes `command` as `<dir>/<id>.json` atomically: a temporary name in the same directory,
 /// then rename. A temporary name does not end in `.json`, so a writer polling the directory
-/// never reads a half-written file.
+/// never reads a half-written file. A command over `MAX_BYTES` is refused and writes nothing.
 pub fn write_atomic(dir: &Path, id: &str, command: &Value) -> std::io::Result<PathBuf> {
+    let content = format!("{command}\n");
+    if content.len() > MAX_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "too long: {} bytes, a command has at most {MAX_BYTES}",
+                content.len()
+            ),
+        ));
+    }
     std::fs::create_dir_all(dir)?;
     let target = dir.join(format!("{id}.json"));
     let temp = dir.join(format!(".{id}.tmp"));
@@ -95,8 +108,7 @@ pub fn write_atomic(dir: &Path, id: &str, command: &Value) -> std::io::Result<Pa
             .write(true)
             .create_new(true)
             .open(&temp)?;
-        file.write_all(command.to_string().as_bytes())?;
-        file.write_all(b"\n")?;
+        file.write_all(content.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(&temp, &target)
     })();

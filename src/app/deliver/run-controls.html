@@ -9,21 +9,40 @@
       [formGroup]="form"
       (ngSubmit)="answer(hxForm)"
     >
-      @if (a.choices?.length) {
-        <div class="row" role="group" aria-label="Choices" data-testid="choices">
-          @for (option of a.choices; track option) {
-            <hx-toggle-button
+      @if (a.choices; as options) {
+        @if (options.length > 5) {
+          <hx-field label="Choices">
+            <hx-select
               size="small"
-              data-testid="choice"
-              [onLabel]="option"
-              [offLabel]="option"
-              [ariaLabel]="option"
-              [value]="choice() === option"
+              ariaLabel="Choices"
+              placeholder="Select a choice"
+              data-testid="choices"
+              showClear
+              [filter]="options.length >= 10"
+              [options]="options"
+              [value]="choice() || null"
               [disabled]="busy()"
-              (valueChange)="pick(option, $event)"
+              (valueChange)="pick($event ?? '')"
             />
-          }
-        </div>
+          </hx-field>
+        } @else if (options.length > 0) {
+          <hx-field label="Choices" group data-testid="choices">
+            @for (option of options; track option) {
+              <label class="choice" data-testid="choice">
+                <input
+                  type="radio"
+                  hx-radio
+                  name="choice"
+                  [value]="option"
+                  [checked]="choice() === option"
+                  [disabled]="busy()"
+                  (change)="pick(option)"
+                />
+                {{ option }}
+              </label>
+            }
+          </hx-field>
+        }
       }
       @if (shown(); as s) {
         @if (isError(s)) {

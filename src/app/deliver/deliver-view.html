@@ -349,15 +349,20 @@
           <span data-testid="run-started-by">started by {{ by }}</span>
         }
       </p>
-      <app-run-controls [run]="run" />
-      @for (a of alerts(run.status); track a.id) {
-        <p class="hint" data-testid="alert-text">
-          {{ outcomeText(a) ?? a.reason }}
-        </p>
-        <app-run-controls [run]="run" [attention]="a" />
+      <!-- Keyed by the run: the controls of one run never turn into those of another. -->
+      @for (r of [run]; track r.key) {
+        <app-run-controls [run]="r" />
+        @for (a of alerts(r.status); track a.id) {
+          <p class="hint" data-testid="alert-text">
+            {{ outcomeText(a) ?? a.reason }}
+          </p>
+          <app-run-controls [run]="r" [attention]="a" />
+        }
       }
     } @else {
-      <app-run-controls [run]="cardRun(g)" />
+      @for (r of [cardRun(g)]; track r.key) {
+        <app-run-controls [run]="r" />
+      }
     }
 
     <footer>

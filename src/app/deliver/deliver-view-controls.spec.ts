@@ -119,4 +119,79 @@ describe("run controls on the Runs view (#747)", () => {
       expect.objectContaining({ run: "loop" }),
     );
   });
+
+  const milestone = () =>
+    JSON.parse(readFileSync("src/app/deliver/fixtures/events-milestone.json", "utf8")) as Record<
+      string,
+      unknown
+    >;
+  const started = (hour: string) => [
+    {
+      seq: 1,
+      ts: `2026-11-08T${hour}:00:00.000Z`,
+      type: "run.started",
+      tone: "neutral",
+    },
+  ];
+  /** Two running runs of one subject; then the newer one, which the card shows, finishes. */
+  async function swapCardRun(extra: object, before: (el: HTMLElement) => void) {
+    const { el, deliver, show } = await render();
+    const older = {
+      ...milestone(),
+      ...extra,
+      run: "older",
+      events: started("10"),
+    };
+    const newer = {
+      ...milestone(),
+      ...extra,
+      run: "newer",
+      events: started("11"),
+    };
+    deliver.apply("/r", { kind: "events", runs: [older, newer] });
+    deliver.now.set(AT);
+    await show();
+    before(el);
+    await show();
+    const finished = { ...newer, status: "finished", outcome: "succeeded" };
+    const swap = async () => {
+      deliver.apply("/r", { kind: "events", runs: [older, finished] });
+      await show();
+    };
+    return { el, show, swap };
+  }
+
+  it("close an open Stop now confirmation when the card turns to another run", async () => {
+    const { el, show, swap } = await swapCardRun({ accepts: ["run.stop"] }, (e) =>
+      e.querySelector<HTMLElement>("[data-testid=running] [data-testid=stop-now]")!.click(),
+    );
+    expect(el.querySelector("[data-testid=stop-confirm]")).not.toBeNull();
+    await swap();
+    expect(el.querySelector("[data-testid=stop-confirm]")).toBeNull();
+    tauri.answer("deliver_run_command", () => "c1");
+    el.querySelector<HTMLElement>("[data-testid=running] [data-testid=stop-after]")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({ run: "older" }),
+    );
+  });
+
+  it("drop a typed answer when the card turns to another run with the same attention", async () => {
+    const answer = (e: HTMLElement) =>
+      e.querySelector<HTMLInputElement>("[data-testid=running] [data-testid=answer-text]")!;
+    const { el, swap } = await swapCardRun(
+      {
+        accepts: ["attention.answer"],
+        attentions: [{ id: "a1", reason: "needs-decision", needsYou: true }],
+      },
+      (e) => {
+        answer(e).value = "for the newer run";
+        answer(e).dispatchEvent(new Event("input"));
+      },
+    );
+    expect(answer(el).value).toBe("for the newer run");
+    await swap();
+    expect(answer(el).value).toBe("");
+  });
 });

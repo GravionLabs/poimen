@@ -121,6 +121,19 @@ fn send_writes_one_command_file_and_no_event_file() {
 }
 
 #[test]
+fn a_command_of_the_size_limit_is_written_and_a_larger_one_writes_nothing() {
+    let dir = TestDir::new("command-size");
+    let target = dir.join("r1.commands");
+    // The file holds the text, its two quotes and the newline.
+    let fits = "x".repeat(16384 - 3);
+    let err = write_atomic(&target, "c1", &json!(format!("{fits}x"))).unwrap_err();
+    assert!(err.to_string().contains("too long"), "{err}");
+    assert!(!target.exists());
+    let path = write_atomic(&target, "c2", &json!(fits)).unwrap();
+    assert_eq!(std::fs::metadata(path).unwrap().len(), 16384);
+}
+
+#[test]
 fn ids_are_valid_and_differ() {
     let a = new_id();
     assert_ne!(a, new_id());
