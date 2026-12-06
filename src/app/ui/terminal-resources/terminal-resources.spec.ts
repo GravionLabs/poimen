@@ -49,12 +49,12 @@ async function setup(answers: Record<string, unknown>, terminalId = "t1") {
   TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: { invoke } }] });
   inlineTerminalResources();
   const fixture = TestBed.createComponent(TerminalResources);
-  fixture.componentRef.setInput("text", "340 MB");
   fixture.componentRef.setInput("terminalId", terminalId);
+  fixture.componentRef.setInput("label", "claude");
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const open = async () => {
-    el.querySelector<HTMLButtonElement>("button.open")?.click();
+    el.querySelector<HTMLButtonElement>("button.pane-resources")?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -66,6 +66,14 @@ async function setup(answers: Record<string, unknown>, terminalId = "t1") {
 const overlay = () => document.body.textContent ?? "";
 
 describe("the resources of a terminal row (#1611)", () => {
+  it("is an icon button named after the row (#1792)", async () => {
+    const { el } = await setup({});
+    const button = el.querySelector<HTMLButtonElement>("button.pane-resources")!;
+    expect(button.getAttribute("aria-label")).toBe("Processes of claude");
+    expect(button.querySelector("app-icon")).not.toBeNull();
+    expect(button.textContent?.trim()).toBe("");
+  });
+
   it("lists the processes and the last peaks of a local terminal on open", async () => {
     const { invoke, open } = await setup({
       terminal_processes: [proc(10, "claude", 300, 12.5), proc(11, "node", 40, 0)],
@@ -124,14 +132,13 @@ describe("the resources of a terminal row (#1611)", () => {
     expect(overlay()).not.toContain("peak");
   });
 
-  it("falls back to plain text on an older server", async () => {
+  it("hides the button on an older server", async () => {
     const { el, open, fixture } = await setup({
       terminal_processes: new Error("unknown_method"),
     });
     await open();
     fixture.detectChanges();
     expect(el.querySelector("button")).toBeNull();
-    expect(el.textContent).toContain("340 MB");
   });
 
   it("shows the error of another failure", async () => {

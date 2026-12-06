@@ -306,7 +306,7 @@ export interface Segment {
   issue?: IssueChip;
   /** A repository line of a multi-repo space (#1439): the repository's name. */
   repo?: string;
-  /** `memory` and `cpu` tokens of a terminal row: the terminal whose processes and peak open on a click (#1611). */
+  /** `memory` and `cpu` tokens of a terminal row: the terminal whose processes and peak the row's activity button opens (#1611, #1792). */
   terminalId?: string;
   /** The token that made the segment (`branch`, `dir`, `dirty`, …); absent for `state_icon`. */
   token?: string;

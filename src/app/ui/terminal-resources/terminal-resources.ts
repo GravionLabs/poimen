@@ -17,6 +17,7 @@ import {
 } from "../../core/terminal-resources";
 import { TauriBridge } from "../../core/tauri";
 import { memoryText } from "../../sidebar/spaces";
+import { Icon } from "../icon/icon";
 
 /** A last peak of a terminal: its label, value, time and the largest processes then. */
 export interface PeakRow {
@@ -42,49 +43,22 @@ export function peakRows(resources: TerminalResourcesResult): PeakRow[] {
 }
 
 /**
- * The memory or CPU value of a terminal row as a button that opens a small popover (#1611): the
- * processes of the terminal's tree and its last peak with the time and the largest processes.
- * Both are read when it opens. A server too old to answer (`unknown_method`) leaves the value
- * as plain text from then on, and a value that is absent shows nothing.
+ * The activity button of a terminal row (#1792) that opens a small popover (#1611): the processes
+ * of the terminal's tree and its last peak with the time and the largest processes. Both are read
+ * when it opens. Memory and CPU of the row are text beside it, as in the space line (#1763). A
+ * server too old to answer (`unknown_method`) hides the button from then on.
  */
 @Component({
   selector: "app-terminal-resources",
-  imports: [DatePipe, HxButton, HxPopover, HxTooltip],
+  imports: [DatePipe, HxButton, HxPopover, HxTooltip, Icon],
   templateUrl: "./terminal-resources.html",
   styles: `
     :host {
       display: contents;
     }
-    .open {
-      min-height: 0;
-      height: auto;
-      padding: 0;
-      font: inherit;
-    }
-    /* The look of the sidebar text tokens, which the card styles do not reach in here. */
-    .text {
-      min-width: 0;
-      overflow: hidden;
+    .pane-resources {
+      flex: none;
       color: var(--h-text-muted-color);
-      font-size: var(--h-font-size-xs);
-      font-style: italic;
-      line-height: 14px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    :host-context(.row.active) .text {
-      color: var(--h-text-color);
-    }
-    :host-context(.chips) .text {
-      height: 16px;
-      padding: 0 calc(var(--h-space-1) * 1.5);
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--h-text-muted-color) 18%, transparent);
-      font-style: normal;
-      line-height: 16px;
-    }
-    .dim {
-      opacity: 0.7;
     }
     h4 {
       margin: 0 0 var(--h-space-1);
@@ -109,12 +83,10 @@ export function peakRows(resources: TerminalResourcesResult): PeakRow[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TerminalResources {
-  /** The shown value (`340 MB`, `12%`). */
-  @Input({ required: true }) text!: string;
   /** The terminal, qualified with its machine for a remote one. */
   @Input({ required: true }) terminalId!: string;
-  @Input() tip = "";
-  @Input() dim = false;
+  /** The name of the terminal row, for the button's label. */
+  @Input({ required: true }) label!: string;
   @Input() tabbable = false;
   @ViewChild("pop") private pop?: HxPopover;
 

@@ -48,6 +48,7 @@ import {
   spaceCpu,
   spaceMemory,
   stateLabel,
+  type Line,
   type Segment,
 } from "./spaces";
 
@@ -463,6 +464,11 @@ export class SpaceCard {
 
   protected toggle(): void {
     this.ui.setCardCollapsed(this.id(), !this.collapsed());
+  }
+
+  /** The terminal whose processes the row's activity button opens: one with memory or CPU (#1792). */
+  protected paneResources(lines: readonly Line[]): string | undefined {
+    return lines.flat().find((seg) => seg.terminalId)?.terminalId;
   }
 
   protected row(node: HxTreeNode): Extract<SpaceData, { kind: "pane" }> {
