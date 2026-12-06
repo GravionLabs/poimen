@@ -84,7 +84,7 @@ fn the_file_is_written_whole_under_its_final_name_and_leaves_no_temporary() {
 }
 
 #[test]
-fn a_command_id_is_never_overwritten_by_another_write() {
+fn a_second_write_of_a_command_id_replaces_the_first() {
     let dir = TestDir::new("command-twice");
     let target = dir.join("r1.commands");
     write_atomic(&target, "c1", &json!({"n": 1})).unwrap();

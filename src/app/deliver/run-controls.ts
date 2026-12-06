@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from "@angular/core";
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
 import {
   HxButton,
   HxField,
@@ -36,6 +37,7 @@ interface Shown {
     HxInput,
     HxMessage,
     HxToggleButton,
+    ReactiveFormsModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./run-controls.html",
@@ -51,8 +53,8 @@ interface Shown {
     }
     .outcome {
       margin: var(--h-space-1) 0 0;
-      font-size: var(--h-font-size-sm, 0.85em);
-      opacity: 0.8;
+      font-size: var(--h-font-size-sm);
+      color: var(--h-text-muted-color);
     }
   `,
 })
@@ -64,10 +66,15 @@ export class RunControls {
   @Input() attention: Attention | null = null;
 
   protected readonly confirming = signal(false);
-  protected readonly text = signal("");
+  /** The answer: anything but blank. */
+  protected readonly form = new FormGroup({
+    text: new FormControl("", {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/\S/)],
+    }),
+  });
+  /** The picked choice; editing the text drops it: the command never carries a contradicting one. */
   protected readonly choice = signal("");
-  /** The answer was sent empty: the field says what is missing. */
-  protected readonly missing = signal(false);
   /** A write is under way: the control stays off until it is done. */
   protected readonly sending = signal(false);
 
@@ -93,6 +100,11 @@ export class RunControls {
   /** The outcome of the latest command of this control, from the run's events. */
   protected shown(): Shown | null {
     return this.shownOf(this.commands.latest(this.run.card.run, this.control()));
+  }
+
+  /** The command did not get through: shown as an error, in the answer form above its button. */
+  protected isError(s: Shown): boolean {
+    return s.state === "rejected" || s.state === "failed";
   }
 
   /** A command of this control is on its way or not yet answered by the run. */
@@ -137,29 +149,20 @@ export class RunControls {
     }
   }
 
-  /** Editing the text drops a picked choice: the command never carries a contradicting one. */
-  protected setText(event: Event): void {
-    this.text.set((event.target as HTMLInputElement).value);
-    this.missing.set(false);
-    this.choice.set("");
-  }
-
   /** Picks a choice, or unpicks it again. */
   protected pick(choice: string, on: boolean): void {
     this.choice.set(on ? choice : "");
-    this.text.set(on ? choice : "");
-    this.missing.set(false);
+    this.form.setValue({ text: on ? choice : "" });
   }
 
-  protected async answer(event?: Event): Promise<void> {
-    event?.preventDefault();
+  protected async answer(hxForm: HxForm): Promise<void> {
     const a = this.attention;
-    const text = this.text().trim();
     if (!a || this.busy()) return;
-    if (!text) {
-      this.missing.set(true);
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
       return;
     }
+    const text = this.form.getRawValue().text.trim();
     const choice = this.choice();
     this.sending.set(true);
     try {
@@ -179,7 +182,8 @@ export class RunControls {
     }
     // The text stays when the write failed, so the answer is not lost.
     if (this.shown()?.state !== "failed") {
-      this.text.set("");
+      this.form.reset();
+      hxForm.reset();
       this.choice.set("");
     }
   }

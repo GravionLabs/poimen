@@ -357,7 +357,7 @@
         <app-run-controls [run]="run" [attention]="a" />
       }
     } @else {
-      <app-run-controls [run]="g.runs[0]" />
+      <app-run-controls [run]="cardRun(g)" />
     }
 
     <footer>
@@ -459,6 +459,9 @@
                 <span class="hint note" data-testid="note">{{ n }}</span>
               }
             </div>
+            @if (r.key !== cardRun(g).key) {
+              <app-run-controls [run]="r" />
+            }
             @if (lineOpen) {
               <div class="details" data-testid="details">
                 @if (isRunning(r)) {

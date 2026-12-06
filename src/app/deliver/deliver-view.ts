@@ -209,6 +209,11 @@ export class DeliverView {
     return runningRun(group, this.deliver.now());
   }
 
+  /** The run whose controls the card shows; every other run has its own on its timeline line. */
+  protected cardRun(group: RunGroup): GroupRun {
+    return this.running(group) ?? group.runs[0]!;
+  }
+
   /** `1.2M tokens` of a run (#896), with the four counts as the tooltip; null without a total. */
   protected tokens(run: GroupRun): { text: string; tip: string } | null {
     const t = this.deliver.tokensOf()(run.card);
@@ -246,7 +251,7 @@ export class DeliverView {
 
   /** The terminal of a group's running run, else of its newest run. */
   protected paneOf(group: RunGroup): string | undefined {
-    return this.deliver.paneOf((this.running(group) ?? group.runs[0]!).card);
+    return this.deliver.paneOf(this.cardRun(group).card);
   }
 
   /** The terminals poimen started for a task of a run, newest first (#745). */

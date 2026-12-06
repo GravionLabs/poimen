@@ -33,7 +33,12 @@ const AT = Date.parse("2026-11-08T12:00:00Z");
 async function render() {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [{ provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } }],
+    providers: [
+      {
+        provide: UI_STORAGE,
+        useValue: { getItem: () => null, setItem: () => {} },
+      },
+    ],
   });
   TestBed.overrideComponent(DeliverView, {
     set: {
@@ -48,7 +53,11 @@ async function render() {
     fixture.detectChanges();
   };
   await show();
-  return { el: fixture.nativeElement as HTMLElement, deliver: TestBed.inject(Deliver), show };
+  return {
+    el: fixture.nativeElement as HTMLElement,
+    deliver: TestBed.inject(Deliver),
+    show,
+  };
 }
 
 describe("run controls on the Runs view (#747)", () => {
@@ -57,7 +66,10 @@ describe("run controls on the Runs view (#747)", () => {
     const run = JSON.parse(
       readFileSync("src/app/deliver/fixtures/events-milestone.json", "utf8"),
     ) as Record<string, unknown>;
-    const read = (extra: object): DeliverRead => ({ kind: "events", runs: [{ ...run, ...extra }] });
+    const read = (extra: object): DeliverRead => ({
+      kind: "events",
+      runs: [{ ...run, ...extra }],
+    });
     deliver.apply("/r", read({}));
     deliver.now.set(AT);
     await show();
@@ -65,5 +77,46 @@ describe("run controls on the Runs view (#747)", () => {
     deliver.apply("/r", read({ accepts: ["run.stop"] }));
     await show();
     expect(el.querySelector("[data-testid=running] [data-testid=stop-after]")).not.toBeNull();
+  });
+
+  it("offer the stop of an older running run of the subject on its own line", async () => {
+    const { el, deliver, show } = await render();
+    const run = JSON.parse(
+      readFileSync("src/app/deliver/fixtures/events-milestone.json", "utf8"),
+    ) as Record<string, unknown>;
+    const newer = {
+      ...run,
+      run: "session",
+      events: [
+        {
+          seq: 1,
+          ts: "2026-11-08T11:00:00.000Z",
+          type: "run.started",
+          tone: "neutral",
+        },
+      ],
+    };
+    deliver.apply("/r", {
+      kind: "events",
+      runs: [{ ...run, run: "loop", accepts: ["run.stop"] }, newer],
+    });
+    deliver.now.set(AT);
+    await show();
+    expect(el.querySelector("[data-testid=stop-after]")).toBeNull();
+    el.querySelector<HTMLElement>("[data-testid=group-toggle]")!.click();
+    await show();
+    const lines = [...el.querySelectorAll("[data-testid=line]")];
+    expect(lines.map((l) => l.querySelector("[data-testid=stop-after]") !== null)).toEqual([
+      false,
+      true,
+    ]);
+    expect(el.querySelectorAll("[data-testid=stop-after]").length).toBe(1);
+    tauri.answer("deliver_run_command", () => "c1");
+    lines[1]!.querySelector<HTMLElement>("[data-testid=stop-after]")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({ run: "loop" }),
+    );
   });
 });

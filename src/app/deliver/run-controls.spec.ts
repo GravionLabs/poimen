@@ -209,19 +209,54 @@ describe("answer field", () => {
     expect(outcomeText(el)).toMatch(/^Answer to .*: sent, waiting for the run$/);
   });
 
-  it("sends nothing for an empty answer and says what is missing", async () => {
+  const typeAnswer = (el: HTMLElement, text: string) => {
+    const input = q(el, "answer-text") as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+  };
+  const MISSING = "Write an answer or pick a choice.";
+
+  it("says nothing is missing before the first send, nor after one that went through", async () => {
     const { el, show } = await render(groupRun(), a());
+    expect(el.textContent).not.toContain(MISSING);
+    typeAnswer(el, "yes");
+    q(el, "answer-send")!.click();
+    await show();
+    expect((q(el, "answer-text") as HTMLInputElement).value).toBe("");
+    expect(el.textContent).not.toContain(MISSING);
+  });
+
+  it("shows a failed send above the Answer button, once, and keeps the text", async () => {
+    tauri.answer("deliver_run_command", () => {
+      throw "no event file";
+    });
+    const { el, show } = await render(groupRun(), a());
+    typeAnswer(el, "yes");
+    q(el, "answer-send")!.click();
+    await show();
+    expect(el.querySelectorAll("[data-testid=outcome]").length).toBe(1);
+    const message = q(el, "outcome")!;
+    expect(q(el, "answer")!.contains(message)).toBe(true);
+    expect(
+      message.compareDocumentPosition(q(el, "answer-send")!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect((q(el, "answer-text") as HTMLInputElement).value).toBe("yes");
+  });
+
+  it.each(["", "   "])("sends nothing for the empty answer %j and says so", async (text) => {
+    const { el, show } = await render(groupRun(), a());
+    typeAnswer(el, text);
     q(el, "answer-send")!.click();
     await show();
     expect(tauri.invoke).not.toHaveBeenCalled();
-    expect(el.textContent).toContain("Write an answer or pick a choice.");
+    expect(el.textContent).toContain(MISSING);
   });
 });
 
 describe("the Stop now dialog", () => {
-  it("opens with the focus on Cancel, Escape closes it and sends nothing", async () => {
+  it("opens with the focus on Cancel, Escape closes it, returns the focus and sends nothing", async () => {
     const { el, show } = await render(groupRun());
-    focusOpener();
+    const opener = focusOpener();
     q(el, "stop-now")!.click();
     await show();
     expectFocusInside(el);
@@ -230,6 +265,8 @@ describe("the Stop now dialog", () => {
     press("Escape");
     await show();
     expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
     expect(tauri.invoke).not.toHaveBeenCalled();
   });
 

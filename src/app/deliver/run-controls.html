@@ -1,7 +1,14 @@
 @let c = controls();
 @if (attention; as a) {
   @if (c.answer && a.needsYou) {
-    <form hxForm class="answer" data-testid="answer" (submit)="answer($event)">
+    <form
+      hxForm
+      #hxForm="hxForm"
+      class="answer"
+      data-testid="answer"
+      [formGroup]="form"
+      (ngSubmit)="answer(hxForm)"
+    >
       @if (a.choices?.length) {
         <div class="row" role="group" aria-label="Choices" data-testid="choices">
           @for (option of a.choices; track option) {
@@ -18,15 +25,20 @@
           }
         </div>
       }
+      @if (shown(); as s) {
+        @if (isError(s)) {
+          <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+        }
+      }
       <div class="row">
-        <hx-field label="Answer" [error]="missing() ? 'Write an answer or pick a choice.' : null">
+        <hx-field label="Answer" error="Write an answer or pick a choice." required>
           <input
             hx-input
             size="small"
             type="text"
             data-testid="answer-text"
-            [value]="text()"
-            (input)="setText($event)"
+            formControlName="text"
+            (input)="choice.set('')"
           />
         </hx-field>
         <button
@@ -45,7 +57,9 @@
     </form>
   }
   @if (shown(); as s) {
-    <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+    @if (!isError(s) || !(c.answer && a.needsYou)) {
+      <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+    }
   }
 } @else {
   @if (c.stop) {
@@ -120,7 +134,7 @@
 }
 
 <ng-template #outcomeTpl let-s>
-  @if (s.state === "rejected" || s.state === "failed") {
+  @if (isError(s)) {
     <hx-message severity="error" size="small" data-testid="outcome" [attr.data-state]="s.state">
       {{ s.text }}
     </hx-message>
