@@ -190,12 +190,27 @@ fn a_wait_past_its_deadline_completes_with_the_timeout() {
 }
 
 #[test]
-fn a_bad_argument_completes_with_the_tool_error() {
+fn a_bad_argument_fails_the_task_with_the_reason() {
     let f = fixture("bad");
     let task = start_wait(&f, "wait_agent", json!({}));
     let r = get(&f, &task);
-    assert_eq!(r["status"], "completed");
-    assert_eq!(r["result"]["isError"], true);
+    assert_eq!(r["status"], "failed");
+    assert!(r.get("result").is_none(), "a failed task has no result");
+    assert!(!r["statusMessage"].as_str().unwrap().is_empty());
+    assert_eq!(r["error"]["message"], r["statusMessage"]);
+}
+
+#[test]
+fn an_unknown_terminal_fails_the_task() {
+    let f = fixture("unknown");
+    let task = start_wait(
+        &f,
+        "wait_agent",
+        json!({"terminal": "t-none", "timeout_s": 600}),
+    );
+    let r = get(&f, &task);
+    assert_eq!(r["status"], "failed");
+    assert!(!r["statusMessage"].as_str().unwrap().is_empty());
 }
 
 #[test]

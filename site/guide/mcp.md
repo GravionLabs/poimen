@@ -59,11 +59,12 @@ Terminal output can hold secrets: `read_terminal` shows what the terminal shows,
 A client that speaks MCP `2026-07-28` and declares the Tasks extension (`io.modelcontextprotocol/tasks` under `extensions` in the `io.modelcontextprotocol/clientCapabilities` of the request's `_meta`) gets a task handle at once from `wait_agent` and `wait_any`, instead of one call held open.
 `server/discover` lists the extension.
 The client polls `tasks/get` with the `taskId`: the status is `working` until the wait would have returned, then `completed` with the result the synchronous call gives (`result`, `timed_out` included).
+What would be a tool error of the synchronous call (an unknown terminal, a bad argument, a lost server) makes the task `failed`, with the reason in `statusMessage`.
 `tasks/cancel` answers the task as `cancelled` under a new `taskId`; polling that id keeps answering `cancelled`. It never ends a terminal and never sends input.
 
 `poimen mcp` keeps no task store: the task id holds the tool, its arguments and the deadline, and every poll reads the state from `poimen-server`.
 So a restarted `poimen mcp` still answers for a task.
-A task id of a finished wait stays valid.
+A task id stays valid, and each poll answers the state at that poll: a `completed` wait of an agent that was prompted again before the deadline answers `working` again.
 Without the extension both tools behave as before.
 
 ### Write tools

@@ -5,11 +5,11 @@
 //! document with the tool, its arguments and the times of the wait, so any `poimen mcp` process
 //! answers `tasks/get` for it. A poll runs the synchronous tool with `timeout_s: 0` (the state the
 //! server owns now): a result that did not time out, or any result after the deadline, is
-//! `completed`; else the task is `working`. With no store, `tasks/cancel` answers with the Task
+//! `completed`, a tool error `failed`; else the task is `working`. With no store, `tasks/cancel` answers with the Task
 //! `cancelled` under a new id (the same document with `cancelled: true`); `tasks/get` of that id
 //! answers `cancelled` and runs nothing. It never touches a terminal or sends input.
 
-use super::{Env, WAIT_DEFAULT_S, WAIT_MAX_S, call, error, result, tool_error, tool_ok};
+use super::{Env, WAIT_DEFAULT_S, WAIT_MAX_S, call, error, result, tool_ok};
 use poimen_client::Client;
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -19,8 +19,6 @@ const CAPABILITIES_META: &str = "io.modelcontextprotocol/clientCapabilities";
 /// `MissingRequiredClientCapability`.
 const MISSING_CAPABILITY: i64 = -32021;
 const POLL_MS: u64 = 2000;
-/// How long a task id stays valid after its wait ended.
-const TTL_MS: u64 = 3_600_000;
 const PREFIX: &str = "wait1-";
 
 /// The tools that can run as a task.
@@ -80,12 +78,13 @@ fn iso(ms: u64) -> String {
     )
 }
 
-fn task_fields(status: &str, created: u64, now: u64) -> Value {
+/// The fields of a Task; `ttlMs` is the wait's deadline (ADR 0021).
+fn task_fields(status: &str, created: u64, due: u64, now: u64) -> Value {
     json!({
         "status": status,
         "createdAt": iso(created),
         "lastUpdatedAt": iso(now),
-        "ttlMs": TTL_MS,
+        "ttlMs": due.saturating_sub(created),
         "pollIntervalMs": POLL_MS,
     })
 }
@@ -101,13 +100,14 @@ pub(super) fn create(id: Value, params: &Value) -> Value {
         .unwrap_or(WAIT_DEFAULT_S)
         .min(WAIT_MAX_S);
     let now = now_ms();
+    let due = now + (seconds * 1000.0) as u64;
     let doc = json!({
         "tool": name,
         "arguments": args,
         "created": now,
-        "due": now + (seconds * 1000.0) as u64,
+        "due": due,
     });
-    let mut v = task_fields("working", now, now);
+    let mut v = task_fields("working", now, due, now);
     v["resultType"] = json!("task");
     v["taskId"] = json!(encode(&doc));
     result(id, v)
@@ -163,7 +163,8 @@ fn task_of(id: &Value, params: &Value) -> Result<Decoded, Value> {
         })
 }
 
-/// `tasks/get`: `working` until the wait would have returned, then `completed` with its result.
+/// `tasks/get`: `working` until the wait would have returned, then `completed` with its result, or
+/// `failed` when the synchronous call is a tool error.
 pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Value {
     let task = match task_of(&id, params) {
         Ok(t) => t,
@@ -171,7 +172,7 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
     };
     let now = now_ms();
     if task.cancelled {
-        let mut v = task_fields("cancelled", task.created, now);
+        let mut v = task_fields("cancelled", task.created, task.due, now);
         v["resultType"] = json!("complete");
         v["taskId"] = params["taskId"].clone();
         return result(id, v);
@@ -184,19 +185,31 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
             let timed_out = v.get("timed_out").and_then(Value::as_bool).unwrap_or(false);
             (tool_ok(&v), !timed_out)
         }
-        Err(super::Fail::Tool(m)) => (tool_error(&m), true),
-        Err(super::Fail::Unknown) => (tool_error("unknown tool"), true),
+        // ADR 0021: what is a tool error of the synchronous call (unknown terminal, lost server,
+        // a bad argument) makes the task `failed`, with the reason.
+        Err(super::Fail::Tool(m)) => return failed(id, params, &task, now, &m),
+        Err(super::Fail::Unknown) => return failed(id, params, &task, now, "unknown tool"),
     };
     if !fired && now < task.due {
-        let mut v = task_fields("working", task.created, now);
+        let mut v = task_fields("working", task.created, task.due, now);
         v["resultType"] = json!("complete");
         v["taskId"] = params["taskId"].clone();
         return result(id, v);
     }
-    let mut v = task_fields("completed", task.created, now);
+    let mut v = task_fields("completed", task.created, task.due, now);
     v["resultType"] = json!("complete");
     v["taskId"] = params["taskId"].clone();
     v["result"] = value;
+    result(id, v)
+}
+
+/// The Task `failed`: the reason as `statusMessage` and as the JSON-RPC `error` of the extension.
+fn failed(id: Value, params: &Value, task: &Decoded, now: u64, message: &str) -> Value {
+    let mut v = task_fields("failed", task.created, task.due, now);
+    v["resultType"] = json!("complete");
+    v["taskId"] = params["taskId"].clone();
+    v["statusMessage"] = json!(message);
+    v["error"] = json!({ "code": -32603, "message": message });
     result(id, v)
 }
 
@@ -215,7 +228,7 @@ pub(super) fn cancel(id: Value, params: &Value) -> Value {
         "due": task.due,
         "cancelled": true,
     });
-    let mut v = task_fields("cancelled", task.created, now_ms());
+    let mut v = task_fields("cancelled", task.created, task.due, now_ms());
     v["resultType"] = json!("complete");
     v["taskId"] = json!(encode(&doc));
     result(id, v)
