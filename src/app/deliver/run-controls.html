@@ -1,7 +1,7 @@
 @let c = controls();
 @if (attention; as a) {
   @if (c.answer && a.needsYou) {
-    <form class="answer" data-testid="answer" (submit)="answer($event)">
+    <form hxForm class="answer" data-testid="answer" (submit)="answer($event)">
       @if (a.choices?.length) {
         <div class="row" role="group" aria-label="Choices" data-testid="choices">
           @for (option of a.choices; track option) {
@@ -19,7 +19,7 @@
         </div>
       }
       <div class="row">
-        <hx-field label="Answer">
+        <hx-field label="Answer" [error]="missing() ? 'Write an answer or pick a choice.' : null">
           <input
             hx-input
             size="small"

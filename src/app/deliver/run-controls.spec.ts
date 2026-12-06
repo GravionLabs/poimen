@@ -4,6 +4,12 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../core/tauri.mock";
 import { parseStatus, type Attention, type DeliverStatus, type GroupRun } from "./deliver-status";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { RunControls } from "./run-controls";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -203,9 +209,36 @@ describe("answer field", () => {
     expect(outcomeText(el)).toMatch(/^Answer to .*: sent, waiting for the run$/);
   });
 
-  it("sends nothing for an empty answer", async () => {
-    const { el } = await render(groupRun(), a());
+  it("sends nothing for an empty answer and says what is missing", async () => {
+    const { el, show } = await render(groupRun(), a());
     q(el, "answer-send")!.click();
+    await show();
+    expect(tauri.invoke).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("Write an answer or pick a choice.");
+  });
+});
+
+describe("the Stop now dialog", () => {
+  it("opens with the focus on Cancel, Escape closes it and sends nothing", async () => {
+    const { el, show } = await render(groupRun());
+    focusOpener();
+    q(el, "stop-now")!.click();
+    await show();
+    expectFocusInside(el);
+    expect(dialogOf(el).getAttribute("aria-label")).toBe("Stop now?");
+    expect(document.activeElement).toBe(q(el, "stop-cancel"));
+    press("Escape");
+    await show();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(tauri.invoke).not.toHaveBeenCalled();
+  });
+
+  it("Enter on the focused Cancel does not stop the run", async () => {
+    const { el, show } = await render(groupRun());
+    q(el, "stop-now")!.click();
+    await show();
+    press("Enter");
+    await show();
     expect(tauri.invoke).not.toHaveBeenCalled();
   });
 });
@@ -294,7 +327,11 @@ describe("one command at a time and the choice", () => {
     expect(tauri.invoke).toHaveBeenCalledWith("deliver_run_command", {
       root: "/src/api",
       run: "r1",
-      request: { type: "attention.answer", attention: "a1", text: "no, reject" },
+      request: {
+        type: "attention.answer",
+        attention: "a1",
+        text: "no, reject",
+      },
       ts: expect.any(String),
     });
   });

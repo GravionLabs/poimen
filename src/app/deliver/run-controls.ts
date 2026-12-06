@@ -1,6 +1,13 @@
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from "@angular/core";
-import { HxButton, HxField, HxInput, HxMessage, HxToggleButton } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxField,
+  HxForm,
+  HxInput,
+  HxMessage,
+  HxToggleButton,
+} from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { outcomeText, type Attention, type GroupRun } from "./deliver-status";
 import { RunCommands, controlsOf, outcomeLabel, outcomeOf, type Sent } from "./run-commands";
@@ -20,7 +27,16 @@ interface Shown {
  */
 @Component({
   selector: "app-run-controls",
-  imports: [NgTemplateOutlet, DialogShell, HxButton, HxField, HxInput, HxMessage, HxToggleButton],
+  imports: [
+    NgTemplateOutlet,
+    DialogShell,
+    HxButton,
+    HxField,
+    HxForm,
+    HxInput,
+    HxMessage,
+    HxToggleButton,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./run-controls.html",
   styles: `
@@ -50,6 +66,8 @@ export class RunControls {
   protected readonly confirming = signal(false);
   protected readonly text = signal("");
   protected readonly choice = signal("");
+  /** The answer was sent empty: the field says what is missing. */
+  protected readonly missing = signal(false);
   /** A write is under way: the control stays off until it is done. */
   protected readonly sending = signal(false);
 
@@ -122,6 +140,7 @@ export class RunControls {
   /** Editing the text drops a picked choice: the command never carries a contradicting one. */
   protected setText(event: Event): void {
     this.text.set((event.target as HTMLInputElement).value);
+    this.missing.set(false);
     this.choice.set("");
   }
 
@@ -129,13 +148,18 @@ export class RunControls {
   protected pick(choice: string, on: boolean): void {
     this.choice.set(on ? choice : "");
     this.text.set(on ? choice : "");
+    this.missing.set(false);
   }
 
   protected async answer(event?: Event): Promise<void> {
     event?.preventDefault();
     const a = this.attention;
     const text = this.text().trim();
-    if (!a || !text || this.busy()) return;
+    if (!a || this.busy()) return;
+    if (!text) {
+      this.missing.set(true);
+      return;
+    }
     const choice = this.choice();
     this.sending.set(true);
     try {
