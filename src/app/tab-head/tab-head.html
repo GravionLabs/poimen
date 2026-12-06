@@ -12,10 +12,12 @@
 @if (tier; as t) {
   <app-model-bars [tier]="t" [hx-tooltip]="kind" />
 }
+@if (pane.machine; as machine) {
+  <app-icon class="remote" name="remote" [size]="12" [label]="machine" />
+}
 @if (kept; as reason) {
   <app-icon class="kept" name="warning" [size]="12" [label]="reason" />
 }
 @if (readOnly) {
   <app-icon class="lock" name="lock" [size]="10" />
 }
-<app-port-tags [tags]="ports" />

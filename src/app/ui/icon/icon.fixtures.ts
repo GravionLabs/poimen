@@ -40,6 +40,7 @@ class IconStates {
     "issue",
     "branch",
     "folder",
+    "remote",
     "loader",
     "agentClaude",
     "agentCopilot",

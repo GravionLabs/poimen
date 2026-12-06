@@ -329,8 +329,6 @@ export class App {
             ? snap.spaces.find((w) => w.space_id === pane.space_id)?.label
             : undefined;
           const header = tabHeader(workspace, pane ? rowName(pane, tabLabel) : paneId);
-          if (pane?.machine)
-            header.group = `${pane.machine}: ${header.group ?? ""}`.replace(/: $/, "");
           const view = paneViewItem(tab.paneId, header, this.editor);
           if (view) return view;
           const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;
