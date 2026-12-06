@@ -5,6 +5,36 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.54.0] — 2026-12-06
+
+### Bug Fixes
+- **quit**: The app cannot be closed when the webview does not answer a close request (#1537) (#1736)
+- **file-tree**: The Ignored button overflows the panel next to the scrollbar, use an icon (#1572) (#1737)
+- **e2e**: The space panel test answers preview_read (#1745) (#1746)
+
+
+### Documentation
+- **adr**: Authority levels, strict manifest, pinned installs and network isolation in ADR 0007 (#1010) (#1740)
+
+
+### Features
+- **changes**: Send a text selection in the diff or preview to an agent (#1323) (#1727)
+- **changes**: All changed files in one scrolling diff (#1322) (#1726)
+- **file-preview**: Line menu with copy path:line and copy remote URL (#1325) (#1730)
+- **changes**: Line counts split into source, tests and generated (#1324) (#1729)
+- **changes**: Conflict markers highlighted, next and previous conflict (#1327) (#1731)
+- **changes**: Show and abort a merge, rebase, cherry-pick or revert in progress (#1329) (#1732)
+- **changes**: Edit the new side of the diff (#1338) (#1733)
+- **changes**: Resolve the conflicts of a file with an agent (#1328) (#1734)
+- **file-preview**: Find, replace and go to line in the editor (#1339) (#1735)
+- **mcp**: Speak MCP 2026-07-28 next to the older revisions (#1300) (#1739)
+- **flow**: A script's run as a graph in Flow (#1695) (#1741)
+- **runs**: Deliver.worker events reach the app as run rows (#1738) (#1744)
+- **mcp**: Long waits as MCP tasks (#1301) (#1742)
+- **changes**: Stack a pull request on the branch of another (#1341) (#1743)
+- **mcp**: Agent and run events over the MCP events extension (#1302) (#1747)
+
+
 ## [0.53.0] — 2026-12-05
 
 ### Bug Fixes
@@ -20,6 +50,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - One sentence per line in README, AGENTS.md and docs/agents (#1675) (#1703)
+- Update CHANGELOG.md for v0.53.0 [skip ci]
 
 
 ### Features
