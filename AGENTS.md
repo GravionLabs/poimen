@@ -46,7 +46,7 @@ Read the file before you touch the area.
 
 ## UI style guide
 
-Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists poimen's rules (buttons, tooltips, context menus, dialogs, feedback) and deviations; read a deep-dive file of the base when its condition applies.
+Before changing UI, read the base guide `node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md`, then [`docs/STYLEGUIDE.md`](docs/STYLEGUIDE.md), which lists poimen's rules and deviations; read a deep-dive file of the base when its condition applies.
 Both are binding: a deviation needs a reason in the PR description.
 Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/helix/blob/main/docs/UX-RULES.md).
 
@@ -56,7 +56,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Color schemes: bundled and imported schemes, a derived chrome and the `colorSchema` setting ([ADR 0002](docs/adr/0002-color-schemes.md)).
 - Own terminal backend `poimen-server`, the only one (herdr removed, #174); agent status from Claude Code and Copilot hooks (proposed, [ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
 - GitHub views and agent harnesses native in poimen; the herdr plugin integration (ADR 0004) is removed (accepted, [ADR 0005](docs/adr/0005-github-views-and-agent-harnesses.md)).
-- poimen console with herdr scope: one `poimen` binary (TUI and CLI), tabs and splits owned by poimen-server; supersedes ADR 0003 in part (proposed, [ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
+- poimen console with herdr scope: one `poimen` binary (TUI and CLI), tabs and splits owned by poimen-server, shared code in `poimen-core`; supersedes ADR 0003 in part (proposed, [ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
 - Plugin system with a sandboxed worker and view contexts; supersedes ADR 0005's "no plugin system now" in part (proposed, [ADR 0007](docs/adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)).
 - Remote machines over `poimen-server stdio` through SSH, no open port and no stored secret (proposed, [ADR 0008](docs/adr/0008-remote-machines-over-ssh.md)).
 - Terminals owned by a stable `poimen-pty-host` per terminal, so a server update or crash keeps them (accepted, [ADR 0009](docs/adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)); an outdated server restarts without a confirmation when nothing is lost (#1293).
@@ -64,17 +64,17 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Named layouts: `layouts[]` in the user config (shape of ADR 0006), referred to by templates; old keys keep working (proposed, [ADR 0011](docs/adr/0011-named-layouts-referenced-by-templates.md)).
 - MCP server for agent sessions: `poimen mcp` over `poimen-client`; writes are free in the caller's own space, any other space needs a confirmation in the app (proposed, [ADR 0012](docs/adr/0012-mcp-server-for-agent-sessions.md)).
 - Install `poimen-server` on a machine from the app after a confirmation, over the ssh connection, checksum verified; amends ADR 0008 (proposed, [ADR 0013](docs/adr/0013-install-poimen-server-on-a-machine-from-the-app.md)).
-- Hibernate idle agents: the server stops an idle `done` terminal's agent, resumes on attach, off by default (proposed, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
+- Hibernate idle agents: the server stops the agent of an idle `done` terminal and resumes it on attach, off by default (proposed, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
 - poimen hosts the sessions of scripted runs: one `poimen-client` operation, interactive sessions, JSON-line records, permissions as ADR 0012 (accepted, [ADR 0016](docs/adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md)).
-- Scoped write grant, lead runs, `wait_any`; amends ADR 0012 (proposed, [ADR 0018](docs/adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md)).
-- Agent scripts: Markdown with frontmatter, print mode, listed tools, trust per file, runner GravionLabs/agent-scripts (proposed, [ADR 0019](docs/adr/0019-agent-scripts-format-and-runner.md)).
+- Scoped write grant, lead runs and `wait_any`; amends ADR 0012 (proposed, [ADR 0018](docs/adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md)).
+- Agent scripts: Markdown with frontmatter, print mode, listed tools only, trust per file, runner GravionLabs/agent-scripts (proposed, [ADR 0019](docs/adr/0019-agent-scripts-format-and-runner.md)).
 - Triggered runs of agent scripts: `poimen-server` schedules them, limited tools (accepted, [ADR 0020](docs/adr/0020-triggered-runs-of-agent-scripts.md)).
 - MCP `2026-07-28`: tasks, events (push of #1182), skills, opt-in (accepted, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
-- First-run setup: six skippable local steps, no telemetry or network call of its own; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
+- First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
 - Space panel on the right: Files, Changes and Checks of the active space; the pane editor keeps its tree, both trees are one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
-- Edit files with CodeMirror 6, not Monaco: explicit save, no silent overwrite, writes only in space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
+- Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
 - A worktree start needs no confirmation once allowed: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
-- Remove the worktrees of finished workers: only those `start_agent` created, never forced (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
+- Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
 - Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repo on one branch, `repoGroups[]` (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
 - Azure DevOps via the `az` CLI, source roots, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
@@ -95,7 +95,7 @@ The full run above stays before the pull request.
 `pnpm ratchets` (`scripts/ratchets/`) runs checks with a baseline that may only shrink: files over 800 lines, real-time waits and unnumbered skips in tests, paths named in the notes that do not exist, and the size of this file.
 When one fails, fix the cause (split the file, wait on a condition, correct the path, move text to `docs/agents/`); never add to a baseline by hand.
 When you fixed entries, `pnpm ratchets --prune` lowers the baselines (it never adds or raises one).
-Run it alone and first (it takes seconds, no build): after a change near a limit, before build and tests; a fix only a ratchet asked for needs `pnpm ratchets` and the touched tests, not the full suite again.
+Run it alone and first: after a change near a limit; a ratchet-only fix needs `pnpm ratchets` and the touched tests, not the full suite.
 
 ## CI and releases
 
