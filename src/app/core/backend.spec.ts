@@ -51,7 +51,7 @@ describe("version labels", () => {
 
 describe("startableKinds", () => {
   it("offers only the kinds that report through hooks", () => {
-    expect(startableKinds()).toEqual(["claude", "copilot", "gemini", "opencode"]);
+    expect(startableKinds()).toEqual(["claude", "copilot", "gemini", "codex", "opencode"]);
   });
 
   it("adds the other harnesses of the registry once", () => {
@@ -59,14 +59,14 @@ describe("startableKinds", () => {
       "claude",
       "copilot",
       "gemini",
-      "opencode",
       "codex",
+      "opencode",
       "aider",
     ]);
   });
 
   it("labels a kind without hooks as having no status", () => {
-    expect(statusNote("codex")).toBe(" (no status)");
+    expect(statusNote("aider")).toBe(" (no status)");
     expect(statusNote("claude")).toBe("");
   });
 });
@@ -74,12 +74,15 @@ describe("startableKinds", () => {
 describe("hook agent kinds", () => {
   it("names the kinds and what each one gives", () => {
     expect(agentName("gemini")).toBe("Gemini CLI");
-    expect(agentName("codex")).toBe("codex");
+    expect(agentName("codex")).toBe("Codex CLI");
+    expect(agentName("aider")).toBe("aider");
     expect(agentSupport("claude")).toBe("status, transcript");
     expect(agentSupport("gemini")).toBe("status");
-    expect(agentSupport("codex")).toBe("no status");
+    expect(agentSupport("codex")).toBe("status");
+    expect(agentSupport("aider")).toBe("no status");
     expect(hasTranscripts("copilot")).toBe(true);
     expect(hasTranscripts("gemini")).toBe(false);
     expect(hasTranscripts("codex")).toBe(false);
+    expect(hasTranscripts("aider")).toBe(false);
   });
 });

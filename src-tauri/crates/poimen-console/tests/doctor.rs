@@ -90,7 +90,7 @@ fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
     programs(
         f,
         &[
-            &server, &host, "gh", "git", "claude", "copilot", "gemini", "opencode",
+            &server, &host, "gh", "git", "claude", "copilot", "gemini", "codex", "opencode",
         ],
     );
     let env = Env {

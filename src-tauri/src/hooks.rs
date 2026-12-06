@@ -11,7 +11,7 @@ use crate::gui_path;
 use crate::poimen_server::{self, Runner, SystemRunner};
 
 /// The agents `poimen-server integration` knows.
-pub const AGENTS: [&str; 4] = poimen_protocol::HOOK_KINDS;
+pub const AGENTS: [&str; 5] = poimen_protocol::HOOK_KINDS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -236,6 +236,11 @@ mod tests {
                     mcp: None
                 },
                 HookStatus {
+                    agent: "codex".into(),
+                    state: HookState::Missing,
+                    mcp: None
+                },
+                HookStatus {
                     agent: "opencode".into(),
                     state: HookState::Missing,
                     mcp: None
@@ -248,6 +253,7 @@ mod tests {
                 "integration status claude",
                 "integration status copilot",
                 "integration status gemini",
+                "integration status codex",
                 "integration status opencode"
             ]
         );

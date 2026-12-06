@@ -1,6 +1,7 @@
 //! The agent kinds with hooks, in one place: `poimen-server hook <kind>` and `poimen-server
 //! integration install|uninstall|status <kind>` both dispatch through [`KINDS`]. A further kind
-//! is a mapper module (`claude.rs`, `copilot.rs`, `gemini.rs`, `opencode.rs`) plus one line here (and in the
+//! is a mapper module (`claude.rs`, `copilot.rs`, `gemini.rs`, `codex.rs`,
+//! `opencode.rs`) plus one line here (and in the
 //! frontend's `core/backend.ts`). A kind without an entry is still started and prompted; it just
 //! reports no status.
 
@@ -12,7 +13,7 @@ use poimen_protocol::{CHANNEL, Channel};
 use crate::claude::{CliVersion, HookStatus, Version};
 use crate::hook::HookEnv;
 use crate::mcp_config::{self, McpKind};
-use crate::{claude, copilot, gemini, opencode};
+use crate::{claude, codex, copilot, gemini, opencode};
 
 /// One agent kind with hooks.
 pub struct Kind {
@@ -35,7 +36,7 @@ pub struct Kind {
 }
 
 /// Every kind with hooks.
-pub const KINDS: [Kind; 4] = [
+pub const KINDS: [Kind; 5] = [
     Kind {
         name: "claude",
         cli: Some("claude"),
@@ -73,6 +74,20 @@ pub const KINDS: [Kind; 4] = [
         },
     },
     Kind {
+        name: "codex",
+        cli: None,
+        default_path: |home, _| codex::default_config_path(home),
+        install: codex::install,
+        uninstall: codex::uninstall,
+        status: codex::status,
+        mcp: None,
+        // A hook names its event last and sends the payload on stdin; `notify` appends the
+        // payload as the last argument.
+        run_hook: |last, env| {
+            codex::run_hook(std::io::stdin(), last, env);
+        },
+    },
+    Kind {
         name: "opencode",
         cli: None,
         default_path: opencode::default_plugin_path,
@@ -99,7 +114,7 @@ pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.name == name)
 }
 
-/// `claude|copilot|gemini|opencode`, for usage texts.
+/// `claude|copilot|gemini|codex|opencode`, for usage texts.
 pub fn names() -> String {
     KINDS.map(|k| k.name).join("|")
 }
@@ -225,8 +240,8 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), KINDS.len());
-        assert!(kind("codex").is_none());
-        assert_eq!(super::names(), "claude|copilot|gemini|opencode");
+        assert!(kind("nope").is_none());
+        assert_eq!(super::names(), "claude|copilot|gemini|codex|opencode");
     }
 
     #[test]

@@ -116,6 +116,24 @@ pub fn default_harnesses() -> Vec<Harness> {
             skills_dir: Some("~/.config/opencode/skills".into()),
             account_env: None,
         },
+        // Codex CLI (#1380): the prompt is the positional argument, `exec` is its one-shot mode.
+        // No resume (its `resume` is a subcommand and the hook reports `done` only) and no
+        // skill folder poimen knows.
+        Harness {
+            id: "codex".into(),
+            command: strings(&["codex"]),
+            model_args: strings(&["--model", "{model}"]),
+            prompt_args: strings(&["{prompt}"]),
+            add_dir_args: Vec::new(),
+            models: Vec::new(),
+            default_model: None,
+            exit_input: Some("/exit".into()),
+            resume_args: Vec::new(),
+            print_args: strings(&["exec", "--", "{prompt}"]),
+            slash_skills: false,
+            skills_dir: None,
+            account_env: None,
+        },
     ]
 }
 
@@ -421,11 +439,11 @@ mod tests {
             worktrees: vec!["/t/my task/a; $(x)".into(), "/t/my task/a; $(x)".into()],
         };
         assert_eq!(
-            build_argv(&h[3], None, None, &reach),
+            build_argv(&h[4], None, None, &reach),
             ["other", "--dir", "/t/my task/a; $(x)"]
         );
         assert_eq!(
-            serde_json::to_value(&h[3]).unwrap()["addDirArgs"],
+            serde_json::to_value(&h[4]).unwrap()["addDirArgs"],
             json!(["--dir", "{dir}"])
         );
     }
@@ -446,7 +464,7 @@ mod tests {
         assert_eq!(d[0].models, ["opus", "sonnet", "haiku"]);
         assert_eq!(d[1].id, "copilot");
         assert_eq!(d[1].prompt_args, ["-i", "{prompt}"]);
-        assert_eq!(d.len(), 3);
+        assert_eq!(d.len(), 4);
         assert_eq!(d[2].id, "opencode");
         assert_eq!(d[2].command, ["opencode"]);
         assert_eq!(d[2].model_args, ["--model", "{model}"]);
@@ -498,9 +516,9 @@ mod tests {
         }));
         assert_eq!(w.len(), 1);
         assert!(h[0].print_args.is_empty());
-        assert_eq!(h[3].print_args, ["--print", "{prompt}"]);
+        assert_eq!(h[4].print_args, ["--print", "{prompt}"]);
         assert_eq!(
-            serde_json::to_value(&h[3]).unwrap()["printArgs"][0],
+            serde_json::to_value(&h[4]).unwrap()["printArgs"][0],
             "--print"
         );
     }
@@ -508,7 +526,12 @@ mod tests {
     #[test]
     fn defaults_take_slash_skills_and_a_config_entry_sets_it() {
         for h in default_harnesses() {
-            assert_eq!(h.slash_skills, h.id != "opencode", "{}", h.id);
+            assert_eq!(
+                h.slash_skills,
+                h.id == "claude" || h.id == "copilot",
+                "{}",
+                h.id
+            );
         }
         let (h, w) = resolved(json!({
             "claude": {"command": ["claude"]},
@@ -532,7 +555,7 @@ mod tests {
         let home = std::path::Path::new("/home/u");
         let dirs: Vec<_> = default_harnesses()
             .iter()
-            .map(|h| skills_dir_path(h, home).unwrap())
+            .filter_map(|h| skills_dir_path(h, home))
             .collect();
         assert_eq!(
             dirs,
@@ -626,8 +649,8 @@ mod tests {
         assert!(w.is_empty());
         assert_eq!(h[0].exit_input.as_deref(), Some("/quit"));
         assert_eq!(h[0].resume_args, ["-r", "{session}"]);
-        assert_eq!(h[3].exit_input, None);
-        assert!(h[3].resume_args.is_empty());
+        assert_eq!(h[4].exit_input, None);
+        assert!(h[4].resume_args.is_empty());
         let wire = serde_json::to_value(&h[0]).unwrap();
         assert_eq!(wire["exitInput"], "/quit");
         assert_eq!(wire["resumeArgs"], json!(["-r", "{session}"]));
@@ -639,7 +662,7 @@ mod tests {
             "a": {"command": ["a"], "exitInput": ""},
             "b": {"command": ["b"], "resumeArgs": "x"}
         }));
-        assert_eq!(h.len(), 3);
+        assert_eq!(h.len(), 4);
         assert_eq!(w.len(), 2);
     }
 
@@ -663,7 +686,7 @@ mod tests {
     #[test]
     fn a_harness_without_resume_args_has_no_resume_argv() {
         let (h, _) = resolved(json!({"other": {"command": ["other"]}}));
-        assert_eq!(plain_resume(&h[3], "s"), None);
+        assert_eq!(plain_resume(&h[4], "s"), None);
     }
 
     #[test]
@@ -674,11 +697,11 @@ mod tests {
             "other": {"command": ["other"]}
         }));
         assert!(w.is_empty());
-        assert_eq!(h.len(), 4);
+        assert_eq!(h.len(), 5);
         assert_eq!(h[0].command, ["claude", "--x"]);
         assert_eq!(h[0].default_model.as_deref(), Some("a"));
-        assert_eq!(h[3].id, "other");
-        assert!(h[3].models.is_empty());
+        assert_eq!(h[4].id, "other");
+        assert!(h[4].models.is_empty());
     }
 
     #[test]
