@@ -27,9 +27,14 @@ export function withWarning(title: string, warning: boolean, message: string | u
   return `${title} · done with a warning${text ? `: ${text}` : ""}`;
 }
 
-/** The tooltip of a tab: the title with the silent time, a warning with its message and the ports (#1376). */
+/** The tooltip of a tab whose agent was started with an account (ADR 0031, #1351): its name follows. */
+export function withAccount(title: string, account: string | undefined): string {
+  return account ? `${title} · account ${account}` : title;
+}
+
+/** The tooltip of a tab: the title with the account, the silent time, a warning with its message and the ports (#1376). */
 export function tabMarks(title: string, pane: Terminal | undefined, now: number): string {
-  const silent = withSilent(title, pane?.agent_silent_since, now);
+  const silent = withSilent(withAccount(title, pane?.account), pane?.agent_silent_since, now);
   return withPorts(withWarning(silent, pane?.agent_tone !== undefined, pane?.agent_message), pane);
 }
 

@@ -32,12 +32,17 @@ const MAX_FILE: usize = 500;
 /// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
 /// apart from the ids of an earlier server run, the counter from those of the same millisecond.
 /// The requests about the dispatch of a terminal and the reading of its report.
-pub(crate) const METHODS: [&str; 2] = ["terminal.dispatch", "terminal.report_read"];
+pub(crate) const METHODS: [&str; 3] = [
+    "terminal.dispatch",
+    "terminal.report_read",
+    "terminal.report_done",
+];
 
 /// Handles one of [`METHODS`].
 pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
     match method {
         "terminal.dispatch" => terminal_dispatch(shared, parsed(request)?),
+        "terminal.report_done" => terminal_report_done(shared, parsed(request)?),
         _ => terminal_report_read(shared, parsed(request)?),
     }
 }

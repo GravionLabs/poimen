@@ -14,13 +14,13 @@ src-tauri/crates/poimen-server/src/tabs.rs	986
 src-tauri/src/changes.rs	878
 src-tauri/src/github_issues.rs	1396
 src-tauri/src/machines.rs	1680
-src-tauri/src/poimen_backend.rs	2359
+src-tauri/src/poimen_backend.rs	2350
 src-tauri/src/poimen_server.rs	1292
 src-tauri/src/settings.rs	2186
 src-tauri/src/settings_transfer.rs	1195
 src/app/app.ts	963
 src/app/core/snapshot.spec.ts	1040
-src/app/core/snapshot.ts	944
+src/app/core/snapshot.ts	943
 src/app/deliver/deliver-status.ts	1004
 src/app/deliver/deliver-view.spec.ts	879
 src/app/github/github-view.spec.ts	852
