@@ -1,0 +1,9 @@
+{"v":1,"seq":1,"ts":"2026-12-06T10:00:00Z","run":"deliver-1","type":"run.started","tone":"info"}
+{"v":1,"seq":2,"ts":"2026-12-06T10:00:01Z","run":"deliver-1","type":"task.started","tone":"info","task":"issue-101","subject":{"kind":"issue","id":"101","title":"feat: a"}}
+{"v":1,"seq":3,"ts":"2026-12-06T10:00:02Z","run":"deliver-1","type":"task.started","tone":"info","task":"issue-102","subject":{"kind":"issue","id":"102","title":"fix: b"}}
+{"v":1,"seq":4,"ts":"2026-12-06T10:00:03Z","run":"deliver-1","type":"step.started","tone":"info","task":"issue-101","step":{"name":"implement"}}
+{"v":1,"seq":5,"ts":"2026-12-06T10:00:03Z","run":"deliver-1","type":"deliver.worker","data":{"deliver":{"repo":"GravionLabs/poimen","issue":101,"role":"implement","step":"implement","handle":"t11","name":"implement #101","session":"7a1c"}}}
+{"v":1,"seq":6,"ts":"2026-12-06T10:10:00Z","run":"deliver-1","type":"step.started","tone":"warning","task":"issue-101","step":{"name":"fix-1"}}
+{"v":1,"seq":7,"ts":"2026-12-06T10:10:01Z","run":"deliver-1","type":"deliver.worker","data":{"deliver":{"repo":"GravionLabs/poimen","issue":101,"role":"fix","step":"fix-1","handle":"t12","name":"fix #101"}}}
+{"v":1,"seq":8,"ts":"2026-12-06T10:12:00Z","run":"deliver-1","type":"step.started","tone":"info","task":"issue-102","step":{"name":"implement"}}
+{"v":1,"seq":9,"ts":"2026-12-06T10:12:01Z","run":"deliver-1","type":"deliver.worker","data":{"deliver":{"repo":"GravionLabs/poimen","issue":102,"role":"implement","step":"implement","handle":"t13","name":"implement #102","session":"9b2e"}}}

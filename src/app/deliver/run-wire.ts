@@ -29,3 +29,12 @@ export function withLeftOpen(run: unknown): unknown {
     },
   };
 }
+
+/** The worker session of a `deliver.worker` event (#1738). */
+export interface RunWorker {
+  name: string;
+  role: string;
+  handle: string;
+  /** The agent session id, once the deliver skill knows it. */
+  session?: string;
+}

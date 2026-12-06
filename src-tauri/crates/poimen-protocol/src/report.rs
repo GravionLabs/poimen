@@ -57,3 +57,16 @@ pub struct TerminalReportRead {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatch: Option<String>,
 }
+
+/// The worker of a `deliver.worker` run row (#1738): the optional `worker` field of `RunEvent` in
+/// `Run.events`, as `recordWorker` of the deliver skill writes it. Additive: an older client
+/// ignores it, a row without it is unchanged, so the protocol version stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Worker {
+    pub name: String,
+    pub role: String,
+    pub handle: String,
+    /// The agent session id, once the skill knows it (skills#1527).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+}

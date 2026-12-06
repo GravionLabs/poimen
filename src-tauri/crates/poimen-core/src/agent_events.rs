@@ -21,11 +21,15 @@ use serde_json::Value;
 
 mod lead;
 mod location;
+mod worker;
+
 pub use lead::{LeadDependency, LeadGrant, LeadMember, LeadState};
 pub use location::{
     DIR_ENV, Head, Heads, Origin, RESOLVE_TTL, RepoCache, RepoRef, attribute, first_head,
     legacy_dir, repo_name, shared_dir, shared_dir_here,
 };
+pub use poimen_protocol::report::Worker;
+use worker::{WORKER_TYPE, worker_of};
 
 /// The event version this build understands.
 pub const SUPPORTED_V: i64 = 1;
@@ -297,6 +301,9 @@ pub struct RunEvent {
     /// Title (else id) of the `subject` of the event, when present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
+    /// The worker of a `deliver.worker` event (#1738), absent on every other row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker: Option<Worker>,
 }
 
 /// Seconds since the epoch of an ISO 8601 timestamp of the schema (`Z` or an offset, optional
@@ -504,6 +511,26 @@ impl Reducer {
             return;
         }
         let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
+        if ty == WORKER_TYPE {
+            // A row only: a worker does not change the run's state, count or tone.
+            if let Some((task, step, worker)) = worker_of(e) {
+                self.rows.push(RunEvent {
+                    seq,
+                    ts: ts.map(str::to_owned),
+                    kind: ty.to_owned(),
+                    tone: "neutral".to_owned(),
+                    task: Some(task),
+                    step,
+                    outcome: None,
+                    link: None,
+                    reason: None,
+                    text: None,
+                    subject: None,
+                    worker: Some(worker),
+                });
+            }
+            return;
+        }
         if !KNOWN.contains(&ty) {
             return;
         }
@@ -540,6 +567,7 @@ impl Reducer {
                     .and_then(text)
                     .or_else(|| s.get("id").and_then(text))
             }),
+            worker: None,
         });
 
         match ty {

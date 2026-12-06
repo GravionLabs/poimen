@@ -10,7 +10,7 @@
  */
 
 import { qualifyId } from "../core/snapshot";
-import { asPullUrl, withLeftOpen } from "./run-wire";
+import { asPullUrl, withLeftOpen, type RunWorker } from "./run-wire";
 
 /** The legacy status file schema version this build understands. */
 export const SUPPORTED_SCHEMA = 1;
@@ -23,7 +23,6 @@ export const STALE_MS = 60 * 60 * 1000;
 
 /** How the writer rated an event or a run; the displays map it to their palette, never the text. */
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger";
-
 const TONES: readonly Tone[] = ["neutral", "info", "success", "warning", "danger"];
 
 export type RunStatus = "running" | "finished" | "abandoned";
@@ -107,6 +106,7 @@ export interface RunEventRow {
   text?: string | null;
   /** Title (else id) of the event's `subject`. */
   subject?: string | null;
+  worker?: RunWorker; // a `deliver.worker` row (#1738)
 }
 
 /** A run as the panel shows it: the core run state plus tone and host. */
