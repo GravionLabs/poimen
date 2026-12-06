@@ -80,3 +80,28 @@ fn the_listing_has_valid_and_invalid_scripts_with_their_hash() {
     let none = listing(empty.path());
     assert!(!none.dir_exists && none.scripts.is_empty() && none.errors.is_empty());
 }
+
+/// The worked example of the scripts guide (site/guide/scripts.md) parses with the app's parser,
+/// with no errors, so the guide's example stays a valid script.
+#[test]
+fn the_cleanup_merged_branches_example_parses() {
+    let text = include_str!("../../../../site/public/examples/scripts/cleanup-merged-branches.md");
+    let script = agent_scripts::format::parse(Path::new("cleanup-merged-branches.md"), text)
+        .expect("the example is a valid script");
+    assert_eq!(script.name, "cleanup-merged-branches");
+    assert_eq!(script.harness, "claude");
+    assert_eq!(script.model.as_deref(), Some("sonnet"));
+    assert_eq!(
+        script.tools,
+        [
+            "Bash(git-cleanup-merged:*)",
+            "Bash(git-cleanup-merged inspect:*)"
+        ]
+    );
+    assert_eq!(script.timeout, std::time::Duration::from_secs(45 * 60));
+    assert_eq!(
+        script.inputs.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["mode", "org", "root"]
+    );
+    assert!(script.warnings.is_empty());
+}

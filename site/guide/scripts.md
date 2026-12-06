@@ -31,3 +31,40 @@ agent-scripts run <name>
 ```
 
 The command line does not check trust: read a project script before you run it.
+
+## Example: clean up merged branches
+
+A complete script that works on many repositories with a narrow tool list: <a href="/examples/scripts/cleanup-merged-branches.md" download>`cleanup-merged-branches.md`</a> (to `~/.config/agent-scripts/scripts/`) and the bash helper it runs, <a href="/examples/git-cleanup-merged" download>`git-cleanup-merged`</a>.
+
+The frontmatter sets `harness: claude` and `model: sonnet`, and `tools` lists only `Bash(git-cleanup-merged:*)` and `Bash(git-cleanup-merged inspect:*)`.
+The agent may run the helper and nothing else: no `git`, no `gh`, no `rm`, so the deletions are the helper's, and the helper's rules decide what goes.
+`timeout: 45m` bounds a run over many repositories.
+
+The inputs fill the prompt: `{mode}` defaults to `dry-run`, so a run only reports; `{root}` (default `~/Source`) is the folder that holds the clones, and `{org}` (default `your-org`, replace it with your GitHub organization) is whose remote branches are cleaned.
+Set the inputs in the form or in the raw text; `mode: apply` is the only way to delete.
+
+To install the helper, make it executable and put it on the `PATH`:
+
+```sh
+chmod +x git-cleanup-merged
+mv git-cleanup-merged ~/.local/bin/
+```
+
+Its defaults come from the environment: `GIT_CLEANUP_ROOT`, `GIT_CLEANUP_ORG` and `GIT_CLEANUP_MIN_AGE_HOURS` (24) replace them.
+Run it yourself first: `git-cleanup-merged` prints one line per decision (`DELETE` or `SKIP`, the kind, the repository, the branch or path, the SHA and the reason) and deletes nothing.
+
+With `--apply` the `DELETE` lines are executed, and every deletion is written to a backup file, `<root>/cleanup-backup-<date>/deleted.tsv`, with its kind, repository, branch and SHA.
+To restore a branch, use the SHA from the backup:
+
+```sh
+git branch <name> <sha>                                            # a local branch, in its repository
+gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/<name> -f sha=<sha>   # a branch on GitHub
+```
+
+A worktree is restored from its branch the same way; the helper removes a worktree only when it is clean.
+
+Limits of the helper:
+
+- The check "a process runs in it" reads `/proc`, so it works on Linux only; on other systems the worktree check is not done.
+- It needs `gh` logged in.
+- Its remote phase makes many REST requests, one compare per branch; below 500 remaining requests it skips the remote phase and says so on standard error.
