@@ -14,6 +14,8 @@ export interface HarnessInfo {
   slashSkills: boolean;
   /** The program was found on the `PATH` of a child. */
   available: boolean;
+  /** The variable that points the CLI at an account's directory (`CLAUDE_CONFIG_DIR`); absent: no accounts. */
+  accountEnv?: string | null;
 }
 
 /** The harnesses of a `get_harnesses` answer; malformed entries are skipped. */
@@ -36,6 +38,7 @@ export function parseHarnesses(raw: unknown): HarnessInfo[] {
         printArgs: strings(r["printArgs"]),
         slashSkills: r["slashSkills"] === true,
         available: r["available"] === true,
+        accountEnv: typeof r["accountEnv"] === "string" ? r["accountEnv"] : null,
       },
     ];
   });

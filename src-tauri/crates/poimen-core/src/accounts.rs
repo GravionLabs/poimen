@@ -143,6 +143,74 @@ pub fn env_of(h: &Harness, dir: &Path) -> Option<BTreeMap<String, String>> {
     )]))
 }
 
+/// The account entries of `agent` in the config `text` as written (invalid ones too, so a write
+/// keeps them).
+fn entries_of(text: &str, agent: &str) -> Result<Vec<Value>, String> {
+    let root: Value = if text.trim().is_empty() {
+        Value::Object(Default::default())
+    } else {
+        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?
+    };
+    match root.get("accounts").map(|a| a.get(agent)) {
+        None | Some(None) => Ok(Vec::new()),
+        Some(Some(Value::Array(items))) => Ok(items.clone()),
+        Some(Some(_)) => Err(format!("accounts.{agent} is not an array; left untouched")),
+    }
+}
+
+/// Checks a new account against the config `root`: the harness takes an account, the name and the
+/// directory are valid and the name is not taken. Answers the entry as it will be written.
+pub fn check_new(root: &Value, agent: &str, name: &str, dir: &str) -> Result<Account, String> {
+    let harnesses = match root.get("harnesses") {
+        Some(v) => harness::resolve(v, &mut Vec::new()),
+        None => harness::default_harnesses(),
+    };
+    let h = harnesses
+        .iter()
+        .find(|h| h.id == agent)
+        .ok_or_else(|| format!("there is no harness {agent}"))?;
+    if h.account_env.is_none() {
+        return Err(format!("the harness {agent} cannot start with an account"));
+    }
+    let account = parse_one(agent, &serde_json::json!({ "name": name, "dir": dir }))?;
+    if from_root(root, &mut Vec::new())
+        .iter()
+        .any(|a| a.agent == agent && a.name == account.name)
+    {
+        return Err(format!(
+            "there is a {agent} account {} already",
+            account.name
+        ));
+    }
+    Ok(account)
+}
+
+/// The config `text` with `account` appended to `accounts.<agent>`; other keys, other agents and
+/// the other entries stay as they are.
+pub fn add_text(text: &str, account: &Account) -> Result<String, String> {
+    let mut items = entries_of(text, &account.agent)?;
+    items.push(serde_json::json!({ "name": account.name, "dir": account.dir }));
+    let value = serde_json::to_string(&items).map_err(|e| e.to_string())?;
+    crate::settings::set_path_text(text, &["accounts", &account.agent], &value)
+}
+
+/// The config `text` without the account `name` of `agent`; an error when there is none.
+pub fn remove_text(text: &str, agent: &str, name: &str) -> Result<String, String> {
+    let items = entries_of(text, agent)?;
+    let before = items.len();
+    let kept: Vec<Value> = items
+        .into_iter()
+        .filter(|v| v.get("name").and_then(Value::as_str).map(str::trim) != Some(name))
+        .collect();
+    if kept.len() == before {
+        return Err(format!(
+            "there is no {agent} account {name} in the settings"
+        ));
+    }
+    let value = serde_json::to_string(&kept).map_err(|e| e.to_string())?;
+    crate::settings::set_path_text(text, &["accounts", agent], &value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +328,53 @@ mod tests {
             env_for(&copilot, home, "copilot", "work")
                 .unwrap_err()
                 .contains("cannot start with an account")
+        );
+    }
+
+    #[test]
+    fn a_new_account_needs_a_harness_with_account_env_and_a_free_name() {
+        let root = json!({"accounts": {"claude": [{"name": "work", "dir": "~/cw"}]}});
+        let ok = check_new(&root, "claude", " home ", "~/.claude-home").unwrap();
+        assert_eq!(
+            (ok.name.as_str(), ok.dir.as_str()),
+            ("home", "~/.claude-home")
+        );
+        let err = |agent, name, dir| check_new(&root, agent, name, dir).unwrap_err();
+        assert!(err("claude", "work", "~/x").contains("already"));
+        assert!(err("copilot", "a", "~/x").contains("cannot start with an account"));
+        assert!(err("nope", "a", "~/x").contains("no harness"));
+        assert!(err("claude", "", "~/x").contains("name"));
+        assert!(err("claude", "a", "rel/dir").contains("dir"));
+    }
+
+    #[test]
+    fn add_and_remove_write_only_the_accounts_of_the_agent() {
+        let text = r#"{"theme": "dark", "accounts": {"claude": [{"name": "work", "dir": "~/cw"}], "x": [1]}}"#;
+        let account = Account {
+            agent: "claude".into(),
+            name: "home".into(),
+            dir: "~/ch".into(),
+        };
+        let added = add_text(text, &account).unwrap();
+        let root: Value = serde_json::from_str(&added).unwrap();
+        assert_eq!(root["theme"], "dark");
+        assert_eq!(root["accounts"]["x"], json!([1]));
+        assert_eq!(
+            root["accounts"]["claude"],
+            json!([{"name": "work", "dir": "~/cw"}, {"name": "home", "dir": "~/ch"}])
+        );
+        let removed = remove_text(&added, "claude", "work").unwrap();
+        let root: Value = serde_json::from_str(&removed).unwrap();
+        assert_eq!(
+            root["accounts"]["claude"],
+            json!([{"name": "home", "dir": "~/ch"}])
+        );
+        assert!(remove_text(&removed, "claude", "work").is_err());
+        let first = add_text("{}", &account).unwrap();
+        let root: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(
+            root["accounts"]["claude"],
+            json!([{"name": "home", "dir": "~/ch"}])
         );
     }
 }

@@ -1,0 +1,171 @@
+<p class="hint">
+  An account is a configuration directory of an agent CLI with its own login. poimen starts the
+  agent with the directory in its variable (<code>CLAUDE_CONFIG_DIR</code>
+  for Claude Code) and stores the name and the directory, never a token. Adding an account creates
+  the directory, installs poimen's hooks into its settings and opens a terminal that runs the CLI
+  there, so you log in. Removing one takes poimen's hooks out and leaves the directory and its
+  login.
+</p>
+@if (warnings().length > 0) {
+  <ul class="warnings">
+    @for (w of warnings(); track w) {
+      <li>{{ w }}</li>
+    }
+  </ul>
+}
+@if (setup.error(); as m) {
+  @if (!draft() && !removing()) {
+    <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
+  }
+}
+<ul class="rows" aria-label="Accounts">
+  @for (a of accounts(); track a.agent + "/" + a.name) {
+    <li class="row-item" [attr.data-account]="a.name">
+      <strong class="name">{{ agentName(a.agent) }} · {{ a.name }}</strong>
+      <span class="dir">{{ a.dir }}</span>
+      @if (stateTag(hookState(a)); as tag) {
+        <hx-tag [severity]="tag.severity">{{ tag.icon }} hooks {{ tag.label }}</hx-tag>
+      }
+      <span class="actions">
+        <button
+          hx-button
+          size="small"
+          variant="text"
+          severity="danger"
+          type="button"
+          [attr.aria-label]="'Remove ' + a.name"
+          [disabled]="setup.busy()"
+          (click)="removing.set(a)"
+        >
+          Remove
+        </button>
+      </span>
+    </li>
+  } @empty {
+    <li class="row-item"><span class="hint">No accounts yet.</span></li>
+  }
+</ul>
+<div class="toolbar-row">
+  <button
+    hx-button
+    size="small"
+    type="button"
+    class="add-account"
+    [disabled]="agents().length === 0 || setup.busy()"
+    (click)="openAdd()"
+  >
+    Add account
+  </button>
+</div>
+
+@if (draft(); as d) {
+  <app-dialog-shell
+    size="md"
+    heading="Add account"
+    (cancelled)="draft.set(null)"
+    (confirmed)="confirmAdd()"
+  >
+    @if (agentOptions().length > 1) {
+      <hx-field label="Agent">
+        <hx-select
+          size="small"
+          ariaLabel="Agent"
+          name="account-agent"
+          [options]="agentOptions()"
+          [value]="d.agent"
+          (valueChange)="setAgent($event)"
+        />
+      </hx-field>
+    }
+    <hx-field label="Name" [error]="d.name ? errors()?.name : null">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="account-name"
+        placeholder="work"
+        [value]="d.name"
+        (input)="setName($event)"
+      />
+    </hx-field>
+    <hx-field label="Directory" [error]="d.dir ? errors()?.dir : null">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="account-dir"
+        placeholder="~/.claude-work"
+        [value]="d.dir"
+        (input)="setDir($event)"
+      />
+    </hx-field>
+    <p class="hint">
+      poimen creates the directory, installs its hooks there and opens a terminal that runs
+      {{ agentName(d.agent) }} with <code>{{ envOf(d.agent) }}</code> set to it, so you log in.
+    </p>
+    @if (setup.error(); as m) {
+      <hx-message class="error" severity="error" size="small">{{ m }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="cancel"
+        (click)="draft.set(null)"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        class="confirm"
+        [disabled]="!valid() || setup.busy()"
+        (click)="confirmAdd()"
+      >
+        Add and log in
+      </button>
+    </div>
+  </app-dialog-shell>
+}
+@if (removing(); as a) {
+  <app-dialog-shell
+    size="sm"
+    [alert]="true"
+    [cancelDefault]="true"
+    [heading]="'Remove account ' + a.name"
+    (cancelled)="removing.set(null)"
+    (confirmed)="confirmRemove()"
+  >
+    <p class="hint">
+      poimen removes its hooks from {{ a.dir }} and the account from the settings. The directory and
+      the login in it stay.
+    </p>
+    @if (setup.error(); as m) {
+      <hx-message class="error" severity="error" size="small">{{ m }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="cancel"
+        (click)="removing.set(null)"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        hx-button
+        severity="danger"
+        class="confirm"
+        [disabled]="setup.busy()"
+        (click)="confirmRemove()"
+      >
+        Remove account
+      </button>
+    </div>
+  </app-dialog-shell>
+}

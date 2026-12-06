@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Type } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { AccountsEditor } from "./accounts-editor";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackendSettings } from "./backend-settings";
 import { GeneralSettings } from "./general-settings";
@@ -37,6 +38,7 @@ export const EDITORS: [Type<unknown>, string][] = [
   [NotificationsPage, "notifications-page"],
   [PaletteEditor, "palette-editor"],
   [SchedulesEditor, "schedules-editor"],
+  [AccountsEditor, "accounts-editor"],
   [ShortcutsEditor, "shortcuts-editor"],
 ];
 
