@@ -7,7 +7,7 @@ use std::time::Duration;
 use poimen_client::Client;
 use poimen_client::protocol::{
     AgentGrantRequest, AgentGrantRevoke, AgentWriteAction, ConfirmReason, GRANT_MAX_SECS,
-    GRANT_WAIT_MS,
+    GRANT_WAIT_MS, GrantResult,
 };
 use serde_json::{Value, json};
 
@@ -115,28 +115,30 @@ pub(super) fn request_grant(client: &Client, env: &Env, args: &Value) -> Result<
         .confirm_wait
         .saturating_mul(2)
         .min(Duration::from_millis(GRANT_WAIT_MS));
-    let answer = client
-        .request_agent_grant(
-            &AgentGrantRequest {
-                caller_terminal_id: caller.to_owned(),
-                plan: plan.to_owned(),
-                spaces,
-                tools,
-                max_agents,
-                worktrees,
-                duration_s,
-                wait_ms: None,
-            },
-            wait,
-        )
-        .map_err(server_error)?;
+    let params = AgentGrantRequest {
+        caller_terminal_id: caller.to_owned(),
+        plan: plan.to_owned(),
+        spaces,
+        tools,
+        max_agents,
+        worktrees,
+        duration_s,
+        wait_ms: None,
+    };
+    // With the Tasks extension the question is a task (#1601).
+    let answer = super::confirm_task::ask_grant(client, &params, wait)?;
+    Ok(answer_json(&answer))
+}
+
+/// The tool result of the user's answer to a grant request.
+pub(super) fn answer_json(answer: &GrantResult) -> Value {
     let note = match answer.reason {
         ConfirmReason::Approved => None,
         ConfirmReason::Declined => Some("the user declined the grant"),
         ConfirmReason::Timeout => Some("the user did not answer in time; counts as no"),
         ConfirmReason::NoApp => Some("poimen is not open, so nobody can confirm a grant"),
     };
-    Ok(json!({"granted": answer.granted, "grant": answer.grant, "note": note}))
+    json!({"granted": answer.granted, "grant": answer.grant, "note": note})
 }
 
 /// `revoke_grant {}`.

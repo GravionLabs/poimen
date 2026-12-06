@@ -11,7 +11,17 @@ use poimen_core::source_roots::{self, SourceRoot};
 use poimen_protocol::{ErrorCode, RepoClone, RepoEnsure, RepoEnsureResult, RepoList};
 use serde_json::json;
 
-use crate::{ApiResult, Shared};
+use crate::{ApiResult, Request, Shared, parsed};
+
+/// Handles `repo.ensure`, `repo.list` and `repo.clone`.
+pub(crate) fn dispatch(method: &str, shared: &Arc<Shared>, request: &Request) -> ApiResult {
+    match method {
+        "repo.ensure" => repo_ensure(shared, parsed(request)?),
+        "repo.list" => repo_list(shared, parsed(request)?),
+        "repo.clone" => repo_clone(shared, parsed(request)?),
+        other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
+    }
+}
 
 fn failure(e: EnsureError) -> (ErrorCode, String) {
     match e {

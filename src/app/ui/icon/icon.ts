@@ -64,13 +64,8 @@ const STROKES = {
   ],
   // Lucide "columns-3": the Space board tab.
   board: ["M3 3h18v18H3z", "M9 3v18", "M15 3v18"],
-  // Lucide "scroll-text": the Scripts tab.
-  scripts: [
-    "M15 12h-5",
-    "M15 8h-5",
-    "M19 17V5a2 2 0 0 0-2-2H4",
-    "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
-  ],
+  // The Scripts tab: a page with a play triangle, the icon of nixe's Scripts view.
+  scripts: ["M6 3h9l4 4v14H6z", "M15 3v4h4", "M10 11l5 3.5-5 3.5z"],
   // Lucide "activity": the process overview of a space (#1692).
   activity: [
     "M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2",

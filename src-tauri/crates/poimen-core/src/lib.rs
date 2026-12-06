@@ -4,6 +4,7 @@
 //! settings parsers and the in-place config editor), and the agent-events reducer of the
 //! Deliver panel.
 
+pub mod accounts;
 pub mod agent_actions;
 pub mod agent_events;
 pub mod agent_sessions;

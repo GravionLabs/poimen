@@ -1,4 +1,4 @@
-//! The real `poimen-server hook copilot|claude` against a real server on a temp socket (#485):
+//! The real `poimen-server hook copilot|claude|opencode` against a real server on a temp socket (#485):
 //! run inside terminals of several spaces and of a space restored after a restart, with a stdin
 //! that stays open, and with a server that cannot take the report (the hook log).
 //!
@@ -396,5 +396,130 @@ fn permission_requests_and_errors_report_from_copilot_cli() {
     wait_for(&client, &id, AgentStatus::Working);
     copilot("errorOccurred", r#"{"sessionId":"s1"}"#);
     wait_for(&client, &id, AgentStatus::Error);
+    assert_eq!(env.log(), "", "nothing failed");
+}
+
+#[test]
+fn a_codex_notify_payload_in_the_arguments_reports_done_with_its_thread() {
+    let env = Env::new("codex");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let socket = env.config("run").socket;
+    let payload = include_str!("../fixtures/codex-notify.json");
+    // Codex appends the payload as the last argument; nothing is on stdin.
+    let (status, stdout, _) = env.hook(
+        &["hook", "codex", "poimen-agent-hook", payload],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert_eq!(stdout, "");
+    let info = wait_for(&client, &id, AgentStatus::Done);
+    assert_eq!(info.agent.as_deref(), Some("codex"));
+    assert_eq!(
+        info.session_id.as_deref(),
+        Some("b5f6c1c2-1111-4abc-9def-000000000001")
+    );
+    // Another event type and a payload that is not JSON report nothing and fail nothing.
+    let (status, ..) = env.hook(
+        &[
+            "hook",
+            "codex",
+            "poimen-agent-hook",
+            r#"{"type":"approval-requested"}"#,
+        ],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert_eq!(env.log(), "");
+    let (status, ..) = env.hook(
+        &["hook", "codex", "poimen-agent-hook", "not json"],
+        Some(&id),
+        &socket,
+        "",
+        Duration::ZERO,
+    );
+    assert!(status.success());
+    assert!(env.log().contains("hook codex"), "{}", env.log());
+}
+
+#[test]
+fn codex_hooks_on_stdin_report_working_blocked_and_done() {
+    let env = Env::new("codex-hooks");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let socket = env.config("run").socket;
+    // The installed command is `'<exe>' hook codex <Event> # marker`: the shell drops the
+    // comment, so the event is the last argument and the payload is on stdin.
+    let send = |event: &str, payload: &str| {
+        let (status, stdout, _) = env.hook(
+            &["hook", "codex", event],
+            Some(&id),
+            &socket,
+            payload,
+            Duration::ZERO,
+        );
+        assert!(status.success());
+        assert_eq!(stdout, "");
+    };
+    let payload = |event: &str, extra: &str| {
+        format!(
+            r#"{{"session_id":"thr_1","turn_id":"u1","cwd":"/w","model":"gpt-5","permission_mode":"default","transcript_path":null,"hook_event_name":"{event}"{extra}}}"#
+        )
+    };
+    send(
+        "UserPromptSubmit",
+        &payload("UserPromptSubmit", r#","prompt":"hi""#),
+    );
+    let info = wait_for(&client, &id, AgentStatus::Working);
+    assert_eq!(info.agent.as_deref(), Some("codex"));
+    assert_eq!(info.session_id.as_deref(), Some("thr_1"));
+    send(
+        "PermissionRequest",
+        &payload(
+            "PermissionRequest",
+            r#","tool_name":"Bash","tool_input":{"command":"cargo publish"}"#,
+        ),
+    );
+    wait_for(&client, &id, AgentStatus::Blocked);
+    send(
+        "Stop",
+        &payload(
+            "Stop",
+            r#","stop_hook_active":false,"last_assistant_message":"ok""#,
+        ),
+    );
+    wait_for(&client, &id, AgentStatus::Done);
+    assert_eq!(env.log(), "");
+}
+
+#[test]
+fn the_session_events_of_opencode_report_working_blocked_and_done() {
+    let env = Env::new("opencode");
+    let client = env.start("run");
+    let space = client.create_space("api", &env.work()).unwrap();
+    let id = sh(&client, &space.id);
+    let opencode = |payload: &str| report(&env, &["hook", "opencode"], &id, payload);
+    // The payloads the plugin sends, as opencode 1.18.3 produced them for one turn.
+    opencode(r#"{"event":"poimen.start"}"#);
+    wait_for(&client, &id, AgentStatus::Idle);
+    opencode(r#"{"event":"chat.message","session_id":"ses_1"}"#);
+    let info = wait_for(&client, &id, AgentStatus::Working);
+    assert_eq!(info.agent.as_deref(), Some("opencode"));
+    assert_eq!(info.session_id.as_deref(), Some("ses_1"));
+    opencode(include_str!("../fixtures/opencode-permission.json"));
+    let info = wait_for(&client, &id, AgentStatus::Blocked);
+    assert_eq!(info.message.as_deref(), Some("bash: rm -rf build"));
+    opencode(r#"{"event":"permission.replied","session_id":"ses_1","child":false}"#);
+    wait_for(&client, &id, AgentStatus::Working);
+    opencode(r#"{"event":"session.status","session_id":"ses_1","child":false,"status":"idle"}"#);
+    wait_for(&client, &id, AgentStatus::Done);
     assert_eq!(env.log(), "", "nothing failed");
 }

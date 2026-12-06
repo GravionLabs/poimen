@@ -224,6 +224,8 @@ export interface Terminal extends SessionLink {
   focused?: boolean;
   /** The machine of a remote terminal (#280). */
   machine?: string;
+  /** The account the agent was started with (poimen backend, ADR 0031, #1351). */
+  account?: string;
 }
 
 export type { BranchPull } from "./branch-pull";
@@ -237,11 +239,8 @@ export interface Snapshot {
   terminals: Terminal[];
 }
 
-/**
- * The answer of the `snapshot` and `machine_snapshot` commands (`poimen_core::snapshot::Snapshot`):
- * already the neutral model, the server's model is mapped onto it in `poimen_backend.rs`. Only
- * `toSnapshot` reads it; everything else works on `Snapshot`.
- */
+/** The answer of the `snapshot` and `machine_snapshot` commands (`poimen_core::snapshot::Snapshot`): already the neutral model,
+ * the server's model is mapped onto it in `poimen_backend.rs`. Only `toSnapshot` reads it; everything else works on `Snapshot`. */
 export type WireSnapshot = Partial<Snapshot>;
 
 /** The snapshot of a `snapshot` answer; a missing list is empty. */

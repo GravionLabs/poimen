@@ -1,4 +1,5 @@
 use poimen_core::{agent_actions, git, github, gui_path, harness, tasks, templates, trust};
+mod accounts;
 mod agent_grants;
 mod agent_scripts_bin;
 mod agent_session;
@@ -30,6 +31,7 @@ mod github_branches;
 mod github_issues;
 mod github_milestones;
 mod github_pulls;
+mod github_pulls_merge;
 mod hooks;
 mod layout;
 mod layout_file;

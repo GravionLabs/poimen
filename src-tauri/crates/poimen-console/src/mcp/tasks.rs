@@ -7,7 +7,8 @@
 //! server owns now): a result that did not time out, or any result after the deadline, is
 //! `completed`, a tool error `failed`; else the task is `working`. With no store, `tasks/cancel` answers with the Task
 //! `cancelled` under a new id (the same document with `cancelled: true`); `tasks/get` of that id
-//! answers `cancelled` and runs nothing. It never touches a terminal or sends input.
+//! answers `cancelled` and runs nothing. It never touches a terminal or sends input. The tasks of
+//! confirmations and grant requests are `confirm_task.rs` (#1601).
 
 use super::{Env, WAIT_DEFAULT_S, WAIT_MAX_S, call, error, result, tool_ok};
 use poimen_client::Client;
@@ -36,7 +37,7 @@ pub(super) fn declared(params: &Value) -> bool {
         .is_some()
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
@@ -57,7 +58,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 }
 
 /// `1970-01-01T00:00:00Z` form of a unix time in milliseconds.
-fn iso(ms: u64) -> String {
+pub(super) fn iso(ms: u64) -> String {
     let secs = ms / 1000;
     let (days, rest) = ((secs / 86400) as i64, secs % 86400);
     // Civil date from days since the epoch (Hinnant).
@@ -79,7 +80,7 @@ fn iso(ms: u64) -> String {
 }
 
 /// The fields of a Task; `ttlMs` is the wait's deadline (ADR 0021).
-fn task_fields(status: &str, created: u64, due: u64, now: u64) -> Value {
+pub(super) fn task_fields(status: &str, created: u64, due: u64, now: u64) -> Value {
     json!({
         "status": status,
         "createdAt": iso(created),
@@ -188,7 +189,9 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
         // ADR 0021: what is a tool error of the synchronous call (unknown terminal, lost server,
         // a bad argument) makes the task `failed`, with the reason.
         Err(super::Fail::Tool(m)) => return failed(id, params, &task, now, &m),
-        Err(super::Fail::Unknown) => return failed(id, params, &task, now, "unknown tool"),
+        Err(super::Fail::Unknown | super::Fail::Pending(_)) => {
+            return failed(id, params, &task, now, "unknown tool");
+        }
     };
     if !fired && now < task.due {
         let mut v = task_fields("working", task.created, task.due, now);

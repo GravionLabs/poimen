@@ -4,6 +4,7 @@
 - Date: 2026-11-29
 - Issues: #1442, Feature #1441
 - Amended: 2026-11-30 (#1497): the `agent` step offers opencode, and a `notifications` step is added
+- Amended: 2026-12-06 (#1382): opencode has hooks (a plugin), so the `integrations` step lists it
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0005](0005-github-views-and-agent-harnesses.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md)
 
 ## Context
@@ -54,7 +55,7 @@ The MCP entry is skipped when the `poimen` binary is not found, and an entry of 
 - The `agent` step changes only the template without `match`. When the user's config has none, it adds one with a name no other template uses. When the agent changes, it removes that template's `model`, which belongs to the previous harness. Other templates and `layouts[]` stay.
 - How the choice takes effect: the template's agent fills only a root pane without a command of its own (`space_layout::plan`), and the seeded `spaces.layout` gives its root pane the first installed agent. So when the default template's layout is `spaces.layout` and that is a seeded one (equal to what `templates::seeded` writes for any set of the agents `claude`, `copilot` and `opencode`), the step also writes it again, seeded for the installed agents with the chosen one first: a new space starts the chosen agent in the root pane, and the other installed agents still start in their own panes.
 - Any other layout (an edited `spaces.layout`, `layouts[]` `default`, a layout of the default template) is the user's and stays. When its root pane has a command, that command decides what starts there; the step says so, and the choice applies where a root pane has none.
-- opencode is the built-in harness of #1518 and is detected like the other two: a look for its program on the `PATH`, as `seed_space_defaults` does; nothing is run and no network is used. It has no hooks and no MCP entry in setup, so the `tools` and `integrations` steps do not list it.
+- opencode is the built-in harness of #1518 and is detected like the other two: a look for its program on the `PATH`, as `seed_space_defaults` does; nothing is run and no network is used. Since #1382 it has hooks: `poimen-server integration install opencode` writes a plugin into opencode's plugin directory, so the `integrations` step lists it with its hooks like the other agents; it still has no MCP entry in setup.
 - The `notifications` step shows the settings as they are. A configured audio file counts as on, and switching it off replaces the path with `false`, as in the settings view (the step says so). The step adds no setting key, plays no sound by itself and sends no OS notification (#676), so it makes no network call and asks for no permission.
 - The finishing action of `space` closes setup first. "New space" is then the normal dialog: creating the space applies its template and layout, which may start agent panes. That is outside setup and its rule.
 - The `tools` step uses the checks of `machine.check` of the local server; its hook results are shown in `integrations`. A failed or unavailable check is shown in the step and blocks nothing.

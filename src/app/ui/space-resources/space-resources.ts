@@ -30,7 +30,7 @@ interface Section {
 /**
  * The process overview of a whole space (#1692): one section per terminal, in the order of the
  * card's rows, with the processes and the last peaks of #1611, and the total of the space on top.
- * The card's header button and its memory and CPU chips open it with {@link toggle}; the lists are
+ * The card's header button opens it with {@link toggle}; the lists are
  * read on every open. The popover closes on Escape and a click outside, and the focus returns to
  * the control that opened it.
  */

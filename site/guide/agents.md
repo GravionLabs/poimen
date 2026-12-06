@@ -2,13 +2,13 @@
 
 ## Status from hooks
 
-Claude Code, GitHub Copilot CLI and Gemini CLI report what they do through hooks that call `poimen-server hook`. poimen shows the result as **working**, **blocked**, **error**, **done** or **idle**:
+Claude Code, GitHub Copilot CLI and Gemini CLI report what they do through hooks that call `poimen-server hook`; opencode does so through a plugin poimen writes into `~/.config/opencode/plugins/`. poimen shows the result as **working**, **blocked**, **error**, **done** or **idle**:
 
 - A finished turn reports **done**, which stays until the next prompt. A new session reports **idle**.
 - A permission request reports **blocked** with the tool. A failed turn reports **error** and counts as waiting like blocked until the next working report.
 - An agent that stays `working` without any hook report for `agents.silentAfter` minutes (default 10) is marked **silent**, because a hanging call looks like work in the terminal.
 
-On the first start the setup dialog offers to install the hooks. Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen-server integration install|uninstall|status claude|copilot|gemini`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`.
+On the first start the setup dialog offers to install the hooks. Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen-server integration install|uninstall|status claude|copilot|gemini|opencode`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`.
 
 ## Attention
 

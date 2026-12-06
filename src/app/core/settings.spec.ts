@@ -193,6 +193,7 @@ describe("parseSettings", () => {
       snippets: [],
       repoGroups: [],
       sourceRoots: [],
+      accounts: [],
       sounds: { blocked: false, done: false },
       usage: { claude: true },
       repoColors: {},

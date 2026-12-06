@@ -4,15 +4,21 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { HooksOffer } from "../core/hooks-offer";
+import { HooksOffer, type HookStatus } from "../core/hooks-offer";
 import { Onboarding } from "../onboarding/onboarding";
 import { HooksDialog } from "./hooks-dialog";
 import { HooksInfo } from "./hooks-info";
 import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 
-function setup(missing: string[], error: string | null = null, setupHides = false) {
+function setup(
+  missing: string[],
+  error: string | null = null,
+  setupHides = false,
+  accounts: HookStatus[] = [],
+) {
   const offer = {
     missing: signal(missing),
+    accounts: signal(accounts),
     visible: signal(missing.length > 0),
     busy: signal(false),
     error: signal(error),
@@ -23,7 +29,10 @@ function setup(missing: string[], error: string | null = null, setupHides = fals
   TestBed.configureTestingModule({
     providers: [
       { provide: HooksOffer, useValue: offer },
-      { provide: Onboarding, useValue: { hidesHooksOffer: signal(setupHides) } },
+      {
+        provide: Onboarding,
+        useValue: { hidesHooksOffer: signal(setupHides) },
+      },
     ],
   });
   TestBed.overrideComponent(HooksDialog, {
@@ -53,6 +62,17 @@ describe("HooksDialog", () => {
 
   it("renders nothing without an offer", () => {
     expect(setup([]).root.querySelector("dialog")).toBeNull();
+  });
+
+  it("shows the hook state of each account (#1602)", () => {
+    const { root } = setup(["copilot"], null, false, [
+      { agent: "claude", account: "work", state: "installed" },
+      { agent: "claude", account: "home", state: "missing" },
+    ]);
+    const rows = [...root.querySelectorAll('[aria-label="Hooks per account"] li')].map((li) =>
+      li.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(rows).toEqual(["Claude Code · work ✓ installed", "Claude Code · home ! missing"]);
   });
 
   it("stays away while the setup makes the offer (#1443)", () => {

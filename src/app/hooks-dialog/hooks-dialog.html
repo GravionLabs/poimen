@@ -12,6 +12,19 @@
         <li>{{ name(agent) }}</li>
       }
     </ul>
+    @if (offer.accounts().length > 0) {
+      <p class="hint">Accounts (Settings › Backend › Accounts):</p>
+      <ul class="accounts" aria-label="Hooks per account">
+        @for (row of offer.accounts(); track row.agent + "/" + row.account) {
+          <li>
+            {{ name(row.agent) }} · {{ row.account }}
+            @if (stateTag(row.state); as tag) {
+              <hx-tag [severity]="tag.severity">{{ tag.icon }} {{ tag.label }}</hx-tag>
+            }
+          </li>
+        }
+      </ul>
+    }
     <app-hooks-info />
     @if (offer.error(); as error) {
       <hx-message class="error" severity="error" size="small">{{ error }}</hx-message>

@@ -1,6 +1,7 @@
 //! Tests of `github_pulls.rs` (kept in a file of their own: the module is long).
 
 use super::*;
+use crate::github_pulls_merge::{disable_auto_argv, merge_argv};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixtures/github-pulls.json")).unwrap()
@@ -253,7 +254,7 @@ fn merge_gating_by_state() {
 
 #[test]
 fn merge_argv_per_method() {
-    let a = |m, d| merge_argv(&repo(), 7, m, d);
+    let a = |m, d| merge_argv(&repo(), 7, m, d, false);
     assert_eq!(
         a(MergeMethod::Squash, true),
         [
@@ -273,6 +274,45 @@ fn merge_argv_per_method() {
     assert_eq!(
         a(MergeMethod::Rebase, false),
         ["pr", "merge", "7", "--rebase", "-R", "o/n"]
+    );
+}
+
+#[test]
+fn merge_argv_auto_and_disable_auto() {
+    assert_eq!(
+        merge_argv(&repo(), 7, MergeMethod::Squash, true, true),
+        [
+            "pr",
+            "merge",
+            "7",
+            "--squash",
+            "--auto",
+            "--delete-branch",
+            "-R",
+            "o/n"
+        ]
+    );
+    assert_eq!(
+        disable_auto_argv(&repo(), 7),
+        ["pr", "merge", "7", "--disable-auto", "-R", "o/n"]
+    );
+}
+
+#[test]
+fn reads_the_auto_merge_state() {
+    let mut answer = detail_fixture();
+    let d = parse_detail(&answer).unwrap();
+    assert_eq!((d.auto_merge_allowed, d.auto_merge), (false, None));
+    answer["data"]["repository"]["autoMergeAllowed"] = json!(true);
+    answer["data"]["repository"]["pullRequest"]["autoMergeRequest"] =
+        json!({"mergeMethod":"REBASE"});
+    let d = parse_detail(&answer).unwrap();
+    assert!(d.auto_merge_allowed);
+    assert_eq!(d.auto_merge.as_deref(), Some("rebase"));
+    let node = json!({"number":1,"autoMergeRequest":{"mergeMethod":"SQUASH"}});
+    assert_eq!(
+        parse_pull(&node).unwrap().auto_merge.as_deref(),
+        Some("squash")
     );
 }
 

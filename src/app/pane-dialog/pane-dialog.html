@@ -1,8 +1,20 @@
+<ng-template #accountField>
+  <hx-field label="Account">
+    <hx-select
+      size="small"
+      ariaLabel="Account"
+      name="account"
+      [options]="accountOptions()"
+      [value]="chosenAccount()"
+      (valueChange)="chosenAccount.set($event ?? '')"
+    />
+  </hx-field>
+</ng-template>
 @if (actions.dialog(); as d) {
   @if (d.kind === "new") {
     <app-dialog-shell size="md" heading="New pane" label="New pane" (cancelled)="cancel()">
       <form (submit)="$event.preventDefault(); create($any($event.target))">
-        <fieldset class="types">
+        <fieldset class="types" (change)="chosenType.set($any($event.target).value)">
           <legend class="sr-only">Type</legend>
           <label class="type" (dblclick)="submit($event)">
             <input class="sr-only" hx-radio type="radio" name="type" value="terminal" checked />
@@ -23,6 +35,9 @@
             </label>
           }
         </fieldset>
+        @if (accountOptions().length > 0) {
+          <ng-container *ngTemplateOutlet="accountField" />
+        }
         <div class="dialog-buttons">
           <button
             type="button"
@@ -86,6 +101,9 @@
             (valueChange)="chosenKind.set($event)"
           />
         </hx-field>
+        @if (accountOptions().length > 0) {
+          <ng-container *ngTemplateOutlet="accountField" />
+        }
         <hx-field label="Name">
           <input
             hx-input

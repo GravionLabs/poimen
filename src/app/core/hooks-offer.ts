@@ -11,6 +11,18 @@ export interface HookStatus {
   state: "installed" | "partial" | "missing" | "unknown";
   /** The `poimen mcp` entry in the agent's MCP config (#614); absent: none to offer. */
   mcp?: "installed" | "missing" | "unknown" | null;
+  /** The account whose configuration directory this row is (#1602); absent: the default one. */
+  account?: string;
+}
+
+/** The key of a row in `installing` and `errors`: the agent, or `agent/account` for an account. */
+export function hookKey(agent: string, account?: string | null): string {
+  return account ? `${agent}/${account}` : agent;
+}
+
+/** The account rows whose hooks are missing (or partial). */
+export function missingAccountHooks(statuses: readonly HookStatus[]): HookStatus[] {
+  return statuses.filter((s) => !!s.account && (s.state === "missing" || s.state === "partial"));
 }
 
 /** The agents whose hooks are missing (or partial); `unknown` is never offered. */
@@ -73,6 +85,7 @@ export class HooksOffer {
 
   private readonly _missing = signal<string[]>([]);
   private readonly _statuses = signal<HookStatus[]>([]);
+  private readonly _accounts = signal<HookStatus[]>([]);
   private readonly _busy = signal(false);
   private readonly _error = signal<string | null>(null);
   private readonly _cli = signal<ReadonlySet<string>>(new Set());
@@ -82,16 +95,22 @@ export class HooksOffer {
 
   /** Agents offered; empty when there is nothing to offer. */
   readonly missing = this._missing.asReadonly();
-  /** The last hook state per agent, for the Server settings page. */
+  /** The last hook state per agent in its default directory, for the Server settings page. */
   readonly statuses = this._statuses.asReadonly();
+  /** The last hook state per account directory (#1602), for the Server page and the offer. */
+  readonly accounts = this._accounts.asReadonly();
+  /** Account rows the offer installs with the agents: missing hooks, CLI found. */
+  readonly missingAccounts = computed(() =>
+    missingAccountHooks(this._accounts()).filter((s) => this._cli().has(s.agent)),
+  );
   readonly visible = computed(() => this._missing().length > 0);
   readonly busy = this._busy.asReadonly();
   readonly error = this._error.asReadonly();
   /** Agents whose CLI `get_harnesses` reports available (read with the states). */
   readonly cli = this._cli.asReadonly();
-  /** The agent being installed right now (the Server page); `null` when none. */
+  /** The row being installed right now (the Server page, `hookKey`); `null` when none. */
   readonly installing = this._installing.asReadonly();
-  /** The last install error per agent (the Server page). */
+  /** The last install error per row (the Server page, `hookKey`). */
   readonly errors = this._errors.asReadonly();
 
   constructor() {
@@ -115,8 +134,10 @@ export class HooksOffer {
    */
   async refresh(): Promise<void> {
     try {
-      const statuses = (await this.bridge.invoke<HookStatus[]>("hooks_status")) ?? [];
+      const all = (await this.bridge.invoke<HookStatus[]>("hooks_status")) ?? [];
+      const statuses = all.filter((s) => !s.account);
       this._statuses.set(statuses);
+      this._accounts.set(all.filter((s) => !!s.account));
       // Only a CLI that is installed is offered (#769): its harness is reported available.
       const installed = await this.availableAgents();
       this._cli.set(installed);
@@ -153,35 +174,50 @@ export class HooksOffer {
     }
   }
 
-  /** Installs the hooks of every offered agent; keeps the offer open with the error on failure. */
+  /**
+   * Installs the hooks of every offered agent and of every account without them; keeps the offer
+   * open with the error on failure.
+   */
   async install(): Promise<void> {
-    await this.installAgents([...this._missing()]);
+    const accounts = this.missingAccounts().map((s) => ({
+      agent: s.agent,
+      account: s.account,
+    }));
+    await this.installAgents([...this._missing().map((agent) => ({ agent })), ...accounts]);
   }
 
-  /** Installs the hooks of one agent (the Server settings page). */
-  async installAgent(agent: string): Promise<void> {
+  /** Installs the hooks of one agent, or of one of its accounts (the Server settings page). */
+  async installAgent(agent: string, account?: string): Promise<void> {
     if (this._busy()) return;
-    this._installing.set(agent);
-    this._errors.update((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== agent)));
+    const key = hookKey(agent, account);
+    this._installing.set(key);
+    this._errors.update((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== key)));
     try {
-      await this.installAgents([agent], false);
+      await this.installAgents([{ agent, account }], false);
     } finally {
       this._installing.set(null);
     }
   }
 
-  private async installAgents(agents: string[], offer = true): Promise<void> {
+  private async installAgents(
+    rows: { agent: string; account?: string }[],
+    offer = true,
+  ): Promise<void> {
     this._busy.set(true);
     this._error.set(null);
     try {
-      for (const agent of agents) {
-        await this.bridge.invoke("hooks_install", { agent });
+      for (const { agent, account } of rows) {
+        await this.bridge.invoke("hooks_install", account ? { agent, account } : { agent });
       }
+      const agents = rows.filter((r) => !r.account).map((r) => r.agent);
       this._missing.update((m) => m.filter((a) => !agents.includes(a)));
       await this.refresh();
     } catch (err) {
       if (offer) this._error.set(String(err));
-      else this._errors.update((e) => ({ ...e, [agents[0]]: String(err) }));
+      else {
+        const key = hookKey(rows[0].agent, rows[0].account);
+        this._errors.update((e) => ({ ...e, [key]: String(err) }));
+      }
     } finally {
       this._busy.set(false);
     }

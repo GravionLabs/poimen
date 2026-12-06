@@ -200,6 +200,9 @@ pub struct Terminal {
     /// The terminal whose agent started this one through `start_agent` (#982).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_by: Option<String>,
+    /// The account the agent was started with (ADR 0031, #1351), named in the tab tooltip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     /// The agent-events run and its task the session belongs to (#744, read by #745).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,

@@ -1,0 +1,15 @@
+/* Accounts page: the rows of the list. */
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}

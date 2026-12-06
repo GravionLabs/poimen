@@ -193,3 +193,112 @@ fn the_reported_model_reaches_the_snapshot_terminal() {
     assert_eq!(snapshot["terminals"][0]["model"], "claude-opus-5-5");
     assert!(snapshot["terminals"][1].get("model").is_none());
 }
+
+#[test]
+fn an_account_is_set_on_the_server_and_its_env_typed_with_the_agent() {
+    let (_dir, path) = temp_socket("account");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "terminal.list" => Ok(json!({"terminals": [term_json("t1", "s1")]})),
+            "terminal.input" => Ok(json!({})),
+            "terminal.set_account" => Ok(json!({"env": {"CLAUDE_CONFIG_DIR": "/h/c w"}})),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    let work = crate::backend::AccountChoice {
+        agent: "claude".into(),
+        name: "work".into(),
+    };
+    backend
+        .agent_start("t1", "aider", None, &[], Some(&work))
+        .unwrap();
+    assert_eq!(
+        params_of(&log, "terminal.set_account"),
+        json!({"terminal_id": "t1", "agent": "claude", "account": "work"})
+    );
+    assert_eq!(
+        params_of(&log, "terminal.input")["data"],
+        "CLAUDE_CONFIG_DIR='/h/c w' aider\r"
+    );
+}
+
+#[test]
+fn an_account_on_a_server_without_accounts_is_refused_and_nothing_is_typed() {
+    let (_dir, path) = temp_socket("account-old");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "terminal.list" => Ok(json!({"terminals": [term_json("t1", "s1")]})),
+            "terminal.input" => Ok(json!({})),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    let work = crate::backend::AccountChoice {
+        agent: "claude".into(),
+        name: "work".into(),
+    };
+    let err = backend
+        .agent_start("t1", "aider", None, &[], Some(&work))
+        .unwrap_err();
+    assert!(err.contains("restart it"), "{err}");
+    assert!(!lock(&log).iter().any(|l| l.starts_with("terminal.input")));
+    // Without an account the older server is fine.
+    backend.agent_start("t1", "aider", None, &[], None).unwrap();
+    assert_eq!(params_of(&log, "terminal.input")["data"], "aider\r");
+}
+
+#[test]
+fn an_account_is_cleared_again_when_the_shell_cannot_take_the_start() {
+    let (_dir, path) = temp_socket("account-cmd");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut cmd = term_json("t1", "s1");
+    cmd["program"] = json!("cmd.exe");
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "terminal.list" => Ok(json!({"terminals": [cmd.clone()]})),
+            "terminal.set_account" => Ok(json!({"env": {"CLAUDE_CONFIG_DIR": "/h/c"}})),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    let work = crate::backend::AccountChoice {
+        agent: "claude".into(),
+        name: "work".into(),
+    };
+    let err = backend
+        .agent_start("t1", "claude", None, &[], Some(&work))
+        .unwrap_err();
+    assert!(err.contains("cmd.exe"), "{err}");
+    let set: Vec<String> = lock(&log)
+        .iter()
+        .filter(|l| l.starts_with("terminal.set_account"))
+        .cloned()
+        .collect();
+    assert_eq!(set.len(), 2, "{set:?}");
+    assert!(
+        set[1].ends_with(r#"{"agent":"claude","terminal_id":"t1"}"#),
+        "{}",
+        set[1]
+    );
+}
+
+#[test]
+fn the_account_of_a_terminal_reaches_the_snapshot() {
+    let mut t = terminal("t1", "s1", "a");
+    assert_eq!(snapshot_terminal(&t, "s1", "tab1").account, None);
+    t.account = Some("work".into());
+    let pane = snapshot_terminal(&t, "s1", "tab1");
+    assert_eq!(serde_json::to_value(&pane).unwrap()["account"], "work");
+}

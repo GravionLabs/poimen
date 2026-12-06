@@ -983,10 +983,7 @@ mod tests {
                 terminal_id: "t3".into(),
                 direction: protocol::SplitDirection::Down,
                 ratio: Some(0.4),
-                cwd: None,
-                name: None,
-                command: None,
-                env: Default::default(),
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(tab.root.split_ids(), ["split5"]);

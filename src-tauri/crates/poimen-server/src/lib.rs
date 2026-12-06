@@ -5,13 +5,12 @@
 //! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
-
 mod adopt;
-
 mod agent_state;
 mod awake;
 pub mod check;
 pub mod claude;
+pub mod codex;
 mod confirm;
 pub mod copilot;
 mod create;
@@ -25,12 +24,14 @@ pub mod hook;
 mod host;
 mod input;
 mod lock_file;
+mod tab_split;
 use lock_file::open_lock;
 pub mod integration;
 pub mod log;
 pub mod mcp_config;
 mod memory;
 mod notify;
+pub mod opencode;
 mod outbox;
 mod ports;
 mod processes;
@@ -81,8 +82,8 @@ use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceApplyLayout,
     SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList,
-    TabCreate, TabPlace, TabSplit, Terminal, TerminalAttach, TerminalClose, TerminalCreate,
-    TerminalDetach, TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    TabCreate, TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -256,6 +257,7 @@ impl TerminalEntry {
             task: self.info.task.clone(),
             report: self.info.report.clone(),
             dispatch: self.info.dispatch.clone(),
+            account: self.info.account.clone(),
             last_agent: self.last_agent.clone(),
             tokens,
         })
@@ -1108,9 +1110,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         ))),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
-        "repo.ensure" => repo_requests::repo_ensure(shared, parsed(request)?),
-        "repo.list" => repo_requests::repo_list(shared, parsed(request)?),
-        "repo.clone" => repo_requests::repo_clone(shared, parsed(request)?),
+        m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
@@ -1138,14 +1138,14 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
         "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
         "tab.move" => tab_ops::tab_move(shared, parsed(request)?),
-        "tab.split" => tab_split(shared, parsed(request)?),
+        "tab.split" => tab_split::tab_split(shared, parsed(request)?),
         "tab.resize_split" => tab_ops::tab_resize_split(shared, parsed(request)?),
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
         "server.shutdown" => shutdown::server_shutdown(shared, parsed(request)?),
         "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
         "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
-        "terminal.report_done" => reports::terminal_report_done(shared, parsed(request)?),
+        "terminal.set_account" => shared.set_account(parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
@@ -1678,6 +1678,7 @@ fn spawn_terminal(
         cpu_percent: None,
         listening_ports: None,
         from_history: false,
+        account: None,
     };
     inner.terminals.push(TerminalEntry {
         info: info.clone(),
@@ -1730,8 +1731,8 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
         return Ok(json!({ "accepted": true }));
     }
     entry.note_session(&p);
-    // Any report but `gone` means the agent runs again (the user came back): no longer hibernated.
-    let came_back = p.status != AgentStatus::Gone && entry.info.hibernated.take().is_some();
+    // Ends the hibernation on a report but `gone`, forgets the account of an ended agent (#1351).
+    let came_back = entry.note_status_for_resume(p.status);
     if came_back {
         // The resume (#904) worked or the user came back: the next hibernation may resume again.
         entry.resuming = false;
@@ -1917,49 +1918,6 @@ fn tab_create(shared: &Arc<Shared>, p: TabCreate) -> ApiResult {
             .layout
             .add_tab(&p.space_id, tab_id.clone(), name, &terminal.id)?,
     );
-    shared.apply(&inner, events);
-    Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
-}
-
-/// `tab.split`: a new terminal (cwd of the split one by default) as the second child of a split
-/// that takes the place of the leaf.
-fn tab_split(shared: &Arc<Shared>, p: TabSplit) -> ApiResult {
-    let ratio = p.ratio.unwrap_or(proto::DEFAULT_SPLIT_RATIO);
-    if !proto::valid_ratio(ratio) {
-        return Err(invalid(format!(
-            "ratio {ratio} must be above 0 and below 1"
-        )));
-    }
-    let mut inner = lock(&shared.inner);
-    let target = running_terminal(&inner, &p.terminal_id)?.clone();
-    let tab_id = inner
-        .layout
-        .tab_of(&p.terminal_id)
-        .map(|t| t.tab_id.clone())
-        .ok_or_else(|| {
-            (
-                ErrorCode::Internal,
-                format!("terminal {} has no leaf", p.terminal_id),
-            )
-        })?;
-    let terminal = spawn_terminal(
-        shared,
-        &mut inner,
-        TerminalCreate {
-            space_id: target.space_id.clone(),
-            cwd: Some(p.cwd.unwrap_or(target.cwd)),
-            name: p.name,
-            command: p.command,
-            cols: None,
-            rows: None,
-            env: p.env,
-            ..Default::default()
-        },
-    )?;
-    let split_id = shared.new_id("split");
-    let events = inner
-        .layout
-        .split(&p.terminal_id, &terminal.id, p.direction, ratio, split_id)?;
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
 }

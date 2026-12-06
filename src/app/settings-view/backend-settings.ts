@@ -19,7 +19,7 @@ import {
 } from "@gravionlabs/helix-desktop";
 import { HxButton, HxField, HxInput, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { agentSupport, HOOK_AGENT_KINDS } from "../core/backend";
-import { agentName, HooksOffer, installAction, stateTag } from "../core/hooks-offer";
+import { agentName, hookKey, HooksOffer, installAction, stateTag } from "../core/hooks-offer";
 import { ServerRestart } from "../core/server-restart";
 import {
   type AgentAction,
@@ -33,9 +33,14 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
 import { MachinesPage } from "../machines-page/machines-page";
+import { AccountsEditor } from "./accounts-editor";
 import { NotificationsPage } from "./notifications-page";
 
-export const BACKEND_GROUP: HxSettingsGroup = { id: "backend", title: "Backend", order: 200 };
+export const BACKEND_GROUP: HxSettingsGroup = {
+  id: "backend",
+  title: "Backend",
+  order: 200,
+};
 
 /** The templates of the custom items, by item. */
 export interface BackendTemplates {
@@ -49,6 +54,7 @@ export interface BackendTemplates {
   readonly agentKinds: TemplateRef<unknown>;
   readonly notifications: TemplateRef<unknown>;
   readonly machines: TemplateRef<unknown>;
+  readonly accounts: TemplateRef<unknown>;
 }
 
 interface Toggle {
@@ -231,6 +237,14 @@ export function backendPages(
   const machines = [
     block("machines", undefined, "machines", ["Remote machines", "Check machine", "Add machine"]),
   ];
+  const accounts = [
+    block("accounts", undefined, "accounts", [
+      "Add account",
+      "Accounts",
+      "Log in",
+      "CLAUDE_CONFIG_DIR",
+    ]),
+  ];
 
   const errorSection: HxSettingsSection = {
     id: "write-error",
@@ -241,6 +255,7 @@ export function backendPages(
     ["notifications", "Notifications", false, notifications],
     ["machines", "Machines", true, machines],
     ["agents", "Agents", false, agents],
+    ["accounts", "Accounts", false, accounts],
   ];
   return pages.map(([id, title, wide, sections], order) => ({
     id,
@@ -258,7 +273,16 @@ export function backendPages(
  */
 @Component({
   selector: "app-backend-settings",
-  imports: [HxButton, HxField, HxInput, HxMessage, HxTag, MachinesPage, NotificationsPage],
+  imports: [
+    AccountsEditor,
+    HxButton,
+    HxField,
+    HxInput,
+    HxMessage,
+    HxTag,
+    MachinesPage,
+    NotificationsPage,
+  ],
   templateUrl: "./backend-settings.html",
   styleUrl: "./backend-settings.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -269,6 +293,12 @@ export class BackendSettings {
   protected readonly hooks = inject(HooksOffer);
   protected readonly stateTag = stateTag;
   protected readonly installAction = installAction;
+  protected readonly hookKey = hookKey;
+  /** The hooks table: each agent's default directory, then each account directory (#1602). */
+  protected readonly hookRows = computed(() => [
+    ...this.hooks.statuses(),
+    ...this.hooks.accounts(),
+  ]);
   protected readonly agentName = agentName;
   protected readonly agentSupport = agentSupport;
   protected readonly agentKinds = HOOK_AGENT_KINDS;
@@ -294,6 +324,8 @@ export class BackendSettings {
   private notificationsTemplate!: TemplateRef<unknown>;
   @ViewChild("machinesPage", { static: true })
   private machinesTemplate!: TemplateRef<unknown>;
+  @ViewChild("accountsPage", { static: true })
+  private accountsTemplate!: TemplateRef<unknown>;
 
   protected readonly worktreeRule = inject(WorktreeRuleSetting);
   protected readonly writeError = this.store.writeError;
@@ -351,7 +383,10 @@ export class BackendSettings {
     /** The id of the page shown. */
     const currentId = computed(() => registry.resolve(ui.settingsPage() ?? "")?.id);
     effect(() => {
-      if (currentId() === "server") untracked(() => this.readServer());
+      const id = currentId();
+      if (id === "server") untracked(() => this.readServer());
+      // The hook state of each account directory comes with the same read.
+      if (id === "accounts") untracked(() => void this.hooks.refresh());
     });
     // The harnesses come from config.json, so they are read again when the settings change.
     effect(() => {
@@ -392,6 +427,7 @@ export class BackendSettings {
       agentKinds: this.agentKindsTemplate,
       notifications: this.notificationsTemplate,
       machines: this.machinesTemplate,
+      accounts: this.accountsTemplate,
     };
   }
 

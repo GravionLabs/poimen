@@ -1,4 +1,11 @@
-.agents {
+.agents,
+.accounts {
   margin: 10px 0 0;
   padding-left: 20px;
+}
+
+.accounts li {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
 }

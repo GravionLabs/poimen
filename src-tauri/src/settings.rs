@@ -158,8 +158,7 @@ pub fn read_sound_file(home: &Path, kind: &str) -> Result<Vec<u8>, String> {
 pub struct Settings {
     /// `light`, `dark` or `system`.
     pub theme: String,
-    /// The `colorSchema`: a name or a light/dark pair; `None` keeps the `poimen` scheme that follows
-    /// `theme`. Names are resolved in the frontend.
+    /// The `colorSchema`: a name or a light/dark pair; `None` keeps the `poimen` scheme that follows `theme`. Names are resolved in the frontend.
     pub color_schema: Option<ColorSchema>,
     /// `None` keeps the app's default monospace stack.
     pub font_family: Option<String>,
@@ -172,8 +171,7 @@ pub struct Settings {
     pub colors: Option<Colors>,
     /// Open panes for input when no other client controls them (`terminal.autoControl`).
     pub auto_control: bool,
-    /// Accelerator per action id (see `ACTIONS`), defaults merged with the valid `shortcuts`
-    /// overrides; an empty string means unbound.
+    /// Accelerator per action id (see `ACTIONS`), defaults merged with the valid `shortcuts` overrides; an empty string means unbound.
     pub shortcuts: BTreeMap<String, String>,
     /// Lines and tokens of the sidebar rows from `sidebar.rows`; types left `None` use the default.
     pub sidebar_rows: SidebarRows,
@@ -203,8 +201,9 @@ pub struct Settings {
     pub tasks: crate::tasks::TaskModes,
     /// The agent harnesses (`harnesses`); the defaults are `claude` and `copilot`.
     pub harnesses: Vec<crate::harness::Harness>,
-    /// The user's `github.agentActions` entries (merged over the defaults by
-    /// `get_agent_actions`); not sent to the frontend.
+    /// The accounts per agent (`accounts`, ADR 0031, #1351): a name and a directory, never a token.
+    pub accounts: Vec<poimen_core::accounts::Account>,
+    /// The user's `github.agentActions` entries (merged over the defaults by `get_agent_actions`); not sent to the frontend.
     #[serde(skip)]
     pub agent_actions: Vec<crate::agent_actions::Spec>,
     /// Saved prompts and commands (`snippets[]`, #1007); invalid entries are skipped with a warning.
@@ -225,13 +224,11 @@ pub struct Settings {
     pub repo_colors: BTreeMap<String, String>,
     /// `pinnedScripts`: repository root to the names of the scripts pinned to the toolbar (#1317).
     pub pinned_scripts: BTreeMap<String, Vec<String>>,
-    /// `agents.claude.classicRenderer`: new poimen terminals set
-    /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (default false).
+    /// `agents.claude.classicRenderer`: new poimen terminals set `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (default false).
     pub claude_classic_renderer: bool,
     /// `agents.keepAwake`: the server holds a sleep inhibitor while an agent works (#987).
     pub keep_awake: bool,
-    /// `agents.removeFinishedWorktrees`: the server removes the worktree of a finished worker
-    /// (#1556, default true).
+    /// `agents.removeFinishedWorktrees`: the server removes the worktree of a finished worker (#1556, default true).
     pub remove_finished_worktrees: bool,
     /// `paneEditor.placement`: where a pane editor tab opens (#1402).
     pub pane_editor_placement: pane_editor::Placement,
@@ -283,6 +280,7 @@ impl Default for Settings {
             trusted_projects: BTreeMap::new(),
             tasks: crate::tasks::TaskModes::default(),
             harnesses: crate::harness::default_harnesses(),
+            accounts: Vec::new(),
             agent_actions: Vec::new(),
             machines: Vec::new(),
             snippets: Vec::new(),
@@ -449,6 +447,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
         };
     }
     load!("machines", machines, crate::machines::parse);
+    load!("accounts", accounts, poimen_core::accounts::resolve);
     load!("snippets", snippets, crate::snippets::parse);
     load!("repoGroups", repo_groups, crate::repo_groups::parse);
     load!("sourceRoots", source_roots, crate::source_roots::parse);
@@ -948,16 +947,17 @@ pub fn watch(home: &Path, interval: Duration, emit: impl Fn(&Settings)) {
 }
 
 #[cfg(test)]
-#[path = "settings_templates_tests.rs"]
-mod templates_tests;
-
-#[cfg(test)]
-#[path = "settings_sounds_tests.rs"]
-mod sounds_tests;
-
+#[path = "settings_accounts_tests.rs"]
+mod accounts_tests;
 #[cfg(test)]
 #[path = "settings_color_schema_tests.rs"]
 mod color_schema_tests;
+#[cfg(test)]
+#[path = "settings_sounds_tests.rs"]
+mod sounds_tests;
+#[cfg(test)]
+#[path = "settings_templates_tests.rs"]
+mod templates_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1164,10 +1164,10 @@ mod tests {
     #[test]
     fn harnesses_default_and_resolve_from_config() {
         let d = resolve(None, none);
-        assert_eq!(d.harnesses.len(), 3);
+        assert_eq!(d.harnesses.len(), 5);
         let s = rows(r#"{"harnesses":{"x":{"command":["x"]},"bad":{"command":[]}}}"#);
-        assert_eq!(s.harnesses.len(), 4);
-        assert_eq!(s.harnesses[3].id, "x");
+        assert_eq!(s.harnesses.len(), 6);
+        assert_eq!(s.harnesses[5].id, "x");
         assert_eq!(s.warnings.len(), 1);
         assert!(s.warnings[0].starts_with("harnesses.bad:"));
     }

@@ -84,6 +84,13 @@ describe("SettingsView agents section", () => {
         defaultModel: null,
         available: false,
       },
+      {
+        id: "gemini",
+        command: ["gemini"],
+        models: [],
+        defaultModel: null,
+        available: true,
+      },
     ]);
     // A settings change (config.json edited) reads the harnesses again.
     store["_settings"].set({ ...DEFAULT_SETTINGS, warnings: ["x"] });
@@ -91,13 +98,16 @@ describe("SettingsView agents section", () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     const rows = [...host.querySelectorAll(".harnesses tbody tr")].map((li) => li.textContent);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("claude");
     expect(rows[0]).toContain("available");
     expect(rows[1]).toContain("not found");
+    expect(rows[2]).toContain("gemini");
+    expect(rows[2]).toContain("available");
     const models = [...host.querySelectorAll(".models tbody tr")].map((li) => li.textContent);
-    expect(models).toHaveLength(2);
+    expect(models).toHaveLength(3);
     expect(models[0]).toContain("opus");
+    expect(models[2]).toContain("gemini");
   });
 });
 
@@ -167,6 +177,7 @@ describe("parseHarnesses", () => {
           exitInput: "/exit",
           resumeArgs: ["--resume", "{session}"],
           available: true,
+          accountEnv: "CLAUDE_CONFIG_DIR",
         },
         { command: ["no-id"] },
         null,
@@ -181,6 +192,7 @@ describe("parseHarnesses", () => {
         exitInput: "/exit",
         resumeArgs: ["--resume", "{session}"],
         available: true,
+        accountEnv: "CLAUDE_CONFIG_DIR",
       },
       {
         id: "b",
@@ -190,6 +202,7 @@ describe("parseHarnesses", () => {
         exitInput: null,
         resumeArgs: [],
         available: false,
+        accountEnv: null,
       },
     ]);
     expect(parseHarnesses("nope")).toEqual([]);
@@ -256,6 +269,7 @@ describe("SettingsView categories", () => {
       "Notifications",
       "Machines",
       "Agents",
+      "Accounts",
       "General",
       "Export & import",
       "Setup",
@@ -404,6 +418,21 @@ describe("SettingsView categories", () => {
       expect(cells(host, "claude")).toEqual(["✓ found", "✓ installed", "✓ installed", ""]);
     });
 
+    it("lists each account directory after the agents and installs into it (#1602)", async () => {
+      const { fixture, host } = await server([
+        { agent: "claude", state: "installed", mcp: "installed" },
+        { agent: "claude", account: "work", state: "missing", mcp: null },
+      ]);
+      const account = host.querySelector<HTMLElement>("tr[data-account='work']")!;
+      expect(account.querySelector("th")!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+        "Claude Code · work",
+      );
+      tauri.answer("hooks_install", () => undefined);
+      account.querySelector("button")!.click();
+      await fixture.whenStable();
+      expect(tauri.calls("hooks_install")).toEqual([{ agent: "claude", account: "work" }]);
+    });
+
     it("shows an install error in the row of its agent as an alert", async () => {
       const { fixture, host } = await server([
         { agent: "claude", state: "missing", mcp: null },
@@ -458,6 +487,8 @@ describe("SettingsView categories", () => {
       "Claude Codestatus, transcript",
       "GitHub Copilot CLIstatus, transcript",
       "Gemini CLIstatus",
+      "Codex CLIstatus",
+      "OpenCodestatus",
     ]);
     expect(host.textContent).toContain("show no status");
   });
@@ -502,7 +533,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(22);
+    expect(titles(host)).toHaveLength(23);
   });
 
   it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {

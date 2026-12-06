@@ -5,6 +5,11 @@
       "files": ["src/styles/literal-colors.css"],
       "rules": ["color-no-hex"],
       "reason": "Terminal palette (--term-*, xterm.js light and dark) and the status bar tones --h-warn-color/--h-error-color: literal colors with no Helix token; only this file may use hex"
+    },
+    {
+      "files": ["src/styles.css"],
+      "rules": ["selector-disallowed-list"],
+      "reason": "The #1362 height rule leaves textarea out (#1755) so rows sets the height of a small textarea; a global type selector in the one place that sizes Helix controls"
     }
   ],
   "eslint": [

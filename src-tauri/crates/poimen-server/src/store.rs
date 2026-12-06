@@ -70,8 +70,7 @@ pub(crate) struct StoredGrant {
     pub(crate) ended: Option<GrantEndReason>,
 }
 
-/// A running terminal as the next server needs it to adopt the host: who it is, where its host
-/// listens, and what the server keeps beside the grid (size, agent status, tokens).
+/// A running terminal as the next server needs it to adopt the host: who it is, where its host listens, and what the server keeps beside the grid (size, agent status, tokens).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct StoredTerminal {
     pub(crate) id: String,
@@ -122,6 +121,9 @@ pub(crate) struct StoredTerminal {
     /// The latest dispatch (#1347); survives a restart, so a stale report stays stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) dispatch: Option<String>,
+    /// The account of the agent (#1351); survives a restart, so a resume keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<String>,
     /// The last agent session seen in the terminal (#1232); kept after `/clear` or `gone`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_agent: Option<LastAgent>,
@@ -618,6 +620,7 @@ mod tests {
             task: Some("744".into()),
             report: None,
             dispatch: Some("d1".into()),
+            account: Some("work".into()),
             last_agent: Some(LastAgent {
                 agent: "claude".into(),
                 session_id: "abc".into(),

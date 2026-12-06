@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpacesStore, type BackendStatus } from "./spaces-store";
 import {
   HooksOffer,
+  hookKey,
   installAction,
   missingHooks,
   missingMcp,
@@ -219,6 +220,43 @@ describe("HooksOffer", () => {
     expect(bridge.invoke).toHaveBeenCalledWith("hooks_install", { agent: "claude" });
     expect(bridge.invoke).not.toHaveBeenCalledWith("hooks_install", { agent: "copilot" });
     expect(offer.visible()).toBe(false);
+  });
+
+  it("keeps account rows apart and installs an account into its directory (#1602)", async () => {
+    const work: HookStatus = { agent: "claude", account: "work", state: "missing" };
+    answer(
+      [...missing, work, { agent: "copilot", account: "x", state: "missing" }],
+      [harness("claude", true)],
+    );
+    const { offer, start } = setup();
+    await start();
+    expect(offer.statuses()).toEqual(missing);
+    expect(offer.accounts().map((a) => a.account)).toEqual(["work", "x"]);
+    // Only an account whose CLI was found is offered; the offer installs it with the agents.
+    expect(offer.missingAccounts()).toEqual([work]);
+    expect(offer.missing()).toEqual(["claude"]);
+    bridge.invoke.mockResolvedValue(undefined);
+    await offer.install();
+    expect(bridge.invoke).toHaveBeenCalledWith("hooks_install", { agent: "claude" });
+    expect(bridge.invoke).toHaveBeenCalledWith("hooks_install", {
+      agent: "claude",
+      account: "work",
+    });
+    expect(bridge.invoke).not.toHaveBeenCalledWith("hooks_install", {
+      agent: "copilot",
+      account: "x",
+    });
+  });
+
+  it("keys the progress and the error of an account row apart from its agent", async () => {
+    answer([{ agent: "claude", account: "work", state: "missing" }]);
+    const { offer, start } = setup();
+    await start();
+    rejecting("no write access");
+    await offer.installAgent("claude", "work");
+    expect(offer.errors()).toEqual({ "claude/work": "no write access" });
+    expect(hookKey("claude")).toBe("claude");
+    expect(offer.installing()).toBeNull();
   });
 
   it("keeps the offer open with the error when the install fails", async () => {

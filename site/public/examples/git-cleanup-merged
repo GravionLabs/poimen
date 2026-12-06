@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# git-cleanup-merged: delete merged branches (local + GitHub) and unused worktrees.
+#
+#   git-cleanup-merged [--apply] [--scope all|remote|local] [--root DIR] [--org ORG]
+#   git-cleanup-merged inspect <repo-dir> <branch>
+#
+# Defaults: GIT_CLEANUP_ROOT (~/Source), GIT_CLEANUP_ORG (your-org), GIT_CLEANUP_MIN_AGE_HOURS (24).
+# Dry run by default: prints one TSV line per decision
+#   <DELETE|SKIP>  <kind: remote|local|wt>  <repo>  <branch|path>  <sha>  <reason>
+# With --apply the DELETE lines are executed and logged to
+#   <root>/cleanup-backup-<date>/deleted.tsv  (kind, repo, branch, sha[, path]) for restore.
+#
+# A branch counts as merged when
+#   - a merged PR has it as head and the PR head contains the branch tip, or
+#   - its tip is an ancestor of main/master/develop/release/* (or the default branch)
+#     and it was last changed more than MIN_AGE_HOURS ago (protects fresh branches).
+# Never touched: main, master, develop, gh-pages, release/*, the default branch,
+# heads or bases of open PRs, branches checked out in a worktree, GitHub-protected
+# branches, repos outside --org (remote).
+# A worktree is removed only if its branch is merged (or its detached HEAD is),
+# it is clean (no changes, no untracked files), not locked, and no process runs in it.
+set -uo pipefail
+
+ROOT=${GIT_CLEANUP_ROOT:-$HOME/Source}
+ORG=${GIT_CLEANUP_ORG:-your-org}
+MIN_AGE_HOURS=${GIT_CLEANUP_MIN_AGE_HOURS:-24}
+APPLY=0
+SCOPE=all
+CACHE=$(mktemp -d)
+trap 'rm -rf "$CACHE"' EXIT
+
+if [[ ${1:-} == inspect ]]; then
+  repo=$2 br=$3
+  d=$(git -C "$repo" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+  echo "## commits on $br not in $d"
+  git -C "$repo" log --oneline "$d..$br" -- 2>&1 | head -50
+  echo "## git cherry $d $br (- = already upstream as an equivalent patch)"
+  git -C "$repo" cherry "$d" "$br" 2>&1 | head -50
+  echo "## diffstat $d...$br"
+  git -C "$repo" diff --stat "$d...$br" 2>&1 | tail -20
+  echo "## would the branch change $d? (empty = its content is already in $d)"
+  mb=$(git -C "$repo" merge-tree --write-tree "$d" "$br" 2>/dev/null | head -1)
+  [[ -n $mb ]] && git -C "$repo" diff --stat "$d" "$mb" | tail -5
+  exit 0
+fi
+
+while (($#)); do
+  case $1 in
+    --apply) APPLY=1 ;;
+    --scope) SCOPE=$2; shift ;;
+    --root) ROOT=$2; shift ;;
+    --org) ORG=$2; shift ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+BACKUP="$ROOT/cleanup-backup-$(date +%F)/deleted.tsv"
+NOW=$(date +%s)
+out() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
+log_deleted() { mkdir -p "$(dirname "$BACKUP")"; printf '%s\n' "$(IFS=$'\t'; echo "$*")" >>"$BACKUP"; }
+
+is_protected_name() { # name default
+  case $1 in main|master|develop|gh-pages|release/*|"$2") return 0 ;; esac
+  return 1
+}
+
+# PR data per GitHub repo slug (cached): merged heads, open heads and bases.
+load_prs() { # slug
+  local f="$CACHE/${1//\//_}"
+  [[ -e $f.merged ]] && return 0
+  gh pr list -R "$1" --state merged --limit 3000 --json headRefName,headRefOid \
+    --jq '.[]|"\(.headRefName)\t\(.headRefOid)"' >"$f.merged" 2>/dev/null || : >"$f.merged"
+  gh pr list -R "$1" --state open --limit 1000 --json headRefName,baseRefName \
+    --jq '.[]|.headRefName, .baseRefName' >"$f.open" 2>/dev/null || : >"$f.open"
+}
+has_open_pr() { grep -qxF -- "$2" "$CACHE/${1//\//_}.open"; }
+merged_pr_oids() { B=$2 awk -F'\t' '$1==ENVIRON["B"]{print $2}' "$CACHE/${1//\//_}.merged"; }
+core_left() { gh api rate_limit --jq .resources.core.remaining 2>/dev/null || echo 0; }
+
+slug_of() { # repo-dir -> owner/name or empty
+  local u; u=$(git -C "$1" remote get-url origin 2>/dev/null) || return
+  [[ $u =~ github\.com[:/]([^/]+/[^/]+)$ ]] && echo "${BASH_REMATCH[1]%.git}"
+}
+
+# ---------------------------------------------------------------- remote
+remote_phase() {
+  local left; left=$(core_left)
+  if (( left < 500 )); then
+    echo "GitHub REST rate limit too low ($left left, reset $(gh api rate_limit --jq '.resources.core.reset|strflocaltime("%H:%M")')): remote phase skipped" >&2
+    return
+  fi
+  gh repo list "$ORG" --no-archived --limit 500 --json nameWithOwner,defaultBranchRef \
+    --jq '.[]|"\(.nameWithOwner)\t\(.defaultBranchRef.name // "")"' |
+  while IFS=$'\t' read -r slug def; do
+    [[ -z $def ]] && continue
+    load_prs "$slug"
+    gh api --paginate "repos/$slug/branches?per_page=100" \
+      --jq '.[]|"\(.name)\t\(.commit.sha)\t\(.protected)"' 2>/dev/null |
+    while IFS=$'\t' read -r br sha prot; do
+      is_protected_name "$br" "$def" && continue
+      [[ $prot == true ]] && { out SKIP remote "$slug" "$br" "$sha" "protected on GitHub"; continue; }
+      has_open_pr "$slug" "$br" && { out SKIP remote "$slug" "$br" "$sha" "open PR (head or base)"; continue; }
+      reason=""
+      while read -r oid; do
+        [[ -z $oid ]] && continue
+        if [[ $oid == "$sha" ]]; then reason="PR merged"; break; fi
+        st=$(gh api "repos/$slug/compare/$sha...$oid" --jq .status 2>/dev/null)
+        [[ $st == ahead || $st == identical ]] && { reason="PR merged (branch tip in PR head)"; break; }
+      done < <(merged_pr_oids "$slug" "$br")
+      if [[ -z $reason ]]; then
+        read -r ahead behind < <(gh api "repos/$slug/compare/$def...$sha" --jq '"\(.ahead_by) \(.behind_by)"' 2>/dev/null || echo "x x")
+        if ! [[ $ahead =~ ^[0-9]+$ ]]; then out SKIP remote "$slug" "$br" "$sha" "API error (compare)"; continue; fi
+        if [[ $ahead == 0 && $behind != 0 && $behind != x ]]; then
+          cd_=$(gh api "repos/$slug/commits/$sha" --jq .commit.committer.date 2>/dev/null)
+          age=$(( (NOW - $(date -d "$cd_" +%s 2>/dev/null || echo "$NOW")) / 3600 ))
+          if (( age >= MIN_AGE_HOURS )); then reason="contained in $def"
+          else out SKIP remote "$slug" "$br" "$sha" "contained in $def but tip only ${age}h old"; continue; fi
+        fi
+      fi
+      if [[ -z $reason ]]; then out SKIP remote "$slug" "$br" "$sha" "not merged (ahead ${ahead:-?})"; continue; fi
+      out DELETE remote "$slug" "$br" "$sha" "$reason"
+      if ((APPLY)); then
+        if gh api -X DELETE "repos/$slug/git/refs/heads/$br" >/dev/null 2>&1; then
+          log_deleted remote "$slug" "$br" "$sha"
+        else out ERROR remote "$slug" "$br" "$sha" "delete failed"; fi
+      fi
+    done
+  done
+}
+
+# ---------------------------------------------------------------- local
+protected_refs() { # repo-dir default -> remote refs to test ancestry against
+  git -C "$1" for-each-ref --format='%(refname)' refs/remotes/origin |
+    grep -E "^refs/remotes/origin/(main|master|develop|release/.*|${2//\//\\/})$"
+}
+
+local_merged_reason() { # dir slug branch sha default -> prints reason, or nothing
+  local dir=$1 slug=$2 br=$3 sha=$4 def=$5 oid ref t
+  if [[ -n $slug ]]; then
+    while read -r oid; do
+      [[ -z $oid ]] && continue
+      if [[ $oid == "$sha" ]] || git -C "$dir" merge-base --is-ancestor "$sha" "$oid" 2>/dev/null; then
+        echo "PR merged"; return; fi
+    done < <(merged_pr_oids "$slug" "$br")
+  fi
+  while read -r ref; do
+    if git -C "$dir" merge-base --is-ancestor "$sha" "$ref" 2>/dev/null; then
+      t=$(git -C "$dir" log -g -1 --format=%ct "refs/heads/$br" 2>/dev/null)
+      [[ -z $t ]] && t=$(git -C "$dir" log -1 --format=%ct "$sha")
+      if (( (NOW - t) / 3600 >= MIN_AGE_HOURS )); then echo "contained in ${ref#refs/remotes/}"
+      else echo "FRESH"; fi
+      return
+    fi
+  done < <(protected_refs "$dir" "$def")
+}
+
+in_use() { # path: a process has its cwd inside (Linux only: /proc)
+  local p
+  for p in /proc/[0-9]*/cwd; do
+    case $(readlink "$p" 2>/dev/null) in "$1"|"$1"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+local_phase() {
+  local dir
+  for dir in "$ROOT"/*/; do
+    dir=${dir%/}
+    [[ -d $dir/.git ]] || continue          # main clones only; worktrees come via `git worktree list`
+    local slug def
+    slug=$(slug_of "$dir")
+    git -C "$dir" fetch --prune --quiet origin 2>/dev/null || out SKIP local "$dir" - - "fetch failed, using stale refs"
+    def=$(git -C "$dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); def=${def#origin/}
+    [[ -z $def ]] && def=main
+    [[ -n $slug ]] && load_prs "$slug"
+
+    # worktrees
+    local wt="" head="" wbr="" locked="" prunable=""
+    while IFS= read -r line; do
+      case $line in
+        "worktree "*) wt=${line#worktree }; head=""; wbr=""; locked=""; prunable="" ;;
+        "HEAD "*) head=${line#HEAD } ;;
+        "branch "*) wbr=${line#branch refs/heads/} ;;
+        locked*) locked=1 ;;
+        prunable*) prunable=1 ;;
+        "")
+          if [[ -n $wt && $wt != "$dir" ]]; then
+            local r=""
+            if [[ -n $prunable ]]; then r="directory missing (prune)"
+            elif [[ -n $locked ]]; then out SKIP wt "$dir" "$wt" "$head" locked
+            elif [[ -n $(git -C "$wt" status --porcelain 2>/dev/null) ]]; then out SKIP wt "$dir" "$wt" "$head" "uncommitted changes"
+            elif in_use "$wt"; then out SKIP wt "$dir" "$wt" "$head" "a process runs in it"
+            elif [[ -n $wbr ]] && has_open_pr "$slug" "$wbr" 2>/dev/null; then out SKIP wt "$dir" "$wt" "$head" "open PR for $wbr"
+            else
+              if [[ -n $wbr ]]; then r=$(local_merged_reason "$dir" "$slug" "$wbr" "$head" "$def")
+              else
+                while read -r ref; do
+                  git -C "$dir" merge-base --is-ancestor "$head" "$ref" 2>/dev/null && { r="detached HEAD in ${ref#refs/remotes/}"; break; }
+                done < <(protected_refs "$dir" "$def")
+              fi
+              [[ $r == FRESH ]] && { out SKIP wt "$dir" "$wt" "$head" "branch $wbr has no own commits yet (fresh)"; r=""; }
+              [[ -z $r ]] && out SKIP wt "$dir" "$wt" "$head" "branch ${wbr:-<detached>} not merged"
+            fi
+            if [[ -n $r ]]; then
+              out DELETE wt "$dir" "$wt" "$head" "$r${wbr:+ ($wbr)}"
+              if ((APPLY)); then
+                if [[ -n $prunable ]] || git -C "$dir" worktree remove "$wt" 2>/dev/null; then
+                  log_deleted wt "$dir" "${wbr:--}" "$head" "$wt"
+                else out ERROR wt "$dir" "$wt" "$head" "git worktree remove failed"; fi
+              fi
+            fi
+          fi
+          wt="" ;;
+      esac
+    done < <(git -C "$dir" worktree list --porcelain; echo)
+    ((APPLY)) && git -C "$dir" worktree prune
+
+    # branches
+    local br sha wtp r
+    while IFS=$'\t' read -r br sha wtp; do
+      is_protected_name "$br" "$def" && continue
+      if [[ -n $wtp ]]; then
+        # with --apply the worktree may just have been removed; re-check
+        [[ -d $wtp ]] && { out SKIP local "$dir" "$br" "$sha" "checked out in $wtp"; continue; }
+      fi
+      if [[ -n $slug ]] && has_open_pr "$slug" "$br"; then out SKIP local "$dir" "$br" "$sha" "open PR"; continue; fi
+      r=$(local_merged_reason "$dir" "$slug" "$br" "$sha" "$def")
+      case $r in
+        "") out SKIP local "$dir" "$br" "$sha" "not merged" ;;
+        FRESH) out SKIP local "$dir" "$br" "$sha" "no own commits yet (fresh)" ;;
+        *)
+          out DELETE local "$dir" "$br" "$sha" "$r"
+          if ((APPLY)); then
+            if git -C "$dir" branch -D "$br" >/dev/null 2>&1; then log_deleted local "$dir" "$br" "$sha"
+            else out ERROR local "$dir" "$br" "$sha" "git branch -D failed"; fi
+          fi ;;
+      esac
+    done < <(git -C "$dir" for-each-ref --format='%(refname:short)%09%(objectname)%09%(worktreepath)' refs/heads)
+  done
+}
+
+case $SCOPE in
+  remote) remote_phase ;;
+  local) local_phase ;;
+  all) remote_phase; local_phase ;;
+  *) echo "--scope must be all, remote or local" >&2; exit 2 ;;
+esac
+((APPLY)) && echo "# backup: $BACKUP" >&2
+exit 0

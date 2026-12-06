@@ -98,19 +98,13 @@
   @for (problem of errors().top; track $index) {
     <hx-message severity="error" data-testid="form-error">{{ problem }}</hx-message>
   }
-
   @if (advanced()) {
-    <hx-field label="File">
-      <textarea
-        hx-input
-        size="small"
-        class="source"
-        rows="24"
-        spellcheck="false"
+    <hx-field label="File" class="prompt" data-testid="field-file">
+      <app-script-source-editor
         data-testid="raw"
-        [value]="d.text"
-        (input)="state.edit(doc.replace($any($event.target).value))"
-      ></textarea>
+        [text]="d.text"
+        (edited)="state.edit(doc.replace($event))"
+      />
     </hx-field>
   } @else if (form(); as f) {
     <hx-field label="Name" data-testid="field-name" [error]="errors().fields['name']">
@@ -347,7 +341,12 @@
       </button>
     </fieldset>
 
-    <hx-field label="Prompt" data-testid="field-prompt" [error]="errors().fields['prompt']">
+    <hx-field
+      class="prompt"
+      label="Prompt"
+      data-testid="field-prompt"
+      [error]="errors().fields['prompt']"
+    >
       <textarea
         hx-input
         size="small"
@@ -364,7 +363,6 @@
     </p>
   }
 }
-
 @if (deleting(); as d) {
   <app-dialog-shell
     size="sm"

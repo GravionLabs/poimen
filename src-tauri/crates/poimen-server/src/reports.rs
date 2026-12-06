@@ -32,12 +32,17 @@ const MAX_FILE: usize = 500;
 /// A new dispatch id for the terminal, which makes every earlier one stale. The time keeps it
 /// apart from the ids of an earlier server run, the counter from those of the same millisecond.
 /// The requests about the dispatch of a terminal and the reading of its report.
-pub(crate) const METHODS: [&str; 2] = ["terminal.dispatch", "terminal.report_read"];
+pub(crate) const METHODS: [&str; 3] = [
+    "terminal.dispatch",
+    "terminal.report_read",
+    "terminal.report_done",
+];
 
 /// Handles one of [`METHODS`].
 pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
     match method {
         "terminal.dispatch" => terminal_dispatch(shared, parsed(request)?),
+        "terminal.report_done" => terminal_report_done(shared, parsed(request)?),
         _ => terminal_report_read(shared, parsed(request)?),
     }
 }
@@ -197,7 +202,8 @@ impl Shared {
     }
 }
 
-/// Runs [`Shared::deliver_reports`] and drops ended grants (ADR 0018) on a timer for the life of the server.
+/// Runs [`Shared::deliver_reports`], drops ended grants (ADR 0018) and times out the questions
+/// MCP tasks poll (#1601) on a timer for the life of the server.
 pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
     let shared = std::sync::Arc::clone(shared);
     thread::spawn(move || {
@@ -205,6 +211,7 @@ pub(crate) fn spawn_sweeper(shared: &std::sync::Arc<Shared>) {
             thread::sleep(SWEEP);
             shared.deliver_reports();
             shared.prune_grants();
+            shared.sweep_questions();
         }
     });
 }

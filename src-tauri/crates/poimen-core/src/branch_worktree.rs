@@ -41,6 +41,95 @@ pub fn for_branch(
     add(&root, branch.to_owned(), &target, base)
 }
 
+/// A new worktree detached at a commit (#1586): no local branch.
+#[derive(Debug)]
+pub struct DetachedWorktree {
+    pub path: String,
+    /// The commit `HEAD` is at.
+    pub commit: String,
+}
+
+/// Creates a worktree of the repository of `repo_dir` detached at `git_ref` (a commit or a ref).
+/// A ref that is not known locally (`refs/pull/N/head`) is fetched from `origin` first; one still
+/// unknown is an error that names it and nothing is created. The directory is named after the ref
+/// and the short commit, so two reviews of one pull request do not meet. An existing path is an
+/// error.
+pub fn for_ref(
+    repo_dir: &str,
+    git_ref: &str,
+    worktree_dir: &str,
+) -> Result<DetachedWorktree, String> {
+    let root = main_worktree(Path::new(repo_dir))?;
+    let repo = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let git_ref = git_ref.trim();
+    let unknown = || format!("the ref {git_ref:?} is not a commit of this repository");
+    if git_ref.is_empty() || git_ref.starts_with('-') || git_ref.contains(char::is_whitespace) {
+        return Err(unknown());
+    }
+    let commit_of = |name: &str| {
+        git(
+            &root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{name}^{{commit}}"),
+            ],
+        )
+        .ok()
+    };
+    let commit = match commit_of(git_ref) {
+        Some(commit) => commit,
+        None => {
+            if !git_ok(&root, &["fetch", "--quiet", "origin", "--", git_ref]) {
+                return Err(format!("{} (not fetched from origin either)", unknown()));
+            }
+            let commit = commit_of("FETCH_HEAD").ok_or_else(unknown)?;
+            // Keep the fetched commit under a remote-tracking ref: the cleanup of a finished
+            // worktree counts the commits on no `--remotes` ref as unpushed (a fork PR head).
+            let name: String = git_ref
+                .trim_start_matches("refs/")
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '/' {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            git(
+                &root,
+                &[
+                    "update-ref",
+                    &format!("refs/remotes/origin/poimen-fetched/{name}"),
+                    &commit,
+                ],
+            )?;
+            commit
+        }
+    };
+    let dir = worktree_dir.replace("{nr}", "{title}");
+    let slug: String = git_ref
+        .trim_start_matches("refs/")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let short = &commit[..commit.len().min(7)];
+    let title = format!("{slug}-{short}");
+    let target = target(&root, &dir, &TaskVars::new(0, &title, "", &repo), &title);
+    if target.path.exists() {
+        return Err(format!("{} already exists", target.path.display()));
+    }
+    let path = target.path.to_string_lossy().into_owned();
+    target.exclude(&root)?;
+    git(&root, &["worktree", "add", "--detach", &path, &commit])?;
+    Ok(DetachedWorktree { path, commit })
+}
+
 /// The worktree of `branch` at `target`: the one that has the branch, one added for the existing
 /// branch, else one with a new branch from `base` (see [`for_branch`]). A path that exists
 /// otherwise is an error, and an existing worktree is never modified. A new worktree inside the
@@ -201,5 +290,63 @@ mod tests {
         std::fs::create_dir(tmp.path().join("app-fresh")).unwrap();
         let err = make(&repo, "fresh", Some("main")).unwrap_err();
         assert!(err.contains("already exists"), "{err}");
+    }
+
+    #[test]
+    fn a_ref_gets_a_detached_worktree_without_a_branch() {
+        let (_tmp, repo) = repo();
+        let wt = for_ref(repo.to_str().unwrap(), "topic", DIR).unwrap();
+        let path = Path::new(&wt.path);
+        assert_eq!(run(path, &["rev-parse", "HEAD"]), wt.commit);
+        assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
+        assert_eq!(run(path, &["branch", "--show-current"]), "");
+        let branches = run(&repo, &["branch", "--format=%(refname:short)"]);
+        assert_eq!(branches.lines().count(), 2, "{branches}");
+    }
+
+    #[test]
+    fn a_ref_missing_locally_is_fetched_from_origin() {
+        let (tmp, repo) = repo();
+        let clone = tmp.path().join("clone");
+        run(
+            tmp.path(),
+            &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
+        );
+        run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
+        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
+        assert_eq!(run(Path::new(&wt.path), &["rev-parse", "HEAD"]), wt.commit);
+    }
+
+    #[test]
+    fn a_fetched_ref_counts_as_pushed_for_the_cleanup() {
+        let (tmp, repo) = repo();
+        let clone = tmp.path().join("clone");
+        run(
+            tmp.path(),
+            &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
+        );
+        run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
+        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        let path = Path::new(&wt.path);
+        let check = crate::finished_worktree::Check {
+            path,
+            branch: None,
+            start: &wt.commit,
+            pushed: None,
+        };
+        crate::finished_worktree::check_local(&check).unwrap();
+    }
+
+    #[test]
+    fn an_unknown_ref_is_refused_and_creates_nothing() {
+        let (tmp, repo) = repo();
+        for name in ["refs/pull/9/head", "", "--detach", "a b"] {
+            let err = for_ref(repo.to_str().unwrap(), name, DIR).unwrap_err();
+            assert!(err.contains(name.trim()), "{name}: {err}");
+        }
+        let listed = run(&repo, &["worktree", "list"]);
+        assert_eq!(listed.lines().count(), 1, "{listed}");
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 }

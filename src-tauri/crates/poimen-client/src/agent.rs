@@ -4,9 +4,11 @@
 //! `agent` field.
 
 mod grant;
+mod question;
 mod session;
 mod worktree_rule;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
@@ -15,7 +17,7 @@ use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, Termin
 pub use session::{
     Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
     SessionRequest, Watched, WriteAsk, WriteError, authorize_write, authorize_write_as,
-    harnesses_of, run_session, watch_agent,
+    authorize_write_with, confirm_refusal, harnesses_of, run_session, watch_agent,
 };
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};
@@ -133,9 +135,47 @@ pub fn command_line(program: &str, args: &[String], kind: ShellKind) -> Option<S
     )
 }
 
-/// Whether `program` is a built-in harness without hooks (opencode): it never reports, so
+/// Like [`command_line`], with `env` set for that command only (an account's directory, #1351):
+/// POSIX shells take `NAME='value' program ...`; PowerShell sets `$env:NAME` before and removes it
+/// after the program, so later commands of the shell do not inherit it. `None` for cmd.exe or a
+/// name that is not a plain variable name. Values are always single-quoted.
+pub fn command_line_with_env(
+    env: &BTreeMap<String, String>,
+    program: &str,
+    args: &[String],
+    kind: ShellKind,
+) -> Option<String> {
+    let line = command_line(program, args, kind)?;
+    if env.is_empty() {
+        return Some(line);
+    }
+    if !env.keys().all(|k| poimen_core::harness::is_env_name(k)) {
+        return None;
+    }
+    Some(match kind {
+        ShellKind::PowerShell => {
+            let set: Vec<String> = env
+                .iter()
+                .map(|(k, v)| format!("$env:{k}='{}'", v.replace('\'', "''")))
+                .collect();
+            let unset: Vec<String> = env.keys().map(|k| format!("Remove-Item Env:{k}")).collect();
+            format!("{}; {line}; {}", set.join("; "), unset.join("; "))
+        }
+        _ => {
+            let set: Vec<String> = env
+                .iter()
+                .map(|(k, v)| format!("{k}='{}'", v.replace('\'', r"'\''")))
+                .collect();
+            format!("{} {line}", set.join(" "))
+        }
+    })
+}
+
+/// Whether `program` is a built-in harness without hooks: it never reports, so
 /// [`Client::start_agent`] would only time out; use [`Client::start_unreported`]. Any other
 /// program without hooks of its own (a user's wrapper script) may report and is waited for.
+/// Every built-in harness has hooks since opencode got its plugin (#1382), so none matches now;
+/// the check stays for the next built-in one without.
 pub fn never_reports(program: &str) -> bool {
     let name = std::path::Path::new(program)
         .file_stem()
@@ -167,6 +207,26 @@ fn quote(word: &str, kind: ShellKind) -> String {
 }
 
 impl Client {
+    /// Sets the account the harness `agent` starts with in the terminal, or clears it
+    /// (`terminal.set_account`, #1351); answers the environment the start sets. An older server
+    /// answers `unknown_method`.
+    pub fn set_account(
+        &self,
+        terminal_id: &str,
+        agent: &str,
+        account: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, ClientError> {
+        let params = poimen_protocol::account::TerminalSetAccount {
+            terminal_id: terminal_id.into(),
+            agent: agent.into(),
+            account: account.map(str::to_owned),
+        };
+        let answer = self.request("terminal.set_account", to_value(&params))?;
+        serde_json::from_value::<poimen_protocol::account::AccountEnv>(answer)
+            .map(|a| a.env)
+            .map_err(|e| ClientError::Protocol(e.to_string()))
+    }
+
     /// Acknowledges the status of the agent in a terminal (`terminal.mark_seen`, #1369).
     pub fn mark_seen(&self, terminal_id: &str) -> Result<(), crate::ClientError> {
         let params = poimen_protocol::status::TerminalMarkSeen {
@@ -193,6 +253,19 @@ impl Client {
         args: &[String],
         timeout: Duration,
     ) -> Result<AgentInfo, AgentError> {
+        self.start_agent_in(terminal_id, &BTreeMap::new(), program, args, timeout)
+    }
+
+    /// [`Client::start_agent`] with `env` set for the agent only (the answer of
+    /// [`Client::set_account`]).
+    pub fn start_agent_in(
+        &self,
+        terminal_id: &str,
+        env: &BTreeMap<String, String>,
+        program: &str,
+        args: &[String],
+        timeout: Duration,
+    ) -> Result<AgentInfo, AgentError> {
         let terminal = self.find_terminal(terminal_id)?;
         if terminal.agent.is_some() {
             return Err(AgentError::AlreadyRunning);
@@ -201,7 +274,8 @@ impl Client {
             .program
             .as_deref()
             .map_or(ShellKind::Posix, ShellKind::of);
-        let line = command_line(program, args, kind).ok_or(AgentError::UnsupportedShell)?;
+        let line =
+            command_line_with_env(env, program, args, kind).ok_or(AgentError::UnsupportedShell)?;
         self.input(terminal_id, &format!("{line}\r"))?;
         let deadline = Instant::now() + timeout;
         loop {
@@ -228,6 +302,17 @@ impl Client {
         program: &str,
         args: &[String],
     ) -> Result<(), AgentError> {
+        self.start_unreported_in(terminal_id, &BTreeMap::new(), program, args)
+    }
+
+    /// [`Client::start_unreported`] with `env` set for the agent only.
+    pub fn start_unreported_in(
+        &self,
+        terminal_id: &str,
+        env: &BTreeMap<String, String>,
+        program: &str,
+        args: &[String],
+    ) -> Result<(), AgentError> {
         let terminal = self.find_terminal(terminal_id)?;
         if terminal.agent.is_some() {
             return Err(AgentError::AlreadyRunning);
@@ -236,7 +321,8 @@ impl Client {
             .program
             .as_deref()
             .map_or(ShellKind::Posix, ShellKind::of);
-        let line = command_line(program, args, kind).ok_or(AgentError::UnsupportedShell)?;
+        let line =
+            command_line_with_env(env, program, args, kind).ok_or(AgentError::UnsupportedShell)?;
         self.input(terminal_id, &format!("{line}\r"))?;
         Ok(())
     }
@@ -315,12 +401,43 @@ mod tests {
     }
 
     #[test]
-    fn only_a_built_in_harness_without_hooks_never_reports() {
+    fn an_account_env_is_set_for_the_agent_only_and_quoted() {
+        let env = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), "/h/it's dir".to_owned())]);
+        let args = words(&["--resume", "s 1"]);
+        assert_eq!(
+            command_line_with_env(&env, "claude", &args, ShellKind::Posix).unwrap(),
+            r"CLAUDE_CONFIG_DIR='/h/it'\''s dir' claude --resume 's 1'"
+        );
+        assert_eq!(
+            command_line_with_env(&env, "claude", &args, ShellKind::PowerShell).unwrap(),
+            "$env:CLAUDE_CONFIG_DIR='/h/it''s dir'; claude --resume 's 1'; Remove-Item Env:CLAUDE_CONFIG_DIR"
+        );
+        assert_eq!(
+            command_line_with_env(&env, "claude", &args, ShellKind::Cmd),
+            None
+        );
+        assert_eq!(
+            command_line_with_env(&BTreeMap::new(), "claude", &args, ShellKind::Posix),
+            command_line("claude", &args, ShellKind::Posix)
+        );
+        let bad = BTreeMap::from([("A=1;x".to_owned(), "v".to_owned())]);
+        assert_eq!(
+            command_line_with_env(&bad, "claude", &args, ShellKind::Posix),
+            None
+        );
+    }
+
+    #[test]
+    fn every_built_in_harness_reports_so_none_is_started_unreported() {
+        // opencode reports through its plugin since #1382, so it is waited for like Claude Code.
         for program in ["opencode", "/usr/local/bin/opencode", "opencode.exe"] {
-            assert!(never_reports(program), "{program}");
+            assert!(!never_reports(program), "{program}");
         }
         for program in ["claude", "/opt/copilot", "gemini", "sleep", "my-wrapper"] {
             assert!(!never_reports(program), "{program}");
+        }
+        for harness in poimen_core::harness::default_harnesses() {
+            assert!(!never_reports(&harness.command[0]), "{}", harness.id);
         }
     }
 
