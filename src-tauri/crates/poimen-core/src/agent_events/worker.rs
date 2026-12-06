@@ -1,21 +1,9 @@
 //! The worker of a `deliver.worker` event (#1738): the one profile type the run reducer keeps.
 
-use serde::Serialize;
+use poimen_protocol::Worker;
 use serde_json::Value;
 
 use super::text;
-
-/// The worker session a `deliver.worker` event names (`data.deliver`, as `recordWorker` of the
-/// deliver skill writes it).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Worker {
-    pub name: String,
-    pub role: String,
-    pub handle: String,
-    /// The agent session id, once the skill knows it (skills#1527).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session: Option<String>,
-}
 
 /// The one profile type the reducer keeps as a row besides the core types.
 pub(super) const WORKER_TYPE: &str = "deliver.worker";

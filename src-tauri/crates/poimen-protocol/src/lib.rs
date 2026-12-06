@@ -20,6 +20,7 @@ pub mod lead;
 mod machine_check;
 mod repo_list;
 pub mod report;
+mod run_worker;
 mod schedule;
 mod scripts;
 mod space_issue;
@@ -48,6 +49,7 @@ pub use grant::{
 };
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
 pub use repo_list::*;
+pub use run_worker::Worker;
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
