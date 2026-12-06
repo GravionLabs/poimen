@@ -87,6 +87,9 @@ pub enum Authorized {
     Covered { grant: String },
     /// A worktree start the user's setting allows (ADR 0026); nobody was asked.
     Rule,
+    /// A start in another space, or a new space, the user's setting allows (ADR 0034); nobody was
+    /// asked.
+    CrossSpace,
 }
 
 /// Allows a write into `space_id` for the agent in `caller`: freely in the caller's own space
@@ -205,6 +208,19 @@ pub fn authorize_write_with(
         if worktree_rule::allows_start(client, &rule, confirm_wait).map_err(WriteError::Refused)? {
             return Ok(Authorized::Rule);
         }
+    }
+    // A start in another space (and a new space) needs none once the user allowed it (ADR 0034).
+    let starts = matches!(
+        action,
+        AgentWriteAction::StartShell | AgentWriteAction::StartAgent | AgentWriteAction::CreateSpace
+    );
+    if starts
+        && !worktree
+        && (!own_space || action == AgentWriteAction::CreateSpace)
+        && worktree_rule::allows_cross_space(client, caller, action == AgentWriteAction::StartAgent)
+            .map_err(WriteError::Refused)?
+    {
+        return Ok(Authorized::CrossSpace);
     }
     match verdict {
         // Only a write that would ask: one in the own space stays free (#1454).
@@ -635,6 +651,8 @@ pub fn run_session(
             caller_terminal_id: caller.to_owned(),
             terminal_id: terminal.id.clone(),
             by_rule: false,
+            cross_space: false,
+            uncounted: false,
         });
     }
     if let Err(e) = client.start_agent(&terminal.id, program, rest, START_TIMEOUT) {

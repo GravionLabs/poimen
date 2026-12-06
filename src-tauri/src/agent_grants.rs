@@ -83,6 +83,8 @@ pub async fn agent_worktree_rule_answer(
 pub struct WorktreeRule {
     pub mode: WorktreeStartMode,
     pub limit: u32,
+    /// `agents.crossSpaceStarts` is `allow` (ADR 0034).
+    pub cross_space: bool,
 }
 
 fn read_rule(home: &Path) -> WorktreeRule {
@@ -90,6 +92,7 @@ fn read_rule(home: &Path) -> WorktreeRule {
     WorktreeRule {
         mode: setting.mode,
         limit: setting.limit,
+        cross_space: setting.cross_space,
     }
 }
 
@@ -103,10 +106,15 @@ pub fn get_worktree_rule() -> Result<WorktreeRule, String> {
     Ok(read_rule(&home()?))
 }
 
-/// Writes the choice and the limit that are given; the server reads them at the next start.
+/// Writes the choice, the limit and the cross-space switch that are given; the server reads them
+/// at the next start.
 #[tauri::command]
-pub fn set_worktree_rule(allow: Option<bool>, limit: Option<u32>) -> Result<WorktreeRule, String> {
+pub fn set_worktree_rule(
+    allow: Option<bool>,
+    limit: Option<u32>,
+    cross_space: Option<bool>,
+) -> Result<WorktreeRule, String> {
     let home = home()?;
-    poimen_core::worktree_rule::save(&home, allow, limit)?;
+    poimen_core::worktree_rule::save(&home, allow, limit, cross_space)?;
     Ok(read_rule(&home))
 }

@@ -153,7 +153,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                         _ if created => true,
                         Authorized::Covered { grant } => reuse_is_covered(client, grant, path),
                         Authorized::Rule => own_worker_worktree(client, env, path),
-                        Authorized::Free | Authorized::Confirmed => true,
+                        Authorized::Free | Authorized::Confirmed | Authorized::CrossSpace => true,
                     };
                     if !free {
                         let text = format!("{confirm_text} (reuses the existing worktree {path})");
@@ -218,12 +218,15 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     })?;
     // The server counts the terminal against the limit of the chain before its agent starts;
     // over the limit a start under the rule is refused (ADR 0026).
-    let by_rule = allowed == Authorized::Rule;
+    let cross_space = allowed == Authorized::CrossSpace;
+    let by_rule = allowed == Authorized::Rule || cross_space;
     let counted = env.terminal_id.filter(|i| !i.is_empty()).map(|caller| {
         client.register_worktree_worker(&AgentWorktreeRegister {
             caller_terminal_id: caller.to_owned(),
             terminal_id: terminal.id.clone(),
             by_rule,
+            cross_space,
+            uncounted: false,
         })
     });
     if by_rule && let Some(Err(e)) = counted {
@@ -260,14 +263,17 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
         });
     match started {
         Ok((agent, dispatch)) => {
+            // A start nobody was asked about shows the prompt too (ADR 0026, ADR 0034); a harness
+            // may type it instead of taking it as an argument.
+            let text = match prompt {
+                Some(p) if by_rule && !command_line.contains(p) => {
+                    format!("{command_line}\n{p}")
+                }
+                _ => command_line.clone(),
+            };
             match &repository {
-                // The user was not asked: the notification names the repository (ADR 0026).
-                Some(repository) if by_rule => {
-                    // A harness may type the prompt instead of taking it as an argument.
-                    let text = match prompt {
-                        Some(p) if !command_line.contains(p) => format!("{command_line}\n{p}"),
-                        _ => command_line.clone(),
-                    };
+                // A worktree start names the repository (ADR 0026).
+                Some(repository) if by_rule && !cross_space => {
                     announce_rule_start(client, env, &space_id, &terminal.id, &text, repository)
                 }
                 _ => announce(
@@ -276,7 +282,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                     &space_id,
                     AgentWriteAction::StartAgent,
                     Some(&terminal.id),
-                    &command_line,
+                    &text,
                     confirmed,
                 ),
             }
