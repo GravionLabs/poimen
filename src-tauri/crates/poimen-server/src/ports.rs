@@ -5,7 +5,8 @@
 //! poll, only for running terminals. The process tree comes from the `ps` table of `memory.rs`;
 //! the sockets from `/proc` on Linux (`/proc/net/tcp*` matched to the socket inodes in
 //! `/proc/<pid>/fd`) and from `lsof -iTCP -sTCP:LISTEN -nP -F pn` on macOS. Elsewhere (Windows)
-//! the value stays absent.
+//! the value stays absent. A process that runs an agent CLI (by command name) is left out: its own
+//! loopback sockets are no port of the terminal (#1800); what it starts is.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -64,14 +65,35 @@ pub(crate) fn read_ports(roots: &[u32]) -> Option<Ports> {
     if roots.is_empty() {
         return Some(Ports::new());
     }
-    let table = memory::read_table()?;
+    let rows = crate::processes::read_rows()?;
+    let table: memory::Table = rows.iter().map(|(pid, row)| (*pid, row.proc)).collect();
     let trees: Vec<(u32, Vec<u32>)> = roots
         .iter()
-        .filter_map(|root| Some((*root, memory::tree(&table, *root)?)))
+        .filter_map(|root| {
+            let tree = memory::tree(&table, *root)?;
+            Some((*root, without_agents(tree, &rows)))
+        })
         .collect();
     let pids: HashSet<u32> = trees.iter().flat_map(|(_, t)| t.iter().copied()).collect();
     let listeners = read_listeners(&pids)?;
     Some(ports_of_trees(&trees, &listeners))
+}
+
+/// Executable names of the agent CLIs. The process of an agent holds loopback sockets of its
+/// own (#1800) that are no port of the terminal; what it starts is.
+const AGENT_COMMANDS: [&str; 5] = ["claude", "copilot", "codex", "gemini", "opencode"];
+
+/// `tree` without the processes that run an agent CLI (matched by their command name, as the
+/// hooks report no pid); their descendants stay.
+pub(crate) fn without_agents(
+    mut tree: Vec<u32>,
+    rows: &HashMap<u32, crate::processes::Row>,
+) -> Vec<u32> {
+    tree.retain(|pid| {
+        rows.get(pid)
+            .is_none_or(|row| !AGENT_COMMANDS.contains(&row.command.as_str()))
+    });
+    tree
 }
 
 /// The sorted ports of each tree from the ports per pid.
