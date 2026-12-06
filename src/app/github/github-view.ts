@@ -38,6 +38,7 @@ import {
   HxCheckbox,
   HxInput,
   HxMessage,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { isStacked } from "./stack";
 import { delayedBusy } from "../ui/loading/delayed";
@@ -62,6 +63,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxCheckbox,
     HxInput,
     HxMessage,
+    HxTooltip,
   ],
   templateUrl: "./github-view.html",
   styleUrl: "./github-view.css",
