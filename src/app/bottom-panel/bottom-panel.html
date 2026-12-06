@@ -174,7 +174,11 @@
   </div>
 }
 @if (ui.panelTab() === "flow") {
-  @if (flowBlock() || !flowPane() || !subagents.supported()) {
+  @if (flowRun(); as flowRun) {
+    @defer {
+      <app-flow-view [now]="now()" [run]="flowRun" />
+    }
+  } @else if (flowBlock() || !flowPane() || !subagents.supported()) {
     <p class="empty body">{{ flowEmpty() }}</p>
   } @else {
     @defer {

@@ -216,3 +216,33 @@
   right: auto;
   bottom: -2px;
 }
+
+/* The run of a script (#1695): the border follows the tone of the node. */
+.node.run {
+  border-left: 3px solid var(--h-primary-color);
+}
+
+.node.task {
+  border-left: 3px solid var(--status-idle, var(--h-text-muted-color));
+}
+
+.node.step {
+  border-left: 3px solid var(--h-content-border-color);
+}
+
+.node.tone-success.step,
+.node.tone-success.task {
+  border-left-color: var(--status-done, var(--h-text-muted-color));
+}
+
+.node.tone-warning {
+  border-left-color: var(--status-blocked, var(--h-text-muted-color));
+}
+
+.node.tone-danger {
+  border-color: var(--status-blocked);
+}
+
+.status[data-tone="danger"] {
+  color: var(--status-blocked);
+}
