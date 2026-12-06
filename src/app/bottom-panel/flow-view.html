@@ -52,7 +52,7 @@
           <span class="kind">{{ item.node.kind }}</span>
           <span class="status" [attr.data-tone]="item.node.tone">{{ item.node.label }}</span>
         </div>
-        <div class="title" [title]="item.node.title">{{ item.node.title }}</div>
+        <div class="title">{{ item.node.title }}</div>
         <div class="meta">
           @if (runDuration(item.node); as d) {
             <span>{{ d }}</span>
