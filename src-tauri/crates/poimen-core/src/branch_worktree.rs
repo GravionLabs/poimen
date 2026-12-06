@@ -87,7 +87,29 @@ pub fn for_ref(
             if !git_ok(&root, &["fetch", "--quiet", "origin", "--", git_ref]) {
                 return Err(format!("{} (not fetched from origin either)", unknown()));
             }
-            commit_of("FETCH_HEAD").ok_or_else(unknown)?
+            let commit = commit_of("FETCH_HEAD").ok_or_else(unknown)?;
+            // Keep the fetched commit under a remote-tracking ref: the cleanup of a finished
+            // worktree counts the commits on no `--remotes` ref as unpushed (a fork PR head).
+            let name: String = git_ref
+                .trim_start_matches("refs/")
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '/' {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            git(
+                &root,
+                &[
+                    "update-ref",
+                    &format!("refs/remotes/origin/poimen-fetched/{name}"),
+                    &commit,
+                ],
+            )?;
+            commit
         }
     };
     let dir = worktree_dir.replace("{nr}", "{title}");
@@ -294,6 +316,26 @@ mod tests {
         let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
         assert_eq!(wt.commit, run(&repo, &["rev-parse", "topic"]));
         assert_eq!(run(Path::new(&wt.path), &["rev-parse", "HEAD"]), wt.commit);
+    }
+
+    #[test]
+    fn a_fetched_ref_counts_as_pushed_for_the_cleanup() {
+        let (tmp, repo) = repo();
+        let clone = tmp.path().join("clone");
+        run(
+            tmp.path(),
+            &["clone", repo.to_str().unwrap(), clone.to_str().unwrap()],
+        );
+        run(&repo, &["update-ref", "refs/pull/7/head", "topic"]);
+        let wt = for_ref(clone.to_str().unwrap(), "refs/pull/7/head", DIR).unwrap();
+        let path = Path::new(&wt.path);
+        let check = crate::finished_worktree::Check {
+            path,
+            branch: None,
+            start: &wt.commit,
+            pushed: None,
+        };
+        crate::finished_worktree::check_local(&check).unwrap();
     }
 
     #[test]
