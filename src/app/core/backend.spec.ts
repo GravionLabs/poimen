@@ -51,7 +51,7 @@ describe("version labels", () => {
 
 describe("startableKinds", () => {
   it("offers only the kinds that report through hooks", () => {
-    expect(startableKinds()).toEqual(["claude", "copilot", "gemini"]);
+    expect(startableKinds()).toEqual(["claude", "copilot", "gemini", "opencode"]);
   });
 
   it("adds the other harnesses of the registry once", () => {
@@ -59,6 +59,7 @@ describe("startableKinds", () => {
       "claude",
       "copilot",
       "gemini",
+      "opencode",
       "codex",
       "aider",
     ]);

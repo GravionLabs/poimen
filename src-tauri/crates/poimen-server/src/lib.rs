@@ -7,7 +7,6 @@
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
 
 mod adopt;
-
 mod agent_state;
 mod awake;
 pub mod check;
@@ -31,6 +30,7 @@ pub mod log;
 pub mod mcp_config;
 mod memory;
 mod notify;
+pub mod opencode;
 mod outbox;
 mod ports;
 mod processes;

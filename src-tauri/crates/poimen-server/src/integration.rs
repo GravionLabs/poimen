@@ -1,6 +1,6 @@
 //! The agent kinds with hooks, in one place: `poimen-server hook <kind>` and `poimen-server
 //! integration install|uninstall|status <kind>` both dispatch through [`KINDS`]. A further kind
-//! is a mapper module (`claude.rs`, `copilot.rs`, `gemini.rs`) plus one line here (and in the
+//! is a mapper module (`claude.rs`, `copilot.rs`, `gemini.rs`, `opencode.rs`) plus one line here (and in the
 //! frontend's `core/backend.ts`). A kind without an entry is still started and prompted; it just
 //! reports no status.
 
@@ -12,7 +12,7 @@ use poimen_protocol::{CHANNEL, Channel};
 use crate::claude::{CliVersion, HookStatus, Version};
 use crate::hook::HookEnv;
 use crate::mcp_config::{self, McpKind};
-use crate::{claude, copilot, gemini};
+use crate::{claude, copilot, gemini, opencode};
 
 /// One agent kind with hooks.
 pub struct Kind {
@@ -35,7 +35,7 @@ pub struct Kind {
 }
 
 /// Every kind with hooks.
-pub const KINDS: [Kind; 3] = [
+pub const KINDS: [Kind; 4] = [
     Kind {
         name: "claude",
         cli: Some("claude"),
@@ -72,6 +72,18 @@ pub const KINDS: [Kind; 3] = [
             gemini::run_hook(std::io::stdin(), env);
         },
     },
+    Kind {
+        name: "opencode",
+        cli: None,
+        default_path: opencode::default_plugin_path,
+        install: opencode::install,
+        uninstall: opencode::uninstall,
+        status: opencode::status,
+        mcp: None,
+        run_hook: |_, env| {
+            opencode::run_hook(std::io::stdin(), env);
+        },
+    },
 ];
 
 impl Kind {
@@ -87,7 +99,7 @@ pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.name == name)
 }
 
-/// `claude|copilot|gemini`, for usage texts.
+/// `claude|copilot|gemini|opencode`, for usage texts.
 pub fn names() -> String {
     KINDS.map(|k| k.name).join("|")
 }
@@ -214,11 +226,11 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), KINDS.len());
         assert!(kind("codex").is_none());
-        assert_eq!(super::names(), "claude|copilot|gemini");
+        assert_eq!(super::names(), "claude|copilot|gemini|opencode");
     }
 
     #[test]
-    fn claude_and_copilot_register_poimen_mcp_in_their_own_files_gemini_does_not() {
+    fn claude_and_copilot_register_poimen_mcp_in_their_own_files_gemini_and_opencode_do_not() {
         let home = Path::new("/h");
         let path = |n: &str| (kind(n).unwrap().mcp.unwrap().default_path)(home);
         assert_eq!(path("claude"), PathBuf::from("/h/.claude.json"));
@@ -227,6 +239,7 @@ mod tests {
             PathBuf::from("/h/.copilot/mcp-config.json")
         );
         assert!(kind("gemini").unwrap().mcp.is_none());
+        assert!(kind("opencode").unwrap().mcp.is_none());
     }
 
     #[test]

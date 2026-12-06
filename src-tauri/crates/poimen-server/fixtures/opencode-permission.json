@@ -1,0 +1,1 @@
+{"event":"permission.asked","session_id":"ses_1","child":false,"permission":"bash","patterns":["rm -rf build"]}

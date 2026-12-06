@@ -70,7 +70,7 @@ pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
 
 /// The agent kinds with hooks, the one list of them on the Rust side: `poimen-server`'s
 /// `integration::KINDS` (checked against it by a test) and the app's hook installer use it.
-pub const HOOK_KINDS: [&str; 3] = ["claude", "copilot", "gemini"];
+pub const HOOK_KINDS: [&str; 4] = ["claude", "copilot", "gemini", "opencode"];
 
 /// Environment variable set in every terminal: its own id.
 pub const ENV_TERMINAL_ID: &str = "POIMEN_TERMINAL_ID";

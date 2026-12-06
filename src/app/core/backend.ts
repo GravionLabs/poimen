@@ -103,6 +103,7 @@ export const HOOK_AGENTS = [
   { kind: "claude", name: "Claude Code", transcripts: true, monogram: "CC" },
   { kind: "copilot", name: "GitHub Copilot CLI", transcripts: true, monogram: "CP" },
   { kind: "gemini", name: "Gemini CLI", transcripts: false, monogram: "GM" },
+  { kind: "opencode", name: "OpenCode", transcripts: false, monogram: "OC" },
 ] as const;
 
 /**
@@ -112,7 +113,6 @@ export const HOOK_AGENTS = [
  */
 export const HARNESS_MONOGRAMS: Readonly<Record<string, string>> = {
   codex: "CX",
-  opencode: "OC",
 };
 
 export const HOOK_AGENT_KINDS: readonly string[] = HOOK_AGENTS.map((a) => a.kind);

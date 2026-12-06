@@ -1,6 +1,6 @@
 //! `poimen-server`: one per user, started by the app (or by hand), stopped by the app only on a confirmed restart or quit (`server.shutdown`).
 //!
-//! Subcommands: `report tokens|clear|agent` (see `report.rs`), `hook <kind> [event]` (run by the agents, `claude`, `copilot` or `gemini`; the kinds are in
+//! Subcommands: `report tokens|clear|agent` (see `report.rs`), `hook <kind> [event]` (run by the agents, `claude`, `copilot`, `gemini` or `opencode`; the kinds are in
 //! `integration.rs`) and `integration install|uninstall|status <kind> [--settings <path>]`.
 
 use std::process::ExitCode;
@@ -17,7 +17,8 @@ usage:
   poimen-server hook claude
   poimen-server hook copilot <event>
   poimen-server hook gemini
-  poimen-server integration ...      deprecated: use `poimen integration install|uninstall|status claude|copilot|gemini [--settings <path>]`";
+  poimen-server hook opencode
+  poimen-server integration ...      deprecated: use `poimen integration install|uninstall|status claude|copilot|gemini|opencode [--settings <path>]`";
 
 /// What the first argument asks for. Pure: no process is started by deciding it.
 #[derive(Debug, PartialEq, Eq)]

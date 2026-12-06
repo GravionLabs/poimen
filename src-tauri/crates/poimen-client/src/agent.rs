@@ -170,9 +170,11 @@ pub fn command_line_with_env(
     })
 }
 
-/// Whether `program` is a built-in harness without hooks (opencode): it never reports, so
+/// Whether `program` is a built-in harness without hooks: it never reports, so
 /// [`Client::start_agent`] would only time out; use [`Client::start_unreported`]. Any other
 /// program without hooks of its own (a user's wrapper script) may report and is waited for.
+/// Every built-in harness has hooks since opencode got its plugin (#1382), so none matches now;
+/// the check stays for the next built-in one without.
 pub fn never_reports(program: &str) -> bool {
     let name = std::path::Path::new(program)
         .file_stem()
@@ -425,12 +427,16 @@ mod tests {
     }
 
     #[test]
-    fn only_a_built_in_harness_without_hooks_never_reports() {
+    fn every_built_in_harness_reports_so_none_is_started_unreported() {
+        // opencode reports through its plugin since #1382, so it is waited for like Claude Code.
         for program in ["opencode", "/usr/local/bin/opencode", "opencode.exe"] {
-            assert!(never_reports(program), "{program}");
+            assert!(!never_reports(program), "{program}");
         }
         for program in ["claude", "/opt/copilot", "gemini", "sleep", "my-wrapper"] {
             assert!(!never_reports(program), "{program}");
+        }
+        for harness in poimen_core::harness::default_harnesses() {
+            assert!(!never_reports(&harness.command[0]), "{}", harness.id);
         }
     }
 

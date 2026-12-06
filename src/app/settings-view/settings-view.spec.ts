@@ -458,6 +458,7 @@ describe("SettingsView categories", () => {
       "Claude Codestatus, transcript",
       "GitHub Copilot CLIstatus, transcript",
       "Gemini CLIstatus",
+      "OpenCodestatus",
     ]);
     expect(host.textContent).toContain("show no status");
   });
