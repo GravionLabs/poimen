@@ -219,7 +219,7 @@ describe("the script editor", () => {
     // jsdom has no layout: the global height rule of the one-line inputs is read from the stylesheet.
     const css = readFileSync("src/styles.css", "utf8");
     expect(css).toMatch(
-      /:where\(\.hx-input\.hx-input-sm:not\(\.hx-input-group\):not\(\[rows\]\)\) \{\s*height: var\(--control-height\)/,
+      /:where\(\.hx-input\.hx-input-sm:not\(\.hx-input-group\):not\(textarea\)\) \{\s*height: var\(--control-height\)/,
     );
     expect(css).not.toMatch(/:not\(\.hx-input-group\)\) \{\s*height: var\(--control-height\)/);
     // The prompt field takes the height the form has left (no layout in jsdom: the rule is read).
