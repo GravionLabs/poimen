@@ -6,6 +6,15 @@ import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
+import {
+  canAutoMerge,
+  canCancelAutoMerge,
+  canMerge,
+  defaultMergeMethod,
+  type Actionable,
+  type MergeDraft,
+  type MergeMethod,
+} from "./pull-merge";
 import { CHECK_LOG_LINES, checkLogKey, stripAnsi, tailLines, type CheckLog } from "./check-log";
 
 /** What a failed `gh` call came to (`GhError` of `github.rs`). */
@@ -36,6 +45,8 @@ export interface Pull {
   baseRef: string;
   /** `MERGEABLE`, `CONFLICTING` or `UNKNOWN`; missing in an old answer. */
   mergeable?: string;
+  /** The method of the pending auto-merge; null or missing when it is off. */
+  autoMerge?: MergeMethod | null;
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
   reviewRequests: string[];
   checks: Checks;
@@ -87,6 +98,10 @@ export interface PullDetail {
   baseRef: string;
   mergeable: string;
   mergeStateStatus: string;
+  /** The repository allows auto-merge. */
+  autoMergeAllowed: boolean;
+  /** The method of the pending auto-merge; null when it is off. */
+  autoMerge: MergeMethod | null;
   checks: DetailCheck[];
   reviews: DetailReview[];
   linkedIssues: LinkedIssue[];
@@ -104,13 +119,7 @@ export interface PullDetail {
   assignableUsers: string[];
 }
 
-export type MergeMethod = "squash" | "merge" | "rebase";
-
-export const MERGE_METHOD_LABELS: Record<MergeMethod, string> = {
-  squash: "Squash and merge",
-  merge: "Create a merge commit",
-  rebase: "Rebase and merge",
-};
+export * from "./pull-merge";
 
 /** What `github_pr_edit` changes (`PrEdit` of `github_pulls.rs`). */
 export interface PrEdit {
@@ -120,24 +129,6 @@ export interface PrEdit {
   removeLabels?: string[];
   addAssignees?: string[];
   removeAssignees?: string[];
-}
-
-/** The pending merge confirmation of the detail pane. */
-export interface MergeDraft {
-  method: MergeMethod;
-  deleteBranch: boolean;
-}
-
-type Actionable = Pick<PullDetail, "state" | "viewerCanUpdate">;
-
-/** Whether the merge control is shown at all: open, writable, and a method the repository allows. */
-export function canMerge(detail: Actionable & Pick<PullDetail, "mergeMethods">): boolean {
-  return detail.viewerCanUpdate && detail.state === "OPEN" && detail.mergeMethods.length > 0;
-}
-
-/** The method a merge starts with: squash when allowed, else the first the repository allows. */
-export function defaultMergeMethod(allowed: readonly MergeMethod[]): MergeMethod | null {
-  return allowed.includes("squash") ? "squash" : (allowed[0] ?? null);
 }
 
 /** "Re-run failed checks" is offered on an open pull request with a failing check. */
@@ -656,7 +647,28 @@ export class GithubPulls {
     const d = this._detail();
     if (!d || !canMerge(d) || d.mergeBlock !== null) return;
     const method = defaultMergeMethod(d.mergeMethods);
-    if (method) this.mergeDraft.set({ method, deleteBranch: true });
+    if (method) this.mergeDraft.set({ method, deleteBranch: true, auto: false });
+  }
+
+  /** Opens the "Merge when ready" confirmation; the merge state does not block it. */
+  startAutoMerge(): void {
+    const d = this._detail();
+    if (!d || !canAutoMerge(d)) return;
+    const method = defaultMergeMethod(d.mergeMethods);
+    if (method) this.mergeDraft.set({ method, deleteBranch: true, auto: true });
+  }
+
+  /** Cancels the pending auto-merge. */
+  async cancelAutoMerge(): Promise<boolean> {
+    const row = this.detailRow();
+    const d = this._detail();
+    if (!row || !d || !canCancelAutoMerge(d)) return false;
+    return this.write("Cancel auto-merge", () =>
+      this.bridge.invoke("github_pr_disable_auto_merge", {
+        root: row.root,
+        number: row.number,
+      }),
+    );
   }
 
   /** Merges with the confirmed draft. */
@@ -664,15 +676,19 @@ export class GithubPulls {
     const row = this.detailRow();
     const d = this._detail();
     const draft = this.mergeDraft();
-    if (!row || !d || !draft || !canMerge(d) || d.mergeBlock !== null) return false;
+    if (!row || !d || !draft || !canMerge(d)) return false;
+    if (draft.auto ? !canAutoMerge(d) : d.mergeBlock !== null) return false;
     if (!d.mergeMethods.includes(draft.method)) return false;
-    const done = await this.write("Merge", () =>
-      this.bridge.invoke("github_pr_merge", {
-        root: row.root,
-        number: row.number,
-        method: draft.method,
-        deleteBranch: draft.deleteBranch,
-      }),
+    const args = {
+      root: row.root,
+      number: row.number,
+      method: draft.method,
+      deleteBranch: draft.deleteBranch,
+    };
+    const done = await this.write(draft.auto ? "Merge when ready" : "Merge", () =>
+      draft.auto
+        ? this.bridge.invoke("github_pr_auto_merge", args)
+        : this.bridge.invoke("github_pr_merge", args),
     );
     if (done) this.mergeDraft.set(null);
     return done;

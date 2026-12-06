@@ -30,6 +30,7 @@ mod github_branches;
 mod github_issues;
 mod github_milestones;
 mod github_pulls;
+mod github_pulls_merge;
 mod hooks;
 mod layout;
 mod layout_file;

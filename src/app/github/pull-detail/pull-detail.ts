@@ -20,6 +20,8 @@ import {
   MERGE_METHOD_LABELS,
   PR_ACTION_LABELS,
   canEditPeople,
+  canAutoMerge,
+  canCancelAutoMerge,
   canMerge,
   canRerun,
   checksText,
@@ -91,6 +93,8 @@ export class PullDetailPane {
     })),
   );
   protected readonly canMerge = canMerge;
+  protected readonly canAutoMerge = canAutoMerge;
+  protected readonly canCancelAutoMerge = canCancelAutoMerge;
   protected readonly canRerun = canRerun;
   protected readonly canEdit = canEditPeople;
   protected readonly text = signal("");
