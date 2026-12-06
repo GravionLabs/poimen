@@ -322,7 +322,7 @@ app-tab-head .spinner.silent svg {
   font-size: var(--h-font-size-xs);
 }
 
-:where(.hx-input.hx-input-sm:not(.hx-input-group)) {
+:where(.hx-input.hx-input-sm:not(.hx-input-group):not([rows])) {
   height: var(--control-height);
   padding-block: 0;
 }
