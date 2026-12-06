@@ -94,7 +94,10 @@ export function sidebarMenuItems(
             ...(repo
               ? [
                   { action: "show-changes" as const, label: "Show changes" },
-                  { action: "start-task" as const, label: "Start task from issue…" },
+                  {
+                    action: "start-task" as const,
+                    label: "Start task from issue…",
+                  },
                 ]
               : []),
             ...(repo || multiRepo ? [cleanup] : []),
@@ -122,14 +125,22 @@ export function sidebarMenuItems(
             resume,
             { action: "rename", label: "Rename..." },
             ...(outdatedHost
-              ? [{ action: "restart" as const, label: "Restart terminal on the new host..." }]
+              ? [
+                  {
+                    action: "restart" as const,
+                    label: "Restart terminal on the new host...",
+                  },
+                ]
               : []),
             { action: "close", label: "Close pane..." },
           ],
   };
   return [
     blocked
-      ? { ...builtin, items: builtin.items.map((item) => ({ ...item, disabled: blocked })) }
+      ? {
+          ...builtin,
+          items: builtin.items.map((item) => ({ ...item, disabled: blocked })),
+        }
       : builtin,
   ];
 }
@@ -176,6 +187,40 @@ export function spaceMenuGroups(
     { id: "place", label: repo ? "Repository" : "Folder", items: place },
     { id: "space", label: "Space", items: pick(SPACE_MENU_ORDER.space) },
     { id: "close", items: pick(["close-space"]) },
+  ];
+  return groups.filter((g) => g.items.length > 0);
+}
+
+/** Where each entry of a pane menu stands: its group, in the order of the group (#1779). */
+const PANE_MENU_ORDER: Record<"top" | "agent" | "pane", string[]> = {
+  top: ["mark-unread", "split-right", "split-down"],
+  agent: ["start-agent", "resume-session"],
+  pane: ["rename", "open-editor", "restart"],
+};
+
+/**
+ * The pane menu in one order: the actions without a heading, "Agent", "Pane", the snippets (`snippets`,
+ * `null` when none are configured for the pane), and "Close pane" alone at the end. `builtin` gives
+ * the entries, each is placed by its id; an empty group is left out.
+ */
+export function paneMenuGroups(
+  builtin: SidebarMenuGroup[],
+  snippets: MenuGroup | null,
+): MenuGroup[] {
+  const all: MenuEntry[] = builtin.flatMap((g) =>
+    g.items.map((i) => ({
+      id: i.action,
+      label: i.label,
+      disabled: i.disabled,
+    })),
+  );
+  const pick = (ids: string[]) => ids.flatMap((id) => all.filter((i) => i.id === id));
+  const groups: MenuGroup[] = [
+    { id: "top", items: pick(PANE_MENU_ORDER.top) },
+    { id: "agent", label: "Agent", items: pick(PANE_MENU_ORDER.agent) },
+    { id: "pane", label: "Pane", items: pick(PANE_MENU_ORDER.pane) },
+    ...(snippets ? [snippets] : []),
+    { id: "close", items: pick(["close"]) },
   ];
   return groups.filter((g) => g.items.length > 0);
 }

@@ -48,7 +48,12 @@ import { resumeUnavailable } from "../core/session-resume";
 import { newSpaceUnavailable } from "../core/new-space";
 import { SnippetRunner } from "../core/snippets";
 import { snippetMenuGroup, snippetOf } from "./snippet-menu";
-import { sidebarMenuItems, spaceMenuGroups, type SidebarMenuAction } from "./sidebar-menu";
+import {
+  paneMenuGroups,
+  sidebarMenuItems,
+  spaceMenuGroups,
+  type SidebarMenuAction,
+} from "./sidebar-menu";
 import { paneEditorUnavailable } from "../core/pane-editor";
 import { SpaceCard } from "./space-card";
 import { WORKSPACE_PREFIX, nestTabs, spaceNodes, type SpaceData } from "./space-nodes";
@@ -193,13 +198,8 @@ export class Sidebar {
       const blocked = this.machines.blockedReason(id);
       return spaceMenuGroups(builtin, cardMenuGroups(id, this.cardMenu), blocked);
     }
-    const groups: MenuGroup[] = builtin.map((g) => ({
-      id: g.id,
-      label: g.label,
-      items: g.items.map((i) => ({ id: i.action, label: i.label, disabled: i.disabled })),
-    }));
     const snippets = snippetMenuGroup(this.settings.settings().snippets, this.paneOf(id));
-    return snippets ? [...groups, snippets] : groups;
+    return paneMenuGroups(builtin, snippets);
   }
 
   private get cardMenu() {
