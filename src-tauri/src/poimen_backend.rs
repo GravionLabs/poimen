@@ -462,9 +462,8 @@ impl Backend for PoimenBackend {
                 },
                 ratio,
                 cwd: cwd.map(str::to_owned),
-                name: None,
-                command: None,
                 env: self.terminal_env(),
+                ..Default::default()
             })
             .map_err(text)?;
         Ok(Some(terminal.id))
@@ -483,7 +482,6 @@ impl Backend for PoimenBackend {
             .split(&TabSplit {
                 terminal_id: old.id.clone(),
                 direction: wire::SplitDirection::Right,
-                ratio: None,
                 cwd: Some(old.cwd.clone()),
                 name: Some(old.name.clone()),
                 command: old.program.clone().map(|p| {
@@ -492,6 +490,7 @@ impl Backend for PoimenBackend {
                     argv
                 }),
                 env: self.terminal_env(),
+                ..Default::default()
             })
             .map_err(text)?;
         self.client.close_terminal(&old.id).map_err(text)?;
