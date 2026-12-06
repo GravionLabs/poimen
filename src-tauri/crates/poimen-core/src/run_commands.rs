@@ -1,39 +1,22 @@
 //! Run commands of agent-events (ADR 0005 of GravionLabs/agent-events), `jsonl-file` binding: a
 //! controller writes `<run>.commands/<id>.json` next to the run file, atomically (a temporary
 //! name in the same directory, then rename). poimen is a controller: it never writes an event
-//! file, and a command guarantees nothing until the run's events say `command.accepted`.
+//! file, and a command guarantees nothing until the run's events say `command.accepted`. The app writes for a run of
+//! its machine, `poimen-server` for a run of its own (`run.command`, #1600).
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use poimen_core::agent_events::run_of;
-use serde::Deserialize;
+use poimen_protocol::RunCommandKind as Request;
 use serde_json::{Value, json};
+
+use crate::agent_events::run_of;
 
 /// The `issuer` of every command poimen writes.
 const ISSUER_ID: &str = "poimen";
 
-/// The command types poimen offers a control for.
-const TYPES: [&str; 2] = ["run.stop", "attention.answer"];
-
 /// The size limit of a command file in the `jsonl-file` binding; a writer may ignore a larger one.
 const MAX_BYTES: usize = 16384;
-
-/// What the user asked for; the rest of the command (`v`, `id`, `ts`, `run`, `issuer`) is poimen's.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Request {
-    /// `run.stop` with `when` `after-task` or `now`.
-    #[serde(rename = "run.stop")]
-    Stop { when: String },
-    /// `attention.answer`.
-    #[serde(rename = "attention.answer")]
-    Answer {
-        attention: String,
-        text: String,
-        choice: Option<String>,
-    },
-}
 
 /// A fresh command id: matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, unique per call.
 fn new_id() -> String {
@@ -61,7 +44,7 @@ pub fn body(request: &Request, run: &str, id: &str, ts: &str) -> Result<Value, S
             if when != "after-task" && when != "now" {
                 return Err(format!("unknown stop mode: {when}"));
             }
-            json!({ "type": "run.stop", "when": when })
+            json!({ "type": request.name(), "when": when })
         }
         Request::Answer {
             attention,
@@ -72,14 +55,13 @@ pub fn body(request: &Request, run: &str, id: &str, ts: &str) -> Result<Value, S
                 return Err("an answer needs an attention and a text".into());
             }
             let mut fields =
-                json!({ "type": "attention.answer", "attention": attention, "text": text });
+                json!({ "type": request.name(), "attention": attention, "text": text });
             if let Some(choice) = choice.as_ref().filter(|c| !c.is_empty()) {
                 fields["choice"] = json!(choice);
             }
             fields
         }
     };
-    debug_assert!(TYPES.contains(&fields["type"].as_str().unwrap_or_default()));
     if let (Some(into), Some(from)) = (command.as_object_mut(), fields.as_object()) {
         into.extend(from.clone());
     }
@@ -130,6 +112,34 @@ pub fn commands_dir(event_dirs: &[PathBuf], run: &str) -> Option<PathBuf> {
         .map(|d| d.join(format!("{run}.commands")))
 }
 
+/// Why a command was not written.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SendError {
+    /// The command itself is not one a run can take.
+    Invalid(String),
+    /// The file could not be written.
+    Io(String),
+}
+
+impl std::fmt::Display for SendError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Invalid(text) | Self::Io(text)) = self;
+        f.write_str(text)
+    }
+}
+
+/// Writes the command of `request` for `run` into `dir` (its `<run>.commands`); returns the
+/// command `id`.
+pub fn write(dir: &Path, run: &str, request: &Request, ts: &str) -> Result<String, SendError> {
+    let id = new_id();
+    let command = body(request, run, &id, ts).map_err(SendError::Invalid)?;
+    write_atomic(dir, &id, &command).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidInput => SendError::Invalid(e.to_string()),
+        _ => SendError::Io(e.to_string()),
+    })?;
+    Ok(id)
+}
+
 /// Writes the command of `request` for `run` next to its run file; returns the command `id`.
 pub fn send(
     event_dirs: &[PathBuf],
@@ -139,12 +149,9 @@ pub fn send(
 ) -> Result<String, String> {
     let dir = commands_dir(event_dirs, run)
         .ok_or_else(|| format!("the run {run} has no event file on this machine"))?;
-    let id = new_id();
-    let command = body(request, run, &id, ts)?;
-    write_atomic(&dir, &id, &command).map_err(|e| e.to_string())?;
-    Ok(id)
+    write(&dir, run, request, ts).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
-#[path = "command_tests.rs"]
+#[path = "run_commands_tests.rs"]
 mod tests;

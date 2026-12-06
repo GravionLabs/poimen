@@ -11,7 +11,7 @@ import {
   HxSelect,
 } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { outcomeText, type Attention, type GroupRun } from "./deliver-status";
+import { cardKey, outcomeText, type Attention, type GroupRun } from "./deliver-status";
 import { RunCommands, controlsOf, outcomeLabel, outcomeOf, type Sent } from "./run-commands";
 
 /** What a control shows of a sent command: its state and sentence. */
@@ -24,7 +24,8 @@ interface Shown {
 /**
  * The controls of a run that takes commands (#747): "Stop after this task" and, behind a
  * confirmation, "Stop now"; with `attention` the answer field of an open attention. Shown only
- * for the command types in the run's `accepts`; the outcome comes from the run's events and
+ * for the command types in the run's `accepts`, disabled with the reason while the machine of a
+ * remote run cannot take a command (#1600); the outcome comes from the run's events and
  * stays after the control is gone (a stopped run, a resolved attention).
  */
 @Component({
@@ -95,7 +96,12 @@ export class RunControls {
   protected readonly sending = signal(false);
 
   protected controls() {
-    return controlsOf(this.run.card, this.run.status);
+    return controlsOf(this.run.status);
+  }
+
+  /** Why the machine of the run takes no command now; `null` when it does. */
+  protected blocked(): string | null {
+    return this.commands.blockedReason(this.run.card);
   }
 
   private control(): string {
@@ -115,7 +121,7 @@ export class RunControls {
 
   /** The outcome of the latest command of this control, from the run's events. */
   protected shown(): Shown | null {
-    return this.shownOf(this.commands.latest(this.run.card.run, this.control()));
+    return this.shownOf(this.commands.latest(this.run.card, this.control()));
   }
 
   /** The command did not get through: shown as an error, in the answer form above its button. */
@@ -123,10 +129,10 @@ export class RunControls {
     return s.state === "rejected" || s.state === "failed";
   }
 
-  /** A command of this control is on its way or not yet answered by the run. */
+  /** No command now: one of this control is on its way or unanswered, or the machine takes none. */
   protected busy(): boolean {
     const s = this.shown();
-    return this.sending() || s?.state === "pending";
+    return this.sending() || s?.state === "pending" || this.blocked() !== null;
   }
 
   /**
@@ -136,18 +142,19 @@ export class RunControls {
   protected closedAnswers(): Shown[] {
     if (this.attention) return [];
     const run = this.run;
+    const key = cardKey(run.card);
     const open = new Set(
       run.status.attentions.filter((a) => a.needsYou).map((a) => `answer:${a.id}`),
     );
     const controls = new Set(
       this.commands
         .sent()
-        .filter((s) => s.run === run.card.run && s.control.startsWith("answer:"))
+        .filter((s) => s.run === key && s.control.startsWith("answer:"))
         .map((s) => s.control),
     );
     return [...controls]
       .filter((c) => !open.has(c))
-      .flatMap((c) => this.shownOf(this.commands.latest(run.card.run, c)) ?? []);
+      .flatMap((c) => this.shownOf(this.commands.latest(run.card, c)) ?? []);
   }
 
   protected async stop(when: "after-task" | "now"): Promise<void> {
@@ -180,9 +187,10 @@ export class RunControls {
     }
     const text = this.form.getRawValue().text.trim();
     const choice = this.choice();
+    let written = false;
     this.sending.set(true);
     try {
-      await this.commands.send(
+      written = await this.commands.send(
         this.run.card,
         {
           type: "attention.answer",
@@ -197,7 +205,7 @@ export class RunControls {
       this.sending.set(false);
     }
     // The text stays when the write failed, so the answer is not lost.
-    if (this.shown()?.state !== "failed") {
+    if (written) {
       this.form.reset();
       hxForm.reset();
       this.choice.set("");

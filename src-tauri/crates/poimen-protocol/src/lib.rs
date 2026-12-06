@@ -23,6 +23,7 @@ mod machine_check;
 mod question;
 mod repo_list;
 pub mod report;
+mod run_command;
 mod schedule;
 mod scripts;
 mod space_issue;
@@ -35,7 +36,7 @@ mod terminal_processes;
 mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
-pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
+pub use attach::{AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::*;
@@ -50,6 +51,7 @@ pub use limits::*;
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
 pub use question::*;
 pub use repo_list::*;
+pub use run_command::*;
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
@@ -981,16 +983,6 @@ pub struct TerminalResize {
     pub terminal_id: String,
     pub cols: u16,
     pub rows: u16,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalAttach {
-    pub terminal_id: String,
-    pub mode: AttachMode,
-    /// With `control`: replace the current controller (which gets `terminal.detached` with
-    /// reason `taken_over`) instead of failing with `conflict`.
-    #[serde(default)]
-    pub take_over: bool,
 }
 
 #[cfg(test)]

@@ -1,12 +1,14 @@
 import { Injectable, inject, signal } from "@angular/core";
+import { Machines } from "../core/machines";
+import { qualifyId } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
-import type { DeliverCard, DeliverStatus } from "./deliver-status";
+import { cardKey, type DeliverCard, type DeliverStatus } from "./deliver-status";
 
 /**
  * Run commands of agent-events (ADR 0005 there, `jsonl-file` binding): poimen writes
- * `<run>.commands/<id>.json` next to a run on this machine (`deliver_run_command`) and shows what
- * the run's events say about it. A command takes effect only when `command.accepted` appears;
- * nothing here assumes it did (#747).
+ * `<run>.commands/<id>.json` next to a run (`deliver_run_command`; for a run on a machine, that
+ * machine's server writes it, #1600) and shows what the run's events say about it. A command takes
+ * effect only when `command.accepted` appears; nothing here assumes it did (#747).
  */
 
 /** The outcome of one command in the run state (`commands`), from its first `command.*` event. */
@@ -45,16 +47,18 @@ export function parseCommands(v: unknown): CommandOutcome[] {
   });
 }
 
-/** What a controller may offer for a run: only the listed types, only while it runs, only here. */
+/** What the backend answers for a server that does not know `run.command` (an older server). */
+const UNKNOWN_METHOD = "unknown_method";
+
+/** What a controller may offer for a run: only the listed types, only while it runs. */
 export interface Controls {
   stop: boolean;
   answer: boolean;
 }
 
-/** The controls of `run` on this machine; a run without `accepts` and a remote run have none. */
-export function controlsOf(card: DeliverCard, status: DeliverStatus): Controls {
-  const none = { stop: false, answer: false };
-  if (card.machine !== undefined || status.status !== "running") return none;
+/** The controls of a run, here or on a machine; a run without `accepts` has none. */
+export function controlsOf(status: DeliverStatus): Controls {
+  if (status.status !== "running") return { stop: false, answer: false };
   const accepts = status.accepts ?? [];
   return {
     stop: accepts.includes("run.stop"),
@@ -65,6 +69,7 @@ export function controlsOf(card: DeliverCard, status: DeliverStatus): Controls {
 /** What was sent: remembered by the id of the command file, for the outcome to be looked up. */
 export interface Sent {
   id: string;
+  /** The {@link cardKey} of the run: the same id on two machines is two runs. */
   run: string;
   /** "Stop after this task", "Stop now" or "Answer to <attention>". */
   label: string;
@@ -119,34 +124,71 @@ export type CommandRequest =
 @Injectable({ providedIn: "root" })
 export class RunCommands {
   private readonly bridge = inject(TauriBridge);
+  private readonly machines = inject(Machines);
+  /** The machines whose server does not know `run.command`, with the version that said so. */
+  private readonly tooOld = signal<ReadonlyMap<string, string>>(new Map());
   private readonly sentList = signal<readonly Sent[]>([]);
   readonly sent = this.sentList.asReadonly();
 
-  /** The latest command of `control` for `run`. */
-  latest(run: string, control: string): Sent | undefined {
+  /**
+   * Why a command cannot reach the run now: its machine is not connected, or runs a server without
+   * `run.command` (until it connects with another version). `null` for a run on this machine.
+   */
+  blockedReason(card: DeliverCard): string | null {
+    const name = card.machine;
+    if (name === undefined) return null;
+    const blocked = this.machines.blockedReason(qualifyId(name, card.run));
+    if (blocked) return blocked;
+    const old = this.tooOld().get(name);
+    return old !== undefined && old === this.serverVersion(name)
+      ? `The poimen-server on ${name} is too old for run commands: update it`
+      : null;
+  }
+
+  private serverVersion(name: string): string | undefined {
+    const m = this.machines.machines().find((x) => x.name === name);
+    return m?.state === "connected" ? m.serverVersion : undefined;
+  }
+
+  /** The latest command of `control` for the run of `card`. */
+  latest(card: DeliverCard, control: string): Sent | undefined {
+    const run = cardKey(card);
     return this.sentList()
       .filter((s) => s.run === run && s.control === control)
       .at(-1);
   }
 
+  /** Sends the command; resolves to whether it was written. */
   async send(
     card: DeliverCard,
     request: CommandRequest,
     label: string,
     control: string,
-  ): Promise<void> {
-    const base = { run: card.run, label, control };
+  ): Promise<boolean> {
+    const base = { run: cardKey(card), label, control };
+    const machine = card.machine;
+    const version = machine === undefined ? undefined : this.serverVersion(machine);
     try {
+      const blocked = this.blockedReason(card);
+      if (blocked) throw blocked;
       const id = await this.bridge.invoke<string>("deliver_run_command", {
         root: card.root,
         run: card.run,
+        ...(machine === undefined ? {} : { machine }),
         request,
         ts: new Date().toISOString(),
       });
       this.sentList.update((l) => [...l, { ...base, id }]);
+      return true;
     } catch (e) {
+      if (machine !== undefined && version !== undefined && e === UNKNOWN_METHOD) {
+        // Not an outcome of this command: the controls are disabled with the reason.
+        this.tooOld.update((m) => new Map(m).set(machine, version));
+        return false;
+      }
       const error = typeof e === "string" ? e : e instanceof Error ? e.message : "write failed";
       this.sentList.update((l) => [...l, { ...base, id: "", error }]);
+      return false;
     }
   }
 }

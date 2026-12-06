@@ -12,6 +12,17 @@ pub enum AttachMode {
     Control,
 }
 
+/// `terminal.attach`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalAttach {
+    pub terminal_id: String,
+    pub mode: AttachMode,
+    /// With `control`: replace the current controller (which gets `terminal.detached` with
+    /// reason `taken_over`) instead of failing with `conflict`.
+    #[serde(default)]
+    pub take_over: bool,
+}
+
 /// Result of `terminal.attach`. The records of the stream have a `seq` greater than `seq` here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttachResult {
