@@ -84,6 +84,13 @@ describe("SettingsView agents section", () => {
         defaultModel: null,
         available: false,
       },
+      {
+        id: "gemini",
+        command: ["gemini"],
+        models: [],
+        defaultModel: null,
+        available: true,
+      },
     ]);
     // A settings change (config.json edited) reads the harnesses again.
     store["_settings"].set({ ...DEFAULT_SETTINGS, warnings: ["x"] });
@@ -91,13 +98,16 @@ describe("SettingsView agents section", () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     const rows = [...host.querySelectorAll(".harnesses tbody tr")].map((li) => li.textContent);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toContain("claude");
     expect(rows[0]).toContain("available");
     expect(rows[1]).toContain("not found");
+    expect(rows[2]).toContain("gemini");
+    expect(rows[2]).toContain("available");
     const models = [...host.querySelectorAll(".models tbody tr")].map((li) => li.textContent);
-    expect(models).toHaveLength(2);
+    expect(models).toHaveLength(3);
     expect(models[0]).toContain("opus");
+    expect(models[2]).toContain("gemini");
   });
 });
 
