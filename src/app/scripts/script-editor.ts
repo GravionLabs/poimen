@@ -4,6 +4,7 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import * as script from "./script-doc";
 import { ScriptEditorState, isDirty, type Draft } from "./script-editor-state";
 import { placeErrors } from "./script-errors";
+import { ScriptSourceEditor } from "./script-source-editor";
 
 /**
  * The editor of one agent script in the Scripts tab (#1315): the frontmatter keys of ADR 0019 as a
@@ -11,7 +12,16 @@ import { placeErrors } from "./script-errors";
  */
 @Component({
   selector: "app-script-editor",
-  imports: [DialogShell, HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag],
+  imports: [
+    DialogShell,
+    HxButton,
+    HxField,
+    HxInput,
+    HxMessage,
+    HxSelect,
+    HxTag,
+    ScriptSourceEditor,
+  ],
   templateUrl: "./script-editor.html",
   styleUrl: "./script-editor.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
