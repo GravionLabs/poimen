@@ -25,6 +25,9 @@ mod group;
 #[path = "mcp_write/opencode_start.rs"]
 mod opencode_start;
 
+#[path = "mcp_write/start_cwd.rs"]
+mod start_cwd;
+
 struct Fixture {
     dir: ServerDir,
     client: Client,

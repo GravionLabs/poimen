@@ -13,6 +13,7 @@ use poimen_core::harness::{self, Reach};
 use poimen_core::task_reach;
 use serde_json::{Value, json};
 
+use super::start_cwd;
 use super::worktree::{
     WorktreeSpace, WorktreeSpec, make_worktree_space, own_worker_worktree, reuse_is_covered,
     running_in,
@@ -24,8 +25,9 @@ use super::{
 /// How long `start_agent` waits for the agent's first report.
 const START_WAIT: Duration = Duration::from_secs(30);
 
-/// `start_agent {space?, harness, model?, prompt?, name?, worktree?}`: a new terminal in the space (the
-/// caller's by default) running the harness.
+/// `start_agent {space?, harness, model?, prompt?, name?, cwd?, worktree?}`: a new terminal in the
+/// space (the caller's by default) running the harness, in `cwd` (inside the space, #1771) or the
+/// space directory.
 pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
     let id =
         text_arg(args, "harness").ok_or_else(|| Fail::Tool("missing argument `harness`".into()))?;
@@ -53,6 +55,11 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     if new_space && worktree.is_none() {
         return Err(Fail::Tool("`new_space` needs `worktree`".into()));
     }
+    if worktree.is_some() && text_arg(args, "cwd").is_some() {
+        return Err(Fail::Tool(
+            "`cwd` and `worktree` cannot be combined: the worktree is the directory".into(),
+        ));
+    }
     let spaces = client.list_spaces().map_err(server_error)?;
     let space_id = match text_arg(args, "space") {
         Some(s) => s.to_owned(),
@@ -72,9 +79,13 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
                 })?
         }
     };
-    if !spaces.iter().any(|s| s.id == space_id) {
-        return Err(Fail::Tool(format!("space {space_id} not found")));
-    }
+    let space = spaces
+        .iter()
+        .find(|s| s.id == space_id)
+        .ok_or_else(|| Fail::Tool(format!("space {space_id} not found")))?;
+    let cwd = text_arg(args, "cwd")
+        .map(|c| start_cwd::inside(c, &space.cwd))
+        .transpose()?;
     let command_line = argv.join(" ");
     let confirm_text = match &worktree {
         Some(spec) if new_space => format!(
@@ -82,7 +93,10 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             spec.describe()
         ),
         Some(spec) => format!("{command_line} (in a worktree: {})", spec.describe()),
-        None => command_line.clone(),
+        None => match &cwd {
+            Some(dir) => format!("{command_line} (in {dir})"),
+            None => command_line.clone(),
+        },
     };
     // A worktree start asks per call, also in the own space, unless a grant with `worktrees`
     // covers it (#1452) or the user allowed worktree starts without asking (ADR 0026).
@@ -191,7 +205,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             .map(|(_, terminal)| terminal),
         _ => client.create_terminal(&TerminalCreate {
             space_id: space_id.clone(),
-            cwd: in_place.map(|m| m.path.clone()),
+            cwd: in_place.map(|m| m.path.clone()).or(cwd),
             name: Some(name),
             started_by,
             worker_worktree: made.as_ref().map(WorktreeSpace::worker),
