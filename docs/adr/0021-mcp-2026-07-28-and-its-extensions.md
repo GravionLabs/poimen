@@ -1,6 +1,6 @@
 # ADR 0021: MCP 2026-07-28 and its extensions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-25
 - Issues: #1299, Feature #1298, #1182
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)
