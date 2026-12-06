@@ -7,8 +7,19 @@
   color: var(--h-text-color);
 }
 .page {
+  /* at least the height of the view, so the editor can fill the rest of it */
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  box-sizing: border-box;
   padding: var(--h-space-4) var(--h-space-6) var(--h-space-8);
   max-width: 900px;
+}
+.editing {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 header,
 .title {

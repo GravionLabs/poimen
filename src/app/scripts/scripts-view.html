@@ -1,6 +1,8 @@
 <div class="page">
   @if (state.current()) {
-    <app-script-editor />
+    <div class="editing">
+      <app-script-editor />
+    </div>
   } @else {
     <header>
       <h1>Scripts</h1>
