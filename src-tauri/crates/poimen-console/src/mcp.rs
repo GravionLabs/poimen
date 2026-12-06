@@ -10,6 +10,8 @@
 //! refuse with the reason. The target space is the id the server holds for the target, never a
 //! name the agent supplies.
 
+mod events;
+mod events_stream;
 mod grant;
 mod group;
 mod lead;
@@ -32,6 +34,8 @@ mod write;
 use start::start_agent;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use terminal::{space_totals, terminal_detail, terminal_json, with_resources};
 
@@ -77,7 +81,7 @@ pub struct Env<'a> {
 pub fn serve(
     client: &Client,
     terminal_id: Option<&str>,
-    input: impl BufRead,
+    input: impl BufRead + Send + 'static,
     out: &mut dyn Write,
 ) -> std::io::Result<()> {
     let env = Env {
@@ -89,28 +93,150 @@ pub fn serve(
     serve_with(client, &env, input, out)
 }
 
-/// [`serve`] with an explicit environment.
+/// What the main loop of [`serve_with`] waits for.
+enum Wire {
+    /// A line of the input.
+    Line(String),
+    /// The input ended, or failed.
+    End(Option<std::io::Error>),
+    /// A message of a stream thread for the output.
+    Out(Value),
+    /// A stream thread is done (its request id).
+    Done(String),
+}
+
+/// [`serve`] with an explicit environment. Requests are answered in order; an `events/stream`
+/// (#1302) runs on a thread of its own and writes its notifications between the answers.
 pub fn serve_with(
     client: &Client,
     env: &Env,
-    input: impl BufRead,
+    input: impl BufRead + Send + 'static,
     out: &mut dyn Write,
 ) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = tx.clone();
+    std::thread::spawn(move || {
+        for line in input.lines() {
+            match line {
+                Ok(line) => {
+                    if reader.send(Wire::Line(line)).is_err() {
+                        return;
+                    }
+                }
+                Err(e) => {
+                    let _ = reader.send(Wire::End(Some(e)));
+                    return;
+                }
+            }
         }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(message) => handle(client, env, &message),
-            Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
+        let _ = reader.send(Wire::End(None));
+    });
+    let mut streams: std::collections::HashMap<String, Arc<AtomicBool>> = Default::default();
+    let ended = std::thread::scope(|scope| {
+        let mut ended: std::io::Result<()> = Ok(());
+        let mut write = |v: &Value| -> std::io::Result<()> {
+            writeln!(out, "{v}")?;
+            out.flush()
         };
-        if let Some(reply) = reply {
-            writeln!(out, "{reply}")?;
+        for wire in &rx {
+            let line = match wire {
+                Wire::Out(v) => {
+                    if let Err(e) = write(&v) {
+                        ended = Err(e);
+                        break;
+                    }
+                    continue;
+                }
+                Wire::Done(key) => {
+                    streams.remove(&key);
+                    continue;
+                }
+                Wire::End(e) => {
+                    ended = e.map_or(Ok(()), Err);
+                    break;
+                }
+                Wire::Line(line) => line,
+            };
+            if line.trim().is_empty() {
+                continue;
+            }
+            let reply = match serde_json::from_str::<Value>(&line) {
+                Ok(message) => match stream_request(&message) {
+                    Some(StreamRequest::Cancel(key)) => {
+                        if let Some(flag) = streams.get(&key) {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                        None
+                    }
+                    Some(StreamRequest::Open(id)) => {
+                        let key = id.to_string();
+                        let params = message.get("params").cloned().unwrap_or(Value::Null);
+                        if streams.contains_key(&key) {
+                            Some(error(id, -32600, "a stream with this id is open"))
+                        } else {
+                            match events_stream::open(client, env, &params) {
+                                Err(e) => Some(e.response(id)),
+                                Ok(stream) => {
+                                    let cancel = Arc::new(AtomicBool::new(false));
+                                    streams.insert(key.clone(), cancel.clone());
+                                    let out = tx.clone();
+                                    scope.spawn(move || {
+                                        stream.run(client, &id, &out, &cancel);
+                                        let _ = out.send(Wire::Done(key));
+                                    });
+                                    None
+                                }
+                            }
+                        }
+                    }
+                    None => handle(client, env, &message),
+                },
+                Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
+            };
+            if let Some(reply) = reply
+                && let Err(e) = write(&reply)
+            {
+                ended = Err(e);
+                break;
+            }
+        }
+        for flag in streams.values() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        ended
+    });
+    // What the streams wrote while they stopped, their last frames.
+    while let Ok(wire) = rx.try_recv() {
+        if let Wire::Out(v) = wire {
+            writeln!(out, "{v}")?;
             out.flush()?;
         }
     }
-    Ok(())
+    ended
+}
+
+/// A message about a stream: opening `events/stream` of `2026-07-28`, or cancelling one.
+enum StreamRequest {
+    Open(Value),
+    Cancel(String),
+}
+
+fn stream_request(message: &Value) -> Option<StreamRequest> {
+    let method = message.get("method").and_then(Value::as_str)?;
+    let params = message.get("params");
+    match (method, message.get("id")) {
+        ("notifications/cancelled", None) => params
+            .and_then(|p| p.get("requestId"))
+            .map(|r| StreamRequest::Cancel(r.to_string())),
+        ("events/stream", Some(id)) => {
+            let version = params
+                .and_then(|p| p.get("_meta"))
+                .and_then(|m| m.get(META_VERSION))
+                .and_then(Value::as_str);
+            (version == Some(STATELESS_VERSION)).then(|| StreamRequest::Open(id.clone()))
+        }
+        _ => None,
+    }
 }
 
 /// The answer to one message; `None` for a notification.
@@ -155,6 +281,11 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
                 Err(m) => error(id, -32602, &m),
             }
         }
+        "events/list" => result(id, stateless(events::list())),
+        "events/poll" => match events::poll(env, &params) {
+            Ok(v) => result(id, stateless(v)),
+            Err(e) => e.response(id),
+        },
         "tasks/get" => tasks::get(client, env, id, &params),
         "tasks/cancel" => tasks::cancel(id, &params),
         other => error(id, -32601, &format!("method `{other}` not found")),
@@ -171,7 +302,7 @@ fn supported_versions() -> Vec<&'static str> {
 fn discover() -> Value {
     json!({
         "supportedVersions": supported_versions(),
-        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}}},
+        "capabilities": {"tools": {}, "extensions": {tasks::EXTENSION: {}, events::EXTENSION: {"listChanged": false}}},
         "serverInfo": {"name": "poimen", "version": env!("CARGO_PKG_VERSION")},
     })
 }
