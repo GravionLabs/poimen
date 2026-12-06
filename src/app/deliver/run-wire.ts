@@ -1,5 +1,7 @@
 /** Small readings of a run as the backend and the legacy status file send it. */
 
+import type { Tone } from "./deliver-status";
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -28,6 +30,25 @@ export function withLeftOpen(run: unknown): unknown {
         : [],
     },
   };
+}
+
+/** One event of a run, as the Events tab of the bottom panel lists it. */
+export interface RunEventRow {
+  seq: number | null;
+  ts: string | null;
+  type: string;
+  tone: Tone;
+  task: string | null;
+  step: string | null;
+  outcome: string | null;
+  link: string | null;
+  /** Core `reason` of the event (#781). */
+  reason?: string | null;
+  /** Core `text` of the event. */
+  text?: string | null;
+  /** Title (else id) of the event's `subject`. */
+  subject?: string | null;
+  worker?: RunWorker; // a `deliver.worker` row (#1738)
 }
 
 /** The worker session of a `deliver.worker` event (#1738). */

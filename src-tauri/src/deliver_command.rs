@@ -72,3 +72,27 @@ pub async fn deliver_watch(
     }
     Ok(roots)
 }
+
+/// Writes a run command (`run.stop`, `attention.answer`; agent-events ADR 0005, `jsonl-file`
+/// binding) for a run of the repository at `root` on this machine, next to its run file, and
+/// returns the command id. The command takes effect only when the run's events say so
+/// (`command.accepted`); poimen writes no event file.
+#[tauri::command]
+pub async fn deliver_run_command(
+    root: String,
+    run: String,
+    request: deliver::CommandRequest,
+    ts: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let sources =
+            deliver::Sources::of(std::path::Path::new(&root), deliver::Context::default());
+        let dirs: Vec<PathBuf> = [sources.shared, sources.legacy]
+            .into_iter()
+            .flatten()
+            .collect();
+        deliver::send_command(&dirs, &run, &request, &ts)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

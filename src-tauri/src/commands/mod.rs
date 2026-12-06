@@ -307,6 +307,7 @@ commands! {
     // Transcripts, token totals and runs (transcripts-and-runs.md).
     transcripts {
         deliver_start::deliver_plan,
+        deliver_command::deliver_run_command,
         deliver_start::deliver_start,
         deliver_command::deliver_watch,
         transcripts::subagents_unwatch,

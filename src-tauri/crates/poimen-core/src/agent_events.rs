@@ -19,10 +19,12 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+mod command;
 mod lead;
 mod location;
 mod worker;
 
+pub use command::CommandState;
 pub use lead::{LeadDependency, LeadGrant, LeadMember, LeadState};
 pub use location::{
     DIR_ENV, Head, Heads, Origin, RESOLVE_TTL, RepoCache, RepoRef, attribute, first_head,
@@ -37,7 +39,7 @@ pub const SUPPORTED_V: i64 = 1;
 /// Without `run.finished`, a run whose last event is older than this is abandoned.
 const ABANDONED_AFTER_SECS: f64 = 3600.0;
 
-const KNOWN: [&str; 9] = [
+const KNOWN: [&str; 12] = [
     "run.started",
     "run.finished",
     "task.started",
@@ -47,6 +49,9 @@ const KNOWN: [&str; 9] = [
     "progress",
     "attention",
     "attention.resolved",
+    "command.accepted",
+    "command.rejected",
+    "command.applied",
 ];
 const TONES: [&str; 5] = ["neutral", "info", "success", "warning", "danger"];
 const OUTCOMES: [&str; 4] = ["succeeded", "failed", "cancelled", "skipped"];
@@ -212,6 +217,9 @@ pub struct Attention {
     pub needs_you: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<Value>>,
+    /// The answers the writer offers (`choices`, strings), when the event lists any (#747).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -244,6 +252,7 @@ pub struct RunState {
     pub tasks: Vec<Task>,
     pub finished: Finished,
     pub attentions: Vec<Attention>,
+    pub commands: Vec<CommandState>,
     pub needs_you: bool,
     pub links: Vec<Value>,
     pub gaps: Vec<Gap>,
@@ -261,6 +270,10 @@ pub struct Run {
     pub tone: String,
     /// `host` of `run.started`: namespaced keys to strings (`poimen.terminal`, `herdr.pane`).
     pub host: BTreeMap<String, String>,
+    /// `accepts` of `run.started`: the command types the writer handles (#747); a run without
+    /// it takes no commands.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub accepts: Vec<String>,
     /// `agent` of `run.started` (`harness`, `model`), as sent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<Value>,
@@ -395,6 +408,7 @@ pub struct Reducer {
     tone: String,
     host: BTreeMap<String, String>,
     agent: Option<Value>,
+    accepts: Vec<String>,
     origin: Option<Origin>,
     rows: Vec<RunEvent>,
     left_open: Vec<Task>,
@@ -425,6 +439,7 @@ impl Reducer {
                 tasks: Vec::new(),
                 finished: Finished::default(),
                 attentions: Vec::new(),
+                commands: Vec::new(),
                 needs_you: false,
                 links: Vec::new(),
                 gaps: Vec::new(),
@@ -437,6 +452,7 @@ impl Reducer {
             tone: "neutral".into(),
             host: BTreeMap::new(),
             agent: None,
+            accepts: Vec::new(),
             origin: None,
             rows: Vec::new(),
             left_open: Vec::new(),
@@ -583,6 +599,7 @@ impl Reducer {
                     self.pid = self.host.get(PID_KEY).and_then(|p| p.parse().ok());
                 }
                 self.agent = e.get("agent").filter(|a| a.is_object()).cloned();
+                self.accepts = command::strings(e, "accepts");
                 self.origin = Origin::of(e);
             }
             "run.finished" => {
@@ -700,7 +717,11 @@ impl Reducer {
                     text: e.get("text").and_then(text),
                     needs_you: e.get("needsYou").and_then(Value::as_bool).unwrap_or(false),
                     links,
+                    choices: command::strings(e, "choices"),
                 });
+            }
+            "command.accepted" | "command.rejected" | "command.applied" => {
+                command::fold(&mut self.state.commands, ty, e);
             }
             "attention.resolved" => {
                 let id = e.get("id").and_then(Value::as_str);
@@ -735,6 +756,7 @@ impl Reducer {
             tone,
             host: self.host.clone(),
             agent: self.agent.clone(),
+            accepts: self.accepts.clone(),
             left_open: self.left_open.clone(),
             origin: self.origin.clone(),
             events: self.rows.clone(),

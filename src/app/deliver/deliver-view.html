@@ -349,6 +349,10 @@
           <span data-testid="run-started-by">started by {{ by }}</span>
         }
       </p>
+      <app-run-controls [run]="run" />
+      @for (a of alerts(run.status); track a.id) {
+        <app-run-controls [run]="run" [attention]="a" />
+      }
     }
 
     <footer>
@@ -544,6 +548,7 @@
                             {{ linkLabel(l) }}
                           </button>
                         }
+                        <app-run-controls [run]="r" [attention]="a" />
                       </li>
                     }
                   </ul>

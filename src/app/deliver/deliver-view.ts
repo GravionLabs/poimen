@@ -66,6 +66,7 @@ import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { LeadRuns } from "./lead-runs";
 import { ScheduleRuns } from "./schedule-runs";
+import { RunControls } from "./run-controls";
 import { Schedules } from "../core/schedules";
 
 /** "PR #343" for a pull request URL, the URL itself when it has no number at the end. */
@@ -117,6 +118,7 @@ export function lineCounts(line: TimelineLine): string[] {
     ContextMenu,
     LeadRuns,
     ScheduleRuns,
+    RunControls,
     HxMessage,
   ],
   templateUrl: "./deliver-view.html",

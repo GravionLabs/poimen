@@ -24,6 +24,7 @@
   },
   "attentions": [],
   "needsYou": false,
+  "commands": [],
   "links": [],
   "gaps": [],
   "lastSeq": 3,

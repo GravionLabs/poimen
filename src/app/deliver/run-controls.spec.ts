@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import { TestBed, getTestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { tauri } from "../core/tauri.mock";
+import { parseStatus, type Attention, type DeliverStatus, type GroupRun } from "./deliver-status";
+import { RunControls } from "./run-controls";
+
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+
+beforeAll(() => {
+  try {
+    getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  } catch {
+    // already initialized by the shared setup
+  }
+});
+
+const attention = { id: "a1", reason: "needs-decision", needsYou: true, choices: ["a", "b"] };
+const raw = (extra: Record<string, unknown> = {}) => ({
+  v: 1,
+  run: "r1",
+  status: "running",
+  tasks: [],
+  finished: { succeeded: [], failed: [], cancelled: [], skipped: [] },
+  attentions: [attention],
+  needsYou: true,
+  links: [],
+  gaps: [],
+  lastSeq: 1,
+  updated: "2026-11-26T10:00:00.000Z",
+  tone: "warning",
+  host: {},
+  events: [],
+  accepts: ["run.stop", "attention.answer"],
+  ...extra,
+});
+const groupRun = (extra: Record<string, unknown> = {}, machine?: string): GroupRun => {
+  const status = parseStatus(raw(extra)) as DeliverStatus;
+  return {
+    key: "k",
+    status,
+    card: {
+      root: "/src/api",
+      run: "r1",
+      state: { kind: "ok", status },
+      ...(machine ? { machine } : {}),
+    },
+  };
+};
+
+async function render(run: GroupRun, withAttention?: Attention) {
+  TestBed.resetTestingModule();
+  const fixture = TestBed.createComponent(RunControls);
+  fixture.componentRef.setInput("run", run);
+  if (withAttention) fixture.componentRef.setInput("attention", withAttention);
+  const el = fixture.nativeElement as HTMLElement;
+  const show = async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  await show();
+  return { fixture, el, show };
+}
+
+const q = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid=${id}]`);
+const outcomeText = (el: HTMLElement) => q(el, "outcome")?.textContent?.replace(/\s+/g, " ").trim();
+/** The run as it is after the writer reported `commands`. */
+const withCommands = (commands: unknown[]) => groupRun({ commands }).status;
+
+beforeEach(() => {
+  tauri.reset();
+  tauri.answer("deliver_run_command", () => "c1");
+});
+
+describe("stop controls", () => {
+  it("show nothing for a run without accepts, a run that only answers and a remote run", async () => {
+    expect(q((await render(groupRun({ accepts: [] }))).el, "stop-controls")).toBeNull();
+    expect(
+      q((await render(groupRun({ accepts: ["attention.answer"] }))).el, "stop-controls"),
+    ).toBeNull();
+    expect(q((await render(groupRun({}, "box"))).el, "stop-controls")).toBeNull();
+  });
+
+  it("send Stop after this task at once and then wait for the run", async () => {
+    const { el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({ request: { type: "run.stop", when: "after-task" } }),
+    );
+    expect(outcomeText(el)).toBe("Stop after this task: sent, waiting for the run");
+  });
+
+  it("ask before Stop now and send nothing on Cancel", async () => {
+    const { el, show } = await render(groupRun());
+    q(el, "stop-now")!.click();
+    await show();
+    expect(tauri.invoke).not.toHaveBeenCalled();
+    q(el, "stop-cancel")!.click();
+    await show();
+    expect(tauri.invoke).not.toHaveBeenCalled();
+    expect(q(el, "stop-confirm")).toBeNull();
+  });
+
+  it("send Stop now after the confirmation", async () => {
+    const { el, show } = await render(groupRun());
+    q(el, "stop-now")!.click();
+    await show();
+    q(el, "stop-confirm")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({ request: { type: "run.stop", when: "now" } }),
+    );
+  });
+
+  it.each([
+    [[{ command: "c1", status: "accepted" }], "Stop after this task: accepted by the run"],
+    [[{ command: "c1", status: "applied" }], "Stop after this task: applied"],
+    [
+      [{ command: "c1", status: "rejected", reason: "run-finished", text: "run already ended" }],
+      "Stop after this task: rejected (run already ended)",
+    ],
+  ])("show what the run's events say: %j", async (commands, expected) => {
+    const { fixture, el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    expect(outcomeText(el)).toContain("waiting for the run");
+    fixture.componentRef.setInput("run", { ...groupRun(), status: withCommands(commands) });
+    await show();
+    expect(outcomeText(el)).toBe(expected);
+  });
+
+  it("show a failed write as not sent", async () => {
+    tauri.answer("deliver_run_command", () => {
+      throw "no event file";
+    });
+    const { el, show } = await render(groupRun());
+    q(el, "stop-after")!.click();
+    await show();
+    expect(outcomeText(el)).toBe("Stop after this task: not sent (no event file)");
+  });
+});
+
+describe("answer field", () => {
+  const open = () => parseStatus(raw()) as DeliverStatus;
+  const a = () => open().attentions[0]!;
+
+  it("shows for an open attention that needs you, with its choices", async () => {
+    const { el } = await render(groupRun(), a());
+    expect(q(el, "answer")).not.toBeNull();
+    expect(
+      [...el.querySelectorAll("[data-testid=choice]")].map((c) => c.textContent?.trim()),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("is not there without accepts, or for an attention that does not need you", async () => {
+    expect(q((await render(groupRun({ accepts: ["run.stop"] }), a())).el, "answer")).toBeNull();
+    const quiet = { ...a(), needsYou: false };
+    expect(q((await render(groupRun(), quiet)).el, "answer")).toBeNull();
+  });
+
+  it("sends the text and the picked choice, then waits for the run", async () => {
+    const { el, show } = await render(groupRun(), a());
+    el.querySelectorAll<HTMLElement>("[data-testid=choice]")[1]!.click();
+    await show();
+    const input = q(el, "answer-text") as HTMLInputElement;
+    expect(input.value).toBe("b");
+    input.value = "Use option B";
+    input.dispatchEvent(new Event("input"));
+    await show();
+    q(el, "answer-send")!.click();
+    await show();
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      "deliver_run_command",
+      expect.objectContaining({
+        request: { type: "attention.answer", attention: "a1", text: "Use option B", choice: "b" },
+      }),
+    );
+    expect(outcomeText(el)).toBe("Answer: sent, waiting for the run");
+  });
+
+  it("sends nothing for an empty answer", async () => {
+    const { el } = await render(groupRun(), a());
+    expect((q(el, "answer-send") as HTMLButtonElement).disabled).toBe(true);
+  });
+});

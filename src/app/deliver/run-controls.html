@@ -1,0 +1,118 @@
+@let c = controls();
+@if (attention; as a) {
+  @if (c.answer && a.needsYou) {
+    <div class="answer" data-testid="answer">
+      @if (a.choices?.length) {
+        <div class="row" data-testid="choices">
+          @for (option of a.choices; track option) {
+            <button
+              type="button"
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              data-testid="choice"
+              [attr.aria-pressed]="choice() === option"
+              (click)="pick(option)"
+            >
+              {{ option }}
+            </button>
+          }
+        </div>
+      }
+      <div class="row">
+        <hx-field label="Answer">
+          <input
+            hx-input
+            size="small"
+            type="text"
+            data-testid="answer-text"
+            [value]="text()"
+            (input)="setText($event)"
+            (keydown.enter)="answer()"
+          />
+        </hx-field>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          data-testid="answer-send"
+          [disabled]="text().trim() === ''"
+          (click)="answer()"
+        >
+          Answer
+        </button>
+      </div>
+      @if (shown(); as s) {
+        <p class="hint outcome {{ s.state }}" data-testid="outcome" [attr.data-state]="s.state">
+          {{ s.text }}
+        </p>
+      }
+    </div>
+  }
+} @else if (c.stop) {
+  <div class="row" data-testid="stop-controls">
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      data-testid="stop-after"
+      (click)="stop('after-task')"
+    >
+      Stop after this task
+    </button>
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="danger"
+      size="small"
+      data-testid="stop-now"
+      (click)="confirming.set(true)"
+    >
+      Stop now
+    </button>
+  </div>
+  @if (shown(); as s) {
+    <p class="hint outcome {{ s.state }}" data-testid="outcome" [attr.data-state]="s.state">
+      {{ s.text }}
+    </p>
+  }
+  @if (confirming()) {
+    <app-dialog-shell
+      size="sm"
+      heading="Stop now?"
+      [alert]="true"
+      [cancelDefault]="true"
+      (cancelled)="confirming.set(false)"
+    >
+      <p class="hint">
+        Asks the run to cancel its open tasks now, as far as it can. The run decides: you see here
+        whether it accepted.
+      </p>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          data-testid="stop-cancel"
+          (click)="confirming.set(false)"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          hx-button
+          severity="danger"
+          data-testid="stop-confirm"
+          (click)="stop('now')"
+        >
+          Stop now
+        </button>
+      </div>
+    </app-dialog-shell>
+  }
+}
