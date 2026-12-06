@@ -52,7 +52,13 @@ async function setup(panes: Partial<Terminal>[]) {
             cpu_percent: 1,
           },
         ]
-      : { interval_ms: 1, capacity: 1, samples: [], memory_peak: null, cpu_peak: null },
+      : {
+          interval_ms: 1,
+          capacity: 1,
+          samples: [],
+          memory_peak: null,
+          cpu_peak: null,
+        },
   );
   TestBed.configureTestingModule({
     providers: [
@@ -129,8 +135,12 @@ describe("process overview of a space (#1692)", () => {
     el.focus();
     el.click();
     await flush(fixture);
-    expect(invoke).toHaveBeenCalledWith("terminal_processes", { terminalId: "t0" });
-    expect(invoke).toHaveBeenCalledWith("terminal_processes", { terminalId: "t1" });
+    expect(invoke).toHaveBeenCalledWith("terminal_processes", {
+      terminalId: "t0",
+    });
+    expect(invoke).toHaveBeenCalledWith("terminal_processes", {
+      terminalId: "t1",
+    });
     const pop = document.body.textContent ?? "";
     expect(pop).toContain("30 MB");
     expect(
@@ -145,20 +155,35 @@ describe("process overview of a space (#1692)", () => {
     expect(document.activeElement).toBe(el);
   });
 
-  it("opens the same overview from the memory chip of the details line on every click", async () => {
-    const { root, fixture } = await setup([{ memory_bytes: 10 * MB }, { memory_bytes: 20 * MB }]);
-    const chip = [...root.querySelectorAll<HTMLButtonElement>("button.res-link")].find((b) =>
-      b.textContent?.includes("MB"),
-    )!;
-    expect(chip).toBeDefined();
-    for (let i = 0; i < 2; i++) {
-      chip.click();
-      await flush(fixture);
-      expect(document.querySelectorAll("section[aria-label='t0']").length).toBe(1);
-      chip.click();
-      await flush(fixture);
-      expect(document.querySelector("section[aria-label='t0']")).toBeNull();
+  it("shows the memory and CPU of the details line as text, not as buttons (#1763)", async () => {
+    const { root, fixture, invoke } = await setup([
+      { memory_bytes: 10 * MB, cpu_percent: 5 },
+      { memory_bytes: 20 * MB },
+    ]);
+    expect(root.querySelector("button.res-link")).toBeNull();
+    const values = [...root.querySelectorAll<HTMLElement>(".res-value")];
+    expect(values.length).toBeGreaterThan(0);
+    for (const value of values) {
+      expect(value.tagName).toBe("SPAN");
+      expect(value.getAttribute("aria-haspopup")).toBeNull();
+      expect(value.hasAttribute("tabindex")).toBe(false);
     }
+    values.find((v) => v.textContent?.includes("MB"))!.click();
+    await flush(fixture);
+    expect(document.querySelector("section[aria-label='t0']")).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("terminal_processes", expect.anything());
+  });
+
+  it("the header button still toggles the overview and returns the focus to itself", async () => {
+    const { root, fixture } = await setup([{ memory_bytes: 10 * MB }]);
+    const el = button(root)!;
+    el.focus();
+    el.click();
+    await flush(fixture);
+    expect(document.querySelector("section[aria-label='t0']")).not.toBeNull();
+    el.click();
+    await flush(fixture);
+    expect(document.querySelector("section[aria-label='t0']")).toBeNull();
   });
 
   it("orders the sections like the nested rows of the card", async () => {
