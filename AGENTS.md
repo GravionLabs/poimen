@@ -64,20 +64,21 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Named layouts: `layouts[]` in the user config (shape of ADR 0006), referred to by templates; old keys keep working (proposed, [ADR 0011](docs/adr/0011-named-layouts-referenced-by-templates.md)).
 - MCP server for agent sessions: `poimen mcp` over `poimen-client`; writes are free in the caller's own space, any other space needs a confirmation in the app (proposed, [ADR 0012](docs/adr/0012-mcp-server-for-agent-sessions.md)).
 - Install `poimen-server` on a machine from the app after a confirmation, over the ssh connection, checksum verified; amends ADR 0008 (proposed, [ADR 0013](docs/adr/0013-install-poimen-server-on-a-machine-from-the-app.md)).
-- Hibernate idle agents: the server stops the agent of an idle `done` terminal and resumes it on attach, off by default (proposed, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
+- Hibernate idle agents: the server stops an idle `done` terminal's agent, resumes on attach, off by default (proposed, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
 - poimen hosts the sessions of scripted runs: one `poimen-client` operation, interactive sessions, JSON-line records, permissions as ADR 0012 (accepted, [ADR 0016](docs/adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md)).
-- Scoped write grant, lead runs and `wait_any`; amends ADR 0012 (proposed, [ADR 0018](docs/adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md)).
-- Agent scripts: Markdown with frontmatter, print mode, listed tools only, trust per file, runner GravionLabs/agent-scripts (proposed, [ADR 0019](docs/adr/0019-agent-scripts-format-and-runner.md)).
+- Scoped write grant, lead runs, `wait_any`; amends ADR 0012 (proposed, [ADR 0018](docs/adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md)).
+- Agent scripts: Markdown with frontmatter, print mode, listed tools, trust per file, runner GravionLabs/agent-scripts (proposed, [ADR 0019](docs/adr/0019-agent-scripts-format-and-runner.md)).
 - Triggered runs of agent scripts: `poimen-server` schedules them, limited tools (accepted, [ADR 0020](docs/adr/0020-triggered-runs-of-agent-scripts.md)).
 - MCP `2026-07-28`: tasks, events (push of #1182), skills, opt-in (accepted, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
 - First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
 - Space panel on the right: Files, Changes and Checks of the active space; the pane editor keeps its tree, both trees are one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
 - Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
-- A worktree start needs no confirmation once the user allowed it: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
-- Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
+- A worktree start needs no confirmation once allowed: a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
+- Remove finished workers' worktrees: only those `start_agent` created, never forced (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
 - Multi-repo task spaces: task folder `<tasksDir>/<task>/<repo>` as cwd, one worktree per repository on one branch, server-owned `repos` record, `repoGroups[]` in the user config (accepted, [ADR 0029](docs/adr/0029-multi-repo-task-spaces-and-repository-groups.md)).
 - Azure DevOps through the `az` CLI, source roots in the user config, `origin` wins over a root, clone into the root; extends ADR 0005 (accepted, [ADR 0030](docs/adr/0030-azure-devops-access-and-source-roots.md)).
+- Browser pane: CDP to the installed browser over a pipe (proposed, [ADR 0031](docs/adr/0031-browser-pane-for-agents.md)).
 
 ## Verification
 
