@@ -1,21 +1,20 @@
 import { ChangeDetectionStrategy, Component, Input } from "@angular/core";
 import { HxTooltip } from "@gravionlabs/helix-ui";
-import { portTags, type PortTag } from "../core/ports";
 import { keptWorktree } from "../core/kept-worktree";
 import { paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { paneWarning, type Terminal } from "../core/snapshot";
 import { stateText } from "../core/state-text";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { ModelBars } from "../ui/model-bars/model-bars";
-import { PortTags } from "../ui/port-tags/port-tags";
 
 /**
- * The marks before the label of a terminal tab: the state, the kind and the read-only lock. A
+ * The marks before the label of a terminal tab: the state, the kind, the machine mark of a remote
+ * pane and the read-only lock. Ports are not shown here (#1801): the tab tooltip lists them. A
  * working agent spins as on the space card (#1505); every other state is a dot.
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon, HxTooltip, ModelBars, PortTags],
+  imports: [Icon, HxTooltip, ModelBars],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `
@@ -30,16 +29,6 @@ export class TabHead {
   @Input({ required: true }) pane!: Terminal;
   @Input({ required: true }) icon!: IconName;
   @Input() readOnly = false;
-
-  private shown: { key: string; tags: PortTag[] } = { key: "", tags: [] };
-
-  /** The ports of the pane; the same array while they are unchanged, for the bound input. */
-  protected get ports(): PortTag[] {
-    const tags = portTags([this.pane]);
-    const key = JSON.stringify(tags);
-    if (key !== this.shown.key) this.shown = { key, tags };
-    return this.shown.tags;
-  }
 
   protected get silent(): boolean {
     return this.pane.agent_silent_since !== undefined;

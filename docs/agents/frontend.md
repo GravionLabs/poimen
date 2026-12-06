@@ -411,7 +411,8 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
 
 ## Ports (#1376)
 
-`core/ports.ts` turns `listening_ports` (#1375) into tags: the space row of the sidebar (`space-card`) and the tab head (`tab-head`) show an `hx-tag` per port with an Open button that opens `http://localhost:<port>` in the system browser (`TauriBridge.openUrl`); the tab tooltip lists the ports as text (`withPorts`, through `tabMarks`).
+`core/ports.ts` turns `listening_ports` (#1375) into tags: the space row of the sidebar (`space-card`) shows an `hx-tag` per port with an Open button that opens `http://localhost:<port>` in the system browser (`TauriBridge.openUrl`); the tab head shows no port tag (#1801); the tab tooltip lists the ports as text (`withPorts`, through `tabMarks`).
+A remote tab names its machine once: the `remote` icon of the tab head (aria label and tooltip: the machine), no `<machine>: ` prefix on the tab label; `withMachine` stays in the tab tooltip, window title, jump palette and notifications.
 A port of a machine says "on <machine>" and offers no link (forwarding is #958).
 No ports, or no field, shows nothing.
 The browser pane (#1352) is not shipped: switch `openPort` then.
