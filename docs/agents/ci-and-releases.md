@@ -17,6 +17,7 @@ Notes on a change go here, not in `AGENTS.md`.
   The preset `github>GravionLabs/ci:release-next` sets the base branch `release/next` and one group, `all non-major dependencies` (every minor, patch, pin and digest update); majors get one pull request each (label `major`).
   The repository sets no `groupName` of its own (a later rule would split the group again) and no `baseBranchPatterns`, so a dependency update reaches `main` with the release without a back-merge (owner decision 2026-12-05, GravionLabs/ci#325, #1680; it replaces the default branch of #911).
   Exactly pinned packages stay pinned; the preset `github>GravionLabs/ci` holds a release back for 7 days (security fixes, `GravionLabs/ci` itself and `@gravionlabs/helix-*` exempt) and pins actions to commit SHAs.
+  The repository's `packageRules` entry for `GravionLabs/ci` sets `pinDigests: false`: the workflows reference `@v1` (owner decision 2026-11-29, GravionLabs/ci#287, which replaces the SHA pin of GravionLabs/ci#239), so no digest pin of `GravionLabs/ci` is proposed; third-party actions stay pinned to commit SHAs.
   Vulnerability alerts (label `security`) join the grouped pull request at once.
   Between a release merge and the recreated `release/next` Renovate finds no base branch and skips that run.
   `.agents/` (skills and templates for other repositories) is not scanned; the readiness check needs no `Closes #n` (GravionLabs/ci#273, since v1.19.0); the dashboard is the issue `[PBI] chore: Dependency Dashboard`.
@@ -38,7 +39,7 @@ Notes on a change go here, not in `AGENTS.md`.
   `--dry-run` prints the plan only.
   Tests: `scripts/check-changed.test.mjs` (in the `ratchets` job).
 - Ratchets (#947): the `ratchets` job of `ci.yml` (always runs, no dependencies) runs `node --test scripts/ratchets/core.test.mjs` and `node scripts/ratchets/run.mjs`; the `ci` gate needs it.
-  GravionLabs/ci workflows and actions are pinned to a commit SHA with the version as a comment (the `@v1` above predates that; `AGENTS.md` has the current rule).
+  `GravionLabs/ci` is referenced at `@v1` (owner decision 2026-11-29, GravionLabs/ci#287); third-party actions are pinned to a commit SHA with the version as a comment (`AGENTS.md` has the rule).
 - Issue forms (#1023, #1145): `.github/ISSUE_TEMPLATE/bug_report.yml` is for users (version, OS and package, steps, `poimen doctor`); `bug_internal.yml` is for bugs the team finds itself and renders the body of a PBI (Overview, Repro, Acceptance Criteria, Technical Notes, then the `Tier:` and `Size:` lines and `## Definition of Done` that `planner refine` reads).
   A form cannot set a milestone: `github-milestone assign` after creating the issue.
 - Changelog (#1377): `cliff.toml` sets `split_commits = false`, so only the subject of a commit counts, one entry per pull request.
