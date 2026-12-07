@@ -124,6 +124,7 @@ vi.mock("@xterm/addon-webgl", () => ({
   },
 }));
 
+import { FileTransfers } from "../core/file-transfers";
 import { TerminalSearch } from "./search";
 import { REATTACHING, REATTACH_DELAYS_MS, TerminalView } from "./terminal-view";
 
@@ -1247,16 +1248,14 @@ describe("TerminalView image paste (#906)", () => {
     expect(notify).toHaveBeenCalled();
   });
 
-  it("refuses on a remote pane", async () => {
-    const { body, send, invokeRaw, notify } = await setup("control", {
-      ...pane,
-      machine: "box",
-    });
+  it("sends the image of a remote pane to its machine and types the path there", async () => {
+    const { body, send } = await setup("control", { ...pane, machine: "box" });
+    const sent = vi.spyOn(TestBed.inject(FileTransfers), "send").mockResolvedValue(["/m/1.png"]);
     await send(0, frame);
     await send(0, attached);
     body.dispatchEvent(imageEvent(["image/png"]));
     await flush();
-    expect(invokeRaw).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining("remote"));
+    expect(sent).toHaveBeenCalledWith("box", ["/cache/paste/1.png"]);
+    expect(fake.term!.pasted).toEqual(["'/m/1.png'"]);
   });
 });

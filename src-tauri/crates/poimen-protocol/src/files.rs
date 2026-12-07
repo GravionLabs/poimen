@@ -6,6 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{Channel, windows_dir_name};
 
+pub mod write;
+
 /// `%LOCALAPPDATA%\poimen-server` (on rc `poimen-server-rc`) when `LOCALAPPDATA` is set and not
 /// empty.
 pub fn windows_dir_from(

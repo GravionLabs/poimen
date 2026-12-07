@@ -1,5 +1,6 @@
 //! Agent status events and the reset of a failed turn (#1110).
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use poimen_protocol::status::TerminalMarkSeen as MarkSeen;
@@ -8,7 +9,7 @@ use poimen_protocol::{
 };
 use serde_json::json;
 
-use crate::{ApiResult, Inner, Shared, TerminalEntry, lock, now_millis, terminal_mut};
+use crate::{ApiResult, Inner, Server, Shared, TerminalEntry, lock, now_millis, terminal_mut};
 
 impl TerminalEntry {
     /// `info.hook_agent` (#1314): the kind of the hook agent behind a program status; true when
@@ -65,6 +66,17 @@ impl TerminalEntry {
             .len()
             .saturating_sub(poimen_protocol::MAX_STATUS_HISTORY);
         self.info.status_history.drain(..over);
+    }
+}
+
+impl Server {
+    /// The silent sweep (#898) as a function of `(now_ms, minutes)` (`minutes` is
+    /// `agents.silentAfter`); for tests, which have no clock to wait for and give `serve` the
+    /// server.
+    #[doc(hidden)]
+    pub fn silent_sweep(&self) -> impl Fn(u64, u64) + Send + Sync + 'static {
+        let shared = Arc::clone(&self.shared);
+        move |now_ms, minutes| shared.mark_silent(now_ms, minutes)
     }
 }
 

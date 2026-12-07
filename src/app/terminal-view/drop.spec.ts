@@ -37,15 +37,36 @@ describe("overRect", () => {
 });
 
 describe("dropAction", () => {
-  const ok = { remote: false, control: true, windows: false };
+  const box = { machine: "box", tooOld: false };
+  const ok = { remote: null, control: true, windows: false };
   it("types the quoted paths in control mode", () => {
     expect(dropAction(["/a b"], ok)).toEqual({ kind: "type", text: "'/a b'" });
   });
-  it("refuses on a remote pane", () => {
-    expect(dropAction(["/a"], { ...ok, remote: true })).toMatchObject({ kind: "refuse" });
+  it("sends the files of a remote pane to its machine", () => {
+    expect(dropAction(["/a"], { ...ok, remote: box })).toEqual({
+      kind: "send",
+      machine: "box",
+    });
+  });
+  it("refuses on a remote pane in observer mode", () => {
+    expect(dropAction(["/a"], { ...ok, remote: box, control: false })).toMatchObject({
+      kind: "refuse",
+      notice: expect.stringContaining("read-only"),
+    });
+  });
+  it("refuses on a machine with a server that is too old, with an update hint", () => {
+    const remote = { ...box, tooOld: true };
+    expect(dropAction(["/a"], { ...ok, remote, control: false })).toEqual({
+      kind: "refuse",
+      notice:
+        "Dropped files are local paths and do not exist on a remote machine. " +
+        "Update poimen-server on box (Settings, Machines) to send files there.",
+    });
   });
   it("refuses in observer mode", () => {
-    expect(dropAction(["/a"], { ...ok, control: false })).toMatchObject({ kind: "refuse" });
+    expect(dropAction(["/a"], { ...ok, control: false })).toMatchObject({
+      kind: "refuse",
+    });
   });
   it("ignores an empty drop", () => {
     expect(dropAction([], ok)).toBeNull();
@@ -58,10 +79,15 @@ describe("image paste helpers (#906)", () => {
     expect(pastedImageType(["text/plain", "image/png"])).toBeNull();
     expect(pastedImageType(["text/html"])).toBeNull();
   });
-  it("refuses remote and read-only", () => {
-    expect(imagePasteRefusal({ remote: true, control: true })).toContain("remote");
-    expect(imagePasteRefusal({ remote: false, control: false })).toContain("read-only");
-    expect(imagePasteRefusal({ remote: false, control: true })).toBeNull();
+  it("refuses read-only and a machine with a server that is too old", () => {
+    const remote = { machine: "box", tooOld: false };
+    expect(imagePasteRefusal({ remote: { ...remote, tooOld: true }, control: true })).toContain(
+      "Update poimen-server on box",
+    );
+    expect(imagePasteRefusal({ remote, control: false })).toContain("read-only");
+    expect(imagePasteRefusal({ remote, control: true })).toBeNull();
+    expect(imagePasteRefusal({ remote: null, control: false })).toContain("read-only");
+    expect(imagePasteRefusal({ remote: null, control: true })).toBeNull();
   });
   it("saves only the four types", () => {
     expect(savableImage("image/webp")).toBe(true);

@@ -78,6 +78,7 @@ describe("mode button", () => {
     waiting = 0,
     connection: ConnectionState = { state: "connected" },
     schedules: ScheduleHint | null = null,
+    transfer: string | null = null,
   ) => {
     const emitted: boolean[] = [];
     const serverClicks: string[] = [];
@@ -113,6 +114,7 @@ describe("mode button", () => {
       checkUpdate = { emit: () => {} };
       installUpdate = { emit: () => {} };
       info = () => null;
+      transfer = () => transfer;
       notice = () => "layout.json: invalid JSON";
       jump = { emit: () => {} };
       panelOpen = () => panelOpen;
@@ -507,5 +509,30 @@ describe("mode button", () => {
       expect(title(".mode-button")).toContain("Input");
       expect(title(".awake")).toContain("kept awake");
     });
+  });
+
+  it("shows a file transfer to a machine (#1013)", () => {
+    const label = "Sending a.png to box: 33%";
+    const idle: UpdateState = { kind: "idle" };
+    const up: ConnectionState = { state: "connected" };
+    const bar = (transfer: string | null) =>
+      render(
+        "control",
+        null,
+        true,
+        null,
+        null,
+        idle,
+        "stable",
+        false,
+        0,
+        null,
+        0,
+        up,
+        null,
+        transfer,
+      ).root.querySelector("[data-testid=transfer]");
+    expect(bar(label)?.textContent?.trim()).toBe(label);
+    expect(bar(null)).toBeNull();
   });
 });
