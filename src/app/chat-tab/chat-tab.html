@@ -31,7 +31,12 @@
           <details class="tool" [class.error]="item.result?.isError">
             <summary>
               <span class="tool-name">{{ item.name }}</span>
-              <span class="tool-arg">{{ summary(item.input) }}</span>
+              <span
+                class="tool-arg"
+                [hx-tooltip]="summary(item.input)"
+                [hxTooltipWhenTruncated]="true"
+                >{{ summary(item.input) }}</span
+              >
               @if (!item.result) {
                 <span class="pending">running</span>
               } @else if (item.result.isError) {

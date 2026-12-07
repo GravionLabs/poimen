@@ -50,29 +50,32 @@
   white-space: pre-wrap;
 }
 
-/* Prose keeps a readable width; code blocks and tables may use the whole tab. */
+/*
+ * Prose keeps a readable width; code blocks and tables may use the whole tab.
+ * `::ng-deep`: the elements of `[innerHTML]` carry no encapsulation attribute.
+ */
 .text,
-.markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6),
+.markdown ::ng-deep :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6),
 .thinking .io {
   max-inline-size: var(--h-measure-text);
 }
 
-.markdown :is(img) {
+.markdown ::ng-deep :is(img) {
   max-width: 100%;
 }
 
-.markdown :is(pre) {
+.markdown ::ng-deep :is(pre) {
   overflow: auto;
   padding: var(--h-space-2);
   background: var(--term-bg);
   color: var(--term-fg);
 }
 
-.markdown :is(table) {
+.markdown ::ng-deep :is(table) {
   border-collapse: collapse;
 }
 
-.markdown :is(th, td) {
+.markdown ::ng-deep :is(th, td) {
   border: 1px solid var(--h-content-border-color);
   padding: calc(var(--h-space-1) * 0.5) var(--h-space-2);
 }
@@ -87,6 +90,8 @@
 summary {
   cursor: pointer;
   display: flex;
+  align-items: center;
+  min-block-size: var(--h-target-size-min);
   gap: var(--h-space-2);
   overflow: hidden;
   white-space: nowrap;
