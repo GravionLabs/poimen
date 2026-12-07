@@ -1,0 +1,96 @@
+<app-dialog-shell size="md" heading="New bot" (cancelled)="cancel()">
+  <form (submit)="$event.preventDefault(); create()">
+    <hx-field label="Name" hint="Lowercase letters, digits and -">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="name"
+        autocomplete="off"
+        placeholder="build-watcher"
+        data-dialog-focus
+        [value]="name()"
+        (input)="name.set(value($event))"
+      />
+    </hx-field>
+    <hx-field label="Parent directory">
+      <hx-input-group>
+        <input
+          hx-input
+          size="small"
+          type="text"
+          name="parent"
+          autocomplete="off"
+          [value]="parent()"
+          (input)="parent.set(value($event))"
+        />
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="browse"
+          (click)="browse()"
+        >
+          Browse...
+        </button>
+      </hx-input-group>
+    </hx-field>
+    <hx-field label="Schedule (cron)" hint="Minute, hour, day of month, month, day of week">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="cron"
+        autocomplete="off"
+        [value]="cron()"
+        (input)="cron.set(value($event))"
+      />
+    </hx-field>
+    <hx-field label="Time zone">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        name="timezone"
+        autocomplete="off"
+        [value]="timezone()"
+        (input)="timezone.set(value($event))"
+      />
+    </hx-field>
+    <hx-field label="Identity" hint="One paragraph: who the bot is and what it does (SOUL.md)">
+      <textarea
+        hx-input
+        size="small"
+        name="identity"
+        rows="4"
+        [value]="identity()"
+        (input)="identity.set(value($event))"
+      ></textarea>
+    </hx-field>
+    @if (target(); as t) {
+      <p class="hint" data-testid="bot-target">
+        Creates <code>{{ t }}</code>
+      </p>
+    }
+    @if (error(); as message) {
+      <hx-message severity="error" size="small" data-testid="bot-error">{{ message }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+      <button type="submit" hx-button class="confirm" [disabled]="busy() || !complete()">
+        Create bot
+      </button>
+    </div>
+  </form>
+</app-dialog-shell>

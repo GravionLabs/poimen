@@ -70,6 +70,9 @@ Notes on a change go here, not in `AGENTS.md`.
   `scripts_schedules_reconcile(dirs)` registers the consented scripts of the given roots and removes every registration without a consent; `ScriptSchedules` (`core/script-schedules.ts`) calls it at every session start with the local spaces (never a remote one, #1097) and the Scripts tab on a `scripts` event.
   `needsScheduleConsent` of a row shows "Schedule needs consent" with "Review schedule" (`ScriptRuns.askSchedule`).
   GitHub triggers of a bot (#1842, ADR 0036): `src-tauri/crates/poimen-core/src/github_triggers.rs` parses them for the server and the app; the dialog and the lists show them in words and nothing fires yet.
+  "New bot…" (#1841) in the Scripts tab and the palette: `src-tauri/crates/poimen-core/src/bots.rs` creates `<parent>/<name>` (default parent `~/poimen-bots`) with `git init`, `SOUL.md`, `MEMORY.md`, `.gitignore` (`inbox/`) and `.agents/scripts/<name>.md` (harness `claude`, `Read, Grep, Glob, Edit, Write`, the schedule).
+  It refuses an invalid name, cron or time zone, a relative parent, an existing target and a place the runner refuses (the home directory, the user configuration), and a failure removes only what the call created.
+  `bots_create` (`src-tauri/src/bots.rs`) forgets a trust left for the script; `src/app/bot-dialog/` then opens the home as a local space and the trust dialog with the schedule consent: nothing is trusted or registered without the user's answer.
   A bot is a script whose repository root has `SOUL.md`; a script of a machine is never registered for one (`triggers_of`), and the Scripts tab says so (`githubReason`).
   Only the user config sets `triggers.*` (test in `tests/schedule/scripts.rs`).
 - Spaces after a server restart (#579): spaces persist with their `cwd`; terminals come back only when their PTY host is adopted (#604), so a space can still be left without terminals.

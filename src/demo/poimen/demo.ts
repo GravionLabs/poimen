@@ -105,6 +105,8 @@ export function createPoimenDemo(): DemoBackend {
     changes_findings: { state: "none" },
     worktree_branches: [],
     scripts_watch: null,
+    bots_home_dir: HOME,
+    bots_create: { dir: `${HOME}/poimen-bots/build-watcher`, file: "build-watcher.md" },
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
     changes_pr_state: {

@@ -249,6 +249,14 @@ fn forget(home: &Path, target: &Target) -> Result<(), String> {
     }
 }
 
+/// [`forget`] for the project script `file` of a repository the app just created (a bot, #1841).
+pub(crate) fn forget_trust(root: &Path, home: &Path, file: &str) -> Result<(), String> {
+    forget(
+        home,
+        &target(&Places::new(Some(root), None), Place::Project, file)?,
+    )
+}
+
 /// Creates `<name>.md` (the `.md` of `name` is optional) from the template.
 pub fn create_script(
     places: &Places,
@@ -416,7 +424,7 @@ pub(super) async fn with_places<T: Send + 'static>(
 /// Brings the schedule registration of the project script `file` in line with its consent after a
 /// write. Best effort: a server that cannot be reached is brought in line at the next start of the
 /// app, and it never runs a file whose hash it was not given.
-fn resync(places: &Places, home: &Path, place: Place, file: &str) {
+pub(crate) fn resync(places: &Places, home: &Path, place: Place, file: &str) {
     if let Ok(Target {
         trust: Some((root, relative)),
         ..
