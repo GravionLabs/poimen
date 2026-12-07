@@ -219,6 +219,26 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     expect(TestBed.inject(AzurePulls).only()).toBe(false);
   });
 
+  it("shows loading rows, not an empty text, and holds Refresh until az answers", async () => {
+    let answer!: (result: AzurePullsResult) => void;
+    const slow = new Promise<AzurePullsResult>((resolve) => (answer = resolve));
+    const { fixture, el } = await render(slow as never, NO_GITHUB);
+    const refresh = el.querySelector<HTMLButtonElement>("header button")!;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector("[data-testid=azure-loading]")).not.toBeNull();
+    });
+    expect(el.querySelector("[data-testid=empty], [data-testid=no-repos]")).toBeNull();
+    expect(refresh.disabled).toBe(true);
+    answer(AZURE);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector("[data-testid=azure-pulls]")).not.toBeNull();
+    });
+    expect(el.querySelector("[data-testid=azure-loading]")).toBeNull();
+    expect(refresh.disabled).toBe(false);
+  });
+
   it("lists GitHub pull requests while az has not answered", async () => {
     const { el } = await render(new Promise<never>(() => undefined) as never);
     expect(el.querySelectorAll("tbody tr.row").length).toBeGreaterThan(0);

@@ -22,6 +22,11 @@ export function reviewBadge(pull: Pick<Pull, "isDraft" | "reviewDecision">): Bad
   }
 }
 
+/** The `hx-tag` severity of a badge tone. */
+export function tagSeverity(tone: Badge["tone"]) {
+  return tone === "warning" ? "warn" : tone === "neutral" ? "secondary" : tone;
+}
+
 /** One check state with its count, shown as an icon and a number. */
 export interface CheckBadge {
   kind: "passed" | "failed" | "pending";

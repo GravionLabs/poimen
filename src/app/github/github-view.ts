@@ -42,7 +42,9 @@ import {
   HxInput,
   HxMessage,
   HxTooltip,
+  HxTag,
 } from "@gravionlabs/helix-ui";
+import { tagSeverity } from "./pull-badges";
 import { isStacked } from "./stack";
 import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
@@ -70,6 +72,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxInput,
     HxMessage,
     HxTooltip,
+    HxTag,
   ],
   templateUrl: "./github-view.html",
   styleUrl: "./github-view.css",
@@ -142,6 +145,7 @@ export class GithubView {
     return this.stackedKeys().has(row.key);
   }
   protected readonly reviewBadge = reviewBadge;
+  protected readonly tagSeverity = tagSeverity;
   protected readonly checkBadges = checkBadges;
   protected readonly isGithubUrl = isGithubUrl;
   protected readonly isPullUrl = isPullUrl;
@@ -199,7 +203,7 @@ export class GithubView {
     return page === "inbox"
       ? this.pulls.loading() || this.issues.loading()
       : page === "pulls"
-        ? this.pulls.loading()
+        ? this.pulls.loading() || this.azure.loading()
         : page === "issues"
           ? this.issues.loading()
           : this.milestones.loading();

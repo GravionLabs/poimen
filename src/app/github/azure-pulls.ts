@@ -79,6 +79,8 @@ export class AzurePulls {
   private last = 0;
 
   readonly loading = this._loading.asReadonly();
+  /** The first read runs: there is nothing to show yet. */
+  readonly pending = computed(() => this._loading() && this._result() === null);
   /** The command itself failed; per-repository errors are in `errors`. */
   readonly error = this._error.asReadonly();
 
