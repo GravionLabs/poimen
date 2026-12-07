@@ -202,6 +202,42 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     ).toEqual([login, "a/p/three: Not found."]);
   });
 
+  it("reads again with Retry after a repository failed", async () => {
+    const { fixture, el } = await render({
+      viewer: null,
+      repos: [
+        {
+          root: "/src/site",
+          repo: "acme/Web/site",
+          status: "error",
+          error: { kind: "offline" },
+          message: "Azure DevOps cannot be reached; check the network.",
+        },
+      ],
+    });
+    tauri.answer("azure_pulls", () => AZURE);
+    el.querySelector<HTMLButtonElement>("[data-testid=azure-retry]")!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector("[data-testid=azure-pulls]")).not.toBeNull();
+    });
+    expect(tauri.calls("azure_pulls")).toHaveLength(2);
+    expect(el.querySelector("[data-testid=azure-error], [data-testid=azure-retry]")).toBeNull();
+  });
+
+  it("says a failed command in plain words, with Retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failing = Promise.reject(new Error("task 7 panicked"));
+    failing.catch(() => undefined);
+    const { fixture, el } = await render(failing as never);
+    fixture.detectChanges();
+    expect(el.querySelector("[data-testid=azure-failed]")!.textContent!.trim()).toBe(
+      "Could not read the Azure DevOps pull requests.",
+    );
+    expect(el.textContent).not.toContain("panicked");
+    expect(el.querySelector<HTMLButtonElement>("[data-testid=azure-retry]")!.disabled).toBe(false);
+  });
+
   it("is named Azure DevOps when no GitHub repository is known", async () => {
     const { el } = await render(AZURE, NO_GITHUB);
     expect(el.querySelector("h1")!.textContent).toBe("Azure DevOps");

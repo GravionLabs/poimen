@@ -75,14 +75,14 @@ export class AzurePulls {
 
   private readonly _result = signal<AzurePullsResult | null>(null);
   private readonly _loading = signal(false);
-  private readonly _error = signal<string | null>(null);
+  private readonly _failed = signal(false);
   private last = 0;
 
   readonly loading = this._loading.asReadonly();
   /** The first read runs: there is nothing to show yet. */
   readonly pending = computed(() => this._loading() && this._result() === null);
   /** The command itself failed; per-repository errors are in `errors`. */
-  readonly error = this._error.asReadonly();
+  readonly failed = this._failed.asReadonly();
 
   readonly repos = computed(() => this._result()?.repos ?? []);
   readonly repoNames = computed(() => this.repos().map((r) => r.repo));
@@ -127,9 +127,10 @@ export class AzurePulls {
       this._result.set(
         await this.bridge.invoke<AzurePullsResult>("azure_pulls", { dirs: this.github.dirs() }),
       );
-      this._error.set(null);
+      this._failed.set(false);
     } catch (err) {
-      this._error.set(String(err));
+      console.error("azure_pulls failed", err);
+      this._failed.set(true);
     } finally {
       this._loading.set(false);
     }

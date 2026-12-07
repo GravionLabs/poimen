@@ -341,15 +341,29 @@
               [rows]="3"
             />
           }
-          @if (azure.error(); as err) {
-            <hx-message class="problem" severity="error" size="small"
-              >Could not read the Azure DevOps pull requests: {{ err }}</hx-message
-            >
+          @if (azure.failed()) {
+            <hx-message class="problem" data-testid="azure-failed" severity="error" size="small">
+              Could not read the Azure DevOps pull requests.
+            </hx-message>
           }
           @for (message of azure.errors(); track message) {
             <hx-message class="problem" data-testid="azure-error" severity="error" size="small">
               {{ message }}
             </hx-message>
+          }
+          @if (azure.failed() || azure.errors().length > 0) {
+            <button
+              type="button"
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              data-testid="azure-retry"
+              [disabled]="azure.loading()"
+              (click)="azure.load()"
+            >
+              Retry
+            </button>
           }
           @if (azure.groups().length > 0) {
             @if (!azure.only()) {
