@@ -35,7 +35,7 @@ Notes on a change go here, not in `AGENTS.md`.
   The Scripts tab of a remote space is read-only (#1315), says why a machine that is not connected is not read, and offers "Update server…" for an incompatible server (ADR 0013).
   The run's events reach the Runs view as `run.events` of the machine (#692, #1410), with its name.
   Scheduled runs: the local server holds the schedule and hands due times to the app (#1359, `docs/agents/backend-and-server.md` "Remote script schedules"); the app side is below.
-  Not done: user scripts of the machine, a `{selection}` (needs a remote file write, #1013).
+  Not done: user scripts of the machine, a `{selection}` (the remote file write it needs is `file.write`, #1013).
 - Scheduled remote scripts (#1599, ADR 0020 "Remote machines"): `src-tauri/src/schedules_remote.rs` (`schedules::remote`).
   The local server holds the schedule (#1359); the machine's `poimen-server` stores no schedule and has no timer for scripts (`tests/schedule/remote.rs`, `the_machines_server_keeps_no_schedule_of_a_triggered_run_it_hosts`).
   Due handler (`RemoteSchedules`, managed): `schedule.due` of the local subscription (`on_local_event` in the `backend.watch` closure of `lib.rs`) is claimed only when the machine is `connected` here (`schedule.claim`; nothing is claimed otherwise, so another app or the next announcement takes it); the claimed run finds or creates the space whose cwd is the root on the machine, reads the script there (`scripts.read`: the hash must be the claimed one, the runner must be found) and creates a terminal (placement `panel`, argv `agent-scripts run <root>/<path> --expect-sha256=<hash> --triggered --dir=<root>`, no shell), then `schedule.started`; a run that cannot start gets `schedule.ended` with the reason.
@@ -47,3 +47,8 @@ Notes on a change go here, not in `AGENTS.md`.
   The local reconcile (`scripts_schedules_reconcile`) leaves registrations with `machine` alone (`registered_scripts`).
   The remote rows of the Scripts tab have `needsScheduleConsent` and show the schedule (`scriptScheduleKey` with the machine; the switch writes `triggers.disabledScripts` under `<machine>::<root>`, `scheduleRootKey`), the settings page lists the machine with the script, and "Scheduled runs" of the Runs view tags the run with the machine and opens `<machine>::<terminal>`.
   Tests: `schedules_remote_tests.rs` (fake local server and machine, no ssh), `scripts_remote_tests.rs`, `schedules-editor.spec.ts`, `scripts-view.spec.ts`, `schedule-runs.spec.ts`, `script-runs.spec.ts`.
+- Pasted images and dropped files on a remote pane (#1013, protocol 16): `src-tauri/src/remote_files.rs` (`remote_files_send(machine, paths, onProgress)`) checks every local file first (no directory; png, jpeg, gif or webp; 1 byte to 20 MiB, as a local image paste), then sends them with `Client::write_file` (`poimen-client/src/machine_requests.rs`: 256 KiB chunks over one connection, 60 s per chunk) and answers the paths on the machine; any failure answers no path.
+  The server side is `poimen-server/src/file_write.rs` (`docs/protocol.md` "Files of a client").
+  A pasted image is saved locally by `paste_image` first, so its limits apply, then sent like a dropped file.
+  Frontend: `terminal-view/paste-image.ts` (`dropFiles`, `pasteImage`), `core/file-transfers.ts` (`FileTransfers.label` is the progress in the status bar); the paths are quoted for a POSIX shell.
+  A machine whose server is too old (`incompatible` with a lower protocol, or `unknown_method`) is refused with an update hint.
