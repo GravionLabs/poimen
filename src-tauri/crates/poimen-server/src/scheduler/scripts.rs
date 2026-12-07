@@ -45,6 +45,9 @@ pub(crate) struct ScriptRegistration {
     /// skipped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) triggers: Vec<StoredTrigger>,
+    /// The GitHub triggers of a bot as of that read, each with its position (#1843).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) github: Vec<super::github::StoredGithub>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last: Option<ScheduleResult>,
     /// The triggered runs, newest last.
@@ -141,6 +144,8 @@ pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
             sha256,
             handled_ms: now,
             triggers: Vec::new(),
+            // Nothing from before the new consent starts a run.
+            github: Vec::new(),
             ..kept
         },
     );
@@ -265,9 +270,11 @@ pub(super) fn triggers(script: &format::Script) -> Vec<AnyTrigger> {
         .collect()
 }
 
-/// The entry of a GitHub trigger: `base` is an entry without a cron expression. Nothing fires it.
+/// The entry of a GitHub trigger: `base` is an entry without a cron expression, `blocked` why the
+/// script cannot run.
 fn github_info(
-    root: &str,
+    reg: &ScriptRegistration,
+    blocked: Option<&String>,
     trigger: Result<GithubTrigger, String>,
     base: ScheduleInfo,
 ) -> ScheduleInfo {
@@ -280,16 +287,16 @@ fn github_info(
             };
         }
     };
-    let reason = if github_triggers::is_bot_home(Path::new(root)) {
-        github_triggers::NOT_YET
+    let reason = if github_triggers::is_bot_home(Path::new(&reg.root)) {
+        blocked.cloned().or_else(|| reg.github_error(&trigger))
     } else {
-        github_triggers::BOTS_ONLY
+        Some(github_triggers::BOTS_ONLY.to_owned())
     };
     let text = trigger.text();
     ScheduleInfo {
         key: format!("{}|github|{text}", base.key),
         github: Some(text),
-        reason: Some(reason.to_owned()),
+        reason,
         ..base
     }
 }
@@ -358,7 +365,7 @@ fn infos_of(
             let t = match t {
                 AnyTrigger::Cron(t) => t,
                 AnyTrigger::Github(t) => {
-                    return github_info(&reg.root, t, info("", "", None, None));
+                    return github_info(reg, blocked.as_ref(), t, info("", "", None, None));
                 }
             };
             let reason = blocked.clone().or_else(|| t.timing.as_ref().err().cloned());

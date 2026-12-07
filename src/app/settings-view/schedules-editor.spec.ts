@@ -150,13 +150,13 @@ describe("SchedulesEditor", () => {
       key: "g",
       cron: "",
       github: "when a workflow run of o/r fails",
-      reason: "GitHub triggers do not run in this version",
+      reason: "GitHub cannot be reached",
       next_ms: undefined,
     };
     const host = (await setup(() => ({ ...LIST, schedules: [github, SCRIPT] })))
       .nativeElement as HTMLElement;
     expect(texts(host, "script-github")).toEqual([
-      "when a workflow run of o/r fails: GitHub triggers do not run in this version",
+      "when a workflow run of o/r fails: GitHub cannot be reached",
     ]);
     expect(texts(host, "script-next")).toEqual(["Next: 2026-01-11 09:00"]);
   });
