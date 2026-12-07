@@ -1,6 +1,6 @@
 //! GitHub triggers of a bot's script (#1842, ADR 0036 "Triggers"): `{github: "owner/repo", event:
 //! "ci_failed"}` and `{github: "owner/repo", event: "issue_labeled", label: "<name>"}` in the
-//! `triggers` of an agent script. Only read and shown: nothing fires yet.
+//! `triggers` of an agent script. `poimen-server` polls them (#1843).
 
 use std::path::Path;
 
@@ -8,8 +8,6 @@ use serde_json::Value;
 
 /// Why the GitHub trigger of a script in a repository without `SOUL.md` does not run.
 pub const BOTS_ONLY: &str = "GitHub triggers are for bots only";
-/// Why the GitHub trigger of a bot does not run.
-pub const NOT_YET: &str = "GitHub triggers do not run in this version";
 /// Why the GitHub trigger of a script on a remote machine does not run: bots are local.
 pub const LOCAL_ONLY: &str = "GitHub triggers do not run for a script on another machine";
 /// How [`list_text`] starts; `scripts.list` carries it as the text of a GitHub trigger.

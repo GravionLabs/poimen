@@ -35,6 +35,28 @@ The bot home then opens as a space, and the trust dialog asks whether the script
 Nothing existing is overwritten, and a bot is local: it does not run on a remote machine.
 To change a bot, edit its files; to remove it, switch off its schedule, close the space and delete the directory.
 
+### GitHub triggers
+
+A bot can also start when something happens in a GitHub repository. Add the triggers to its script and consent again:
+
+```yaml
+triggers:
+  - github: owner/repo
+    event: ci_failed
+  - github: owner/repo
+    event: issue_labeled
+    label: bot
+```
+
+- `ci_failed`: a workflow run failed on a branch of the repository itself, never of a fork.
+- `issue_labeled`: the label was added to an issue. Pick a label that no issue form or workflow adds on its own, else anyone who opens an issue starts your bot.
+
+While `poimen-server` runs it asks GitHub every 5 minutes with your `gh` login. Nothing from before your consent starts a run. Each event becomes a file in `inbox/` (the newest 50 stay), and all new events together start one run.
+The pause, the switch, the runs per day and a run that is still going hold as for a schedule: such an event waits in `inbox/` for the next run and starts none later.
+When `gh` is missing or not logged in, or GitHub cannot be reached, the list shows the reason and poimen asks less often, at least every hour.
+
+### What a bot remembers
+
 Text a bot reads can end up in `MEMORY.md` and so in every later run, so look at it from time to time.
 
 ## Running a script

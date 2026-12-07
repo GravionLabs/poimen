@@ -7,7 +7,8 @@
 //!
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
 //! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
-//! handed to an app at their due times (`remote.rs`, #1359).
+//! handed to an app at their due times (`remote.rs`, #1359). The GitHub triggers of bots are polled
+//! (`github.rs`, #1843).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -28,6 +29,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod github;
+mod inbox;
 mod remote;
 mod script_runs;
 mod scripts;
@@ -145,6 +148,10 @@ pub(crate) struct State {
     remote: remote::Remote,
     /// When the pending due times of `remote` were last sent to the apps.
     announced: remote::Announced,
+    /// The `gh` of the GitHub triggers (#1843).
+    gh: github::Gh,
+    /// A poll of GitHub is under way.
+    polling: bool,
 }
 
 impl State {
@@ -171,6 +178,8 @@ impl State {
                 .map(|r| (remote::key_of(&r), r))
                 .collect(),
             announced: remote::Announced::default(),
+            gh: github::Gh::default(),
+            polling: false,
         }
     }
 
@@ -443,6 +452,7 @@ impl Shared {
         }
         self.sweep_scripts(&config, now);
         self.sweep_remote(&config, now);
+        self.sweep_github(now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.
