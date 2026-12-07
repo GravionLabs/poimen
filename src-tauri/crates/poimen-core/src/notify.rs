@@ -267,6 +267,7 @@ pub fn machine_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::test_dir::TestDir;
     use serde_json::json;
 
