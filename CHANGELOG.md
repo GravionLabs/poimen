@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.56.1] — 2026-12-07
+
+### Documentation
+- **release**: The manual test runs with tauri dev, no pre-release is built (#1817)
+
+
 ## [0.56.0] — 2026-12-07
 
 ### Bug Fixes
@@ -15,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - Link the loop machine setup from the Runs guides and the README (#1761) (#1807)
+- Update CHANGELOG.md for v0.56.0 [skip ci]
 
 
 ### Features
