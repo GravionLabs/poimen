@@ -5,6 +5,10 @@ import { TauriBridge } from "./tauri";
 export interface AgentStart {
   /** The program or agent kind that runs, as `agent_start` gets it. */
   program: string;
+  /** Its arguments: opencode's account is the provider of the model they name (#1847). */
+  args?: readonly string[];
+  /** The shell line that runs, when it is not split into program and arguments. */
+  command?: string;
   /** The chosen account; the default one without. */
   account?: string | null;
   /** The machine it starts on; this computer without. */
@@ -22,6 +26,12 @@ export interface StartGateQuestion {
 export function programOf(command: string): string {
   const match = /^\s*(?:'([^']*)'|"([^"]*)"|(\S+))/.exec(command);
   return match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
+}
+
+/** Drops the arguments the gate does not read, so that equal questions are asked once. */
+function asked(start: AgentStart): AgentStart {
+  if (/(^|[\\/])opencode(\.\w+)?$/i.test(start.program)) return start;
+  return { program: start.program, account: start.account, machine: start.machine };
 }
 
 /**
@@ -42,9 +52,7 @@ export class StartGate {
    * threshold, else after one question for all of them.
    */
   async confirm(starts: readonly AgentStart[]): Promise<boolean> {
-    const unique = new Map(
-      starts.map((s) => [JSON.stringify([s.program, s.account, s.machine]), s]),
-    );
+    const unique = new Map(starts.map(asked).map((s) => [JSON.stringify(s), s]));
     const answers = await Promise.all([...unique.values()].map((s) => this.reason(s)));
     const reasons = [...new Set(answers.filter((r): r is string => !!r))];
     if (reasons.length === 0) return true;
@@ -64,6 +72,8 @@ export class StartGate {
     try {
       return await this.bridge.invoke<string | null>("limits_start_gate", {
         program: start.program,
+        args: start.args,
+        command: start.command,
         account: start.account || null,
         machine: start.machine ?? null,
       });

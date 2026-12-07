@@ -115,12 +115,14 @@ fn spend(payload: &Value) -> Option<LimitsSpend> {
         provider: first_str(payload, "provider")?.to_owned(),
         cost: payload.get("cost")?.as_f64().filter(|c| *c >= 0.0)?,
         completed_at: payload.get("completed_at")?.as_u64()?,
+        terminal_id: None,
     })
 }
 
 /// The request for a payload in the terminal `terminal_id`: a status report or the cost of a message.
 pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookRequest> {
-    if let Some(spend) = spend(payload) {
+    if let Some(mut spend) = spend(payload) {
+        spend.terminal_id = Some(terminal_id.to_owned());
         return Some(HookRequest::Spend(spend));
     }
     let report = map_hook(payload)?;

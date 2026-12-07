@@ -1132,7 +1132,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
         "server.shutdown" => shutdown::server_shutdown(shared, parsed(request)?),
         "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
-        "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
+        "terminal.report_agent" => limits::report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
         "terminal.set_account" => shared.set_account(parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
