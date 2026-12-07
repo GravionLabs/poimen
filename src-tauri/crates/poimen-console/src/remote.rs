@@ -340,7 +340,8 @@ mod tests {
 
     #[test]
     fn machines_are_read_from_the_user_config_with_warnings() {
-        let home = std::env::temp_dir().join(format!("poimen-remote-{}", std::process::id()));
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().to_path_buf();
         let path = poimen_core::settings::config_path(&home);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -354,7 +355,7 @@ mod tests {
         assert_eq!(warnings.len(), 1);
         std::fs::write(&path, "{").unwrap();
         assert!(load(Some(&home)).is_err());
-        let _ = std::fs::remove_dir_all(&home);
+        std::fs::remove_dir_all(&home).unwrap();
         assert_eq!(load(Some(&home)).unwrap().0, Vec::new());
     }
 
