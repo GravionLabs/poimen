@@ -30,11 +30,14 @@ export function helixTokens() {
 
 function resolve(value: string, vars: Record<string, string>, depth = 0): string {
   if (depth > 12) throw new Error(`cycle in ${value}`);
-  const v = value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
-    const next = vars[name];
-    if (next === undefined) throw new Error(`${name} undefined`);
-    return resolve(next, vars, depth + 1);
-  });
+  const v = value.replace(
+    /var\((--[\w-]+)(?:,\s*var\((--[\w-]+)\))?\)/g,
+    (_, name: string, fallback?: string) => {
+      const next = vars[name] ?? (fallback ? vars[fallback] : undefined);
+      if (next === undefined) throw new Error(`${name} undefined`);
+      return resolve(next, vars, depth + 1);
+    },
+  );
   return v.replace(/\s+/g, " ");
 }
 
