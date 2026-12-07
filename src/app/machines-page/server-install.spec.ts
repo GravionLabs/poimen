@@ -45,6 +45,7 @@ const PLAN = {
   server: "poimen-server",
   host: "poimen-pty-host",
   agentScripts: "agent-scripts",
+  console: "poimen",
   existing: null,
   steps: [
     { id: "mkdir", label: "Create the target directory", command: 'mkdir -p "$HOME/.local/bin"' },
