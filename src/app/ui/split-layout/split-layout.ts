@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ContentChild,
   ElementRef,
@@ -53,7 +54,18 @@ export class SplitLayout implements AfterViewInit, OnDestroy {
   /** The px the panes share; the start value stands until the layout is measured. */
   protected readonly extent = signal(1000);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly changes = inject(ChangeDetectorRef);
   private observer: ResizeObserver | null = null;
+
+  /**
+   * A change of `direction` or `count` moves the extent without a resize of the host, so a drag
+   * measures it again. The splitter reads its start size on this event: render before it does.
+   */
+  private readonly onPointerDown = (event: Event): void => {
+    if (!this.gutters().includes(event.target as HTMLElement)) return;
+    this.measure();
+    this.changes.detectChanges();
+  };
 
   /** `hx-splitter` takes four steps with Shift; this layout keeps its larger step. */
   private readonly onShiftKey = (event: KeyboardEvent): void => {
@@ -69,8 +81,9 @@ export class SplitLayout implements AfterViewInit, OnDestroy {
   };
 
   constructor() {
-    // Capture phase: it has to run before the splitter's own key handler.
+    // Capture phase: both have to run before the splitter's own handlers.
     this.host.addEventListener("keydown", this.onShiftKey, true);
+    this.host.addEventListener("pointerdown", this.onPointerDown, true);
   }
 
   ngAfterViewInit(): void {
@@ -82,6 +95,7 @@ export class SplitLayout implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.observer?.disconnect();
     this.host.removeEventListener("keydown", this.onShiftKey, true);
+    this.host.removeEventListener("pointerdown", this.onPointerDown, true);
   }
 
   protected indexes(): number[] {

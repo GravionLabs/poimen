@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { Component } from "@angular/core";
+import { Component, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import { SplitLayout, paneSizes } from "./split-layout";
   imports: [SplitLayout],
   template: `
     <app-split-layout
-      [direction]="direction"
+      [direction]="direction()"
       [count]="2"
       [sizes]="sizes"
       (sizesChange)="resized($event)"
@@ -22,7 +22,7 @@ import { SplitLayout, paneSizes } from "./split-layout";
   `,
 })
 class Host {
-  direction: "row" | "column" = "row";
+  readonly direction = signal<"row" | "column">("row");
   sizes = [0.5, 0.5];
   readonly log: number[][] = [];
 
@@ -49,7 +49,7 @@ function setup(sizes = [0.5, 0.5], direction: "row" | "column" = "row") {
   });
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.sizes = sizes;
-  fixture.componentInstance.direction = direction;
+  fixture.componentInstance.direction.set(direction);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const gutter = el.querySelector<HTMLElement>("hx-splitter")!;
@@ -63,7 +63,11 @@ function setup(sizes = [0.5, 0.5], direction: "row" | "column" = "row") {
   // jsdom has no PointerEvent; the splitter reads the position and the button only.
   const pointer = (type: string, at: number) =>
     gutter.dispatchEvent(new MouseEvent(type, { clientX: at, clientY: at, bubbles: true }));
-  return { el, gutter, key, pointer, last, log: fixture.componentInstance.log };
+  const flip = (to: "row" | "column") => {
+    fixture.componentInstance.direction.set(to);
+    fixture.detectChanges();
+  };
+  return { el, gutter, key, pointer, flip, last, log: fixture.componentInstance.log };
 }
 
 describe("paneSizes", () => {
@@ -114,5 +118,21 @@ describe("SplitLayout", () => {
     expect(last()).toBeCloseTo(0.9);
     pointer("pointermove", -2000);
     expect(last()).toBeCloseTo(0.1);
+  });
+
+  it("measures the new axis when the direction flips without a resize", () => {
+    const { el, pointer, flip, last } = setup();
+    const layout = el.querySelector("app-split-layout")!;
+    Object.defineProperty(layout, "offsetWidth", { value: 1400 });
+    Object.defineProperty(layout, "offsetHeight", { value: 700 });
+    flip("column");
+    pointer("pointerdown", 350);
+    pointer("pointermove", 420);
+    expect(last()).toBeCloseTo(0.6);
+    pointer("pointerup", 420);
+    flip("row");
+    pointer("pointerdown", 840);
+    pointer("pointermove", 980);
+    expect(last()).toBeCloseTo(0.7);
   });
 });
