@@ -35,6 +35,7 @@ mod github_pulls_merge;
 mod hooks;
 mod layout;
 mod layout_file;
+mod limits;
 mod machines;
 mod notify_settings;
 mod pane_commands;

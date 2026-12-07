@@ -56,6 +56,11 @@ An `@if` block projects only with a single root element, so every item has its o
 A boolean input needs a binding (`[announce]="true"`): the bare attribute is the empty string.
 The update details stay a `position: fixed` section until the updater PBI moves them into the item popover.
 
+## Limit state (#1512)
+
+`core/claude-limits.ts` reads `limits_get` per server (this computer's and each connected machine's) at start and on its `limits.changed`; the app asks no usage endpoint, and `usage.claude` off only hides the status bar item.
+A paused terminal (`Terminal.paused`) shows `ui/pause/pause-icon` in its tab, sidebar row and space header and `ui/pause/pause-banner` (Continue, `limits_release`) above its terminal; the mark comes and goes with the snapshot.
+
 ## Sidebar cards (#934, #1111)
 
 The sidebar renders `app-space-card` (`src/app/sidebar/space-card.*`) per node of `spaceNodes`; it is the only layout (#1111): the tree, the `split` layout with its Agents section and the `sidebar.layout`/`sidebar.agents` settings are gone, and an old value of either key in a config is ignored without a warning.

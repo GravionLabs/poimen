@@ -576,10 +576,10 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   The Appearance page of the settings has a "Sounds" section with a switch, a file field and "Test" for each.
   Blocked and done agents show as marks on tabs and sidebar rows and in the notification center view.
 - `usage` (#784): `{ "claude": true }`.
-  The status bar shows how close you are to the Claude limits: the tightest window (`5h 62 %`, warning color from 80 %) with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip.
-  poimen reads your Claude Code login (`<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`, else on macOS the Keychain item `Claude Code-credentials`) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses, at start, every 5 minutes and when the window gets focus (at most once a minute, only while the app runs); the token is sent to that endpoint only and never stored or logged.
-  The endpoint is not a documented public API: without a login, on an HTTP error or an unknown answer the item is hidden and one warning names the cause.
-  `false` reads no token and sends no request.
+  The status bar shows how close you are to the Claude limits, per account and machine (`5h 62 %`, warning color from 80 %), with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip.
+  poimen-server reads them with your Claude Code login (`<config directory>/.credentials.json`, else on macOS the Keychain) from `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses; the token is sent to that endpoint only and never stored or logged.
+  The endpoint is not a documented public API: an account without a known use is not shown.
+  `false` hides the status bar item; the server still reads the limits for the start gate and the pause.
   - **Dock badge:** the dock icon shows how many agents wait for you (blocked) and clears at 0; it follows the agent status events of the backend.
     Platforms without dock badges ignore it (a console warning).
 - `paneEditor.placement`: where "Open editor" of a pane puts its editor tab (the file tree of the pane's git root and tabs of the opened files, editable after "Edit" and saved with CmdOrCtrl+S): `beside` (default) in the editor group to the right of the pane's group, split off when there is none; `same-group` in the pane's group.

@@ -340,7 +340,7 @@ export class App {
             attention: ringing.has(tab.paneId),
             unread: unread.has(tab.paneId),
             note: this.hostNote(pane),
-            title: tabMarks(base, pane, this.clock()),
+            title: tabMarks(base, pane, this.clock(), this.claudeLimits),
           };
         }),
       ]),
@@ -427,7 +427,7 @@ export class App {
     destroyRef.onDestroy(() => void menu.then((stop) => stop()));
     // The deliver loops of the repositories of the open spaces (status files, watched, no polling).
     destroyRef.onDestroy(this.deliver.start());
-    // The Claude limits (#784): at start, every 5 minutes and on focus, only while the app runs.
+    // The limit state of the servers (#1512): read now and on every `limits.changed`.
     destroyRef.onDestroy(this.claudeLimits.start());
     // Spaces back from a server restart without terminals get their layout again.
     destroyRef.onDestroy(this.spaceRebuild.start());

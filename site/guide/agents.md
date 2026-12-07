@@ -39,7 +39,7 @@ The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and sho
 
 ## Tokens and Claude limits
 
-An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. With `usage.claude` on, the status bar shows how close you are to your Claude limits, for example `5h 62 %`, with every window and its reset time in the tooltip.
+An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. With `usage.claude` on, the status bar shows how close you are to your Claude limits, for example `5h 62 %`, per account and machine, with every window and its reset time in the tooltip. An agent that is paused at a limit is marked in its tab, pane and space, with the reset time; Continue in the pane lets it go on until that limit resets.
 
 Near a limit, no new Claude agents start by themselves: from 80 % of the 5-hour window or 85 % of a 7-day window, [`start_agent`](/guide/mcp) and scheduled runs are refused with the reason, for example `Claude 5h at 86 %, resets 09:50`. Agents you start in the app and other harnesses are not affected, and without a current reading the start is allowed. `limits.startGate` (`{ "fiveHour": 80, "sevenDay": 85 }`) changes the percentages.
 

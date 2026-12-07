@@ -1,9 +1,9 @@
-//! The app and backend commands: snapshot, backend start and restart, version, channel, usage.
+//! The app and backend commands: snapshot, backend start and restart, version, channel.
 
 use tauri::{AppHandle, State};
 
 use crate::backend;
-use crate::{Shared, StartLock, home_dir, on_backend, settings, terminal_colors};
+use crate::{Shared, StartLock, on_backend, terminal_colors};
 
 /// Workspaces, tabs and panes in one call; the frontend rebuilds its tree from it.
 #[tauri::command]
@@ -72,22 +72,4 @@ pub(crate) fn app_version(app: AppHandle) -> String {
 #[tauri::command]
 pub(crate) fn app_channel() -> poimen_client::protocol::Channel {
     poimen_client::protocol::CHANNEL
-}
-
-/// The Claude limit windows for the status bar (#784). With `usage.claude` off nothing is read
-/// and nothing is sent; any failure is an error text (without the token) the frontend shows once.
-#[tauri::command]
-pub(crate) async fn usage_claude() -> Result<Vec<poimen_core::usage::Window>, String> {
-    let home = home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    if !settings::load(&home).usage.claude {
-        return Ok(Vec::new());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        poimen_core::usage::claude_windows(&poimen_core::usage::System {
-            home,
-            login: poimen_core::usage::Login::Process,
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }

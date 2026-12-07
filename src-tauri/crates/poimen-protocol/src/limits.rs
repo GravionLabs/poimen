@@ -68,6 +68,14 @@ pub enum LimitsHoldAnswer {
     Hold(Paused),
 }
 
+/// Params of `limits.release` (#1512): the user lets the held agent in `terminal_id` continue. Until
+/// the window it is held for resets, `limits.hold` answers `go` for that terminal. The result is
+/// `{}`, also for a terminal that is not held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitsRelease {
+    pub terminal_id: String,
+}
+
 /// Why an agent is paused: the window at its threshold (the one that resets last).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Paused {
@@ -131,6 +139,15 @@ mod tests {
             assert!(matches!(a, LimitsHoldAnswer::Go { .. }));
             assert_eq!(to_value(&a).unwrap(), go);
         }
+    }
+
+    #[test]
+    fn the_release_request_parses() {
+        let json = serde_json::json!({"terminal_id": "t1"});
+        let p: LimitsRelease = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(p.terminal_id, "t1");
+        assert_eq!(serde_json::to_value(&p).unwrap(), json);
+        assert!(serde_json::from_str::<LimitsRelease>("{}").is_err());
     }
 
     #[test]

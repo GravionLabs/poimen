@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Icon } from "../ui/icon/icon";
 import { SERVER_RESTART_NOTE, type UpdateState } from "../core/updater";
 import type { BarSummary } from "../deliver/deliver-status";
-import type { LimitsItem } from "../core/claude-limits";
+import { limitsItem, type LimitsItem } from "../core/claude-limits";
 import { scheduleHint, type ScheduleHint, type ScheduleList } from "../core/schedules-model";
 import type { ConnectionState } from "../core/spaces-store";
 import { densityFlags, shortRuns, type DensityLevel } from "./status-density";
@@ -482,6 +482,19 @@ describe("mode button", () => {
         expect(text(root, ".waiting")).toBe("3 waiting");
         expect(text(root, "[data-testid=connection]")).toBe("poimen unreachable: no socket");
       }
+    });
+
+    it("shows the windows of every account of the snapshot (#1512)", () => {
+      const reading = (utilization: number) => [{ window: "five_hour", utilization }];
+      const item = limitsItem([
+        { account: "default", readings: reading(0.2) },
+        { account: "work", readings: reading(0.9) },
+      ]);
+      const bar = (level: DensityLevel) =>
+        render("control", null, false, null, null, { kind: "idle" }, "stable", false, level, item)
+          .root;
+      expect(text(bar(0), ".limits")).toBe("default 5h 20 % | work 5h 90 %");
+      expect(text(bar(1), ".limits")).toBe("work 5h 90 %");
     });
 
     it("keeps what was dropped in the tooltip", () => {

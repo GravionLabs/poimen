@@ -158,8 +158,6 @@ pub fn claude_windows(source: &dyn Source) -> Result<Vec<Window>, String> {
 /// Whose login the real source reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Login {
-    /// The login of this process: `CLAUDE_CONFIG_DIR` when set, else `~/.claude` (the app's).
-    Process,
     /// The default login: `~/.claude` whatever `CLAUDE_CONFIG_DIR` says (the account `default`).
     Default,
     /// The login of the account in this configuration directory (#1509).
@@ -191,13 +189,6 @@ impl System {
     /// The directory of the credentials file and, for a named directory, the Keychain item.
     fn dir(&self) -> (PathBuf, Option<String>) {
         match &self.login {
-            Login::Process => (
-                claude_dir(
-                    std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(),
-                    &self.home,
-                ),
-                None,
-            ),
             Login::Default => (self.home.join(".claude"), None),
             Login::Dir(dir) => (dir.clone(), Some(keychain_item(dir))),
         }

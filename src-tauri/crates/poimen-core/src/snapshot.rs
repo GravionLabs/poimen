@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use poimen_protocol::{MemoryKind, Node, TabPlace};
+use poimen_protocol::{MemoryKind, Node, Paused, TabPlace};
 use serde::{Deserialize, Serialize};
 
 /// What the agent of a terminal (or the most urgent one of a tab or space) is doing; `unknown`
@@ -193,6 +193,9 @@ pub struct Terminal {
     /// The server stopped the idle agent and resumes it on the next controller attach (#904).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hibernated: bool,
+    /// The pause hook holds the agent at a usage limit (#1511).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Paused>,
     /// The process is gone and the terminal is its history; with `hibernated` its agent session
     /// can be resumed by a controller attach (#1232).
     #[serde(skip_serializing_if = "std::ops::Not::not")]

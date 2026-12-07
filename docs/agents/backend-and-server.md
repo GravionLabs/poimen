@@ -178,7 +178,7 @@ The compatibility is not covered for a release more than one behind.
   An account is asked every 5 minutes while a terminal runs a Claude agent of it, or while any client is subscribed (then all of them); a 429 or a network error doubles the wait up to 30 minutes, a success resets it, a failure keeps the last reading and records the error text without the token.
   `limits.get` answers `LimitsSnapshot` (`poimen-protocol/src/limits.rs`); `limits.changed` goes to declared subscribers when a reading or an error changes, an older server answers `unknown_method`.
   A remote machine's server polls its own accounts, the local one forwards nothing.
-  The Keychain item of a named directory is `Claude Code-credentials-<first 8 hex of sha256(dir)>` (to confirm on a Mac); the app's status bar still polls on its own (`usage_claude`) until #1512.
+  The Keychain item of a named directory is `Claude Code-credentials-<first 8 hex of sha256(dir)>` (to confirm on a Mac).
   Tests: `limits.rs` (backoff, change detection), `tests/limits.rs` (stubbed `LimitSource`, `Server::limits_sweeper`).
 - Start gate (ADR 0033, #1510): `poimen-core/src/limit_gate.rs` (`start_gate`, pure) refuses a start at the threshold of a window of the account, with the window, use and reset time; no reading, one with an error or one older than 30 minutes allows it and the caller logs it.
   Callers: MCP `start_agent` (`poimen-console/src/mcp/limit_gate.rs`, over `limits.get`, before anything is asked or created; an older server has no gate; logs to stderr) and the scheduler (`Shared::start_gate`: a script of harness `claude`, a command whose program is `claude`; the due time is skipped with the reason, logs to `server.log`).

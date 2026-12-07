@@ -13,10 +13,10 @@ import { stateText, type StateDetails } from "./state-text";
 import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
 import { qualifyId, splitId } from "./qualified-id";
+import type { Pausable } from "./pause";
 import { tabHeader } from "./tab-header";
 
-export { naturalCompare, plainText, qualifyId, splitId };
-export { stateText, type StateDetails };
+export { naturalCompare, plainText, qualifyId, splitId, stateText, type StateDetails };
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error" | "unknown";
 
@@ -165,7 +165,7 @@ export function spaceRoot(snapshot: Snapshot, spaceId: string): Terminal | undef
   return first ?? snapshot.terminals.find((t) => t.space_id === spaceId);
 }
 
-export interface Terminal extends SessionLink {
+export interface Terminal extends SessionLink, Pausable {
   terminal_id: string;
   tab_id: string;
   space_id: string;
@@ -324,7 +324,7 @@ export function qualifySnapshot(machine: string, snapshot: Snapshot, stale = fal
       terminal_id: qualifyId(machine, p.terminal_id),
       tab_id: qualifyId(machine, p.tab_id),
       space_id: qualifyId(machine, p.space_id),
-      ...(stale ? { agent_status: "unknown" as const } : {}),
+      ...(stale ? { agent_status: "unknown" as const, paused: undefined } : {}),
     })),
   };
 }
@@ -524,8 +524,7 @@ export function nextWaiting(all: Terminal[], activeId: string | null): Terminal 
 
 /**
  * Applies a terminal.agent_status_changed event without a full refresh. A notification text replaces
- * the kept one; without one the text stays, except when the agent turns `working` or ends
- * (`unknown`).
+ * the kept one; without one the text stays, except when the agent turns `working` or ends (`unknown`).
  */
 export function applyStatus(
   snapshot: Snapshot,
@@ -596,7 +595,8 @@ export function flowSession(pane: Terminal | undefined): string | null {
  * an integration set one; plain terminals and agents with an unknown state have no text.
  */
 export function statusText(pane: Terminal): string | undefined {
-  if (pane.hibernated) return pane.ended ? "ended, can resume" : "hibernated";
+  if (pane.paused || pane.hibernated)
+    return pane.paused ? "paused" : pane.ended ? "ended, can resume" : "hibernated";
   if (!agentKind(pane)) return undefined;
   const state = stateText(pane.agent_status, {
     kind: pane.agent_kind,
