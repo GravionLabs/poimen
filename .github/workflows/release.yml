@@ -49,6 +49,7 @@ jobs:
     name: Test
     permissions:
       contents: read
+      actions: read # the `ci` job of ci.yml asks for it; a call that grants less does not start
     uses: ./.github/workflows/ci.yml
 
   release:
