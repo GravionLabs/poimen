@@ -237,14 +237,12 @@ fn log_line(secs: u64, what: &str, why: &str, env: &HookEnv) -> String {
 mod tests {
     use super::*;
     use crate::log::MAX_LOG;
+    use crate::test_dir::TestDir;
     use poimen_protocol::AgentStatus;
     use serde_json::json;
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-hook-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp(name: &str) -> TestDir {
+        TestDir::new(name)
     }
 
     fn env(terminal: Option<&str>, in_poimen: bool, log: Option<PathBuf>) -> HookEnv {
@@ -271,7 +269,6 @@ mod tests {
             Outcome::Outside
         );
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn build(t: &str, seq: u64, _: &Value) -> Option<TerminalReportAgent> {
@@ -310,7 +307,6 @@ mod tests {
         );
         assert_eq!(outcome, Outcome::Outside);
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -353,7 +349,6 @@ mod tests {
         assert!(lines[2].contains("no payload on stdin"));
         assert!(lines[3].contains("not reachable") && lines[3].contains("terminal t2"));
         assert!(lines.iter().all(|l| l.contains(env!("CARGO_PKG_VERSION"))));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -368,7 +363,6 @@ mod tests {
         );
         assert_eq!(outcome, Outcome::Ignored);
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A stdin that delivers `data` and then never ends.
@@ -427,7 +421,6 @@ mod tests {
         );
         append(&log, "next");
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "new\nnext\n");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

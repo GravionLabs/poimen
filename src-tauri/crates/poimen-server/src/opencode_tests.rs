@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_dir::TestDir;
 use serde_json::json;
 
 fn st(p: Value) -> Option<AgentStatus> {
@@ -135,11 +136,8 @@ fn the_plugin_forwards_every_event_map_hook_knows() {
     }
 }
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-opencode-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp(name: &str) -> TestDir {
+    TestDir::new(name)
 }
 
 #[test]
@@ -172,7 +170,6 @@ fn install_is_idempotent_and_leaves_other_plugins_alone() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 2, "no temp file is left: {names:?}");
-    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -206,7 +203,6 @@ fn an_older_plugin_or_a_moved_binary_is_missing_and_install_repairs_it() {
             .installed
             .is_empty()
     );
-    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -221,5 +217,4 @@ fn a_file_of_that_name_that_is_not_ours_is_refused_and_kept() {
         std::fs::read_to_string(&path).unwrap(),
         "export const Mine = async () => ({});\n"
     );
-    std::fs::remove_dir_all(&home).unwrap();
 }

@@ -1,12 +1,9 @@
 use super::*;
 use crate::history::{Checkpoint, History, Limits};
-use std::path::PathBuf;
+use crate::test_dir::TestDir;
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-rebuild-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp(name: &str) -> TestDir {
+    TestDir::new(name)
 }
 
 fn history(dir: &Path) -> History {
@@ -44,7 +41,6 @@ fn a_log_without_a_checkpoint_replays_from_its_start() {
     assert_eq!(r.emulator.size(), (50, 10));
     let s = text(&r.emulator);
     assert!(s.contains("one") && s.contains("two"), "{s:?}");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -63,7 +59,6 @@ fn the_newest_checkpoint_is_the_start_and_the_records_after_it_are_replayed() {
     let r = rebuild(&dir.join("history").join("t"), (20, 5), 100).unwrap();
     assert_eq!(r.seq, 3);
     assert!(text(&r.emulator).contains("first second third"));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -118,7 +113,6 @@ fn an_invalid_checkpoint_falls_back_to_the_previous_one_else_to_the_start() {
     let r = rebuild(&dir.join("history").join("u"), (33, 7), 100).unwrap();
     assert_eq!(r.emulator.size(), (33, 7));
     assert!(text(&r.emulator).contains("plain"));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -142,7 +136,6 @@ fn a_damaged_or_missing_log_never_fails() {
     assert!(text(&r.emulator).contains("kept"));
     std::fs::write(&path, b"not a log at all").unwrap();
     assert!(rebuild(&path, (20, 5), 100).is_none());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -167,7 +160,6 @@ fn output_without_its_seq_at_the_end_is_left_to_the_ring() {
     let r = rebuild(&dir.join("history").join("t"), (20, 5), 100).unwrap();
     assert_eq!(r.seq, 1);
     assert!(!text(&r.emulator).contains("torn"));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -188,5 +180,4 @@ fn dropped_records_after_the_checkpoint_make_the_log_unusable_but_before_it_do_n
     h.checkpoint("t", &checkpoint_of(&e, 9));
     h.flush();
     assert_eq!(rebuild(&path, (20, 5), 100).unwrap().seq, 9);
-    let _ = std::fs::remove_dir_all(dir);
 }

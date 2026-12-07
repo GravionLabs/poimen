@@ -246,18 +246,18 @@ mod tests {
 
     struct Dirs {
         base: PathBuf,
+        _guard: crate::test_dir::TestDir,
     }
 
     impl Dirs {
         fn new(name: &str) -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-server-create-{}-{name}",
-                std::process::id()
-            ));
-            let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(base.join("repo/.poimen")).unwrap();
-            std::fs::create_dir_all(settings::config_dir(&base.join("home"))).unwrap();
-            Self { base }
+            let guard = crate::test_dir::TestDir::new(name);
+            std::fs::create_dir_all(guard.join("repo/.poimen")).unwrap();
+            std::fs::create_dir_all(settings::config_dir(&guard.join("home"))).unwrap();
+            Self {
+                base: guard.to_path_buf(),
+                _guard: guard,
+            }
         }
         fn home(&self) -> PathBuf {
             self.base.join("home")
@@ -273,12 +273,6 @@ mod tests {
         }
         fn config_text(&self) -> String {
             std::fs::read_to_string(settings::config_path(&self.home())).unwrap_or_default()
-        }
-    }
-
-    impl Drop for Dirs {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

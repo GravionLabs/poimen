@@ -2,9 +2,7 @@
 //! when the app closes. Each terminal's PTY and child live in a `poimen-pty-host` of its own,
 //! which the server reads as a client (`host.rs`, ADR 0009). One server per user listens on a
 //! local socket (Unix socket, named pipe on Windows; `docs/protocol.md`). It keeps spaces (name,
-//! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
-//! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
-//! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
+//! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`). Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
 mod adopt;
 mod agent_state;
 mod awake;
@@ -29,6 +27,7 @@ pub mod limits;
 mod lock_file;
 mod replace;
 mod tab_split;
+mod test_dir;
 use lock_file::open_lock;
 pub mod integration;
 pub mod log;
