@@ -5,6 +5,37 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.56.0] — 2026-12-07
+
+### Bug Fixes
+- **sidebar**: Memory and CPU of a pane row are text, its activity button opens the processes (#1792) (#1793)
+- **tab-head**: A remote tab shows a wrapping port tag and the machine twice (#1801) (#1802)
+- **ports**: An agent's own loopback port is shown as a port of its terminal (#1800) (#1803)
+
+
+### Documentation
+- Link the loop machine setup from the Runs guides and the README (#1761) (#1807)
+
+
+### Features
+- **mcp**: Starts in another space without asking behind a setting (ADR 0034) (#1791) (#1795)
+- **repos**: Organization view of a source root and Fetch all (#1719) (#1796)
+- **limits**: Claude Code limit source from rate_limit_event readings (#1509) (#1799)
+- **limits**: Start gate: no new agents for an account at its threshold (#1510) (#1805)
+- **deliver**: Stop a run and answer its attentions with run commands (#747) (#1806)
+- **deliver**: Control a run on a remote machine through its server (#1600) (#1808)
+- **limits**: Pause agents at a turn boundary through a harness hook (#1511) (#1810)
+- **mcp**: Limit_state tool for runs poimen did not start (#1513) (#1811)
+- **limits**: Show the limit state in the pane, the space and the status bar (#1512) (#1813)
+- **limits**: Copilot premium request quota as a limit source (#1514) (#1814)
+- **limits**: Signal fallback to pause an agent without a harness hook (#1628) (#1815)
+- **limits**: Rate_limit_event readings reported by stream-json runs (#1798) (#1816)
+
+
+### Security
+- Renovate opens one grouped pull request on release/next (#1680) (#1682)
+
+
 ## [0.55.0] — 2026-12-06
 
 ### Bug Fixes
@@ -21,6 +52,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Starts in another space without asking behind a setting (#1769) (#1770)
 - **runs**: A GitHub App for the sessions of several loops, with the setup wizard as an example (#1757) (#1784)
 - **scripts**: Cleanup-merged-branches as a worked example with its helper (#1760) (#1785)
+- Update CHANGELOG.md for v0.55.0 [skip ci]
 
 
 ### Features
