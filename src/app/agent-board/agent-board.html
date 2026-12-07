@@ -12,17 +12,20 @@
       (input)="setQuery($event)"
   /></hx-field>
   @for (group of chips(); track group.key) {
-    <div class="chips" role="group" [attr.aria-label]="group.label">
-      @for (value of group.values; track value) {
-        <hx-toggle-button
-          size="small"
-          [onLabel]="value"
-          [offLabel]="value"
-          [ariaLabel]="value"
-          [value]="chipOn(group.key, value)"
-          (valueChange)="toggleChip(group.key, value)"
-        />
-      }
+    <div class="chips" role="group" [attr.aria-labelledby]="'agent-filter-' + group.key">
+      <span class="chips-name" [id]="'agent-filter-' + group.key">{{ group.label }}</span>
+      <div class="chips-values">
+        @for (value of group.values; track value) {
+          <hx-toggle-button
+            size="small"
+            [onLabel]="value"
+            [offLabel]="value"
+            [ariaLabel]="value"
+            [value]="chipOn(group.key, value)"
+            (valueChange)="toggleChip(group.key, value)"
+          />
+        }
+      </div>
     </div>
   }
   @if (filtered()) {

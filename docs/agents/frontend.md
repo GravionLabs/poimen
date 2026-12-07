@@ -200,7 +200,7 @@ Use it after you change the markup or CSS of a component that has fixtures, and 
 - Seen: the server owns it (`terminal.mark_seen`, `AgentInfo.seen_at`, snapshot field `agent_seen_at`; seen while `agent_seen_at > agent_status_since`, so a new turn is unseen again without a reset).
   `core/agent-seen.ts` (`AgentSeen`, called from `App` next to `Attention.observe`) asks for it once per finished turn for a `done` agent in a tab the user is looking at (`viewedPanes`, so presence counts); the command is `pane_mark_seen` (`pane_commands.rs`, routed to the machine of a qualified id).
   Opening a card's pane is the way to see it.
-- Search, chips and stale (#1372): the field above the lanes matches every word against space, repository, agent, terminal name, the last message (the question of a blocked agent) and `#<pr>` (`matchesFilter`, `filterLanes` in `core/agent-board.ts`); the chips Space, Repository and Machine are `UiState.agentBoardChips` (per window, `core/agent-board-chips.ts`), the query is not kept.
+- Search, chips and stale (#1372): the field above the lanes matches every word against space, repository, agent, terminal name, the last message (the question of a blocked agent) and `#<pr>` (`matchesFilter`, `filterLanes` in `core/agent-board.ts`); the chips Space, Repository and Machine (each group shows its name, which also labels the group) are `UiState.agentBoardChips` (per window, `core/agent-board-chips.ts`), the query is not kept.
   `openAgents` asks `AgentBoardFocus` to focus the field.
   The repository and PR of a card come from `SpacesStore.repos`/`pulls` by the pane's directory.
   A Working or Needs you card shows "no update for N min" from the server's `agent_silent_since` (`agents.silentAfter`; no client setting).
@@ -266,6 +266,13 @@ Rules: [style guide](../STYLEGUIDE.md).
 Buttons on special surfaces (toolbar, terminal search bar, explorer tree row) are `hx-button` with the surface's colors and height set in the component CSS.
 A progress bar is `hx-progress-bar` with `[showValue]="false"` and an `[ariaLabel]`; its height is `--h-progressbar-height`.
 Reference surfaces: settings Appearance and the hooks dialog.
+
+## Toggle and select buttons (#1831)
+
+A set `hx-toggle-button` and the chosen option of an `hx-select-button` have an accent tint and an accent border everywhere; the solid accent stays the primary action's.
+`src/styles.css` sets the `--h-togglebutton-*` tokens once (both controls read them) and the few rules tokens cannot express: hover of a set toggle, the left border of a chosen option, the border of a disabled set one.
+A component overrides none of them.
+`src/app/ui/toggle-contrast.spec.ts` checks every bundled scheme and the default look.
 
 ## Forms, rows and text sizes (#1360, helix-ui 22.9)
 
