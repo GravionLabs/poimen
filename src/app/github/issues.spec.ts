@@ -359,6 +359,28 @@ describe("IssuesSection", () => {
     expect(tauri.calls("github_issues")[1]).toEqual({ dirs: expect.any(Array), closed: true });
   });
 
+  it("marks State, Level, Label and Assignee while they differ from their default", async () => {
+    const fixture = await render();
+    const issues = TestBed.inject(GithubIssues);
+    const marked = () =>
+      [...fixture.nativeElement.querySelectorAll("hx-select.app-filter-set")].map((s) =>
+        s.getAttribute("ariaLabel"),
+      );
+    expect(marked()).toEqual([]);
+    issues.state.set("closed");
+    issues.level.set("epic");
+    issues.label.set("bug");
+    issues.assignee.set("jk");
+    fixture.detectChanges();
+    expect(marked()).toEqual(["State", "Level", "Label", "Assignee"]);
+    issues.state.set("open");
+    issues.level.set(null);
+    issues.label.set(null);
+    issues.assignee.set(null);
+    fixture.detectChanges();
+    expect(marked()).toEqual([]);
+  });
+
   it("runs a bulk pick once and shows the placeholder again", async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;

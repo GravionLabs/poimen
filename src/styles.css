@@ -216,9 +216,34 @@ body {
 }
 
 /* helix-ui's hover rule of a toggle button wins over its checked rule: a set one stays set (#1831). */
+.hx-button.app-filter-set:not(:disabled):hover,
 .hx-toggle-button-checked .hx-toggle-button-control:not(:disabled):hover {
   background: color-mix(in srgb, var(--h-primary-color) 28%, var(--h-content-background));
   color: var(--h-togglebutton-checked-color);
+}
+
+/*
+ * A set filter that is no toggle or select button (#1832), a button or a select, looks like a set
+ * toggle button. Muted text and colored counts inside take the label color: they miss AA on the
+ * tint. Only colors: nothing changes its size.
+ */
+.hx-button.app-filter-set,
+.hx-select.app-filter-set {
+  border-color: var(--h-togglebutton-checked-border-color);
+  background: var(--h-togglebutton-checked-background);
+  color: var(--h-togglebutton-checked-color);
+}
+
+.hx-select.app-filter-set .hx-select-trigger,
+.hx-button.app-filter-set :is(.hint, .add, .del) {
+  color: var(--h-togglebutton-checked-color);
+}
+
+/* A select shows focus by its border only, which a set one already has (#1832). */
+.hx-select.app-filter-set.hx-select-open,
+.hx-select.app-filter-set:has(.hx-select-trigger:focus-visible) {
+  outline: var(--h-focus-ring-width) var(--h-focus-ring-style) var(--app-selected-border);
+  outline-offset: var(--h-focus-ring-offset);
 }
 
 /* The options of a select button share one border: the chosen one gets all four sides (#1831). */

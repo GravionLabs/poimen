@@ -23,6 +23,6 @@ src/app/core/snapshot.spec.ts	1040
 src/app/core/snapshot.ts	943
 src/app/deliver/deliver-status.ts	997
 src/app/deliver/deliver-view.spec.ts	879
-src/app/github/github-view.spec.ts	852
+src/app/github/github-view.spec.ts	826
 src/app/github/issues.ts	1002
 src/app/terminal-view/terminal-view.spec.ts	1262

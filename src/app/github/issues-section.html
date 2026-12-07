@@ -22,6 +22,7 @@
         <hx-select
           size="small"
           ariaLabel="State"
+          [class.app-filter-set]="issues.state() !== 'open'"
           [options]="stateOptions"
           [value]="issues.state()"
           (valueChange)="setState($event)"
@@ -31,6 +32,7 @@
         <hx-select
           size="small"
           ariaLabel="Level"
+          [class.app-filter-set]="!!issues.level()"
           [options]="levelOptions"
           [value]="issues.level() ?? ''"
           (valueChange)="setLevel($event)"
@@ -40,6 +42,7 @@
         <hx-select
           size="small"
           ariaLabel="Label"
+          [class.app-filter-set]="!!issues.label()"
           [options]="labelOptions()"
           [value]="issues.label() ?? ''"
           (valueChange)="issues.label.set($event || null)"
@@ -49,6 +52,7 @@
         <hx-select
           size="small"
           ariaLabel="Assignee"
+          [class.app-filter-set]="!!issues.assignee()"
           [options]="assigneeOptions()"
           [value]="issues.assignee() ?? ''"
           (valueChange)="issues.assignee.set($event || null)"

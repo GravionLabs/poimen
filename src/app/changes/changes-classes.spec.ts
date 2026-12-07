@@ -102,13 +102,18 @@ describe("line counts by class (#1324)", () => {
     expect(chip("generated").hasAttribute("title")).toBe(false);
     const listed = () =>
       [...root.querySelectorAll(".file")].map((n) => n.getAttribute("data-path"));
+    const marked = () => [...root.querySelectorAll(".class.app-filter-set")];
+    expect(marked()).toEqual([]);
     chip("generated").click();
     f.detectChanges();
+    expect(marked()).toEqual([chip("generated")]);
+    expect(chip("generated").getAttribute("aria-pressed")).toBe("true");
     expect(listed()).toEqual(["pnpm-lock.yaml"]);
     expect(root.querySelector("header .totals .add")!.textContent).toBe("+17");
     chip("generated").click();
     f.detectChanges();
     expect(listed()).toHaveLength(3);
+    expect(marked()).toEqual([]);
   });
 
   it("counts staged files of every class and words an empty class", async () => {

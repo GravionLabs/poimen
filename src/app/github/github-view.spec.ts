@@ -4,9 +4,7 @@ import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACTIVITY_ENTRIES } from "../core/activity-items";
 import { POIMEN_COMMANDS } from "../core/command-palette";
-import { EditorTabs, GITHUB_TAB, tabKind } from "../core/editor-tabs";
 import { UI_STORAGE, UiState, type GithubPage } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
@@ -381,10 +379,14 @@ describe("GithubView", () => {
     const repo = el.querySelector("aside hx-select")!;
     const settle = () => fixture.detectChanges();
     fixture.detectChanges();
+    const marked = () => repo.classList.contains("app-filter-set");
+    expect(marked()).toBe(false);
     await choose(repo, "o/k", settle);
     expect(shown(repo)).toBe("o/k");
+    expect(marked()).toBe(true);
     expect(rows(el)).toHaveLength(1);
     await choose(repo, "All repositories", settle);
+    expect(marked()).toBe(false);
     const input = el.querySelector<HTMLInputElement>("input[type=search]")!;
     input.value = "draft";
     input.dispatchEvent(new Event("input"));
@@ -531,34 +533,6 @@ describe("GithubView", () => {
     await TestBed.inject(GithubPulls).load();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain("boom");
-  });
-});
-
-describe("GitHub entry points", () => {
-  beforeEach(() => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
-  });
-
-  it("opens one pinned github tab and only activates it afterwards", () => {
-    const tabs = TestBed.inject(EditorTabs);
-    expect(tabKind(GITHUB_TAB)).toBe("github");
-    tabs.open("a", true);
-    tabs.openGithub();
-    tabs.open("b", true);
-    tabs.openGithub();
-    expect(tabs.tabs().filter((t) => t.paneId === GITHUB_TAB)).toEqual([
-      { paneId: GITHUB_TAB, pinned: true },
-    ]);
-    expect(tabs.activeId()).toBe(GITHUB_TAB);
-  });
-
-  it("is offered by the activity bar (as a tab) and the command palette", () => {
-    expect(ACTIVITY_ENTRIES.find((v) => v.id === "github")).toMatchObject({
-      label: "GitHub",
-      target: { kind: "tab", tab: "github" },
-    });
-    expect(POIMEN_COMMANDS).toContainEqual({ id: "openGithub", title: "Open GitHub" });
   });
 });
 

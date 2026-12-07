@@ -29,8 +29,8 @@
         size="small"
         severity="secondary"
         class="class"
-        [variant]="changes.classFilter() === c ? 'outlined' : 'text'"
-        [class.on]="changes.classFilter() === c"
+        variant="text"
+        [class.app-filter-set]="changes.classFilter() === c"
         [attr.aria-pressed]="changes.classFilter() === c"
         [hx-tooltip]="
           classRules[c] +

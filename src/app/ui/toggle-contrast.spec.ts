@@ -6,7 +6,8 @@ import { helixTokens, paint } from "./css-paint.mock";
 /**
  * `hx-toggle-button` and `hx-select-button` (#1831) in every bundled scheme and in the default look:
  * the label reaches AA set and unset, at rest and on hover, and the accent border of a set one and
- * the focus ring reach 3:1. Both controls read the `--h-togglebutton-*` tokens.
+ * the focus ring reach 3:1. Both controls read the `--h-togglebutton-*` tokens, and so does the rule
+ * of the other set filters (`.app-filter-set`, #1832).
  */
 const { light, dark } = helixTokens();
 const styles = readFileSync("src/styles.css", "utf8");
@@ -16,6 +17,26 @@ const setHover =
   /\.hx-toggle-button-checked \.hx-toggle-button-control:not\(:disabled\):hover\s*\{\s*background:\s*([^;]+);/.exec(
     styles,
   )![1];
+
+describe("the rule of a set filter (#1832)", () => {
+  const rule = (selector: string) =>
+    styles
+      .slice(styles.indexOf(`${selector} {`))
+      .split("}")[0]
+      .split("{")[1];
+
+  it("reads the tokens of a set toggle button, so the contrast below holds for it", () => {
+    expect(rule(".hx-select.app-filter-set").trim().split(/\n\s*/)).toEqual([
+      "border-color: var(--h-togglebutton-checked-border-color);",
+      "background: var(--h-togglebutton-checked-background);",
+      "color: var(--h-togglebutton-checked-color);",
+    ]);
+    expect(rule(".hx-button.app-filter-set :is(.hint, .add, .del)")).toContain(
+      "color: var(--h-togglebutton-checked-color);",
+    );
+    expect(styles).toContain(".hx-button.app-filter-set:not(:disabled):hover,\n.hx-toggle-button");
+  });
+});
 
 const LOOKS = [
   ...[...bundled].map(([name, scheme]) => ({
