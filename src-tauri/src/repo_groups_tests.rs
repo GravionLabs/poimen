@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_dir::TestDir;
 use serde_json::json;
 
 fn parsed(v: Value) -> (Vec<RepoGroup>, Vec<String>) {
@@ -90,8 +91,7 @@ fn set_text_keeps_an_unknown_entry_but_refuses_a_broken_structure() {
 
 #[test]
 fn scan_lists_the_repositories_one_level_down_sorted() {
-    let dir = std::env::temp_dir().join(format!("poimen-repo-groups-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = TestDir::new("poimen-repo-groups-");
     for d in ["beta/.git", "Alpha/.git", "plain", "beta/deep/.git"] {
         std::fs::create_dir_all(dir.join(d)).unwrap();
     }

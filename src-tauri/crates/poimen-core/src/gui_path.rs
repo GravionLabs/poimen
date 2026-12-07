@@ -210,6 +210,7 @@ pub fn child_path() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     /// A `PATH` of `parts` with the separator of this system.
     fn join(parts: &[&str]) -> String {
@@ -339,7 +340,7 @@ mod tests {
 
     #[test]
     fn programs_resolve_against_the_real_file_system() {
-        let dir = std::env::temp_dir().join(format!("poimen-pv-{}", std::process::id()));
+        let dir = TestDir::new("poimen-pv-");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("fake-node"), "").unwrap();
         let path = join(&["/nonexistent", &dir.to_string_lossy()]);
@@ -348,6 +349,5 @@ mod tests {
             Some(dir.join("fake-node"))
         );
         assert_eq!(resolve_program("missing-node", &path), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

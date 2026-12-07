@@ -77,6 +77,16 @@ const INTEGRATION_TEST = /(^|\/)tests\/.*\.rs$/;
 // A path of the test's own under the temp directory (`/tmp` too): nothing removes it by itself.
 const TEMP_OWN_PATH = /(\benv::temp_dir\(\)|"\/tmp"\))\s*\.join\(/;
 const REMOVE = /\bremove_dir_all\(/g;
+// `#[cfg(test)]` on anything but a `use` or a `mod x;`: those only declare, production code follows them.
+const TEST_SECTION =
+  /#\[cfg\(test\)\](?!\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:use\b|mod\s+\w+\s*;))/;
+
+/** The part of a Rust source file that is test code; a file without `#[cfg(test)]` is test code as a whole. */
+function testSection(text) {
+  if (!text.includes("#[cfg(test)]")) return text;
+  const at = text.search(TEST_SECTION);
+  return at === -1 ? "" : text.slice(at);
+}
 
 /**
  * Removals of a directory that come after the test made it. A removal right before a `create_dir` only
@@ -91,20 +101,20 @@ function removalsAfterUse(text) {
 }
 
 /**
- * True when the text creates files under `temp_dir()` and nothing removes them (a guard or a removal after use).
- * An integration test (`file` under `tests/`) may not name a path of its own there at all: a removal does not run
- * when an assertion fails, and a server still running writes the directory back.
+ * True when a test names a path of its own under `temp_dir()` (a removal at its end does not run when an assertion
+ * fails, and a server still running writes the directory back), or creates files under `temp_dir()` and nothing
+ * removes them (a guard or a removal after use). An integration test (`file` under `tests/`) is test code as a
+ * whole; elsewhere only its test section counts.
  */
 export function leaksTempDirs(text, file = "") {
-  if (INTEGRATION_TEST.test(file) && TEMP_OWN_PATH.test(text)) return true;
-  // Only the test module: production code may name `temp_dir()` and create files without leaking anything.
-  const at = text.indexOf("#[cfg(test)]");
-  text = at === -1 ? text : text.slice(at);
+  // Production code may name `temp_dir()` and create files without leaking anything.
+  if (!INTEGRATION_TEST.test(file)) text = testSection(text);
   return (
-    TEMP_ROOT.test(text) &&
-    TEMP_CREATES.test(text) &&
-    !TEMP_GUARD.test(text) &&
-    removalsAfterUse(text) === 0
+    TEMP_OWN_PATH.test(text) ||
+    (TEMP_ROOT.test(text) &&
+      TEMP_CREATES.test(text) &&
+      !TEMP_GUARD.test(text) &&
+      removalsAfterUse(text) === 0)
   );
 }
 
@@ -245,7 +255,6 @@ export const RATCHETS = [
   {
     name: "test-temp-dirs",
     measure: tempDirLeaks,
-    fixed: true,
     fix: "create the directory with tempfile::TempDir (ServerDir when a server runs in it) and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
   },
   {

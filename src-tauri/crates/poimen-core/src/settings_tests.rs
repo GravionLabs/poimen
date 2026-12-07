@@ -26,6 +26,7 @@ fn hibernate_after_is_minutes_and_off_by_default() {
 }
 
 use super::*;
+use crate::test_dir::TestDir;
 
 #[test]
 fn set_layouts_validates_and_keeps_the_rest() {
@@ -87,7 +88,7 @@ fn set_layouts_leaves_an_unchanged_list_alone() {
 
 #[test]
 fn save_with_does_not_rewrite_an_unchanged_file() {
-    let dir = std::env::temp_dir().join(format!("poimen-nowrite-{}", std::process::id()));
+    let dir = TestDir::new("poimen-nowrite-");
     let path = config_path(&dir);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{ }").unwrap();
@@ -104,7 +105,6 @@ fn save_with_does_not_rewrite_an_unchanged_file() {
         std::fs::metadata(&path).unwrap().modified().unwrap(),
         before
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn removed(text: &str, path: &[&str]) -> String {
@@ -257,8 +257,7 @@ fn trusted_projects_skip_bad_entries_with_warnings() {
 
 #[test]
 fn trust_and_revoke_write_only_trusted_projects() {
-    let home = std::env::temp_dir().join(format!("poimen-core-trust-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
+    let home = TestDir::new("poimen-core-trust-");
     assert!(trusted_projects(&home).is_empty());
     revoke_project(&home, "/a").unwrap();
     assert!(!config_path(&home).exists());
@@ -269,12 +268,10 @@ fn trust_and_revoke_write_only_trusted_projects() {
     assert!(text.contains("\"trustedProjects\""));
     revoke_project(&home, "/a").unwrap();
     assert!(trusted_projects(&home).is_empty());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
-fn temp_home(name: &str) -> PathBuf {
-    let home = std::env::temp_dir().join(format!("poimen-core-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
+fn temp_home(name: &str) -> TestDir {
+    let home = TestDir::new(&format!("poimen-core-{name}-"));
     std::fs::create_dir_all(config_dir(&home)).unwrap();
     home
 }

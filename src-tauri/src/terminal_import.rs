@@ -373,6 +373,7 @@ pub fn ghostty_with_theme(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     #[test]
     fn parses_ghostty_config() {
@@ -444,10 +445,10 @@ mod tests {
 
     #[test]
     fn theme_lookup_refuses_traversal_and_searches_dirs() {
-        let d = std::env::temp_dir().join(format!("poimen-gt-{}", std::process::id()));
+        let d = TestDir::new("poimen-gt-");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("Mine"), "background = #123456").unwrap();
-        let dirs = vec![PathBuf::from("/nonexistent"), d.clone()];
+        let dirs = vec![PathBuf::from("/nonexistent"), d.to_path_buf()];
         assert_eq!(
             read_ghostty_theme("Mine", &dirs).as_deref(),
             Some("background = #123456")
@@ -456,7 +457,6 @@ mod tests {
         assert_eq!(read_ghostty_theme("Other", &dirs), None);
         let abs = d.join("Mine");
         assert!(read_ghostty_theme(abs.to_str().unwrap(), &[]).is_some());
-        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

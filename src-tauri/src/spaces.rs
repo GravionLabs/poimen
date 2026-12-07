@@ -278,6 +278,7 @@ pub(crate) fn consent_reasons(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
 
     #[test]
@@ -483,8 +484,7 @@ mod tests {
 
     #[test]
     fn child_dirs_lists_sorted_directories_only_and_hides_dotted_ones() {
-        let dir = std::env::temp_dir().join(format!("poimen-explorer-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestDir::new("poimen-explorer-");
         for d in ["beta", "Alpha", ".hidden"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
@@ -502,13 +502,11 @@ mod tests {
             child_dirs(&base, None, false)[0].path,
             format!("{base}/Alpha")
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn child_dirs_expands_home_and_tolerates_bad_paths() {
-        let dir = std::env::temp_dir().join(format!("poimen-explorer-home-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestDir::new("poimen-explorer-home-");
         std::fs::create_dir_all(dir.join("proj")).unwrap();
         let listed = child_dirs("~", Some(&dir), false);
         assert_eq!(listed.len(), 1);
@@ -516,12 +514,11 @@ mod tests {
         assert!(child_dirs("/nonexistent/poimen", None, false).is_empty());
         assert!(child_dirs("relative", None, false).is_empty());
         assert!(child_dirs("", None, false).is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn list_dirs_filters_by_prefix_and_hides_dotted_ones() {
-        let root = std::env::temp_dir().join(format!("poimen-dirs-{}", std::process::id()));
+        let root = TestDir::new("poimen-dirs-");
         for d in ["alpha", "alps", "beta", ".hidden"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }

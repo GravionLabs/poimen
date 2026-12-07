@@ -672,9 +672,7 @@ pub fn cleanup_merged(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static N: AtomicU32 = AtomicU32::new(0);
+    use crate::test_dir::TestDir;
 
     fn run(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
@@ -694,22 +692,17 @@ mod tests {
 
     struct Fixture {
         base: PathBuf,
+        _dir: TestDir,
         repo: PathBuf,
     }
 
     impl Fixture {
         /// A bare `origin` with branch `main` (and `release/next` when asked) and a clone `app`.
         fn new(release_next: bool) -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-wt-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(&base).unwrap();
+            let dir = TestDir::new("poimen-wt-");
             // Windows canonicalizes to `\\?\C:\...`, which git reads as a host name.
             let base = PathBuf::from(
-                base.canonicalize()
+                dir.canonicalize()
                     .unwrap()
                     .to_string_lossy()
                     .trim_start_matches(r"\\?\"),
@@ -736,7 +729,11 @@ mod tests {
             }
             run(&base, &["clone", origin.to_str().unwrap(), "app"]);
             let repo = base.join("app");
-            Self { base, repo }
+            Self {
+                base,
+                _dir: dir,
+                repo,
+            }
         }
 
         fn issue() -> Issue {
@@ -754,12 +751,6 @@ mod tests {
                 "{type}/{nr}-{slug}",
                 "../{repo}-{nr}",
             )
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

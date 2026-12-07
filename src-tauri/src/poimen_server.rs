@@ -525,6 +525,7 @@ impl Runner for SystemRunner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::cell::{Cell, RefCell};
 
     /// Answers after `up_after` calls following the spawn; a clock that advances on `sleep`.
@@ -642,9 +643,8 @@ mod tests {
         assert_eq!(tries.get(), 1);
     }
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-stage-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn temp_dir(name: &str) -> TestDir {
+        let dir = TestDir::new(&format!("poimen-stage-{name}-"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

@@ -964,6 +964,7 @@ mod tests {
     use super::*;
     use crate::agent_settings::set_claude_classic_renderer_text;
     use crate::tasks::CommandSpec;
+    use crate::test_dir::TestDir;
 
     fn none() -> Option<String> {
         None
@@ -1510,13 +1511,12 @@ mod tests {
 
     #[test]
     fn save_sidebar_sort_round_trips() {
-        let home = std::env::temp_dir().join(format!("poimen-sort-{}", std::process::id()));
+        let home = TestDir::new("poimen-sort-");
         std::fs::create_dir_all(&home).unwrap();
         save_sidebar_sort(&home, "name").unwrap();
         assert_eq!(load(&home).sidebar_sort, SidebarSort::Name);
         save_sidebar_sort(&home, "manual").unwrap();
         assert_eq!(load(&home).sidebar_sort, SidebarSort::Manual);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
@@ -1600,21 +1600,18 @@ mod tests {
 
     #[test]
     fn save_explorer_roots_writes_home_relative_paths() {
-        let home = std::env::temp_dir().join(format!("poimen-roots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-roots-");
         let sub = home.join("Source").to_string_lossy().into_owned();
         save_explorer_roots(&home, &[sub, "/srv".into()]).unwrap();
         save_explorer_show_hidden(&home, true).unwrap();
         let s = load(&home);
         assert_eq!(s.explorer_roots, vec!["~/Source", "/srv"]);
         assert!(s.explorer_show_hidden);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
     fn save_explorer_roots_drops_duplicates_after_shortening() {
-        let home = std::env::temp_dir().join(format!("poimen-dedupe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-dedupe-");
         let abs = home.join("Source").to_string_lossy().into_owned();
         let h = home.to_string_lossy().into_owned();
         save_explorer_roots(
@@ -1624,7 +1621,6 @@ mod tests {
         .unwrap();
         assert_eq!(load(&home).explorer_roots, vec!["~/Source", "~", "/srv"]);
         assert_eq!(load(&home).home, Some(home.to_string_lossy().into_owned()));
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
@@ -1688,8 +1684,7 @@ mod tests {
 
     #[test]
     fn trust_and_revoke_round_trip_keeping_other_keys() {
-        let home = std::env::temp_dir().join(format!("poimen-trust-set-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-trust-set-");
         revoke_project(&home, "/a").unwrap();
         assert!(!config_path(&home).exists());
         std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
@@ -1705,13 +1700,10 @@ mod tests {
         let s = load(&home);
         assert_eq!(s.trusted_projects.keys().collect::<Vec<_>>(), ["/b"]);
         assert_eq!(s.theme, "dark");
-        let _ = std::fs::remove_dir_all(&home);
     }
 
-    fn seed_home(name: &str) -> PathBuf {
-        let home = std::env::temp_dir().join(format!("poimen-seed-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        home
+    fn seed_home(name: &str) -> TestDir {
+        TestDir::new(&format!("poimen-seed-{name}-"))
     }
 
     fn seed_with(home: &Path, installed: &[&str]) -> Result<bool, String> {
@@ -1834,8 +1826,7 @@ mod tests {
 
     #[test]
     fn save_and_remove_spaces_layout_round_trip() {
-        let home = std::env::temp_dir().join(format!("poimen-spaces-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-spaces-");
         remove_spaces_layout(&home).unwrap();
         assert!(!config_path(&home).exists());
         let layout = serde_json::json!({"panes": [{"name": "solo", "command": "claude"}]});
@@ -1843,7 +1834,6 @@ mod tests {
         assert_eq!(load(&home).spaces_layout.unwrap().panes[0].name, "solo");
         remove_spaces_layout(&home).unwrap();
         assert!(load(&home).spaces_layout.is_none());
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
@@ -2018,7 +2008,7 @@ mod tests {
 
     #[test]
     fn load_reads_from_a_temp_home() {
-        let home = std::env::temp_dir().join(format!("poimen-settings-{}", std::process::id()));
+        let home = TestDir::new("poimen-settings-");
         std::fs::create_dir_all(home.join(".config/poimen")).unwrap();
         std::fs::write(config_path(&home), r#"{"theme":"light"}"#).unwrap();
         assert_eq!(load(&home).theme, "light");
@@ -2080,12 +2070,10 @@ mod tests {
 
     #[test]
     fn save_color_schema_writes_a_temp_file() {
-        let home = std::env::temp_dir().join(format!("poimen-save-cs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-save-cs-");
         save_color_schema(&home, &serde_json::json!("dracula")).unwrap();
         let text = std::fs::read_to_string(config_path(&home)).unwrap();
         assert_eq!(text, "{\"colorSchema\": \"dracula\"}\n");
-        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]
@@ -2096,8 +2084,7 @@ mod tests {
 
     #[test]
     fn save_theme_writes_and_creates_the_file() {
-        let home = std::env::temp_dir().join(format!("poimen-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-save-");
         save_theme(&home, "dark").unwrap();
         assert_eq!(load(&home).theme, "dark");
         std::fs::write(
@@ -2108,7 +2095,6 @@ mod tests {
         save_theme(&home, "light").unwrap();
         let s = load(&home);
         assert_eq!((s.theme.as_str(), s.font_size), ("light", 15.0));
-        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]
