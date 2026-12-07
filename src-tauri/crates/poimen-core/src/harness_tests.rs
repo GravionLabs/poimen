@@ -315,6 +315,37 @@ fn invalid_exit_input_and_resume_args_warn() {
 }
 
 #[test]
+fn parses_interrupt_input() {
+    let (h, w) = resolved(json!({
+        "claude": {"command": ["claude"]},
+        "mine": {"command": ["mine"], "interruptInput": "\u{1b}\u{1b}"},
+        "bad": {"command": ["bad"], "interruptInput": ""},
+        "worse": {"command": ["worse"], "interruptInput": 27}
+    }));
+    assert_eq!(h[0].interrupt_input, None, "an own entry sets its own");
+    assert_eq!(h[5].id, "mine");
+    assert_eq!(h[5].interrupt_input.as_deref(), Some("\u{1b}\u{1b}"));
+    assert_eq!(h.len(), 6);
+    assert_eq!(
+        w,
+        [
+            "harnesses.bad: interruptInput must be a non-empty string; ignored",
+            "harnesses.worse: interruptInput must be a non-empty string; ignored"
+        ]
+    );
+}
+
+#[test]
+fn only_the_harnesses_known_to_stop_at_one_esc_have_an_interrupt_input() {
+    let with: Vec<_> = default_harnesses()
+        .into_iter()
+        .filter_map(|h| Some((h.id, h.interrupt_input?)))
+        .collect();
+    let esc = |id: &str| (id.to_owned(), "\u{1b}".to_owned());
+    assert_eq!(with, [esc("claude"), esc("codex")]);
+}
+
+#[test]
 fn resume_argv_expands_per_element() {
     let h = &default_harnesses()[0];
     assert_eq!(

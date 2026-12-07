@@ -4,6 +4,9 @@
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
+#[cfg(unix)] // Its fake agent is a shell script on a raw terminal.
+#[path = "limits/signal.rs"]
+mod signal;
 
 use std::path::Path;
 use std::sync::mpsc::channel;

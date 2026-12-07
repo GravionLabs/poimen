@@ -17,11 +17,13 @@ use poimen_core::usage::{self, Login, Window};
 use poimen_core::{accounts, copilot_quota};
 use poimen_protocol::{
     AccountLimits, AgentStatus, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, Event, LimitReading,
-    LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, Paused, TerminalStatus,
+    LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, Paused, Terminal, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
 use crate::{ApiResult, Shared, lock, notify_declared, now_millis, terminal_mut};
+
+mod signal;
 
 /// How often an account in use is asked.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
@@ -59,6 +61,9 @@ pub(crate) struct Limits {
     state: Mutex<State>,
     /// The held and the released terminals. Taken after `Shared::inner`.
     holds: Mutex<Holds>,
+    /// The windows terminals were interrupted for (#1628). Taken after `Shared::inner`.
+    interrupted: Mutex<signal::Interrupted>,
+    started: Instant,
     pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
 
@@ -67,6 +72,8 @@ impl Default for Limits {
         Self {
             state: Mutex::default(),
             holds: Mutex::default(),
+            interrupted: Mutex::default(),
+            started: Instant::now(),
             source: RwLock::new(Arc::new(Endpoint)),
         }
     }
@@ -205,20 +212,25 @@ fn account_of(agent: &str, account: Option<&str>) -> Option<Account> {
     }
 }
 
+/// The account of the agent that runs in a terminal.
+fn running_account(info: &Terminal) -> Option<Account> {
+    if info.status != TerminalStatus::Running || info.hibernated.is_some() {
+        return None;
+    }
+    let agent = info.agent.as_ref()?;
+    if agent.status == AgentStatus::Gone {
+        return None;
+    }
+    account_of(agent.agent.as_deref()?, info.account.as_deref())
+}
+
 /// The accounts with a running agent.
 fn running(shared: &Shared) -> Vec<Account> {
     let inner = lock(&shared.inner);
     inner
         .terminals
         .iter()
-        .filter(|t| t.info.status == TerminalStatus::Running && t.info.hibernated.is_none())
-        .filter_map(|t| {
-            let agent = t.info.agent.as_ref()?;
-            if agent.status == AgentStatus::Gone {
-                return None;
-            }
-            account_of(agent.agent.as_deref()?, t.info.account.as_deref())
-        })
+        .filter_map(|t| running_account(&t.info))
         .collect()
 }
 
@@ -244,7 +256,8 @@ impl Shared {
         };
         let clients = !lock(&self.subscribers).is_empty();
         let running = running(self);
-        let wanted = in_use(logins(self, &running), &running, clients);
+        let logins = logins(self, &running);
+        let wanted = in_use(logins.clone(), &running, clients);
         let source = Arc::clone(&self.limits.source.read().unwrap_or_else(|e| e.into_inner()));
         let mut changed = false;
         for (account, login) in wanted {
@@ -259,6 +272,7 @@ impl Shared {
         if changed {
             notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
         }
+        self.signal_sweep(now, logins, &home);
     }
 }
 

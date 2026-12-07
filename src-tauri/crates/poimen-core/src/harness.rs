@@ -30,6 +30,9 @@ pub struct Harness {
     pub default_model: Option<String>,
     /// Text typed at the agent's prompt to end its session (`/exit`); none when unset.
     pub exit_input: Option<String>,
+    /// Bytes typed while the agent works to stop its turn (Esc, `"\u001b"` in the config), as they
+    /// are, without Enter (ADR 0033, #1628). None: the server never interrupts the agent.
+    pub interrupt_input: Option<String>,
     /// Appended to `command` to resume a session; `{session}` is replaced inside an element.
     /// Empty: the harness cannot resume.
     pub resume_args: Vec<String>,
@@ -60,6 +63,9 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
+/// The key that stops a working turn in Claude Code and Codex CLI.
+const ESC: &str = "\u{1b}";
+
 /// The built-in harnesses. The Copilot CLI lists no models in `copilot --help` (it documents
 /// `--model <model>` and `auto`, and uses `gpt-5.4` in its examples), so those are the defaults.
 /// opencode names models `provider/model` and which exist depends on the user's providers, so it
@@ -77,6 +83,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             models: strings(&["opus", "sonnet", "haiku"]),
             default_model: None,
             exit_input: Some("/exit".into()),
+            interrupt_input: Some(ESC.into()),
             resume_args: strings(&["--resume", "{session}"]),
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
@@ -92,6 +99,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             models: strings(&["auto", "gpt-5.4"]),
             default_model: None,
             exit_input: Some("/exit".into()),
+            // Its reference wants Esc pressed twice; whether two in one write count is not verified.
+            interrupt_input: None,
             resume_args: strings(&["--resume", "{session}"]),
             print_args: strings(&["-p", "{prompt}"]),
             slash_skills: true,
@@ -108,6 +117,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             models: Vec::new(),
             default_model: None,
             exit_input: Some("/exit".into()),
+            // One Esc does not stop it (opencode wants two).
+            interrupt_input: None,
             resume_args: strings(&["--session", "{session}"]),
             // After `--` a prompt that starts with `-` is not read as an option.
             print_args: strings(&["run", "--", "{prompt}"]),
@@ -128,6 +139,7 @@ pub fn default_harnesses() -> Vec<Harness> {
             models: Vec::new(),
             default_model: None,
             exit_input: Some("/exit".into()),
+            interrupt_input: Some(ESC.into()),
             resume_args: Vec::new(),
             print_args: strings(&["exec", "--", "{prompt}"]),
             slash_skills: false,
@@ -146,6 +158,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             models: Vec::new(),
             default_model: None,
             exit_input: Some("/quit".into()),
+            // Not verified.
+            interrupt_input: None,
             resume_args: Vec::new(),
             print_args: strings(&["--prompt", "{prompt}"]),
             slash_skills: false,
@@ -182,10 +196,10 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
         Some(Value::String(m)) if !m.trim().is_empty() => Some(m.clone()),
         Some(_) => return Err("defaultModel must be a non-empty string".into()),
     };
-    let exit_input = match obj.get("exitInput") {
-        None => None,
-        Some(Value::String(m)) if !m.trim().is_empty() => Some(m.clone()),
-        Some(_) => return Err("exitInput must be a non-empty string".into()),
+    let typed = |key: &str| match obj.get(key) {
+        None => Ok(None),
+        Some(Value::String(m)) if !m.trim().is_empty() => Ok(Some(m.clone())),
+        Some(_) => Err(format!("{key} must be a non-empty string")),
     };
     Ok(Harness {
         id: id.to_owned(),
@@ -195,7 +209,8 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
         add_dir_args: optional_list(obj, "addDirArgs")?,
         models: optional_list(obj, "models")?,
         default_model,
-        exit_input,
+        exit_input: typed("exitInput")?,
+        interrupt_input: typed("interruptInput")?,
         resume_args: optional_list(obj, "resumeArgs")?,
         print_args: optional_list(obj, "printArgs")?,
         slash_skills: match obj.get("slashSkills") {

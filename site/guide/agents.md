@@ -45,6 +45,8 @@ Near a limit, no new Claude or Copilot agents start by themselves: from 80 % of 
 
 Running agents can wait for the limit instead of failing at it: with `"limits": { "pause": { "enabled": true } }`, a Claude agent waits before its next tool call or prompt from 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay`), and continues on its own after the reset. Install the Claude Code hooks again after changing `enabled` (**Settings › Backend › Server**). To release waiting agents earlier, raise the percentage or turn the pause off.
 
+As a last resort, `"limits": { "signal": { "enabled": true } }` stops a working Claude agent just before the limit does: from 98 % of the 5-hour window (`fiveHour`) or 99 % of a 7-day window (`sevenDay`), poimen presses Esc in its terminal, once until that window resets. The unfinished turn can be lost and is not resumed by itself; the agent and its terminal stay. Other harnesses need an `interruptInput` in `harnesses` and a limit poimen can read.
+
 ## Keeping agents running
 
 - **Keep awake.** `agents.keepAwake` keeps the computer from sleeping while a local agent works or a run is running.

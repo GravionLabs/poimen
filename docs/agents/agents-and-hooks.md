@@ -26,6 +26,13 @@ Notes on a change go here, not in `AGENTS.md`.
   `Terminal.paused` (window, reset time) is in memory; `limits.changed` announces it, and it goes after 100 s without a poll (a killed hook).
   `limits.release` (#1512, `Shared::limits_release`) ends a pause early: the terminal gets `go` until the held window resets (`limit_gate::release_lasts`), whatever other window is at its threshold meanwhile; in memory, so a server restart holds again.
   Tests: `claude_hold_tests.rs` (the entry), `tests/hooks/hold.rs` (the hook), `limit_gate.rs` in `poimen-core` (thresholds).
+- Signal (#1628, ADR 0033): the last stage, off by default; `Shared::signal_sweep` (`poimen-server/src/limits/signal.rs`) runs at the end of each limit sweep.
+  A `working` agent whose account is at a hard threshold (`limits.signal`) gets the harness's `interruptInput` typed as it is, without Enter; no process signal, and the server log names the window and the reset.
+  Once per terminal and window until that window resets (`Limits::interrupted`, in memory); an agent the user released with `limits.release` is interrupted too.
+  Not touched: a `paused` terminal, a status of OSC 7501, and a Claude session whose transcript is not in the `projects` folder of the account's directory (an agent started by hand on another login).
+  With `limits.pause` on, a new server interrupts no Claude agent for 45 s, until the hooks that hold have asked again.
+  `interruptInput` is Esc for `claude` and `codex` (Codex has no account with readings yet); `copilot` and `opencode` want two presses and `gemini` is not verified, so they have none.
+  Tests: `tests/limits/signal.rs`.
 - Model of the agent (#1396): `AgentInfo.model` comes from `SessionStart.model` and `PostModelSwitch.to_model` (`claude::Report.model`; a switch is sent as `terminal.report_model` (`HookRequest::Model`), applied by `Shared::terminal_report_model` to the known agent without touching status, text or session; an older server answers `unknown_method` and the hook ignores it, never a stand-in status).
   Keep/clear rule is in `agent_state::reported_model`: no model keeps the one of the same session, a new session id clears it.
   Copilot, Gemini and Codex report none.
@@ -49,7 +56,7 @@ Notes on a change go here, not in `AGENTS.md`.
   The endpoint is undocumented: an unexpected shape, a plan with `entitlement` 0, no `gh` or no login is an error and no window; `unlimited` is no window.
   The server asks only on a machine with `~/.copilot` or a running Copilot agent, so `gh` gives no token on a machine without Copilot.
   A Copilot terminal without an account is on `default`; named Copilot accounts stay unmapped.
-  The monthly window uses the `sevenDay` thresholds; Copilot has the start gate and no pause (no blocking hook).
+  The monthly window uses the `sevenDay` thresholds; Copilot has the start gate, no pause (no blocking hook), and the signal only with an `interruptInput` of the user.
   Tests: `copilot_quota_tests.rs` with `fixtures/copilot-user.json`, `poimen-server/tests/limits.rs`.
 - `src-tauri/crates/poimen-server/src/opencode.rs` (#1382): opencode integration, checked with opencode 1.18.3.
   opencode does not report through OSC 7501 (no such sequence in its binary) and has no command hooks, so the installer writes a plugin of our own, `~/.config/opencode/plugins/poimen-agent-state.js` (`poimen-rc-agent-state.js` on rc; opencode reads `~/.config` on every platform), from the template `opencode_plugin.js` with the `poimen-server` path filled in.
