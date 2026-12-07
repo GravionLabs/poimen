@@ -96,6 +96,7 @@ The server may hibernate a paused agent only when the hibernation setting is on 
 
 Amendment (#1509): the first source is the usage endpoint only.
 `rate_limit_event` from stream-json is not read yet: poimen sees no stream-json today, because its terminals run interactive sessions, and a later PBI decides how a runner reports it.
+Amendment (#1798): a runner reports it with `poimen-server report limits`; the reading stands for its window until the endpoint is read after it.
 The server polls the endpoint per account every 5 minutes while the account is in use (a running agent of it, or a connected client), doubles the wait up to 30 minutes after a 429 or a network error, and keeps the last reading when a request fails.
 
 When no session reports a reading (no stream-json event yet, or a harness that reports none), the server reads the existing OAuth usage endpoint (#784).

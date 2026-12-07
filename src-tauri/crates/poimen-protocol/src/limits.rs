@@ -102,6 +102,33 @@ pub struct LimitsRelease {
     pub terminal_id: String,
 }
 
+/// One window of `limits.report`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportedWindow {
+    /// As [`LimitReading::window`], of Claude.
+    pub window: String,
+    /// Used share 0 to 1.
+    pub utilization: f64,
+    /// When the window resets (RFC 3339); absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
+/// Params of `limits.report` (#1798): the readings a runner saw in the stream-json output of a
+/// Claude run. The account is `account`, else the one of the terminal `terminal_id`, else
+/// [`DEFAULT_ACCOUNT`]. The result is `{}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LimitsReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<String>,
+    pub windows: Vec<ReportedWindow>,
+    /// When the runner got them, milliseconds since the epoch.
+    pub read_at: u64,
+}
+
 /// Why an agent is paused: the window at its threshold (the one that resets last).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Paused {
@@ -193,6 +220,23 @@ mod tests {
         assert_eq!(p.terminal_id, "t1");
         assert_eq!(serde_json::to_value(&p).unwrap(), json);
         assert!(serde_json::from_str::<LimitsRelease>("{}").is_err());
+    }
+
+    #[test]
+    fn the_report_request_parses() {
+        use serde_json::{from_value, json, to_value};
+        let full = json!({"account": "work", "terminal_id": "t1", "read_at": 5, "windows": [
+            {"window": "five_hour", "utilization": 0.4, "resetsAt": "2026-12-06T20:00:00Z"},
+            {"window": "seven_day", "utilization": 1.0}]});
+        let p: LimitsReport = from_value(full.clone()).unwrap();
+        assert_eq!(p.windows[0].utilization, 0.4);
+        assert_eq!(p.windows[1].resets_at, None);
+        assert_eq!(to_value(&p).unwrap(), full);
+        let plain = json!({"windows": [], "read_at": 5});
+        let p: LimitsReport = from_value(plain.clone()).unwrap();
+        assert_eq!((p.account.clone(), p.terminal_id.clone()), (None, None));
+        assert_eq!(to_value(&p).unwrap(), plain);
+        assert!(from_value::<LimitsReport>(json!({"windows": []})).is_err());
     }
 
     #[test]

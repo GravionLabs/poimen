@@ -1,6 +1,6 @@
 //! `poimen-server`: one per user, started by the app (or by hand), stopped by the app only on a confirmed restart or quit (`server.shutdown`).
 //!
-//! Subcommands: `report tokens|clear|agent` (see `report.rs`), `hook <kind> [event]` (run by the agents, `claude`, `copilot`, `gemini`, `codex` or `opencode`; the kinds are in
+//! Subcommands: `report tokens|clear|agent|limits` (see `report.rs`), `hook <kind> [event]` (run by the agents, `claude`, `copilot`, `gemini`, `codex` or `opencode`; the kinds are in
 //! `integration.rs`) and `integration install|uninstall|status <kind> [--settings <path>]`.
 
 use std::process::ExitCode;
@@ -15,7 +15,7 @@ usage:
   poimen-server --version            print the version and the protocol version
   poimen-server stdio                bridge stdin/stdout to the running server (started if absent)
   poimen-server --help, -h           print this usage
-  poimen-server report tokens|clear|agent
+  poimen-server report tokens|clear|agent|limits
   poimen-server hook claude
   poimen-server hook claude-hold     wait while the account is at its pause threshold
   poimen-server hook copilot <event>
@@ -102,6 +102,7 @@ fn subcommand(args: &[String]) -> ExitCode {
             &args[1..],
             claude::terminal_id_from_env(),
             poimen_protocol::terminal_socket_path(),
+            std::io::stdin(),
         )),
         Some("integration") => {
             eprintln!(
@@ -205,6 +206,6 @@ mod tests {
         }
         assert!(HELP.contains("hook copilot <event>"));
         assert!(HELP.contains("hook claude"));
-        assert!(HELP.contains("report tokens|clear|agent"));
+        assert!(HELP.contains("report tokens|clear|agent|limits"));
     }
 }

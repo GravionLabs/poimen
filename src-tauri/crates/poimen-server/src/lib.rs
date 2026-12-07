@@ -1124,6 +1124,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "limits.get" => limits::limits_get(shared),
         "limits.hold" => shared.limits_hold(parsed(request)?),
         "limits.release" => shared.limits_release(parsed(request)?),
+        "limits.report" => shared.limits_report(parsed(request)?),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),

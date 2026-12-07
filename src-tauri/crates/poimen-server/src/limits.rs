@@ -23,6 +23,7 @@ use poimen_protocol::{
 use crate::hibernate::config_root;
 use crate::{ApiResult, Shared, lock, notify_declared, now_millis, terminal_mut};
 
+mod report;
 mod signal;
 
 /// How often an account in use is asked.
@@ -91,6 +92,8 @@ struct Holds {
 struct Entry {
     readings: Vec<LimitReading>,
     error: Option<String>,
+    /// The read time of the last success of the endpoint; a report older than it says nothing.
+    endpoint_at: u64,
     interval: Duration,
     next: Option<Instant>,
 }
@@ -117,19 +120,25 @@ impl State {
             .is_none_or(|next| next <= now)
     }
 
-    /// Takes the result of a request; true when a reading or the error changed. A failure keeps
-    /// the last reading.
+    /// Takes the result of a request read at `read_at` (milliseconds since the epoch); true when a
+    /// reading or the error changed. A failure keeps the last reading. A window a report read
+    /// after `read_at` stays.
     fn apply(
         &mut self,
         account: &Account,
         result: Result<Vec<Window>, String>,
         now: Instant,
-        now_ms: u64,
+        read_at: u64,
     ) -> bool {
         let entry = self.accounts.entry(account.clone()).or_default();
         let before = (entry.readings.clone(), entry.error.clone());
         match result {
             Ok(windows) => {
+                let newer: Vec<LimitReading> = entry
+                    .readings
+                    .drain(..)
+                    .filter(|r| r.read_at > read_at)
+                    .collect();
                 entry.readings = windows
                     .into_iter()
                     .map(|w| LimitReading {
@@ -138,9 +147,11 @@ impl State {
                         window: usage::window_key(&w.label).to_owned(),
                         utilization: w.used_percent.map(|p| p / 100.0),
                         resets_at: w.resets_at,
-                        read_at: now_ms,
+                        read_at,
                     })
                     .collect();
+                report::merge(&mut entry.readings, newer);
+                entry.endpoint_at = read_at;
                 entry.error = None;
                 entry.interval = INTERVAL;
             }
@@ -154,13 +165,6 @@ impl State {
             }
         }
         entry.next = Some(now + entry.interval);
-        let same = |a: &[LimitReading], b: &[LimitReading]| {
-            a.len() == b.len()
-                && a.iter().zip(b).all(|(x, y)| {
-                    (&x.window, x.utilization, &x.resets_at)
-                        == (&y.window, y.utilization, &y.resets_at)
-                })
-        };
         !same(&before.0, &entry.readings) || before.1 != entry.error
     }
 
@@ -178,6 +182,14 @@ impl State {
                 .collect(),
         }
     }
+}
+
+/// Whether two lists of readings say the same, whenever they were read.
+fn same(a: &[LimitReading], b: &[LimitReading]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            (&x.window, x.utilization, &x.resets_at) == (&y.window, y.utilization, &y.resets_at)
+        })
 }
 
 /// The logins of the accounts: the `claude` entries of the config and the default one, then the
@@ -264,10 +276,11 @@ impl Shared {
             if !lock(&self.limits.state).due(&account, now) {
                 continue;
             }
-            // The request runs without a lock: it can take its whole timeout.
+            // The request runs without a lock: it can take its whole timeout. A report that
+            // arrives meanwhile is newer than its answer.
+            let read_at = now_millis();
             let result = source.read(account.0, &login, &home);
-            changed |=
-                lock(&self.limits.state).apply(&account, result, Instant::now(), now_millis());
+            changed |= lock(&self.limits.state).apply(&account, result, Instant::now(), read_at);
         }
         if changed {
             notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
