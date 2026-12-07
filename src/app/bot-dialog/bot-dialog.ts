@@ -16,6 +16,18 @@ interface BotHome {
   file: string;
 }
 
+/** The refusal of `bots_create`; `field` names the control it is about, if one is. */
+interface Refusal {
+  field: "name" | "parent" | "identity" | "cron" | "timezone" | null;
+  message: string;
+}
+
+const isRefusal = (err: unknown): err is Refusal =>
+  typeof err === "object" && err !== null && "message" in err;
+
+/** The script name rule, around the blanks that are trimmed off. */
+const NAME = /^\s*[a-z0-9][a-z0-9-]{0,63}\s*$/;
+
 /** A field that must hold more than blanks. */
 const filled = (value: string) =>
   new FormControl(value, {
@@ -50,7 +62,10 @@ export class BotDialog {
   private readonly state = inject(BotDialogState);
 
   protected readonly form = new FormGroup({
-    name: filled(""),
+    name: new FormControl("", {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(NAME)],
+    }),
     parent: filled(""),
     cron: filled("0 9 * * *"),
     timezone: filled(Intl.DateTimeFormat().resolvedOptions().timeZone),
@@ -67,6 +82,19 @@ export class BotDialog {
     const { name = "", parent = "" } = this.values();
     return name.trim() && parent ? joinPath(parent, name.trim()) : null;
   });
+
+  /** The error text of a control: the refusal about it, else the one of its own rules. */
+  protected errorOf(field: NonNullable<Refusal["field"]>, own: string): string {
+    return this.form.controls[field].errors?.["refused"] ?? own;
+  }
+
+  protected nameError(): string {
+    const { value, errors } = this.form.controls.name;
+    const rule = value.trim()
+      ? "Use lowercase letters, digits and -, not starting with -, at most 64 characters."
+      : "Enter a name.";
+    return errors?.["refused"] ?? rule;
+  }
 
   constructor() {
     void this.defaultParent();
@@ -93,6 +121,8 @@ export class BotDialog {
 
   protected async create(): Promise<void> {
     if (this.busy()) return;
+    // Drops the refusals of the last try: another field may have answered them.
+    Object.values(this.form.controls).forEach((control) => control.updateValueAndValidity());
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -103,9 +133,11 @@ export class BotDialog {
     const name = bot.name.trim();
     let made: BotHome;
     try {
-      made = await this.bridge.invoke<BotHome>("bots_create", { bot: { ...bot, name } });
+      made = await this.bridge.invoke<BotHome>("bots_create", {
+        bot: { ...bot, name },
+      });
     } catch (err) {
-      this.error.set(String(err));
+      this.refuse(err);
       this.busy.set(false);
       return;
     }
@@ -119,5 +151,12 @@ export class BotDialog {
       );
       await consent();
     }
+  }
+
+  /** A refusal about one field is an error of its control, any other one a message of the form. */
+  private refuse(err: unknown): void {
+    if (!isRefusal(err)) this.error.set(String(err));
+    else if (err.field) this.form.controls[err.field].setErrors({ refused: err.message });
+    else this.error.set(err.message);
   }
 }

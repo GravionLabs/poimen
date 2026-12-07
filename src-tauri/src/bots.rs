@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::scripts::edit::{Place, Places, resync};
 use agent_scripts::dir;
-use poimen_core::bots::{self, Reserved};
+use poimen_core::bots::{self, Refusal, Reserved};
 use poimen_core::script_trust::forget_script;
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,7 @@ pub struct BotHome {
     pub file: String,
 }
 
-fn create(bot: &NewBot, home: &Path, reserved: &Reserved) -> Result<BotHome, String> {
+fn create(bot: &NewBot, home: &Path, reserved: &Reserved) -> Result<BotHome, Refusal> {
     // A bot removed by hand leaves its trust behind: a new one at the same place starts without it.
     // Forgotten before the home is written, so a config that cannot be written leaves nothing. The
     // key is the target itself: it is no repository yet, so `project_root` would find an outer one.
@@ -65,9 +65,10 @@ pub async fn bots_home_dir() -> Result<String, String> {
     home().map(|h| h.to_string_lossy().into_owned())
 }
 
-/// Creates the bot home `<parent>/<name>`; an error says why nothing was written.
+/// Creates the bot home `<parent>/<name>`; a refusal says why nothing was written and which input
+/// it is about.
 #[tauri::command]
-pub async fn bots_create(bot: NewBot) -> Result<BotHome, String> {
+pub async fn bots_create(bot: NewBot) -> Result<BotHome, Refusal> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut reserved = Reserved::of_user();
         reserved.config.extend(dir::user_config_dir());
@@ -79,7 +80,7 @@ pub async fn bots_create(bot: NewBot) -> Result<BotHome, String> {
         Ok(made)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| Refusal::from(e.to_string()))?
 }
 
 #[cfg(test)]

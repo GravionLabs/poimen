@@ -3,7 +3,7 @@
     <hx-field
       label="Name"
       hint="Lowercase letters, digits and -, for example build-watcher"
-      error="Enter a name."
+      [error]="nameError()"
     >
       <input
         hx-input
@@ -14,7 +14,7 @@
         data-dialog-focus
       />
     </hx-field>
-    <hx-field label="Parent directory" error="Choose a parent directory.">
+    <hx-field label="Parent directory" [error]="errorOf('parent', 'Choose a parent directory.')">
       <hx-input-group>
         <input hx-input size="small" type="text" formControlName="parent" readonly />
         <button
@@ -32,17 +32,17 @@
     <hx-field
       label="Schedule (cron)"
       hint="Minute, hour, day of month, month, day of week"
-      error="Enter a schedule."
+      [error]="errorOf('cron', 'Enter a schedule.')"
     >
       <input hx-input size="small" type="text" formControlName="cron" autocomplete="off" />
     </hx-field>
-    <hx-field label="Time zone" error="Enter a time zone.">
+    <hx-field label="Time zone" [error]="errorOf('timezone', 'Enter a time zone.')">
       <input hx-input size="small" type="text" formControlName="timezone" autocomplete="off" />
     </hx-field>
     <hx-field
       label="Identity"
       hint="One paragraph: who the bot is and what it does (SOUL.md)"
-      error="Describe the bot."
+      [error]="errorOf('identity', 'Describe the bot.')"
     >
       <textarea hx-input size="small" formControlName="identity" rows="4"></textarea>
     </hx-field>

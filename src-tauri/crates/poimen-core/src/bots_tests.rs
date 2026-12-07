@@ -11,7 +11,7 @@ fn reserved(dir: &Path) -> Reserved {
     }
 }
 
-fn make(dir: &Path, parent: &Path, name: &str) -> Result<PathBuf, String> {
+fn make(dir: &Path, parent: &Path, name: &str) -> Result<PathBuf, Refusal> {
     let git = OsStr::new("git");
     create_with(
         parent,
@@ -82,16 +82,88 @@ fn refuses_bad_input_and_writes_nothing() {
     let long = "a".repeat(65);
     let git = OsStr::new("git");
     let cases = [
-        (parent.clone(), "", "I", CRON, ZONE, "the name"),
-        (parent.clone(), "-a", "I", CRON, ZONE, "the name"),
-        (parent.clone(), "A", "I", CRON, ZONE, "the name"),
-        (parent.clone(), "a/b", "I", CRON, ZONE, "the name"),
-        (parent.clone(), long.as_str(), "I", CRON, ZONE, "the name"),
-        (PathBuf::from("bots"), "a", "I", CRON, ZONE, "absolute path"),
-        (parent.join(".."), "a", "I", CRON, ZONE, "without `..`"),
-        (parent.clone(), "a", " \n", CRON, ZONE, "identity"),
-        (parent.clone(), "a", "I", "0 9 * *", ZONE, "five fields"),
-        (parent.clone(), "a", "I", "99 9 * * *", ZONE, "invalid cron"),
+        (parent.clone(), "", "I", CRON, ZONE, "the name", Field::Name),
+        (
+            parent.clone(),
+            "-a",
+            "I",
+            CRON,
+            ZONE,
+            "the name",
+            Field::Name,
+        ),
+        (
+            parent.clone(),
+            "A",
+            "I",
+            CRON,
+            ZONE,
+            "the name",
+            Field::Name,
+        ),
+        (
+            parent.clone(),
+            "a/b",
+            "I",
+            CRON,
+            ZONE,
+            "the name",
+            Field::Name,
+        ),
+        (
+            parent.clone(),
+            long.as_str(),
+            "I",
+            CRON,
+            ZONE,
+            "the name",
+            Field::Name,
+        ),
+        (
+            PathBuf::from("bots"),
+            "a",
+            "I",
+            CRON,
+            ZONE,
+            "absolute path",
+            Field::Parent,
+        ),
+        (
+            parent.join(".."),
+            "a",
+            "I",
+            CRON,
+            ZONE,
+            "without `..`",
+            Field::Parent,
+        ),
+        (
+            parent.clone(),
+            "a",
+            " \n",
+            CRON,
+            ZONE,
+            "identity",
+            Field::Identity,
+        ),
+        (
+            parent.clone(),
+            "a",
+            "I",
+            "0 9 * *",
+            ZONE,
+            "five fields",
+            Field::Cron,
+        ),
+        (
+            parent.clone(),
+            "a",
+            "I",
+            "99 9 * * *",
+            ZONE,
+            "invalid cron",
+            Field::Cron,
+        ),
         (
             parent.clone(),
             "a",
@@ -99,9 +171,10 @@ fn refuses_bad_input_and_writes_nothing() {
             CRON,
             "Mars/Base",
             "unknown time zone",
+            Field::Timezone,
         ),
     ];
-    for (parent, name, identity, cron, zone, reason) in cases {
+    for (parent, name, identity, cron, zone, reason, field) in cases {
         let error = create_with(
             &parent,
             name,
@@ -113,7 +186,8 @@ fn refuses_bad_input_and_writes_nothing() {
             |_| Ok(()),
         )
         .expect_err(reason);
-        assert!(error.contains(reason), "{error}");
+        assert!(error.message.contains(reason), "{error:?}");
+        assert_eq!(error.field, Some(field), "{error:?}");
     }
     assert!(entries(&dir).is_empty());
 }
@@ -127,7 +201,8 @@ fn never_takes_over_an_existing_target() {
     fs::write(dir.join("file"), "mine").expect("a file");
     for name in ["full", "empty", "file"] {
         let error = make(&dir, &dir, name).expect_err("exists");
-        assert!(error.contains("exists already"), "{error}");
+        assert!(error.message.contains("exists already"), "{error:?}");
+        assert_eq!(error.field, Some(Field::Name));
     }
     assert_eq!(read(dir.join("full/SOUL.md")), "mine");
     assert_eq!(entries(&dir.join("full")), ["SOUL.md"]);
@@ -146,7 +221,8 @@ fn refuses_the_home_and_the_user_configuration() {
     ];
     for (parent, name) in cases {
         let error = make(&dir, &parent, name).expect_err("reserved");
-        assert!(error.contains("a bot cannot live in"), "{error}");
+        assert!(error.message.contains("a bot cannot live in"), "{error:?}");
+        assert_eq!(error.field, Some(Field::Parent));
     }
     assert!(entries(&dir).is_empty());
     make(&dir, &dir.join("home/poimen-bots"), "bot").expect("below the home is fine");
@@ -179,6 +255,18 @@ fn a_failure_removes_only_what_the_call_created() {
         |_| Ok(()),
     )
     .expect_err("no git");
-    assert!(error.contains("git could not be started"), "{error}");
+    assert!(
+        error.message.contains("git could not be started"),
+        "{error:?}"
+    );
+    assert_eq!(error.field, None);
     assert_eq!(entries(&dir), ["kept"]);
+}
+
+#[test]
+fn drops_doubled_separators_of_the_parent() {
+    let dir = TestDir::new("poimen-bots-");
+    let doubled = PathBuf::from(format!("{}//bots/", dir.display()));
+    let home = make(&dir, &doubled, "bot").expect("a bot");
+    assert_eq!(home.as_os_str(), dir.join("bots").join("bot").as_os_str());
 }

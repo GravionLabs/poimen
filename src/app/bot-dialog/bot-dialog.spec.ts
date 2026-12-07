@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScriptRuns } from "../core/script-runs";
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
-import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
+import { expectFocusInside, focusOpener, press } from "../ui/dialog-shell/dialog-contract";
 import { BotDialog } from "./bot-dialog";
 import { BotDialogState } from "./bot-dialog-state";
 import { joinPath } from "./bot-path";
@@ -58,7 +58,18 @@ async function setup() {
     root.querySelector<HTMLButtonElement>(".browse")!.click();
     await settle();
   };
-  return { state, root, settle, field, type, submit, confirm, target, browse };
+  return {
+    fixture,
+    state,
+    root,
+    settle,
+    field,
+    type,
+    submit,
+    confirm,
+    target,
+    browse,
+  };
 }
 
 const created = () => bridge.invoke.mock.calls.filter(([command]) => command === "bots_create");
@@ -162,12 +173,45 @@ describe("BotDialog", () => {
     const { state, root, type, submit } = await setup();
     await type("name", "watcher");
     await type("identity", "I watch.");
-    bridge.invoke.mockRejectedValue("/home/ada/poimen-bots/watcher exists already");
+    bridge.invoke.mockRejectedValue({
+      field: null,
+      message: "git init failed: no space",
+    });
     await submit();
-    expect(root.querySelector("[data-testid=bot-error]")!.textContent).toContain("exists already");
+    expect(root.querySelector("[data-testid=bot-error]")!.textContent).toContain("git init failed");
     expect(state.open()).toBe(true);
     expect(spaces.create).not.toHaveBeenCalled();
     expect(scripts.askSchedule).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["name", "/home/ada/poimen-bots/watcher exists already"],
+    ["parent", "a bot cannot live in the home directory"],
+    ["cron", "invalid cron expression"],
+    ["timezone", "unknown time zone"],
+  ])("sets a refusal about the %s on its control", async (name, message) => {
+    const { root, field, type, submit } = await setup();
+    await type("name", "watcher");
+    await type("identity", "I watch.");
+    bridge.invoke.mockRejectedValue({ field: name, message });
+    await submit();
+    expect(field(name).getAttribute("aria-invalid")).toBe("true");
+    expect(field(name).closest("hx-field")!.textContent).toContain(message);
+    expect(root.querySelector("[data-testid=bot-error]")).toBeNull();
+    // Another try asks the backend again: another field may have answered the refusal.
+    await submit();
+    expect(created()).toHaveLength(2);
+  });
+
+  it("refuses a name against the script name rule before it asks the backend", async () => {
+    const { root, type, submit } = await setup();
+    await type("identity", "I watch.");
+    for (const name of ["Watcher", "-a", "a b", "a".repeat(65)]) {
+      await type("name", name);
+      await submit();
+      expect(root.textContent).toContain("Use lowercase letters, digits and -");
+    }
+    expect(created()).toEqual([]);
   });
 
   it("still asks for the consent when the space does not open, and says why", async () => {
@@ -180,12 +224,18 @@ describe("BotDialog", () => {
     expect(scripts.askSchedule).toHaveBeenCalledOnce();
   });
 
-  it("closes on Escape without writing", async () => {
-    const { state, settle } = await setup();
+  it("closes on Escape without writing and gives the focus back", async () => {
+    const opener = focusOpener();
+    const { fixture, state, root, settle } = await setup();
+    expectFocusInside(root);
     press("Escape");
     await settle();
     expect(state.open()).toBe(false);
     expect(created()).toEqual([]);
+    // The host removes the dialog once the state is closed.
+    fixture.destroy();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 
   it("joins paths of both separators", () => {

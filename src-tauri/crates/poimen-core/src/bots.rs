@@ -8,10 +8,48 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+use serde::Serialize;
+
 use crate::schedules::Timing;
 
 /// The longest name of a script (ADR 0019); a bot is named as its script.
 const MAX_NAME_LEN: usize = 64;
+
+/// The input a [`Refusal`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Field {
+    Name,
+    Parent,
+    Identity,
+    Cron,
+    Timezone,
+}
+
+/// Why no bot was created; `field` is `None` when no single input is the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub field: Option<Field>,
+    pub message: String,
+}
+
+impl Refusal {
+    fn of(field: Field, message: impl Into<String>) -> Self {
+        Refusal {
+            field: Some(field),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(message: String) -> Self {
+        Refusal {
+            field: None,
+            message,
+        }
+    }
+}
 
 /// What a bot home must stay away from: the runner refuses a triggered run in the home directory (or
 /// one that holds it) and in a directory that holds, or lies in, the user configuration.
@@ -128,7 +166,7 @@ pub fn create(
     identity: &str,
     cron: &str,
     timezone: &str,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Refusal> {
     let reserved = Reserved::of_user();
     create_with(
         parent,
@@ -144,7 +182,10 @@ pub fn create(
 
 /// [`create`] with the places a bot must not live in, the `git` program and `prepare`, which gets
 /// the target once every check passed and before anything is written; its error writes nothing.
-#[allow(clippy::too_many_arguments)] // the five fields of `create` and what a test replaces
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the five fields of `create` and what a caller or test replaces"
+)]
 pub fn create_with(
     parent: &Path,
     name: &str,
@@ -154,30 +195,40 @@ pub fn create_with(
     reserved: &Reserved,
     git: &OsStr,
     prepare: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Refusal> {
     if !is_name(name) {
-        return Err(
-            "the name uses lowercase letters, digits and `-`, does not start with `-` and has at most 64 characters"
-                .into(),
-        );
-    }
-    if !parent.is_absolute() || parent.components().any(|c| c == Component::ParentDir) {
-        return Err(format!(
-            "the parent directory must be an absolute path without `..`: {:?}",
-            parent.display().to_string()
+        return Err(Refusal::of(
+            Field::Name,
+            "the name uses lowercase letters, digits and `-`, does not start with `-` and has at most 64 characters",
         ));
     }
+    if !parent.is_absolute() || parent.components().any(|c| c == Component::ParentDir) {
+        return Err(Refusal::of(
+            Field::Parent,
+            format!(
+                "the parent directory must be an absolute path without `..`: {:?}",
+                parent.display().to_string()
+            ),
+        ));
+    }
+    // Without doubled or trailing separators: the target is also the key of its trust.
+    let parent: PathBuf = parent.components().collect();
     let identity = identity.trim();
     if identity.is_empty() {
-        return Err("the identity is empty".into());
+        return Err(Refusal::of(Field::Identity, "the identity is empty"));
     }
     let cron = cron.split_whitespace().collect::<Vec<_>>().join(" ");
     let timezone = timezone.trim();
-    Timing::parse(&cron, timezone)?;
+    // Against UTC first: what fails there is the expression, what fails after it the zone.
+    Timing::parse(&cron, "UTC").map_err(|e| Refusal::of(Field::Cron, e))?;
+    Timing::parse(&cron, timezone).map_err(|e| Refusal::of(Field::Timezone, e))?;
     let target = parent.join(name);
-    reserved.check(&target)?;
+    reserved
+        .check(&target)
+        .map_err(|e| Refusal::of(Field::Parent, e))?;
     if target.symlink_metadata().is_ok() {
-        return Err(format!("{} exists already", target.display()));
+        let message = format!("{} exists already", target.display());
+        return Err(Refusal::of(Field::Name, message));
     }
     prepare(&target)?;
 
@@ -192,7 +243,7 @@ pub fn create_with(
         Ok(()) => Ok(target),
         Err(e) => {
             made.remove();
-            Err(e)
+            Err(e.into())
         }
     }
 }
