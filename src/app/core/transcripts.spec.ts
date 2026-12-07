@@ -250,6 +250,69 @@ describe("Subagents", () => {
     expect(s.items().map((i) => i.kind)).toEqual(["prompt", "message"]);
   });
 
+  describe("messages of the main agent", () => {
+    const message = (uuid: string) => entry("user", [{ type: "text", text: uuid }], uuid);
+    const sendMain = (session: string, uuids: string[], fresh: boolean, truncated = false) =>
+      send(session, {
+        kind: "main_entries",
+        entries: uuids.map(message),
+        fresh,
+        truncated,
+      });
+    const shown = (s: Subagents) => s.mainEntries().map((e) => e.uuid);
+
+    it("asks for them only when told to and lists them in order", async () => {
+      tauri.answer("subagents_watch", () => true);
+      const s = create();
+      await s.follow("w1:p1", "S", { mainEntries: true });
+      expect(tauri.calls("subagents_watch")).toEqual([
+        { key: expect.any(String), terminalId: "w1:p1", mainEntries: true },
+      ]);
+      sendMain("S", ["u1", "u2"], true, true);
+      sendMain("S", ["u3"], false);
+      expect(shown(s)).toEqual(["u1", "u2", "u3"]);
+      expect(s.mainTruncated()).toBe(true);
+      expect(s.entries().size).toBe(0);
+    });
+
+    it("doubles none when the reader starts over or repeats itself", async () => {
+      tauri.answer("subagents_watch", () => true);
+      const s = create();
+      await s.follow("w1:p1", "S", { mainEntries: true });
+      sendMain("S", ["u1", "u2"], true, true);
+      sendMain("S", ["u2", "u3", "u3"], false);
+      expect(shown(s)).toEqual(["u1", "u2", "u3"]);
+      sendMain("S", ["u2", "u3", "u4"], true);
+      expect(shown(s)).toEqual(["u2", "u3", "u4"]);
+      expect(s.mainTruncated()).toBe(false);
+      sendMain("S", [], true);
+      expect(shown(s)).toEqual([]);
+    });
+
+    it("drops them with the session and takes none of the old one", async () => {
+      tauri.answer("subagents_watch", () => true);
+      const s = create();
+      await s.follow("w1:p1", "S", { mainEntries: true });
+      sendMain("S", ["u1"], true, true);
+      await s.follow("w1:p1", "S2", { mainEntries: true });
+      expect(shown(s)).toEqual([]);
+      expect(s.mainTruncated()).toBe(false);
+      sendMain("S", ["u2"], false);
+      sendMain("S2", ["u3"], true);
+      expect(shown(s)).toEqual(["u3"]);
+    });
+
+    it("starts a new watch when switched off and ignores what the old one still reports", async () => {
+      tauri.answer("subagents_watch", () => true);
+      const s = create();
+      await s.follow("w1:p1", "S", { mainEntries: true });
+      await s.follow("w1:p1", "S");
+      expect(tauri.calls("subagents_watch")).toHaveLength(2);
+      sendMain("S", ["u1"], true);
+      expect(shown(s)).toEqual([]);
+    });
+  });
+
   it("ignores events of another session and keeps a picked subagent", async () => {
     tauri.answer("subagents_watch", () => true);
     const s = create();
