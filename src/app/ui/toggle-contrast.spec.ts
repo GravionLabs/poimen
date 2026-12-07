@@ -65,6 +65,14 @@ describe("the rule of a set filter (#1832)", () => {
     expect(unlayered(helix)).not.toMatch(/\.hx-(button|select)/);
     expect(unlayered(styles)).toContain(".hx-select.app-filter-set {");
   });
+
+  it("draws the focus ring of a set select on keyboard focus only, not while its list is open", () => {
+    const rings = [...styles.matchAll(/([^{}]+)\{[^{}]*var\(--h-focus-ring-[^{}]*\}/g)]
+      .flatMap(([, selectors]) => selectors.replace(/\/\*[\s\S]*?\*\//g, "").split(","))
+      .map((selector) => selector.trim());
+    expect(rings).toContain(".hx-select.app-filter-set:has(.hx-select-trigger:focus-visible)");
+    expect(rings.filter((selector) => !selector.includes(":focus-visible"))).toEqual([]);
+  });
 });
 
 const LOOKS = [
