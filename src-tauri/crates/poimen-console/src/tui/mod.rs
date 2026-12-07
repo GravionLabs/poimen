@@ -31,10 +31,12 @@
 pub mod actions;
 pub mod attention;
 pub mod config;
+pub mod fuzzy;
 pub mod grid;
 pub mod input;
 pub mod palette;
 mod palette_input;
+pub mod recent;
 mod record;
 mod reload;
 pub mod screen;
@@ -42,6 +44,7 @@ pub mod sidebar;
 pub mod tree;
 pub mod view;
 
+use palette_input::started;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -718,7 +721,7 @@ fn on_input<B: Backend>(
             }
         }
         Routed::Split(direction) => split(app, client, tx, direction),
-        Routed::Palette => open_palette(app),
+        Routed::Palette => palette_input::open(app),
         Routed::ClosePane => {
             if let Some(id) = app.selected.clone()
                 && let Err(e) = client.close_terminal(&id)
@@ -823,6 +826,7 @@ fn new_tab(app: &mut App, client: &Client, tx: &Sender<Msg>) {
     };
     match client.create_tab(&params) {
         Ok((_, terminal)) => {
+            palette_input::remember(app);
             reload(app, client);
             focus_terminal(app, client, tx, &terminal.id);
         }
@@ -892,25 +896,6 @@ fn focused_space(app: &App) -> Option<(String, String, String)> {
     Some((id, space.cwd.clone(), space.name.clone()))
 }
 
-fn open_palette(app: &mut App) {
-    let space = focused_space(app);
-    let ctx = palette::Context {
-        space: space.is_some(),
-        terminal: app.selected.is_some(),
-        project: space
-            .as_ref()
-            .map(|(_, cwd, _)| actions::project_entries(cwd, home_path(app).as_deref()))
-            .unwrap_or_default(),
-    };
-    let (cwd, name) = space.map(|(_, cwd, name)| (cwd, name)).unwrap_or_default();
-    app.command_palette = Some(palette::Palette::open(
-        &ctx,
-        home_path(app).as_deref(),
-        (&cwd, &name),
-        app.selected_name().unwrap_or_default(),
-    ));
-}
-
 /// Closes the palette and shows `text` in the status line.
 fn finish(app: &mut App, text: impl Into<String>) {
     app.command_palette = None;
@@ -943,7 +928,7 @@ fn run_command(app: &mut App, client: &Client, tx: &Sender<Msg>, command: palett
                 return finish(app, "no space to rename");
             };
             match client.rename_space(&id, &name) {
-                Ok(_) => finish(app, format!("space renamed to {name}")),
+                Ok(_) => started(app, format!("space renamed to {name}")),
                 Err(e) => finish(app, format!("cannot rename the space: {e}")),
             }
             reload(app, client);
@@ -953,20 +938,20 @@ fn run_command(app: &mut App, client: &Client, tx: &Sender<Msg>, command: palett
                 return finish(app, "no space to close");
             };
             match client.close_space(&id) {
-                Ok(()) => finish(app, format!("space {name} closed")),
+                Ok(()) => started(app, format!("space {name} closed")),
                 Err(e) => finish(app, format!("cannot close the space: {e}")),
             }
         }
         Command::NewTab => {
-            app.command_palette = None;
             new_tab(app, client, tx);
+            app.command_palette = None;
         }
         Command::RenameTerminal(name) => {
             let Some(id) = app.selected.clone() else {
                 return finish(app, "no terminal to rename");
             };
             match client.rename_terminal(&id, &name) {
-                Ok(_) => finish(app, format!("terminal renamed to {name}")),
+                Ok(_) => started(app, format!("terminal renamed to {name}")),
                 Err(e) => finish(app, format!("cannot rename the terminal: {e}")),
             }
             reload(app, client);
@@ -976,7 +961,7 @@ fn run_command(app: &mut App, client: &Client, tx: &Sender<Msg>, command: palett
                 return finish(app, "no terminal to close");
             };
             match client.close_terminal(&id) {
-                Ok(()) => finish(app, "terminal closed"),
+                Ok(()) => started(app, "terminal closed"),
                 Err(e) => finish(app, format!("cannot close the terminal: {e}")),
             }
         }
@@ -997,7 +982,7 @@ fn create_space(app: &mut App, client: &Client, tx: &Sender<Msg>, params: SpaceC
         Ok(actions::Created::Space(c)) => {
             let first = c.tabs.first().map(|t| t.active_terminal.clone());
             let warning = c.warnings.first().map(|w| format!(" ({w})"));
-            finish(
+            started(
                 app,
                 format!(
                     "space {} created{}",
@@ -1043,30 +1028,14 @@ fn run_entry(
     );
     match result {
         Ok(actions::EntryResult::Done { terminal }) => {
-            finish(app, "done");
+            started(app, "done");
             show_terminal(app, client, tx, terminal);
         }
         Ok(actions::EntryResult::Agent(command)) => {
             let Some(id) = app.selected.clone() else {
                 return finish(app, "no terminal for the agent command");
             };
-            let note = match client.prompt_agent(&id, &command, Duration::from_millis(1500)) {
-                Ok(poimen_client::agent::PromptResult::Started(_)) => format!("sent {command}"),
-                Ok(poimen_client::agent::PromptResult::Stalled) => {
-                    format!("sent {command}; the agent has not reacted yet")
-                }
-                Ok(poimen_client::agent::PromptResult::Blocked) => {
-                    "the agent waits for you; nothing was sent".into()
-                }
-                Ok(poimen_client::agent::PromptResult::Working) => {
-                    "the agent is working; nothing was sent".into()
-                }
-                Ok(poimen_client::agent::PromptResult::NoAgent) => {
-                    "no agent in the focused terminal; nothing was sent".into()
-                }
-                Err(e) => format!("cannot send to the agent: {e}"),
-            };
-            finish(app, note);
+            palette_input::send_to_agent(app, client, &id, &command);
         }
         Ok(actions::EntryResult::Trust(prompt)) => {
             app.pending = Some((
@@ -1210,6 +1179,7 @@ fn task_started(
     tx: &Sender<Msg>,
     result: Result<(actions::Prepared, actions::Started), String>,
 ) {
+    palette_input::task_result(app, &result);
     match result {
         Ok((
             _,

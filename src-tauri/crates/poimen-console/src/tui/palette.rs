@@ -2,9 +2,10 @@
 //! TUI can do besides prefix keys, and the small dialogs behind an entry (a directory with
 //! completion, a name, a confirmation, the trust question, the issue and mode of a task).
 //!
-//! This file is the pure part: [`Palette`] is the state, `key` turns a key into a [`Out`] (close,
-//! or a [`Command`] the TUI carries out against the server), `draw` paints it. Nothing here talks
-//! to the server or the disk, except the directory completion (`complete_dirs`).
+//! This is the pure part: [`Palette`] is the state, `key` turns a key into a [`Out`] (close,
+//! or a [`Command`] the TUI carries out against the server), `view` paints it. Nothing here talks
+//! to the server or the disk, except the directory completion (`dirs`). The list is ranked by
+//! [`super::fuzzy`] and by what was used last (`super::recent` keeps that on disk).
 
 use std::path::{Path, PathBuf};
 
@@ -12,10 +13,16 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use poimen_core::github::OpenIssue;
 use poimen_core::project::{Entries, Entry, Target};
 use poimen_core::worktree::Issue;
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, Borders, Clear};
+
+use super::fuzzy::fuzzy_match;
+use super::recent::Used;
+
+mod dirs;
+mod view;
+
+use dirs::common_prefix;
+pub use dirs::{complete_dirs, expand_home, space_name_of};
+pub use view::{Lines, draw};
 
 /// What an entry of the list does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +35,23 @@ pub enum Action {
     CloseTerminal,
     Project(Entry),
     StartTask,
+}
+
+impl Action {
+    /// What the recently used list remembers: the action, not its label.
+    pub fn key(&self) -> String {
+        match self {
+            Action::NewSpace => "space:new".into(),
+            Action::RenameSpace => "space:rename".into(),
+            Action::CloseSpace => "space:close".into(),
+            Action::NewTab => "tab:new".into(),
+            Action::RenameTerminal => "terminal:rename".into(),
+            Action::CloseTerminal => "terminal:close".into(),
+            Action::StartTask => "task:start".into(),
+            Action::Project(Entry::Command { name }) => format!("project:{name}"),
+            Action::Project(Entry::Preset { name }) => format!("preset:{name}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +111,28 @@ pub fn items(ctx: &Context) -> Vec<Item> {
     out
 }
 
-/// Indices of `labels` that match `query`: every whitespace-separated word of the query is a
+/// The entries that match `query`, best first, as indices of `items` with the matched characters
+/// of their labels. `recent` (keys, last used first) breaks ties of the score, so it orders the
+/// whole list without a query; the order of `items` breaks the rest.
+pub fn rank(items: &[Item], query: &str, recent: &[String]) -> Vec<(usize, Vec<usize>)> {
+    let mut found: Vec<(f64, usize, usize, Vec<usize>)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let m = fuzzy_match(query, &item.label)?;
+            let key = item.action.key();
+            let age = recent.iter().position(|k| *k == key).unwrap_or(usize::MAX);
+            Some((m.score, age, i, m.positions))
+        })
+        .collect();
+    found.sort_by(|a, b| {
+        b.0.total_cmp(&a.0)
+            .then_with(|| (a.1, a.2).cmp(&(b.1, b.2)))
+    });
+    found.into_iter().map(|(_, _, i, p)| (i, p)).collect()
+}
+
+/// The issue search: indices of `labels` that match `query`: every whitespace-separated word of the query is a
 /// case-insensitive substring of the label. An empty query matches everything. Order is kept.
 pub fn filter(labels: &[String], query: &str) -> Vec<usize> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -199,6 +244,10 @@ pub struct Palette {
     space_cwd: String,
     space_name: String,
     terminal_name: String,
+    /// Keys of the recently used entries, last used first.
+    recent: Vec<String>,
+    /// The key of the entry that was picked from the list.
+    picked: Option<String>,
 }
 
 /// The longest entry list the dialog shows.
@@ -220,16 +269,47 @@ impl Palette {
             space_cwd: space.0.to_owned(),
             space_name: space.1.to_owned(),
             terminal_name: terminal_name.to_owned(),
+            recent: Vec::new(),
+            picked: None,
         }
+    }
+
+    /// Puts the recently used entries first (`recent`: their keys, last used first).
+    pub fn with_recent(mut self, recent: Vec<String>) -> Self {
+        self.recent = recent;
+        self
+    }
+
+    /// What to remember once the command of the picked entry was started.
+    pub fn used(&self) -> Option<Used> {
+        let key = self.picked.clone()?;
+        let of_project = key.starts_with("project:") || key.starts_with("preset:");
+        Some(Used {
+            dir: of_project.then(|| self.space_cwd.clone()),
+            key,
+        })
+    }
+
+    /// The directory of the space this palette was opened in, empty without one.
+    pub fn space_cwd(&self) -> &str {
+        &self.space_cwd
+    }
+
+    /// The keys of every entry this palette offers.
+    pub fn keys(&self) -> Vec<String> {
+        self.items.iter().map(|i| i.action.key()).collect()
     }
 
     /// The visible entries for the current filter.
     pub fn matches(&self) -> Vec<&Item> {
-        let labels: Vec<String> = self.items.iter().map(|i| i.label.clone()).collect();
-        filter(&labels, &self.query)
+        self.ranked()
             .into_iter()
-            .map(|i| &self.items[i])
+            .map(|(i, _)| &self.items[i])
             .collect()
+    }
+
+    fn ranked(&self) -> Vec<(usize, Vec<usize>)> {
+        rank(&self.items, &self.query, &self.recent)
     }
 
     pub fn query(&self) -> &str {
@@ -478,6 +558,7 @@ impl Palette {
                     .matches()
                     .get(self.selected)
                     .map(|i| i.action.clone())?;
+                self.picked = Some(action.key());
                 self.start(action)
             }
             View::Input { ask, text, .. } => {
@@ -593,227 +674,9 @@ impl Palette {
     }
 }
 
-/// The longest common prefix of `names`.
-fn common_prefix(names: &[String]) -> String {
-    let Some(first) = names.first() else {
-        return String::new();
-    };
-    let mut end = first.len();
-    for n in &names[1..] {
-        end = end.min(
-            first
-                .char_indices()
-                .zip(n.chars())
-                .take_while(|((_, a), b)| a == b)
-                .last()
-                .map(|((i, a), _)| i + a.len_utf8())
-                .unwrap_or(0),
-        );
-    }
-    first[..end].to_owned()
-}
-
-/// `~` and `~/…` expanded against `home`.
-pub fn expand_home(input: &str, home: Option<&Path>) -> String {
-    match (input, home) {
-        ("~", Some(h)) => h.display().to_string(),
-        (i, Some(h)) if i.starts_with("~/") => format!("{}/{}", h.display(), &i[2..]),
-        _ => input.to_owned(),
-    }
-}
-
-/// Directories matching a typed path, like the app's `list_dirs`: the subdirectories of the typed
-/// directory whose name starts with the typed rest (`/a/b` lists the entries of `/a` that start
-/// with `b`; `/a/` lists all of `/a`). Hidden ones only show when the rest starts with a dot.
-/// Sorted, at most `limit`; empty for a relative path.
-pub fn complete_dirs(input: &str, home: Option<&Path>, limit: usize) -> Vec<String> {
-    let expanded = expand_home(input, home);
-    if !Path::new(&expanded).is_absolute() {
-        return Vec::new();
-    }
-    let Some(slash) = expanded.rfind(['/', std::path::MAIN_SEPARATOR]) else {
-        return Vec::new();
-    };
-    let (parent, prefix) = (&expanded[..=slash], &expanded[slash + 1..]);
-    let Ok(read) = std::fs::read_dir(parent) else {
-        return Vec::new();
-    };
-    let mut dirs: Vec<String> = read
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.starts_with(prefix) && (prefix.starts_with('.') || !n.starts_with('.')))
-        .map(|n| format!("{parent}{n}"))
-        .collect();
-    dirs.sort();
-    dirs.truncate(limit);
-    dirs
-}
-
-/// The name of a space created for `cwd`: its last path segment.
-pub fn space_name_of(cwd: &str) -> String {
-    Path::new(cwd.trim_end_matches('/'))
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| cwd.to_owned())
-}
-
-/// The lines the dialog shows: a title line, an input line (empty when there is none) and the
-/// rows with the selected one's index.
-pub struct Lines {
-    pub title: String,
-    pub input: Option<String>,
-    pub rows: Vec<String>,
-    pub selected: usize,
-}
-
-impl Palette {
-    pub fn lines(&self) -> Lines {
-        let rows = |v: Vec<String>, selected: usize| (v, selected);
-        let (title, input, (rows, selected)) = match &self.view {
-            View::List => (
-                "Command palette".to_owned(),
-                Some(self.query.clone()),
-                rows(
-                    self.matches().iter().map(|i| i.label.clone()).collect(),
-                    self.selected,
-                ),
-            ),
-            View::Input {
-                ask,
-                text,
-                completions,
-                chosen,
-                ..
-            } => (
-                match ask {
-                    Ask::NewSpace => "New space: directory (Tab completes)",
-                    Ask::RenameSpace => "Rename space",
-                    Ask::RenameTerminal => "Rename terminal",
-                }
-                .to_owned(),
-                Some(text.clone()),
-                rows(completions.clone(), *chosen),
-            ),
-            View::Confirm { text, .. } => (text.clone(), None, rows(Vec::new(), 0)),
-            View::Trust(p) => {
-                // The directory is a row: in the title a long one would cut off the keys.
-                let mut v = vec![p.root.clone(), format!("hash {}", p.hash)];
-                v.extend(p.commands.iter().cloned());
-                (
-                    "Trust? It runs these commands. [t] trust  [w] without commands  [Esc] cancel"
-                        .to_owned(),
-                    None,
-                    rows(v, usize::MAX),
-                )
-            }
-            View::Busy(text) => (text.clone(), None, rows(Vec::new(), 0)),
-            View::Issues {
-                all,
-                query,
-                selected,
-                ..
-            } => {
-                let found = Self::issue_matches(all, query);
-                let list = found
-                    .iter()
-                    .map(|&i| {
-                        let it = &all[i];
-                        match &it.level {
-                            Some(l) => format!("#{} [{l}] {}", it.number, it.title),
-                            None => format!("#{} {}", it.number, it.title),
-                        }
-                    })
-                    .collect();
-                (
-                    format!("Start task: issue ({} open)", all.len()),
-                    Some(query.clone()),
-                    rows(list, *selected),
-                )
-            }
-            View::Modes {
-                issue,
-                modes,
-                selected,
-            } => (
-                format!("Start task #{}: mode", issue.nr),
-                None,
-                rows(modes.clone(), *selected),
-            ),
-        };
-        Lines {
-            title,
-            input,
-            rows,
-            selected,
-        }
-    }
-}
-
-/// Paints the dialog over `area` (the whole window).
-pub fn draw(f: &mut Frame, area: Rect, palette: &Palette) {
-    let lines = palette.lines();
-    let width = area.width.saturating_sub(4).clamp(1, 90);
-    let shown = lines.rows.len().min(MAX_ROWS);
-    let body = u16::try_from(shown).unwrap_or(0) + u16::from(lines.input.is_some());
-    let height = (body + 3).min(area.height);
-    let rect = Rect::new(
-        area.x + area.width.saturating_sub(width) / 2,
-        area.y + area.height.saturating_sub(height) / 4,
-        width.min(area.width),
-        height,
-    );
-    f.render_widget(Clear, rect);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan))
-        .title(lines.title.clone());
-    let inner = block.inner(rect);
-    f.render_widget(block, rect);
-    let buf = f.buffer_mut();
-    let mut y = inner.y;
-    if let Some(input) = &lines.input {
-        buf.set_stringn(
-            inner.x,
-            y,
-            format!("> {input}"),
-            usize::from(inner.width),
-            Style::default(),
-        );
-        f.set_cursor_position((
-            inner
-                .x
-                .saturating_add(u16::try_from(input.chars().count() + 2).unwrap_or(u16::MAX))
-                .min(inner.right().saturating_sub(1)),
-            y,
-        ));
-        y += 1;
-    }
-    let buf = f.buffer_mut();
-    // Keep the selected row in view.
-    let first = lines.selected.saturating_sub(shown.saturating_sub(1));
-    let first = if lines.selected == usize::MAX {
-        0
-    } else {
-        first
-    };
-    for (i, row) in lines.rows.iter().enumerate().skip(first).take(shown) {
-        if y >= inner.bottom() {
-            break;
-        }
-        let style = if i == lines.selected {
-            Style::default().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::default()
-        };
-        buf.set_style(Rect::new(inner.x, y, inner.width, 1), style);
-        buf.set_stringn(inner.x, y, row, usize::from(inner.width), style);
-        y += 1;
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::dirs::tests::Dirs;
     use super::*;
     use poimen_core::project::CommandInfo;
 
@@ -892,17 +755,106 @@ mod tests {
     }
 
     #[test]
-    fn filtering_matches_every_word_in_any_case_and_keeps_the_order() {
+    fn filtering_matches_characters_in_order_in_any_case() {
         let mut p = open(&ctx());
-        type_text(&mut p, "CLOSE sp");
+        type_text(&mut p, "SPcl");
         assert_eq!(labels(&p), ["Space: Close"]);
-        let mut p = open(&ctx());
-        type_text(&mut p, "pro");
-        assert_eq!(labels(&p), ["Project: test", "Project: review (agent)"]);
         let mut p = open(&ctx());
         type_text(&mut p, "zzz");
         assert!(p.matches().is_empty());
         assert_eq!(press(&mut p, KeyCode::Enter), None);
+    }
+
+    fn commands(names: &[&str]) -> Context {
+        Context {
+            space: true,
+            terminal: false,
+            project: Entries {
+                commands: names
+                    .iter()
+                    .map(|n| CommandInfo {
+                        name: (*n).into(),
+                        target: Target::Terminal,
+                    })
+                    .collect(),
+                presets: vec![],
+                locked: false,
+            },
+        }
+    }
+
+    #[test]
+    fn the_best_match_is_first_selected_and_highlighted() {
+        let mut p = open(&commands(&["idle", "deliver-log", "dlq", "model"]));
+        press(&mut p, KeyCode::Down);
+        type_text(&mut p, "dl");
+        let lines = p.lines();
+        assert_eq!(
+            lines.rows,
+            [
+                "Project: dlq",
+                "Project: deliver-log",
+                "Project: idle",
+                "Project: model",
+            ]
+        );
+        assert_eq!(lines.selected, 0);
+        // The word starts of `deliver-log`, not the `l` of `deliver`.
+        assert_eq!(lines.matched[1], [9, 17]);
+    }
+
+    #[test]
+    fn equal_scores_keep_the_order_of_the_entries_unless_one_was_used() {
+        let ctx = commands(&["aa-x", "aa-y"]);
+        let mut p = open(&ctx);
+        type_text(&mut p, "aa");
+        assert_eq!(labels(&p)[..2], ["Project: aa-x", "Project: aa-y"]);
+        let mut p = open(&ctx).with_recent(vec!["project:aa-y".into()]);
+        type_text(&mut p, "aa");
+        assert_eq!(labels(&p)[..2], ["Project: aa-y", "Project: aa-x"]);
+        // A better score beats the last use.
+        let mut p = open(&ctx).with_recent(vec!["project:aa-y".into()]);
+        type_text(&mut p, "aax");
+        assert_eq!(labels(&p), ["Project: aa-x"]);
+        let mut p = open(&commands(&["model", "dlq"])).with_recent(vec!["project:model".into()]);
+        type_text(&mut p, "dl");
+        assert_eq!(labels(&p), ["Project: dlq", "Project: model"]);
+    }
+
+    #[test]
+    fn without_a_query_the_used_entries_come_first_last_used_on_top() {
+        let recent = ["preset:duo", "project:gone", "tab:new"].map(String::from);
+        let p = open(&ctx()).with_recent(recent.to_vec());
+        assert_eq!(
+            labels(&p)[..4],
+            ["Preset: duo", "Tab: New", "Space: New", "Space: Rename"]
+        );
+        assert_eq!(labels(&p).len(), 10);
+        assert!(p.lines().matched.iter().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn the_picked_entry_is_what_gets_remembered() {
+        let mut p = open(&ctx());
+        assert_eq!(p.used(), None);
+        type_text(&mut p, "review");
+        press(&mut p, KeyCode::Enter);
+        assert_eq!(
+            p.used(),
+            Some(Used {
+                key: "project:review".into(),
+                dir: Some("/work/app".into())
+            })
+        );
+        let mut p = open(&ctx());
+        press(&mut p, KeyCode::Enter);
+        assert_eq!(
+            p.used(),
+            Some(Used {
+                key: "space:new".into(),
+                dir: None
+            })
+        );
     }
 
     #[test]
@@ -955,7 +907,7 @@ mod tests {
     #[test]
     fn rename_asks_for_the_name_prefilled_and_sends_it() {
         let mut p = open(&ctx());
-        type_text(&mut p, "rename sp");
+        type_text(&mut p, "spren");
         assert_eq!(press(&mut p, KeyCode::Enter), None);
         assert_eq!(p.lines().input.as_deref(), Some("app"));
         type_text(&mut p, "2");
@@ -965,7 +917,7 @@ mod tests {
         );
         // An empty name is not sent.
         let mut p = open(&ctx());
-        type_text(&mut p, "rename te");
+        type_text(&mut p, "terren");
         press(&mut p, KeyCode::Enter);
         for _ in 0..5 {
             press(&mut p, KeyCode::Backspace);
@@ -976,7 +928,7 @@ mod tests {
     #[test]
     fn closing_asks_first() {
         let mut p = open(&ctx());
-        type_text(&mut p, "close sp");
+        type_text(&mut p, "spclo");
         assert_eq!(press(&mut p, KeyCode::Enter), None);
         assert!(p.lines().title.contains("Close space \"app\""));
         assert_eq!(press(&mut p, KeyCode::Char('x')), None);
@@ -985,74 +937,17 @@ mod tests {
             Some(Out::Run(Command::CloseSpace))
         );
         let mut p = open(&ctx());
-        type_text(&mut p, "close te");
+        type_text(&mut p, "terclo");
         press(&mut p, KeyCode::Enter);
         assert_eq!(press(&mut p, KeyCode::Char('n')), Some(Out::Close));
     }
 
-    struct Dirs(PathBuf);
-    impl Dirs {
-        fn new(name: &str) -> Self {
-            let d =
-                std::env::temp_dir().join(format!("poimen-palette-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&d);
-            for sub in ["alpha", "alps", "beta", ".hidden"] {
-                std::fs::create_dir_all(d.join(sub)).unwrap();
-            }
-            std::fs::write(d.join("alfile"), "").unwrap();
-            Self(d)
-        }
-    }
-    impl Drop for Dirs {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn directory_completion_lists_matching_visible_directories_only() {
-        let d = Dirs::new("list");
-        let base = d.0.display().to_string();
-        assert_eq!(
-            complete_dirs(&format!("{base}/al"), None, 10),
-            [format!("{base}/alpha"), format!("{base}/alps")]
-        );
-        assert_eq!(
-            complete_dirs(&format!("{base}/"), None, 10),
-            [
-                format!("{base}/alpha"),
-                format!("{base}/alps"),
-                format!("{base}/beta")
-            ]
-        );
-        assert_eq!(
-            complete_dirs(&format!("{base}/."), None, 10),
-            [format!("{base}/.hidden")]
-        );
-        assert_eq!(complete_dirs(&format!("{base}/"), None, 2).len(), 2);
-        assert!(complete_dirs("relative/x", None, 10).is_empty());
-        assert!(complete_dirs(&format!("{base}/nope/"), None, 10).is_empty());
-    }
-
-    #[test]
-    fn home_is_expanded_in_completion_and_in_the_result() {
-        let d = Dirs::new("home");
-        let home = d.0.clone();
-        assert_eq!(
-            complete_dirs("~/be", Some(&home), 10),
-            [format!("{}/beta", home.display())]
-        );
-        assert_eq!(expand_home("~", Some(&home)), home.display().to_string());
-        assert_eq!(expand_home("~x", Some(&home)), "~x");
-        assert_eq!(expand_home("~/a", None), "~/a");
-    }
-
     #[test]
     fn new_space_completes_with_tab_and_sends_the_directory() {
-        let d = Dirs::new("newspace");
+        let d = Dirs::new();
         let base = d.0.display().to_string();
         let mut p = Palette::open(&ctx(), None, (&format!("{base}/beta"), "beta"), "sh");
-        type_text(&mut p, "new sp");
+        type_text(&mut p, "spnew");
         assert_eq!(press(&mut p, KeyCode::Enter), None);
         // Starts in the parent of the focused space.
         assert_eq!(p.lines().input, Some(format!("{base}/")));
@@ -1074,23 +969,14 @@ mod tests {
 
     #[test]
     fn tab_extends_to_the_common_prefix() {
-        let d = Dirs::new("common");
+        let d = Dirs::new();
         let base = d.0.display().to_string();
         let mut p = Palette::open(&ctx(), None, (&format!("{base}/beta"), "beta"), "sh");
-        type_text(&mut p, "new sp");
+        type_text(&mut p, "spnew");
         press(&mut p, KeyCode::Enter);
         type_text(&mut p, &format!("{base}/a"));
         press(&mut p, KeyCode::Tab);
         assert_eq!(p.lines().input, Some(format!("{base}/alp/")));
-    }
-
-    #[test]
-    fn common_prefix_handles_empty_one_and_diverging_names() {
-        let s = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        assert_eq!(common_prefix(&[]), "");
-        assert_eq!(common_prefix(&s(&["abc"])), "abc");
-        assert_eq!(common_prefix(&s(&["abc", "abd", "ab"])), "ab");
-        assert_eq!(common_prefix(&s(&["x", "y"])), "");
     }
 
     #[test]
