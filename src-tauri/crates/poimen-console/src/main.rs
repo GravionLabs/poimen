@@ -150,6 +150,17 @@ fn main() -> ExitCode {
         }
         Ok(Command::Integration(i)) => integration(&i),
         Ok(Command::Doctor { json, bundle }) => doctor(json, bundle.as_deref()),
+        Ok(Command::Limits { json }) => {
+            let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
+            let out = &mut std::io::stdout();
+            match commands::limits(&target.client(), home.as_deref(), json, out) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(commands::Failure(m)) => {
+                    poimen_console::note!("poimen: {m}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Ok(Command::Request(r)) => {
             let client = target.client();
             match commands::run(&client, &r, commands::PROMPT_WAIT, &mut std::io::stdout()) {
