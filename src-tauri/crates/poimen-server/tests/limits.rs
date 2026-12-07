@@ -17,6 +17,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{ClientInfo, ClientKind, Event, LimitsSnapshot, TerminalCreate};
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
+use poimen_server::report::{Plan, plan};
 use poimen_server::{Config, PtyHost, Server};
 
 /// Answers a fixed use per directory and counts the logins it was asked for.
@@ -373,4 +374,119 @@ fn the_default_logins_of_claude_and_copilot_are_read_apart() {
     let copilot = snap.find("copilot", "default").unwrap();
     assert_eq!(copilot.error.as_deref(), Some("gh is not installed"));
     assert_eq!(snap.find("claude", "default").unwrap().error, None);
+}
+
+#[test]
+fn a_report_updates_an_account_until_the_endpoint_is_read_again() {
+    let dir = ServerDir::new("poimen-limits-report-");
+    let home = dir.join("home");
+    let config_path = poimen_core::settings::config_path(&home);
+    std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &config_path,
+        r#"{"accounts":{"claude":[{"name":"work","dir":"~/work"}]}}"#,
+    )
+    .unwrap();
+    let config = Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: Some(home.clone()),
+        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+    };
+    let server = Server::bind(config.clone()).unwrap();
+    server.set_limit_source(Arc::new(Window5h {
+        percent: Mutex::new(40.0),
+        resets_at: None,
+    }));
+    let sweep = server.limits_sweeper();
+    dir.serve(server);
+    let client = Client::new(&config.socket);
+    let space = client
+        .create_space("api", &home.display().to_string())
+        .unwrap();
+    let terminal = client
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec!["sh".into()]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    client
+        .request(
+            "terminal.set_account",
+            serde_json::json!({"terminal_id": terminal, "agent": "claude", "account": "work"}),
+        )
+        .unwrap();
+    let events = client
+        .subscribe_as(Some(ClientInfo {
+            kind: ClientKind::App,
+            pid: std::process::id(),
+        }))
+        .unwrap();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for event in events.flatten() {
+            if event == (Event::LimitsChanged {}) {
+                let _ = tx.send(());
+            }
+        }
+    });
+    let now = Instant::now();
+    sweep(now);
+    changed(&rx);
+
+    // As the CLI sends it, now.
+    let report = |args: &[&str], utilization: f64| {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let input = format!(r#"{{"five_hour":{{"utilization":{utilization}}}}}"#);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos() as u64;
+        let Plan::Call { method, params } = plan(&args, None, nanos, &input).unwrap() else {
+            panic!("expected a call");
+        };
+        client.request(method, params)
+    };
+    let used = |account: &str| {
+        let snap = client.limits().unwrap();
+        snap.find("claude", account).unwrap().readings[0].utilization
+    };
+
+    report(&["limits", "--terminal", &terminal], 0.9).unwrap();
+    changed(&rx);
+    assert_eq!((used("work"), used("default")), (Some(0.9), Some(0.4)));
+    report(&["limits"], 0.8).unwrap();
+    changed(&rx);
+    assert_eq!((used("work"), used("default")), (Some(0.9), Some(0.8)));
+    // `--account` wins over the terminal.
+    report(
+        &["limits", "--terminal", &terminal, "--account", "default"],
+        0.7,
+    )
+    .unwrap();
+    changed(&rx);
+    assert_eq!((used("work"), used("default")), (Some(0.9), Some(0.7)));
+
+    assert!(report(&["limits", "--account", "ghost"], 0.1).is_err());
+    assert!(report(&["limits", "--terminal", "t99"], 0.1).is_err());
+    assert_eq!(client.limits().unwrap().accounts.len(), 2);
+    assert_eq!((used("work"), used("default")), (Some(0.9), Some(0.7)));
+
+    // An old report changes nothing.
+    client
+        .request(
+            "limits.report",
+            serde_json::json!({"read_at": 1, "windows": [{"window": "five_hour", "utilization": 0.1}]}),
+        )
+        .unwrap();
+    assert_eq!(used("default"), Some(0.7));
+
+    // The endpoint takes over again.
+    sweep(now + Duration::from_secs(301));
+    changed(&rx);
+    assert_eq!((used("work"), used("default")), (Some(0.4), Some(0.4)));
 }

@@ -53,6 +53,11 @@ fn windows() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     CLAUDE_WINDOWS.iter().chain([&COPILOT_WINDOW])
 }
 
+/// Whether `key` is the JSON key of a Claude window.
+pub fn is_claude_window(key: &str) -> bool {
+    CLAUDE_WINDOWS.iter().any(|(k, _)| *k == key)
+}
+
 /// The JSON key of the window shown as `label` (`5h` is `five_hour`); the label when unknown.
 pub fn window_key(label: &str) -> &str {
     windows()
