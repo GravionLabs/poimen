@@ -2,7 +2,9 @@
 //! when the app closes. Each terminal's PTY and child live in a `poimen-pty-host` of its own,
 //! which the server reads as a client (`host.rs`, ADR 0009). One server per user listens on a
 //! local socket (Unix socket, named pipe on Windows; `docs/protocol.md`). It keeps spaces (name,
-//! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`). Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
+//! cwd) with terminals, and per space the tabs in order with a split tree each (`tabs.rs`).
+//! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
+//! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
 mod adopt;
 mod agent_state;
 mod awake;
@@ -56,6 +58,7 @@ mod store;
 mod stream;
 mod tab_ops;
 mod tokens;
+use records::records_event;
 use tab_ops::{drop_terminal, publish_all};
 use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
@@ -1805,14 +1808,6 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
     // the status comes back after a restart.
     shared.persist(&inner);
     Ok(json!({ "accepted": true }))
-}
-
-/// The event for the child records of a terminal (#684): the whole list.
-fn records_event(entry: &TerminalEntry) -> Event {
-    Event::TerminalRecordsChanged {
-        terminal_id: entry.info.id.clone(),
-        records: entry.info.records.clone(),
-    }
 }
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {

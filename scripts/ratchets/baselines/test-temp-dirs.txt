@@ -2,4 +2,3 @@ src-tauri/crates/poimen-client/src/ssh/mux.rs	1
 src-tauri/crates/poimen-console/src/doctor/bundle.rs	1
 src-tauri/crates/poimen-console/src/remote.rs	1
 src-tauri/crates/poimen-console/src/tui/actions.rs	1
-src-tauri/crates/poimen-server/src/report.rs	1
