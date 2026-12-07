@@ -32,9 +32,17 @@ export function withAccount(title: string, account: string | undefined): string 
   return account ? `${title} · account ${account}` : title;
 }
 
-/** The tooltip of a tab: the title with the account, the silent time, a warning with its message and the ports (#1376). */
-export function tabMarks(title: string, pane: Terminal | undefined, now: number): string {
-  const silent = withSilent(withAccount(title, pane?.account), pane?.agent_silent_since, now);
+/** The tooltip of a tab: the title with the account, the pause (#1512), the silent time, a warning with its message and the ports (#1376). */
+export function tabMarks(
+  title: string,
+  pane: Terminal | undefined,
+  now: number,
+  limits?: { pausedText(pane: Terminal | undefined, now: number): string | undefined },
+): string {
+  const named = withAccount(title, pane?.account);
+  const paused = limits?.pausedText(pane, now);
+  const held = paused ? `${named} · ${paused}` : named;
+  const silent = withSilent(held, pane?.agent_silent_since, now);
   return withPorts(withWarning(silent, pane?.agent_tone !== undefined, pane?.agent_message), pane);
 }
 

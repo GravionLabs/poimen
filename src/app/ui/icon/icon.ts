@@ -191,6 +191,8 @@ const STROKES = {
     "M6 6h.01",
     "M6 18h.01",
   ],
+  // Lucide "pause": an agent held at a usage limit (#1512).
+  pause: ["M6 4h3v16H6z", "M15 4h3v16h-3z"],
   // Lucide "loader-circle": a running operation. It spins (`icon.html`).
   loader: ["M21 12a9 9 0 1 1-6.219-8.56"],
 } as const;

@@ -6,6 +6,7 @@ import { paneWarning, type Terminal } from "../core/snapshot";
 import { stateText } from "../core/state-text";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { ModelBars } from "../ui/model-bars/model-bars";
+import { PauseIcon } from "../ui/pause/pause-icon";
 
 /**
  * The marks before the label of a terminal tab: the state, the kind, the machine mark of a remote
@@ -14,7 +15,7 @@ import { ModelBars } from "../ui/model-bars/model-bars";
  */
 @Component({
   selector: "app-tab-head",
-  imports: [Icon, HxTooltip, ModelBars],
+  imports: [Icon, HxTooltip, ModelBars, PauseIcon],
   templateUrl: "./tab-head.html",
   // The marks stay flex items of the tab.
   styles: `

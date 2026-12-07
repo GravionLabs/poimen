@@ -1,4 +1,5 @@
-//! `limits.get` and `limits.changed` (ADR 0033, #1509) with a stubbed source: no network.
+//! `limits.get`, `limits.changed` (ADR 0033, #1509) and `limits.release` (#1512) with a stubbed
+//! source: no network.
 
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
-use poimen_client::protocol::{ClientInfo, ClientKind, Event, LimitsSnapshot};
+use poimen_client::protocol::{ClientInfo, ClientKind, Event, LimitsSnapshot, TerminalCreate};
 use poimen_core::usage::{Login, Window};
 use poimen_server::limits::LimitSource;
 use poimen_server::{Config, PtyHost, Server};
@@ -123,4 +124,178 @@ fn the_readings_of_every_account_are_answered_and_a_change_is_announced() {
         serde_json::from_value(client.request("limits.get", serde_json::json!({})).unwrap())
             .unwrap();
     assert_eq!(snap.accounts[2].readings[0].utilization, Some(0.55));
+}
+
+/// A 5-hour window at the set use, without a reset time or with a far one.
+struct Window5h {
+    percent: Mutex<f64>,
+    resets_at: Option<&'static str>,
+}
+
+impl LimitSource for Window5h {
+    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+        Ok(vec![Window {
+            label: "5h".into(),
+            used_percent: Some(*self.percent.lock().unwrap()),
+            resets_at: self.resets_at.map(str::to_owned),
+        }])
+    }
+}
+
+/// A server with the pause on and two terminals, read once.
+struct Paused {
+    _dir: ServerDir,
+    client: Client,
+    sweep: Box<dyn Fn(Instant) + Send + Sync>,
+    terminals: [String; 2],
+    changed: std::sync::mpsc::Receiver<()>,
+}
+
+fn paused_server(source: Arc<Window5h>) -> Paused {
+    let dir = ServerDir::new("poimen-release-");
+    let home = dir.join("home");
+    let config_path = poimen_core::settings::config_path(&home);
+    std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+    std::fs::write(&config_path, r#"{"limits":{"pause":{"enabled":true}}}"#).unwrap();
+    let config = Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: Some(home.clone()),
+        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+    };
+    let server = Server::bind(config.clone()).unwrap();
+    server.set_limit_source(source);
+    let sweep: Box<dyn Fn(Instant) + Send + Sync> = Box::new(server.limits_sweeper());
+    dir.serve(server);
+    let client = Client::new(&config.socket);
+    let space = client
+        .create_space("api", &home.display().to_string())
+        .unwrap();
+    let terminals = [(); 2].map(|()| {
+        client
+            .create_terminal(&TerminalCreate {
+                space_id: space.id.clone(),
+                command: Some(vec!["sh".into()]),
+                ..Default::default()
+            })
+            .unwrap()
+            .id
+    });
+    let events = client
+        .subscribe_as(Some(ClientInfo {
+            kind: ClientKind::App,
+            pid: std::process::id(),
+        }))
+        .unwrap();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for event in events.flatten() {
+            if event == (Event::LimitsChanged {}) {
+                let _ = tx.send(());
+            }
+        }
+    });
+    sweep(Instant::now());
+    changed(&rx);
+    Paused {
+        _dir: dir,
+        client,
+        sweep,
+        terminals,
+        changed: rx,
+    }
+}
+
+fn changed(rx: &std::sync::mpsc::Receiver<()>) {
+    rx.recv_timeout(Duration::from_secs(10))
+        .expect("limits.changed");
+}
+
+fn decision(client: &Client, terminal_id: &str) -> String {
+    let answer = client
+        .request(
+            "limits.hold",
+            serde_json::json!({"terminal_id": terminal_id}),
+        )
+        .unwrap();
+    answer["decision"].as_str().unwrap().to_owned()
+}
+
+fn paused(client: &Client, terminal_id: &str) -> bool {
+    let all = client.list_terminals(None).unwrap();
+    all.iter()
+        .find(|t| t.id == terminal_id)
+        .unwrap()
+        .paused
+        .is_some()
+}
+
+#[test]
+fn a_released_terminal_is_not_held_again_before_the_reset() {
+    let source = Arc::new(Window5h {
+        percent: Mutex::new(95.0),
+        resets_at: Some("2099-06-15T12:00:00Z"),
+    });
+    let Paused {
+        _dir,
+        client,
+        terminals: [one, two],
+        changed: rx,
+        ..
+    } = paused_server(source);
+    for terminal in [&one, &two] {
+        assert_eq!(decision(&client, terminal), "hold");
+        changed(&rx);
+    }
+
+    client.limits_release(&one).unwrap();
+    changed(&rx);
+    assert!(!paused(&client, &one), "the mark goes with the release");
+    assert_eq!(decision(&client, &one), "go");
+    assert_eq!(decision(&client, &one), "go");
+    assert!(!paused(&client, &one));
+    // The other terminal of the account is still held.
+    assert_eq!(decision(&client, &two), "hold");
+    assert!(paused(&client, &two));
+
+    assert!(client.limits_release("t99").is_err());
+}
+
+#[test]
+fn a_release_ends_with_the_reset_of_its_window() {
+    let source = Arc::new(Window5h {
+        percent: Mutex::new(95.0),
+        resets_at: None,
+    });
+    let Paused {
+        _dir,
+        client,
+        sweep,
+        terminals: [one, two],
+        changed: rx,
+    } = paused_server(source.clone());
+    // A release of a terminal that is not held does nothing.
+    client.limits_release(&two).unwrap();
+    assert_eq!(decision(&client, &two), "hold");
+    changed(&rx);
+
+    assert_eq!(decision(&client, &one), "hold");
+    changed(&rx);
+    client.limits_release(&one).unwrap();
+    changed(&rx);
+    assert_eq!(decision(&client, &one), "go");
+
+    // The window resets.
+    *source.percent.lock().unwrap() = 3.0;
+    let later = Instant::now() + Duration::from_secs(301);
+    sweep(later);
+    assert_eq!(decision(&client, &one), "go");
+
+    // At the threshold again: held again.
+    *source.percent.lock().unwrap() = 96.0;
+    sweep(later + Duration::from_secs(301));
+    assert_eq!(decision(&client, &one), "hold");
+    assert!(paused(&client, &one));
 }

@@ -550,3 +550,23 @@ describe("DEFAULT_SIDEBAR_ROWS (#1075, #1111)", () => {
     ]);
   });
 });
+
+describe("a paused agent (#1512)", () => {
+  const lines = [[{ token: "state_icon" }, { token: "name" }, { token: "state_text" }]];
+  const render = (pane: Partial<Terminal>) => {
+    const r = row({ pane: { agent_status: "working", ...pane } });
+    return renderRow("agent", lines, r, spaceContext(space([r])))[0];
+  };
+
+  it("reads paused and does not spin", () => {
+    const [dot, , state] = render({ paused: { window: "five_hour" } });
+    expect(dot).toMatchObject({ kind: "dot", paused: true });
+    expect(state.text).toBe("paused");
+  });
+
+  it("reads as working again without the mark", () => {
+    const [dot, , state] = render({});
+    expect(dot.paused).toBeUndefined();
+    expect(state.text).toBe("working");
+  });
+});

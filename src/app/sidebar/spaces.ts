@@ -291,6 +291,8 @@ export interface Segment {
   kind: "dot" | "name" | "state" | "text";
   text: string;
   status: AgentStatus;
+  /** A dot of a paused agent (#1512): it does not spin. */
+  paused?: boolean;
   /** `done` with the tone `warning` (#1152): the dot is drawn as a warning and has a text alternative. */
   warning?: boolean;
   bold: boolean;
@@ -342,6 +344,7 @@ export function renderRow(
       case "name":
         return name;
       case "state_text":
+        if (pane?.pane.paused) return "paused";
         if (pane?.pane.hibernated) return pane.pane.ended ? "ended, can resume" : "hibernated";
         return stateLabel(
           status,
@@ -402,7 +405,8 @@ export function renderRow(
       for (const { token, bold, dim } of spec) {
         const base = { status, warning, bold: bold === true, dim: dim === true };
         if (token === "state_icon") {
-          out.push({ ...base, kind: "dot", text: "", sep: false });
+          const paused = pane?.pane.paused ? true : undefined;
+          out.push({ ...base, kind: "dot", text: "", sep: false, paused });
           continue;
         }
         if (token === "issue") {

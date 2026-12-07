@@ -38,6 +38,7 @@ import { Keymap } from "../core/keymap";
 import { UiState } from "../core/ui-state";
 import { TerminalSession, TerminalStreamService } from "../core/terminal-stream";
 import { PromptBar } from "../prompt-bar/prompt-bar";
+import { PauseBanner } from "../ui/pause/pause-banner";
 import { fileLinkMenu, FileLinkActions } from "./file-link-actions";
 import { fileLinkProvider, offersFileLinks, type FileLinkTarget } from "./file-links";
 import { ContextMenu } from "../ui/context-menu/context-menu";
@@ -96,16 +97,14 @@ function ansiColors(
   return colors;
 }
 
-/**
- * The live terminal of a tab: it exists while visible and, `hidden`, for a short time after
- * (`HiddenViews`); destroying it closes the stream and disposes xterm, the terminal keeps running.
- */
+// The live terminal of a tab: it exists while visible and, `hidden`, for a short time after
+// (`HiddenViews`); destroying it closes the stream and disposes xterm, the terminal keeps running.
 /** Limits of the inline image addon (`pixelLimit` per image, `storageLimit` in MB). */
 export const IMAGE_OPTIONS = { pixelLimit: 16_777_216, storageLimit: 32 };
 
 @Component({
   selector: "app-terminal-view",
-  imports: [HxButton, HxTooltip, PromptBar, Icon, ContextMenu, HxField, HxInput],
+  imports: [HxButton, HxTooltip, PauseBanner, PromptBar, Icon, ContextMenu, HxField, HxInput],
   templateUrl: "./terminal-view.html",
   styleUrl: "./terminal-view.css",
   changeDetection: ChangeDetectionStrategy.OnPush,

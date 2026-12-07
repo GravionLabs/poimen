@@ -17,7 +17,7 @@ use poimen_core::limit_gate::{self, StartGate};
 use poimen_core::usage::{self, Login, Window};
 use poimen_protocol::{
     AccountLimits, AgentStatus, DEFAULT_ACCOUNT, Event, LimitReading, LimitsHold, LimitsHoldAnswer,
-    LimitsSnapshot, Paused, TerminalStatus,
+    LimitsRelease, LimitsSnapshot, Paused, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
@@ -53,8 +53,8 @@ impl LimitSource for Endpoint {
 /// The readings and the source they come from.
 pub(crate) struct Limits {
     state: Mutex<State>,
-    /// When a hook that holds last asked, by terminal id. Taken after `Shared::inner`.
-    holds: Mutex<HashMap<String, Instant>>,
+    /// The held and the released terminals. Taken after `Shared::inner`.
+    holds: Mutex<Holds>,
     pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
 
@@ -66,6 +66,14 @@ impl Default for Limits {
             source: RwLock::new(Arc::new(Endpoint)),
         }
     }
+}
+
+#[derive(Default)]
+struct Holds {
+    /// When a hook that holds last asked, by terminal id.
+    asked: HashMap<String, Instant>,
+    /// The pause the user ended early (`limits.release`), by terminal id.
+    released: HashMap<String, Paused>,
 }
 
 #[derive(Default)]
@@ -249,7 +257,7 @@ fn is_on(login: &Login, config_dir: Option<&str>, home: &Path) -> bool {
     let default = home.join(".claude");
     let expected = match login {
         Login::Dir(dir) => dir.as_path(),
-        Login::Default | Login::Process => &default,
+        Login::Default => &default,
     };
     config_dir.map_or(default.as_path(), Path::new) == expected
 }
@@ -276,8 +284,29 @@ impl Shared {
             LimitsHoldAnswer::Hold(paused) => Some(paused.clone()),
             LimitsHoldAnswer::Go { .. } => None,
         };
-        self.mark_paused(&p.terminal_id, paused);
-        Ok(serde_json::json!(answer))
+        let released = self.mark_paused(&p.terminal_id, &account, paused);
+        Ok(serde_json::json!(if released {
+            LimitsHoldAnswer::Go { reason: None }
+        } else {
+            answer
+        }))
+    }
+
+    /// `limits.release` (#1512): the held agent of a terminal continues, and is not held again
+    /// until the window it was held for resets. Nothing happens for a terminal that is not held.
+    pub(crate) fn limits_release(&self, p: LimitsRelease) -> ApiResult {
+        {
+            let mut inner = lock(&self.inner);
+            let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+            let Some(paused) = entry.info.paused.take() else {
+                return Ok(serde_json::json!({}));
+            };
+            let mut holds = lock(&self.limits.holds);
+            holds.asked.remove(&p.terminal_id);
+            holds.released.insert(p.terminal_id, paused);
+        }
+        notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
+        Ok(serde_json::json!({}))
     }
 
     fn hold_answer(&self, account: &str, config_dir: Option<&str>) -> LimitsHoldAnswer {
@@ -301,24 +330,40 @@ impl Shared {
         }
     }
 
-    fn mark_paused(&self, terminal_id: &str, paused: Option<Paused>) {
+    /// Sets or clears the pause mark; true when the user released the terminal, which is then not
+    /// marked.
+    fn mark_paused(&self, terminal_id: &str, account: &str, mut paused: Option<Paused>) -> bool {
+        let thresholds = limit_gate::pause_in(self.home.as_deref()).thresholds;
+        let snapshot = lock(&self.limits.state).snapshot();
+        let found = snapshot.accounts.iter().find(|a| a.account == account);
+        let released;
         {
             let mut inner = lock(&self.inner);
             let Ok(entry) = terminal_mut(&mut inner, terminal_id) else {
-                return;
+                return false;
             };
             let mut holds = lock(&self.limits.holds);
-            if paused.is_some() {
-                holds.insert(terminal_id.to_owned(), Instant::now());
+            released = holds
+                .released
+                .get(terminal_id)
+                .is_some_and(|r| limit_gate::release_lasts(r, found, &thresholds, now_millis()));
+            if released {
+                paused = None;
             } else {
-                holds.remove(terminal_id);
+                holds.released.remove(terminal_id);
+            }
+            if paused.is_some() {
+                holds.asked.insert(terminal_id.to_owned(), Instant::now());
+            } else {
+                holds.asked.remove(terminal_id);
             }
             if entry.info.paused == paused {
-                return;
+                return released;
             }
             entry.info.paused = paused;
         }
         notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
+        released
     }
 
     /// Clears the pause marks whose hook no longer asks.
@@ -326,13 +371,15 @@ impl Shared {
         {
             let mut inner = lock(&self.inner);
             let mut holds = lock(&self.limits.holds);
-            let before = holds.len();
-            holds.retain(|_, asked| now.saturating_duration_since(*asked) < HOLD_EXPIRES);
-            if holds.len() == before {
+            let before = holds.asked.len();
+            holds
+                .asked
+                .retain(|_, asked| now.saturating_duration_since(*asked) < HOLD_EXPIRES);
+            if holds.asked.len() == before {
                 return;
             }
             for entry in &mut inner.terminals {
-                if !holds.contains_key(&entry.info.id) {
+                if !holds.asked.contains_key(&entry.info.id) {
                     entry.info.paused = None;
                 }
             }

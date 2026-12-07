@@ -10,7 +10,7 @@
             [attr.aria-label]="stateTip()"
             [title]="stateTip()"
           ></span>
-        } @else if (seg.status === "working") {
+        } @else if (seg.status === "working" && !seg.paused) {
           <app-icon class="spinner" name="loader" [size]="12" />
         } @else {
           <span
@@ -236,6 +236,9 @@
         [tabbable]="d.row.pane.terminal_id === stopSignal()"
       />
     }
+    @if (d.row.pane.paused) {
+      <app-pause-icon [pane]="d.row.pane" />
+    }
     @if (silentMark(d.row); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>
     }
@@ -371,6 +374,9 @@
     }
     @if (closing()) {
       <span class="closing-label" role="status">Closing…</span>
+    }
+    @if (paused(); as pane) {
+      <app-pause-icon class="space-paused" [pane]="pane" />
     }
     @if (silent(); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>

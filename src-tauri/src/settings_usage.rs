@@ -3,11 +3,11 @@
 use serde::Serialize;
 use serde_json::Value;
 
-/// The `usage` setting: which provider limits the status bar asks for (#784).
+/// The `usage` setting: which provider limits the status bar shows (#784).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Usage {
-    /// `usage.claude`: ask the Claude usage endpoint (default true); false reads no token and
-    /// sends no request.
+    /// `usage.claude`: show the Claude limits in the status bar (default true). The server reads
+    /// them (#1512).
     pub claude: bool,
 }
 

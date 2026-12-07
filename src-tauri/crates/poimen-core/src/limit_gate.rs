@@ -266,6 +266,24 @@ pub fn hold(
         }))
 }
 
+/// Whether a release of the pause `released` (#1512) still counts at `now_ms`: until its window
+/// resets. Without a reset time it counts until a valid reading no longer has the window at its
+/// threshold.
+pub fn release_lasts(
+    released: &Paused,
+    account: Option<&AccountLimits>,
+    thresholds: &Thresholds,
+    now_ms: u64,
+) -> bool {
+    let resets = released.resets_at.as_deref();
+    match resets.and_then(|t| t.parse::<Timestamp>().ok()) {
+        Some(resets) => resets > timestamp(now_ms),
+        None => reached(account, thresholds, now_ms).map_or(true, |r| {
+            r.iter().any(|r| r.reading.window == released.window)
+        }),
+    }
+}
+
 /// [`start_gate`] at the current time, in the time zone of this machine.
 pub fn start_gate_now(account: Option<&AccountLimits>, thresholds: &Thresholds) -> StartGate {
     let now = Timestamp::now().as_millisecond().unsigned_abs();
@@ -313,6 +331,32 @@ mod tests {
             readings,
             error: None,
         }
+    }
+
+    #[test]
+    fn a_release_lasts_until_the_reset_of_its_window() {
+        let t = Thresholds::default();
+        let released = Paused {
+            window: "five_hour".into(),
+            resets_at: Some("2026-12-06T09:50:00+00:00".into()),
+        };
+        let reset = NOW + 110 * MINUTE;
+        assert!(release_lasts(&released, None, &t, reset - 1));
+        assert!(!release_lasts(&released, None, &t, reset));
+    }
+
+    #[test]
+    fn a_release_without_a_reset_time_lasts_while_the_window_is_at_its_threshold() {
+        let t = Thresholds::default();
+        let released = Paused {
+            window: "five_hour".into(),
+            resets_at: None,
+        };
+        let lasts = |a: &AccountLimits| release_lasts(&released, Some(a), &t, NOW);
+        assert!(lasts(&account(vec![reading("five_hour", 0.95)])));
+        assert!(!lasts(&account(vec![reading("five_hour", 0.1)])));
+        // No valid reading says nothing about a reset.
+        assert!(release_lasts(&released, None, &t, NOW));
     }
 
     fn gate_at(a: &AccountLimits, now_ms: u64) -> StartGate {

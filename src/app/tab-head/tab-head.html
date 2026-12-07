@@ -1,4 +1,6 @@
-@if (pane.agent_status === "working") {
+@if (pane.paused) {
+  <app-pause-icon [pane]="pane" />
+} @else if (pane.agent_status === "working") {
   <app-icon class="spinner" [class.silent]="silent" name="loader" [size]="12" [label]="state" />
 } @else {
   <span

@@ -57,10 +57,6 @@ export function createPoimenDemo(): DemoBackend {
         reposDir,
       })),
     },
-    usage_claude: [
-      { label: "5h", usedPercent: 38, resetsAt: "2026-11-21T13:00:00Z" },
-      { label: "7d", usedPercent: 21, resetsAt: "2026-11-25T09:00:00Z" },
-    ],
     seed_space_defaults: null,
     repo_prefix: "",
     preview_watch: null,
@@ -121,6 +117,20 @@ export function createPoimenDemo(): DemoBackend {
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    limits_get: (args) => ({
+      accounts: args?.["machine"]
+        ? []
+        : [
+            {
+              account: "default",
+              readings: [
+                { window: "five_hour", utilization: 0.38, resetsAt: "2026-11-21T13:00:00Z" },
+                { window: "seven_day", utilization: 0.21, resetsAt: "2026-11-25T09:00:00Z" },
+              ],
+            },
+          ],
+    }),
+    limits_release: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
     changes_abort_operation: () => "",

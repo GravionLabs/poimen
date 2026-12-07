@@ -1,0 +1,15 @@
+<div class="view-banner" role="status">
+  <span>Agent {{ text }}</span>
+  <button
+    hx-button
+    type="button"
+    variant="outlined"
+    severity="secondary"
+    size="small"
+    hx-tooltip="Let this agent continue; it is not held again until the limit resets"
+    [disabled]="busy()"
+    (click)="release()"
+  >
+    Continue
+  </button>
+</div>
