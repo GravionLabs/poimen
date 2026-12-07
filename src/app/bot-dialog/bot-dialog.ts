@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
+import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { HxButton, HxField, HxForm, HxInput, HxInputGroup, HxMessage } from "@gravionlabs/helix-ui";
+import { Validators } from "@gravionlabs/helix-ui/validators";
 import { ScriptRuns } from "../core/script-runs";
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
@@ -27,12 +28,15 @@ const isRefusal = (err: unknown): err is Refusal =>
 
 /** The script name rule, around the blanks that are trimmed off. */
 const NAME = /^\s*[a-z0-9][a-z0-9-]{0,63}\s*$/;
+const NAME_RULE =
+  "Use lowercase letters, digits and -, not starting with -, at most 64 characters.";
+const NAME_MISSING = "Enter a name.";
 
 /** A field that must hold more than blanks. */
-const filled = (value: string) =>
+const filled = (value: string, message: string) =>
   new FormControl(value, {
     nonNullable: true,
-    validators: [Validators.required, Validators.pattern(/\S/)],
+    validators: [Validators.required(message), Validators.pattern(message, /\S/)],
   });
 
 /**
@@ -64,12 +68,15 @@ export class BotDialog {
   protected readonly form = new FormGroup({
     name: new FormControl("", {
       nonNullable: true,
-      validators: [Validators.required, Validators.pattern(NAME)],
+      validators: [
+        Validators.required(NAME_MISSING),
+        Validators.pattern((value) => (value.trim() ? NAME_RULE : NAME_MISSING), NAME),
+      ],
     }),
-    parent: filled(""),
-    cron: filled("0 9 * * *"),
-    timezone: filled(Intl.DateTimeFormat().resolvedOptions().timeZone),
-    identity: filled(""),
+    parent: filled("", "Choose a parent directory."),
+    cron: filled("0 9 * * *", "Enter a schedule."),
+    timezone: filled(Intl.DateTimeFormat().resolvedOptions().timeZone, "Enter a time zone."),
+    identity: filled("", "Describe the bot."),
   });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -83,17 +90,9 @@ export class BotDialog {
     return name.trim() && parent ? joinPath(parent, name.trim()) : null;
   });
 
-  /** The error text of a control: the refusal about it, else the one of its own rules. */
-  protected errorOf(field: NonNullable<Refusal["field"]>, own: string): string {
-    return this.form.controls[field].errors?.["refused"] ?? own;
-  }
-
-  protected nameError(): string {
-    const { value, errors } = this.form.controls.name;
-    const rule = value.trim()
-      ? "Use lowercase letters, digits and -, not starting with -, at most 64 characters."
-      : "Enter a name.";
-    return errors?.["refused"] ?? rule;
+  /** The error text of a control: the message of its failed rule, or the refusal about it. */
+  protected errorOf(field: NonNullable<Refusal["field"]>): string | undefined {
+    return Object.values<string>(this.form.controls[field].errors ?? {})[0];
   }
 
   constructor() {

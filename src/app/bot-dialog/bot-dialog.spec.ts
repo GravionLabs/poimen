@@ -115,6 +115,31 @@ describe("BotDialog", () => {
     expect(created()).toEqual([]);
   });
 
+  it.each([
+    ["name", "Enter a name."],
+    ["cron", "Enter a schedule."],
+    ["timezone", "Enter a time zone."],
+    ["identity", "Describe the bot."],
+  ])("marks the %s as required and says so while it is empty or blank", async (name, message) => {
+    const { field, type, submit } = await setup();
+    expect(field(name).getAttribute("aria-required")).toBe("true");
+    await submit();
+    for (const value of ["", "   "]) {
+      await type(name, value);
+      expect(field(name).closest("hx-field")!.textContent).toContain(message);
+    }
+  });
+
+  it("asks for a parent directory when there is no default", async () => {
+    bridge.invoke.mockRejectedValue("no home directory");
+    const { field, submit } = await setup();
+    expect(field("parent").getAttribute("aria-required")).toBe("true");
+    await submit();
+    expect(field("parent").closest("hx-field")!.textContent).toContain(
+      "Choose a parent directory.",
+    );
+  });
+
   it("shows the progress while the bot is created", async () => {
     const { settle, type, submit, confirm } = await setup();
     await type("name", "watcher");
