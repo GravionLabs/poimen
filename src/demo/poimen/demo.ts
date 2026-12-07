@@ -104,6 +104,7 @@ export function createPoimenDemo(): DemoBackend {
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     worktree_branches: [],
+    azure_pulls: { viewer: null, repos: [] },
     scripts_watch: null,
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,

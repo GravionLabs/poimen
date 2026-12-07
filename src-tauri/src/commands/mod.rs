@@ -149,6 +149,7 @@ commands! {
         github::github_pr_disable_auto_merge,
         pull_request::github_pr_edit,
         github::github_pr_merge,
+        github::azure_pulls,
         github::github_pr_rerun,
         github::github_pull_detail,
         github::github_pulls,

@@ -6,6 +6,10 @@ The GitHub item of the activity bar opens a tab with pull requests, issues and m
 
 The list shows checks, review state, size and age, with filters (review requested, mine, all; by repository; by title or number). A pull request opens a detail pane with its checks, reviews, linked issues and actions: approve, request changes, comment, ready or draft, close or reopen, merge (only when GitHub says it can be merged, with the allowed methods), re-run failed checks and edit reviewers, labels and assignees. A failing check that ran on GitHub Actions has *Show log*: it expands to the last 200 lines of the failed log (colors removed), fetched on the first expand and kept for the head commit. *Open on GitHub* stays. *Open space* or *Check out* creates a worktree for the pull request.
 
+## Azure DevOps pull requests
+
+The page also lists the active pull requests of the repositories whose `origin` is Azure DevOps, with draft, checks from the branch policies and the reviewer votes. It reads them through the Azure CLI: install it with the `azure-devops` extension (`az extension add --name azure-devops`) and run `az login`. *Mine* and *Review requested* compare with the user of `az account show`. The list is read-only: a click opens the pull request in the browser. Checks are read for the newest 20 pull requests of a repository. When only Azure DevOps repositories are known, the tab is named *Azure DevOps*.
+
 ## Checks that finish
 
 For the open pull request of each branch that is checked out in a space, poimen watches the checks while some are pending, never faster than the 30 second cache. When they finish, the notification center gets one entry with the pull request and the space: all passed, or failed with a *Fix checks* button that starts the agent action of that name. Each result is reported once per head commit, the `sounds` setting applies as for done and blocked, and nothing is requested without `gh` or without a pending check.

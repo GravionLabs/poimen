@@ -1,6 +1,6 @@
 <div class="page">
   <header>
-    <h1>GitHub</h1>
+    <h1>{{ azure.only() ? "Azure DevOps" : "GitHub" }}</h1>
     <button
       type="button"
       hx-button
@@ -107,13 +107,13 @@
                   (input)="pulls.text.set($any($event.target).value)"
               /></hx-field>
               <span class="count" data-testid="count">
-                {{ pulls.visible().length }} shown
+                {{ pulls.visible().length + azure.visible().length }} shown
                 @if (pulls.selected().size) {
                   , {{ pulls.selectedPulls().length }} selected
                 }
               </span>
             </div>
-            @if (result.repos.length === 0) {
+            @if (result.repos.length === 0 && azure.repos().length === 0 && !azure.loading()) {
               <p class="hint" data-testid="no-repos">
                 No GitHub repository found among the spaces and explorer roots.
               </p>
@@ -125,209 +125,329 @@
                 </hx-message>
               }
             }
-            @if (result.repos.length > 0) {
-              @if (pulls.groups().length === 0) {
+            @if (pulls.groups().length === 0) {
+              @if (
+                (result.repos.length > 0 || azure.repos().length > 0) && azure.groups().length === 0
+              ) {
                 <p class="hint" data-testid="empty">No pull requests match.</p>
-              } @else {
-                <table>
-                  <thead>
-                    <tr>
-                      <th></th>
-                      <th>#</th>
-                      <th class="c-title">Title</th>
-                      <th class="c-author">Author</th>
-                      <th class="c-checks">Checks</th>
-                      <th class="c-review">Review</th>
-                      <th class="num c-size">Size</th>
-                      <th class="num c-age">Age</th>
-                      <th></th>
+              }
+            } @else {
+              <table>
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>#</th>
+                    <th class="c-title">Title</th>
+                    <th class="c-author">Author</th>
+                    <th class="c-checks">Checks</th>
+                    <th class="c-review">Review</th>
+                    <th class="num c-size">Size</th>
+                    <th class="num c-age">Age</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody tabindex="0" (keydown)="onKey($event)" aria-label="Pull requests">
+                  @for (group of pulls.groups(); track group.root) {
+                    <tr class="group" data-testid="group">
+                      <th colspan="9" scope="colgroup" class="mono">
+                        <button
+                          type="button"
+                          hx-button
+                          variant="text"
+                          severity="secondary"
+                          size="small"
+                          class="toggle"
+                          [attr.aria-expanded]="!group.collapsed"
+                          [attr.aria-label]="
+                            (group.collapsed ? 'Expand ' : 'Collapse ') + group.repo
+                          "
+                          [hx-tooltip]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
+                          [disabled]="filter.repo() !== null"
+                          (click)="pulls.toggleRepo(group.repo, !group.collapsed)"
+                        >
+                          {{ group.collapsed ? "▸" : "▾" }}
+                        </button>
+                        {{ group.repo }}
+                        <span class="hint">{{ group.rows.length }}</span>
+                      </th>
                     </tr>
-                  </thead>
-                  <tbody tabindex="0" (keydown)="onKey($event)" aria-label="Pull requests">
-                    @for (group of pulls.groups(); track group.root) {
-                      <tr class="group" data-testid="group">
-                        <th colspan="9" scope="colgroup" class="mono">
+                    @if (!group.collapsed) {
+                      @if (group.rows.length === 0) {
+                        <tr class="empty-group">
+                          <td colspan="9" class="hint">No pull requests match.</td>
+                        </tr>
+                      }
+                      @for (row of group.rows; track row.key) {
+                        <tr
+                          class="row"
+                          tabindex="-1"
+                          [class.selected]="pulls.selected().has(row.key)"
+                          [class.cursor]="pulls.cursor() === row.key"
+                          [attr.data-key]="row.key"
+                          (click)="onRowClick($event, row)"
+                          (contextmenu)="openRowMenu($event, row)"
+                        >
+                          <td>
+                            <input
+                              hx-checkbox
+                              type="checkbox"
+                              [attr.aria-label]="'Select #' + row.number"
+                              [checked]="pulls.selected().has(row.key)"
+                              (click)="onCheck($event, row.key)"
+                            />
+                          </td>
+                          <td>#{{ row.number }}</td>
+                          <td class="c-title" [title]="row.title">
+                            {{ row.title }}
+                            @if (runs.badge(row.repo, row.number); as run) {
+                              <button
+                                type="button"
+                                hx-button
+                                variant="text"
+                                severity="secondary"
+                                size="small"
+                                class="badge badge-{{
+                                  run.state === 'running' ? 'primary' : 'warning'
+                                }}"
+                                data-testid="run-badge"
+                                title="Show the agent"
+                                (click)="runs.focus(run.paneId)"
+                              >
+                                {{ run.text }}
+                              </button>
+                            }
+                            @if (row.isDraft) {
+                              <span class="badge badge-neutral" data-testid="draft">Draft</span>
+                            }
+                            @if (row.autoMerge) {
+                              <span
+                                class="badge badge-neutral"
+                                data-testid="auto-merge"
+                                [hx-tooltip]="'Auto-merge on: ' + row.autoMerge"
+                                >Auto-merge</span
+                              >
+                            }
+                            @if (stacked(row)) {
+                              <span
+                                class="badge badge-neutral"
+                                data-testid="stacked"
+                                [hx-tooltip]="'Stacked: ' + row.headRef + ' → ' + row.baseRef"
+                                >Stacked</span
+                              >
+                            }
+                          </td>
+                          <td class="c-author">{{ row.author ?? "ghost" }}</td>
+                          <td class="c-checks">
+                            <span
+                              class="checks"
+                              [title]="checksText(row.checks)"
+                              data-testid="checks"
+                            >
+                              @for (c of checkBadges(row.checks); track c.kind) {
+                                <span
+                                  class="check check-{{ c.kind }}"
+                                  role="img"
+                                  [attr.aria-label]="c.count + ' ' + c.label"
+                                >
+                                  <span aria-hidden="true">{{ c.icon }}</span
+                                  >{{ c.count }}
+                                </span>
+                              }
+                            </span>
+                          </td>
+                          <td class="c-review">
+                            @if (reviewBadge(row); as review) {
+                              <span class="badge badge-{{ review.tone }}" data-testid="review">{{
+                                review.label
+                              }}</span>
+                            }
+                          </td>
+                          <td class="num c-size">
+                            <span class="add">+{{ row.additions }}</span>
+                            <span class="del">-{{ row.deletions }}</span>
+                          </td>
+                          <td class="num c-age">{{ age(row) }}</td>
+                          <td class="actions">
+                            @if (pulls.worktreeFor(row)) {
+                              <button
+                                type="button"
+                                hx-button
+                                variant="outlined"
+                                severity="secondary"
+                                size="small"
+                                data-testid="open-space"
+                                (click)="pulls.openSpace(row)"
+                              >
+                                Open space
+                              </button>
+                            } @else {
+                              <button
+                                type="button"
+                                hx-button
+                                variant="outlined"
+                                severity="secondary"
+                                size="small"
+                                data-testid="check-out"
+                                (click)="pulls.checkout(row)"
+                              >
+                                Check out
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              hx-button
+                              variant="text"
+                              severity="secondary"
+                              size="small"
+                              class="icon-btn"
+                              title="Agent actions"
+                              data-testid="row-menu"
+                              data-action-menu-button
+                              [attr.aria-label]="'Agent actions for #' + row.number"
+                              (click)="openRowMenu($event, row)"
+                            >
+                              ⋯
+                            </button>
+                            <button
+                              type="button"
+                              hx-button
+                              variant="text"
+                              severity="secondary"
+                              size="small"
+                              class="icon-btn"
+                              title="Open in browser"
+                              [attr.aria-label]="'Open #' + row.number + ' in browser'"
+                              [disabled]="!isGithubUrl(row.url)"
+                              (click)="pulls.openUrl(row.url)"
+                            >
+                              ↗
+                            </button>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  }
+                </tbody>
+              </table>
+            }
+          }
+          @if (azure.error(); as err) {
+            <hx-message class="problem" severity="error" size="small"
+              >Could not read the Azure DevOps pull requests: {{ err }}</hx-message
+            >
+          }
+          @for (message of azure.errors(); track message) {
+            <hx-message class="problem" data-testid="azure-error" severity="error" size="small">
+              {{ message }}
+            </hx-message>
+          }
+          @if (azure.groups().length > 0) {
+            @if (!azure.only()) {
+              <h2>Azure DevOps</h2>
+            }
+            <table data-testid="azure-pulls">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th class="c-title">Title</th>
+                  <th class="c-author">Author</th>
+                  <th class="c-checks">Checks</th>
+                  <th class="c-review">Review</th>
+                  <th class="num c-age">Age</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody aria-label="Azure DevOps pull requests">
+                @for (group of azure.groups(); track group.root) {
+                  <tr class="group" data-testid="azure-group">
+                    <th colspan="7" scope="colgroup" class="mono">
+                      <button
+                        type="button"
+                        hx-button
+                        variant="text"
+                        severity="secondary"
+                        size="small"
+                        class="toggle"
+                        [attr.aria-expanded]="!group.collapsed"
+                        [attr.aria-label]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
+                        [hx-tooltip]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
+                        [disabled]="filter.repo() !== null"
+                        (click)="azure.toggleRepo(group.repo, !group.collapsed)"
+                      >
+                        {{ group.collapsed ? "▸" : "▾" }}
+                      </button>
+                      {{ group.repo }}
+                      <span class="hint">{{ group.rows.length }}</span>
+                    </th>
+                  </tr>
+                  @if (!group.collapsed) {
+                    @if (group.rows.length === 0) {
+                      <tr class="empty-group">
+                        <td colspan="7" class="hint">No pull requests match.</td>
+                      </tr>
+                    }
+                    @for (row of group.rows; track row.key) {
+                      <tr
+                        class="azure-row"
+                        [attr.data-key]="row.key"
+                        (click)="onAzureRowClick($event, row)"
+                      >
+                        <td>#{{ row.number }}</td>
+                        <td class="c-title" [hx-tooltip]="row.title">
+                          {{ row.title }}
+                          @if (row.isDraft) {
+                            <span class="badge badge-neutral" data-testid="draft">Draft</span>
+                          }
+                        </td>
+                        <td class="c-author">{{ row.author ?? "unknown" }}</td>
+                        <td class="c-checks">
+                          <span
+                            class="checks"
+                            [hx-tooltip]="checksText(row.checks)"
+                            data-testid="checks"
+                          >
+                            @for (c of checkBadges(row.checks); track c.kind) {
+                              <span
+                                class="check check-{{ c.kind }}"
+                                role="img"
+                                [attr.aria-label]="c.count + ' ' + c.label"
+                              >
+                                <span aria-hidden="true">{{ c.icon }}</span
+                                >{{ c.count }}
+                              </span>
+                            }
+                          </span>
+                        </td>
+                        <td class="c-review">
+                          @if (reviewBadge(row); as review) {
+                            <span class="badge badge-{{ review.tone }}" data-testid="review">{{
+                              review.label
+                            }}</span>
+                          }
+                        </td>
+                        <td class="num c-age">{{ age(row) }}</td>
+                        <td class="actions">
                           <button
                             type="button"
                             hx-button
                             variant="text"
                             severity="secondary"
                             size="small"
-                            class="toggle"
-                            [attr.aria-expanded]="!group.collapsed"
-                            [attr.aria-label]="
-                              (group.collapsed ? 'Expand ' : 'Collapse ') + group.repo
-                            "
-                            [hx-tooltip]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
-                            [disabled]="filter.repo() !== null"
-                            (click)="pulls.toggleRepo(group.repo, !group.collapsed)"
+                            class="icon-btn"
+                            hx-tooltip="Open in browser"
+                            [attr.aria-label]="'Open #' + row.number + ' in browser'"
+                            [disabled]="!isPullUrl(row.url)"
+                            (click)="azure.openUrl(row.url)"
                           >
-                            {{ group.collapsed ? "▸" : "▾" }}
+                            ↗
                           </button>
-                          {{ group.repo }}
-                          <span class="hint">{{ group.rows.length }}</span>
-                        </th>
+                        </td>
                       </tr>
-                      @if (!group.collapsed) {
-                        @if (group.rows.length === 0) {
-                          <tr class="empty-group">
-                            <td colspan="9" class="hint">No pull requests match.</td>
-                          </tr>
-                        }
-                        @for (row of group.rows; track row.key) {
-                          <tr
-                            class="row"
-                            tabindex="-1"
-                            [class.selected]="pulls.selected().has(row.key)"
-                            [class.cursor]="pulls.cursor() === row.key"
-                            [attr.data-key]="row.key"
-                            (click)="onRowClick($event, row)"
-                            (contextmenu)="openRowMenu($event, row)"
-                          >
-                            <td>
-                              <input
-                                hx-checkbox
-                                type="checkbox"
-                                [attr.aria-label]="'Select #' + row.number"
-                                [checked]="pulls.selected().has(row.key)"
-                                (click)="onCheck($event, row.key)"
-                              />
-                            </td>
-                            <td>#{{ row.number }}</td>
-                            <td class="c-title" [title]="row.title">
-                              {{ row.title }}
-                              @if (runs.badge(row.repo, row.number); as run) {
-                                <button
-                                  type="button"
-                                  hx-button
-                                  variant="text"
-                                  severity="secondary"
-                                  size="small"
-                                  class="badge badge-{{
-                                    run.state === 'running' ? 'primary' : 'warning'
-                                  }}"
-                                  data-testid="run-badge"
-                                  title="Show the agent"
-                                  (click)="runs.focus(run.paneId)"
-                                >
-                                  {{ run.text }}
-                                </button>
-                              }
-                              @if (row.isDraft) {
-                                <span class="badge badge-neutral" data-testid="draft">Draft</span>
-                              }
-                              @if (row.autoMerge) {
-                                <span
-                                  class="badge badge-neutral"
-                                  data-testid="auto-merge"
-                                  [hx-tooltip]="'Auto-merge on: ' + row.autoMerge"
-                                  >Auto-merge</span
-                                >
-                              }
-                              @if (stacked(row)) {
-                                <span
-                                  class="badge badge-neutral"
-                                  data-testid="stacked"
-                                  [hx-tooltip]="'Stacked: ' + row.headRef + ' → ' + row.baseRef"
-                                  >Stacked</span
-                                >
-                              }
-                            </td>
-                            <td class="c-author">{{ row.author ?? "ghost" }}</td>
-                            <td class="c-checks">
-                              <span
-                                class="checks"
-                                [title]="checksText(row.checks)"
-                                data-testid="checks"
-                              >
-                                @for (c of checkBadges(row.checks); track c.kind) {
-                                  <span
-                                    class="check check-{{ c.kind }}"
-                                    role="img"
-                                    [attr.aria-label]="c.count + ' ' + c.label"
-                                  >
-                                    <span aria-hidden="true">{{ c.icon }}</span
-                                    >{{ c.count }}
-                                  </span>
-                                }
-                              </span>
-                            </td>
-                            <td class="c-review">
-                              @if (reviewBadge(row); as review) {
-                                <span class="badge badge-{{ review.tone }}" data-testid="review">{{
-                                  review.label
-                                }}</span>
-                              }
-                            </td>
-                            <td class="num c-size">
-                              <span class="add">+{{ row.additions }}</span>
-                              <span class="del">-{{ row.deletions }}</span>
-                            </td>
-                            <td class="num c-age">{{ age(row) }}</td>
-                            <td class="actions">
-                              @if (pulls.worktreeFor(row)) {
-                                <button
-                                  type="button"
-                                  hx-button
-                                  variant="outlined"
-                                  severity="secondary"
-                                  size="small"
-                                  data-testid="open-space"
-                                  (click)="pulls.openSpace(row)"
-                                >
-                                  Open space
-                                </button>
-                              } @else {
-                                <button
-                                  type="button"
-                                  hx-button
-                                  variant="outlined"
-                                  severity="secondary"
-                                  size="small"
-                                  data-testid="check-out"
-                                  (click)="pulls.checkout(row)"
-                                >
-                                  Check out
-                                </button>
-                              }
-                              <button
-                                type="button"
-                                hx-button
-                                variant="text"
-                                severity="secondary"
-                                size="small"
-                                class="icon-btn"
-                                title="Agent actions"
-                                data-testid="row-menu"
-                                data-action-menu-button
-                                [attr.aria-label]="'Agent actions for #' + row.number"
-                                (click)="openRowMenu($event, row)"
-                              >
-                                ⋯
-                              </button>
-                              <button
-                                type="button"
-                                hx-button
-                                variant="text"
-                                severity="secondary"
-                                size="small"
-                                class="icon-btn"
-                                title="Open in browser"
-                                [attr.aria-label]="'Open #' + row.number + ' in browser'"
-                                [disabled]="!isGithubUrl(row.url)"
-                                (click)="pulls.openUrl(row.url)"
-                              >
-                                ↗
-                              </button>
-                            </td>
-                          </tr>
-                        }
-                      }
                     }
-                  </tbody>
-                </table>
-              }
-            }
+                  }
+                }
+              </tbody>
+            </table>
           }
         }
         @case ("issues") {

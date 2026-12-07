@@ -1,0 +1,27 @@
+[
+  {
+    "pullRequestId": 41,
+    "title": "Add the thing",
+    "status": "active",
+    "isDraft": false,
+    "creationDate": "2026-11-30T10:00:00.000000+00:00",
+    "sourceRefName": "refs/heads/feat/a",
+    "targetRefName": "refs/heads/release/next",
+    "createdBy": { "displayName": "Ada Lovelace", "uniqueName": "ada@example.com" },
+    "reviewers": [
+      { "displayName": "Grace Hopper", "uniqueName": "grace@example.com", "vote": 10 },
+      { "displayName": "Alan Turing", "uniqueName": "alan@example.com", "vote": 0 }
+    ]
+  },
+  {
+    "pullRequestId": 43,
+    "title": "Newer one",
+    "status": "active",
+    "isDraft": true,
+    "creationDate": "2026-12-01T10:00:00.000000+00:00",
+    "sourceRefName": "refs/heads/fix/b",
+    "targetRefName": "refs/heads/main",
+    "createdBy": { "displayName": "Grace Hopper", "uniqueName": "grace@example.com" },
+    "reviewers": []
+  }
+]

@@ -10,6 +10,7 @@ import {
 import { UiState, type GithubPage } from "../core/ui-state";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AgentRuns } from "./agent-runs";
+import { AzurePulls, type AzurePullRow } from "./azure-pulls";
 import { AgentActions, pullTarget } from "./agent-actions";
 import { GithubIssues } from "./issues";
 import { GithubMilestones } from "./milestones";
@@ -28,6 +29,7 @@ import {
   checksText,
   errorText,
   isGithubUrl,
+  isPullUrl,
   reviewBadge,
   type PullRow,
 } from "./pulls";
@@ -46,7 +48,10 @@ import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
 
-/** The GitHub pull request view as an editor tab: open pull requests of the known repositories. */
+/**
+ * The GitHub pull request view as an editor tab: open pull requests of the known repositories,
+ * those of Azure DevOps in a read-only list of their own (#1718).
+ */
 @Component({
   selector: "app-github-view",
   imports: [
@@ -72,6 +77,7 @@ import { selectOptions } from "../ui/select/select-options";
 })
 export class GithubView {
   protected readonly pulls = inject(GithubPulls);
+  protected readonly azure = inject(AzurePulls);
   protected readonly issues = inject(GithubIssues);
   protected readonly milestones = inject(GithubMilestones);
   protected readonly filter = inject(GithubFilter);
@@ -94,7 +100,7 @@ export class GithubView {
       id: "pulls",
       label: "Pull requests",
       icon: "⇄",
-      count: this.pulls.result() ? this.pulls.visible().length : null,
+      count: this.pulls.result() ? this.pulls.visible().length + this.azure.visible().length : null,
     },
     {
       id: "issues",
@@ -118,6 +124,7 @@ export class GithubView {
     [
       ...new Set([
         ...this.pulls.repoNames(),
+        ...this.azure.repoNames(),
         ...this.issues.repoNames(),
         ...this.milestones.repoNames(),
       ]),
@@ -137,6 +144,7 @@ export class GithubView {
   protected readonly reviewBadge = reviewBadge;
   protected readonly checkBadges = checkBadges;
   protected readonly isGithubUrl = isGithubUrl;
+  protected readonly isPullUrl = isPullUrl;
 
   constructor() {
     // Collapsing or filtering a repository drops its selection on every page (#1829).
@@ -168,6 +176,7 @@ export class GithubView {
   /** The counts of the navigation need all three lists. */
   private loadAll(force: boolean): void {
     void this.pulls.load(force);
+    void this.azure.load(force);
     void this.issues.load(force);
     void this.milestones.load(force);
   }
@@ -176,8 +185,10 @@ export class GithubView {
   protected refresh(): void {
     const page = this.ui.githubPage();
     if (page === "inbox") this.loadAll(true);
-    else if (page === "pulls") void this.pulls.load();
-    else if (page === "issues") void this.issues.load();
+    else if (page === "pulls") {
+      void this.pulls.load();
+      void this.azure.load();
+    } else if (page === "issues") void this.issues.load();
     else void this.milestones.load();
   }
 
@@ -228,7 +239,7 @@ export class GithubView {
     this.agentActions.openMenu(rows.map(pullTarget), event.clientX, event.clientY);
   }
 
-  protected age(row: PullRow): string {
+  protected age(row: { createdAt: string }): string {
     return ageText(row.createdAt, Date.now());
   }
 
@@ -241,6 +252,12 @@ export class GithubView {
   protected onRowClick(event: MouseEvent, row: PullRow): void {
     if (event.target instanceof HTMLElement && event.target.closest("input, button")) return;
     void this.pulls.openDetail(row);
+  }
+
+  /** A click on an Azure DevOps row opens it in the browser; there is no detail pane. */
+  protected onAzureRowClick(event: MouseEvent, row: AzurePullRow): void {
+    if (event.target instanceof HTMLElement && event.target.closest("button")) return;
+    void this.azure.openUrl(row.url);
   }
 
   /** Up and Down move the cursor row, Space selects it (Shift+Space the range since the anchor). */
