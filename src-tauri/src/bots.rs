@@ -5,9 +5,10 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::scripts::edit::{Place, Places, forget_trust, resync};
+use crate::scripts::edit::{Place, Places, resync};
 use agent_scripts::dir;
 use poimen_core::bots::{self, Reserved};
+use poimen_core::script_trust::forget_script;
 use serde::{Deserialize, Serialize};
 
 /// The fields of the dialog.
@@ -28,6 +29,16 @@ pub struct BotHome {
 }
 
 fn create(bot: &NewBot, home: &Path, reserved: &Reserved) -> Result<BotHome, String> {
+    // A bot removed by hand leaves its trust behind: a new one at the same place starts without it.
+    // Forgotten before the home is written, so a config that cannot be written leaves nothing. The
+    // key is the target itself: it is no repository yet, so `project_root` would find an outer one.
+    let forget = |target: &Path| {
+        forget_script(
+            home,
+            &target.to_string_lossy(),
+            &bots::script_file(&bot.name),
+        )
+    };
     let made = bots::create_with(
         Path::new(&bot.parent),
         &bot.name,
@@ -36,13 +47,11 @@ fn create(bot: &NewBot, home: &Path, reserved: &Reserved) -> Result<BotHome, Str
         &bot.timezone,
         reserved,
         OsStr::new("git"),
+        forget,
     )?;
-    let file = format!("{}.md", bot.name);
-    // A bot removed by hand leaves its trust behind: a new one at the same place starts without it.
-    forget_trust(&made, home, &file)?;
     Ok(BotHome {
         dir: made.to_string_lossy().into_owned(),
-        file,
+        file: format!("{}.md", bot.name),
     })
 }
 

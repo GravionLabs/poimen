@@ -138,10 +138,13 @@ pub fn create(
         timezone,
         &reserved,
         OsStr::new("git"),
+        |_| Ok(()),
     )
 }
 
-/// [`create`] with the places a bot must not live in and the `git` program.
+/// [`create`] with the places a bot must not live in, the `git` program and `prepare`, which gets
+/// the target once every check passed and before anything is written; its error writes nothing.
+#[allow(clippy::too_many_arguments)] // the five fields of `create` and what a test replaces
 pub fn create_with(
     parent: &Path,
     name: &str,
@@ -150,6 +153,7 @@ pub fn create_with(
     timezone: &str,
     reserved: &Reserved,
     git: &OsStr,
+    prepare: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
     if !is_name(name) {
         return Err(
@@ -175,6 +179,7 @@ pub fn create_with(
     if target.symlink_metadata().is_ok() {
         return Err(format!("{} exists already", target.display()));
     }
+    prepare(&target)?;
 
     let mut made = Made::default();
     let files = [

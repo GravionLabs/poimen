@@ -8,7 +8,7 @@ import { TauriBridge } from "../core/tauri";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { BotDialog } from "./bot-dialog";
 import { BotDialogState } from "./bot-dialog-state";
-import { expandHome, joinPath } from "./bot-path";
+import { joinPath } from "./bot-path";
 
 const bridge = { invoke: vi.fn() };
 const spaces = {
@@ -39,7 +39,8 @@ async function setup() {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  const field = (name: string) => root.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+  const field = (name: string) =>
+    root.querySelector<HTMLInputElement>(`[formcontrolname=${name}]`)!;
   const type = async (name: string, value: string) => {
     field(name).value = value;
     field(name).dispatchEvent(new Event("input"));
@@ -52,7 +53,12 @@ async function setup() {
   const confirm = () => root.querySelector<HTMLButtonElement>(".confirm")!;
   const target = () => root.querySelector("[data-testid=bot-target] code")?.textContent;
   await settle();
-  return { state, root, settle, field, type, submit, confirm, target };
+  const browse = async (dir: string) => {
+    spaces.pick.mockResolvedValue(dir);
+    root.querySelector<HTMLButtonElement>(".browse")!.click();
+    await settle();
+  };
+  return { state, root, settle, field, type, submit, confirm, target, browse };
 }
 
 const created = () => bridge.invoke.mock.calls.filter(([command]) => command === "bots_create");
@@ -76,18 +82,40 @@ describe("BotDialog", () => {
   });
 
   it("defaults to ~/poimen-bots and shows the full target before anything is written", async () => {
-    const { root, field, type, confirm, target } = await setup();
+    const { root, field, type, target, browse } = await setup();
     expectFocusInside(root);
     expect(field("parent").value).toBe("/home/ada/poimen-bots");
     expect(target()).toBeUndefined();
     await type("name", "watcher");
     expect(target()).toBe("/home/ada/poimen-bots/watcher");
-    await type("parent", "~/elsewhere/");
-    expect(target()).toBe("/home/ada/elsewhere/watcher");
-    expect(confirm().disabled).toBe(true);
-    await type("identity", "I watch.");
-    expect(confirm().disabled).toBe(false);
+    expect(field("parent").readOnly).toBe(true);
+    await browse("/srv/elsewhere/");
+    expect(target()).toBe("/srv/elsewhere/watcher");
     expect(created()).toEqual([]);
+  });
+
+  it("says what is missing on a press of the enabled button", async () => {
+    const { root, type, submit, confirm } = await setup();
+    expect(confirm().disabled).toBe(false);
+    await type("identity", "   ");
+    await submit();
+    expect(root.textContent).toContain("Enter a name.");
+    expect(root.textContent).toContain("Describe the bot.");
+    expect(created()).toEqual([]);
+  });
+
+  it("shows the progress while the bot is created", async () => {
+    const { settle, type, submit, confirm } = await setup();
+    await type("name", "watcher");
+    await type("identity", "I watch.");
+    let finish!: (home: typeof made) => void;
+    bridge.invoke.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await submit();
+    expect(confirm().getAttribute("aria-busy")).toBe("true");
+    await submit();
+    expect(created()).toHaveLength(1);
+    finish(made);
+    await settle();
   });
 
   it("creates the home, opens it as a space and then asks for the schedule consent", async () => {
@@ -160,9 +188,8 @@ describe("BotDialog", () => {
     expect(created()).toEqual([]);
   });
 
-  it("joins and expands paths of both separators", () => {
+  it("joins paths of both separators", () => {
     expect(joinPath("C:\\Users\\ada\\", "bot")).toBe("C:\\Users\\ada\\bot");
-    expect(expandHome("~", "/home/ada")).toBe("/home/ada");
-    expect(expandHome("~other", "/home/ada")).toBe("~other");
+    expect(joinPath("/home/ada/", "bot")).toBe("/home/ada/bot");
   });
 });

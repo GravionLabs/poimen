@@ -249,14 +249,6 @@ fn forget(home: &Path, target: &Target) -> Result<(), String> {
     }
 }
 
-/// [`forget`] for the project script `file` of a repository the app just created (a bot, #1841).
-pub(crate) fn forget_trust(root: &Path, home: &Path, file: &str) -> Result<(), String> {
-    forget(
-        home,
-        &target(&Places::new(Some(root), None), Place::Project, file)?,
-    )
-}
-
 /// Creates `<name>.md` (the `.md` of `name` is optional) from the template.
 pub fn create_script(
     places: &Places,

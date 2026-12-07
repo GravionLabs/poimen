@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
-import { HxButton, HxField, HxInput, HxInputGroup, HxMessage } from "@gravionlabs/helix-ui";
+import { toSignal } from "@angular/core/rxjs-interop";
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
+import { HxButton, HxField, HxForm, HxInput, HxInputGroup, HxMessage } from "@gravionlabs/helix-ui";
 import { ScriptRuns } from "../core/script-runs";
 import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { BotDialogState } from "./bot-dialog-state";
-import { expandHome, joinPath } from "./bot-path";
+import { joinPath } from "./bot-path";
 
 /** The answer of `bots_create`. */
 interface BotHome {
@@ -14,6 +16,13 @@ interface BotHome {
   file: string;
 }
 
+/** A field that must hold more than blanks. */
+const filled = (value: string) =>
+  new FormControl(value, {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/\S/)],
+  });
+
 /**
  * "New bot…" (#1841, ADR 0036): asks for a name, a parent directory, a schedule and an identity and
  * shows the directory it will create. After that the bot home opens as a space and the trust dialog
@@ -21,7 +30,16 @@ interface BotHome {
  */
 @Component({
   selector: "app-bot-dialog",
-  imports: [DialogShell, HxButton, HxField, HxInput, HxInputGroup, HxMessage],
+  imports: [
+    DialogShell,
+    HxButton,
+    HxField,
+    HxForm,
+    HxInput,
+    HxInputGroup,
+    HxMessage,
+    ReactiveFormsModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./bot-dialog.html",
 })
@@ -31,26 +49,24 @@ export class BotDialog {
   private readonly scripts = inject(ScriptRuns);
   private readonly state = inject(BotDialogState);
 
-  private readonly home = signal("");
-  protected readonly name = signal("");
-  protected readonly parent = signal("");
-  protected readonly cron = signal("0 9 * * *");
-  protected readonly timezone = signal(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  protected readonly identity = signal("");
+  protected readonly form = new FormGroup({
+    name: filled(""),
+    parent: filled(""),
+    cron: filled("0 9 * * *"),
+    timezone: filled(Intl.DateTimeFormat().resolvedOptions().timeZone),
+    identity: filled(""),
+  });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
 
-  private readonly parentDir = computed(() => expandHome(this.parent(), this.home()));
+  private readonly values = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
+  });
   /** What will be created; `null` while the name or the parent is missing. */
   protected readonly target = computed(() => {
-    const name = this.name().trim();
-    return name && this.parentDir() ? joinPath(this.parentDir(), name) : null;
+    const { name = "", parent = "" } = this.values();
+    return name.trim() && parent ? joinPath(parent, name.trim()) : null;
   });
-  protected readonly complete = computed(
-    () =>
-      this.target() !== null &&
-      [this.cron(), this.timezone(), this.identity()].every((v) => v.trim() !== ""),
-  );
 
   constructor() {
     void this.defaultParent();
@@ -59,20 +75,16 @@ export class BotDialog {
   private async defaultParent(): Promise<void> {
     try {
       const home = await this.bridge.invoke<string>("bots_home_dir");
-      this.home.set(home);
-      if (!this.parent()) this.parent.set(joinPath(home, "poimen-bots"));
+      const { parent } = this.form.controls;
+      if (!parent.value) parent.setValue(joinPath(home, "poimen-bots"));
     } catch (err) {
       this.error.set(String(err));
     }
   }
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-  }
-
   protected async browse(): Promise<void> {
     const dir = await this.spaces.pick();
-    if (dir) this.parent.set(dir);
+    if (dir) this.form.controls.parent.setValue(dir);
   }
 
   protected cancel(): void {
@@ -80,21 +92,18 @@ export class BotDialog {
   }
 
   protected async create(): Promise<void> {
-    if (this.busy() || !this.complete()) return;
+    if (this.busy()) return;
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
-    const name = this.name().trim();
+    const bot = this.form.getRawValue();
+    const name = bot.name.trim();
     let made: BotHome;
     try {
-      made = await this.bridge.invoke<BotHome>("bots_create", {
-        bot: {
-          parent: this.parentDir(),
-          name,
-          identity: this.identity(),
-          cron: this.cron(),
-          timezone: this.timezone(),
-        },
-      });
+      made = await this.bridge.invoke<BotHome>("bots_create", { bot: { ...bot, name } });
     } catch (err) {
       this.error.set(String(err));
       this.busy.set(false);

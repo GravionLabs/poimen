@@ -13,7 +13,16 @@ fn reserved(dir: &Path) -> Reserved {
 
 fn make(dir: &Path, parent: &Path, name: &str) -> Result<PathBuf, String> {
     let git = OsStr::new("git");
-    create_with(parent, name, "I watch.", CRON, ZONE, &reserved(dir), git)
+    create_with(
+        parent,
+        name,
+        "I watch.",
+        CRON,
+        ZONE,
+        &reserved(dir),
+        git,
+        |_| Ok(()),
+    )
 }
 
 fn entries(dir: &Path) -> Vec<String> {
@@ -93,8 +102,17 @@ fn refuses_bad_input_and_writes_nothing() {
         ),
     ];
     for (parent, name, identity, cron, zone, reason) in cases {
-        let error = create_with(&parent, name, identity, cron, zone, &reserved(&dir), git)
-            .expect_err(reason);
+        let error = create_with(
+            &parent,
+            name,
+            identity,
+            cron,
+            zone,
+            &reserved(&dir),
+            git,
+            |_| Ok(()),
+        )
+        .expect_err(reason);
         assert!(error.contains(reason), "{error}");
     }
     assert!(entries(&dir).is_empty());
@@ -158,6 +176,7 @@ fn a_failure_removes_only_what_the_call_created() {
         ZONE,
         &reserved(&dir),
         missing.as_os_str(),
+        |_| Ok(()),
     )
     .expect_err("no git");
     assert!(error.contains("git could not be started"), "{error}");

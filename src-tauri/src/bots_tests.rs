@@ -42,3 +42,39 @@ fn the_script_of_a_new_bot_is_valid_scheduled_and_not_trusted() {
         ScriptTrust::Untrusted
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_trust_that_cannot_be_forgotten_writes_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TestDir::new("poimen-app-bots-");
+    let user = dir.join("home");
+    std::fs::create_dir(&user).expect("a home");
+    let reserved = Reserved {
+        home: Some(user.clone()),
+        config: vec![user.join(".claude")],
+    };
+    let bot = NewBot {
+        parent: dir.join("bots").to_string_lossy().into_owned(),
+        name: "watcher".into(),
+        identity: "I watch.".into(),
+        cron: "0 9 * * *".into(),
+        timezone: "UTC".into(),
+    };
+    let root = dir.join("bots/watcher");
+    let path = ".agents/scripts/watcher.md";
+    trust_script(&user, &root.to_string_lossy(), path, b"old", true).expect("stored");
+    // The config is written beside itself and renamed: a read-only directory refuses that.
+    let config = poimen_core::settings::config_path(&user);
+    let folder = config.parent().expect("a directory");
+    let mode = |mode| {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).expect("mode");
+    };
+    mode(0o500);
+
+    let made = create(&bot, &user, &reserved);
+    mode(0o700);
+    assert!(made.is_err());
+    assert!(!dir.join("bots").exists());
+}

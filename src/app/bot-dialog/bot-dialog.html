@@ -1,29 +1,22 @@
 <app-dialog-shell size="md" heading="New bot" (cancelled)="cancel()">
-  <form (submit)="$event.preventDefault(); create()">
-    <hx-field label="Name" hint="Lowercase letters, digits and -">
+  <form hxForm [formGroup]="form" (ngSubmit)="create()">
+    <hx-field
+      label="Name"
+      hint="Lowercase letters, digits and -, for example build-watcher"
+      error="Enter a name."
+    >
       <input
         hx-input
         size="small"
         type="text"
-        name="name"
+        formControlName="name"
         autocomplete="off"
-        placeholder="build-watcher"
         data-dialog-focus
-        [value]="name()"
-        (input)="name.set(value($event))"
       />
     </hx-field>
-    <hx-field label="Parent directory">
+    <hx-field label="Parent directory" error="Choose a parent directory.">
       <hx-input-group>
-        <input
-          hx-input
-          size="small"
-          type="text"
-          name="parent"
-          autocomplete="off"
-          [value]="parent()"
-          (input)="parent.set(value($event))"
-        />
+        <input hx-input size="small" type="text" formControlName="parent" readonly />
         <button
           type="button"
           hx-button
@@ -36,37 +29,22 @@
         </button>
       </hx-input-group>
     </hx-field>
-    <hx-field label="Schedule (cron)" hint="Minute, hour, day of month, month, day of week">
-      <input
-        hx-input
-        size="small"
-        type="text"
-        name="cron"
-        autocomplete="off"
-        [value]="cron()"
-        (input)="cron.set(value($event))"
-      />
+    <hx-field
+      label="Schedule (cron)"
+      hint="Minute, hour, day of month, month, day of week"
+      error="Enter a schedule."
+    >
+      <input hx-input size="small" type="text" formControlName="cron" autocomplete="off" />
     </hx-field>
-    <hx-field label="Time zone">
-      <input
-        hx-input
-        size="small"
-        type="text"
-        name="timezone"
-        autocomplete="off"
-        [value]="timezone()"
-        (input)="timezone.set(value($event))"
-      />
+    <hx-field label="Time zone" error="Enter a time zone.">
+      <input hx-input size="small" type="text" formControlName="timezone" autocomplete="off" />
     </hx-field>
-    <hx-field label="Identity" hint="One paragraph: who the bot is and what it does (SOUL.md)">
-      <textarea
-        hx-input
-        size="small"
-        name="identity"
-        rows="4"
-        [value]="identity()"
-        (input)="identity.set(value($event))"
-      ></textarea>
+    <hx-field
+      label="Identity"
+      hint="One paragraph: who the bot is and what it does (SOUL.md)"
+      error="Describe the bot."
+    >
+      <textarea hx-input size="small" formControlName="identity" rows="4"></textarea>
     </hx-field>
     @if (target(); as t) {
       <p class="hint" data-testid="bot-target">
@@ -88,9 +66,7 @@
       >
         Cancel
       </button>
-      <button type="submit" hx-button class="confirm" [disabled]="busy() || !complete()">
-        Create bot
-      </button>
+      <button type="submit" hx-button class="confirm" [loading]="busy()">Create bot</button>
     </div>
   </form>
 </app-dialog-shell>
