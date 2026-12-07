@@ -1,6 +1,6 @@
 <ng-template #nodeTpl let-node>
   @if (node.kind === "split") {
-    <app-split-pane
+    <app-split-layout
       [direction]="node.direction === 'right' ? 'row' : 'column'"
       [count]="2"
       [sizes]="sizesOf(node)"
@@ -12,7 +12,7 @@
           [ngTemplateOutletContext]="{ $implicit: node.children[i] }"
         />
       </ng-template>
-    </app-split-pane>
+    </app-split-layout>
   } @else {
     @if (pane(node.terminal_id); as p) {
       <div

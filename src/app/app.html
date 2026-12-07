@@ -150,7 +150,7 @@
 
 <ng-template #nodeTpl let-node>
   @if (node.kind === "split") {
-    <app-split-pane
+    <app-split-layout
       [direction]="node.dir"
       [count]="node.children.length"
       [sizes]="node.sizes"
@@ -162,7 +162,7 @@
           [ngTemplateOutletContext]="{ $implicit: node.children[i] }"
         />
       </ng-template>
-    </app-split-pane>
+    </app-split-layout>
   } @else {
     @if (group(node.id); as g) {
       <section

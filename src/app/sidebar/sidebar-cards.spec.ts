@@ -12,8 +12,6 @@ import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
 import { SpacesStore } from "../core/spaces-store";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { UI_STATE_KEY, UI_STORAGE, UiState } from "../core/ui-state";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
-import { SplitPaneStub } from "../ui/helix-candidates/split-pane/split-pane.testing";
 import { Sidebar, type SidebarMenuAction } from "./sidebar";
 import { SpaceCard } from "./space-card";
 
@@ -83,10 +81,6 @@ async function setup(stored?: string) {
     template: readFileSync(`src/app/sidebar/${file}`, "utf8"),
   });
   TestBed.overrideComponent(Sidebar, { set: inline("sidebar.html") });
-  TestBed.overrideComponent(Sidebar, {
-    remove: { imports: [SplitPane] },
-    add: { imports: [SplitPaneStub] },
-  });
   TestBed.overrideComponent(SpaceCard, { set: inline("space-card.html") });
   const fixture = TestBed.createComponent(Sidebar);
   const selected: string[] = [];

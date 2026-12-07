@@ -10,8 +10,6 @@ import { SpacesStore } from "../core/spaces-store";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UI_STORAGE } from "../core/ui-state";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
-import { SplitPaneStub } from "../ui/helix-candidates/split-pane/split-pane.testing";
 import { Sidebar } from "./sidebar";
 import { inlineSpaceCard } from "./space-card.mock";
 
@@ -56,10 +54,6 @@ async function setup(issue?: SpaceIssue) {
       styleUrl: undefined,
       template: readFileSync("src/app/sidebar/sidebar.html", "utf8"),
     },
-  });
-  TestBed.overrideComponent(Sidebar, {
-    remove: { imports: [SplitPane] },
-    add: { imports: [SplitPaneStub] },
   });
   const fixture = TestBed.createComponent(Sidebar);
   for (let i = 0; i < 3; i++) {

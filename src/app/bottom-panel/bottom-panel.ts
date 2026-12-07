@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import { HxButton, HxField, HxSelect } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxSelect, HxSplitter } from "@gravionlabs/helix-ui";
 import { Icon } from "../ui/icon/icon";
 import { FlowView } from "./flow-view";
 import { EditorTabs, tabPaneId } from "../core/editor-tabs";
@@ -63,7 +63,7 @@ export const PANEL_TAB_LABELS: Readonly<Record<string, string>> = {
 /** Bottom panel below the editor area: a tab strip, the subagent dropdown and the Output tab. */
 @Component({
   selector: "app-bottom-panel",
-  imports: [FlowView, HxButton, Icon, HxField, HxSelect],
+  imports: [FlowView, HxButton, Icon, HxField, HxSelect, HxSplitter],
   templateUrl: "./bottom-panel.html",
   styleUrl: "./bottom-panel.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -190,7 +190,6 @@ export class BottomPanel {
   /** New lines scroll into view until the user scrolls up. */
   protected readonly following = signal(true);
   private readonly box = viewChild<ElementRef<HTMLElement>>("box");
-  private drag: { startY: number; startHeight: number } | null = null;
 
   constructor() {
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
@@ -272,30 +271,6 @@ export class BottomPanel {
     if (agentId === null) return;
     this.subagents.pick(agentId);
     this.following.set(true);
-  }
-
-  protected dragStart(event: PointerEvent): void {
-    const handle = event.target as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
-    handle.classList.add("dragging");
-    this.drag = { startY: event.clientY, startHeight: this.ui.panelHeight() };
-  }
-
-  protected dragMove(event: PointerEvent): void {
-    if (this.drag) this.ui.setPanelHeight(this.drag.startHeight + this.drag.startY - event.clientY);
-  }
-
-  protected dragEnd(event: PointerEvent): void {
-    this.drag = null;
-    (event.target as HTMLElement).classList.remove("dragging");
-  }
-
-  protected resizeKey(event: KeyboardEvent): void {
-    const step = event.shiftKey ? 40 : 10;
-    if (event.key === "ArrowUp") this.ui.setPanelHeight(this.ui.panelHeight() + step);
-    else if (event.key === "ArrowDown") this.ui.setPanelHeight(this.ui.panelHeight() - step);
-    else return;
-    event.preventDefault();
   }
 
   /** Grid columns shared by the Events header and every row. */
