@@ -422,28 +422,28 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    /// A temporary directory removed on drop.
-    struct Temp(PathBuf);
+    /// A temporary directory removed on drop, also when the test panics.
+    struct Temp(
+        PathBuf,
+        #[expect(dead_code, reason = "removes the directory on drop")] tempfile::TempDir,
+    );
 
     impl Temp {
         fn new(name: &str) -> Self {
-            let d =
-                std::env::temp_dir().join(format!("poimen-actions-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&d);
-            std::fs::create_dir_all(&d).unwrap();
-            let c = d.canonicalize().unwrap();
+            let guard = tempfile::Builder::new()
+                .prefix(&format!("poimen-actions-{name}-"))
+                .tempdir()
+                .unwrap();
+            let c = guard.path().canonicalize().unwrap();
             // Windows: no `\\?\` prefix, git and the code under test print plain paths.
             let plain = c.display().to_string();
-            Self(PathBuf::from(plain.strip_prefix(r"\\?\").unwrap_or(&plain)))
+            Self(
+                PathBuf::from(plain.strip_prefix(r"\\?\").unwrap_or(&plain)),
+                guard,
+            )
         }
         fn s(&self) -> String {
             self.0.display().to_string()
-        }
-    }
-
-    impl Drop for Temp {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
