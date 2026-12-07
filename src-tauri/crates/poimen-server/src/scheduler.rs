@@ -7,7 +7,8 @@
 //!
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
 //! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
-//! handed to an app at their due times (`remote.rs`, #1359).
+//! handed to an app at their due times (`remote.rs`, #1359). The GitHub triggers of bots are polled
+//! (`github.rs`, #1843).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -21,14 +22,15 @@ use poimen_core::settings::config_path;
 use poimen_core::tasks::{self, Cmd, CommandSpec, TaskVars};
 use poimen_core::{git, gui_path, limit_gate};
 use poimen_protocol::{
-    DEFAULT_ACCOUNT, ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo,
-    ScheduleList, ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus,
-    TrustAnswer,
+    ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo, ScheduleList,
+    ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus, TrustAnswer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod github;
+mod inbox;
 mod remote;
 mod script_runs;
 mod scripts;
@@ -146,6 +148,10 @@ pub(crate) struct State {
     remote: remote::Remote,
     /// When the pending due times of `remote` were last sent to the apps.
     announced: remote::Announced,
+    /// The `gh` of the GitHub triggers (#1843).
+    gh: github::Gh,
+    /// A poll of GitHub is under way.
+    polling: bool,
 }
 
 impl State {
@@ -172,6 +178,8 @@ impl State {
                 .map(|r| (remote::key_of(&r), r))
                 .collect(),
             announced: remote::Announced::default(),
+            gh: github::Gh::default(),
+            polling: false,
         }
     }
 
@@ -444,6 +452,7 @@ impl Shared {
         }
         self.sweep_scripts(&config, now);
         self.sweep_remote(&config, now);
+        self.sweep_github(now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.
@@ -490,17 +499,17 @@ impl Shared {
         }
     }
 
-    /// The start gate of a command that runs Claude or Copilot itself (#1510), on the default
-    /// account; any other command is not gated.
+    /// The start gate of a command that runs Claude, Copilot (#1510, on the default account) or
+    /// opencode with a model (#1847) itself; any other command is not gated.
     fn command_gate(&self, s: &Schedule) -> Result<(), String> {
-        let program = match &s.command {
-            CommandSpec::Argv(argv) => argv.first().map(String::as_str),
-            CommandSpec::Shell(line) => line.split_whitespace().next(),
+        let argv = match &s.command {
+            CommandSpec::Argv(argv) => argv.clone(),
+            CommandSpec::Shell(line) => limit_gate::command_words(line),
         };
-        let Some(agent) = program.and_then(limit_gate::gated_agent) else {
+        let Some((agent, account)) = limit_gate::start_account(&argv, None) else {
             return Ok(());
         };
-        self.start_gate(agent, DEFAULT_ACCOUNT, &format!("schedule {}", s.key))
+        self.start_gate(agent, &account, &format!("schedule {}", s.key))
     }
 
     /// The space of `dir`; without one it is created with the user's layout. The project file

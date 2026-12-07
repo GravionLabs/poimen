@@ -29,8 +29,13 @@ export class TrustDialog {
     void this.scripts.answerTrust(answer);
   }
 
-  /** `0 9 * * * (UTC)`, then the next run or why the trigger cannot be read. */
+  /**
+   * `0 9 * * * (UTC)`, then the next run or why the trigger cannot be read; a GitHub trigger in
+   * words (#1842), then why it does not run.
+   */
   protected trigger(t: TriggerAsk): string {
+    if (t.github) return t.error ? `${t.github}: ${t.error}` : t.github;
+    if (!t.cron && t.error) return t.error;
     const when = t.error ?? (t.nextMs === null ? "never" : `next ${scheduleTime(t.nextMs)}`);
     return `${t.cron} (${t.timezone}): ${when}`;
   }

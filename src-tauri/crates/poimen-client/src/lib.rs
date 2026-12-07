@@ -27,15 +27,16 @@ pub mod ssh;
 mod terminal_requests;
 #[cfg(test)]
 mod test_socket;
+mod transcript;
 pub mod transport;
 pub use poimen_protocol as protocol;
 use poimen_protocol::{
-    AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event, PingResult,
-    Request, ServerLine, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
-    SpaceCreate, SpaceCreateResult, SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove,
-    TabRename, TabResizeSplit, TabSplit, TaskIssue, Terminal, TerminalAttach, TerminalClose,
-    TerminalCreate, TerminalDetach, TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup,
-    WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
+    AttachMode, AttachResult, ErrorCode, Event, PingResult, Request, ServerLine, SetColors, Space,
+    SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult,
+    SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit,
+    TaskIssue, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup, WorktreeCleanupResult,
+    WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
 
@@ -369,23 +370,6 @@ impl Client {
             None => result,
         };
         serde_json::from_value(value).map_err(|e| ClientError::Protocol(format!("{method}: {e}")))
-    }
-
-    /// `agent.transcript` (#698): the updates the agent transcript of `terminal_id` gained since
-    /// the last call of `follower` (all of them for the first call or with `restart`). A server
-    /// that predates it answers `unknown_method`.
-    pub fn agent_transcript(
-        &self,
-        terminal_id: &str,
-        follower: &str,
-        restart: bool,
-    ) -> Result<AgentTranscriptResult, ClientError> {
-        let params = to_value(&AgentTranscript {
-            terminal_id: terminal_id.to_owned(),
-            follower: follower.to_owned(),
-            restart,
-        });
-        self.typed("agent.transcript", params, None)
     }
 
     /// `worktree.create`: the worktree of `issue` for task mode `mode` of the repository of

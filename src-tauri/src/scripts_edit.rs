@@ -416,7 +416,7 @@ pub(super) async fn with_places<T: Send + 'static>(
 /// Brings the schedule registration of the project script `file` in line with its consent after a
 /// write. Best effort: a server that cannot be reached is brought in line at the next start of the
 /// app, and it never runs a file whose hash it was not given.
-fn resync(places: &Places, home: &Path, place: Place, file: &str) {
+pub(crate) fn resync(places: &Places, home: &Path, place: Place, file: &str) {
     if let Ok(Target {
         trust: Some((root, relative)),
         ..

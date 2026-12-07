@@ -1,4 +1,4 @@
-src-tauri/crates/poimen-client/src/lib.rs	1252
+src-tauri/crates/poimen-client/src/lib.rs	1236
 src-tauri/crates/poimen-console/src/tui/mod.rs	1197
 src-tauri/crates/poimen-console/src/tui/palette.rs	1094
 src-tauri/crates/poimen-console/src/tui/sidebar.rs	886
@@ -6,15 +6,17 @@ src-tauri/crates/poimen-console/tests/tui.rs	924
 src-tauri/crates/poimen-core/src/github.rs	1363
 src-tauri/crates/poimen-core/src/layout.rs	1186
 src-tauri/crates/poimen-core/src/settings.rs	1084
-src-tauri/crates/poimen-core/src/transcripts.rs	1105
+src-tauri/crates/poimen-core/src/transcripts.rs	1089
 src-tauri/crates/poimen-core/src/worktree.rs	1724
-src-tauri/crates/poimen-protocol/src/lib.rs	997
-src-tauri/crates/poimen-server/src/lib.rs	1914
+src-tauri/crates/poimen-protocol/src/lib.rs	953
+src-tauri/crates/poimen-server/src/lib.rs	1911
 src-tauri/crates/poimen-server/src/tabs.rs	986
 src-tauri/src/changes.rs	870
 src-tauri/src/github_issues.rs	1196
 src-tauri/src/machines.rs	1666
 src-tauri/src/poimen_backend.rs	2349
+src-tauri/src/machines.rs	1674
+src-tauri/src/poimen_backend.rs	2345
 src-tauri/src/poimen_server.rs	1292
 src-tauri/src/settings.rs	2171
 src-tauri/src/settings_transfer.rs	1194

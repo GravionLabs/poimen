@@ -20,7 +20,7 @@ export interface ScriptRow {
   name: string;
   description: string | null;
   harness: string | null;
-  /** One text per trigger, `schedule <cron> (<time zone>)`. */
+  /** One text per trigger: `schedule <cron> (<time zone>)`, or `github <words>` (#1842). */
   triggers: readonly string[];
   /** The runner library's reasons (`key: reason`); empty for a valid script. */
   errors: readonly string[];
@@ -33,6 +33,8 @@ export interface ScriptRow {
    * schedule waits for the consent.
    */
   needsScheduleConsent: boolean;
+  /** A script of a machine with a GitHub trigger: why that trigger is not registered (#1842). */
+  githubReason?: string;
   /** The tools of the script a triggered run does not get (#1358). */
   droppedTools: readonly string[];
   /** The declared inputs; a run asks for them first. */
@@ -61,9 +63,11 @@ export interface RunContext {
 export interface TriggerAsk {
   cron: string;
   timezone: string;
+  /** A GitHub trigger in words (#1842); `cron` and `timezone` are then empty. */
+  github: string | null;
   /** The next due time; `null` when the trigger cannot be read or never matches. */
   nextMs: number | null;
-  /** Why the trigger cannot be read. */
+  /** Why the trigger cannot be read, or why a GitHub trigger never starts a run. */
   error: string | null;
 }
 

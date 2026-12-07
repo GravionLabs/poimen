@@ -21,6 +21,44 @@ On a remote space the tab shows only the user scripts of this machine.
 
 A project script comes from the repository, so each one is trusted by its content: *Not trusted* and *Changed* mark scripts that are not trusted as they are now. Saving a project script in poimen trusts what you saved. User scripts need no trust.
 
+## Bots
+
+A bot is a standing agent with a home of its own: a git repository with a script that runs on a schedule.
+*New bot…* in the Scripts tab or the command palette asks for a name, a parent directory (`~/poimen-bots` by default), a schedule (cron and time zone) and one paragraph that says who the bot is. The dialog shows the directory before it creates it:
+
+- `SOUL.md`: the identity you wrote.
+- `MEMORY.md`: what the bot keeps between runs. The bot updates it.
+- `inbox/`: events for the bot, ignored by git.
+- `.agents/scripts/<name>.md`: the script, with `claude` and the tools `Read`, `Grep`, `Glob`, `Edit` and `Write`.
+
+The bot home then opens as a space, and the trust dialog asks whether the script may run on its schedule. Without your consent nothing is scheduled.
+Nothing existing is overwritten, and a bot is local: it does not run on a remote machine.
+To change a bot, edit its files; to remove it, switch off its schedule, close the space and delete the directory.
+
+### GitHub triggers
+
+A bot can also start when something happens in a GitHub repository. Add the triggers to its script and consent again:
+
+```yaml
+triggers:
+  - github: owner/repo
+    event: ci_failed
+  - github: owner/repo
+    event: issue_labeled
+    label: bot
+```
+
+- `ci_failed`: a workflow run failed on a branch of the repository itself, never of a fork.
+- `issue_labeled`: the label was added to an issue. Pick a label that no issue form or workflow adds on its own, else anyone who opens an issue starts your bot.
+
+While `poimen-server` runs it asks GitHub every 5 minutes with your `gh` login. Nothing from before your consent starts a run. Each event becomes a file in `inbox/` (the newest 50 stay), and all new events together start one run.
+The pause, the switch, the runs per day and a run that is still going hold as for a schedule: such an event waits in `inbox/` for the next run and starts none later.
+When `gh` is missing or not logged in, or GitHub cannot be reached, the list shows the reason and poimen asks less often, at least every hour.
+
+### What a bot remembers
+
+Text a bot reads can end up in `MEMORY.md` and so in every later run, so look at it from time to time.
+
 ## Running a script
 
 Starting a script from the app is not available yet. The release ships the `agent-scripts` command next to `poimen-server`:

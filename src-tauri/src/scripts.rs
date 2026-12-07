@@ -5,6 +5,7 @@
 
 use agent_scripts::dir::{self, Entry, Source};
 use agent_scripts::expand;
+use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
 };
@@ -26,7 +27,7 @@ pub struct ScriptRow {
     pub name: String,
     pub description: Option<String>,
     pub harness: Option<String>,
-    /// One text per trigger (`schedule <cron> (<time zone>)`).
+    /// One text per trigger: `schedule <cron> (<time zone>)`, or `github <words>` (#1842).
     pub triggers: Vec<String>,
     /// The library's reasons (`key: reason`); empty for a valid script.
     pub errors: Vec<String>,
@@ -37,6 +38,9 @@ pub struct ScriptRow {
     /// A trusted project script with `triggers` whose content has no schedule consent (#1357): it
     /// runs by hand, and its schedule waits for the consent.
     pub needs_schedule_consent: bool,
+    /// A script of a machine with a GitHub trigger: why that trigger is not registered (#1842).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub github_reason: Option<String>,
     /// The tools of the script a triggered run does not get (#1358): the ones the harness's
     /// triggered list leaves out. Empty without `triggers`, and for a harness with no such list.
     pub dropped_tools: Vec<String>,
@@ -112,6 +116,10 @@ fn row(entry: Entry) -> ScriptRow {
                 .triggers
                 .iter()
                 .map(|t| {
+                    let github = serde_json::to_value(t).ok();
+                    if let Some(text) = github.as_ref().and_then(github_triggers::list_text) {
+                        return text;
+                    }
                     let field = |key: &str| t.get(key).and_then(|v| v.as_str());
                     match (field("schedule"), field("timezone")) {
                         (Some(cron), Some(zone)) => format!("schedule {cron} ({zone})"),
@@ -157,6 +165,7 @@ fn row(entry: Entry) -> ScriptRow {
         hidden: None,
         trust: None,
         needs_schedule_consent: false,
+        github_reason: None,
         dropped_tools,
         inputs,
         uses_file,

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod account;
+mod agent_transcript;
 mod attach;
 mod channel;
 mod codec;
@@ -36,6 +37,7 @@ mod terminal_processes;
 mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
+pub use agent_transcript::*;
 pub use attach::{AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
@@ -774,52 +776,6 @@ pub struct WorktreeCreateResult {
     pub branch: String,
     /// `false` when an existing worktree of the branch was returned.
     pub created: bool,
-}
-
-/// Params of `agent.transcript` (#698): the next updates of the agent transcript of a terminal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentTranscript {
-    pub terminal_id: String,
-    /// Names the reader: the server keeps one position in the transcript per `(terminal_id,
-    /// follower)`, so two views of the same terminal each get every update once.
-    pub follower: String,
-    /// Starts the reader over, so the answer holds everything from the start of the transcript.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub restart: bool,
-}
-
-/// What `agent.transcript` found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TranscriptState {
-    /// The transcript is followed; `updates` holds what it gained.
-    Ok,
-    /// No agent with a readable transcript (or no session id) is reported in the terminal.
-    NoAgent,
-    /// The agent reported a session but its transcript file is not there (yet).
-    Missing,
-    /// The transcript is there but the server cannot read it; `reason` says why.
-    Unreadable,
-}
-
-/// Result of `agent.transcript`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AgentTranscriptResult {
-    pub state: TranscriptState,
-    /// Why the transcript is `unreadable`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    /// The session the updates belong to (`ok` only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<String>,
-    /// The reader for `(terminal_id, follower)` was created by this request (the first one, a
-    /// `restart`, or after the server lost it): the updates then start at the transcript's start.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fresh: bool,
-    /// The updates since the last request, in the shape of the app's `subagents` event (`kind`
-    /// `list`, `entries` or `main`, see "Agent transcripts" in docs/protocol.md).
-    #[serde(default)]
-    pub updates: Vec<Value>,
 }
 
 /// What a client is, said on `events.subscribe` (ADR 0006).

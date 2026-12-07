@@ -34,6 +34,7 @@ Settings are optional. They live in `~/.config/poimen/config.json` (comments are
 - `limits.startGate`: from which use of your Claude and Copilot limits agents start no more agents, see [Agents](/guide/agents#tokens-and-claude-limits).
 - `limits.pause`: lets running Claude agents wait near a limit, see [Agents](/guide/agents#tokens-and-claude-limits).
 - `limits.signal`: stops working agents just before a limit, see [Agents](/guide/agents#tokens-and-claude-limits).
+- `limits.budgets`: what opencode may spend per provider, in US dollars per `day` or `month`, for example `[{ "provider": "anthropic", "amount": 50, "period": "month" }]`. The status bar shows how much of it is used (with `usage.claude` on), from the cost opencode reports per message in poimen terminals; from 85 % of the amount (`limits.startGate.sevenDay`) a start of opencode with a model of that provider needs your confirmation, and agents and schedules are refused. With `limits.signal.enabled` and an `interruptInput` for `opencode` in `harnesses`, a working opencode is also stopped from 99 % on. Needs the current opencode plugin: use *Repair* in **Settings > Backend > Server** if it is offered.
 - `github.agentActions` and `tasks`: see [GitHub and tasks](/guide/github).
 
 ## Machines, trust and console

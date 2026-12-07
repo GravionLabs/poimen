@@ -4,10 +4,12 @@
 //! Unix-only like `agent.rs`: the fake command is a shell script. The schedules of agent scripts
 //! are in `schedule/scripts.rs` (registration, #1096) and `schedule/script_runs.rs` (firing with a
 //! fake `agent-scripts` runner, #1597); the handoff of a machine's script to an app is in
-//! `schedule/remote.rs` (#1359).
+//! `schedule/remote.rs` (#1359); the GitHub triggers of bots are in `schedule/github.rs` (#1843).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/github.rs"]
+mod github;
 #[path = "schedule/limit_gate.rs"]
 mod limit_gate;
 #[path = "schedule/remote.rs"]
@@ -49,6 +51,7 @@ struct Dirs {
     root: PathBuf,
     clock: Arc<AtomicU64>,
     usage: Arc<limit_gate::Usage>,
+    gh: Arc<github::FakeGh>,
     dir: ServerDir,
 }
 
@@ -85,6 +88,7 @@ impl Dirs {
             root,
             clock: Arc::new(AtomicU64::new(BEFORE)),
             usage: Arc::default(),
+            gh: Arc::default(),
             dir,
         }
     }
@@ -150,6 +154,8 @@ impl Dirs {
         server.set_clock(move || clock.load(Ordering::SeqCst));
         server.set_script_runner(self.root.join("runner"));
         server.set_limit_source(self.usage.clone());
+        server.set_github_runner(github::Gh(self.gh.clone()));
+        let polling = Box::new(server.github_polling());
         let read_limits = Box::new(server.limits_sweeper());
         let sweep = Box::new(server.schedule_sweeper());
         let (stop_tx, stopped) = mpsc::channel();
@@ -172,6 +178,7 @@ impl Dirs {
             client,
             sweep,
             read_limits,
+            polling,
             stopped,
             events,
         }
@@ -184,6 +191,7 @@ struct Env<'a> {
     client: Client,
     sweep: Box<dyn Fn() + Send + Sync>,
     read_limits: Box<dyn Fn(Instant) + Send + Sync>,
+    polling: Box<dyn Fn() -> bool + Send + Sync>,
     stopped: Receiver<()>,
     events: Receiver<()>,
 }

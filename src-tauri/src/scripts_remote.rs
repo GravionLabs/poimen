@@ -15,6 +15,7 @@ use crate::backend::Backend;
 use agent_scripts::dir::PROJECT_SCRIPTS;
 use poimen_client::ClientError;
 use poimen_client::protocol::{ErrorCode, ScriptInfo, ScriptListing, ScriptReadResult};
+use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, machine_root, script_trust_hash, trust_script_hash,
     trusted_scripts,
@@ -48,9 +49,13 @@ fn on_machine(root: &str, relative: &str) -> String {
 }
 
 fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> ScriptRow {
-    // A trusted script with `triggers` whose content has no schedule consent (#1357, #1599).
-    let needs_schedule_consent =
-        trust == ScriptTrust::Trusted && !info.triggers.is_empty() && !consented;
+    let is_github = |t: &String| t.starts_with(github_triggers::LIST_PREFIX);
+    let github_reason =
+        (info.triggers.iter().any(is_github)).then(|| github_triggers::LOCAL_ONLY.to_owned());
+    // A trusted script with `triggers` whose content has no schedule consent (#1357, #1599); its
+    // GitHub triggers are never registered, so they ask for none (#1842).
+    let scheduled = !info.triggers.iter().all(is_github);
+    let needs_schedule_consent = trust == ScriptTrust::Trusted && scheduled && !consented;
     ScriptRow {
         path: on_machine(root, &info.path),
         file_name: info.file_name,
@@ -62,6 +67,7 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> Scr
         hidden: None,
         trust: Some(trust),
         needs_schedule_consent,
+        github_reason,
         dropped_tools: Vec::new(),
         inputs: info
             .inputs

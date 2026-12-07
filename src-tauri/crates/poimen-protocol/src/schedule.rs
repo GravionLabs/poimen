@@ -66,9 +66,12 @@ pub struct ScheduleInfo {
     /// Absent from a server before protocol 14: `command`.
     #[serde(default)]
     pub kind: ScheduleKind,
-    /// Empty for a script whose triggers cannot be read.
+    /// Empty for a script whose triggers cannot be read, and for a GitHub trigger.
     pub cron: String,
     pub timezone: String,
+    /// A GitHub trigger of a script in words (#1842); additive, no protocol step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<String>,
     /// The directory of the run; the repository root for a script.
     pub dir: String,
     /// The task mode; the script path relative to the root for a script.
@@ -298,6 +301,42 @@ mod tests {
         assert_eq!((old.root, old.path, old.reason), (None, None, None));
         let json = serde_json::to_value(ScheduleInfo::default()).unwrap();
         assert_eq!(json["kind"], "command");
+    }
+
+    #[test]
+    fn a_github_trigger_parses_and_old_clients_and_servers_keep_working() {
+        let text = r#"{"key":"k","kind":"script","cron":"","timezone":"",
+            "github":"when a workflow run of o/r fails","dir":"/r","mode":"a.md","enabled":true}"#;
+        let info: ScheduleInfo = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            info.github.as_deref(),
+            Some("when a workflow run of o/r fails")
+        );
+        let json = serde_json::to_value(&info).unwrap();
+        assert_eq!(json["github"], "when a workflow run of o/r fails");
+
+        // An old server sends no `github`, and other schedules carry none.
+        let old: ScheduleInfo = serde_json::from_str(
+            r#"{"key":"k","cron":"* * * * *","timezone":"UTC","dir":"/r","mode":"m","enabled":true}"#,
+        )
+        .unwrap();
+        assert_eq!(old.github, None);
+        assert!(serde_json::to_value(&old).unwrap().get("github").is_none());
+
+        // An old client: the fields it needs, the unknown one ignored.
+        #[derive(Deserialize)]
+        struct OldClient {
+            key: String,
+            cron: String,
+            timezone: String,
+            dir: String,
+            mode: String,
+            enabled: bool,
+        }
+        let seen: OldClient = serde_json::from_value(json).unwrap();
+        assert_eq!((seen.key.as_str(), seen.cron.as_str()), ("k", ""));
+        assert_eq!((seen.timezone.as_str(), seen.dir.as_str()), ("", "/r"));
+        assert!(seen.mode == "a.md" && seen.enabled);
     }
 
     #[test]

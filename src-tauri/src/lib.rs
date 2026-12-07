@@ -9,6 +9,7 @@ mod azure_pulls;
 mod backend;
 #[cfg(test)]
 mod backend_fake;
+mod bots;
 mod changes;
 mod changes_class;
 mod changes_content;

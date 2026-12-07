@@ -19,7 +19,7 @@ fn event(name: &str) -> Value {
 fn agent_request(t: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
     match request_for(t, seq, payload)? {
         HookRequest::Agent(r) => Some(r),
-        HookRequest::Model(_) => None,
+        HookRequest::Model(_) | HookRequest::Spend(_) => None,
     }
 }
 
