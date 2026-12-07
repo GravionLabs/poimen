@@ -1,5 +1,5 @@
-//! Tests of the pause hook's entry in `settings.json` (`claude.rs`; `claude_tests.rs` is at the line
-//! limit). The running hook is tested in `tests/hooks.rs`.
+//! Tests of the pause hook's entry in `settings.json` (a module of `claude.rs`; `claude_tests.rs` is at
+//! the line limit). The running hook is tested in `tests/hooks.rs`.
 
 use std::path::{Path, PathBuf};
 

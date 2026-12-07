@@ -663,3 +663,7 @@ fn status_marked(
 #[cfg(test)]
 #[path = "claude_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "claude_hold_tests.rs"]
+mod hold_tests;

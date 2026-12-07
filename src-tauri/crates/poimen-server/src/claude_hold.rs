@@ -71,7 +71,3 @@ fn parent_id() -> u32 {
 fn parent_id() -> u32 {
     0
 }
-
-#[cfg(test)]
-#[path = "claude_hold_tests.rs"]
-mod tests;
