@@ -16,6 +16,13 @@
   line-height: 1.5;
 }
 
+/* Inset: the box fills the tab, so an outer ring would be clipped. */
+.scroll:focus-visible {
+  outline: var(--h-focus-ring-width) var(--h-focus-ring-style) var(--h-focus-ring-color);
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
+  box-shadow: var(--h-focus-ring-shadow);
+}
+
 .empty,
 .cut {
   text-align: center;
@@ -29,7 +36,7 @@
 }
 
 .message.prompt {
-  border-left-color: var(--h-primary-color);
+  border-left-color: var(--h-text-muted-color);
 }
 
 .who {
@@ -41,6 +48,13 @@
 
 .text {
   white-space: pre-wrap;
+}
+
+/* Prose keeps a readable width; code blocks and tables may use the whole tab. */
+.text,
+.markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6),
+.thinking .io {
+  max-inline-size: var(--h-measure-text);
 }
 
 .markdown :is(img) {
@@ -67,7 +81,7 @@
 .thinking {
   margin: calc(var(--h-space-1) * 0.5) 0;
   font-size: var(--h-font-size-xs);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--h-font-family-mono);
 }
 
 summary {
@@ -111,7 +125,7 @@ summary {
   white-space: pre-wrap;
   font: inherit;
   background: color-mix(in srgb, currentColor 7%, transparent);
-  border-radius: 3px;
+  border-radius: var(--h-border-radius-sm);
 }
 
 .resume,
