@@ -290,6 +290,11 @@ impl Palette {
         })
     }
 
+    /// The directory of the space this palette was opened in, empty without one.
+    pub fn space_cwd(&self) -> &str {
+        &self.space_cwd
+    }
+
     /// The keys of every entry this palette offers.
     pub fn keys(&self) -> Vec<String> {
         self.items.iter().map(|i| i.action.key()).collect()
@@ -313,11 +318,6 @@ impl Palette {
 
     pub fn is_busy(&self) -> bool {
         matches!(self.view, View::Busy(_))
-    }
-
-    /// The picked entry is not started yet: something runs or the trust question is open.
-    pub fn is_waiting(&self) -> bool {
-        matches!(self.view, View::Busy(_) | View::Trust(_))
     }
 
     pub fn show_busy(&mut self, text: &str) {

@@ -10,6 +10,16 @@
     "rejected": ["Project: glo"]
   },
   {
+    "query": "preview",
+    "ranked": ["Project: preview", "Project: build-and-serve-preview", "Preset: review"],
+    "rejected": ["Project: pre"]
+  },
+  {
+    "query": "prep",
+    "ranked": ["Project: prepare", "Preset: up"],
+    "rejected": ["Project: ram"]
+  },
+  {
     "query": "SP cl",
     "ranked": ["Space: Close"],
     "rejected": ["Space: New", "Terminal: Close"]

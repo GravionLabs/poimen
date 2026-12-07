@@ -2,13 +2,15 @@
 //! detach must not wait for what the palette waits for (#1355). What was started is remembered.
 
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use crossterm::event::Event as InputEvent;
 use poimen_client::Client;
+use poimen_client::agent::PromptResult;
 
 use super::input::{Modes, Routed, Router};
 use super::recent::{self, Used};
-use super::{App, Msg, Outcome, actions, focused_space, home_path, palette, run_command};
+use super::{App, Msg, Outcome, actions, finish, focused_space, home_path, palette, run_command};
 
 pub(super) fn open(app: &mut App) {
     let space = focused_space(app);
@@ -32,33 +34,46 @@ pub(super) fn open(app: &mut App) {
     app.command_palette = Some(palette.with_recent(recent.into_iter().map(|u| u.key).collect()));
 }
 
-/// Runs `command` and remembers the picked entry, unless it still waits for the user or for the
-/// background: a cancelled dialog leaves nothing behind.
-fn run(app: &mut App, client: &Client, tx: &Sender<Msg>, command: palette::Command) {
-    let picked = app.command_palette.as_ref().and_then(|p| {
-        let cwd = focused_space(app).map(|(_, cwd, _)| cwd);
-        Some((p.used()?, cwd, p.keys()))
-    });
-    let loading = command == palette::Command::LoadIssues;
-    run_command(app, client, tx, command);
-    let waiting = app.command_palette.as_ref().is_some_and(|p| p.is_waiting());
-    if let (Some((used, cwd, keys)), Some(home)) = (picked, home_path(app))
-        && !loading
-        && !waiting
-    {
-        recent::record(&home, used, cwd.as_deref().map(|c| (c, keys.as_slice())));
+/// Remembers the entry picked from the open palette: its command was started.
+pub(super) fn remember(app: &App) {
+    let picked = app.command_palette.as_ref();
+    let picked = picked.and_then(|p| Some((p.used()?, p.space_cwd(), p.keys())));
+    if let (Some((used, cwd, keys)), Some(home)) = (picked, home_path(app)) {
+        let here = (!cwd.is_empty()).then_some((cwd, keys.as_slice()));
+        recent::record(&home, used, here);
     }
 }
 
-/// A task start ended in the background: it counts as used unless it now asks for trust.
+/// [`finish`] for a command that was started; a failed or declined one calls `finish` alone.
+pub(super) fn started(app: &mut App, text: impl Into<String>) {
+    remember(app);
+    finish(app, text);
+}
+
+/// Types an `agent` command into the agent of terminal `id`; it counts as used once sent.
+pub(super) fn send_to_agent(app: &mut App, client: &Client, id: &str, command: &str) {
+    let result = client.prompt_agent(id, command, Duration::from_millis(1500));
+    if let Ok(PromptResult::Started(_) | PromptResult::Stalled) = result {
+        remember(app);
+    }
+    let note = match result {
+        Ok(PromptResult::Started(_)) => format!("sent {command}"),
+        Ok(PromptResult::Stalled) => format!("sent {command}; the agent has not reacted yet"),
+        Ok(PromptResult::Blocked) => "the agent waits for you; nothing was sent".into(),
+        Ok(PromptResult::Working) => "the agent is working; nothing was sent".into(),
+        Ok(PromptResult::NoAgent) => "no agent in the focused terminal; nothing was sent".into(),
+        Err(e) => format!("cannot send to the agent: {e}"),
+    };
+    finish(app, note);
+}
+
+/// A task start ended in the background: it counts as used when the task started, also after
+/// the palette was closed meanwhile.
 pub(super) fn task_result(
     app: &App,
     result: &Result<(actions::Prepared, actions::Started), String>,
 ) {
-    if matches!(result, Ok((_, actions::Started::Trust(_)))) {
-        return;
-    }
-    if let Some(home) = home_path(app) {
+    if let (Ok((_, actions::Started::Done { .. })), Some(home)) = (result, home_path(app)) {
         let used = Used {
             key: palette::Action::StartTask.key(),
             dir: None,
@@ -90,7 +105,7 @@ pub(super) fn on_input(
             let out = app.command_palette.as_mut().and_then(|p| p.key(key));
             match out {
                 Some(palette::Out::Close) => app.command_palette = None,
-                Some(palette::Out::Run(command)) => run(app, client, tx, command),
+                Some(palette::Out::Run(command)) => run_command(app, client, tx, command),
                 None => {}
             }
         }

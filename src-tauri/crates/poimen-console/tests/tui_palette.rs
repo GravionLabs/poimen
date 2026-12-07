@@ -457,6 +457,19 @@ fn declining_a_project_entry_runs_nothing() {
     r.wait_gone("Command palette");
     r.wait_for("project commands are declined");
     assert!(!f.tab_names().contains(&"check".to_owned()));
+    // Neither the declined entry nor a failed start counts as used.
+    r.pick("Space: New");
+    r.typed(&format!("{}/nope", f.dir.display()));
+    r.key(KeyCode::Enter);
+    r.wait_for("cannot create the space");
+    r.pick("Tab: New");
+    r.wait_gone("Command palette");
+    let used = f.home.join(".local/state/poimen/console.json");
+    wait_until("the new tab is remembered", || used.exists());
+    let used = std::fs::read_to_string(used).unwrap();
+    assert!(used.contains("tab:new"), "{used}");
+    assert!(!used.contains("project:check"), "{used}");
+    assert!(!used.contains("space:new"), "{used}");
     r.detach();
 }
 

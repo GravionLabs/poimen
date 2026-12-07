@@ -1,5 +1,5 @@
 src-tauri/crates/poimen-client/src/lib.rs	1252
-src-tauri/crates/poimen-console/src/tui/mod.rs	1211
+src-tauri/crates/poimen-console/src/tui/mod.rs	1197
 src-tauri/crates/poimen-console/src/tui/palette.rs	1094
 src-tauri/crates/poimen-console/src/tui/sidebar.rs	886
 src-tauri/crates/poimen-console/tests/tui.rs	924

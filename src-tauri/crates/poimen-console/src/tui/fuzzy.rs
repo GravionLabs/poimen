@@ -8,8 +8,13 @@ pub struct Match {
     pub positions: Vec<usize>,
 }
 
+/// More than characters and positions can add up to, so that the kind of match ranks first.
+const TIER: f64 = 1000.0;
+
 /// Every character of `query` (whitespace aside) occurs in `text` in order, ignoring case.
-/// Consecutive characters, characters at the start of a word and earlier matches score higher.
+/// A prefix of the text or of a word ranks above runs that all start a word, and those above
+/// scattered characters. Within one kind, consecutive characters, characters at the start of a
+/// word and earlier matches score higher.
 pub fn fuzzy_match(query: &str, text: &str) -> Option<Match> {
     let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
     let query: Vec<char> = query
@@ -18,35 +23,93 @@ pub fn fuzzy_match(query: &str, text: &str) -> Option<Match> {
         .map(lower)
         .collect();
     let text: Vec<char> = text.chars().map(lower).collect();
-    let first = align(&query, &text, false)?;
-    // Taking the first occurrence can miss the word starts (`dl`: the `l` of `deliver-log`).
+    if query.is_empty() {
+        return Some(Match {
+            score: 0.0,
+            positions: Vec::new(),
+        });
+    }
+    let tier = |m: Match, tier: f64| Match {
+        score: m.score + tier * TIER,
+        ..m
+    };
+    if let Some(m) = word_prefix(&query, &text) {
+        return Some(tier(m, 2.0));
+    }
     match align(&query, &text, true) {
-        Some(words) if words.score > first.score => Some(words),
-        _ => Some(first),
+        Some(m) => Some(tier(m, 1.0)),
+        None => align(&query, &text, false),
     }
 }
 
-/// One alignment: each character at its next occurrence, or, with `prefer_words`, at its next
-/// word start when it cannot follow the previous one directly.
-fn align(query: &[char], text: &[char], prefer_words: bool) -> Option<Match> {
-    let word_start = |at: usize| at == 0 || !text[at - 1].is_ascii_alphanumeric();
-    let mut score = 0.0;
-    let mut from = 0;
-    let mut positions: Vec<usize> = Vec::with_capacity(query.len());
+fn word_start(text: &[char], at: usize) -> bool {
+    at == 0 || !text[at - 1].is_ascii_alphanumeric()
+}
+
+/// What one matched character adds to the score, aside from following the previous one.
+fn worth(text: &[char], at: usize) -> f64 {
+    let word = if word_start(text, at) { 3.0 } else { 0.0 };
+    1.0 + word - at.min(20) as f64 / 20.0
+}
+
+/// The whole query in one piece at the first word that starts with it.
+fn word_prefix(query: &[char], text: &[char]) -> Option<Match> {
+    let at = (0..text.len()).find(|&i| word_start(text, i) && text[i..].starts_with(query))?;
+    let positions: Vec<usize> = (at..at + query.len()).collect();
+    let score =
+        positions.iter().map(|&p| worth(text, p)).sum::<f64>() + 5.0 * (query.len() - 1) as f64;
+    Some(Match { score, positions })
+}
+
+/// The best scoring alignment; with `words_only`, every run of characters starts a word.
+fn align(query: &[char], text: &[char], words_only: bool) -> Option<Match> {
+    // `rows[i][at]`: the best score with `query[i]` at `at`, and where `query[i - 1]` is then.
+    let mut rows: Vec<Vec<Option<(f64, usize)>>> = Vec::with_capacity(query.len());
     for &c in query {
-        let mut at = from + text[from..].iter().position(|&t| t == c)?;
-        let follows = positions.last().is_some_and(|p| p + 1 == at);
-        if prefer_words
-            && !follows
-            && let Some(word) = (at..text.len()).find(|&i| text[i] == c && word_start(i))
-        {
-            at = word;
+        let previous = rows.last();
+        let mut row = vec![None; text.len()];
+        // The best of the previous row that leaves a gap before `at`.
+        let mut gap: Option<(f64, usize)> = None;
+        for at in 0..text.len() {
+            if let (Some(previous), Some(k)) = (previous, at.checked_sub(2))
+                && let Some((score, _)) = previous[k]
+                && gap.is_none_or(|(best, _)| score > best)
+            {
+                gap = Some((score, k));
+            }
+            if text[at] != c {
+                continue;
+            }
+            let may_start = !words_only || word_start(text, at);
+            let from = match previous {
+                None => may_start.then_some((0.0, 0)),
+                Some(previous) => {
+                    let next = at
+                        .checked_sub(1)
+                        .and_then(|k| previous[k].map(|(score, _)| (score + 5.0, k)));
+                    match (next, gap.filter(|_| may_start)) {
+                        (Some(n), Some(g)) if g.0 > n.0 => Some(g),
+                        (n, g) => n.or(g),
+                    }
+                }
+            };
+            row[at] = from.map(|(score, k)| (score + worth(text, at), k));
         }
-        let consecutive = positions.last().is_some_and(|p| p + 1 == at);
-        score += 1.0 + if consecutive { 5.0 } else { 0.0 } + if word_start(at) { 3.0 } else { 0.0 }
-            - at.min(20) as f64 / 20.0;
-        positions.push(at);
-        from = at + 1;
+        rows.push(row);
+    }
+    let mut end: Option<(f64, usize)> = None;
+    for (at, cell) in rows.last()?.iter().enumerate() {
+        if let Some((score, _)) = *cell
+            && end.is_none_or(|(best, _)| score > best)
+        {
+            end = Some((score, at));
+        }
+    }
+    let (score, mut at) = end?;
+    let mut positions = vec![0; query.len()];
+    for (i, row) in rows.iter().enumerate().rev() {
+        positions[i] = at;
+        at = row[at]?.1;
     }
     Some(Match { score, positions })
 }
