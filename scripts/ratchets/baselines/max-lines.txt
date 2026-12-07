@@ -18,7 +18,7 @@ src-tauri/src/poimen_backend.rs	2345
 src-tauri/src/poimen_server.rs	1292
 src-tauri/src/settings.rs	2171
 src-tauri/src/settings_transfer.rs	1194
-src/app/app.ts	962
+src/app/app.ts	960
 src/app/core/snapshot.spec.ts	1040
 src/app/core/snapshot.ts	943
 src/app/deliver/deliver-status.ts	997

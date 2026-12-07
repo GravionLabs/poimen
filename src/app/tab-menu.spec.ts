@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { chatTab } from "./core/chat-tab-id";
 import { paneEditorTab } from "./core/editor-tabs";
 import { PANE_EDITOR_REMOTE_REASON } from "./core/pane-editor";
-import { qualifyId } from "./core/snapshot";
-import { tabMenuItems } from "./tab-menu";
+import { qualifyId, type Terminal } from "./core/snapshot";
+import { runTabMenu, tabMenuItems } from "./tab-menu";
 import { itemsForTab } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 describe("Open editor in the tab menu (#1402)", () => {
@@ -27,5 +28,28 @@ describe("Open editor in the tab menu (#1402)", () => {
 
   it("is not offered for a tab that is no pane", () => {
     expect(entries(paneEditorTab("t1"))).toEqual([]);
+  });
+});
+
+describe("Open as chat in the tab menu (#1845)", () => {
+  const items = tabMenuItems(false, {
+    shortcut: () => "",
+    pane: (id) => ({ terminal_id: id, agent: id === "shell" ? undefined : "claude" }) as Terminal,
+    unread: () => new Set(),
+  });
+  const offered = (tab: string) => itemsForTab(items, tab).some((i) => i.action === "open-chat");
+
+  it("is offered for a pane whose agent has transcripts only", () => {
+    expect(offered("t1")).toBe(true);
+    expect(offered("shell")).toBe(false);
+    expect(offered(chatTab("t1"))).toBe(false);
+  });
+
+  it("opens the chat tab of the pane and sends nothing else", () => {
+    const editor = { split: vi.fn(), close: vi.fn(), openFlow: vi.fn(), openPinned: vi.fn() };
+    const paneAction = vi.fn();
+    runTabMenu(editor, "t1", "open-chat", paneAction);
+    expect(editor.openPinned).toHaveBeenCalledWith(chatTab("t1"));
+    expect(paneAction).not.toHaveBeenCalled();
   });
 });

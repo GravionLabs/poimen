@@ -18,8 +18,6 @@ import { applyUiFont } from "./core/ui-font";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-desktop";
 import {
   flowSession,
-  olderHost,
-  olderHostNote,
   paneDir,
   paneTitle,
   rowName,
@@ -102,16 +100,19 @@ import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesRepos } from "./changes/changes-repos";
 import { OrganizationView } from "./organization/organization-view";
 import { FilePreview } from "./file-preview/file-preview";
-import { paneViewItem, specialTabItem } from "./tab-bar-special";
+import { hostNote, paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
 import { PaneEditorOpener } from "./core/pane-editor";
 import { SpaceOverview } from "./space-overview/space-overview";
 import { FlowTab } from "./flow-tab/flow-tab";
+import { ChatTab } from "./chat-tab/chat-tab";
+import { focusTerminal } from "./chat-tab/focus-terminal";
+import { chatPane } from "./core/chat-tab-id";
 import { Subagents } from "./core/transcripts";
 import { Toolbar } from "./toolbar/toolbar";
 import { PaneActions, type PaneClosed } from "./core/pane-actions";
 import { PaneDialog } from "./pane-dialog/pane-dialog";
-import { tabMenuItems } from "./tab-menu";
+import { runTabMenu, tabMenuItems } from "./tab-menu";
 import { ResumeDialog } from "./resume-dialog/resume-dialog";
 import { SessionResume } from "./core/session-resume";
 import { SpaceActions } from "./core/space-actions";
@@ -190,6 +191,7 @@ import {
     SpacePanel,
     RailIcon,
     FlowTab,
+    ChatTab,
     ChangesRepos,
     OrganizationView,
     FilePreview,
@@ -344,7 +346,7 @@ export class App {
             preview: !tab.pinned,
             attention: ringing.has(tab.paneId),
             unread: unread.has(tab.paneId),
-            note: this.hostNote(pane),
+            note: hostNote(pane),
             title: tabMarks(base, pane, this.clock(), this.claudeLimits),
           };
         }),
@@ -764,19 +766,9 @@ export class App {
     }
   }
 
-  /** The space of the group's active tab when that is a space overview. */
-  protected spaceOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : spaceOfTab(group.activeId);
-  }
-
   /** A space closed in herdr: all its panes go, so their tabs close without a successor. */
   protected onSpaceClosed(paneIds: string[]): void {
     for (const id of paneIds) this.editor.closePane(id);
-  }
-
-  private hostNote(pane: Terminal | undefined): string | undefined {
-    const host = olderHost(pane);
-    return host ? olderHostNote(host) : undefined;
   }
 
   protected paneAction(paneId: string, action: string): void {
@@ -821,12 +813,7 @@ export class App {
   }
 
   protected onTabMenu(id: string, action: string): void {
-    if (action === "split-right") this.editor.split(id, "row");
-    else if (action === "split-down") this.editor.split(id, "column");
-    else if (action === "close") this.editor.close(id);
-    else if (action === "open-flow") this.editor.openFlow(id);
-    else if (action.startsWith("pane-") && tabKind(id) === "pane")
-      this.paneAction(id, action.slice("pane-".length));
+    runTabMenu(this.editor, id, action, (paneId, pick) => this.paneAction(paneId, pick));
   }
 
   /** The panes a group keeps mounted (#978). */
@@ -917,6 +904,8 @@ export class App {
   }
 
   protected readonly flowOf = ofActiveTab(flowPane);
+  protected readonly chatOf = ofActiveTab(chatPane);
+  protected readonly spaceOf = ofActiveTab(spaceOfTab);
   protected readonly changesOf = ofActiveTab(changesDir);
   protected readonly previewOf = ofActiveTab(previewPath);
   protected readonly paneEditorOf = ofActiveTab(paneEditorPane);
@@ -942,6 +931,15 @@ export class App {
       this.open(entry.pane);
       this.focusLeaf(entry.pane.tab_id, entry.pane.terminal_id);
     } else this.editor.openSpace(entry.spaceId);
+  }
+
+  /** "Show terminal" of a chat: the pane's tab, its leaf and the keyboard focus. */
+  protected showTerminal(paneId: string): void {
+    const pane = this.pane(paneId);
+    if (!pane) return;
+    this.open(pane);
+    this.focusLeaf(pane.tab_id, paneId);
+    focusTerminal(paneId);
   }
 
   /** Opens the next blocked pane after the active one. */

@@ -1,0 +1,77 @@
+<div class="scroll" #box aria-label="Conversation" tabindex="0" (scroll)="onScroll()">
+  @if (block() || !subagents.supported()) {
+    <p class="empty">{{ emptyText() }}</p>
+  } @else if (outdated()) {
+    <p class="empty">The chat is unavailable: the server of {{ machine() }} needs an update.</p>
+  } @else {
+    @if (subagents.mainTruncated()) {
+      <p class="cut">Older messages are not shown.</p>
+    }
+    @for (item of items(); track item.key) {
+      @switch (item.kind) {
+        @case ("prompt") {
+          <div class="message prompt">
+            <span class="who">Prompt</span>
+            <div class="text">{{ item.text }}</div>
+          </div>
+        }
+        @case ("answer") {
+          <div class="message answer">
+            <span class="who">Agent</span>
+            <div class="markdown" [innerHTML]="item.text | chatMarkdown"></div>
+          </div>
+        }
+        @case ("thinking") {
+          <details class="thinking">
+            <summary>Thinking</summary>
+            <pre class="io">{{ item.text }}</pre>
+          </details>
+        }
+        @case ("tool") {
+          <details class="tool" [class.error]="item.result?.isError">
+            <summary>
+              <span class="tool-name">{{ item.name }}</span>
+              <span class="tool-arg">{{ summary(item.input) }}</span>
+              @if (!item.result) {
+                <span class="pending">running</span>
+              } @else if (item.result.isError) {
+                <span class="failed">error</span>
+              }
+            </summary>
+            <pre class="io">{{ item.input }}</pre>
+            @if (item.result; as result) {
+              <pre class="io result">{{ result.text }}</pre>
+            }
+          </details>
+        }
+      }
+    } @empty {
+      <p class="empty">No messages yet.</p>
+    }
+  }
+</div>
+@if (!following()) {
+  <div class="resume">
+    <button
+      type="button"
+      hx-button
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      (click)="resume()"
+    >
+      Resume auto-scroll
+    </button>
+  </div>
+}
+@if (blocked(); as status) {
+  <div class="blocked" role="status">
+    <span>The agent waits for you ({{ status }}). Answer in its terminal.</span>
+    <button type="button" hx-button size="small" (click)="paneChosen.emit(id())">
+      Show terminal
+    </button>
+  </div>
+}
+@if (pane(); as p) {
+  <app-prompt-bar [pane]="p" />
+}

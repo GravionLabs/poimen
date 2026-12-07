@@ -105,6 +105,7 @@ export const IMAGE_OPTIONS = { pixelLimit: 16_777_216, storageLimit: 32 };
   host: {
     "[class.controlling]": "mode() === 'control'",
     "[class.drop-target]": "dropHover()",
+    "[attr.data-terminal]": "pane().terminal_id",
     "(focusin)": "onSearchFocus()",
     "(focusout)": "onSearchBlur($event)",
   },

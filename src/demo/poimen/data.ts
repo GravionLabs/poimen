@@ -636,6 +636,38 @@ export const CHANGED_FILE = {
   new: '{\n  "serve": {\n    "configurations": {\n      "demo": { "port": 1422 }\n    }\n  }\n}\n',
 };
 
+/** The conversation of the demo's agents, for the chat tab (#1845). */
+export const MAIN_ENTRIES = [
+  {
+    uuid: "m1",
+    role: "user",
+    blocks: [{ type: "text", text: "Why does the reconnect test fail on CI?" }],
+  },
+  {
+    uuid: "m2",
+    role: "assistant",
+    blocks: [
+      { type: "thinking", text: "Look at the test first." },
+      { type: "tool_use", id: "tu1", name: "Bash", input: '{"command":"pnpm test reconnect"}' },
+    ],
+  },
+  {
+    uuid: "m3",
+    role: "user",
+    blocks: [{ type: "tool_result", tool_use_id: "tu1", text: "1 failed", is_error: true }],
+  },
+  {
+    uuid: "m4",
+    role: "assistant",
+    blocks: [
+      {
+        type: "text",
+        text: "The test waits a **fixed time**. It should wait for the `connected` event.",
+      },
+    ],
+  },
+];
+
 /** The main agent's calls of terminal `t1`, by tool use id: the skills and the subagent it started. */
 export const MAIN_CALLS = [
   {

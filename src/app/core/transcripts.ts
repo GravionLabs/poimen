@@ -394,6 +394,13 @@ export class Subagents {
   private readonly _mainTruncated = signal(false);
   /** Whether the main agent has older messages than `mainEntries` holds. */
   readonly mainTruncated = this._mainTruncated.asReadonly();
+  private readonly _mainSent = signal(false);
+  private readonly _mainActive = signal(false);
+  /**
+   * The messages were asked for and the agent has answered, yet none came: the server of its
+   * machine does not send them. Wait a moment, since the updates of one read arrive one by one.
+   */
+  readonly mainEntriesMissing = computed(() => this._mainActive() && !this._mainSent());
   private readonly _paneId = signal<string | null>(null);
   /** The pane followed; `null` when nothing is followed. */
   readonly paneId = this._paneId.asReadonly();
@@ -438,6 +445,8 @@ export class Subagents {
     this.wantsMainEntries = options.mainEntries === true;
     this._mainEntries.set([]);
     this._mainTruncated.set(false);
+    this._mainSent.set(false);
+    this._mainActive.set(false);
     this.session = null;
     this._agents.set([]);
     this._entries.set(new Map());
@@ -499,9 +508,12 @@ export class Subagents {
       this._agents.set(update.agents);
     } else if (update.kind === "main") {
       this._main.set({ calls: update.calls, tools: update.tools, usage: update.usage });
+      const answered = update.calls.length + update.tools + (update.usage?.length ?? 0) > 0;
+      if (this.wantsMainEntries && (answered || update.last_message)) this._mainActive.set(true);
     } else if (update.kind === "main_entries") {
       // A watch of an earlier `follow` may still report what this one did not ask for.
       if (!this.wantsMainEntries) return;
+      this._mainSent.set(true);
       if (update.fresh) this._mainTruncated.set(update.truncated);
       this._mainEntries.update((known) =>
         withNewEntries(update.fresh ? [] : known, update.entries),

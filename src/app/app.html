@@ -239,6 +239,14 @@
             />
           }
         }
+        @for (chatPaneId of [chatOf(g)]; track chatPaneId) {
+          @if (chatPaneId) {
+            <!-- Loaded when a chat opens, like the preview. -->
+            @defer (on immediate) {
+              <app-chat-tab [paneId]="chatPaneId" (paneChosen)="showTerminal($event)" />
+            }
+          }
+        }
         @for (spaceIdOfGroup of [spaceOf(g)]; track spaceIdOfGroup) {
           @if (spaceIdOfGroup) {
             <app-space-overview
