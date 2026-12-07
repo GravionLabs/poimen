@@ -7,7 +7,8 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
 import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
-import { keysOfRepo, repoCollapsed, withoutRepo } from "./repo-collapse";
+import { keysOfRepo, repoCollapsed, revealRepo, withoutRepo } from "./repo-collapse";
+import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
 
 export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
@@ -228,29 +229,6 @@ export function filterTree(roots: readonly IssueNode[], f: IssueFilter): IssueNo
     return children.length || matches(node, f) ? { ...node, children } : null;
   };
   return roots.flatMap((r) => walk(r) ?? []);
-}
-
-/** A line of the rendered tree. */
-export interface IssueRow {
-  key: string;
-  node: IssueNode;
-  depth: number;
-  collapsed: boolean;
-}
-
-/** Depth-first rows; the children of a collapsed node are left out. */
-export function flattenTree(
-  roots: readonly IssueNode[],
-  isCollapsed: (number: number) => boolean,
-): IssueRow[] {
-  const rows: IssueRow[] = [];
-  const walk = (node: IssueNode, depth: number) => {
-    const collapsed = node.children.length > 0 && isCollapsed(node.issue.number);
-    rows.push({ key: String(node.issue.number), node, depth, collapsed });
-    if (!collapsed) for (const c of node.children) walk(c, depth + 1);
-  };
-  for (const r of roots) walk(r, 0);
-  return rows;
 }
 
 /** The labels shown as chips: all but the level labels, which the level badge stands for. */
@@ -486,13 +464,15 @@ export class GithubIssues {
   /** The marked issues that pass the filters, in screen order, with their repository root. */
   readonly markedIssues = computed(() => {
     const keys = this._marked();
-    return this.trees().flatMap((t) =>
-      this.rows(t).flatMap((r) =>
-        keys.has(issueKey(t.repo, r.node.issue.number))
-          ? [{ repo: t.repo, root: t.root, issue: r.node.issue }]
-          : [],
-      ),
-    );
+    return this.trees()
+      .filter((t) => !this.repoCollapsed(t.repo))
+      .flatMap((t) =>
+        this.rows(t).flatMap((r) =>
+          keys.has(issueKey(t.repo, r.node.issue.number))
+            ? [{ repo: t.repo, root: t.root, issue: r.node.issue }]
+            : [],
+        ),
+      );
   });
 
   /** Whether the row cannot be marked: a selection exists in another repository. */
@@ -636,7 +616,6 @@ export class GithubIssues {
       (r) => r.repo.toLowerCase() === repo.toLowerCase(),
     )?.root;
     if (root === undefined) return;
-    this.ui.setRepoCollapsed(repo, false);
     const key = issueKey(repo, number);
     this._selected.set({ repo, number });
     this._cursor.set(key);
@@ -682,7 +661,7 @@ export class GithubIssues {
   openForm(repo: string, parent: number | null = null): void {
     const r = this.okRepos().find((x) => x.repo === repo);
     if (!r) return;
-    this.ui.setRepoCollapsed(repo, false);
+    revealRepo(this.ui, this.filter.repo(), repo);
     const p = parent === null ? null : (r.issues.find((i) => i.number === parent) ?? null);
     if (parent !== null && !p) return;
     this.form.set(newIssueForm(repo, r.root, p));
@@ -950,6 +929,9 @@ export class GithubIssues {
     return (this._result() ?? []).some((r) => r.repo.toLowerCase() === repo.toLowerCase());
   }
 
+  /** A repository is chosen in the filter: the collapse toggles are off (#1829). */
+  readonly filtered = computed(() => this.filter.repo() !== null);
+
   /** Whether the rows of a repository are hidden (#1829); the repository filter shows them. */
   repoCollapsed(repo: string): boolean {
     return repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), repo);
@@ -957,6 +939,7 @@ export class GithubIssues {
 
   /** Collapses or expands the rows of a repository (#1829); collapsing unmarks its issues. */
   toggleRepo(repo: string, collapsed: boolean): void {
+    if (this.filter.repo() !== null) return;
     this.ui.setRepoCollapsed(repo, collapsed);
     if (!collapsed) return;
     this._marked.update((s) => withoutRepo(s, repo));

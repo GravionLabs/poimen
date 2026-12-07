@@ -20,3 +20,18 @@ export function withoutRepo(keys: ReadonlySet<string>, repo: string): Set<string
   const hidden = new Set(keysOfRepo(keys, repo));
   return new Set([...keys].filter((k) => !hidden.has(k)));
 }
+
+/**
+ * Expands `repo` when it is stored as collapsed, so an action or an opened entry shows its rows
+ * (#1829). Under a repository filter nothing is written: the repository is shown anyway.
+ */
+export function revealRepo(
+  ui: {
+    collapsedRepos(): ReadonlySet<string>;
+    setRepoCollapsed(repo: string, collapsed: boolean): void;
+  },
+  filterRepo: string | null,
+  repo: string,
+): void {
+  if (filterRepo === null && ui.collapsedRepos().has(repo)) ui.setRepoCollapsed(repo, false);
+}

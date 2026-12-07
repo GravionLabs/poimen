@@ -157,7 +157,8 @@
                             [attr.aria-label]="
                               (group.collapsed ? 'Expand ' : 'Collapse ') + group.repo
                             "
-                            [title]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
+                            [hx-tooltip]="(group.collapsed ? 'Expand ' : 'Collapse ') + group.repo"
+                            [disabled]="filter.repo() !== null"
                             (click)="pulls.toggleRepo(group.repo, !group.collapsed)"
                           >
                             {{ group.collapsed ? "▸" : "▾" }}

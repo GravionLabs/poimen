@@ -151,7 +151,8 @@
           [attr.aria-label]="
             (issues.repoCollapsed(tree.repo) ? 'Expand ' : 'Collapse ') + tree.repo
           "
-          [title]="(issues.repoCollapsed(tree.repo) ? 'Expand ' : 'Collapse ') + tree.repo"
+          [hx-tooltip]="(issues.repoCollapsed(tree.repo) ? 'Expand ' : 'Collapse ') + tree.repo"
+          [disabled]="issues.filtered()"
           (click)="issues.toggleRepo(tree.repo, !issues.repoCollapsed(tree.repo))"
         >
           {{ issues.repoCollapsed(tree.repo) ? "▸" : "▾" }}

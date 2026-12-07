@@ -5,6 +5,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { UI_STORAGE, UiState } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
+import { GithubFilter } from "./github-filter";
 import { GithubIssues, type Issue, type RepoIssues } from "./issues";
 import {
   GithubMilestones,
@@ -164,6 +165,43 @@ describe("MilestonesSection", () => {
     TestBed.inject(UiState).setGithubShowEmpty(true);
     fixture.detectChanges();
     expect(el.querySelector("[data-testid=milestones-empty]")).not.toBeNull();
+  });
+
+  it("collapses the milestones of a repository from its heading and keeps the heading (#1829)", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const toggle = el.querySelector<HTMLButtonElement>("h3 button.toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-label")).toBe("Collapse o/n");
+    expect(items(el)).toHaveLength(3);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe("Expand o/n");
+    expect(items(el)).toHaveLength(0);
+    expect(el.querySelector("h3 [data-testid=repo-count]")!.textContent).toBe("3");
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(true);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(items(el)).toHaveLength(3);
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(false);
+  });
+
+  it("the toggle is off under a repository filter, which shows the repository and keeps its stored state", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    fixture.detectChanges();
+    expect(items(el)).toHaveLength(0);
+
+    TestBed.inject(GithubFilter).repo.set("o/n");
+    fixture.detectChanges();
+    const toggle = el.querySelector<HTMLButtonElement>("h3 button.toggle")!;
+    expect(toggle.disabled).toBe(true);
+    expect(items(el)).toHaveLength(3);
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(true);
   });
 
   describe("writes", () => {

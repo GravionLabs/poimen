@@ -6,7 +6,7 @@ import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
-import { groupPulls, keyRange, type PullGroup } from "./pull-groups";
+import { keyRange, pullGroups, type PullGroup } from "./pull-groups";
 
 export { groupPulls, keyRange, type PullGroup } from "./pull-groups";
 import { keysOfRepo, repoCollapsed, withoutRepo } from "./repo-collapse";
@@ -418,27 +418,24 @@ export class GithubPulls {
    * Visible rows grouped by repository, in repository order; a readable repository without
    * matches only shows up as an empty group when "Show empty repositories" is on.
    */
-  readonly groups = computed<PullGroup[]>(() => {
-    const byRoot = new Map(groupPulls(this.visible()).map((g) => [g.root, g]));
-    const wanted = this.filter.repo();
-    const groups = this.ui.githubShowEmpty()
-      ? (this._result()?.repos ?? []).flatMap((r) =>
-          r.status === "ok" && (!wanted || r.repo === wanted)
-            ? [byRoot.get(r.root) ?? { repo: r.repo, root: r.root, rows: [], collapsed: false }]
-            : [],
-        )
-      : [...byRoot.values()];
-    return groups.map((g) => ({
-      ...g,
-      collapsed: repoCollapsed(this.ui.collapsedRepos(), wanted, g.repo),
-    }));
-  });
+  readonly groups = computed<PullGroup[]>(() =>
+    pullGroups(
+      this.visible(),
+      this._result()?.repos ?? [],
+      this.ui.githubShowEmpty(),
+      this.filter.repo(),
+      this.ui.collapsedRepos(),
+    ),
+  );
   /** The rows of the expanded groups, in table order: what the keyboard and ranges reach (#1829). */
   readonly navigable = computed(() => this.groups().flatMap((g) => (g.collapsed ? [] : g.rows)));
   /** The selected pull requests that pass the filters, in table order. */
   readonly selectedPulls = computed(() => {
     const keys = this._selected();
-    return this.visible().filter((r) => keys.has(r.key));
+    return this.visible().filter(
+      (r) =>
+        keys.has(r.key) && !repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), r.repo),
+    );
   });
 
   /** Space and explorer directories; the backend resolves them to repositories. */
@@ -562,6 +559,7 @@ export class GithubPulls {
    * moves the cursor off them, so no action runs on hidden rows.
    */
   toggleRepo(repo: string, collapsed: boolean): void {
+    if (this.filter.repo() !== null) return;
     this.ui.setRepoCollapsed(repo, collapsed);
     if (!collapsed) return;
     this._selected.update((s) => withoutRepo(s, repo));
@@ -571,7 +569,6 @@ export class GithubPulls {
 
   /** Opens the detail pane of `row` and reads its detail (the backend caches for 30 s). */
   async openDetail(row: PullRow): Promise<void> {
-    this.ui.setRepoCollapsed(row.repo, false);
     this.compose.set(null);
     this.mergeDraft.set(null);
     this._cursor.set(row.key);

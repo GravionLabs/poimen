@@ -31,7 +31,8 @@
         class="toggle"
         [attr.aria-expanded]="!milestones.repoCollapsed(r.repo)"
         [attr.aria-label]="(milestones.repoCollapsed(r.repo) ? 'Expand ' : 'Collapse ') + r.repo"
-        [title]="(milestones.repoCollapsed(r.repo) ? 'Expand ' : 'Collapse ') + r.repo"
+        [hx-tooltip]="(milestones.repoCollapsed(r.repo) ? 'Expand ' : 'Collapse ') + r.repo"
+        [disabled]="milestones.filtered()"
         (click)="milestones.toggleRepo(r.repo, !milestones.repoCollapsed(r.repo))"
       >
         {{ milestones.repoCollapsed(r.repo) ? "▸" : "▾" }}
