@@ -9,6 +9,7 @@ Notes on a change go here, not in `AGENTS.md`.
   `os` (`linux` or `windows`) of a `machines[]` entry is `MachineConfig::os`; an edit keeps it while the ssh target is the same (`src-tauri/src/machines/entry.rs`).
   With `windows`, `SshConnector::for_machine` runs `ssh::windows_server` (PowerShell: the `poimen-server.exe` of the version named in `%LOCALAPPDATA%\poimen-server\machine\current`), `serverPath` is not used, and a `reposDir` outside `~` and a drive is a settings warning.
   `poimen-server stdio` starts the server with `CREATE_BREAKAWAY_FROM_JOB` and fails when the session's job refuses it, so terminals never end with a connection.
+  The bridge makes its own stdio handles non-inheritable first (`stdio/handles.rs`): a server that held the session's pipes would leave the app's connection open after the bridge ended.
   Names of worktree and task folders: `poimen-core/src/worktree_names.rs`; paths of git (`/`) are written with `\` by `worktree::listed_path`.
   `tests/stdio_windows.rs` of `poimen-server` runs the bridge in PowerShell 5.1 and 7 inside such a job on the Windows CI runner; a real OpenSSH server is an item of `docs/manual-acceptance.md`.
 - `src-tauri/src/machines.rs` (#279, ADR 0008): remote machines.

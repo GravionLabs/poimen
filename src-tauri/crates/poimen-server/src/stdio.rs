@@ -7,6 +7,9 @@
 //! SSH session ends only the bridge: the server sees one connection close, like any client, and
 //! keeps its terminals.
 
+#[cfg(windows)]
+mod handles;
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::mpsc;
@@ -76,7 +79,7 @@ pub fn explain_start(e: io::Error, windows: bool) -> io::Error {
 }
 
 /// Starts this executable as the server: own process group, no terminal, never waited on; on
-/// Windows outside the job of the session.
+/// Windows outside the job of the session and without its pipes, so the session ends with the bridge.
 #[allow(clippy::disallowed_methods)] // CREATE_NO_WINDOW is set below; gui_path is the app's
 pub fn spawn_server() -> io::Result<()> {
     use std::process::{Command, Stdio};
@@ -94,6 +97,7 @@ pub fn spawn_server() -> io::Result<()> {
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(CREATION_FLAGS);
+        handles::keep_std_handles()?;
     }
     let mut child = command
         .spawn()

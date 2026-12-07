@@ -10,7 +10,7 @@ mod server_dir;
 use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,7 @@ if (-not $j::SetInformationJobObject($job, 9, $limits, 144)) { exit 90 }
 if (-not $j::AssignProcessToJobObject($job, [Diagnostics.Process]::GetCurrentProcess().Handle)) { exit 91 }
 "#;
 
-/// A session: the shell with the bridge in it. Dropping it ends the shell, and so its job.
+/// A session: the shell with the bridge in it. Ending or dropping it ends the shell, and so its job.
 struct Session {
     shell: Child,
     stdin: ChildStdin,
@@ -61,7 +61,7 @@ impl Session {
         let stdin = shell.stdin.take().unwrap();
         let stdout = shell.stdout.take().unwrap();
         let (tx, lines) = mpsc::channel();
-        // Not joined: the server inherits the pipe, so it has no end while the server runs.
+        // `lines` disconnects at the end of file.
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
@@ -86,16 +86,21 @@ impl Session {
         let value = serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"));
         (line, value)
     }
-}
 
-impl Drop for Session {
-    fn drop(&mut self) {
+    fn end(&mut self) {
         let _ = self.shell.kill();
         let _ = self.shell.wait();
     }
 }
 
-/// The bytes pass unchanged, the connection stays, and the server outlives the session.
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// The bytes pass unchanged, the connection stays, and the server outlives the session, whose output
+/// ends with the bridge: sshd closes the connection then, and the app reconnects.
 fn bridge_through(shell: &str) {
     let dir = ServerDir::new("poimen-ssh-");
     std::fs::create_dir_all(dir.join("local")).unwrap();
@@ -134,7 +139,7 @@ fn bridge_through(shell: &str) {
     let client = Client::new(&socket);
     let before = client.ping().unwrap();
     assert_eq!(before.clients.len(), 1, "{before:?}");
-    drop(session);
+    session.end();
     let deadline = Instant::now() + WAIT;
     loop {
         let now = client.ping().expect("the server ended with the session");
@@ -145,6 +150,14 @@ fn bridge_through(shell: &str) {
         assert!(Instant::now() < deadline, "the bridge outlived its session");
         thread::yield_now();
     }
+    let end = session.lines.recv_timeout(WAIT);
+    assert_eq!(
+        end,
+        Err(RecvTimeoutError::Disconnected),
+        "the server holds the output of the session that started it"
+    );
+    // The end of file came while the server still runs.
+    assert_eq!(client.ping().unwrap().pid, before.pid);
     assert_eq!(client.list_spaces().unwrap()[0].cwd, cwd);
 }
 
