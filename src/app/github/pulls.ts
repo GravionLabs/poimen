@@ -6,6 +6,10 @@ import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
+import { keyRange, pullGroups, type PullGroup } from "./pull-groups";
+
+export { groupPulls, keyRange, type PullGroup } from "./pull-groups";
+import { keysOfRepo, repoCollapsed, withoutRepo } from "./repo-collapse";
 import {
   canAutoMerge,
   canCancelAutoMerge,
@@ -325,24 +329,6 @@ export function checkBadges(checks: Checks): CheckBadge[] {
   return all.filter((c) => c.count > 0);
 }
 
-/** The pull requests of one repository, in the group view. */
-export interface PullGroup {
-  repo: string;
-  root: string;
-  rows: PullRow[];
-}
-
-/** Rows grouped by repository in first-seen order. */
-export function groupPulls(rows: readonly PullRow[]): PullGroup[] {
-  const groups = new Map<string, PullGroup>();
-  for (const r of rows) {
-    const g = groups.get(r.root) ?? { repo: r.repo, root: r.root, rows: [] };
-    g.rows.push(r);
-    groups.set(r.root, g);
-  }
-  return [...groups.values()];
-}
-
 /** Short text for the check counts, empty without checks. */
 export function checksText(checks: Checks): string {
   if (checks.state === "none") return "";
@@ -365,15 +351,6 @@ export function ageText(createdAt: string, now: number): string {
   if (days < 60) return `${Math.floor(days / 7)}w`;
   if (days < 730) return `${Math.floor(days / 30)}mo`;
   return `${Math.floor(days / 365)}y`;
-}
-
-/** The keys between `from` and `to` (both included) in list order; just `to` without an anchor. */
-export function keyRange(keys: readonly string[], from: string | null, to: string): string[] {
-  const a = from === null ? -1 : keys.indexOf(from);
-  const b = keys.indexOf(to);
-  if (b < 0) return [];
-  if (a < 0) return [to];
-  return keys.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
 /**
@@ -441,20 +418,24 @@ export class GithubPulls {
    * Visible rows grouped by repository, in repository order; a readable repository without
    * matches only shows up as an empty group when "Show empty repositories" is on.
    */
-  readonly groups = computed<PullGroup[]>(() => {
-    const byRoot = new Map(groupPulls(this.visible()).map((g) => [g.root, g]));
-    if (!this.ui.githubShowEmpty()) return [...byRoot.values()];
-    const wanted = this.filter.repo();
-    return (this._result()?.repos ?? []).flatMap((r) =>
-      r.status === "ok" && (!wanted || r.repo === wanted)
-        ? [byRoot.get(r.root) ?? { repo: r.repo, root: r.root, rows: [] }]
-        : [],
-    );
-  });
+  readonly groups = computed<PullGroup[]>(() =>
+    pullGroups(
+      this.visible(),
+      this._result()?.repos ?? [],
+      this.ui.githubShowEmpty(),
+      this.filter.repo(),
+      this.ui.collapsedRepos(),
+    ),
+  );
+  /** The rows of the expanded groups, in table order: what the keyboard and ranges reach (#1829). */
+  readonly navigable = computed(() => this.groups().flatMap((g) => (g.collapsed ? [] : g.rows)));
   /** The selected pull requests that pass the filters, in table order. */
   readonly selectedPulls = computed(() => {
     const keys = this._selected();
-    return this.visible().filter((r) => keys.has(r.key));
+    return this.visible().filter(
+      (r) =>
+        keys.has(r.key) && !repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), r.repo),
+    );
   });
 
   /** Space and explorer directories; the backend resolves them to repositories. */
@@ -546,7 +527,7 @@ export class GithubPulls {
     this._cursor.set(key);
     if (mode === "range") {
       const keys = keyRange(
-        this.visible().map((r) => r.key),
+        this.navigable().map((r) => r.key),
         this.anchor,
         key,
       );
@@ -563,7 +544,7 @@ export class GithubPulls {
 
   /** Moves the keyboard cursor by `delta` rows within the visible rows (clamped). */
   moveCursor(delta: number): void {
-    const keys = this.visible().map((r) => r.key);
+    const keys = this.navigable().map((r) => r.key);
     if (!keys.length) return;
     const at = this._cursor() === null ? -1 : keys.indexOf(this._cursor()!);
     const next = Math.min(
@@ -571,6 +552,19 @@ export class GithubPulls {
       Math.max(0, at < 0 ? (delta > 0 ? 0 : keys.length - 1) : at + delta),
     );
     this._cursor.set(keys[next]);
+  }
+
+  /**
+   * Collapses or expands a repository's rows (#1829). Collapsing deselects its pull requests and
+   * moves the cursor off them, so no action runs on hidden rows.
+   */
+  toggleRepo(repo: string, collapsed: boolean): void {
+    if (this.filter.repo() !== null) return;
+    this.ui.setRepoCollapsed(repo, collapsed);
+    if (!collapsed) return;
+    this._selected.update((s) => withoutRepo(s, repo));
+    const cursor = this._cursor();
+    if (cursor !== null && keysOfRepo([cursor], repo).length) this._cursor.set(null);
   }
 
   /** Opens the detail pane of `row` and reads its detail (the backend caches for 30 s). */

@@ -6,7 +6,12 @@ import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
+import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
+import { keysOfRepo, repoCollapsed, revealRepo, withoutRepo } from "./repo-collapse";
+import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
+
+export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import {
   REFRESH_MIN_MS,
   errorText,
@@ -226,29 +231,6 @@ export function filterTree(roots: readonly IssueNode[], f: IssueFilter): IssueNo
   return roots.flatMap((r) => walk(r) ?? []);
 }
 
-/** A line of the rendered tree. */
-export interface IssueRow {
-  key: string;
-  node: IssueNode;
-  depth: number;
-  collapsed: boolean;
-}
-
-/** Depth-first rows; the children of a collapsed node are left out. */
-export function flattenTree(
-  roots: readonly IssueNode[],
-  isCollapsed: (number: number) => boolean,
-): IssueRow[] {
-  const rows: IssueRow[] = [];
-  const walk = (node: IssueNode, depth: number) => {
-    const collapsed = node.children.length > 0 && isCollapsed(node.issue.number);
-    rows.push({ key: String(node.issue.number), node, depth, collapsed });
-    if (!collapsed) for (const c of node.children) walk(c, depth + 1);
-  };
-  for (const r of roots) walk(r, 0);
-  return rows;
-}
-
 /** The labels shown as chips: all but the level labels, which the level badge stands for. */
 export function labelChips(issue: Pick<Issue, "labels">): string[] {
   return issue.labels.filter((l) => !LEVELS.includes(l.toLowerCase() as Level));
@@ -333,28 +315,6 @@ export const ISSUE_ACTION_LABELS: Record<IssueAction, string> = {
 /** Whether the edit controls are shown: only when GitHub says the viewer may update the issue. */
 export function canEditIssue(detail: Pick<IssueDetail, "viewerCanUpdate">): boolean {
   return detail.viewerCanUpdate;
-}
-
-/** The key of an issue over all repositories: `owner/name#number`. */
-export function issueKey(repo: string, number: number): string {
-  return `${repo}#${number}`;
-}
-
-/** The outcome of a bulk action: issue numbers done, and failed with the reason. */
-export interface BulkResult {
-  done: number[];
-  failed: { number: number; error: string }[];
-}
-
-/** The one notification of a bulk action. */
-export function bulkSummary(what: string, r: BulkResult): string {
-  const nums = (ns: number[]) => ns.map((n) => `#${n}`).join(", ");
-  let text = `Bulk ${what}: ${r.done.length} done`;
-  if (r.done.length) text += ` (${nums(r.done)})`;
-  if (r.failed.length) {
-    text += `, ${r.failed.length} failed (${r.failed.map((f) => `#${f.number}: ${f.error}`).join("; ")})`;
-  }
-  return text;
 }
 
 /** One repository ready for the view. */
@@ -476,7 +436,9 @@ export class GithubIssues {
 
   /** The visible rows over all repositories, in screen order. */
   private readonly visibleKeys = computed(() =>
-    this.trees().flatMap((t) => this.rows(t).map((r) => issueKey(t.repo, r.node.issue.number))),
+    this.trees()
+      .filter((t) => !this.repoCollapsed(t.repo))
+      .flatMap((t) => this.rows(t).map((r) => issueKey(t.repo, r.node.issue.number))),
   );
 
   /** The visible rows of one repository. */
@@ -502,13 +464,15 @@ export class GithubIssues {
   /** The marked issues that pass the filters, in screen order, with their repository root. */
   readonly markedIssues = computed(() => {
     const keys = this._marked();
-    return this.trees().flatMap((t) =>
-      this.rows(t).flatMap((r) =>
-        keys.has(issueKey(t.repo, r.node.issue.number))
-          ? [{ repo: t.repo, root: t.root, issue: r.node.issue }]
-          : [],
-      ),
-    );
+    return this.trees()
+      .filter((t) => !this.repoCollapsed(t.repo))
+      .flatMap((t) =>
+        this.rows(t).flatMap((r) =>
+          keys.has(issueKey(t.repo, r.node.issue.number))
+            ? [{ repo: t.repo, root: t.root, issue: r.node.issue }]
+            : [],
+        ),
+      );
   });
 
   /** Whether the row cannot be marked: a selection exists in another repository. */
@@ -697,6 +661,7 @@ export class GithubIssues {
   openForm(repo: string, parent: number | null = null): void {
     const r = this.okRepos().find((x) => x.repo === repo);
     if (!r) return;
+    revealRepo(this.ui, this.filter.repo(), repo);
     const p = parent === null ? null : (r.issues.find((i) => i.number === parent) ?? null);
     if (parent !== null && !p) return;
     this.form.set(newIssueForm(repo, r.root, p));
@@ -962,6 +927,24 @@ export class GithubIssues {
   /** True when `repo` was read, so its issues can open in the pane. */
   knows(repo: string): boolean {
     return (this._result() ?? []).some((r) => r.repo.toLowerCase() === repo.toLowerCase());
+  }
+
+  /** A repository is chosen in the filter: the collapse toggles are off (#1829). */
+  readonly filtered = computed(() => this.filter.repo() !== null);
+
+  /** Whether the rows of a repository are hidden (#1829); the repository filter shows them. */
+  repoCollapsed(repo: string): boolean {
+    return repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), repo);
+  }
+
+  /** Collapses or expands the rows of a repository (#1829); collapsing unmarks its issues. */
+  toggleRepo(repo: string, collapsed: boolean): void {
+    if (this.filter.repo() !== null) return;
+    this.ui.setRepoCollapsed(repo, collapsed);
+    if (!collapsed) return;
+    this._marked.update((s) => withoutRepo(s, repo));
+    const cursor = this._cursor();
+    if (cursor !== null && keysOfRepo([cursor], repo).length) this._cursor.set(null);
   }
 
   isCollapsed(repo: string, number: number): boolean {

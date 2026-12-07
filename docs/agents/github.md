@@ -55,3 +55,7 @@ Notes on a change go here, not in `AGENTS.md`.
 - Auto-merge (#1342): `autoMergeAllowed` and `autoMergeRequest` are read with the detail, `autoMergeRequest` also in the list.
   "Merge when ready" runs `gh pr merge --auto` and does not need a clean merge state; "Cancel auto-merge" runs `--disable-auto`.
   The merge code is in `github_pulls_merge.rs` and `pull-merge.ts`.
+- Collapsed repositories (#1829): the repository heading of Pull requests, Issues and Milestones toggles its rows; the set is `UiState.collapsedRepos` (`owner/name`, expanded by default, shared by the three pages).
+  The repository filter always shows its repository expanded without changing the stored set.
+  Collapsing deselects its pull requests and unmarks its issues; opening an entry or New issue/milestone expands its repository.
+  The pure helpers live in `repo-collapse.ts`, `pull-groups.ts` and `issue-keys.ts`.

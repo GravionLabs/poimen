@@ -22,7 +22,23 @@
   }
   @for (r of milestones.repos(); track r.root) {
     <h3 class="mono">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        size="small"
+        class="toggle"
+        [attr.aria-expanded]="!milestones.repoCollapsed(r.repo)"
+        [attr.aria-label]="(milestones.repoCollapsed(r.repo) ? 'Expand ' : 'Collapse ') + r.repo"
+        [hx-tooltip]="(milestones.repoCollapsed(r.repo) ? 'Expand ' : 'Collapse ') + r.repo"
+        [disabled]="milestones.filtered()"
+        (click)="milestones.toggleRepo(r.repo, !milestones.repoCollapsed(r.repo))"
+      >
+        {{ milestones.repoCollapsed(r.repo) ? "▸" : "▾" }}
+      </button>
       {{ r.repo }}
+      <span class="hint" data-testid="repo-count">{{ r.milestones.length }}</span>
       <button
         type="button"
         hx-button
@@ -38,102 +54,106 @@
         +
       </button>
     </h3>
-    @if (milestones.compose(); as c) {
-      @if (c.kind === "create" && c.root === r.root) {
-        <ng-container *ngTemplateOutlet="composeForm; context: { $implicit: c }" />
-      }
-    }
-    @if (r.milestones.length === 0) {
-      <p class="hint" data-testid="milestones-empty">No open milestones.</p>
-    }
-    <ul class="list" [attr.aria-label]="r.repo + ' milestones'">
-      @for (m of r.milestones; track m.number) {
-        <li
-          class="item"
-          [class.current]="m.current"
-          [class.dim]="readyToClose(m)"
-          [attr.data-title]="m.title"
-        >
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="pick"
-            [attr.aria-pressed]="milestones.isSelected(r.repo, m.title)"
-            [attr.aria-label]="'Filter issues by milestone ' + m.title"
-            (click)="milestones.toggle(r.repo, m.title)"
-          >
-            <span class="name">{{ m.title }}</span>
-            <span class="flag">
-              @if (m.current) {
-                <span class="badge badge-primary" data-testid="current">current</span>
-              } @else if (readyToClose(m)) {
-                <span class="hint" data-testid="ready">ready to close</span>
-              }
-            </span>
-            <span class="hint">{{ dueText(m.dueOn) }}</span>
-            <span class="hint" data-testid="counts">{{ m.open }} open / {{ m.closed }} closed</span>
-            <hx-progress-bar
-              [value]="percent(m)"
-              [showValue]="false"
-              [ariaLabel]="'Progress of ' + m.title"
-            />
-            <span class="hint pct">{{ percent(m) }}%</span>
-          </button>
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="icon-btn"
-            title="Open in browser"
-            [disabled]="!isGithubUrl(m.url)"
-            [attr.aria-label]="'Open milestone ' + m.title + ' in browser'"
-            (click)="milestones.openUrl(m.url)"
-          >
-            ↗
-          </button>
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="secondary"
-            size="small"
-            class="icon-btn"
-            title="Edit or close"
-            data-testid="milestone-edit"
-            [attr.aria-label]="'Edit milestone ' + m.title"
-            (click)="milestones.openEdit(r.root, r.repo, m)"
-          >
-            ✎
-          </button>
-          <button
-            type="button"
-            hx-button
-            variant="text"
-            severity="danger"
-            size="small"
-            [attr.title]="'Close milestone ' + m.title"
-            class="icon-btn"
-            data-testid="milestone-close"
-            [attr.aria-label]="'Close milestone ' + m.title"
-            (click)="milestones.openClose(r.root, r.repo, m)"
-          >
-            Close
-          </button>
-        </li>
-        @if (milestones.compose(); as c) {
-          @if (c.kind !== "create" && c.root === r.root && c.number === m.number) {
-            <li class="compose-row">
-              <ng-container *ngTemplateOutlet="composeForm; context: { $implicit: c }" />
-            </li>
-          }
+    @if (!milestones.repoCollapsed(r.repo)) {
+      @if (milestones.compose(); as c) {
+        @if (c.kind === "create" && c.root === r.root) {
+          <ng-container *ngTemplateOutlet="composeForm; context: { $implicit: c }" />
         }
       }
-    </ul>
+      @if (r.milestones.length === 0) {
+        <p class="hint" data-testid="milestones-empty">No open milestones.</p>
+      }
+      <ul class="list" [attr.aria-label]="r.repo + ' milestones'">
+        @for (m of r.milestones; track m.number) {
+          <li
+            class="item"
+            [class.current]="m.current"
+            [class.dim]="readyToClose(m)"
+            [attr.data-title]="m.title"
+          >
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="secondary"
+              size="small"
+              class="pick"
+              [attr.aria-pressed]="milestones.isSelected(r.repo, m.title)"
+              [attr.aria-label]="'Filter issues by milestone ' + m.title"
+              (click)="milestones.toggle(r.repo, m.title)"
+            >
+              <span class="name">{{ m.title }}</span>
+              <span class="flag">
+                @if (m.current) {
+                  <span class="badge badge-primary" data-testid="current">current</span>
+                } @else if (readyToClose(m)) {
+                  <span class="hint" data-testid="ready">ready to close</span>
+                }
+              </span>
+              <span class="hint">{{ dueText(m.dueOn) }}</span>
+              <span class="hint" data-testid="counts"
+                >{{ m.open }} open / {{ m.closed }} closed</span
+              >
+              <hx-progress-bar
+                [value]="percent(m)"
+                [showValue]="false"
+                [ariaLabel]="'Progress of ' + m.title"
+              />
+              <span class="hint pct">{{ percent(m) }}%</span>
+            </button>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="secondary"
+              size="small"
+              class="icon-btn"
+              title="Open in browser"
+              [disabled]="!isGithubUrl(m.url)"
+              [attr.aria-label]="'Open milestone ' + m.title + ' in browser'"
+              (click)="milestones.openUrl(m.url)"
+            >
+              ↗
+            </button>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="secondary"
+              size="small"
+              class="icon-btn"
+              title="Edit or close"
+              data-testid="milestone-edit"
+              [attr.aria-label]="'Edit milestone ' + m.title"
+              (click)="milestones.openEdit(r.root, r.repo, m)"
+            >
+              ✎
+            </button>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              severity="danger"
+              size="small"
+              [attr.title]="'Close milestone ' + m.title"
+              class="icon-btn"
+              data-testid="milestone-close"
+              [attr.aria-label]="'Close milestone ' + m.title"
+              (click)="milestones.openClose(r.root, r.repo, m)"
+            >
+              Close
+            </button>
+          </li>
+          @if (milestones.compose(); as c) {
+            @if (c.kind !== "create" && c.root === r.root && c.number === m.number) {
+              <li class="compose-row">
+                <ng-container *ngTemplateOutlet="composeForm; context: { $implicit: c }" />
+              </li>
+            }
+          }
+        }
+      </ul>
+    }
   }
   <ng-template #composeForm let-c>
     <form

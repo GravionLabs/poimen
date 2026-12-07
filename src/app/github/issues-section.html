@@ -140,7 +140,25 @@
     }
     @for (tree of issues.trees(); track tree.root) {
       <h3 class="mono">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          class="toggle"
+          [attr.aria-expanded]="!issues.repoCollapsed(tree.repo)"
+          [attr.aria-label]="
+            (issues.repoCollapsed(tree.repo) ? 'Expand ' : 'Collapse ') + tree.repo
+          "
+          [hx-tooltip]="(issues.repoCollapsed(tree.repo) ? 'Expand ' : 'Collapse ') + tree.repo"
+          [disabled]="issues.filtered()"
+          (click)="issues.toggleRepo(tree.repo, !issues.repoCollapsed(tree.repo))"
+        >
+          {{ issues.repoCollapsed(tree.repo) ? "▸" : "▾" }}
+        </button>
         {{ tree.repo }}
+        <span class="hint" data-testid="repo-count">{{ tree.count }}</span>
         <button
           type="button"
           hx-button
@@ -156,156 +174,158 @@
           +
         </button>
       </h3>
-      @if (issues.form(); as f) {
-        @if (f.repo === tree.repo) {
-          <app-issue-form />
+      @if (!issues.repoCollapsed(tree.repo)) {
+        @if (issues.form(); as f) {
+          @if (f.repo === tree.repo) {
+            <app-issue-form />
+          }
         }
-      }
-      @if (tree.count === 0) {
-        <p class="hint" data-testid="issues-empty">No issues match.</p>
-      }
-      <ul class="tree" [attr.aria-label]="tree.repo + ' issues'">
-        @for (row of issues.rows(tree); track row.key) {
-          @let i = row.node.issue;
-          <li
-            class="row"
-            [class.selected]="
-              issues.selected()?.repo === tree.repo && issues.selected()?.number === i.number
-            "
-            [style.padding-left.px]="row.depth * 20"
-            [class.marked]="issues.marked().has(tree.repo + '#' + i.number)"
-            [class.cursor]="issues.cursor() === tree.repo + '#' + i.number"
-            [attr.data-number]="i.number"
-            [attr.data-repo]="tree.repo"
-            (contextmenu)="openRowMenu($event, tree.repo, tree.root, i)"
-          >
-            <input
-              hx-checkbox
-              type="checkbox"
-              data-testid="mark"
-              [checked]="issues.marked().has(tree.repo + '#' + i.number)"
-              [disabled]="issues.markDisabled(tree.repo)"
-              [attr.aria-label]="'Select #' + i.number"
-              (click)="onCheck($event, tree.repo, i.number)"
-            />
-            @if (row.node.children.length) {
-              <button
-                type="button"
-                hx-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                [attr.title]="(row.collapsed ? 'Expand #' : 'Collapse #') + i.number"
-                class="twisty"
-                data-testid="twisty"
-                [attr.aria-expanded]="!row.collapsed"
-                [attr.aria-label]="(row.collapsed ? 'Expand #' : 'Collapse #') + i.number"
-                (click)="issues.toggle(tree.repo, i.number)"
-              >
-                {{ row.collapsed ? "▸" : "▾" }}
-              </button>
-            } @else {
-              <span class="twisty"></span>
-            }
-            <span class="badge badge-level-{{ row.node.level }}" data-testid="level">{{
-              levelBadge(row.node.level).label
-            }}</span>
-            <span class="nr">#{{ i.number }}</span>
-            <span class="title" [title]="i.title">{{ i.title }}</span>
-            @if (runs.badge(tree.repo, i.number); as run) {
-              <button
-                type="button"
-                hx-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                class="badge badge-{{ run.state === 'running' ? 'primary' : 'warning' }}"
-                data-testid="run-badge"
-                title="Show the agent"
-                (click)="runs.focus(run.paneId)"
-              >
-                {{ run.text }}
-              </button>
-            }
-            @for (l of labelChips(i); track l) {
-              <span class="chip" data-testid="chip">{{ l }}</span>
-            }
-            @for (a of i.assignees; track a) {
-              <span class="assignee" data-testid="assignee">&#64;{{ a }}</span>
-            }
-            @if (progress(row.node.level, i); as p) {
-              <span class="progress" data-testid="progress" [title]="p.percent + '% done'">
-                <span class="hint">{{ p.done }}/{{ p.total }}</span>
-                <hx-progress-bar
-                  [value]="p.percent"
-                  [showValue]="false"
-                  [ariaLabel]="'Sub-issues of #' + i.number"
-                />
-              </span>
-            }
-            @for (pr of i.prs; track pr.number) {
-              <span class="pr" data-testid="pr">
+        @if (tree.count === 0) {
+          <p class="hint" data-testid="issues-empty">No issues match.</p>
+        }
+        <ul class="tree" [attr.aria-label]="tree.repo + ' issues'">
+          @for (row of issues.rows(tree); track row.key) {
+            @let i = row.node.issue;
+            <li
+              class="row"
+              [class.selected]="
+                issues.selected()?.repo === tree.repo && issues.selected()?.number === i.number
+              "
+              [style.padding-left.px]="row.depth * 20"
+              [class.marked]="issues.marked().has(tree.repo + '#' + i.number)"
+              [class.cursor]="issues.cursor() === tree.repo + '#' + i.number"
+              [attr.data-number]="i.number"
+              [attr.data-repo]="tree.repo"
+              (contextmenu)="openRowMenu($event, tree.repo, tree.root, i)"
+            >
+              <input
+                hx-checkbox
+                type="checkbox"
+                data-testid="mark"
+                [checked]="issues.marked().has(tree.repo + '#' + i.number)"
+                [disabled]="issues.markDisabled(tree.repo)"
+                [attr.aria-label]="'Select #' + i.number"
+                (click)="onCheck($event, tree.repo, i.number)"
+              />
+              @if (row.node.children.length) {
                 <button
                   type="button"
                   hx-button
                   variant="text"
                   severity="secondary"
                   size="small"
-                  class="link"
-                  [disabled]="!isGithubUrl(pr.url)"
-                  [attr.aria-label]="'Open pull request #' + pr.number + ' in browser'"
-                  (click)="issues.openUrl(pr.url)"
+                  [attr.title]="(row.collapsed ? 'Expand #' : 'Collapse #') + i.number"
+                  class="twisty"
+                  data-testid="twisty"
+                  [attr.aria-expanded]="!row.collapsed"
+                  [attr.aria-label]="(row.collapsed ? 'Expand #' : 'Collapse #') + i.number"
+                  (click)="issues.toggle(tree.repo, i.number)"
                 >
-                  PR #{{ pr.number }}
+                  {{ row.collapsed ? "▸" : "▾" }}
                 </button>
-                <span class="checks" [title]="checksText(pr.checks)">
-                  @for (c of checkBadges(pr.checks); track c.kind) {
-                    <span
-                      class="check check-{{ c.kind }}"
-                      role="img"
-                      [attr.aria-label]="c.count + ' ' + c.label"
-                    >
-                      <span aria-hidden="true">{{ c.icon }}</span
-                      >{{ c.count }}
-                    </span>
-                  }
+              } @else {
+                <span class="twisty"></span>
+              }
+              <span class="badge badge-level-{{ row.node.level }}" data-testid="level">{{
+                levelBadge(row.node.level).label
+              }}</span>
+              <span class="nr">#{{ i.number }}</span>
+              <span class="title" [title]="i.title">{{ i.title }}</span>
+              @if (runs.badge(tree.repo, i.number); as run) {
+                <button
+                  type="button"
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  class="badge badge-{{ run.state === 'running' ? 'primary' : 'warning' }}"
+                  data-testid="run-badge"
+                  title="Show the agent"
+                  (click)="runs.focus(run.paneId)"
+                >
+                  {{ run.text }}
+                </button>
+              }
+              @for (l of labelChips(i); track l) {
+                <span class="chip" data-testid="chip">{{ l }}</span>
+              }
+              @for (a of i.assignees; track a) {
+                <span class="assignee" data-testid="assignee">&#64;{{ a }}</span>
+              }
+              @if (progress(row.node.level, i); as p) {
+                <span class="progress" data-testid="progress" [title]="p.percent + '% done'">
+                  <span class="hint">{{ p.done }}/{{ p.total }}</span>
+                  <hx-progress-bar
+                    [value]="p.percent"
+                    [showValue]="false"
+                    [ariaLabel]="'Sub-issues of #' + i.number"
+                  />
                 </span>
-              </span>
-            }
-            <button
-              type="button"
-              hx-button
-              variant="text"
-              severity="secondary"
-              size="small"
-              class="icon-btn"
-              title="Agent actions"
-              data-testid="row-menu"
-              data-action-menu-button
-              [attr.aria-label]="'Agent actions for #' + i.number"
-              (click)="openRowMenu($event, tree.repo, tree.root, i)"
-            >
-              ⋯
-            </button>
-            <button
-              type="button"
-              hx-button
-              variant="text"
-              severity="secondary"
-              size="small"
-              class="icon-btn open"
-              title="Open in browser"
-              [disabled]="!isGithubUrl(i.url)"
-              [attr.aria-label]="'Open issue #' + i.number + ' in browser'"
-              (click)="issues.openUrl(i.url)"
-            >
-              ↗
-            </button>
-          </li>
+              }
+              @for (pr of i.prs; track pr.number) {
+                <span class="pr" data-testid="pr">
+                  <button
+                    type="button"
+                    hx-button
+                    variant="text"
+                    severity="secondary"
+                    size="small"
+                    class="link"
+                    [disabled]="!isGithubUrl(pr.url)"
+                    [attr.aria-label]="'Open pull request #' + pr.number + ' in browser'"
+                    (click)="issues.openUrl(pr.url)"
+                  >
+                    PR #{{ pr.number }}
+                  </button>
+                  <span class="checks" [title]="checksText(pr.checks)">
+                    @for (c of checkBadges(pr.checks); track c.kind) {
+                      <span
+                        class="check check-{{ c.kind }}"
+                        role="img"
+                        [attr.aria-label]="c.count + ' ' + c.label"
+                      >
+                        <span aria-hidden="true">{{ c.icon }}</span
+                        >{{ c.count }}
+                      </span>
+                    }
+                  </span>
+                </span>
+              }
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                class="icon-btn"
+                title="Agent actions"
+                data-testid="row-menu"
+                data-action-menu-button
+                [attr.aria-label]="'Agent actions for #' + i.number"
+                (click)="openRowMenu($event, tree.repo, tree.root, i)"
+              >
+                ⋯
+              </button>
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                class="icon-btn open"
+                title="Open in browser"
+                [disabled]="!isGithubUrl(i.url)"
+                [attr.aria-label]="'Open issue #' + i.number + ' in browser'"
+                (click)="issues.openUrl(i.url)"
+              >
+                ↗
+              </button>
+            </li>
+          }
+        </ul>
+        @if (tree.truncated) {
+          <p class="hint">Showing the first 300 issues.</p>
         }
-      </ul>
-      @if (tree.truncated) {
-        <p class="hint">Showing the first 300 issues.</p>
       }
     }
   }

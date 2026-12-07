@@ -17,7 +17,6 @@ import {
   newIssueForm,
   parentCandidates,
   filterTree,
-  flattenTree,
   issueLevel,
   issueProgress,
   labelChips,
@@ -25,6 +24,8 @@ import {
   type Issue,
   type RepoIssues,
 } from "./issues";
+import { GithubFilter } from "./github-filter";
+import { flattenTree } from "./issue-rows";
 import { IssuesSection } from "./issues-section";
 import { SpaceActions } from "../core/space-actions";
 import { choose, shown } from "../../testing/select";
@@ -495,6 +496,17 @@ describe("bulk selection and actions (#342)", () => {
     expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1, 2, 3]);
     issues.mark("o/n#2");
     expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1, 3]);
+  });
+
+  it("a collapsed repository leaves its marked issues out of the bulk action (#1829)", async () => {
+    const { issues } = await setup();
+    issues.mark("o/n#1");
+    issues.mark("o/m#9");
+    expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1]);
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    expect(issues.markedIssues()).toEqual([]);
+    TestBed.inject(GithubFilter).repo.set("o/n");
+    expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1]);
   });
 
   it("limits the selection to one repository", async () => {

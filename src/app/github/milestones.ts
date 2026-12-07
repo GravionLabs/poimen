@@ -4,6 +4,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
+import { repoCollapsed, revealRepo } from "./repo-collapse";
 import { UiState } from "../core/ui-state";
 import { SpaceActions } from "../core/space-actions";
 import { REFRESH_MIN_MS, errorText, ghErrorOf, isGithubUrl, type GhError } from "./pulls";
@@ -92,6 +93,20 @@ export class GithubMilestones {
         : [],
     ),
   );
+  /** A repository is chosen in the filter: the collapse toggles are off (#1829). */
+  readonly filtered = computed(() => this.filter.repo() !== null);
+
+  /** Whether the milestones of a repository are hidden (#1829); the repository filter shows them. */
+  repoCollapsed(repo: string): boolean {
+    return repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), repo);
+  }
+
+  /** Collapses or expands the milestones of a repository (#1829). */
+  toggleRepo(repo: string, collapsed: boolean): void {
+    if (this.filter.repo() !== null) return;
+    this.ui.setRepoCollapsed(repo, collapsed);
+  }
+
   /** Repositories that were read, for the shared repository filter. */
   readonly repoNames = computed(() => (this._result() ?? []).map((r) => r.repo));
   /** Open milestones of the repositories that pass the repository filter. */
@@ -149,6 +164,7 @@ export class GithubMilestones {
 
   /** Opens the create form with `M<n+1>` suggested from the repository's milestones. */
   async openCreate(root: string, repo: string): Promise<void> {
+    revealRepo(this.ui, this.filter.repo(), repo);
     let title = "";
     try {
       title = (await this.bridge.invoke<string>("github_milestone_title", { root })) ?? "";
