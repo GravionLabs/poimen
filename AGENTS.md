@@ -104,9 +104,9 @@ Run it alone and first (it takes seconds, no build): after a change near a limit
 - Reusable workflows and actions of GravionLabs/ci are pinned to a commit SHA with the version as a comment (`@<sha> # v1.15.0`), never `@main` or a branch; Renovate updates them.
   Details: `docs/agents/ci-and-releases.md`.
 - Manual acceptance: [`docs/manual-acceptance.md`](docs/manual-acceptance.md) is the checklist per OS and package (macOS `.dmg`; Windows `-setup.exe` and `.msi`; Linux `.deb`, `.rpm` and `.AppImage`) that CI cannot run.
-  The RC test is done by hand beside the release PR, not as a gate before it (owner decision 2026-11-07), with `tauri dev` and the installers of the pre-release; no `release-test` issue is created per milestone anymore.
+  The test is done by hand beside the release PR, not as a gate before it (owner decision 2026-11-07), with `tauri dev` on `release/next`; no pre-release is built for it (owner decision 2026-12-07), package items run on the published release; no `release-test` issue is created per milestone anymore.
   A gap does not block the release PR; it becomes a bug.
 - Work is integrated on `release/next`: every PBI branch is cut from it and its PR targets it (squash); `main` only receives the release PR (merge commit).
   `release.yml` versions with GitVersion, writes `CHANGELOG.md` with git-cliff and tags `v<version>`.
   README "Releases" has the rules.
-- Release flow (pre-release, Poimen RC, the RC test, the release PR): `docs/agents/ci-and-releases.md`.
+- Release flow (the manual test, the release PR): `docs/agents/ci-and-releases.md`.
