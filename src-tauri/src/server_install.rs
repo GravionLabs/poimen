@@ -1,4 +1,4 @@
-//! Install or update `poimen-server` on a Linux machine after a confirmation (ADR 0013, #865),
+//! Install or update `poimen-server` on a Linux or macOS machine after a confirmation (ADR 0013, #865),
 //! with the `poimen-pty-host` it starts its terminals in and the `agent-scripts` runner a script
 //! pane runs (ADR 0019, #1316), and the `poimen` console when the release archive holds it
 //! (#1018; an older archive installs the other three and leaves an existing console alone).
@@ -126,7 +126,7 @@ pub struct Plan {
     pub version: String,
     /// `stable` or `rc`.
     pub channel: &'static str,
-    /// `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`.
+    /// `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` or `aarch64-apple-darwin`.
     pub target: &'static str,
     pub archive: String,
     pub origin: String,
@@ -168,8 +168,9 @@ pub fn target_of(uname: &str) -> Result<&'static str, String> {
     match uname.split_whitespace().collect::<Vec<_>>().as_slice() {
         ["Linux", "x86_64"] => Ok("x86_64-unknown-linux-musl"),
         ["Linux", "aarch64" | "arm64"] => Ok("aarch64-unknown-linux-musl"),
+        ["Darwin", "arm64"] => Ok("aarch64-apple-darwin"),
         _ => Err(format!(
-            "poimen installs the server only on Linux x86_64 and aarch64; this machine reports {:?}",
+            "poimen installs the server only on Linux (x86_64, aarch64) and macOS (arm64); this machine reports {:?}",
             uname.trim()
         )),
     }

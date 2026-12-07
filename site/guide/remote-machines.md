@@ -20,6 +20,8 @@ poimen keeps one connection per machine with `ssh -T -o BatchMode=yes <target> p
 
 If a machine has no server or an old one, the machines page offers **Install** or **Update**. It shows what it will do first and runs nothing before you confirm: it downloads the release archive of the app's own version, checks its checksum, copies the server (and the [console](/guide/console#attach-from-a-phone), when the release archive holds it) into `~/.local/bin` over the ssh connection and verifies the versions. A failed step removes its staging and keeps the old files. Hooks are a separate step.
 
+This works on Linux (x86_64 and aarch64) and on a Mac with Apple Silicon (`aarch64-apple-darwin`); an Intel Mac is refused. If the release of your app's version has no archive for the machine, the install stops before anything is sent.
+
 ## What works
 
 The spaces of a machine appear in the sidebar. Their agents count in attention, the dock badge, notifications and sounds. You can rename, close, split, start agents and send prompts on them, run **Start task** there, and clean up merged tasks. An image pasted or dropped on a remote terminal (png, jpeg, gif or webp, at most 20 MiB) is sent to the machine and its path there is typed; the machine's server removes it after 24 hours. Runs of a machine show in the Runs view. When the machine is offline its last state stays visible, dimmed, and actions say why they are disabled. A drop closes poimen's connections only, never a remote terminal.

@@ -338,7 +338,7 @@ Linux AppImage (`APPIMAGE` or `APPDIR` set): the bundled binary lives in the App
 
 The app reaches a machine of `machines[]` this way (`src-tauri/src/machines.rs`): `ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -- <target> poimen-server stdio` (`poimen-server-rc` on rc), one ssh process per connection. Its first connection sends `ping` and, when the protocol matches, `events.subscribe` (with `client` and `run_events`) on the same connection; the end of that connection is the machine going offline. A server of another protocol gets nothing after the `ping`.
 
-`poimen-server --version` prints `poimen-server <version> (protocol <n>)`, which a machine check reads. Releases attach static musl builds as `poimen-server-<version>-x86_64-unknown-linux-musl.tar.gz` and `poimen-server-<version>-aarch64-unknown-linux-musl.tar.gz` (the archive holds the `poimen-server` binary and the `poimen-pty-host` it starts its terminals in, `poimen-pty-host-rc` on rc; keep them in one directory).
+`poimen-server --version` prints `poimen-server <version> (protocol <n>)`, which a machine check reads. Releases attach static musl builds as `poimen-server-<version>-x86_64-unknown-linux-musl.tar.gz` and `poimen-server-<version>-aarch64-unknown-linux-musl.tar.gz` (the archive holds the `poimen-server` binary and the `poimen-pty-host` it starts its terminals in, `poimen-pty-host-rc` on rc; keep them in one directory). For a Mac with Apple Silicon the archive is `poimen-server-<version>-aarch64-apple-darwin.tar.gz` (#1015; attached by the release job of #1839), with the same binaries, signed and notarized; there is none for Intel Macs.
 
 ## Host protocol
 
