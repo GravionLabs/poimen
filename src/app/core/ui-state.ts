@@ -709,11 +709,11 @@ export class UiState {
 
   /**
    * A click on a view of the activity bar: the active view collapses the sidebar, any other view
-   * (also while collapsed) shows it. `known` are the valid view ids; an unknown id is ignored.
+   * (also while collapsed) shows it; `keepOpen` (a tab view shows) never collapses. `known` are the valid view ids; an unknown id is ignored.
    */
-  selectView(id: string, known: readonly string[]): void {
+  selectView(id: string, known: readonly string[], keepOpen = false): void {
     if (!known.includes(id)) return;
-    if (id === this.activeView() && !this.sidebarCollapsed()) {
+    if (id === this.activeView() && !this.sidebarCollapsed() && !keepOpen) {
       this.sidebarCollapsed.set(true);
     } else {
       this.activeView.set(id);
