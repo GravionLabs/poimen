@@ -18,6 +18,7 @@ mod grant;
 mod group;
 mod lead;
 mod limit_gate;
+pub(crate) mod limits;
 mod prompt;
 mod report;
 mod run_files;
@@ -473,6 +474,7 @@ fn tools() -> Value {
         grant::revoke_tool(),
         lead::record_tool(),
         lead::read_tool(),
+        limits::tool(),
         {
             "name": "prompt_agent",
             "description": "Types a prompt into the agent of a terminal. Refused while that agent is working or blocked. The answer names the `dispatch` id of the prompt, which is appended to it for `report_done`; an earlier dispatch is then stale. A slash command is typed unchanged and gets none. In another space than your own the user must confirm in the poimen app (waits up to 60 s), unless your grant covers it or you started that agent on a new worktree without asking (see start_agent). Instead of `terminal`, `to` prompts a group of the other agents in your own space only: `@all`, `@idle` (those done or idle) or `@<kind>` (e.g. `@codex`); the answer has one entry per prompted terminal in `results`, each with its own `dispatch`, and lists the ones left out (e.g. working or blocked) in `skipped`.",
@@ -600,6 +602,7 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
         "revoke_grant" => grant::revoke_grant(client, env, args),
         "record_run" => lead::record_run(client, env, args),
         "read_run" => lead::read_run(client, env, args),
+        "limit_state" => limits::limit_state(client, env, args),
         "stop_terminal" => stop::stop_terminal(client, env, args),
         "write_terminal" => write::write_terminal(client, env, args),
         "prompt_agent" if args.get("to").is_some_and(|to| !to.is_null()) => {

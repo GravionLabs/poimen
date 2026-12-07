@@ -79,6 +79,12 @@ Notes on a change go here, not in `AGENTS.md`.
   No `report_done` preamble in a session.
   `placement` is passed on, the server keeps none yet.
   Tests: `poimen-console/tests/session.rs` (in-process server, fake harness script, hooks reported by the test).
+- Limit state (#1513, ADR 0033): the read tool `limit_state` (`account?`) and `poimen limits [--json]` give one answer, `mcp/limits.rs::state` (the table is `commands::limits`).
+  Accounts: Claude's `default`, those of `accounts` in the user config (another agent's are `"unknown"`, #1514 adds sources) and any the server has readings of.
+  `gated` is `limit_gate::hold` with the `limits.startGate` thresholds, so it agrees with the start gate and names the window that resets last.
+  A server without `limits.get` is an error naming its `ping.version`; the command exits 0 when gated and refuses `--machine` (the thresholds are the local config's).
+  The server reads an account only while it is in use (a running agent of it or a subscribed client), so a script on an idle machine gets `"unknown"`.
+  Tests: `tests/mcp_limits.rs`.
 - Orchestration tools (#1214, ADR 0018): `create_space`, `list_repositories` (`mcp/space.rs`), `request_grant`, `revoke_grant` (`mcp/grant.rs`), `start_shell` (`mcp/shell.rs`), `stop_terminal` (`mcp/stop.rs`), `wait_any` (`mcp/wait_any.rs`), `record_run`, `read_run` (`mcp/lead.rs`).
   Each description names its use and its neighbors; when you add or change one, update the tool tables and the "Orchestrating across repositories" section of `site/guide/mcp.md`.
 - Lead run record (#1212, ADR 0018): `record_run` and `read_run` (`poimen-console/src/mcp/lead.rs`).

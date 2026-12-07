@@ -162,6 +162,7 @@ fn initialize_and_tools_list() {
             "revoke_grant",
             "record_run",
             "read_run",
+            "limit_state",
             "prompt_agent",
             "wait_agent",
             "wait_any",
