@@ -116,7 +116,7 @@ pub(super) fn prompt_group(client: &Client, env: &Env, args: &Value) -> Result<V
 
 /// The kind of the agent a group can address in the terminal, also of a hibernated one whose
 /// process is stopped. The visible `agent` may be a program's report and name something else.
-fn kind_of(t: &Terminal) -> Option<&str> {
+pub(super) fn kind_of(t: &Terminal) -> Option<&str> {
     match &t.hibernated {
         Some(h) => Some(&h.agent),
         None => t.hook_agent_kind(),

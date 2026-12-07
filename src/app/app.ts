@@ -137,6 +137,7 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
+import { StartGateDialog } from "./start-gate-dialog/start-gate-dialog";
 import { UnsavedDialog } from "./unsaved-dialog/unsaved-dialog";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
@@ -203,6 +204,7 @@ import {
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
+    StartGateDialog,
     UnsavedDialog,
     ResultDialog,
     AgentPickerView,
@@ -473,10 +475,7 @@ export class App {
     void seedSpaceDefaults(this.bridge, this.ui);
   }
 
-  /**
-   * The pane and agent session the open output panel follows (`FlowFollow`: the active tab's agent,
-   * else another agent of its space); `null` when hidden or there is none to follow.
-   */
+  /** What the open output panel follows (`FlowFollow`); `null` when hidden or without an agent. */
   private readonly subagentTarget = computed(
     () => {
       const pane = this.ui.panelOpen() ? this.flowFollow.pane() : undefined;

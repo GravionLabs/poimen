@@ -9,6 +9,7 @@ import { SpaceActions } from "./space-actions";
 import { TauriBridge } from "./tauri";
 import { tauri } from "./tauri.mock";
 import { UI_STORAGE, UiState } from "./ui-state";
+import { StartGate } from "./start-gate";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("./tauri.mock")).tauri.invoke,
@@ -90,6 +91,7 @@ describe("actions on remote spaces and terminals (#693)", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         TauriBridge,
+        StartGate,
         Machines,
         SpacesStore,
         SpaceActions,

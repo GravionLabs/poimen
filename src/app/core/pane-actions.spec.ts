@@ -8,6 +8,7 @@ import { SettingsStore } from "./settings";
 import { SpaceActions } from "./space-actions";
 import { TauriBridge } from "./tauri";
 import { tauri } from "./tauri.mock";
+import { StartGate } from "./start-gate";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("./tauri.mock")).tauri.invoke,
@@ -44,6 +45,7 @@ describe("PaneActions", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         TauriBridge,
+        StartGate,
         SpacesStore,
         SettingsStore,
         SpaceActions,
@@ -439,6 +441,7 @@ describe("PaneActions split tabs", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         TauriBridge,
+        StartGate,
         SpacesStore,
         SpaceActions,
         PaneActions,
@@ -487,5 +490,78 @@ describe("PaneActions split tabs", () => {
     tauri.answer("tab_focus", () => null);
     await a.focusPane("tab1", "t2");
     expect(tauri.calls("tab_focus")).toEqual([{ tabId: "tab1", terminalId: "t2" }]);
+  });
+});
+
+describe("PaneActions start gate (#1804)", () => {
+  const GATE = "Claude 5h at 86 %, resets 09:50";
+  let actions: PaneActions;
+  let gate: StartGate;
+
+  beforeEach(async () => {
+    tauri.reset();
+    tauri.answer("snapshot", () => ({
+      spaces: [{ space_id: "w1", label: "One", number: 1, agent_status: "idle" }],
+      tabs: [],
+      terminals: [pane("w1:p1")],
+    }));
+    tauri.answer("terminal_create", () => "w1:p1");
+    tauri.answer("limits_start_gate", () => GATE);
+    const injector = Injector.create({
+      providers: [
+        { provide: UI_STORAGE, useValue: null },
+        UiState,
+        TauriBridge,
+        StartGate,
+        SpacesStore,
+        SpaceActions,
+        PaneActions,
+      ],
+    });
+    await injector.get(SpacesStore).refresh();
+    actions = injector.get(PaneActions);
+    gate = injector.get(StartGate);
+  });
+
+  const account = { agent: "claude", name: "work" };
+  const starts = {
+    "a new agent pane": () => {
+      actions.askNew("w1");
+      return actions.confirmNew({ kind: "claude", args: [] }, account);
+    },
+    "an agent in a pane": () => {
+      actions.askStartAgent("w1:p1");
+      return actions.confirmStartAgent("claude", "", "", account);
+    },
+  };
+
+  it.each(Object.entries(starts))(
+    "%s asks for its account; a cancel creates nothing",
+    async (_, start) => {
+      const done = start();
+      await vi.waitFor(() => expect(gate.current()?.reasons).toEqual([GATE]));
+      gate.current()!.answer(false);
+      expect(await done).toBeFalsy();
+      expect(tauri.calls("terminal_create")).toEqual([]);
+      expect(tauri.calls("agent_start")).toEqual([]);
+      expect(tauri.calls("limits_start_gate")).toEqual([
+        { program: "claude", account: "work", machine: null },
+      ]);
+    },
+  );
+
+  it.each(Object.entries(starts))("%s starts after a yes", async (_, start) => {
+    const done = start();
+    await vi.waitFor(() => expect(gate.current()).not.toBeNull());
+    gate.current()!.answer(true);
+    await done;
+    expect(tauri.calls("agent_start")).toHaveLength(1);
+  });
+
+  it("a plain terminal does not ask", async () => {
+    actions.askNew("w1");
+    await actions.confirmNew();
+    expect(tauri.calls("limits_start_gate")).toEqual([]);
+    expect(tauri.calls("terminal_create")).toHaveLength(1);
   });
 });
