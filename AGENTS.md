@@ -36,8 +36,8 @@ Read the file before you touch the area.
 - **Non-destructive.**
   Closing a view or the app releases controllers and never ends a terminal.
   Taking over a controller requires an explicit user action.
-  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended ([ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
-  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost ([ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
+  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended (ADR 0014).
+  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost (ADR 0027).
 - **Tests stay read-only.**
   Live tests (`#[ignore]`) may list and observe, never control, send input or create panes in the user's session.
 - **Protocol drift.**
@@ -70,9 +70,9 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Agent scripts: Markdown with frontmatter, print mode, listed tools only, trust per file, runner GravionLabs/agent-scripts (proposed, [ADR 0019](docs/adr/0019-agent-scripts-format-and-runner.md)).
 - Triggered runs of agent scripts: `poimen-server` schedules them, limited tools (accepted, [ADR 0020](docs/adr/0020-triggered-runs-of-agent-scripts.md)).
 - MCP `2026-07-28`: tasks, events (push of #1182), skills, opt-in (accepted, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
-- First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
+- First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
 - Space panel on the right: Files, Changes, Checks; the pane editor keeps its tree, one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
-- Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
+- Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
 - A worktree start needs no confirmation once allowed: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
 - Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
 - User-defined status of a space and a board of lanes: a server-owned field, a drop writes only status and rank, no automatic GitHub moves (proposed, [ADR 0028](docs/adr/0028-user-defined-status-of-a-space-and-a-space-board.md)).
