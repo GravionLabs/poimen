@@ -226,6 +226,7 @@ body {
  * A set filter that is no toggle or select button (#1832), a button or a select, looks like a set
  * toggle button. Muted text, colored counts and badges inside take the label color, and a badge
  * has no tint of its own: they miss AA on the tint. Only colors: nothing changes its size.
+ * helix-ui's hover rules are in a cascade layer, so the border here holds on hover too.
  */
 .hx-button.app-filter-set,
 .hx-select.app-filter-set {

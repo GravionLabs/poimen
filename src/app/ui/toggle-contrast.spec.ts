@@ -23,6 +23,19 @@ const setBadge = /\.hx-button\.app-filter-set \.badge\s*\{\s*background:\s*([^;]
   styles,
 )![1];
 
+/** The CSS outside every `@layer` block, without comments. */
+function unlayered(css: string): string {
+  let out = "";
+  let depth = 0;
+  for (const part of css.replace(/\/\*[\s\S]*?\*\//g, "").split(/(@layer[^;{}]*\{|\{|\})/)) {
+    const opensLayer = /^@layer[^;]*\{$/.test(part);
+    if (depth === 0 && !opensLayer) out += part;
+    else if (opensLayer || part === "{") depth++;
+    else if (part === "}") depth--;
+  }
+  return out;
+}
+
 describe("the rule of a set filter (#1832)", () => {
   const rule = (selector: string) =>
     styles
@@ -40,6 +53,17 @@ describe("the rule of a set filter (#1832)", () => {
       "color: var(--h-togglebutton-checked-color);",
     );
     expect(styles).toContain(".hx-button.app-filter-set:not(:disabled):hover,\n.hx-toggle-button");
+  });
+
+  /*
+   * helix-ui's hover and press rules set another border and are more specific. They lose only
+   * because they are in a cascade layer and the rule of a set filter is in none.
+   */
+  it("keeps its border on hover: helix styles buttons and selects in a layer, the app in none", () => {
+    const helix = readFileSync("node_modules/@gravionlabs/helix-ui/styles.css", "utf8");
+    expect(helix).toContain(".hx-select:not(.hx-select-disabled):hover");
+    expect(unlayered(helix)).not.toMatch(/\.hx-(button|select)/);
+    expect(unlayered(styles)).toContain(".hx-select.app-filter-set {");
   });
 });
 
