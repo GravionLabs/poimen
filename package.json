@@ -75,7 +75,7 @@
     "@gravionlabs/helix-lint": "22.15.0",
     "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.12.4",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@xterm/headless": "6.0.0",
     "angular-eslint": "^22.6.0",
     "eslint": "^10.14.0",
