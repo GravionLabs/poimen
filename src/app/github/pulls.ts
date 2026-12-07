@@ -7,9 +7,10 @@ import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
 import { keyRange, pullGroups, type PullGroup } from "./pull-groups";
+export * from "./pull-badges";
 
 export { groupPulls, keyRange, type PullGroup } from "./pull-groups";
-import { keysOfRepo, repoCollapsed, withoutRepo } from "./repo-collapse";
+import { keyHidden, shownKeys } from "./repo-collapse";
 import {
   canAutoMerge,
   canCancelAutoMerge,
@@ -260,7 +261,12 @@ export function errorText(error: GhError): string {
 export function flattenPulls(repos: readonly RepoPulls[]): PullRow[] {
   return repos.flatMap((r) =>
     r.status === "ok"
-      ? r.pulls.map((p) => ({ ...p, repo: r.repo, root: r.root, key: `${r.repo}#${p.number}` }))
+      ? r.pulls.map((p) => ({
+          ...p,
+          repo: r.repo,
+          root: r.root,
+          key: `${r.repo}#${p.number}`,
+        }))
       : [],
   );
 }
@@ -289,70 +295,6 @@ export function filterPulls(rows: readonly PullRow[], f: PullFilter): PullRow[] 
   });
 }
 
-/** A small colored label; the tone picks a helix-ui color token in the stylesheet. */
-export interface Badge {
-  label: string;
-  tone: "success" | "danger" | "warning" | "primary" | "neutral";
-}
-
-/** Review decision as a badge; none for a draft (it has its own badge) or without a decision. */
-export function reviewBadge(pull: Pick<Pull, "isDraft" | "reviewDecision">): Badge | null {
-  if (pull.isDraft) return null;
-  switch (pull.reviewDecision) {
-    case "APPROVED":
-      return { label: "Approved", tone: "success" };
-    case "CHANGES_REQUESTED":
-      return { label: "Changes requested", tone: "danger" };
-    case "REVIEW_REQUIRED":
-      return { label: "Review required", tone: "warning" };
-    default:
-      return null;
-  }
-}
-
-/** One check state with its count, shown as an icon and a number. */
-export interface CheckBadge {
-  kind: "passed" | "failed" | "pending";
-  count: number;
-  icon: string;
-  label: string;
-}
-
-/** The non-empty check counts as icons; nothing without checks. */
-export function checkBadges(checks: Checks): CheckBadge[] {
-  if (checks.state === "none") return [];
-  const all: CheckBadge[] = [
-    { kind: "passed", count: checks.passed, icon: "✓", label: "passed" },
-    { kind: "failed", count: checks.failed, icon: "✗", label: "failed" },
-    { kind: "pending", count: checks.pending, icon: "●", label: "pending" },
-  ];
-  return all.filter((c) => c.count > 0);
-}
-
-/** Short text for the check counts, empty without checks. */
-export function checksText(checks: Checks): string {
-  if (checks.state === "none") return "";
-  const parts = [`${checks.passed} passed`];
-  if (checks.failed) parts.push(`${checks.failed} failed`);
-  if (checks.pending) parts.push(`${checks.pending} pending`);
-  return parts.join(", ");
-}
-
-/** Age as `5m`, `3h`, `2d`, `6w`, `4mo` or `2y`; empty for an unreadable date. */
-export function ageText(createdAt: string, now: number): string {
-  const then = Date.parse(createdAt);
-  if (Number.isNaN(then)) return "";
-  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 14) return `${days}d`;
-  if (days < 60) return `${Math.floor(days / 7)}w`;
-  if (days < 730) return `${Math.floor(days / 30)}mo`;
-  return `${Math.floor(days / 365)}y`;
-}
-
 /**
  * The open pull requests of the repositories behind the spaces and the explorer roots. The backend
  * (`github_pulls`) does the reading and caches for 30 s; this holds the last answer, the filters
@@ -377,6 +319,7 @@ export class GithubPulls {
   private readonly _detailLoading = signal(false);
   private last = 0;
   private anchor: string | null = null;
+
   private readonly _checkLogs = signal<ReadonlyMap<string, CheckLog>>(new Map());
   /** Failed check logs of the open pull request, by `checkLogKey` (head commit and check URL). */
   readonly checkLogs = this._checkLogs.asReadonly();
@@ -393,7 +336,9 @@ export class GithubPulls {
   readonly text = signal("");
 
   /** Keys (`owner/name#number`) of the selected pull requests. */
-  readonly selected = this._selected.asReadonly();
+  readonly selected = computed(() =>
+    shownKeys(this._selected(), this.ui.collapsedRepos(), this.filter.repo()),
+  );
   /** Key of the pull request whose detail pane is open. */
   readonly detailKey = this._detailKey.asReadonly();
   readonly detail = this._detail.asReadonly();
@@ -402,7 +347,12 @@ export class GithubPulls {
   /** The row of the open detail pane (still known from the list), if any. */
   readonly detailRow = computed(() => this.rows().find((r) => r.key === this._detailKey()) ?? null);
   /** The row the keyboard works on. */
-  readonly cursor = this._cursor.asReadonly();
+  readonly cursor = computed(() => {
+    const key = this._cursor();
+    return key !== null && keyHidden(key, this.ui.collapsedRepos(), this.filter.repo())
+      ? null
+      : key;
+  });
 
   readonly rows = computed(() => flattenPulls(this._result()?.repos ?? []));
   readonly repoNames = computed(() => (this._result()?.repos ?? []).map((r) => r.repo));
@@ -431,11 +381,8 @@ export class GithubPulls {
   readonly navigable = computed(() => this.groups().flatMap((g) => (g.collapsed ? [] : g.rows)));
   /** The selected pull requests that pass the filters, in table order. */
   readonly selectedPulls = computed(() => {
-    const keys = this._selected();
-    return this.visible().filter(
-      (r) =>
-        keys.has(r.key) && !repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), r.repo),
-    );
+    const keys = this.selected();
+    return this.visible().filter((r) => keys.has(r.key));
   });
 
   /** Space and explorer directories; the backend resolves them to repositories. */
@@ -458,7 +405,9 @@ export class GithubPulls {
     this._loading.set(true);
     this.last = Date.now();
     try {
-      const result = await this.bridge.invoke<PullsResult>("github_pulls", { dirs: this.dirs() });
+      const result = await this.bridge.invoke<PullsResult>("github_pulls", {
+        dirs: this.dirs(),
+      });
       this._result.set(result);
       this._error.set(null);
       await this.loadWorktrees(result);
@@ -485,7 +434,9 @@ export class GithubPulls {
         try {
           found.set(
             r.root,
-            await this.bridge.invoke<WorktreeInfo[]>("worktree_branches", { dir: r.root }),
+            await this.bridge.invoke<WorktreeInfo[]>("worktree_branches", {
+              dir: r.root,
+            }),
           );
         } catch {
           // No worktree marks for this repository.
@@ -561,10 +512,16 @@ export class GithubPulls {
   toggleRepo(repo: string, collapsed: boolean): void {
     if (this.filter.repo() !== null) return;
     this.ui.setRepoCollapsed(repo, collapsed);
-    if (!collapsed) return;
-    this._selected.update((s) => withoutRepo(s, repo));
+  }
+
+  /** Drops the selection, marks, cursor and range anchor of the hidden rows (#1829). */
+  dropHidden(collapsed: ReadonlySet<string>, filterRepo: string | null): void {
+    const selected = this._selected();
+    const kept = shownKeys(selected, collapsed, filterRepo);
+    if (kept.size !== selected.size) this._selected.set(kept);
     const cursor = this._cursor();
-    if (cursor !== null && keysOfRepo([cursor], repo).length) this._cursor.set(null);
+    if (cursor !== null && keyHidden(cursor, collapsed, filterRepo)) this._cursor.set(null);
+    if (this.anchor !== null && keyHidden(this.anchor, collapsed, filterRepo)) this.anchor = null;
   }
 
   /** Opens the detail pane of `row` and reads its detail (the backend caches for 30 s). */
@@ -594,7 +551,9 @@ export class GithubPulls {
 
   private async loadLabels(row: PullRow): Promise<void> {
     try {
-      const names = await this.bridge.invoke<string[]>("github_labels", { root: row.root });
+      const names = await this.bridge.invoke<string[]>("github_labels", {
+        root: row.root,
+      });
       if (this._detailKey() === row.key) this.labelOptions.set(names ?? []);
     } catch {
       if (this._detailKey() === row.key) this.labelOptions.set([]);
@@ -701,8 +660,14 @@ export class GithubPulls {
     if (known && known.status !== "error") return;
     this.setCheckLog(key, { status: "loading" });
     try {
-      const raw = await this.bridge.invoke<string>("github_check_log", { root: row.root, url });
-      this.setCheckLog(key, { status: "ready", text: tailLines(stripAnsi(raw), CHECK_LOG_LINES) });
+      const raw = await this.bridge.invoke<string>("github_check_log", {
+        root: row.root,
+        url,
+      });
+      this.setCheckLog(key, {
+        status: "ready",
+        text: tailLines(stripAnsi(raw), CHECK_LOG_LINES),
+      });
     } catch (err) {
       const e = ghErrorOf(err);
       this.setCheckLog(key, {
@@ -738,7 +703,11 @@ export class GithubPulls {
     if (!row || !d || !canEditPeople(d)) return false;
     if (!Object.values(change).some((v) => v && v.length > 0)) return false;
     return this.write("Edit", () =>
-      this.bridge.invoke("github_pr_edit", { root: row.root, number: row.number, edit: change }),
+      this.bridge.invoke("github_pr_edit", {
+        root: row.root,
+        number: row.number,
+        edit: change,
+      }),
     );
   }
 

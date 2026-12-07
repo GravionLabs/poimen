@@ -10,15 +10,22 @@ export function repoCollapsed(
   return filterRepo === null && collapsed.has(repo);
 }
 
-/** The keys (`owner/name#number`) of `keys` that belong to `repo`. */
-export function keysOfRepo(keys: Iterable<string>, repo: string): string[] {
-  return [...keys].filter((k) => k.startsWith(repo + "#"));
+/** Whether the row `key` (`owner/name#number`) sits in a repository that is collapsed (#1829). */
+export function keyHidden(
+  key: string,
+  collapsed: ReadonlySet<string>,
+  filterRepo: string | null,
+): boolean {
+  return repoCollapsed(collapsed, filterRepo, key.slice(0, key.lastIndexOf("#")));
 }
 
-/** `keys` without the ones of `repo`. */
-export function withoutRepo(keys: ReadonlySet<string>, repo: string): Set<string> {
-  const hidden = new Set(keysOfRepo(keys, repo));
-  return new Set([...keys].filter((k) => !hidden.has(k)));
+/** `keys` without the ones whose row is hidden (#1829): what selection and cursor may hold. */
+export function shownKeys(
+  keys: ReadonlySet<string>,
+  collapsed: ReadonlySet<string>,
+  filterRepo: string | null,
+): Set<string> {
+  return new Set([...keys].filter((k) => !keyHidden(k, collapsed, filterRepo)));
 }
 
 /**
