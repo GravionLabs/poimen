@@ -3,8 +3,9 @@
 //! Pure state, bounded: at most [`MAX_CHILD_RECORDS`] records; the list is ordered by last update,
 //! so the first one is the one evicted.
 
-use poimen_protocol::{AgentInfo, AgentStatus, ChildRecord, MAX_CHILD_RECORDS};
+use poimen_protocol::{AgentInfo, AgentStatus, ChildRecord, Event, MAX_CHILD_RECORDS};
 
+use crate::TerminalEntry;
 use crate::emulator::{Report, ReportState};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -143,6 +144,14 @@ impl Records {
             path = parent;
         }
         root.and_then(|a| a.agent.clone())
+    }
+}
+
+/// The event for the child records of a terminal (#684): the whole list.
+pub(crate) fn records_event(entry: &TerminalEntry) -> Event {
+    Event::TerminalRecordsChanged {
+        terminal_id: entry.info.id.clone(),
+        records: entry.info.records.clone(),
     }
 }
 

@@ -421,21 +421,16 @@ mod tests {
         );
     }
 
-    fn temp(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("poimen-copilot-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join(file_name(Channel::Stable))
-    }
-
-    fn cleanup(path: &Path) {
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    /// A test directory (kept by the guard) and the stable settings file in it.
+    fn temp(name: &str) -> (crate::test_dir::TestDir, PathBuf) {
+        let dir = crate::test_dir::TestDir::new(name);
+        let path = dir.join(file_name(Channel::Stable));
+        (dir, path)
     }
 
     #[test]
     fn install_writes_one_entry_per_event_and_is_idempotent() {
-        let path = temp("install");
+        let (_dir, path) = temp("install");
         let exe = path.with_file_name("poimen-server");
         std::fs::write(&exe, "").unwrap();
         install(&path, Path::new("/opt/poimen-server"), Channel::Stable).unwrap();
@@ -472,7 +467,6 @@ mod tests {
         install(&path, Path::new("/b/it's/poimen-server"), Channel::Stable).unwrap();
         let moved = std::fs::read_to_string(&path).unwrap();
         assert!(moved.contains(r"'/b/it'\\''s/poimen-server' hook copilot sessionEnd"));
-        cleanup(&path);
     }
 
     #[test]
@@ -497,7 +491,7 @@ mod tests {
 
     #[test]
     fn status_finds_our_marker_in_a_powershell_only_entry() {
-        let path = temp("ps-only");
+        let (_dir, path) = temp("ps-only");
         let exe = path.with_file_name("poimen-server.exe");
         std::fs::write(&exe, "").unwrap();
         let file = json!({"version": 1, "hooks": {"agentStop": [{"type": "command",
@@ -508,19 +502,17 @@ mod tests {
             "powershell": "& 'C:\\gone.exe' hook copilot agentStop # poimen-agent-hook"}]}});
         std::fs::write(&path, gone.to_string()).unwrap();
         assert!(status(&path, Channel::Stable).unwrap().is_empty());
-        cleanup(&path);
     }
 
     #[test]
     fn uninstall_removes_only_our_file() {
-        let path = temp("uninstall");
+        let (_dir, path) = temp("uninstall");
         assert!(!uninstall(&path, Channel::Stable).unwrap());
         assert!(status(&path, Channel::Stable).unwrap().is_empty());
         install(&path, Path::new("/x/poimen-server"), Channel::Stable).unwrap();
         assert!(uninstall(&path, Channel::Stable).unwrap());
         assert!(!path.exists());
         assert!(!uninstall(&path, Channel::Stable).unwrap());
-        cleanup(&path);
     }
 
     #[test]
@@ -534,7 +526,7 @@ mod tests {
             default_hook_path(home, Channel::Rc),
             home.join(".copilot/hooks/poimen-rc-agent-state.json")
         );
-        let stable = temp("channels");
+        let (_stable_dir, stable) = temp("channels");
         let rc = stable.with_file_name(file_name(Channel::Rc));
         let exe = stable.with_file_name("poimen-server-rc");
         std::fs::write(&exe, "").unwrap();
@@ -551,19 +543,17 @@ mod tests {
         assert!(uninstall(&stable, Channel::Rc).is_err());
         assert!(uninstall(&rc, Channel::Rc).unwrap());
         assert!(stable.exists());
-        cleanup(&stable);
     }
 
     #[test]
     fn a_foreign_file_at_the_path_is_refused_and_left_untouched() {
-        let path = temp("foreign");
+        let (_dir, path) = temp("foreign");
         let theirs = r#"{"version":1,"hooks":{}}"#;
         std::fs::write(&path, theirs).unwrap();
         assert!(install(&path, Path::new("/x/p"), Channel::Stable).is_err());
         assert!(uninstall(&path, Channel::Stable).is_err());
         assert!(status(&path, Channel::Stable).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), theirs);
-        cleanup(&path);
     }
 
     #[test]
@@ -621,7 +611,7 @@ mod tests {
 
     #[test]
     fn the_hook_file_registers_the_new_events_and_uninstall_removes_the_file() {
-        let path = temp("new-events");
+        let (_dir, path) = temp("new-events");
         let exe = path.with_file_name("poimen-server");
         std::fs::write(&exe, "").unwrap();
         install(&path, &exe, Channel::Stable).unwrap();
@@ -644,6 +634,5 @@ mod tests {
         );
         assert!(uninstall(&path, Channel::Stable).unwrap());
         assert!(!path.exists());
-        cleanup(&path);
     }
 }

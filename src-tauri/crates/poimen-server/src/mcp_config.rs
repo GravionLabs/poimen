@@ -144,22 +144,14 @@ pub fn status(path: &Path, channel: Channel) -> Result<McpState, String> {
 mod tests {
     use super::*;
 
-    struct Dir(PathBuf);
+    /// A test directory, removed when the test ends (also when it panics).
+    struct Dir(crate::test_dir::TestDir);
     impl Dir {
         fn new(tag: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("poimen-mcpcfg-{tag}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Dir(dir)
+            Dir(crate::test_dir::TestDir::new(&format!("mcpcfg-{tag}")))
         }
         fn file(&self, name: &str) -> PathBuf {
             self.0.join(name)
-        }
-    }
-    impl Drop for Dir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 
@@ -281,7 +273,7 @@ mod tests {
         assert_eq!(console_exe(&server, Channel::Stable, None), None);
         let other = Dir::new("find-path");
         let on_path = console(&other, Channel::Stable);
-        let var = std::env::join_paths([&other.0]).unwrap();
+        let var = std::env::join_paths([&*other.0]).unwrap();
         assert_eq!(
             console_exe(&server, Channel::Stable, Some(&var)),
             Some(on_path)

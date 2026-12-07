@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_dir::TestDir;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, sync_channel};
 
@@ -360,9 +361,8 @@ fn queries_in_output_dropped_for_a_lagging_observer_are_still_answered() {
     assert_eq!(answered(&sink), "\x1b[?6c");
 }
 
-fn logged(name: &str) -> (TermStream, PathBuf, Arc<History>) {
-    let dir = std::env::temp_dir().join(format!("poimen-stream-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn logged(name: &str) -> (TermStream, PathBuf, Arc<History>, TestDir) {
+    let dir = TestDir::new(name);
     let history = Arc::new(History::start(
         dir.join("history"),
         crate::history::Limits::default(),
@@ -370,12 +370,12 @@ fn logged(name: &str) -> (TermStream, PathBuf, Arc<History>) {
     ));
     let (s, _) = stream();
     s.set_history(Arc::clone(&history));
-    (s, dir.join("history").join("t1"), history)
+    (s, dir.join("history").join("t1"), history, dir)
 }
 
 #[test]
 fn a_checkpoint_is_written_after_the_set_number_of_output_bytes_and_covers_the_seq() {
-    let (s, path, history) = logged("interval");
+    let (s, path, history, _dir) = logged("interval");
     s.start_log();
     s.set_checkpoint_every(100);
     s.output_at(&[b'a'; 60], 1);
@@ -394,17 +394,15 @@ fn a_checkpoint_is_written_after_the_set_number_of_output_bytes_and_covers_the_s
     assert_eq!(checkpoints, [0, 2]);
     let rebuilt = crate::adopt::rebuild::rebuild(&path, (20, 5), 100).unwrap();
     assert_eq!(rebuilt.seq, 3);
-    let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
 }
 
 #[test]
 fn a_replay_is_logged_with_its_seq_too() {
-    let (s, path, history) = logged("replay");
+    let (s, path, history, _dir) = logged("replay");
     s.start_log();
     s.replay_at(b"ring", 5);
     s.checkpoint();
     history.flush();
     let rebuilt = crate::adopt::rebuild::rebuild(&path, (20, 5), 100).unwrap();
     assert_eq!(rebuilt.seq, 5);
-    let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
 }
