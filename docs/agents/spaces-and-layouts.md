@@ -69,6 +69,8 @@ Notes on a change go here, not in `AGENTS.md`.
   A stored trust, a save, create, duplicate and delete call `sync` (register a consented, unchanged file with `schedule.register`, else `schedule.unregister`) against the local server; a save of other content drops the consent.
   `scripts_schedules_reconcile(dirs)` registers the consented scripts of the given roots and removes every registration without a consent; `ScriptSchedules` (`core/script-schedules.ts`) calls it at every session start with the local spaces (never a remote one, #1097) and the Scripts tab on a `scripts` event.
   `needsScheduleConsent` of a row shows "Schedule needs consent" with "Review schedule" (`ScriptRuns.askSchedule`).
+  GitHub triggers of a bot (#1842, ADR 0036): `src-tauri/crates/poimen-core/src/github_triggers.rs` parses them for the server and the app; the dialog and the lists show them in words and nothing fires yet.
+  A bot is a script whose repository root has `SOUL.md`; a script of a machine is never registered for one (`triggers_of`), and the Scripts tab says so (`githubReason`).
   Only the user config sets `triggers.*` (test in `tests/schedule/scripts.rs`).
 - Spaces after a server restart (#579): spaces persist with their `cwd`; terminals come back only when their PTY host is adopted (#604), so a space can still be left without terminals.
   `Space.cwd` comes from the snapshot (`toSnapshot`); `workspaceDirs`/`spaceContaining` use it first, then the pane directories, `spaceRepoDir` falls back to it (`SpaceNode.repo`), `readRepos` asks for it.

@@ -399,6 +399,41 @@ fn a_consented_script_is_registered_with_the_machine_and_its_triggers() {
 }
 
 #[test]
+fn a_github_trigger_of_a_machine_is_named_with_the_reason_and_never_registered() {
+    let github = "  - github: o/r\n    event: ci_failed\n";
+    let consented = store(serde_json::json!({"sha256": HASH, "schedule": true}));
+
+    // Beside a schedule: only the schedule is registered.
+    let both = script_read(HASH, &format!("{TRIGGERS}{github}"));
+    let local = Local::default();
+    sync(&local, &consented, "box", &both).unwrap();
+    assert_eq!(
+        local.log(),
+        [format!(
+            "register Some(\"box\") /srv/app {PATH} {HASH} [\"0 3 * * * UTC\"]"
+        )]
+    );
+    let ask = schedule_ask_of(&both).unwrap();
+    assert_eq!(
+        ask.triggers[1].github.as_deref(),
+        Some("when a workflow run of o/r fails")
+    );
+    assert_eq!(
+        ask.triggers[1].error.as_deref(),
+        Some("GitHub triggers do not run for a script on another machine")
+    );
+
+    // Alone: nothing is.
+    let only = script_read(HASH, &format!("triggers:\n{github}"));
+    let local = Local::default();
+    sync(&local, &consented, "box", &only).unwrap();
+    assert_eq!(
+        local.log(),
+        [format!("unregister Some(\"box\") /srv/app {PATH}")]
+    );
+}
+
+#[test]
 fn untrust_a_manual_trust_another_machine_or_a_changed_file_unregisters() {
     let unregister = format!("unregister Some(\"box\") /srv/app {PATH}");
     let cases = [

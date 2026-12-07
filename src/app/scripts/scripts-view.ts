@@ -74,6 +74,8 @@ export interface ScriptScheduleView {
   switch: { root: string; path: string; enabled: boolean } | null;
   /** Why the script is not scheduled. */
   reason: string | null;
+  /** The GitHub triggers that do not run, beside a schedule that does (#1842). */
+  github: readonly string[];
   /** The tools a triggered run drops, named. */
   dropped: string | null;
 }
@@ -380,7 +382,11 @@ export class ScriptsView {
       row.droppedTools.length > 0 ? `A triggered run drops: ${row.droppedTools.join(", ")}` : null;
     if (place === "user") {
       const reason = "a user script has no schedule; only project scripts are scheduled";
-      return { next: "Not scheduled", last: null, switch: null, reason, dropped };
+      return { next: "Not scheduled", last: null, switch: null, reason, github: [], dropped };
+    }
+    if (row.githubReason && row.triggers.every((t) => t.startsWith("github "))) {
+      const reason = row.githubReason;
+      return { next: "Not scheduled", last: null, switch: null, reason, github: [], dropped };
     }
     const projectDir = this.list()?.projectDir;
     if (!projectDir) return null;
@@ -395,7 +401,7 @@ export class ScriptsView {
     else if (state?.reason) reason = state.reason;
     else if (!state) reason = "not registered with the server yet";
     else if (paused) reason = "paused: all schedules are paused";
-    const view = state ?? { root, path, enabled: true, cron: [] };
+    const view = state ?? { root, path, enabled: true, cron: [], github: [] };
     const last = state?.last;
     return {
       next:
@@ -416,6 +422,7 @@ export class ScriptsView {
         enabled: view.enabled,
       },
       reason,
+      github: row.githubReason ? [row.githubReason] : view.github,
       dropped,
     };
   }

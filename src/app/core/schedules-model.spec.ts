@@ -91,6 +91,28 @@ describe("script schedules (#1358)", () => {
     expect(scriptNextText(state, false)).toBe("Not scheduled");
   });
 
+  it("names GitHub triggers without stopping the schedule of the same script (#1842)", () => {
+    const github: Schedule = {
+      ...script,
+      key: "g",
+      cron: "",
+      timezone: "",
+      github: "when a workflow run of o/r fails",
+      reason: "GitHub triggers do not run in this version",
+      next_ms: undefined,
+    };
+    const [both] = scriptScheduleStates(list([github, script]));
+    expect(both.reason).toBeUndefined();
+    expect(scriptNextText(both, false)).toBe("2026-01-10 09:00");
+    expect(both.github).toEqual([
+      "when a workflow run of o/r fails: GitHub triggers do not run in this version",
+    ]);
+
+    const [only] = scriptScheduleStates(list([github]));
+    expect(only.reason).toBe("GitHub triggers do not run in this version");
+    expect(only.github).toEqual(["when a workflow run of o/r fails"]);
+  });
+
   it("names off, paused, never and the time", () => {
     const [on] = scriptScheduleStates(list([script]));
     expect(scriptNextText(on, false)).toBe("2026-01-10 09:00");
