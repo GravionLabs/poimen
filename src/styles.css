@@ -245,7 +245,6 @@ body {
 }
 
 /* A select shows focus by its border only, which a set one already has (#1832). */
-.hx-select.app-filter-set.hx-select-open,
 .hx-select.app-filter-set:has(.hx-select-trigger:focus-visible) {
   outline: var(--h-focus-ring-width) var(--h-focus-ring-style) var(--app-selected-border);
   outline-offset: var(--h-focus-ring-offset);
