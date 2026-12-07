@@ -42,7 +42,7 @@ impl Dirs {
         );
     }
 
-    fn state(&self) -> Value {
+    pub(super) fn state(&self) -> Value {
         let text = std::fs::read_to_string(self.root.join("state/server.json")).unwrap();
         serde_json::from_str(&text).unwrap()
     }
@@ -386,10 +386,9 @@ fn github_triggers_are_listed_with_a_reason_and_the_schedule_of_the_script_fires
     let reasons: Vec<_> = (env.list().schedules.into_iter())
         .map(|s| s.reason)
         .collect();
-    let not_yet = Some("GitHub triggers do not run in this version".to_owned());
-    assert_eq!(reasons, [not_yet.clone(), not_yet, None]);
+    assert_eq!(reasons, [None, None, None]);
 
-    // Only the schedule starts a run.
+    // Without an event only the schedule starts a run.
     env.tick(NINE);
     let deadline = Instant::now() + LONG;
     let last = loop {

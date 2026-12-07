@@ -98,19 +98,20 @@ describe("script schedules (#1358)", () => {
       cron: "",
       timezone: "",
       github: "when a workflow run of o/r fails",
-      reason: "GitHub triggers do not run in this version",
+      reason: "GitHub cannot be reached",
       next_ms: undefined,
     };
     const [both] = scriptScheduleStates(list([github, script]));
     expect(both.reason).toBeUndefined();
     expect(scriptNextText(both, false)).toBe("2026-01-10 09:00");
-    expect(both.github).toEqual([
-      "when a workflow run of o/r fails: GitHub triggers do not run in this version",
-    ]);
+    expect(both.github).toEqual(["when a workflow run of o/r fails: GitHub cannot be reached"]);
 
     const [only] = scriptScheduleStates(list([github]));
-    expect(only.reason).toBe("GitHub triggers do not run in this version");
+    expect(only.reason).toBe("GitHub cannot be reached");
     expect(only.github).toEqual(["when a workflow run of o/r fails"]);
+
+    const [polled] = scriptScheduleStates(list([{ ...github, reason: undefined }]));
+    expect(scriptNextText(polled, false)).toBe("On GitHub events");
   });
 
   it("names off, paused, never and the time", () => {

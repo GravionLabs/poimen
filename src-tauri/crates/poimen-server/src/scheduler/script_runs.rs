@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
+use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{GRACE_MS, Schedules, Timing};
 use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
 use poimen_core::{gui_path, limit_gate};
@@ -25,12 +26,14 @@ use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
 use crate::{Shared, lock, spawn_terminal};
 
 /// What a read of the script file at a sweep found.
-struct Reading {
+pub(super) struct Reading {
     /// The hash of the registration the read was made for.
     sha256: String,
     /// The valid triggers of a read that matched the registration; `None` when the read gives
     /// none to trust (then the stored ones of the last good read tell the due times).
     triggers: Option<Vec<StoredTrigger>>,
+    /// The GitHub triggers of the read when the script is a bot's (#1843).
+    github: Vec<GithubTrigger>,
     /// Why a due time starts nothing.
     blocked: Option<String>,
     /// The name of the script, for its terminal.
@@ -40,9 +43,9 @@ struct Reading {
 }
 
 /// A run the sweep decided to start.
-struct ScriptDue {
-    root: String,
-    path: String,
+pub(super) struct ScriptDue {
+    pub(super) root: String,
+    pub(super) path: String,
     sha256: String,
     name: String,
     harness: String,
@@ -50,12 +53,12 @@ struct ScriptDue {
 }
 
 impl ScriptDue {
-    fn key(&self) -> String {
+    pub(super) fn key(&self) -> String {
         format!("script|{}|{}", self.root, self.path)
     }
 }
 
-fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
+pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
     let fallback = Path::new(&reg.path)
         .file_stem()
         .map_or_else(|| reg.path.clone(), |n| n.to_string_lossy().into_owned());
@@ -65,6 +68,7 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
             return Reading {
                 sha256: reg.sha256.clone(),
                 triggers: None,
+                github: Vec::new(),
                 blocked: Some(reason),
                 name: fallback,
                 harness: String::new(),
@@ -83,6 +87,8 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
             .map(|e| format!("the script is invalid: {e}"))
             .or_else(|| scripts::script_reason(&script))
     };
+    let mut github = Vec::new();
+    let bot = github_triggers::is_bot_home(Path::new(&reg.root));
     let triggers = parsed
         .into_iter()
         .filter_map(|t| match t {
@@ -90,7 +96,11 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
                 cron: t.cron,
                 timezone: t.timezone,
             }),
-            // A GitHub trigger has no due time (#1842).
+            // A GitHub trigger has no due time (#1842): it is polled (#1843).
+            AnyTrigger::Github(Ok(t)) if bot => {
+                github.push(t);
+                None
+            }
             _ => None,
         })
         .collect();
@@ -102,6 +112,7 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
     Reading {
         sha256: reg.sha256.clone(),
         triggers: Some(triggers),
+        github,
         blocked,
         name,
         harness: script.harness,
@@ -176,11 +187,12 @@ impl ScriptRegistration {
         alerts: &mut Alerts,
         changed: &mut bool,
     ) -> Option<ScriptDue> {
-        if let Some(triggers) = reading.triggers
-            && triggers != self.triggers
-        {
-            self.triggers = triggers;
-            *changed = true;
+        if let Some(triggers) = &reading.triggers {
+            *changed |= self.sync_github(&reading.github);
+            if *triggers != self.triggers {
+                self.triggers.clone_from(triggers);
+                *changed = true;
+            }
         }
         let enabled = config.script_enabled(&self.root, &self.path);
         if self.off == enabled {
@@ -223,27 +235,46 @@ impl ScriptRegistration {
         };
         self.handled_ms = newest;
         *changed = true;
+        if let Some(reason) = self.refusal(&reading, config, now, busy) {
+            self.skipped(alerts, now, &reason);
+            return None;
+        }
+        Some(self.due(reading, newest))
+    }
+
+    /// Why a run cannot start now.
+    pub(super) fn refusal(
+        &self,
+        reading: &Reading,
+        config: &Schedules,
+        now: u64,
+        busy: bool,
+    ) -> Option<String> {
         let day = now.saturating_sub(DAY_MS);
         let today = self.runs.iter().filter(|r| r.started_ms > day).count();
         if config.paused {
-            self.skipped(alerts, now, "paused");
-        } else if let Some(reason) = &reading.blocked {
-            self.skipped(alerts, now, reason);
+            Some("paused".to_owned())
+        } else if reading.blocked.is_some() {
+            reading.blocked.clone()
         } else if busy {
-            self.skipped(alerts, now, "the last run is still running");
+            Some("the last run is still running".to_owned())
         } else if today >= config.max_runs_per_day as usize {
-            self.skipped(alerts, now, "the limit of runs per day is reached");
+            Some("the limit of runs per day is reached".to_owned())
         } else {
-            return Some(ScriptDue {
-                root: self.root.clone(),
-                path: self.path.clone(),
-                sha256: self.sha256.clone(),
-                name: reading.name,
-                harness: reading.harness,
-                due_ms: newest,
-            });
+            None
         }
-        None
+    }
+
+    /// The run of the due time `due_ms`.
+    pub(super) fn due(&self, reading: Reading, due_ms: u64) -> ScriptDue {
+        ScriptDue {
+            root: self.root.clone(),
+            path: self.path.clone(),
+            sha256: self.sha256.clone(),
+            name: reading.name,
+            harness: reading.harness,
+            due_ms,
+        }
     }
 }
 
@@ -340,7 +371,7 @@ impl Shared {
     }
 
     /// Starts a due script run, and records why when it does not start.
-    fn run_script(self: &Arc<Self>, due: ScriptDue) {
+    pub(super) fn run_script(self: &Arc<Self>, due: ScriptDue) {
         let started = match self.script_gate(&due) {
             Err(reason) => Err((ScheduleOutcome::Skipped, reason)),
             Ok(()) => self

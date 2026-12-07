@@ -25,7 +25,7 @@ impl LimitSource for Usage {
 
 impl Env<'_> {
     /// Sets the 5-hour use and has the server read it, whatever it read last.
-    fn used(&self, percent: Option<f64>) {
+    pub(super) fn used(&self, percent: Option<f64>) {
         *self.dirs.usage.0.lock().unwrap() = percent;
         (self.read_limits)(Instant::now() + Duration::from_secs(3600));
     }

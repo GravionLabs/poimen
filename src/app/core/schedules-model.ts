@@ -198,7 +198,8 @@ export function scriptNextText(s: ScriptScheduleState, paused: boolean): string 
   if (!s.enabled) return "Off";
   if (s.reason) return "Not scheduled";
   if (paused) return "Paused";
-  return s.next_ms === undefined ? "Never" : scheduleTime(s.next_ms);
+  if (s.next_ms !== undefined) return scheduleTime(s.next_ms);
+  return s.github.length > 0 && s.cron.length === 0 ? "On GitHub events" : "Never";
 }
 
 /** A local time as `09:00`, with the day (`Jan 10 09:00`) when it is not the day of `now`. */
