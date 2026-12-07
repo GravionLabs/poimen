@@ -8,6 +8,8 @@ name: CI
 # `pnpm check:changed`). The `ci` job always runs
 # last and is the single check to require on a branch (green when the checks passed or were skipped for lack of
 # changes in their area). Every job has `timeout-minutes` (about 3x its usual time), so a hang fails with a log.
+# The release pull request (release/next -> main) checks no area again: its `ci` job waits for the run of the same
+# commit on release/next.
 # Pushes to main run these checks through release.yml (workflow_call), so they run once per release.
 on:
   workflow_dispatch:
@@ -45,7 +47,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          # The release pull request: the `ci` job takes over the run on release/next (#1835).
+          if [ "$HEAD_REF" = "release/next" ]; then
+            printf '%s\n' frontend=false rust=false compat=false e2e=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The path rules are in scripts/changed-paths.json, shared with `pnpm check:changed`.
           if [ "$EVENT" = "pull_request" ]; then
             GITHUB_OUTPUT="$RUNNER_TEMP/pr-areas" node scripts/check-changed.mjs --github-output "$BASE_SHA"
@@ -100,7 +108,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # The runner image has the system packages of Chromium.
+      - run: pnpm exec playwright install chromium
       - run: pnpm e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
@@ -140,6 +149,7 @@ jobs:
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
+          cache-save: ${{ github.event_name != 'pull_request' }}
           packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host"
 
   # Advisories, licenses and sources of the Rust crates (src-tauri/deny.toml, #1021).
@@ -184,6 +194,7 @@ jobs:
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
+          cache-save: ${{ github.event_name != 'pull_request' }}
           packages: "poimen-app"
           run-fmt: "false"
           tauri-linux-deps: "true"
@@ -214,6 +225,7 @@ jobs:
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           working-directory: src-tauri
+          cache-save: ${{ github.event_name != 'pull_request' }}
           packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host"
           run-fmt: "false"
       - name: App crate (clippy)
@@ -263,9 +275,32 @@ jobs:
     needs:
       [changes, ratchets, frontend, e2e, rust-server, cargo-deny, rust, windows, previous-release]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 60
+    permissions:
+      actions: read
     steps:
-      - env:
+      # The release pull request (#1835): the result of the run of this commit on release/next (push or manual run).
+      - name: Wait for the run on release/next
+        if: github.head_ref == 'release/next'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for i in $(seq 100); do
+            run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA" --jq '[.workflow_runs[] | select(.event != "pull_request" and .head_branch == "release/next")][0] // empty | "\(.status) \(.conclusion) \(.html_url)"') || run=unknown
+            echo "run of $SHA: ${run:-none}"
+            case "$run" in
+              "completed success "*) exit 0 ;;
+              completed*) echo "::error::the run on release/next is not green; rerun it, then this job"; exit 1 ;;
+            esac
+            if [ -z "$run" ] && [ "$i" -ge 10 ]; then echo "::error::no run of this commit on release/next; start CI there by hand, then rerun this job"; exit 1; fi
+            sleep 30
+          done
+          echo "::error::the run on release/next did not end in time"
+          exit 1
+      - name: Check the needed jobs
+        env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "needed job results: $RESULTS"

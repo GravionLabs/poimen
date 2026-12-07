@@ -9,6 +9,11 @@ import { UI_STORAGE, UiState, type GithubPage } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { GithubView } from "./github-view";
+import { pull, RESULT } from "../../testing/github-pulls-fixture";
+
+const rows = (el: HTMLElement) =>
+  [...el.querySelectorAll("tbody tr.row")].map((r) => r.textContent!);
+
 import { IssuesSection } from "./issues-section";
 import { IssueDetailPane } from "./issue-detail/issue-detail";
 import { PullDetailPane } from "./pull-detail/pull-detail";
@@ -16,21 +21,7 @@ import { ChipPicker } from "./chip-picker/chip-picker";
 import { GithubIssues } from "./issues";
 import { MilestonesSection } from "./milestones-section";
 import { InboxSection } from "./inbox-section";
-import { deriveInbox, inboxCount } from "./inbox";
-import {
-  GithubPulls,
-  ageText,
-  errorText,
-  filterPulls,
-  flattenPulls,
-  keyRange,
-  reviewBadge,
-  checkBadges,
-  groupPulls,
-  worktreeOf,
-  type Pull,
-  type PullsResult,
-} from "./pulls";
+import { GithubPulls, worktreeOf, type PullsResult } from "./pulls";
 import { choose, optionLabels, shown } from "../../testing/select";
 
 const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
@@ -46,53 +37,6 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
-
-function pull(number: number, over: Partial<Pull> = {}): Pull {
-  return {
-    number,
-    title: `title ${number}`,
-    url: `https://github.com/o/n/pull/${number}`,
-    author: "jk",
-    isDraft: false,
-    additions: 10,
-    deletions: 2,
-    createdAt: "2026-11-01T00:00:00Z",
-    headRef: "b",
-    isCrossRepository: false,
-    baseRef: "main",
-    reviewDecision: null,
-    reviewRequests: [],
-    checks: { state: "none", passed: 0, failed: 0, pending: 0 },
-    ...over,
-  };
-}
-
-const RESULT: PullsResult = {
-  viewer: "jk",
-  repos: [
-    {
-      root: "/src/n",
-      repo: "o/n",
-      status: "ok",
-      pulls: [
-        pull(1, { title: "Fix parser", author: "other", reviewRequests: ["jk"] }),
-        pull(2, {
-          title: "Add view",
-          reviewDecision: "APPROVED",
-          checks: { state: "failing", passed: 3, failed: 1, pending: 0 },
-        }),
-        pull(3, { title: "Draft idea", author: "other", isDraft: true }),
-      ],
-    },
-    { root: "/src/m", repo: "o/m", status: "error", error: { kind: "not-logged-in" } },
-    {
-      root: "/src/k",
-      repo: "o/k",
-      status: "ok",
-      pulls: [pull(1, { title: "Same number elsewhere", url: "https://evil.example/x" })],
-    },
-  ],
-};
 
 async function render(result: PullsResult = RESULT, page: GithubPage | null = "pulls") {
   tauri.answer("github_pulls", () => result);
@@ -161,168 +105,6 @@ async function render(result: PullsResult = RESULT, page: GithubPage | null = "p
   fixture.detectChanges();
   return fixture;
 }
-
-const rows = (el: HTMLElement) =>
-  [...el.querySelectorAll("tbody tr.row")].map((r) => r.textContent!);
-
-describe("deriveInbox", () => {
-  const mk = (n: number, over: Partial<Pull>) => pull(n, over);
-  const pulls: PullsResult = {
-    viewer: "JK",
-    repos: [
-      {
-        root: "/a",
-        repo: "o/a",
-        status: "ok",
-        pulls: [
-          mk(1, { author: "x", reviewRequests: ["jk"] }),
-          mk(2, { checks: { state: "failing", passed: 0, failed: 1, pending: 0 } }),
-          mk(3, { reviewDecision: "CHANGES_REQUESTED" }),
-          mk(4, { checks: { state: "passing", passed: 1, failed: 0, pending: 0 } }),
-          mk(5, { author: "x", checks: { state: "failing", passed: 0, failed: 1, pending: 0 } }),
-        ],
-      },
-      { root: "/b", repo: "o/b", status: "error", error: { kind: "offline" } },
-    ],
-  };
-  const issue = (number: number, assignees: string[], state: "OPEN" | "CLOSED" = "OPEN") => ({
-    number,
-    title: `i${number}`,
-    url: "u",
-    state,
-    labels: [],
-    assignees,
-    milestone: null,
-    parent: null,
-    subTotal: 0,
-    subCompleted: 0,
-    prs: [],
-  });
-  const issues = [
-    {
-      root: "/a",
-      repo: "o/a",
-      status: "ok" as const,
-      truncated: false,
-      issues: [issue(7, ["jk"]), issue(8, ["x"]), issue(9, ["jk"], "CLOSED")],
-    },
-  ];
-
-  it("collects the three sections", () => {
-    const s = deriveInbox(pulls, issues);
-    expect(s.map((x) => [x.id, x.entries.map((e) => e.number)])).toEqual([
-      ["review", [1]],
-      ["mine", [2, 3]],
-      ["issues", [7]],
-    ]);
-    expect(s[1].entries.map((e) => e.reason)).toEqual(["Checks failed", "Changes requested"]);
-    expect(inboxCount(s)).toBe(4);
-  });
-
-  it("hides empty sections", () => {
-    const s = deriveInbox(pulls, []);
-    expect(s.map((x) => x.id)).toEqual(["review", "mine"]);
-  });
-
-  it("is empty without a viewer or without data", () => {
-    expect(deriveInbox({ ...pulls, viewer: null }, issues)).toEqual([]);
-    expect(deriveInbox(null, null)).toEqual([]);
-    expect(inboxCount([])).toBe(0);
-  });
-});
-
-describe("pull request helpers", () => {
-  const all = flattenPulls(RESULT.repos);
-
-  it("flattens only the repositories that could be read, with unique keys", () => {
-    expect(all.map((r) => r.key)).toEqual(["o/n#1", "o/n#2", "o/n#3", "o/k#1"]);
-  });
-
-  it("filters by scope for the viewer", () => {
-    const f = { viewer: "jk", repo: null, text: "" };
-    expect(filterPulls(all, { ...f, scope: "review" }).map((r) => r.key)).toEqual(["o/n#1"]);
-    expect(filterPulls(all, { ...f, scope: "mine" }).map((r) => r.key)).toEqual(["o/n#2", "o/k#1"]);
-    expect(filterPulls(all, { ...f, scope: "all" })).toHaveLength(4);
-  });
-
-  it("shows nothing for review and mine while the viewer is unknown", () => {
-    const f = { viewer: null, repo: null, text: "" };
-    expect(filterPulls(all, { ...f, scope: "mine" })).toEqual([]);
-    expect(filterPulls(all, { ...f, scope: "review" })).toEqual([]);
-    expect(filterPulls(all, { ...f, scope: "all" })).toHaveLength(4);
-  });
-
-  it("filters by repository and by title or number", () => {
-    const f = { scope: "all" as const, viewer: "jk" };
-    expect(filterPulls(all, { ...f, repo: "o/k", text: "" })).toHaveLength(1);
-    expect(filterPulls(all, { ...f, repo: null, text: "PARSER" }).map((r) => r.number)).toEqual([
-      1,
-    ]);
-    expect(filterPulls(all, { ...f, repo: null, text: "#3" }).map((r) => r.number)).toEqual([3]);
-    expect(filterPulls(all, { ...f, repo: null, text: "nothing" })).toEqual([]);
-  });
-
-  it("maps the review decision to a badge, nothing for none or a draft", () => {
-    expect(reviewBadge(pull(1, { reviewDecision: "APPROVED" }))).toEqual({
-      label: "Approved",
-      tone: "success",
-    });
-    expect(reviewBadge(pull(1, { reviewDecision: "CHANGES_REQUESTED" }))).toEqual({
-      label: "Changes requested",
-      tone: "danger",
-    });
-    expect(reviewBadge(pull(1, { reviewDecision: "REVIEW_REQUIRED" }))).toEqual({
-      label: "Review required",
-      tone: "warning",
-    });
-    expect(reviewBadge(pull(1))).toBeNull();
-    expect(reviewBadge(pull(1, { reviewRequests: ["x"] }))).toBeNull();
-    expect(reviewBadge(pull(1, { isDraft: true, reviewDecision: "APPROVED" }))).toBeNull();
-  });
-
-  it("maps checks to icons with counts, leaving out empty states", () => {
-    const c = (
-      state: "passing" | "failing" | "pending" | "none",
-      p: number,
-      f: number,
-      n: number,
-    ) => checkBadges({ state, passed: p, failed: f, pending: n }).map((b) => [b.kind, b.count]);
-    expect(c("failing", 8, 0, 2)).toEqual([
-      ["passed", 8],
-      ["pending", 2],
-    ]);
-    expect(c("failing", 3, 1, 0)).toEqual([
-      ["passed", 3],
-      ["failed", 1],
-    ]);
-    expect(c("none", 0, 0, 0)).toEqual([]);
-  });
-
-  it("groups rows by repository in first-seen order", () => {
-    expect(groupPulls(all).map((g) => [g.repo, g.rows.length])).toEqual([
-      ["o/n", 3],
-      ["o/k", 1],
-    ]);
-    expect(groupPulls([])).toEqual([]);
-  });
-
-  it("describes errors and age", () => {
-    expect(errorText({ kind: "not-logged-in" })).toContain("gh auth login");
-    const now = Date.parse("2026-11-04T00:00:00Z");
-    expect(ageText("2026-11-03T22:00:00Z", now)).toBe("2h");
-    expect(ageText("2026-11-01T00:00:00Z", now)).toBe("3d");
-    expect(ageText("2026-09-01T00:00:00Z", now)).toBe("2mo");
-    expect(ageText("garbage", now)).toBe("");
-  });
-
-  it("builds ranges in either direction", () => {
-    const keys = ["a", "b", "c", "d"];
-    expect(keyRange(keys, "b", "d")).toEqual(["b", "c", "d"]);
-    expect(keyRange(keys, "c", "a")).toEqual(["a", "b", "c"]);
-    expect(keyRange(keys, null, "c")).toEqual(["c"]);
-    expect(keyRange(keys, "a", "zz")).toEqual([]);
-  });
-});
 
 describe("GithubView", () => {
   beforeEach(() => {
@@ -465,13 +247,81 @@ describe("GithubView", () => {
     expect(el.querySelector("[data-testid=count]")!.textContent).toContain("2 selected");
   });
 
+  it("collapses the rows of a repository and drops its selection and cursor (#1829)", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const pulls = TestBed.inject(GithubPulls);
+    pulls.scope.set("all");
+    fixture.detectChanges();
+    pulls.select("o/n#2");
+    const toggle = el.querySelector<HTMLButtonElement>("tr.group button.toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    toggle.click();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(pulls.selected().size).toBe(0);
+    expect(pulls.cursor()).toBeNull();
+    expect(pulls.navigable().map((r) => r.repo)).toEqual(["o/k"]);
+    pulls.moveCursor(1);
+    expect(pulls.cursor()).toBe("o/k#1");
+
+    toggle.click();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(pulls.navigable().map((r) => r.repo)).toEqual(["o/n", "o/n", "o/n", "o/k"]);
+  });
+
+  it("collapsing a repository on Pull requests drops its marked issues too (#1829)", async () => {
+    tauri.answer("github_issues", () => [
+      {
+        root: "/src/n",
+        repo: "o/n",
+        status: "ok",
+        truncated: false,
+        issues: [
+          {
+            number: 1,
+            title: "issue 1",
+            url: "https://github.com/o/n/issues/1",
+            state: "OPEN",
+            labels: [],
+            assignees: [],
+            milestone: null,
+            parent: null,
+            subTotal: 0,
+            subCompleted: 0,
+            prs: [],
+          },
+        ],
+      },
+    ]);
+    const fixture = await render();
+    const issues = TestBed.inject(GithubIssues);
+    const pulls = TestBed.inject(GithubPulls);
+    await issues.load();
+    issues.mark("o/n#1");
+    expect(issues.marked().size).toBe(1);
+    pulls.toggleRepo("o/n", true);
+    TestBed.tick();
+    fixture.detectChanges();
+    pulls.toggleRepo("o/n", false);
+    TestBed.tick();
+    expect(issues.marked().size).toBe(0);
+  });
+
   it("drops selected pull requests that disappear on reload", async () => {
     const fixture = await render();
     const pulls = TestBed.inject(GithubPulls);
     pulls.scope.set("all");
     pulls.select("o/n#2");
     pulls.select("o/k#1");
-    tauri.answer("github_pulls", () => ({ ...RESULT, repos: [RESULT.repos[0]] }));
+    tauri.answer("github_pulls", () => ({
+      ...RESULT,
+      repos: [RESULT.repos[0]],
+    }));
     await pulls.load();
     fixture.detectChanges();
     expect([...pulls.selected()]).toEqual(["o/n#2"]);
@@ -575,14 +425,22 @@ describe("pull request worktrees", () => {
 
   it("checks out a pull request without a worktree through pr_worktree", async () => {
     tauri.answer("worktree_branches", () => []);
-    tauri.answer("pr_worktree", () => ({ path: "/src/n-pr1", branch: "pr/1", created: true }));
+    tauri.answer("pr_worktree", () => ({
+      path: "/src/n-pr1",
+      branch: "pr/1",
+      created: true,
+    }));
     tauri.answer("create_space", () => ({ space_id: "w1" }));
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector("[data-testid=open-space]")).toBeNull();
     (el.querySelector("[data-testid=check-out]") as HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(tauri.calls("pr_worktree")[0]).toEqual({ repoDir: "/src/n", nr: 1, headRef: "b" });
+    expect(tauri.calls("pr_worktree")[0]).toEqual({
+      repoDir: "/src/n",
+      nr: 1,
+      headRef: "b",
+    });
     expect(tauri.calls("create_space")[0]).toMatchObject({ cwd: "/src/n-pr1" });
   });
 });
@@ -627,7 +485,12 @@ describe("GithubView sub-pages", () => {
     current: false,
   });
   const MILESTONES = [
-    { root: "/src/n", repo: "o/n", status: "ok", milestones: [ms(1, "1.2.0"), ms(2, "1.3.0")] },
+    {
+      root: "/src/n",
+      repo: "o/n",
+      status: "ok",
+      milestones: [ms(1, "1.2.0"), ms(2, "1.3.0")],
+    },
     { root: "/src/k", repo: "o/k", status: "ok", milestones: [ms(3, "2.0.0")] },
   ];
   let stored: Record<string, string>;
@@ -713,7 +576,10 @@ describe("GithubView sub-pages", () => {
       providers: [
         {
           provide: UI_STORAGE,
-          useValue: { getItem: (k: string) => stored[k] ?? null, setItem: () => undefined },
+          useValue: {
+            getItem: (k: string) => stored[k] ?? null,
+            setItem: () => undefined,
+          },
         },
       ],
     });
@@ -797,6 +663,17 @@ describe("GithubView sub-pages", () => {
     expect(TestBed.inject(GithubPulls).detailKey()).toBe("o/n#1");
   });
 
+  it("an inbox entry shows its repository even when it is collapsed (#1829)", async () => {
+    const fixture = await render(RESULT, null);
+    const el: HTMLElement = fixture.nativeElement;
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    fixture.detectChanges();
+    el.querySelector<HTMLElement>("app-github-inbox button.pick")!.click();
+    fixture.detectChanges();
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(false);
+    expect(TestBed.inject(GithubPulls).detailKey()).toBe("o/n#1");
+  });
+
   it("opens the issue of an inbox entry on the Issues page", async () => {
     tauri.answer("github_issues", () => [
       {
@@ -818,9 +695,21 @@ describe("GithubView sub-pages", () => {
   });
 
   it("offers the sub-pages in the command palette", () => {
-    expect(POIMEN_COMMANDS).toContainEqual({ id: "githubInbox", title: "GitHub: Inbox" });
-    expect(POIMEN_COMMANDS).toContainEqual({ id: "githubPulls", title: "GitHub: Pull requests" });
-    expect(POIMEN_COMMANDS).toContainEqual({ id: "githubIssues", title: "GitHub: Issues" });
-    expect(POIMEN_COMMANDS).toContainEqual({ id: "githubMilestones", title: "GitHub: Milestones" });
+    expect(POIMEN_COMMANDS).toContainEqual({
+      id: "githubInbox",
+      title: "GitHub: Inbox",
+    });
+    expect(POIMEN_COMMANDS).toContainEqual({
+      id: "githubPulls",
+      title: "GitHub: Pull requests",
+    });
+    expect(POIMEN_COMMANDS).toContainEqual({
+      id: "githubIssues",
+      title: "GitHub: Issues",
+    });
+    expect(POIMEN_COMMANDS).toContainEqual({
+      id: "githubMilestones",
+      title: "GitHub: Milestones",
+    });
   });
 });

@@ -9,7 +9,8 @@ const use = {
   baseURL: `http://localhost:${PORT}`,
   viewport: { width: 1280, height: 800 },
   reducedMotion: "reduce" as const,
-  trace: "retain-on-failure" as const,
+  // A trace of every test slows the run down: in CI only the retry of a failed test records one.
+  trace: process.env["CI"] ? ("on-first-retry" as const) : ("retain-on-failure" as const),
 };
 
 export default defineConfig({

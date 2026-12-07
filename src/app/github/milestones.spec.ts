@@ -67,12 +67,22 @@ const MILESTONES: RepoMilestones[] = [
     repo: "o/n",
     status: "ok",
     milestones: [
-      ms(1, "1.1.5", { open: 1, closed: 3, current: true, dueOn: "2026-11-20T08:00:00Z" }),
+      ms(1, "1.1.5", {
+        open: 1,
+        closed: 3,
+        current: true,
+        dueOn: "2026-11-20T08:00:00Z",
+      }),
       ms(2, "1.2.0", { open: 3, closed: 0 }),
       ms(3, "Backlog", { open: 0, closed: 2 }),
     ],
   },
-  { root: "/src/m", repo: "o/m", status: "error", error: { kind: "not-logged-in" } },
+  {
+    root: "/src/m",
+    repo: "o/m",
+    status: "error",
+    error: { kind: "not-logged-in" },
+  },
 ];
 
 const ISSUES: RepoIssues[] = [
@@ -110,7 +120,9 @@ describe("MilestonesSection", () => {
     tauri.reset();
     opener.openUrl.mockClear();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: UI_STORAGE, useValue: null }],
+    });
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -204,6 +216,14 @@ describe("MilestonesSection", () => {
     expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(true);
   });
 
+  it("New milestone expands a collapsed repository (#1829)", async () => {
+    await render();
+    const ui = TestBed.inject(UiState);
+    ui.setRepoCollapsed("o/n", true);
+    await TestBed.inject(GithubMilestones).openCreate("/src/n", "o/n");
+    expect(ui.collapsedRepos().has("o/n")).toBe(false);
+  });
+
   describe("writes", () => {
     const click = async (
       fixture: { detectChanges(): void; whenStable(): Promise<unknown> },
@@ -230,7 +250,12 @@ describe("MilestonesSection", () => {
       expect(tauri.calls("github_milestone_write")).toEqual([
         {
           root: "/src/n",
-          write: { kind: "create", title: "M4", description: "", dueOn: "2026-12-01" },
+          write: {
+            kind: "create",
+            title: "M4",
+            description: "",
+            dueOn: "2026-12-01",
+          },
         },
       ]);
       expect(tauri.calls("github_milestones")).toHaveLength(2);
@@ -246,7 +271,13 @@ describe("MilestonesSection", () => {
       await click(fixture, el, "[data-testid=milestone-submit]");
       expect(tauri.calls("github_milestone_write")[0]).toEqual({
         root: "/src/n",
-        write: { kind: "update", number: 1, title: "1.1.5", description: "", dueOn: "2026-11-20" },
+        write: {
+          kind: "update",
+          number: 1,
+          title: "1.1.5",
+          description: "",
+          dueOn: "2026-11-20",
+        },
       });
     });
 
@@ -357,7 +388,12 @@ describe("MilestonesSection", () => {
     expect(issues.trees().map((t) => t.count)).toEqual([1, 3]);
 
     tauri.answer("github_milestones", () => [
-      { root: "/src/n", repo: "o/n", status: "ok", milestones: [ms(1, "1.1.5")] },
+      {
+        root: "/src/n",
+        repo: "o/n",
+        status: "ok",
+        milestones: [ms(1, "1.1.5")],
+      },
     ]);
     await milestones.load();
     expect(milestones.selected()).toBeNull();
