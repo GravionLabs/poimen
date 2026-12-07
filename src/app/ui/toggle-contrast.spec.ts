@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { appearance, bundled, contrast, deriveTokens } from "../core/color-scheme";
+import { helixTokens, paint } from "./css-paint.mock";
+
+/**
+ * `hx-toggle-button` and `hx-select-button` (#1831) in every bundled scheme and in the default look:
+ * the label reaches AA set and unset, at rest and on hover, and the accent border of a set one and
+ * the focus ring reach 3:1. Both controls read the `--h-togglebutton-*` tokens.
+ */
+const { light, dark } = helixTokens();
+const styles = readFileSync("src/styles.css", "utf8");
+
+/** The background of a set toggle on hover is a rule of `src/styles.css`, not a token. */
+const setHover =
+  /\.hx-toggle-button-checked \.hx-toggle-button-control:not\(:disabled\):hover\s*\{\s*background:\s*([^;]+);/.exec(
+    styles,
+  )![1];
+
+const LOOKS = [
+  ...[...bundled].map(([name, scheme]) => ({
+    name,
+    vars: { ...(appearance(scheme) === "dark" ? dark : light), ...deriveTokens(scheme) },
+  })),
+  { name: "the default light look", vars: { ...light } },
+  { name: "the default dark look", vars: { ...dark } },
+];
+
+describe.each(LOOKS)("toggle and select buttons in $name", ({ vars }) => {
+  // `--app-ground` and the content background are tokens of every look.
+  const ground = paint("var(--h-content-background)", vars, "#000000");
+  const value = (css: string) => paint(css, vars, ground);
+  const token = (key: string) => value(`var(--h-togglebutton-${key})`);
+
+  it.each([
+    ["unset", "color", "var(--h-togglebutton-background)"],
+    ["unset hover", "hover-color", "var(--h-togglebutton-hover-background)"],
+    ["set", "checked-color", "var(--h-togglebutton-checked-background)"],
+    ["set hover", "checked-color", setHover],
+  ])("%s: label at AA", (_, color, background) => {
+    expect(contrast(token(color), value(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["checked-border-color", "focus-ring-color"])("%s stands out at 3:1", (key) => {
+    for (const surface of [ground, value("var(--app-ground)")]) {
+      expect(contrast(token(key), surface)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("tells a set one from an unset one by more than its border", () => {
+    expect(token("checked-background")).not.toBe(token("background"));
+    expect(value(setHover)).not.toBe(token("hover-background"));
+    expect(token("content-checked-background")).toBe(ground);
+  });
+});

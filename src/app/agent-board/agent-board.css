@@ -20,8 +20,22 @@
 
 .chips {
   display: flex;
+  align-items: baseline;
+  gap: var(--h-space-1);
+  min-width: 0;
+}
+
+.chips-name {
+  flex: none;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.chips-values {
+  display: flex;
   flex-wrap: wrap;
   gap: var(--h-space-1);
+  min-width: 0;
 }
 
 .card-stale {
