@@ -1,5 +1,6 @@
 import type { TemplateRef } from "@angular/core";
 import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
+import { AGENTS_TAB, DELIVER_TAB, GITHUB_TAB, SCRIPTS_TAB, SETTINGS_TAB } from "./editor-tabs";
 import type { GithubPage } from "./ui-state";
 
 /** The tabs the activity bar opens. */
@@ -45,6 +46,27 @@ export const SIDEBAR_VIEW_IDS: readonly string[] = ACTIVITY_ENTRIES.filter(
 export function tabOf(id: string): ActivityTab | undefined {
   const target = ACTIVITY_ENTRIES.find((e) => e.id === id)?.target;
   return target?.kind === "tab" ? target.tab : undefined;
+}
+
+const TAB_ITEM_IDS: Readonly<Record<string, string>> = {
+  [AGENTS_TAB]: "agents",
+  [GITHUB_TAB]: "github",
+  [DELIVER_TAB]: "deliver",
+  [SCRIPTS_TAB]: "scripts",
+  [SETTINGS_TAB]: "settings",
+};
+
+/**
+ * Whether an editor tab is a tab view of the activity bar (#1820). While one shows, its sidebar view
+ * is not highlighted, so a click on that view keeps the sidebar open.
+ */
+export function isTabView(tabId: string | null): boolean {
+  return tabId !== null && Object.hasOwn(TAB_ITEM_IDS, tabId);
+}
+
+/** The item to highlight: the one of the active tab view, else the sidebar view (#1820). */
+export function activeActivityId(activeView: string, activeTabId: string | null): string {
+  return isTabView(activeTabId) ? TAB_ITEM_IDS[activeTabId as string]! : activeView;
 }
 
 const GITHUB_COMMANDS: Readonly<Record<string, GithubPage>> = {
