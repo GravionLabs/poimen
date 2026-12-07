@@ -23,6 +23,9 @@ const FORWARDED = new Set([
 
 // A subagent's session is a child of the one in the terminal: its events report for the root.
 const parents = new Map();
+// The assistant messages being written. Only a message seen before it completed is reported: a fork
+// of a session copies completed messages, with their cost, under new ids.
+const open = new Set();
 let chain = Promise.resolve();
 
 function root(id) {
@@ -76,6 +79,27 @@ function payload(type, properties) {
   };
 }
 
+// The cost of an assistant message, once it is completed (`opencode.rs` `spend`).
+function spend(info) {
+  const id = text(info?.id);
+  if (!id || info.role !== "assistant") return;
+  const completed = info.time?.completed;
+  if (!Number.isFinite(completed)) {
+    open.add(id);
+    return;
+  }
+  if (!open.delete(id)) return;
+  const provider = text(info.providerID);
+  if (!provider || !Number.isFinite(info.cost) || info.cost < 0) return;
+  send({
+    event: "message.completed",
+    message_id: id,
+    provider,
+    cost: info.cost,
+    completed_at: Math.trunc(completed),
+  });
+}
+
 // A shared server (`serve`, `web`) or a TUI attached to one is not the terminal's agent.
 function ownsTerminal() {
   const args = process.argv.slice(2);
@@ -106,6 +130,7 @@ export const PoimenAgentState = async () => {
       const type = event?.type;
       const info = event?.properties?.info;
       if (text(info?.id) && text(info?.parentID)) parents.set(info.id, info.parentID);
+      if (type === "message.updated") spend(info);
       if (FORWARDED.has(type)) send(payload(type, event.properties));
     },
   };

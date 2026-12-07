@@ -5,6 +5,8 @@
 //! An account is in use while a terminal runs an agent of it, or while a client is connected (then
 //! every account is). It is asked every 5 minutes; a 429 or a network error doubles the wait up
 //! to 30 minutes, a success resets it. A failed request keeps the last reading.
+//!
+//! The budgets of opencode's providers (#1809) are asked from nobody: see [`spend`].
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -16,15 +18,17 @@ use poimen_core::limit_gate::{self, StartGate};
 use poimen_core::usage::{self, Login, Window};
 use poimen_core::{accounts, copilot_quota};
 use poimen_protocol::{
-    AccountLimits, AgentStatus, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, Event, LimitReading,
-    LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, Paused, Terminal, TerminalStatus,
+    AccountLimits, AgentStatus, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, ErrorCode, Event,
+    LimitReading, LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, Paused, Request,
+    Terminal, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
-use crate::{ApiResult, Shared, lock, notify_declared, now_millis, terminal_mut};
+use crate::{ApiResult, Shared, lock, notify_declared, now_millis, parsed, terminal_mut};
 
 mod report;
 mod signal;
+mod spend;
 
 /// How often an account in use is asked.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
@@ -64,16 +68,19 @@ pub(crate) struct Limits {
     holds: Mutex<Holds>,
     /// The windows terminals were interrupted for (#1628). Taken after `Shared::inner`.
     interrupted: Mutex<signal::Interrupted>,
+    spend: spend::Spend,
     started: Instant,
     pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
+impl Limits {
+    /// Reads the spend kept beside `state_file`.
+    pub(crate) fn load(state_file: &Path) -> Self {
         Self {
             state: Mutex::default(),
             holds: Mutex::default(),
             interrupted: Mutex::default(),
+            spend: spend::Spend::load(state_file),
             started: Instant::now(),
             source: RwLock::new(Arc::new(Endpoint)),
         }
@@ -266,6 +273,7 @@ impl Shared {
         let Some(home) = self.home.clone() else {
             return;
         };
+        self.spend_update(None);
         let clients = !lock(&self.subscribers).is_empty();
         let running = running(self);
         let logins = logins(self, &running);
@@ -445,9 +453,22 @@ impl Shared {
     }
 }
 
-/// `limits.get`: the readings of all accounts read so far.
-pub(crate) fn limits_get(shared: &Shared) -> ApiResult {
-    Ok(serde_json::json!(lock(&shared.limits.state).snapshot()))
+/// `limits.get`: the readings of all accounts read so far, then the budgets.
+fn limits_get(shared: &Shared) -> ApiResult {
+    let mut snapshot = lock(&shared.limits.state).snapshot();
+    snapshot.accounts.extend(shared.spend_accounts());
+    Ok(serde_json::json!(snapshot))
+}
+
+pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
+    match request.method.as_str() {
+        "limits.get" => limits_get(shared),
+        "limits.hold" => shared.limits_hold(parsed(request)?),
+        "limits.release" => shared.limits_release(parsed(request)?),
+        "limits.report" => shared.limits_report(parsed(request)?),
+        "limits.spend" => shared.limits_spend(&parsed(request)?),
+        other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
+    }
 }
 
 /// Starts the poller thread.

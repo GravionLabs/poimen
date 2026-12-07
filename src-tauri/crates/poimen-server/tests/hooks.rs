@@ -12,6 +12,8 @@
 mod hold;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
+#[path = "hooks/spend.rs"]
+mod spend;
 use server_dir::ServerDir;
 use std::io::Write;
 use std::path::Path;

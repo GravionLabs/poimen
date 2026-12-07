@@ -144,6 +144,7 @@ pub fn check_settings(root: &Value, warnings: &mut Vec<String>) {
     start_gate_thresholds(root, warnings);
     pause(root, warnings);
     signal(root, warnings);
+    crate::budgets::from_root(root, warnings);
 }
 
 /// The user config below `home`, read now; `null` when there is none or it cannot be read.
