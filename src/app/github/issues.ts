@@ -7,9 +7,20 @@ import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
 import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
-import { keysOfRepo, repoCollapsed, revealRepo, withoutRepo } from "./repo-collapse";
+import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
+import {
+  buildTree,
+  childLevel,
+  filterTree,
+  issueLevel,
+  levelPrefix,
+  type IssueFilter,
+  type IssueNode,
+  type Level,
+} from "./issue-tree";
+export * from "./issue-tree";
 
 export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import {
@@ -51,29 +62,7 @@ export type RepoIssues = { root: string; repo: string } & (IssuesLoaded | Issues
 type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
-export type Level = "epic" | "feature" | "pbi" | "bug" | "other";
-
-export const LEVELS: readonly Level[] = ["epic", "feature", "pbi", "bug", "other"];
-
 export type StateFilter = "open" | "closed";
-
-/** The level of an issue: its `epic`/`feature`/`pbi`/`bug` label, else a `[Epic]`... title prefix. */
-export function issueLevel(issue: Pick<Issue, "labels" | "title">): Level {
-  const labels = issue.labels.map((l) => l.toLowerCase());
-  for (const level of LEVELS.slice(0, 4)) if (labels.includes(level)) return level;
-  const prefix = /^\s*\[(epic|feature|pbi|bug)\]/i.exec(issue.title);
-  return prefix ? (prefix[1].toLowerCase() as Level) : "other";
-}
-
-/** The level a sub-issue of `parent` gets: Epic gets Feature, Feature gets PBI, else none. */
-export function childLevel(parent: Level): Level | null {
-  return parent === "epic" ? "feature" : parent === "feature" ? "pbi" : null;
-}
-
-/** The title prefix of a level (`[Feature] `), empty for none. */
-export function levelPrefix(level: Level | null): string {
-  return level === null || level === "other" ? "" : `[${level[0].toUpperCase()}${level.slice(1)}] `;
-}
 
 /** The form for a new issue (#341): level label and title prefix follow the parent, both editable. */
 export interface IssueForm {
@@ -142,113 +131,6 @@ export function parentCandidates(
         (q === "" || String(i.number) === q || i.title.toLowerCase().includes(q)),
     )
     .slice(0, limit);
-}
-
-/** An issue in the tree. */
-export interface IssueNode {
-  issue: Issue;
-  level: Level;
-  children: IssueNode[];
-}
-
-/**
- * The tree of one repository from the `parent` links. A parent that is missing (closed, or not
- * read), in another repository or the issue itself does not count: the issue becomes a root. Issues
- * on a parent cycle become roots too, so every issue shows up exactly once. Siblings are ordered by
- * number.
- */
-export function buildTree(repo: string, issues: readonly Issue[]): IssueNode[] {
-  const byNumber = new Map(issues.map((i) => [i.number, i]));
-  const parentOf = new Map<number, number>();
-  for (const i of issues) {
-    const p = i.parent;
-    if (p && p.number !== i.number && p.repo.toLowerCase() === repo.toLowerCase()) {
-      if (byNumber.has(p.number)) parentOf.set(i.number, p.number);
-    }
-  }
-  // Follow the parents upwards; coming back to the start means a cycle.
-  const onCycle: number[] = [];
-  for (const i of issues) {
-    let at = parentOf.get(i.number);
-    for (let steps = 0; at !== undefined && steps <= issues.length; steps++) {
-      if (at === i.number) {
-        onCycle.push(i.number);
-        break;
-      }
-      at = parentOf.get(at);
-    }
-  }
-  for (const number of onCycle) parentOf.delete(number);
-  const nodes = new Map<number, IssueNode>(
-    issues.map((i) => [i.number, { issue: i, level: issueLevel(i), children: [] }]),
-  );
-  const roots: IssueNode[] = [];
-  for (const [number, node] of nodes) {
-    const parent = parentOf.get(number);
-    (parent === undefined ? roots : nodes.get(parent)!.children).push(node);
-  }
-  const byNr = (a: IssueNode, b: IssueNode) => a.issue.number - b.issue.number;
-  roots.sort(byNr);
-  for (const node of nodes.values()) node.children.sort(byNr);
-  return roots;
-}
-
-export interface IssueFilter {
-  label: string | null;
-  level: Level | null;
-  assignee: string | null;
-  /** Title of the milestone the issues must belong to. */
-  milestone: string | null;
-  text: string;
-}
-
-export const NO_ISSUE_FILTER: IssueFilter = {
-  label: null,
-  level: null,
-  assignee: null,
-  milestone: null,
-  text: "",
-};
-
-function matches(node: IssueNode, f: IssueFilter): boolean {
-  const i = node.issue;
-  if (f.label && !i.labels.some((l) => l.toLowerCase() === f.label!.toLowerCase())) return false;
-  if (f.level && node.level !== f.level) return false;
-  if (f.assignee && !i.assignees.some((a) => a.toLowerCase() === f.assignee!.toLowerCase())) {
-    return false;
-  }
-  if (f.milestone && i.milestone !== f.milestone) return false;
-  const text = f.text.trim().toLowerCase().replace(/^#/, "");
-  return !text || i.title.toLowerCase().includes(text) || String(i.number).includes(text);
-}
-
-/** The tree reduced to the matching issues and the ancestors that lead to them. */
-export function filterTree(roots: readonly IssueNode[], f: IssueFilter): IssueNode[] {
-  const walk = (node: IssueNode): IssueNode | null => {
-    const children = node.children.flatMap((c) => walk(c) ?? []);
-    return children.length || matches(node, f) ? { ...node, children } : null;
-  };
-  return roots.flatMap((r) => walk(r) ?? []);
-}
-
-/** The labels shown as chips: all but the level labels, which the level badge stands for. */
-export function labelChips(issue: Pick<Issue, "labels">): string[] {
-  return issue.labels.filter((l) => !LEVELS.includes(l.toLowerCase() as Level));
-}
-
-/** The level as a badge; the tone picks the color of the level in the stylesheet. */
-export function levelBadge(level: Level): { label: string; tone: Level } {
-  return { label: level, tone: level };
-}
-
-/** Sub-issue progress of an epic or feature: `done/total` and a percentage. */
-export function issueProgress(
-  level: Level,
-  issue: Pick<Issue, "subTotal" | "subCompleted">,
-): { done: number; total: number; percent: number } | null {
-  if ((level !== "epic" && level !== "feature") || issue.subTotal <= 0) return null;
-  const done = Math.min(issue.subCompleted, issue.subTotal);
-  return { done, total: issue.subTotal, percent: Math.round((done / issue.subTotal) * 100) };
 }
 
 /** A sub-issue or the parent in an issue's detail (`RelatedIssue` of `github_issues.rs`). */
@@ -364,7 +246,12 @@ export class GithubIssues {
   /** The issue picked from elsewhere (a pull request's linked issue); highlighted in the tree. */
   readonly selected = this._selected.asReadonly();
   /** Key (`owner/name#number`) of the row the keyboard cursor is on. */
-  readonly cursor = this._cursor.asReadonly();
+  readonly cursor = computed(() => {
+    const key = this._cursor();
+    return key !== null && keyHidden(key, this.ui.collapsedRepos(), this.filter.repo())
+      ? null
+      : key;
+  });
   /** Key of the issue whose detail pane is open. */
   readonly detailKey = this._detailKey.asReadonly();
   readonly detail = this._detail.asReadonly();
@@ -452,18 +339,20 @@ export class GithubIssues {
   }
 
   /** Keys (`owner/name#number`) of the issues marked for a bulk action (one repository). */
-  readonly marked = this._marked.asReadonly();
+  readonly marked = computed(() =>
+    shownKeys(this._marked(), this.ui.collapsedRepos(), this.filter.repo()),
+  );
   readonly bulkBusy = this._bulkBusy.asReadonly();
 
   /** The repository of the marked issues; null without a selection. */
   readonly markedRepo = computed(() => {
-    const first = [...this._marked()][0];
+    const first = [...this.marked()][0];
     return first === undefined ? null : first.slice(0, first.lastIndexOf("#"));
   });
 
   /** The marked issues that pass the filters, in screen order, with their repository root. */
   readonly markedIssues = computed(() => {
-    const keys = this._marked();
+    const keys = this.marked();
     return this.trees()
       .filter((t) => !this.repoCollapsed(t.repo))
       .flatMap((t) =>
@@ -525,7 +414,11 @@ export class GithubIssues {
   /** Closes every marked issue with the reason. */
   bulkClose(reason: "completed" | "not_planned"): Promise<BulkResult> {
     return this.bulk(ISSUE_ACTION_LABELS[reason].toLowerCase(), (root, number) =>
-      this.bridge.invoke("github_issue_action", { root, number, action: reason }),
+      this.bridge.invoke("github_issue_action", {
+        root,
+        number,
+        action: reason,
+      }),
     );
   }
 
@@ -875,7 +768,11 @@ export class GithubIssues {
     if (!d || !canEditIssue(d)) return false;
     if ((action === "reopen") !== (d.state === "CLOSED")) return false;
     return this.write(ISSUE_ACTION_LABELS[action], (root) =>
-      this.bridge.invoke("github_issue_action", { root, number: d.number, action }),
+      this.bridge.invoke("github_issue_action", {
+        root,
+        number: d.number,
+        action,
+      }),
     );
   }
 
@@ -941,10 +838,16 @@ export class GithubIssues {
   toggleRepo(repo: string, collapsed: boolean): void {
     if (this.filter.repo() !== null) return;
     this.ui.setRepoCollapsed(repo, collapsed);
-    if (!collapsed) return;
-    this._marked.update((s) => withoutRepo(s, repo));
+  }
+
+  /** Drops the selection, marks, cursor and range anchor of the hidden rows (#1829). */
+  dropHidden(collapsed: ReadonlySet<string>, filterRepo: string | null): void {
+    const marked = this._marked();
+    const kept = shownKeys(marked, collapsed, filterRepo);
+    if (kept.size !== marked.size) this._marked.set(kept);
     const cursor = this._cursor();
-    if (cursor !== null && keysOfRepo([cursor], repo).length) this._cursor.set(null);
+    if (cursor !== null && keyHidden(cursor, collapsed, filterRepo)) this._cursor.set(null);
+    if (this.anchor !== null && keyHidden(this.anchor, collapsed, filterRepo)) this.anchor = null;
   }
 
   isCollapsed(repo: string, number: number): boolean {

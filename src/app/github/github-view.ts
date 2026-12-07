@@ -4,6 +4,7 @@ import {
   HostListener,
   computed,
   effect,
+  untracked,
   inject,
 } from "@angular/core";
 import { UiState, type GithubPage } from "../core/ui-state";
@@ -138,6 +139,15 @@ export class GithubView {
   protected readonly isGithubUrl = isGithubUrl;
 
   constructor() {
+    // Collapsing or filtering a repository drops its selection on every page (#1829).
+    effect(() => {
+      const collapsed = this.ui.collapsedRepos();
+      const filterRepo = this.filter.repo();
+      untracked(() => {
+        this.pulls.dropHidden(collapsed, filterRepo);
+        this.issues.dropHidden(collapsed, filterRepo);
+      });
+    });
     this.loadAll(false);
     effect(() => this.agentActions.ensureLoaded());
   }
