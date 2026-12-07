@@ -55,10 +55,7 @@ pub fn find(machines: &[MachineConfig], name: &str) -> Result<MachineConfig, Str
 pub fn client(machine: &MachineConfig) -> Client {
     Client::with_connector(
         format!("ssh:{}", machine.ssh),
-        Arc::new(SshConnector::new(
-            &machine.ssh,
-            machine.server_path.as_deref(),
-        )),
+        Arc::new(SshConnector::for_machine(machine)),
     )
 }
 
@@ -328,6 +325,7 @@ mod tests {
             ssh: "me@box.lan".into(),
             repos_dir: "~/Source/{owner}/{repo}".into(),
             server_path: None,
+            os: None,
         }
     }
 

@@ -72,6 +72,33 @@ fn a_task_worktree_lands_below_the_default_folder_and_status_stays_clean() {
 }
 
 #[test]
+fn paths_are_written_with_the_separators_of_the_platform() {
+    let (_tmp, repo) = repo();
+    // Git lists its worktrees with `/`, and the setting has one, also on Windows (ADR 0035).
+    let made = make(&repo, "feat/one", "wt/{repo}-{title}");
+    let expected = repo.join("wt").join("app-feat-one");
+    assert_eq!(made.path, expected.to_str().unwrap());
+    let listed = crate::worktree::list_worktrees(&made.path).unwrap();
+    let paths: Vec<&str> = listed.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(paths, [repo.to_str().unwrap(), made.path.as_str()]);
+    if cfg!(windows) {
+        assert!(!made.path.contains('/'), "{}", made.path);
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn a_branch_named_like_a_device_gets_a_worktree() {
+    let (_tmp, repo) = repo();
+    let made = make(&repo, "nul", ".worktrees");
+    assert_eq!(made.branch, "nul");
+    assert_eq!(
+        PathBuf::from(&made.path),
+        repo.join(".worktrees").join("nul-")
+    );
+}
+
+#[test]
 fn the_exclude_entry_is_written_once() {
     let (_tmp, repo) = repo();
     // A last line without a newline stays a line of its own.

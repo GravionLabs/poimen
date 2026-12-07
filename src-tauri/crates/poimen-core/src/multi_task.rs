@@ -185,7 +185,8 @@ pub fn folder_name(name: &str) -> String {
         }
     }
     let out = out.trim_matches(['-', '.']).to_owned();
-    if out.is_empty() { "task".into() } else { out }
+    let out = if out.is_empty() { "task".into() } else { out };
+    crate::worktree_names::dir_name(out, cfg!(windows))
 }
 
 /// A worktree this call created, for the rollback.
@@ -274,11 +275,12 @@ fn repo_dirs(repos: &[(RepoSpec, PathBuf)]) -> Vec<String> {
                 .filter(|(o, _)| o.repo.eq_ignore_ascii_case(&spec.repo))
                 .count()
                 > 1;
-            if shared {
+            let name = if shared {
                 format!("{}-{}", spec.owner, spec.repo)
             } else {
                 spec.repo.clone()
-            }
+            };
+            crate::worktree_names::dir_name(name, cfg!(windows))
         })
         .collect()
 }

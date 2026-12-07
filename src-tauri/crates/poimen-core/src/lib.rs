@@ -62,6 +62,7 @@ pub mod usage;
 pub mod worktree;
 pub mod worktree_copy;
 mod worktree_dir;
+mod worktree_names;
 pub mod worktree_rule;
 
 #[cfg(test)]
