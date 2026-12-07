@@ -153,6 +153,7 @@ The read tools:
 - `list_spaces`: the spaces of the server with their tabs.
 - `list_terminals`: the terminals, with the agent status and the space of each.
 - `whoami`: the terminal the agent runs in (`POIMEN_TERMINAL_ID`); `{in_poimen: false}` outside poimen.
+- `limit_state` (`account?`): the usage windows per agent account and whether new agents are gated; `poimen limits --json` prints the same.
 - `list_runs` (`repository?`, `repo?`): the agent runs of all repositories in the per-user event directory (`AGENT_EVENTS_DIR`), or those of one repository by their `origin`; `get_events` reads the events of one run.
 - `start_agent` (`harness`, `space?`, `model?`, `prompt?`, `name?`): a new terminal running a harness of your `harnesses` config.
 - `start_shell` (`command` argv list, `cwd?`, `name?`, `space?`, `env?`): a new terminal that runs a long command (for example the deliver loop); it stays listed after the command ends.

@@ -168,6 +168,20 @@ s9  poimen  /home/me/src/poimen
 
 `--json` prints one array of spaces, each with its `terminals` and `tabs` (the split trees), in the server's shapes ([protocol](https://github.com/GravionLabs/poimen/blob/main/docs/protocol.md)).
 
+### `poimen limits`
+
+```
+poimen limits [--json]
+```
+
+The usage limits of your agent accounts and whether new agents are gated (see [Agents](/guide/agents#tokens-and-claude-limits)). Without `--json` a short table; with it the object of the MCP tool [`limit_state`](/guide/mcp). The exit code is 0 also when an account is gated, so a script reads `gated`:
+
+```
+poimen limits --json | jq -e '.accounts[] | select(.account == "default") | .gated == false'
+```
+
+`gated` is `"unknown"` without a reading from the last 30 minutes. The server reads an account while one of its agents runs or the app or the TUI is open. It reads this machine only (no `--machine`).
+
 ### `poimen status`
 
 ```sh
