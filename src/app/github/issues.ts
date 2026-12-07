@@ -6,7 +6,11 @@ import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
+import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
+import { keysOfRepo, repoCollapsed, withoutRepo } from "./repo-collapse";
 import { GithubMilestones } from "./milestones";
+
+export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import {
   REFRESH_MIN_MS,
   errorText,
@@ -335,28 +339,6 @@ export function canEditIssue(detail: Pick<IssueDetail, "viewerCanUpdate">): bool
   return detail.viewerCanUpdate;
 }
 
-/** The key of an issue over all repositories: `owner/name#number`. */
-export function issueKey(repo: string, number: number): string {
-  return `${repo}#${number}`;
-}
-
-/** The outcome of a bulk action: issue numbers done, and failed with the reason. */
-export interface BulkResult {
-  done: number[];
-  failed: { number: number; error: string }[];
-}
-
-/** The one notification of a bulk action. */
-export function bulkSummary(what: string, r: BulkResult): string {
-  const nums = (ns: number[]) => ns.map((n) => `#${n}`).join(", ");
-  let text = `Bulk ${what}: ${r.done.length} done`;
-  if (r.done.length) text += ` (${nums(r.done)})`;
-  if (r.failed.length) {
-    text += `, ${r.failed.length} failed (${r.failed.map((f) => `#${f.number}: ${f.error}`).join("; ")})`;
-  }
-  return text;
-}
-
 /** One repository ready for the view. */
 export interface RepoTree {
   root: string;
@@ -476,7 +458,9 @@ export class GithubIssues {
 
   /** The visible rows over all repositories, in screen order. */
   private readonly visibleKeys = computed(() =>
-    this.trees().flatMap((t) => this.rows(t).map((r) => issueKey(t.repo, r.node.issue.number))),
+    this.trees()
+      .filter((t) => !this.repoCollapsed(t.repo))
+      .flatMap((t) => this.rows(t).map((r) => issueKey(t.repo, r.node.issue.number))),
   );
 
   /** The visible rows of one repository. */
@@ -652,6 +636,7 @@ export class GithubIssues {
       (r) => r.repo.toLowerCase() === repo.toLowerCase(),
     )?.root;
     if (root === undefined) return;
+    this.ui.setRepoCollapsed(repo, false);
     const key = issueKey(repo, number);
     this._selected.set({ repo, number });
     this._cursor.set(key);
@@ -697,6 +682,7 @@ export class GithubIssues {
   openForm(repo: string, parent: number | null = null): void {
     const r = this.okRepos().find((x) => x.repo === repo);
     if (!r) return;
+    this.ui.setRepoCollapsed(repo, false);
     const p = parent === null ? null : (r.issues.find((i) => i.number === parent) ?? null);
     if (parent !== null && !p) return;
     this.form.set(newIssueForm(repo, r.root, p));
@@ -962,6 +948,20 @@ export class GithubIssues {
   /** True when `repo` was read, so its issues can open in the pane. */
   knows(repo: string): boolean {
     return (this._result() ?? []).some((r) => r.repo.toLowerCase() === repo.toLowerCase());
+  }
+
+  /** Whether the rows of a repository are hidden (#1829); the repository filter shows them. */
+  repoCollapsed(repo: string): boolean {
+    return repoCollapsed(this.ui.collapsedRepos(), this.filter.repo(), repo);
+  }
+
+  /** Collapses or expands the rows of a repository (#1829); collapsing unmarks its issues. */
+  toggleRepo(repo: string, collapsed: boolean): void {
+    this.ui.setRepoCollapsed(repo, collapsed);
+    if (!collapsed) return;
+    this._marked.update((s) => withoutRepo(s, repo));
+    const cursor = this._cursor();
+    if (cursor !== null && keysOfRepo([cursor], repo).length) this._cursor.set(null);
   }
 
   isCollapsed(repo: string, number: number): boolean {

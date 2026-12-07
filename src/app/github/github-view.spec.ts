@@ -400,7 +400,7 @@ describe("GithubView", () => {
     fixture.detectChanges();
     expect(
       [...el.querySelectorAll("tr.group")].map((g) => g.textContent!.replace(/\s+/g, " ").trim()),
-    ).toEqual(["o/n 3", "o/k 1"]);
+    ).toEqual(["▾ o/n 3", "▾ o/k 1"]);
     expect([...el.querySelectorAll("thead th")].map((h) => h.textContent)).not.toContain(
       "Repository",
     );
