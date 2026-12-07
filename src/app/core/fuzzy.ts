@@ -8,20 +8,37 @@ export interface FuzzyMatch {
  * Fuzzy match of `query` against `text`: every query character must occur in order (case
  * insensitive). Returns the score and the matched positions or `null` for no match. Consecutive
  * characters and characters at the start of a word score higher, and so do earlier matches.
+ * The console ranks the same way (`poimen-console/src/tui/fuzzy.rs`); change them together.
  */
 export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const q = query.toLowerCase().replace(/\s+/g, "");
-  if (q === "") return { score: 0, positions: [] };
   const t = text.toLowerCase();
+  const first = align(q, t, false);
+  if (first === null) return null;
+  // Taking the first occurrence can miss the word starts (`dl`: the `l` of `deliver-log`).
+  const words = align(q, t, true);
+  return words !== null && words.score > first.score ? words : first;
+}
+
+/**
+ * One alignment: each character at its next occurrence, or, with `preferWords`, at its next word
+ * start when it cannot follow the previous one directly.
+ */
+function align(q: string, t: string, preferWords: boolean): FuzzyMatch | null {
+  const wordStart = (at: number) => at === 0 || /[^a-z0-9]/.test(t[at - 1]);
   let score = 0;
   let from = 0;
   let previous = -2;
   const positions: number[] = [];
   for (const ch of q) {
-    const at = t.indexOf(ch, from);
+    let at = t.indexOf(ch, from);
     if (at === -1) return null;
-    const wordStart = at === 0 || /[^a-z0-9]/.test(t[at - 1]);
-    score += 1 + (at === previous + 1 ? 5 : 0) + (wordStart ? 3 : 0) - Math.min(at, 20) / 20;
+    if (preferWords && at !== previous + 1) {
+      let word = at;
+      while (word !== -1 && !wordStart(word)) word = t.indexOf(ch, word + 1);
+      if (word !== -1) at = word;
+    }
+    score += 1 + (at === previous + 1 ? 5 : 0) + (wordStart(at) ? 3 : 0) - Math.min(at, 20) / 20;
     positions.push(at);
     previous = at;
     from = at + ch.length;

@@ -31,10 +31,12 @@
 pub mod actions;
 pub mod attention;
 pub mod config;
+pub mod fuzzy;
 pub mod grid;
 pub mod input;
 pub mod palette;
 mod palette_input;
+pub mod recent;
 mod record;
 mod reload;
 pub mod screen;
@@ -718,7 +720,7 @@ fn on_input<B: Backend>(
             }
         }
         Routed::Split(direction) => split(app, client, tx, direction),
-        Routed::Palette => open_palette(app),
+        Routed::Palette => palette_input::open(app),
         Routed::ClosePane => {
             if let Some(id) = app.selected.clone()
                 && let Err(e) = client.close_terminal(&id)
@@ -890,25 +892,6 @@ fn focused_space(app: &App) -> Option<(String, String, String)> {
     let id = app.current_space()?;
     let space = app.model.spaces.iter().find(|s| s.id == id)?;
     Some((id, space.cwd.clone(), space.name.clone()))
-}
-
-fn open_palette(app: &mut App) {
-    let space = focused_space(app);
-    let ctx = palette::Context {
-        space: space.is_some(),
-        terminal: app.selected.is_some(),
-        project: space
-            .as_ref()
-            .map(|(_, cwd, _)| actions::project_entries(cwd, home_path(app).as_deref()))
-            .unwrap_or_default(),
-    };
-    let (cwd, name) = space.map(|(_, cwd, name)| (cwd, name)).unwrap_or_default();
-    app.command_palette = Some(palette::Palette::open(
-        &ctx,
-        home_path(app).as_deref(),
-        (&cwd, &name),
-        app.selected_name().unwrap_or_default(),
-    ));
 }
 
 /// Closes the palette and shows `text` in the status line.
@@ -1210,6 +1193,7 @@ fn task_started(
     tx: &Sender<Msg>,
     result: Result<(actions::Prepared, actions::Started), String>,
 ) {
+    palette_input::task_result(app, &result);
     match result {
         Ok((
             _,

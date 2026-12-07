@@ -460,6 +460,46 @@ fn declining_a_project_entry_runs_nothing() {
     r.detach();
 }
 
+#[test]
+fn a_run_entry_is_on_top_when_the_palette_opens_again_also_after_a_restart() {
+    let f = fixture("recent", "{}");
+    f.space_with_terminal("app", &f.dir.join("work").display().to_string());
+    // `Tab: New` is above `Space: New` only once it was used.
+    let on_top = |r: &Running| {
+        let text = r.text();
+        let at = |entry: &str| {
+            text.find(entry)
+                .unwrap_or_else(|| panic!("{entry}:\n{text}"))
+        };
+        assert!(at("Tab: New") < at("Space: New"), "{text}");
+        // A cancelled dialog leaves nothing behind.
+        assert!(at("Space: New") < at("Space: Close"), "{text}");
+    };
+    let r = start(&f, None);
+    r.wait_for("app");
+    r.pick("Space: Close");
+    r.wait_for("Close space");
+    r.key(KeyCode::Char('n'));
+    r.wait_gone("Command palette");
+    r.pick("Tab: New");
+    r.wait_gone("Command palette");
+    r.open_palette();
+    r.wait_for("Task: Start");
+    on_top(&r);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
+    r.detach();
+
+    let r = start(&f, None);
+    r.wait_for("app");
+    r.open_palette();
+    r.wait_for("Task: Start");
+    on_top(&r);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
+    r.detach();
+}
+
 fn git(dir: &Path, args: &[&str]) {
     let out = poimen_core::gui_path::command("git")
         .arg("-C")
