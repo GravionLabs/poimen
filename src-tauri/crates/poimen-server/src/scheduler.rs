@@ -21,9 +21,8 @@ use poimen_core::settings::config_path;
 use poimen_core::tasks::{self, Cmd, CommandSpec, TaskVars};
 use poimen_core::{git, gui_path, limit_gate};
 use poimen_protocol::{
-    DEFAULT_ACCOUNT, ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo,
-    ScheduleList, ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus,
-    TrustAnswer,
+    ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo, ScheduleList,
+    ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus, TrustAnswer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -490,17 +489,17 @@ impl Shared {
         }
     }
 
-    /// The start gate of a command that runs Claude or Copilot itself (#1510), on the default
-    /// account; any other command is not gated.
+    /// The start gate of a command that runs Claude, Copilot (#1510, on the default account) or
+    /// opencode with a model (#1847) itself; any other command is not gated.
     fn command_gate(&self, s: &Schedule) -> Result<(), String> {
-        let program = match &s.command {
-            CommandSpec::Argv(argv) => argv.first().map(String::as_str),
-            CommandSpec::Shell(line) => line.split_whitespace().next(),
+        let argv = match &s.command {
+            CommandSpec::Argv(argv) => argv.clone(),
+            CommandSpec::Shell(line) => limit_gate::command_words(line),
         };
-        let Some(agent) = program.and_then(limit_gate::gated_agent) else {
+        let Some((agent, account)) = limit_gate::start_account(&argv, None) else {
             return Ok(());
         };
-        self.start_gate(agent, DEFAULT_ACCOUNT, &format!("schedule {}", s.key))
+        self.start_gate(agent, &account, &format!("schedule {}", s.key))
     }
 
     /// The space of `dir`; without one it is created with the user's layout. The project file

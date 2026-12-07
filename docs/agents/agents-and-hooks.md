@@ -66,7 +66,10 @@ Notes on a change go here, not in `AGENTS.md`.
   The hook sends `limits.spend`; `poimen-server/src/limits/spend.rs` adds it up and `limits.get` answers it as `budget_day` or `budget_month` of `opencode`/`<provider>`; the limit sweep announces the end of a period and a changed config.
   The sums are in `spend.json` beside `server.json`, with the message ids of the period (at most 2000, below that the completion time decides), so a message counts once.
   A config that does not parse keeps the last budgets and drops no sum; a removed budget drops its sum.
-  Nothing is gated on it yet.
+  Gates on it (#1847): `budget_day` and `budget_month` use the `sevenDay` thresholds of `limits.startGate` and `limits.signal`.
+  A start is on the provider before `/` of its model (`limit_gate::start_account`; `--model` or `-m`, none: not gated), asked by the app, refused for MCP `start_agent` and scheduled commands; agent scripts and `prompt_agent` of a running opencode are not gated.
+  A running opencode is on the provider of its last reported message (`terminal_id` of `limits.spend`, in memory; forgotten when opencode starts or exits in the terminal), unmapped before one.
+  The signal types its `interruptInput`, which only the user's `harnesses` set; there is no pause for it (no blocking hook).
   Tests: `poimen-server/tests/limits/spend.rs`, `tests/hooks/spend.rs` (the plugin, needs `node`).
 - `src-tauri/crates/poimen-server/src/opencode.rs` (#1382): opencode integration, checked with opencode 1.18.3.
   opencode does not report through OSC 7501 (no such sequence in its binary) and has no command hooks, so the installer writes a plugin of our own, `~/.config/opencode/plugins/poimen-agent-state.js` (`poimen-rc-agent-state.js` on rc; opencode reads `~/.config` on every platform), from the template `opencode_plugin.js` with the `poimen-server` path filled in.

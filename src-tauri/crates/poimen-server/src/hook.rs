@@ -197,7 +197,11 @@ fn send(socket: &Path, request: HookRequest) -> Outcome {
             r.terminal_id.clone(),
             serde_json::to_value(r),
         ),
-        HookRequest::Spend(r) => ("limits.spend", "-".to_owned(), serde_json::to_value(r)),
+        HookRequest::Spend(r) => (
+            "limits.spend",
+            r.terminal_id.clone().unwrap_or_else(|| "-".to_owned()),
+            serde_json::to_value(r),
+        ),
     };
     let params = params.unwrap_or(Value::Null);
     match Client::new(socket).request(method, params) {

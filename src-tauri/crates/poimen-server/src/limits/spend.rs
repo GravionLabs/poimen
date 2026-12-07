@@ -240,6 +240,9 @@ impl Shared {
             return Err(invalid("cost must be a number not below 0"));
         }
         self.spend_update(Some(message));
+        if let Some(terminal_id) = &message.terminal_id {
+            self.note_provider(terminal_id, &message.provider);
+        }
         Ok(serde_json::json!({}))
     }
 
@@ -282,6 +285,7 @@ mod tests {
             provider: "anthropic".into(),
             cost,
             completed_at,
+            terminal_id: None,
         }
     }
 

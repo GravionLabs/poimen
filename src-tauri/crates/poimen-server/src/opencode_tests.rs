@@ -113,6 +113,7 @@ fn a_completed_message_is_spend_and_no_status() {
             provider: "anthropic".into(),
             cost: 0.25,
             completed_at: 7,
+            terminal_id: Some("t4".into()),
         }))
     );
     for (key, bad) in [

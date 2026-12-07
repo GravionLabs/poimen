@@ -207,7 +207,10 @@ export class TaskStarter {
     }
     // Before the clone, worktree or space: a cancel leaves nothing behind (#1804).
     const program = plan.argv?.[0] ?? programOf(plan.command);
-    if (!(await this.gate.confirm([{ program, machine: choice.machine }]))) return false;
+    const args = plan.argv?.slice(1);
+    const command = plan.argv?.length ? undefined : plan.command;
+    const start = { program, args, command, machine: choice.machine };
+    if (!(await this.gate.confirm([start]))) return false;
     const linked = await spaceIssue(this.bridge, dir, issue);
     if (choice.machine) {
       return this.onMachine(choice.machine, dir, issue, choice.mode, plan, linked);

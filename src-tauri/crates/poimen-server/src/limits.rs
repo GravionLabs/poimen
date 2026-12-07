@@ -6,7 +6,9 @@
 //! every account is). It is asked every 5 minutes; a 429 or a network error doubles the wait up
 //! to 30 minutes, a success resets it. A failed request keeps the last reading.
 //!
-//! The budgets of opencode's providers (#1809) are asked from nobody: see [`spend`].
+//! The budgets of opencode's providers (#1809) are asked from nobody: see [`spend`]. A running
+//! opencode is on the provider of its last reported message (#1847); the start gate and the signal
+//! act on it, the pause does not.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -19,8 +21,8 @@ use poimen_core::usage::{self, Login, Window};
 use poimen_core::{accounts, copilot_quota};
 use poimen_protocol::{
     AccountLimits, AgentStatus, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, ErrorCode, Event,
-    LimitReading, LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, Paused, Request,
-    Terminal, TerminalStatus,
+    LimitReading, LimitsHold, LimitsHoldAnswer, LimitsRelease, LimitsSnapshot, OPENCODE_AGENT,
+    Paused, Request, Terminal, TerminalReportAgent, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
@@ -69,6 +71,8 @@ pub(crate) struct Limits {
     /// The windows terminals were interrupted for (#1628). Taken after `Shared::inner`.
     interrupted: Mutex<signal::Interrupted>,
     spend: spend::Spend,
+    /// The provider of each terminal's opencode, by terminal id. Taken after `Shared::inner`.
+    providers: Mutex<Providers>,
     started: Instant,
     pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
@@ -81,11 +85,14 @@ impl Limits {
             holds: Mutex::default(),
             interrupted: Mutex::default(),
             spend: spend::Spend::load(state_file),
+            providers: Mutex::default(),
             started: Instant::now(),
             source: RwLock::new(Arc::new(Endpoint)),
         }
     }
 }
+
+type Providers = HashMap<String, String>;
 
 #[derive(Default)]
 struct Holds {
@@ -221,18 +228,20 @@ fn logins(shared: &Shared, running: &[Account]) -> Vec<(Account, Login)> {
     out
 }
 
-/// The account a running agent is on: Claude's by name, `default` without one. A named Copilot
-/// account is not mapped, and neither is another harness.
-fn account_of(agent: &str, account: Option<&str>) -> Option<Account> {
+/// The account a running agent is on: Claude's by name, `default` without one; opencode's is its
+/// `provider`, unmapped without one. A named Copilot account is not mapped, and neither is another
+/// harness.
+fn account_of(agent: &str, account: Option<&str>, provider: Option<&str>) -> Option<Account> {
     match agent {
         CLAUDE_AGENT => Some(claude(account.unwrap_or(DEFAULT_ACCOUNT))),
         COPILOT_AGENT if account.is_none() => Some((COPILOT_AGENT, DEFAULT_ACCOUNT.to_owned())),
+        OPENCODE_AGENT => Some((OPENCODE_AGENT, provider?.to_owned())),
         _ => None,
     }
 }
 
 /// The account of the agent that runs in a terminal.
-fn running_account(info: &Terminal) -> Option<Account> {
+fn running_account(info: &Terminal, providers: &Providers) -> Option<Account> {
     if info.status != TerminalStatus::Running || info.hibernated.is_some() {
         return None;
     }
@@ -240,17 +249,57 @@ fn running_account(info: &Terminal) -> Option<Account> {
     if agent.status == AgentStatus::Gone {
         return None;
     }
-    account_of(agent.agent.as_deref()?, info.account.as_deref())
+    let provider = providers.get(&info.id).map(String::as_str);
+    account_of(agent.agent.as_deref()?, info.account.as_deref(), provider)
 }
 
 /// The accounts with a running agent.
 fn running(shared: &Shared) -> Vec<Account> {
     let inner = lock(&shared.inner);
+    let providers = lock(&shared.limits.providers);
     inner
         .terminals
         .iter()
-        .filter_map(|t| running_account(&t.info))
+        .filter_map(|t| running_account(&t.info, &providers))
         .collect()
+}
+
+impl Shared {
+    /// The opencode of the terminal reported a message of `provider`.
+    fn note_provider(&self, terminal_id: &str, provider: &str) {
+        let inner = lock(&self.inner);
+        let mut providers = lock(&self.limits.providers);
+        providers.retain(|id, _| inner.terminals.iter().any(|t| t.info.id == *id));
+        if inner.terminals.iter().any(|t| t.info.id == terminal_id) {
+            providers.insert(terminal_id.to_owned(), provider.to_owned());
+        }
+    }
+
+    /// The readings of all accounts read so far, then the budgets.
+    fn readings(&self) -> LimitsSnapshot {
+        let mut snapshot = lock(&self.limits.state).snapshot();
+        snapshot.accounts.extend(self.spend_accounts());
+        snapshot
+    }
+
+    /// The clock the readings of `agent` are dated by: the budgets follow the server's clock.
+    fn reading_clock(&self, agent: &str) -> u64 {
+        if agent == OPENCODE_AGENT {
+            self.clock_ms()
+        } else {
+            now_millis()
+        }
+    }
+}
+
+/// `terminal.report_agent`. opencode reports `idle` only when it starts and `gone` when it exits:
+/// the provider of the one before is not the one of the next.
+pub(crate) fn report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
+    let ends = matches!(p.status, AgentStatus::Idle | AgentStatus::Gone);
+    if ends && p.agent.as_deref() == Some(OPENCODE_AGENT) {
+        lock(&shared.limits.providers).remove(&p.terminal_id);
+    }
+    crate::terminal_report_agent(shared, p)
 }
 
 /// Which of `logins` are in use: all with a client connected, else the ones with a running agent.
@@ -301,10 +350,11 @@ impl Shared {
     /// The start gate (#1510) of an `agent` of `account`: `Err` with the reason at its threshold.
     /// Without a valid reading the start is allowed and logged; `what` names it in the log.
     pub(crate) fn start_gate(&self, agent: &str, account: &str, what: &str) -> Result<(), String> {
-        let snapshot = lock(&self.limits.state).snapshot();
+        let snapshot = self.readings();
         let found = snapshot.find(agent, account);
         let thresholds = limit_gate::thresholds_in(self.home.as_deref());
-        match limit_gate::start_gate_now(found, &thresholds) {
+        let now = self.reading_clock(agent);
+        match limit_gate::start_gate_at(found, &thresholds, now) {
             StartGate::Open => Ok(()),
             StartGate::Unknown(why) => {
                 self.log("limits", &format!("start gate: {why}; {what} is allowed"));
@@ -453,16 +503,9 @@ impl Shared {
     }
 }
 
-/// `limits.get`: the readings of all accounts read so far, then the budgets.
-fn limits_get(shared: &Shared) -> ApiResult {
-    let mut snapshot = lock(&shared.limits.state).snapshot();
-    snapshot.accounts.extend(shared.spend_accounts());
-    Ok(serde_json::json!(snapshot))
-}
-
 pub(crate) fn dispatch(shared: &Shared, request: &Request) -> ApiResult {
     match request.method.as_str() {
-        "limits.get" => limits_get(shared),
+        "limits.get" => Ok(serde_json::json!(shared.readings())),
         "limits.hold" => shared.limits_hold(parsed(request)?),
         "limits.release" => shared.limits_release(parsed(request)?),
         "limits.report" => shared.limits_report(parsed(request)?),
@@ -525,14 +568,17 @@ mod tests {
     #[test]
     fn a_copilot_agent_is_on_the_default_login_only() {
         let default = || DEFAULT_ACCOUNT.to_owned();
+        let of = |agent, account| account_of(agent, account, None);
+        assert_eq!(of("copilot", None), Some((COPILOT_AGENT, default())));
+        assert_eq!(of("copilot", Some("work")), None);
+        assert_eq!(of("copilot", Some(DEFAULT_ACCOUNT)), None);
+        assert_eq!(of("claude", None), Some((CLAUDE_AGENT, default())));
+        assert_eq!(of("codex", None), None);
+        assert_eq!(of("opencode", None), None);
         assert_eq!(
-            account_of("copilot", None),
-            Some((COPILOT_AGENT, default()))
+            account_of("opencode", None, Some("openai")),
+            Some((OPENCODE_AGENT, "openai".to_owned()))
         );
-        assert_eq!(account_of("copilot", Some("work")), None);
-        assert_eq!(account_of("copilot", Some(DEFAULT_ACCOUNT)), None);
-        assert_eq!(account_of("claude", None), Some((CLAUDE_AGENT, default())));
-        assert_eq!(account_of("codex", None), None);
     }
 
     #[test]

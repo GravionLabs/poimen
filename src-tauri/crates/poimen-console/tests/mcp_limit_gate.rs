@@ -42,14 +42,14 @@ struct Fixture {
     sweep: Box<dyn Fn(Instant)>,
 }
 
-/// A server whose harnesses `claude`, `copilot` and `other` are scripts that report themselves idle, with
+/// A server whose harnesses `claude`, `copilot`, `opencode` and `other` are scripts that report themselves idle, with
 /// the `limits` settings; the lead is a terminal with a Claude agent, so the server reads its
 /// account.
 fn fixture(name: &str, limits: Value) -> Fixture {
     let guard = ServerDir::new(&format!("poimen-mcplg-{name}-"));
     let dir = guard.canonicalize().unwrap();
     std::fs::create_dir_all(dir.join("own")).unwrap();
-    for program in ["claude", "copilot", "other"] {
+    for program in ["claude", "copilot", "other", "opencode"] {
         let path = dir.join(program);
         let text = "#!/bin/sh\nprintf '\\033]7501;state=idle:app=w\\007'\nexec sleep 60\n";
         std::fs::write(&path, text).unwrap();
@@ -63,6 +63,7 @@ fn fixture(name: &str, limits: Value) -> Fixture {
             "claude": {"command": [dir.join("claude")], "accountEnv": "CLAUDE_CONFIG_DIR"},
             "copilot": {"command": [dir.join("copilot")]},
             "other": {"command": [dir.join("other")]},
+            "opencode": {"command": [dir.join("opencode")], "modelArgs": ["--model", "{model}"]},
         },
         "limits": limits,
         "accounts": {"claude": [{"name": "work", "dir": dir.join("work")}]},
@@ -297,4 +298,39 @@ fn a_group_prompt_reports_the_refusal_per_member_and_prompts_other_accounts() {
     let error = result(&default)["error"].as_str().unwrap().to_owned();
     assert!(error.contains("Claude 5h at 90 %"), "{error}");
     assert_eq!(result(&work)["sent"], true, "{answer}");
+}
+
+#[test]
+fn opencode_is_refused_at_the_budget_of_the_provider_of_its_model() {
+    let budgets = json!([{"provider": "anthropic", "amount": 10, "period": "month"}]);
+    let f = fixture("opencode", json!({"budgets": budgets}));
+    let spend = |id: &str, cost: f64| {
+        let completed_at = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
+        let params = json!({"message_id": id, "provider": "anthropic", "cost": cost,
+                            "completed_at": completed_at});
+        f.client.request("limits.spend", params).unwrap();
+    };
+    let start = |model: Value| {
+        f.call(
+            "start_agent",
+            json!({"harness": "opencode", "model": model}),
+        )
+    };
+    spend("m1", 8.4);
+    let r = start(json!("anthropic/claude"));
+    assert_eq!(r["isError"], Value::Null, "{r}");
+
+    spend("m2", 0.1);
+    let before = f.client.list_terminals(None).unwrap().len();
+    let r = start(json!("anthropic/claude"));
+    assert_eq!(r["isError"], true, "{r}");
+    let text = r["content"][0]["text"].as_str().unwrap_or("");
+    let why = "limit for new agents: opencode anthropic month budget at 85 %, resets ";
+    assert!(text.contains(why), "{text}");
+    assert_eq!(f.client.list_terminals(None).unwrap().len(), before);
+
+    // A provider without a budget, and a start without a model.
+    let r = start(json!("openai/gpt"));
+    assert_eq!(r["isError"], Value::Null, "{r}");
+    f.starts("opencode");
 }
