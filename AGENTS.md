@@ -82,6 +82,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Browser pane: CDP to an installed browser over a pipe (proposed, [ADR 0032](docs/adr/0032-browser-pane-for-agents.md)).
 - Limit-aware pause of agents per harness account: a limit reading per account, a start gate, a pause at a turn boundary, a signal as last resort (proposed, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)).
 - Starts in another space without asking: `start_shell`, `start_agent` without a worktree, `create_space`, behind a setting, limit shared with ADR 0026; supersedes ADR 0012 in part (proposed, [ADR 0034](docs/adr/0034-starts-in-another-space-without-asking-behind-a-setting.md)).
+- Windows as a remote machine: x86_64, PowerShell as ssh shell (`cmd` refused), install in the user profile; amends ADR 0008 and 0013 (proposed, [ADR 0035](docs/adr/0035-windows-as-a-remote-machine.md)).
 
 ## Verification
 

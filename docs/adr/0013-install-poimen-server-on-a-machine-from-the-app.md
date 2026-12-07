@@ -5,6 +5,7 @@
 - Issues: #864, Feature #718
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)
 - Amends: [ADR 0008](0008-remote-machines-over-ssh.md), section "Installing poimen-server on the remote"
+- Amended by: [ADR 0035](0035-windows-as-a-remote-machine.md) (Windows machines: probe, archive and install directory)
 
 ## Context
 
