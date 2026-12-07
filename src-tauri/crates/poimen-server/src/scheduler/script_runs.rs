@@ -18,10 +18,9 @@ use poimen_protocol::{
     DEFAULT_ACCOUNT, Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, Space,
     TerminalCreate,
 };
-use serde_json::Value;
 
 use super::alerts::{Alerts, Subject};
-use super::scripts::{self, ScriptRegistration, StoredTrigger};
+use super::scripts::{self, AnyTrigger, ScriptRegistration, StoredTrigger};
 use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
 use crate::{Shared, lock, spawn_terminal};
 
@@ -72,13 +71,11 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
             };
         }
     };
-    let parsed: Vec<scripts::Trigger> = script
-        .triggers
-        .iter()
-        .enumerate()
-        .map(|(i, v)| scripts::trigger(i, &serde_json::to_value(v).unwrap_or(Value::Null)))
-        .collect();
-    let invalid = parsed.iter().find_map(|t| t.timing.as_ref().err().cloned());
+    let parsed = scripts::triggers(&script);
+    let invalid = parsed.iter().find_map(|t| match t {
+        AnyTrigger::Cron(t) => t.timing.as_ref().err().cloned(),
+        AnyTrigger::Github(t) => t.as_ref().err().cloned(),
+    });
     let blocked = if parsed.is_empty() {
         Some("the script has no triggers".to_owned())
     } else {
@@ -88,10 +85,13 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
     };
     let triggers = parsed
         .into_iter()
-        .filter(|t| t.timing.is_ok())
-        .map(|t| StoredTrigger {
-            cron: t.cron,
-            timezone: t.timezone,
+        .filter_map(|t| match t {
+            AnyTrigger::Cron(t) if t.timing.is_ok() => Some(StoredTrigger {
+                cron: t.cron,
+                timezone: t.timezone,
+            }),
+            // A GitHub trigger has no due time (#1842).
+            _ => None,
         })
         .collect();
     let name = if script.name.is_empty() {

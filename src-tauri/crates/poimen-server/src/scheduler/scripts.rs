@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 use agent_scripts::{dir, expand, format, harness};
+use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{Schedules, Timing, script_path};
 use poimen_core::script_trust::TrustedScripts;
 use poimen_core::trust::sha256_hex;
@@ -241,6 +242,58 @@ pub(super) fn script_reason(script: &format::Script) -> Option<String> {
     }
 }
 
+/// A trigger of a script: a schedule, or a GitHub trigger of a bot (#1842) or why it is none.
+pub(super) enum AnyTrigger {
+    Cron(Box<Trigger>),
+    Github(Result<GithubTrigger, String>),
+}
+
+/// The triggers of `script` in their order.
+pub(super) fn triggers(script: &format::Script) -> Vec<AnyTrigger> {
+    script
+        .triggers
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            // The YAML value of `agent-scripts`, read as JSON.
+            let value = serde_json::to_value(value).unwrap_or(Value::Null);
+            match github_triggers::parse(i, &value) {
+                Some(github) => AnyTrigger::Github(github),
+                None => AnyTrigger::Cron(Box::new(trigger(i, &value))),
+            }
+        })
+        .collect()
+}
+
+/// The entry of a GitHub trigger: `base` is an entry without a cron expression. Nothing fires it.
+fn github_info(
+    root: &str,
+    trigger: Result<GithubTrigger, String>,
+    base: ScheduleInfo,
+) -> ScheduleInfo {
+    let trigger = match trigger {
+        Ok(trigger) => trigger,
+        Err(e) => {
+            return ScheduleInfo {
+                reason: Some(e),
+                ..base
+            };
+        }
+    };
+    let reason = if github_triggers::is_bot_home(Path::new(root)) {
+        github_triggers::NOT_YET
+    } else {
+        github_triggers::BOTS_ONLY
+    };
+    let text = trigger.text();
+    ScheduleInfo {
+        key: format!("{}|github|{text}", base.key),
+        github: Some(text),
+        reason: Some(reason.to_owned()),
+        ..base
+    }
+}
+
 /// What the listing shows of the registration `reg`: one schedule per trigger, or one without a
 /// cron expression when the script or its triggers cannot be read.
 pub(super) fn infos(
@@ -299,13 +352,15 @@ fn infos_of(
     }
     let blocked = script_reason(&script);
     let after = reg.handled_ms.max(now);
-    script
-        .triggers
-        .iter()
-        .enumerate()
-        .map(|(i, value)| {
-            // The YAML value of `agent-scripts`, read as JSON.
-            let t = trigger(i, &serde_json::to_value(value).unwrap_or(Value::Null));
+    triggers(&script)
+        .into_iter()
+        .map(|t| {
+            let t = match t {
+                AnyTrigger::Cron(t) => t,
+                AnyTrigger::Github(t) => {
+                    return github_info(&reg.root, t, info("", "", None, None));
+                }
+            };
             let reason = blocked.clone().or_else(|| t.timing.as_ref().err().cloned());
             let next_ms = match &t.timing {
                 Ok(timing) if enabled && !config.paused && reason.is_none() => {

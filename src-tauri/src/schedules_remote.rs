@@ -25,6 +25,7 @@ use poimen_client::protocol::{
     ErrorCode, ScheduleClaim, ScheduleClaimed, ScheduleEnded, ScheduleList, ScheduleRegister,
     ScheduleStarted, ScheduleTrigger, ScheduleUnregister, ScriptReadResult, TerminalStatus,
 };
+use poimen_core::github_triggers;
 use poimen_core::script_trust::{TrustedScripts, machine_root};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -374,16 +375,16 @@ fn parsed(read: &ScriptReadResult) -> Option<format::Script> {
 }
 
 /// The triggers of a read that can be registered (`schedule`, `timezone`); an unreadable one is
-/// left out, the server checks the rest.
+/// left out, and so is a GitHub trigger (bots are local, #1842); the server checks the rest.
 pub fn triggers_of(read: &ScriptReadResult) -> Vec<ScheduleTrigger> {
     let Some(script) = parsed(read) else {
         return Vec::new();
     };
-    schedule_ask(&script, Err(String::new()), 0)
+    schedule_ask(&script, Err(String::new()), 0, None)
         .map(|ask| ask.triggers)
         .unwrap_or_default()
         .into_iter()
-        .filter(|t| t.error.is_none())
+        .filter(|t| t.error.is_none() && t.github.is_none())
         .map(|t| ScheduleTrigger {
             schedule: t.cron,
             timezone: t.timezone,
@@ -400,7 +401,7 @@ pub fn schedule_ask_of(read: &ScriptReadResult) -> Option<ScheduleAsk> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    schedule_ask(&script, found, now)
+    schedule_ask(&script, found, now, Some(github_triggers::LOCAL_ONLY))
 }
 
 /// The content of `read` is trusted with the schedule consent under `<machine>::<root>`.

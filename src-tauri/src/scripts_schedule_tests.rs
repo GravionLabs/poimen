@@ -89,12 +89,13 @@ fn script(text: &str) -> format::Script {
 #[test]
 fn the_dialog_shows_each_trigger_with_its_next_run_and_the_tools_a_trigger_keeps() {
     let claude = harness::builtins().remove(0);
-    let ask = schedule_ask(&script(TIMED), Ok(claude), NEW_YEAR).unwrap();
+    let ask = schedule_ask(&script(TIMED), Ok(claude), NEW_YEAR, None).unwrap();
     assert_eq!(
         ask.triggers,
         [TriggerAsk {
             cron: "0 9 * * *".into(),
             timezone: "UTC".into(),
+            github: None,
             next_ms: Some(NINE),
             error: None,
         }]
@@ -104,7 +105,7 @@ fn the_dialog_shows_each_trigger_with_its_next_run_and_the_tools_a_trigger_keeps
     assert_eq!(ask.refused, None);
 
     assert_eq!(
-        schedule_ask(&script(PLAIN), Ok(harness::builtins().remove(0)), 0),
+        schedule_ask(&script(PLAIN), Ok(harness::builtins().remove(0)), 0, None),
         None
     );
 }
@@ -112,14 +113,20 @@ fn the_dialog_shows_each_trigger_with_its_next_run_and_the_tools_a_trigger_keeps
 #[test]
 fn a_harness_without_triggered_limits_drops_every_tool_and_says_so() {
     let copilot = harness::builtins().remove(1);
-    let ask = schedule_ask(&script(TIMED), Ok(copilot), NEW_YEAR).unwrap();
+    let ask = schedule_ask(&script(TIMED), Ok(copilot), NEW_YEAR, None).unwrap();
     assert!(ask.tools.is_empty());
     assert_eq!(ask.dropped.len(), 4);
     assert_eq!(
         ask.refused.as_deref(),
         Some("the runner refuses a triggered run with the harness copilot")
     );
-    let missing = schedule_ask(&script(TIMED), Err("no such harness".into()), NEW_YEAR).unwrap();
+    let missing = schedule_ask(
+        &script(TIMED),
+        Err("no such harness".into()),
+        NEW_YEAR,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         missing.refused.as_deref(),
         Some("the harness cannot be used: no such harness")
@@ -129,12 +136,53 @@ fn a_harness_without_triggered_limits_drops_every_tool_and_says_so() {
 #[test]
 fn a_trigger_that_cannot_be_read_says_why() {
     let text = TIMED.replace("timezone: UTC", "timezone: Mars/Olympus");
-    let ask = schedule_ask(&script(&text), Ok(harness::builtins().remove(0)), NEW_YEAR).unwrap();
+    let ask = schedule_ask(
+        &script(&text),
+        Ok(harness::builtins().remove(0)),
+        NEW_YEAR,
+        None,
+    )
+    .unwrap();
     assert_eq!(ask.triggers[0].next_ms, None);
     assert_eq!(
         ask.triggers[0].error.as_deref(),
         Some("unknown time zone \"Mars/Olympus\"")
     );
+}
+
+#[test]
+fn the_dialog_names_a_github_trigger_and_says_when_the_repository_is_no_bot() {
+    let f = fixture("github");
+    let text = TIMED.replace(
+        "triggers:\n",
+        "triggers:\n  - github: owner/repo\n    event: issue_labeled\n    label: bot\n  \
+         - github: owner\n    event: ci_failed\n",
+    );
+    f.project("bot.md", &text);
+    let triggers = || {
+        let ask = ask_trust(&f.places(), &trusted_scripts(&f.home), "bot.md").unwrap();
+        ask.schedule.unwrap().triggers
+    };
+    let labeled = |error: Option<&str>| TriggerAsk {
+        cron: String::new(),
+        timezone: String::new(),
+        github: Some("when a label bot is added to an issue of owner/repo".into()),
+        next_ms: None,
+        error: error.map(str::to_owned),
+    };
+    let found = triggers();
+    assert_eq!(found[0], labeled(Some("GitHub triggers are for bots only")));
+    assert_eq!(
+        (found[1].github.as_deref(), found[1].error.as_deref()),
+        (None, Some("triggers[1]: github must be \"owner/repo\""))
+    );
+    assert_eq!(
+        (found[2].cron.as_str(), found[2].github.as_deref()),
+        ("0 9 * * *", None)
+    );
+
+    std::fs::write(f.repo.join("SOUL.md"), "A bot.\n").unwrap();
+    assert_eq!(triggers()[0], labeled(None));
 }
 
 #[test]

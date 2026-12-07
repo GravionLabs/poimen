@@ -20,6 +20,7 @@ pub mod detect;
 pub mod finished_worktree;
 pub mod git;
 pub mod github;
+pub mod github_triggers;
 pub mod gui_path;
 pub mod harness;
 pub mod keep_awake;

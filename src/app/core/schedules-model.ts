@@ -25,6 +25,8 @@ export interface Schedule {
   kind?: ScheduleKind;
   cron: string;
   timezone: string;
+  /** A GitHub trigger of a script in words (#1842); `cron` is then empty. */
+  github?: string;
   /** The directory of the run; the repository root of a script. */
   dir: string;
   /** The task mode; the script path relative to the root for a script. */
@@ -136,11 +138,19 @@ export interface ScriptScheduleState {
   /** The newest last result of its triggers. */
   last?: ScheduleResult;
   cron: string[];
+  /** Its GitHub triggers in words, each with why it does not run unless `reason` says it. */
+  github: string[];
+}
+
+/** The GitHub triggers of `rows` in words (#1842), with the reasons other than `said`. */
+function githubTexts(rows: readonly Schedule[], said: string | undefined): string[] {
+  return rows.map((s) => (s.reason && s.reason !== said ? `${s.github}: ${s.reason}` : s.github!));
 }
 
 /** The script schedules grouped by script (root and path); a script with two triggers is one. */
 export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] {
   const states = new Map<string, ScriptScheduleState>();
+  const github = new Map<string, Schedule[]>();
   for (const s of scriptSchedules(list)) {
     if (s.root === undefined || s.path === undefined) continue;
     const key = scriptScheduleKey(s.machine, s.root, s.path);
@@ -150,14 +160,22 @@ export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] 
       ...(s.machine === undefined ? {} : { machine: s.machine }),
       enabled: s.enabled,
       cron: [],
+      github: [],
     };
     if (s.cron) state.cron.push(`${s.cron} ${s.timezone}`);
-    state.reason ??= s.reason;
+    // A GitHub trigger that does not run leaves the script's schedule alone.
+    if (s.github) github.set(key, [...(github.get(key) ?? []), s]);
+    else state.reason ??= s.reason;
     if (s.next_ms !== undefined && (state.next_ms === undefined || s.next_ms < state.next_ms)) {
       state.next_ms = s.next_ms;
     }
     if (s.last && (!state.last || s.last.at_ms > state.last.at_ms)) state.last = s.last;
     states.set(key, state);
+  }
+  for (const [key, rows] of github) {
+    const state = states.get(key)!;
+    if (state.cron.length === 0) state.reason ??= rows[0].reason;
+    state.github = githubTexts(rows, state.reason);
   }
   return [...states.values()];
 }

@@ -317,6 +317,9 @@
       @if (s.reason; as why) {
         <p class="hint" data-testid="schedule-reason">Not scheduled: {{ why }}</p>
       }
+      @for (g of s.github; track $index) {
+        <p class="hint" data-testid="schedule-github">{{ g }}</p>
+      }
       @if (s.dropped; as d) {
         <p class="hint" data-testid="schedule-dropped">{{ d }}</p>
       }
