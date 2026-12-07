@@ -12,6 +12,7 @@ import {
 import type { HarnessInfo } from "./settings";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
+import { StartGate } from "./start-gate";
 import { TauriBridge } from "./tauri";
 
 const harness = (over: Partial<HarnessInfo> & { id: string }): HarnessInfo => ({
@@ -142,6 +143,25 @@ describe("SessionResume (#986)", () => {
     expect(created?.terminal_id).toBe("t2");
   });
 
+  it("asks the start gate and starts nothing when the user cancels (#1804)", async () => {
+    const resume = TestBed.inject(SessionResume);
+    const gate = TestBed.inject(StartGate);
+    await resume.open({ kind: "space", spaceId: "sp" });
+    const bridge = TestBed.inject(TauriBridge) as unknown as {
+      invoke: ReturnType<typeof vi.fn<(...a: unknown[]) => Promise<unknown>>>;
+    };
+    const answer = bridge.invoke.getMockImplementation()!;
+    bridge.invoke.mockImplementation(async (cmd, args) =>
+      cmd === "limits_start_gate" ? "Claude 5h at 86 %, resets 09:50" : answer(cmd, args),
+    );
+    const picked = resume.pick(resume.dialog()!.sessions[0]!);
+    await vi.waitFor(() => expect(gate.current()).not.toBeNull());
+    gate.current()!.answer(false);
+    expect(await picked).toBeUndefined();
+    expect(calls.map(([cmd]) => cmd)).not.toContain("terminal_create");
+    expect(calls.map(([cmd]) => cmd)).not.toContain("agent_start");
+  });
+
   it("does not open for a remote machine and says why", async () => {
     const resume = TestBed.inject(SessionResume);
     await resume.open({ kind: "pane", paneId: "box::t1" });
@@ -153,8 +173,13 @@ describe("SessionResume (#986)", () => {
   it("tells a failed start in a toast", async () => {
     const resume = TestBed.inject(SessionResume);
     await resume.open({ kind: "pane", paneId: "t1" });
-    const bridge = TestBed.inject(TauriBridge) as unknown as { invoke: ReturnType<typeof vi.fn> };
-    bridge.invoke.mockRejectedValueOnce("pane is busy");
+    const bridge = TestBed.inject(TauriBridge) as unknown as {
+      invoke: ReturnType<typeof vi.fn<(...a: unknown[]) => Promise<unknown>>>;
+    };
+    bridge.invoke.mockImplementation(async (cmd) => {
+      if (cmd === "agent_start") throw "pane is busy";
+      return undefined;
+    });
     await resume.pick(resume.dialog()!.sessions[0]!);
     expect(toast.fail).toHaveBeenCalledWith("Cannot resume the session: pane is busy");
   });

@@ -7,6 +7,7 @@ import { Attention } from "../core/attention";
 import { PaneActions } from "../core/pane-actions";
 import type { Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { StartGate } from "../core/start-gate";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import type { ChangeList, ChangedFile } from "./changes";
@@ -186,6 +187,20 @@ describe("Resolve with agent", () => {
     expect(start).toMatchObject({ terminalId: "new", kind: "claude" });
     const [prompt] = tauri.calls("agent_prompt") as { target: string }[];
     expect(prompt?.target).toBe("new");
+  });
+
+  it("asks the start gate before the terminal; a cancel starts nothing (#1804)", async () => {
+    tauri.answer("get_harnesses", () => [{ id: "claude", command: ["claude"], available: true }]);
+    tauri.answer("limits_start_gate", () => "Claude 5h at 86 %, resets 09:50");
+    const f = await render();
+    const gate = TestBed.inject(StartGate);
+    q(f, ".resolve-all")!.click();
+    await vi.waitFor(() => expect(gate.current()).not.toBeNull());
+    gate.current()!.answer(false);
+    await settle();
+    expect(openTerminalIn).not.toHaveBeenCalled();
+    expect(tauri.calls("agent_start")).toEqual([]);
+    expect(tauri.calls("agent_prompt")).toEqual([]);
   });
 
   it("says why when no harness is available and sends nothing", async () => {

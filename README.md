@@ -534,7 +534,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   `caffeinate` on macOS, `systemd-inhibit` on Linux, the execution state through PowerShell on Windows.
   It is released a minute after the last one stopped, when the setting goes off, and when the server ends; the server holds it, so it works with the app closed.
   The status bar shows `awake` while it is held.
-- `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
+- `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent`, `prompt_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
+  An agent you start in the app (new pane, agent action, task, resumed session, conflict resolution) asks for a confirmation from the same percentage.
   Without a reading of the last 30 minutes the start is allowed.
   Invalid values log a warning and keep the default.
 - `limits.pause` (#1511, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`; with `enabled`, a running Claude agent waits before its next tool call or prompt while its account is at or above the percentage, and continues on its own after the reset.

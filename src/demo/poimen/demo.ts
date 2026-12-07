@@ -131,6 +131,7 @@ export function createPoimenDemo(): DemoBackend {
           ],
     }),
     limits_release: () => null,
+    limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
     changes_abort_operation: () => "",
