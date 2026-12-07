@@ -17,6 +17,7 @@ Notes on a change go here, not in `AGENTS.md`.
   Frontend `core/settings-transfer.ts` (`SettingsTransfer`: pending plan, mode, apply), `settings-view/settings-import-panel` (the diff and Import/Cancel), page "Export & import" (group General) and Export/Import on the Spaces page.
 - `src-tauri/src/schemes.rs`: user color schemes (WezTerm TOML in `~/.config/poimen/themes/`, parsed by `poimen_core::schemes`, which the TUI uses too); `get_color_schemes` command plus a polling watcher emitting `color-schemes`; frontend side is `core/user-schemes.ts`.
 - Start gate (#1510, ADR 0033): `limits.startGate` `{ fiveHour, sevenDay }` (percent 1 to 100, defaults 80 and 85; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::start_gate_thresholds`.
+  `sevenDay` also gates the monthly premium requests of Copilot (#1514).
   The app's `settings.rs` only adds its warnings; the gate reads the file at each start (`thresholds_in`).
   How it works: "Start gate" in `backend-and-server.md`.
 - Pause (#1511, ADR 0033): `limits.pause` `{ enabled, fiveHour, sevenDay }` (defaults false, 90 and 95; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::pause`.

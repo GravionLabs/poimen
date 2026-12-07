@@ -28,7 +28,7 @@ const LATER: &str = "2099-06-15T12:00:00Z";
 struct Usage(Mutex<Result<Vec<Window>, String>>);
 
 impl LimitSource for Usage {
-    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         self.0.lock().unwrap().clone()
     }
 }

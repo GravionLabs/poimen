@@ -25,7 +25,7 @@ const LATER: &str = "2099-06-15T12:00:00Z";
 struct Usage(Mutex<Result<Vec<Window>, String>>);
 
 impl LimitSource for Usage {
-    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -39,14 +39,14 @@ struct Fixture {
     sweep: Box<dyn Fn(Instant)>,
 }
 
-/// A server whose harnesses `claude` and `other` are scripts that report themselves idle, with
+/// A server whose harnesses `claude`, `copilot` and `other` are scripts that report themselves idle, with
 /// the `limits` settings; the lead is a terminal with a Claude agent, so the server reads its
 /// account.
 fn fixture(name: &str, limits: Value) -> Fixture {
     let guard = ServerDir::new(&format!("poimen-mcplg-{name}-"));
     let dir = guard.canonicalize().unwrap();
     std::fs::create_dir_all(dir.join("own")).unwrap();
-    for program in ["claude", "other"] {
+    for program in ["claude", "copilot", "other"] {
         let path = dir.join(program);
         let text = "#!/bin/sh\nprintf '\\033]7501;state=idle:app=w\\007'\nexec sleep 60\n";
         std::fs::write(&path, text).unwrap();
@@ -58,6 +58,7 @@ fn fixture(name: &str, limits: Value) -> Fixture {
     let settings = json!({
         "harnesses": {
             "claude": {"command": [dir.join("claude")]},
+            "copilot": {"command": [dir.join("copilot")]},
             "other": {"command": [dir.join("other")]},
         },
         "limits": limits,
@@ -103,11 +104,16 @@ fn fixture(name: &str, limits: Value) -> Fixture {
 impl Fixture {
     /// The server reads this answer for the account of the lead, whatever it read last.
     fn read(&self, answer: Result<Vec<Window>, String>) {
+        self.read_as("claude", answer);
+    }
+
+    /// As [`Self::read`] with a lead that runs `agent`.
+    fn read_as(&self, agent: &str, answer: Result<Vec<Window>, String>) {
         self.client
             .request(
                 "terminal.report_agent",
                 json!({"terminal_id": self.lead, "seq": 1, "status": AgentStatus::Working,
-                    "agent": "claude"}),
+                    "agent": agent}),
             )
             .unwrap();
         *self.usage.0.lock().unwrap() = answer;
@@ -196,4 +202,15 @@ fn the_threshold_of_the_user_settings_holds() {
     f.starts("claude");
     f.read(window("7d Opus", 40.0, LATER));
     f.refuses("claude", "Claude 7d Opus at 40 %, resets 2099-06-1");
+}
+
+#[test]
+fn copilot_is_refused_from_the_threshold_of_its_monthly_quota_on() {
+    let f = fixture("copilot", json!({}));
+    f.read_as("copilot", window("premium", 84.9, LATER));
+    f.starts("copilot");
+    f.read_as("copilot", window("premium", 85.0, LATER));
+    f.refuses("copilot", "Copilot premium at 85 %, resets 2099-06-1");
+    // Claude's default account has no reading of its own here.
+    f.starts("claude");
 }

@@ -9,12 +9,12 @@ use serde_json::json;
 use super::{Env, Fail};
 
 /// Refuses a start of `program` whose account is at its threshold. A start sets no account, so
-/// Claude runs on the default one; another program is never gated. Without a reading the start is
+/// Claude and Copilot run on their default one; another program is never gated. Without a reading the start is
 /// allowed, with a line on stderr; an older server has no gate.
 pub(super) fn check(client: &Client, env: &Env, program: &str) -> Result<(), Fail> {
-    if !limit_gate::is_claude(program) {
+    let Some(agent) = limit_gate::gated_agent(program) else {
         return Ok(());
-    }
+    };
     let allowed = |why: &str| {
         crate::note!("poimen: start gate: {why}; the start is allowed");
         Ok(())
@@ -30,10 +30,7 @@ pub(super) fn check(client: &Client, env: &Env, program: &str) -> Result<(), Fai
         }) => return Ok(()),
         Err(e) => return allowed(&format!("limits.get failed: {e}")),
     };
-    let account = snapshot
-        .accounts
-        .iter()
-        .find(|a| a.account == DEFAULT_ACCOUNT);
+    let account = snapshot.find(agent, DEFAULT_ACCOUNT);
     let thresholds = limit_gate::thresholds_in(env.home.as_deref());
     match limit_gate::start_gate_now(account, &thresholds) {
         StartGate::Open => Ok(()),

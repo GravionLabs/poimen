@@ -45,6 +45,12 @@ Notes on a change go here, not in `AGENTS.md`.
   Transcripts, tokens and the model of Codex are not read; no MCP entry.
   The harness default `codex` (`poimen-core/src/harness.rs`) has no resume.
 - `src-tauri/crates/poimen-server/src/copilot.rs`: Copilot CLI integration, same pattern as `claude.rs`: `map_hook` accepts camelCase and PascalCase/snake_case payloads (event from the payload or the command line, `poimen-server hook copilot <event>`), the installer owns `~/.copilot/hooks/poimen-agent-state.json` (`poimen-rc-agent-state.json` on rc).
+- Copilot quota (#1514, ADR 0033): `poimen-core/src/copilot_quota.rs` asks `https://api.github.com/copilot_internal/user` with the token of `gh auth token`, read at each poll and never stored; `premium_interactions` is the window `premium_monthly` of `copilot`/`default`.
+  The endpoint is undocumented: an unexpected shape, a plan with `entitlement` 0, no `gh` or no login is an error and no window; `unlimited` is no window.
+  The server asks only on a machine with `~/.copilot` or a running Copilot agent, so `gh` gives no token on a machine without Copilot.
+  A Copilot terminal without an account is on `default`; named Copilot accounts stay unmapped.
+  The monthly window uses the `sevenDay` thresholds; Copilot has the start gate and no pause (no blocking hook).
+  Tests: `copilot_quota_tests.rs` with `fixtures/copilot-user.json`, `poimen-server/tests/limits.rs`.
 - `src-tauri/crates/poimen-server/src/opencode.rs` (#1382): opencode integration, checked with opencode 1.18.3.
   opencode does not report through OSC 7501 (no such sequence in its binary) and has no command hooks, so the installer writes a plugin of our own, `~/.config/opencode/plugins/poimen-agent-state.js` (`poimen-rc-agent-state.js` on rc; opencode reads `~/.config` on every platform), from the template `opencode_plugin.js` with the `poimen-server` path filled in.
   The file is found by its first line (`// poimen-agent-hook:`); a file of that name without it is refused, other plugins are never touched; `status` reports `plugin` only for the current text with an existing binary, so an older plugin shows as a repair.

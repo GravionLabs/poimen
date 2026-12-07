@@ -64,6 +64,15 @@ function setup(answers: Record<string, AccountLimits[]>, claude = true) {
 }
 
 describe("limitsItem", () => {
+  it("names a Copilot account apart from Claude's of the same name", () => {
+    const copilot = { ...account("default", ["premium_monthly", 0.85]), agent: "copilot" };
+    const item = limitsItem([account("default", ["five_hour", 0.4]), copilot]);
+    expect(item?.text).toBe("Copilot default premium 85 %");
+    expect(item?.full).toBe("default 5h 40 % | Copilot default premium 85 %");
+    expect(item?.title).toMatch(/^Usage limits\n/);
+    expect(item?.warning).toBe(true);
+  });
+
   it("shows the default login alone without its name, and names it in the tooltip", () => {
     const item = limitsItem([
       {

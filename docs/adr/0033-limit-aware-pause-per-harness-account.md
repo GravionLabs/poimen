@@ -45,6 +45,8 @@ A terminal maps to an account through its harness and its account setting (ADR 0
 A terminal of Claude without an account is on the default login, the account named `default` (`~/.claude`, no `CLAUDE_CONFIG_DIR`); it gets readings like a named account (amended in #1509).
 A terminal whose harness has no account, or whose account has no config directory, is unmapped: it is never gated and never paused, and the UI says so.
 The default login of a harness other than Claude stays unmapped until its source exists (#1514).
+Amendment (#1514): the default Copilot login is mapped; its source is the premium request quota of GitHub, its monthly window uses the 7-day thresholds, and a reading names its harness.
+Named Copilot accounts stay unmapped.
 The mapping is computed by the server when the terminal starts; it is not stored in the pane itself.
 
 ### Stages and default thresholds

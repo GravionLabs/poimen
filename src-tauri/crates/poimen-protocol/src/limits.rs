@@ -7,12 +7,25 @@ use serde::{Deserialize, Serialize};
 /// The account the default login of a harness goes by (no `CLAUDE_CONFIG_DIR`, `~/.claude`).
 pub const DEFAULT_ACCOUNT: &str = "default";
 
+/// The harnesses with a limit source (#1514). Their accounts are apart: both have a `default`.
+pub const CLAUDE_AGENT: &str = "claude";
+pub const COPILOT_AGENT: &str = "copilot";
+
+/// The harness of a reading of an older server, which read Claude only.
+fn claude_agent() -> String {
+    CLAUDE_AGENT.to_owned()
+}
+
 /// The use of one limit window of an account, as last read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitReading {
+    /// The harness of the account: `claude` (also when absent) or `copilot`.
+    #[serde(default = "claude_agent")]
+    pub agent: String,
     pub account: String,
-    /// `five_hour`, `seven_day`, `seven_day_opus` or `seven_day_sonnet`.
+    /// `five_hour`, `seven_day`, `seven_day_opus` or `seven_day_sonnet` of Claude,
+    /// `premium_monthly` of Copilot.
     pub window: String,
     /// Used share 0 to 1; absent when the provider did not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -28,6 +41,9 @@ pub struct LimitReading {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountLimits {
+    /// As [`LimitReading::agent`].
+    #[serde(default = "claude_agent")]
+    pub agent: String,
     pub account: String,
     /// The windows of the last success; kept when a later request fails. Empty before one.
     #[serde(default)]
@@ -37,11 +53,21 @@ pub struct AccountLimits {
     pub error: Option<String>,
 }
 
-/// Result of `limits.get`: the accounts read so far, by name.
+/// Result of `limits.get`: the accounts read so far, by harness and name. Claude's come first, so
+/// an older client that looks an account up by name alone finds Claude's.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LimitsSnapshot {
     #[serde(default)]
     pub accounts: Vec<AccountLimits>,
+}
+
+impl LimitsSnapshot {
+    /// The account `account` of the harness `agent`.
+    pub fn find(&self, agent: &str, account: &str) -> Option<&AccountLimits> {
+        self.accounts
+            .iter()
+            .find(|a| a.agent == agent && a.account == account)
+    }
 }
 
 /// Params of `limits.hold` (#1511): the pause hook of the Claude agent in `terminal_id` asks whether
@@ -108,6 +134,25 @@ mod tests {
             serde_json::from_str::<LimitsSnapshot>("{}").unwrap(),
             LimitsSnapshot::default()
         );
+    }
+
+    #[test]
+    fn a_reading_carries_its_harness_and_one_without_is_claude() {
+        let s: LimitsSnapshot = serde_json::from_str(
+            r#"{"accounts":[{"account":"default"},{"agent":"copilot","account":"default","readings":[{"agent":"copilot","account":"default","window":"premium_monthly","utilization":0.13,"resetsAt":"2027-01-01T00:00:00Z","readAt":5}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            s.find(CLAUDE_AGENT, DEFAULT_ACCOUNT).unwrap().agent,
+            "claude"
+        );
+        let copilot = s.find(COPILOT_AGENT, DEFAULT_ACCOUNT).unwrap();
+        assert_eq!(copilot.readings[0].agent, "copilot");
+        assert_eq!(copilot.readings[0].window, "premium_monthly");
+        assert!(s.find(COPILOT_AGENT, "work").is_none());
+        let wire = serde_json::to_value(&s).unwrap();
+        assert_eq!(wire["accounts"][1]["agent"], "copilot");
+        assert_eq!(wire["accounts"][1]["readings"][0]["agent"], "copilot");
     }
 
     #[test]

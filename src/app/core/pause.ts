@@ -17,6 +17,7 @@ const WINDOWS: Record<string, string> = {
   seven_day: "7d",
   seven_day_opus: "7d Opus",
   seven_day_sonnet: "7d Sonnet",
+  premium_monthly: "premium",
 };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

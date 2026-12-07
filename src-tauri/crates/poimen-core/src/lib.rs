@@ -14,6 +14,7 @@ pub mod board_lanes;
 pub mod branch_worktree;
 pub mod check_log;
 pub mod copilot;
+pub mod copilot_quota;
 pub mod detect;
 pub mod finished_worktree;
 pub mod git;
