@@ -1,18 +1,13 @@
-<div
-  class="resizer"
-  role="separator"
-  aria-orientation="horizontal"
-  aria-label="Resize panel"
-  tabindex="0"
-  [attr.aria-valuenow]="ui.panelHeight()"
-  [attr.aria-valuemin]="minHeight"
-  [attr.aria-valuemax]="maxHeight"
-  (pointerdown)="dragStart($event)"
-  (pointermove)="dragMove($event)"
-  (pointerup)="dragEnd($event)"
-  (pointercancel)="dragEnd($event)"
-  (keydown)="resizeKey($event)"
-></div>
+<hx-splitter
+  orientation="horizontal"
+  inverse
+  label="Resize panel"
+  [value]="ui.panelHeight()"
+  [min]="minHeight"
+  [max]="maxHeight"
+  [step]="10"
+  (valueChange)="ui.setPanelHeight($event)"
+/>
 <header class="head">
   <div class="tabs" role="tablist" aria-label="Panel">
     @for (tab of tabs; track tab[0]) {

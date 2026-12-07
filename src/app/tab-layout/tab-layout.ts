@@ -17,7 +17,7 @@ import { type Mode } from "../core/backend";
 import { paneEditorUnavailable } from "../core/pane-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
+import { SplitLayout } from "../ui/split-layout/split-layout";
 import { TerminalView } from "../terminal-view/terminal-view";
 
 export type PaneMenuAction = "open-editor" | "split-right" | "split-down" | "restart" | "close";
@@ -45,14 +45,14 @@ export function focusDelta(
 }
 
 /**
- * The split tree of one tab: one `terminal-view` per leaf, nested `app-split-pane`s for the
+ * The split tree of one tab: one `terminal-view` per leaf, nested `app-split-layout`s for the
  * splits (direction and ratio from the tree). The focused leaf gets the wanted mode, the others
  * observe; every leaf keeps its own stream and size. Decorator inputs: the specs run without the
  * Angular compiler transform.
  */
 @Component({
   selector: "app-tab-layout",
-  imports: [ContextMenu, NgTemplateOutlet, SplitPane, TerminalView],
+  imports: [ContextMenu, NgTemplateOutlet, SplitLayout, TerminalView],
   templateUrl: "./tab-layout.html",
   styleUrl: "./tab-layout.css",
   changeDetection: ChangeDetectionStrategy.OnPush,

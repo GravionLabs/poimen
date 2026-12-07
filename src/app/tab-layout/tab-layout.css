@@ -5,12 +5,6 @@
   display: flex;
 }
 
-app-split-pane {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-}
-
 .leaf {
   flex: 1 1 0;
   min-width: 0;

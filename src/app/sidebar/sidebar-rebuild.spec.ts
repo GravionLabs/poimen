@@ -7,8 +7,6 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { SpaceNode } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { SpaceRebuild, type RebuildMark } from "../core/space-rebuild";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
-import { SplitPaneStub } from "../ui/helix-candidates/split-pane/split-pane.testing";
 import { Sidebar } from "./sidebar";
 import { inlineSpaceCard } from "./space-card.mock";
 
@@ -48,10 +46,6 @@ async function setup(marks: Record<string, RebuildMark>, spaces: SpaceNode[]) {
       styleUrl: undefined,
       template: readFileSync("src/app/sidebar/sidebar.html", "utf8"),
     },
-  });
-  TestBed.overrideComponent(Sidebar, {
-    remove: { imports: [SplitPane] },
-    add: { imports: [SplitPaneStub] },
   });
   const fixture = TestBed.createComponent(Sidebar);
   fixture.detectChanges();
