@@ -399,6 +399,7 @@ pub async fn resolve_file_links(dir: String, paths: Vec<String>) -> Vec<Option<F
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     #[test]
     fn setting_is_a_preset_or_an_argv() {
@@ -447,7 +448,7 @@ mod tests {
     #[test]
     fn programs_are_found_on_the_given_path_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("poimen-editor-{}", std::process::id()));
+        let dir = TestDir::new("poimen-editor-");
         std::fs::create_dir_all(&dir).unwrap();
         let bin = dir.join("zed");
         std::fs::write(&bin, "#!/bin/sh\n").unwrap();
@@ -458,7 +459,6 @@ mod tests {
         let found = detect(&search);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, "zed");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn only_existing_files_resolve() {
-        let dir = std::env::temp_dir().join(format!("poimen-links-{}", std::process::id()));
+        let dir = TestDir::new("poimen-links-");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/a.ts"), "x").unwrap();
         let d = dir.to_string_lossy().into_owned();
@@ -490,7 +490,6 @@ mod tests {
             resolve_file("/elsewhere", "~/src/a.ts", Some(&dir)),
             Some(dir.join("src/a.ts"))
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

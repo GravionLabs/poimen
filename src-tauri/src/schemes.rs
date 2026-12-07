@@ -40,10 +40,10 @@ pub fn watch(home: &Path, interval: Duration, emit: impl Fn(&Schemes)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-schemes-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn temp_dir(tag: &str) -> TestDir {
+        let dir = TestDir::new(&format!("poimen-schemes-{tag}-"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

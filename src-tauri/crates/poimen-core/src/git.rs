@@ -336,6 +336,7 @@ pub fn base_ref(dir: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     #[test]
     fn parses_a_branch_in_the_main_checkout() {
@@ -400,8 +401,7 @@ mod tests {
 
     #[test]
     fn a_linked_worktree_shares_the_common_dir_of_its_main_checkout() {
-        let tmp = std::env::temp_dir().join(format!("poimen-git-709-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
+        let tmp = TestDir::new("poimen-git-709-");
         let main = tmp.join("main");
         let wt = tmp.join("wt");
         std::fs::create_dir_all(&main).unwrap();
@@ -425,7 +425,6 @@ mod tests {
         );
         let a = info(main.to_str().unwrap()).unwrap();
         let b = info(wt.to_str().unwrap()).unwrap();
-        let _ = std::fs::remove_dir_all(&tmp);
         assert!(!a.worktree && b.worktree);
         assert_eq!(a.common_dir, b.common_dir);
         assert!(a.common_dir.ends_with(".git"));
@@ -594,9 +593,6 @@ mod tests {
     mod repo {
         use super::*;
         use std::path::{Path, PathBuf};
-        use std::sync::atomic::{AtomicU32, Ordering};
-
-        static N: AtomicU32 = AtomicU32::new(0);
 
         fn run(dir: &Path, args: &[&str]) {
             let out = crate::gui_path::command("git")
@@ -616,22 +612,16 @@ mod tests {
         /// A clone `app` of a bare origin whose only branch is `main`, plus `release/next`
         /// when asked; `app` has `main` checked out.
         struct Fixture {
-            base: PathBuf,
+            _dir: TestDir,
             repo: PathBuf,
         }
 
         impl Fixture {
             fn new(release_next: bool) -> Self {
-                let base = std::env::temp_dir().join(format!(
-                    "poimen-git-{}-{}",
-                    std::process::id(),
-                    N.fetch_add(1, Ordering::SeqCst)
-                ));
-                let _ = std::fs::remove_dir_all(&base);
-                std::fs::create_dir_all(&base).unwrap();
+                let dir = TestDir::new("poimen-git-");
                 // Windows canonicalizes to `\\?\C:\...`, which git reads as a host name.
                 let base = PathBuf::from(
-                    base.canonicalize()
+                    dir.canonicalize()
                         .unwrap()
                         .to_string_lossy()
                         .trim_start_matches(r"\\?\"),
@@ -654,17 +644,11 @@ mod tests {
                 }
                 run(&base, &["clone", origin.to_str().unwrap(), "app"]);
                 let repo = base.join("app");
-                Self { base, repo }
+                Self { _dir: dir, repo }
             }
 
             fn dir(&self) -> &str {
                 self.repo.to_str().unwrap()
-            }
-        }
-
-        impl Drop for Fixture {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.base);
             }
         }
 

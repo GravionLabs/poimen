@@ -213,6 +213,7 @@ pub fn load<R: Runner + Sync>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     fn repo() -> Repo {
         Repo {
@@ -346,7 +347,8 @@ mod tests {
                 std::time::Duration::from_secs(1)
             }
         }
-        let client = Client::new(&Broken, std::env::temp_dir().join("poimen-branches-test"));
+        let cache = TestDir::new("poimen-branches-");
+        let client = Client::new(&Broken, cache.to_path_buf());
         assert_eq!(
             load_repo(&client, &repo(), &names(&["feat/a"])),
             Err(GhError::GhMissing)

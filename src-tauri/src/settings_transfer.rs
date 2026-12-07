@@ -699,6 +699,7 @@ pub fn import_apply(home: &Path, path: &Path, mode: Mode, scope: Scope) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
 
     fn obj(v: Value) -> Map<String, Value> {
@@ -716,10 +717,8 @@ mod tests {
         list.iter().map(|r| r.path.as_str()).collect()
     }
 
-    fn temp_home(name: &str) -> std::path::PathBuf {
-        let home =
-            std::env::temp_dir().join(format!("poimen-transfer-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+    fn temp_home(name: &str) -> TestDir {
+        let home = TestDir::new(&format!("poimen-transfer-{name}-"));
         std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
         home
     }

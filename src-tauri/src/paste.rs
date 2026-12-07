@@ -102,11 +102,10 @@ pub fn paste_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-paste-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        dir
+    fn temp(name: &str) -> TestDir {
+        TestDir::new(&format!("poimen-paste-{name}-"))
     }
 
     fn at(ms: u64) -> SystemTime {

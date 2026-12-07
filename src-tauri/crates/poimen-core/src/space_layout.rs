@@ -204,6 +204,7 @@ pub fn plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     const ROOT: &str = "/work/app";
 
@@ -272,13 +273,11 @@ mod tests {
 
     #[test]
     fn load_of_a_missing_file_is_the_default() {
-        let home = std::env::temp_dir().join(format!("poimen-space-layout-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-space-layout-");
         assert_eq!(UserSpaces::load(&home), UserSpaces::default());
         std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
         std::fs::write(config_path(&home), r#"{"trustedProjects": {"/r": "h"}}"#).unwrap();
         assert_eq!(UserSpaces::load(&home).trusted.len(), 1);
-        std::fs::remove_dir_all(&home).unwrap();
     }
 
     fn template(agent: &str, layout: Option<Layout>) -> Template {
@@ -468,8 +467,7 @@ mod tests {
 
     #[test]
     fn inputs_take_the_template_layout_over_default_and_nothing_is_rewritten() {
-        let home = std::env::temp_dir().join(format!("poimen-609-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-609-");
         std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
         let text = r#"{"spaces": {"layout": {"panes": [{"name": "legacy"}]}},
             "layouts": [{"name": "review", "tabs": [{"name": "r"}]}],
@@ -482,6 +480,5 @@ mod tests {
         let (_, l, _) = inputs("/elsewhere", &u, None, |_| true);
         assert_eq!(l.unwrap().tabs[0].name.as_deref(), Some("legacy"));
         assert_eq!(std::fs::read_to_string(config_path(&home)).unwrap(), text);
-        std::fs::remove_dir_all(&home).unwrap();
     }
 }

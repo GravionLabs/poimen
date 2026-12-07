@@ -267,6 +267,7 @@ pub fn machine_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
 
     fn msg() -> Message {
@@ -340,7 +341,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_command_runs_with_the_text_and_a_failure_or_a_hang_is_an_error() {
-        let dir = std::env::temp_dir().join(format!("poimen-notify-{}", std::process::id()));
+        let dir = TestDir::new("poimen-notify-");
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("out");
         let ok = Hook {

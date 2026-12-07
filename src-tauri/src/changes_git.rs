@@ -327,10 +327,8 @@ pub async fn changes_push(dir: String) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static N: AtomicU32 = AtomicU32::new(0);
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
@@ -350,19 +348,14 @@ mod tests {
     /// A bare `origin` and a clone `app` with one commit on `main`, on branch `feat/x`.
     struct Fixture {
         base: PathBuf,
+        _dir: TestDir,
         app: PathBuf,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-changes-git-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(&base).unwrap();
-            let base = base.canonicalize().unwrap();
+            let dir = TestDir::new("poimen-changes-git-");
+            let base = dir.to_path_buf();
             git(&base, &["init", "--bare", "-b", "main", "origin.git"]);
             let origin = base.join("origin.git");
             git(&base, &["init", "-b", "main", "app"]);
@@ -375,17 +368,15 @@ mod tests {
             git(&app, &["add", "."]);
             git(&app, &["commit", "-m", "init"]);
             git(&app, &["checkout", "-b", "feat/x"]);
-            Self { base, app }
+            Self {
+                base,
+                _dir: dir,
+                app,
+            }
         }
 
         fn top(&self) -> &str {
             self.app.to_str().unwrap()
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

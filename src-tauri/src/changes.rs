@@ -399,10 +399,8 @@ mod tests {
     use super::*;
     use crate::changes_content::MAX_CONTENT;
     use crate::changes_files::{MAX_COMMENTS, write_ci_log_in, write_comments_in};
+    use crate::test_dir::TestDir;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static N: AtomicU32 = AtomicU32::new(0);
 
     fn run(dir: &Path, args: &[&str]) {
         let out = crate::gui_path::command("git")
@@ -423,19 +421,15 @@ mod tests {
     /// feature branch.
     struct Fixture {
         base: PathBuf,
+        _dir: TestDir,
         app: PathBuf,
     }
 
     impl Fixture {
         fn new(release_next: bool) -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-changes-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&base);
+            let dir = TestDir::new("poimen-changes-");
+            let base = dir.to_path_buf();
             std::fs::create_dir_all(base.join("seed")).unwrap();
-            let base = base.canonicalize().unwrap();
             let seed = base.join("seed");
             let origin = base.join("origin.git");
             run(&base, &["init", "--bare", "-b", "main", "origin.git"]);
@@ -460,7 +454,11 @@ mod tests {
             run(&base, &["clone", origin.to_str().unwrap(), "app"]);
             let app = base.join("app");
             run(&app, &["checkout", "-b", "feat/x"]);
-            Self { base, app }
+            Self {
+                base,
+                _dir: dir,
+                app,
+            }
         }
 
         fn dir(&self) -> String {
@@ -474,12 +472,6 @@ mod tests {
                 .into_iter()
                 .map(|f| (f.path.clone(), f))
                 .collect()
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

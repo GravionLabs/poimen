@@ -333,6 +333,7 @@ pub fn suggest_title<R: Runner>(client: &Client<R>, root: &str) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
 
     const FIXTURE: &str = include_str!("../fixtures/github-milestones.json");
@@ -627,13 +628,13 @@ mod tests {
 
     #[test]
     fn a_write_runs_through_the_client_and_a_failure_is_an_error() {
-        let dir = std::env::temp_dir().join(format!("poimen-ms-{}", std::process::id()));
+        let dir = TestDir::new("poimen-ms-");
         let ok = Fake {
             calls: Default::default(),
             code: 0,
             stdout: "{}".into(),
         };
-        let client = Client::new(&ok, dir.clone());
+        let client = Client::new(&ok, dir.to_path_buf());
         // `run_write` resolves the repository from a git directory; use the argv path directly.
         let argv = write_argv(&repo(), &MilestoneWrite::Close { number: 2 }).unwrap();
         client.mutate(&repo(), &argv).unwrap();
@@ -643,7 +644,7 @@ mod tests {
             code: 1,
             stdout: String::new(),
         };
-        let client = Client::new(&bad, dir);
+        let client = Client::new(&bad, dir.to_path_buf());
         assert!(client.mutate(&repo(), &argv).is_err());
         assert!(
             run_write(

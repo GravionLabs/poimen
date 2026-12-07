@@ -132,26 +132,16 @@ mod tests {
   assert.equal(leaksTempDirs(leak.replace("create_dir_all(&dir)", 'write(&dir, "")')), true);
 });
 
-test("a TempDir or TestDir guard or a removal is not a leak", () => {
+test("a TempDir or TestDir guard is not a leak", () => {
   const guarded = `#[cfg(test)]
 mod tests {
     fn temp() -> tempfile::TempDir {
-        std::fs::create_dir_all(std::env::temp_dir().join("a")).unwrap();
+        std::fs::write(a_file_below(std::env::temp_dir()), "").unwrap();
         tempfile::tempdir().unwrap()
     }
 }`;
   assert.equal(leaksTempDirs(guarded), false);
   assert.equal(leaksTempDirs(guarded.replace("tempfile::TempDir", "TestDir")), false);
-  const removed = `#[cfg(test)]
-mod tests {
-    #[test]
-    fn t() {
-        let dir = std::env::temp_dir().join("a");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}`;
-  assert.equal(leaksTempDirs(removed), false);
 });
 
 test("an integration test may not make a temp path of its own, also with a removal or a guard", () => {
@@ -167,6 +157,35 @@ test("an integration test may not make a temp path of its own, also with a remov
   assert.equal(leaksTempDirs(tmp, "src-tauri/crates/poimen-console/tests/a.rs"), true);
   const guarded = `fn t() { let dir = ServerDir::new("a-"); let cwd = std::env::temp_dir(); }`;
   assert.equal(leaksTempDirs(guarded, "src-tauri/crates/poimen-server/tests/a.rs"), false);
+});
+
+test("a unit test may not make a temp path of its own, also with a removal after use", () => {
+  const removed = `fn prod() {}
+#[cfg(test)]
+mod tests {
+    fn t() {
+        let dir = std::env::temp_dir().join("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(dir.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}`;
+  assert.equal(leaksTempDirs(removed, "src-tauri/src/a.rs"), true);
+  // A `*_tests.rs` file has no `#[cfg(test)]` of its own.
+  const own = `fn t() { let d = std::env::temp_dir().join("a"); }`;
+  assert.equal(leaksTempDirs(own, "src-tauri/src/a_tests.rs"), true);
+});
+
+test("a test-only declaration does not turn the production code after it into test code", () => {
+  const prod = `#[cfg(test)]
+mod fake;
+#[cfg(test)]
+use fake::Fake;
+fn cache() -> PathBuf { std::env::temp_dir().join("x") }
+#[cfg(test)]
+#[path = "a_tests.rs"]
+mod tests;`;
+  assert.equal(leaksTempDirs(prod, "src-tauri/src/lib.rs"), false);
 });
 
 test("production code that names temp_dir() and creates files is not a leak", () => {

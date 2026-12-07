@@ -854,15 +854,14 @@ pub use poimen_client::ssh::ssh_args;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
     use std::collections::VecDeque;
-    use std::path::PathBuf;
     use std::sync::atomic::AtomicU32;
 
     #[test]
     fn ssh_hosts_marks_configured_and_keeps_only_names() {
-        let home = std::env::temp_dir().join(format!("poimen-sshhosts-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-sshhosts-");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
         std::fs::write(
             home.join(".ssh/config"),
@@ -887,13 +886,10 @@ mod tests {
         let json = serde_json::to_string(&hosts).unwrap();
         assert!(!json.contains("1.2.3.4") && !json.contains("key"));
         assert!(ssh_hosts(&home.join("none"), &configured).is_empty());
-        let _ = std::fs::remove_dir_all(&home);
     }
 
-    fn home_with(config: &str, tag: &str) -> PathBuf {
-        let home =
-            std::env::temp_dir().join(format!("poimen-machines-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+    fn home_with(config: &str, tag: &str) -> TestDir {
+        let home = TestDir::new(&format!("poimen-machines-{tag}-"));
         let path = poimen_core::settings::config_path(&home);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, config).unwrap();
@@ -966,8 +962,7 @@ mod tests {
 
     #[test]
     fn save_creates_the_file_and_reports_fields() {
-        let home = std::env::temp_dir().join(format!("poimen-machines-new-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-machines-new-");
         save_machine(&home, None, "box", "box", "").unwrap();
         assert!(config_of(&home).contains("\"machines\""));
         let errors = save_machine(&home, None, "", "-o", "~/{org}").unwrap_err();
@@ -980,7 +975,6 @@ mod tests {
         let errors = save_machine(&home, Some("gone"), "n", "x", "").unwrap_err();
         assert_eq!(errors[0].field, None);
         assert_eq!(config_of(&home), before);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     fn parsed(value: Value) -> (Vec<MachineConfig>, Vec<String>) {

@@ -434,12 +434,8 @@ mod tests {
     fn the_command_is_found_only_on_the_path() {
         assert!(available_in(&path_with_loop().1));
         assert!(!available_in(NOTHING));
-        assert!(!available_in(
-            std::env::temp_dir()
-                .join("poimen-deliver-nothing-here")
-                .to_str()
-                .unwrap()
-        ));
+        let dir = TestDir::new("poimen-deliver-");
+        assert!(!available_in(dir.join("nothing-here").to_str().unwrap()));
     }
 
     #[test]
