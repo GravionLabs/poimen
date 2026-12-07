@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from "@angular/core";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton } from "@gravionlabs/helix-ui";
 import { ClaudeLimits, type PausedPane } from "../../core/claude-limits";
 import { SpaceActions } from "../../core/space-actions";
 
 /** The banner of a paused terminal (#1512): why, until when, and Continue to release it early. */
 @Component({
   selector: "app-pause-banner",
-  imports: [HxButton, HxTooltip],
+  imports: [HxButton],
   templateUrl: "./pause-banner.html",
   styles: `
     .view-banner {
