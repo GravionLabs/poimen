@@ -267,26 +267,42 @@ fn only_the_controller_sends_input_and_sets_the_size() {
 
     controller.input("hello\n").unwrap();
     controller.resize(100, 30).unwrap();
-    for a in [&mut controller, &mut observer] {
-        let mut out = Vec::new();
-        read_until(a, &mut out, |e, _| {
-            matches!(
-                e,
-                Event::TerminalResized {
-                    cols: 100,
-                    rows: 30,
-                    ..
-                }
-            )
-        });
-    }
+    // The observer's output is kept across both waits: the echo of "hello" may arrive before
+    // the resize record, and a fresh buffer per wait would throw it away.
+    let mut controller_out = Vec::new();
+    let mut observer_out = Vec::new();
+    read_until(&mut controller, &mut controller_out, |e, _| {
+        matches!(
+            e,
+            Event::TerminalResized {
+                cols: 100,
+                rows: 30,
+                ..
+            }
+        )
+    });
+    read_until(&mut observer, &mut observer_out, |e, _| {
+        matches!(
+            e,
+            Event::TerminalResized {
+                cols: 100,
+                rows: 30,
+                ..
+            }
+        )
+    });
     let listed = f.client.list_terminals(None).unwrap();
     assert_eq!((listed[0].cols, listed[0].rows), (100, 30));
     // The echo of the controller's input reaches the observer too, the refused input never
     // reached the terminal.
-    let mut out = Vec::new();
-    read_until(&mut observer, &mut out, |_, out| contains(out, "hello"));
-    assert!(!contains(&out, "nope"));
+    // The echo may already sit in the buffer from the resize wait; `read_until` only checks
+    // the predicate after it reads a record.
+    if !contains(&observer_out, "hello") {
+        read_until(&mut observer, &mut observer_out, |_, out| {
+            contains(out, "hello")
+        });
+    }
+    assert!(!contains(&observer_out, "nope"));
 }
 
 #[test]
