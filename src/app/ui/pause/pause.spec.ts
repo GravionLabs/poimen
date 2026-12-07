@@ -53,7 +53,8 @@ describe("pause banner (#1512)", () => {
   it("says why and until when, and releases the terminal once", async () => {
     const { release, fail } = configure();
     const { fixture, el, button } = banner();
-    expect(el.querySelector("span")!.textContent).toBe(
+    expect(el.querySelector("hx-message")!.getAttribute("role")).toBe("status");
+    expect(el.querySelector("hx-message .text")!.textContent!.trim()).toBe(
       `Agent ${TEXT}. After Continue it is not held again until the limit resets.`,
     );
     expect(button.textContent!.trim()).toBe("Continue");

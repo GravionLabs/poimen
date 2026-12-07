@@ -1,14 +1,18 @@
-<div class="view-banner" role="status">
-  <span>Agent {{ text }}. After Continue it is not held again until the limit resets.</span>
-  <button
-    hx-button
-    type="button"
-    variant="outlined"
-    severity="secondary"
-    size="small"
-    [disabled]="busy()"
-    (click)="release()"
-  >
-    Continue
-  </button>
-</div>
+<hx-message severity="warn" size="small">
+  <span class="body">
+    <span class="text"
+      >Agent {{ text }}. After Continue it is not held again until the limit resets.</span
+    >
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      [disabled]="busy()"
+      (click)="release()"
+    >
+      Continue
+    </button>
+  </span>
+</hx-message>
