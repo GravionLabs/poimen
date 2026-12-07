@@ -17,6 +17,7 @@ use std::time::Duration;
 pub mod agent;
 #[cfg(test)]
 mod connector_tests;
+mod machine_requests;
 pub mod pipe;
 mod repos;
 mod run_requests;
@@ -29,12 +30,12 @@ mod test_socket;
 pub mod transport;
 pub use poimen_protocol as protocol;
 use poimen_protocol::{
-    AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event,
-    MachineCheckResult, PingResult, Request, ServerLine, SetColors, Space, SpaceApplyLayout,
-    SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceList, Tab, TabClose,
-    TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TabSplit, TaskIssue, Terminal,
-    TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput, TerminalRename,
-    TerminalResize, WorktreeCleanup, WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
+    AgentTranscript, AgentTranscriptResult, AttachMode, AttachResult, ErrorCode, Event, PingResult,
+    Request, ServerLine, SetColors, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose,
+    SpaceCreate, SpaceCreateResult, SpaceList, Tab, TabClose, TabCreate, TabFocus, TabMove,
+    TabRename, TabResizeSplit, TabSplit, TaskIssue, Terminal, TerminalAttach, TerminalClose,
+    TerminalCreate, TerminalDetach, TerminalInput, TerminalRename, TerminalResize, WorktreeCleanup,
+    WorktreeCleanupResult, WorktreeCreate, WorktreeCreateResult,
 };
 use serde_json::{Value, json};
 
@@ -368,12 +369,6 @@ impl Client {
             None => result,
         };
         serde_json::from_value(value).map_err(|e| ClientError::Protocol(format!("{method}: {e}")))
-    }
-
-    /// `machine.check`: what the machine of this server has for tasks, per check. A server that
-    /// predates it answers `unknown_method`.
-    pub fn machine_check(&self) -> Result<MachineCheckResult, ClientError> {
-        self.typed("machine.check", Value::Null, None)
     }
 
     /// `agent.transcript` (#698): the updates the agent transcript of `terminal_id` gained since

@@ -27,6 +27,7 @@ import {
 import type { LimitsItem } from "../core/claude-limits";
 import type { ScheduleHint } from "../core/schedules-model";
 import { densityFlags, nextLevel, shortRuns, type DensityLevel } from "./status-density";
+import { FileTransfers } from "../core/file-transfers";
 import { TaskProgress } from "../task-progress/task-progress";
 
 /** Room per item beyond its measured width (the gap between items) and the bar's own padding. */
@@ -130,6 +131,9 @@ export class StatusBar {
   readonly schedules = input<ScheduleHint | null>(null);
   /** The schedule hint was clicked. */
   readonly showSchedules = output<void>();
+
+  /** The files on their way to a remote machine (#1013); `null` hides it. */
+  protected readonly transfer = inject(FileTransfers).label;
 
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

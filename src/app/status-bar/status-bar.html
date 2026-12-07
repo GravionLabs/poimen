@@ -100,6 +100,9 @@
       }
     </hx-status-item>
   }
+  @if (transfer(); as text) {
+    <hx-status-item slot="start" class="transfer" data-testid="transfer">{{ text }}</hx-status-item>
+  }
   @if (notice(); as text) {
     <hx-status-item slot="start" [announce]="true" tone="warn" class="notice" [title]="text">
       {{ text }}

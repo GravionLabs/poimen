@@ -47,6 +47,7 @@ mod project_edit;
 mod pull_request;
 mod pull_stack;
 mod quit;
+mod remote_files;
 mod remote_runs;
 mod remote_source;
 mod remote_transcripts;

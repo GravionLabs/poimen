@@ -2037,7 +2037,7 @@ mod tests {
         let info = backend.info().unwrap();
         assert_eq!(
             (info.version.as_str(), info.protocol, info.supported),
-            ("0.9.0", Some(15), 15)
+            ("0.9.0", Some(16), 16)
         );
     }
 

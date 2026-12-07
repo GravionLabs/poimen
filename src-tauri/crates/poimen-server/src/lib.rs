@@ -16,6 +16,7 @@ mod confirm;
 pub mod copilot;
 mod create;
 mod emulator;
+mod file_write;
 mod finished;
 pub mod gemini;
 mod hex_color;
@@ -805,15 +806,6 @@ impl Server {
         &self.shared.socket
     }
 
-    /// The silent sweep (#898) as a function of `(now_ms, minutes)` (`minutes` is
-    /// `agents.silentAfter`); for tests, which have no clock to wait for and give `serve` the
-    /// server.
-    #[doc(hidden)]
-    pub fn silent_sweep(&self) -> impl Fn(u64, u64) + Send + Sync + 'static {
-        let shared = Arc::clone(&self.shared);
-        move |now_ms, minutes| shared.mark_silent(now_ms, minutes)
-    }
-
     /// Sets what runs after a `server.shutdown` ended the terminals and removed the socket; the
     /// `poimen-server` binary exits the process there. Without it the server only stops serving
     /// its terminals (tests use this to observe a shutdown without ending their process).
@@ -838,6 +830,7 @@ impl Server {
                 thread::sleep(hibernate::SWEEP);
                 hibernation.hibernate_sweep(now_millis());
                 resources::ensure(&hibernation);
+                hibernation.file_sweep();
             }
         });
         awake::spawn_sweeper(&self.shared);
@@ -1106,6 +1099,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
+        "file.write" => file_write::file_write(shared, parsed(request)?),
         m if m.starts_with("scripts.") => scripts::dispatch(shared, request),
         "space.list" => {
             let inner = lock(&shared.inner);
