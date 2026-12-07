@@ -19,6 +19,7 @@ import {
   HxTag,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
+import { BotDialogState } from "../bot-dialog/bot-dialog-state";
 import { EditorTabs } from "../core/editor-tabs";
 import { Machines, type MachineStatus } from "../core/machines";
 import {
@@ -130,6 +131,7 @@ export class ScriptsView {
   private readonly actions = inject(SpaceActions);
   private readonly install = inject(ServerInstall);
   protected readonly state = inject(ScriptEditorState);
+  protected readonly bots = inject(BotDialogState);
 
   protected readonly creating = signal<NewScript | null>(null);
   /** The places a new script can go: the project needs a space on this machine. */

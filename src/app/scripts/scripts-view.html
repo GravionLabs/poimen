@@ -17,6 +17,17 @@
       <button
         type="button"
         hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        data-testid="new-bot"
+        (click)="bots.ask()"
+      >
+        New bot…
+      </button>
+      <button
+        type="button"
+        hx-button
         size="small"
         data-testid="new-script"
         [disabled]="!list()"
