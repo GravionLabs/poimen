@@ -150,10 +150,15 @@ fn bridge_through(shell: &str) {
         assert!(Instant::now() < deadline, "the bridge outlived its session");
         thread::yield_now();
     }
-    let end = session.lines.recv_timeout(WAIT);
+    // Events the subscription got before the end come first.
+    let end = loop {
+        if let Err(end) = session.lines.recv_timeout(WAIT) {
+            break end;
+        }
+    };
     assert_eq!(
         end,
-        Err(RecvTimeoutError::Disconnected),
+        RecvTimeoutError::Disconnected,
         "the server holds the output of the session that started it"
     );
     // The end of file came while the server still runs.

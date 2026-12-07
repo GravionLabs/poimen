@@ -88,14 +88,28 @@ fn paths_are_written_with_the_separators_of_the_platform() {
 
 #[test]
 #[cfg(windows)]
-fn a_branch_named_like_a_device_gets_a_worktree() {
+fn a_task_titled_like_a_device_gets_a_worktree() {
     let (_tmp, repo) = repo();
-    let made = make(&repo, "nul", ".worktrees");
-    assert_eq!(made.branch, "nul");
+    // Not a branch `nul`: Git itself cannot store that ref on Windows.
+    run(&repo, &["branch", "task/7"]);
+    let issue = Issue {
+        nr: 7,
+        title: "nul".into(),
+        url: String::new(),
+    };
+    let made = ensure(
+        repo.to_str().unwrap(),
+        &issue,
+        "task/{nr}",
+        ".worktrees/{title}",
+    )
+    .unwrap();
+    assert_eq!(made.branch, "task/7");
     assert_eq!(
         PathBuf::from(&made.path),
         repo.join(".worktrees").join("nul-")
     );
+    assert!(repo.join(".worktrees").join("nul-").is_dir());
 }
 
 #[test]
