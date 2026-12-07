@@ -143,6 +143,10 @@ pub struct LimitsSpend {
     pub cost: f64,
     /// When the message was completed, milliseconds since the epoch; it counts in that period only.
     pub completed_at: u64,
+    /// The terminal of the opencode that wrote it, which is on this provider from then on (#1847).
+    /// Absent from an older hook.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<String>,
 }
 
 /// Why an agent is paused: the window at its threshold (the one that resets last).
@@ -262,6 +266,12 @@ mod tests {
         let p: LimitsSpend = from_value(json.clone()).unwrap();
         assert_eq!((p.cost, p.completed_at), (0.25, 5));
         assert_eq!(to_value(&p).unwrap(), json);
+        assert_eq!(p.terminal_id, None);
+        let mut full = json;
+        full["terminal_id"] = json!("t1");
+        let p: LimitsSpend = from_value(full.clone()).unwrap();
+        assert_eq!(p.terminal_id.as_deref(), Some("t1"));
+        assert_eq!(to_value(&p).unwrap(), full);
         assert!(from_value::<LimitsSpend>(json!({"message_id": "msg_1"})).is_err());
     }
 

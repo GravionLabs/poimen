@@ -28,7 +28,8 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
     let space_id = target.space_id.clone();
     // Before the user is asked and before anything is typed, slash commands included (#1804).
     if let Some(kind) = group::kind_of(target) {
-        limit_gate::check(client, env, kind, target.account.as_deref())?;
+        let argv = [kind.to_owned()];
+        limit_gate::check(client, env, &argv, target.account.as_deref())?;
     }
     let confirmed = !owns(client, env, terminal)
         && authorize(

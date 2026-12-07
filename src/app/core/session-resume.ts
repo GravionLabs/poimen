@@ -173,7 +173,8 @@ export class SessionResume {
     this.generation++;
     const { target } = dialog;
     // Sessions are local only, and a resume runs on the default account (#1804).
-    if (!(await this.gate.confirm([{ program: command.kind }]))) return undefined;
+    if (!(await this.gate.confirm([{ program: command.kind, args: command.args }])))
+      return undefined;
     try {
       let terminalId: string | null;
       if (target.kind === "pane") terminalId = target.paneId;

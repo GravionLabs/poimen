@@ -48,6 +48,7 @@ The default login of a harness other than Claude stays unmapped until its source
 Amendment (#1514): the default Copilot login is mapped; its source is the premium request quota of GitHub, its monthly window uses the 7-day thresholds, and a reading names its harness.
 Named Copilot accounts stay unmapped.
 Amendment (#1809): a budget of the user (`limits.budgets`) is a source too: the costs opencode reports per message add up per provider and day or month, kept in `spend.json` beside `server.json`, and are a window of the account `opencode`/`<provider>`; no stage acts on it yet.
+Amendment (#1847): the start gate and the signal stage act on it with the 7-day thresholds; a start is on the provider of its model, a running opencode on the one of its last reported message, and there is no pause for it.
 The mapping is computed by the server when the terminal starts; it is not stored in the pane itself.
 
 ### Stages and default thresholds
