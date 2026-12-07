@@ -46,7 +46,7 @@
           </details>
         }
         @case ("tool") {
-          <details class="tool" [class.error]="item.result?.isError">
+          <details class="tool">
             <summary>
               <span class="tool-name">{{ item.name }}</span>
               <span
@@ -56,9 +56,9 @@
                 >{{ summary(item.input) }}</span
               >
               @if (!item.result) {
-                <span class="pending">running</span>
+                <hx-tag severity="info">running</hx-tag>
               } @else if (item.result.isError) {
-                <span class="failed">error</span>
+                <hx-tag severity="danger">error</hx-tag>
               }
             </summary>
             <pre class="io">{{ item.input }}</pre>
@@ -88,12 +88,21 @@
   </div>
 }
 @if (blocked(); as status) {
-  <div class="blocked" role="status">
-    <span>The agent waits for you ({{ status }}). Answer in its terminal.</span>
-    <button type="button" hx-button size="small" (click)="paneChosen.emit(id())">
-      Show terminal
-    </button>
-  </div>
+  <hx-message class="blocked" severity="warn" size="small">
+    <span class="body">
+      <span>The agent waits for you ({{ status }}). Answer in its terminal.</span>
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="paneChosen.emit(id())"
+      >
+        Show terminal
+      </button>
+    </span>
+  </hx-message>
 }
 @if (pane(); as p) {
   <app-prompt-bar [pane]="p" />

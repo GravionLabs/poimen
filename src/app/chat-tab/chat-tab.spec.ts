@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, Input, signal } from "@angular/core
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
 import { qualifyId, type Terminal } from "../core/snapshot";
@@ -85,7 +85,15 @@ async function mount(
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
-      imports: [ChatMarkdown, HxButton, HxMessage, HxTooltip, StubLoadingRows, StubPromptBar],
+      imports: [
+        ChatMarkdown,
+        HxButton,
+        HxMessage,
+        HxTag,
+        HxTooltip,
+        StubLoadingRows,
+        StubPromptBar,
+      ],
       template: readFileSync("src/app/chat-tab/chat-tab.html", "utf8"),
     },
   });
@@ -194,12 +202,12 @@ describe("ChatTab (#1845)", () => {
 
   it("shows a blocked agent with a way to its terminal only", async () => {
     const { el, fixture, panes, settle, calls } = await mount(agent("t1"));
-    expect(el.querySelector(".blocked")).toBeNull();
+    expect(el.querySelector("hx-message")).toBeNull();
     panes.set(new Map([["t1", agent("t1", { agent_status: "blocked" })]]));
     await settle();
     const chosen = vi.fn();
     fixture.componentInstance.paneChosen.subscribe(chosen);
-    const banner = el.querySelector(".blocked")!;
+    const banner = el.querySelector("hx-message")!;
     expect(banner.textContent).toContain("blocked");
     expect(banner.querySelectorAll("button")).toHaveLength(1);
     banner.querySelector("button")!.click();

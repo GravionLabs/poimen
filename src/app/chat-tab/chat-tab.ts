@@ -13,7 +13,7 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
 import { chatItems } from "../core/chat-items";
 import { Machines } from "../core/machines";
 import {
@@ -43,7 +43,7 @@ export const OUTDATED_AFTER_MS = 1000;
  */
 @Component({
   selector: "app-chat-tab",
-  imports: [ChatMarkdown, HxButton, HxMessage, HxTooltip, LoadingRows, PromptBar],
+  imports: [ChatMarkdown, HxButton, HxMessage, HxTag, HxTooltip, LoadingRows, PromptBar],
   providers: [Subagents],
   templateUrl: "./chat-tab.html",
   styleUrl: "./chat-tab.css",
