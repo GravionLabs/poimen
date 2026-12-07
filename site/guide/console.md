@@ -36,7 +36,7 @@ tar -xzf poimen-server-0.32.1-x86_64-unknown-linux-musl.tar.gz -C ~/.local/bin
 nohup ~/.local/bin/poimen-server >/dev/null 2>&1 &
 ```
 
-The app can also install the server on a machine for you over ssh, see [Remote machines](/guide/remote-machines).
+The app can also install the server on a machine for you over ssh, see [Remote machines](/guide/remote-machines). It installs the console next to it when the release archive of the app's version holds one.
 
 ### Which server it talks to
 
@@ -45,6 +45,45 @@ Inside a poimen terminal the console uses the server of that terminal (`POIMEN_S
 ### Check the setup
 
 `poimen doctor` tells you what is missing. See [Doctor](#poimen-doctor).
+
+## Attach from a phone
+
+A phone with an ssh client is enough to watch and steer your agents. The console runs on the machine, the phone only shows it, and nothing listens on a new port. The phone must reach the machine's ssh server, for example in the same network or over your VPN.
+
+The examples call `.local/bin/poimen`, where **Install** of the app puts it: a command over ssh often does not have that directory on its `PATH`. With a package install write `poimen` instead; on the rc channel the name is `poimen-rc`.
+
+### Set up ssh
+
+**Termux** (Android):
+
+```sh
+pkg install openssh
+ssh-keygen -t ed25519
+ssh-copy-id me@devbox
+```
+
+**Blink Shell** (iOS, iPadOS): run `config`, create a key under the keys section and add your machine as a host that uses it (here `devbox`). Add the public key to `~/.ssh/authorized_keys` on the machine.
+
+In both apps you then connect with the same commands.
+
+### Open the TUI
+
+```sh
+ssh -t me@devbox .local/bin/poimen
+```
+
+`-t` gives the TUI a terminal. Press the [prefix](#keys) with the Ctrl key of the app's extra key row (`Ctrl`, then `b`); prefix `b` hides the sidebar, which helps on a narrow screen, and prefix `d` detaches. The focused pane takes the size of the phone while the TUI controls it. When the app on your desktop controls that terminal, the TUI only observes until you answer `take over?` with `y`. Detaching or losing the connection ends nothing.
+
+### List and prompt without the TUI
+
+```sh
+ssh me@devbox .local/bin/poimen ls
+ssh me@devbox '.local/bin/poimen prompt t36 "run the tests again"'
+```
+
+[`poimen ls`](#poimen-ls) shows the spaces, the terminal ids and which agent is blocked or done. [`poimen prompt`](#poimen-prompt) sends the next task to an idle agent and is refused while it is working or blocked; answer a blocked agent in the TUI.
+
+To hear about it without looking, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
 
 ## The TUI
 

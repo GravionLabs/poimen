@@ -26,6 +26,8 @@ export interface InstallPlan {
   host: string;
   /** The `agent-scripts` runner a script pane runs (ADR 0019). */
   agentScripts: string;
+  /** The `poimen` console, installed when the archive holds it. */
+  console: string;
   existing: string | null;
   steps: InstallStep[];
 }
@@ -86,6 +88,7 @@ function parsePlan(raw: unknown): InstallPlan | null {
     server: s("server"),
     host: s("host"),
     agentScripts: s("agentScripts"),
+    console: s("console"),
     existing: typeof r["existing"] === "string" ? r["existing"] : null,
     steps,
   };
