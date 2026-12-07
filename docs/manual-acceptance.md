@@ -5,9 +5,13 @@ the installed package: job objects and breakaway, elevated servers, PowerShell h
 AppImage mount, App Translocation of a moved app. CI has no desktop session, no real package mount
 and no user settings of Claude Code or Copilot CLI, so these checks stay manual.
 
-Run the checklist for every release, on the published build (the packages `release.yml` attaches to
-the GitHub release), not on a local build. Each section below is one OS and package. Items are
-numbered per section (for example `W-S-4`) so that a result and a bug can name the exact item.
+Run the checklist for every release beside the release PR, with `pnpm tauri dev` on `release/next`
+(see [Running with `tauri dev`](#running-with-tauri-dev)); no pre-release (RC) is built for it
+anymore (owner decision 2026-12-07). Items that need an installed package (install, signing, the
+staged server, updates, the CLI of a package, the AppImage mount, Homebrew, the archives) are
+checked on the published stable release after the merge; in the run before the merge mark them
+**not run** (reason: package). Each section below is one OS and package. Items are numbered per
+section (for example `W-S-4`) so that a result and a bug can name the exact item.
 
 Each item lists **Steps**, **Expected** and **Source**, the issue the check comes from. When a step
 names a path, use the path the app shows, not a guess.
@@ -26,47 +30,42 @@ names a path, use the path the app shows, not a guess.
    `[Bug] fix(backend): ...`) that names the item ID and the package. Link the bug from the comment.
    An item with a gap is not **pass**.
 5. The release counts as manually checked when every item is **pass** or has a linked bug.
-6. The RC test never blocks the release PR; its gaps are bugs (step 4).
+6. The test never blocks the release PR; its gaps are bugs (step 4).
 
 Keep the exact error text. For an elevated-server denial or a hook failure, paste the message as it
 was shown.
 
-## The RC next to the stable app
+## Running with `tauri dev`
 
-A pre-release (`v<version>-rc<nnn>`, a dispatch of `release.yml` on `release/next`) is built for
-the channel `rc` and installs as **Poimen RC** next to the stable poimen; the release test never
-replaces the working app. Install the RC next to the stable app and keep the stable app installed.
-Every name the RC uses has its own `-rc` form, so read the paths of the items below with it:
+The test before the merge runs the app of `release/next` from source on each OS:
 
-| What                     | Stable                                         | RC                                                   |
-| ------------------------ | ---------------------------------------------- | ---------------------------------------------------- |
-| App                      | `poimen.app`, package `poimen-app`               | `Poimen RC.app`, package `poimen-rc`                 |
-| Installer file           | `poimen_<version>_…`                           | `Poimen RC_<version>-rc<nnn>_…`                      |
-| Server binary            | `poimen-server`                                | `poimen-server-rc`                                   |
-| Settings                 | `~/.config/poimen/`                            | `~/.config/poimen-rc/`                               |
-| Server socket and state  | `poimen` (Windows `%LOCALAPPDATA%\poimen-server`) | `poimen-rc` (Windows `%LOCALAPPDATA%\poimen-server-rc`) |
-| AppImage server copies   | `$XDG_DATA_HOME/poimen-server/bin`             | `$XDG_DATA_HOME/poimen-server-rc/bin`                |
-| Claude Code hook marker  | `# poimen-agent-hook`                          | `# poimen-rc-agent-hook`                             |
-| Copilot CLI hook file    | `~/.copilot/hooks/poimen-agent-state.json`     | `~/.copilot/hooks/poimen-rc-agent-state.json`        |
+```sh
+git switch release/next && git pull
+pnpm install
+node scripts/prepare-sidecar.mts --dev   # once: agent-scripts beside the dev app
+pnpm tauri dev
+```
 
-The RC shows `RC` in the window title and the status bar and never updates itself (no **Check for
-updates**). The update items (M-8, M-8a, W-S-8, W-M-7, L-D-8, L-R-8, A-10, A-12) are therefore checked
-on the stable app only, when the release is published; mark them **not run** (reason: RC) in the RC
-test.
+`cargo` builds `poimen-server` into `src-tauri/target/debug/` beside the dev app (a workspace
+member, `scripts/prepare-sidecar.mts`), so the dev app starts that server when none answers. The dev build is the
+stable channel: it uses the socket, the state and the settings of the installed poimen
+(`~/.config/poimen/`, hook marker `# poimen-agent-hook`). To test the new server, quit the
+installed poimen and stop its server first (palette **Quit poimen and stop server**); a server that
+still answers is used as it is. A local build shows the version of the last release in the status
+bar, so the server and the protocol shown there tell which server runs.
 
-### RC-1 Side by side with the stable app
+Items to run with `tauri dev`: U-1, the agent and hook items (M-4 to M-7 and their copies on
+Windows and Linux), W-S-9 to W-S-14 and the checks a release adds. The package items run on the
+published stable release (above).
 
-- **Steps:** with the stable poimen installed, its hooks installed and a terminal open in it,
-  install the RC and start it. Accept its hooks offer. Run `pgrep -fl poimen-server` (Windows: Task
-  Manager) and `grep -c agent-hook ~/.claude/settings.json`. Start Claude Code in a terminal of each
-  app and send a prompt in each.
-- **Expected:** the stable app is still installed and starts as before, with its spaces. Two
-  servers run, `poimen-server` and `poimen-server-rc`. `settings.json` holds the entries of both
-  (`# poimen-agent-hook` and `# poimen-rc-agent-hook`), and installing the RC hooks kept the stable
-  ones. Each agent's status shows only in the app whose terminal it runs in. The RC starts with its
-  own settings (`~/.config/poimen-rc/`), not the stable ones. Uninstalling the RC leaves the stable
-  app working.
-- **Source:** #590.
+### D-1 The dev app uses the server of `release/next`
+
+- **Steps:** with the installed poimen quit and its server stopped, run `pnpm tauri dev`. Run
+  `pgrep -fl poimen-server` (Windows: Task Manager).
+- **Expected:** one `poimen-server` runs from `src-tauri/target/debug/`; the status bar shows the
+  backend without a protocol warning. Starting the installed poimen afterwards attaches to the same
+  server.
+- **Source:** owner decision 2026-12-07 (no RC build).
 
 ## Unsaved files (every package)
 
@@ -471,8 +470,7 @@ section.
 
 ## Linux: `.rpm`
 
-A pre-release (rc) has no `.rpm` (an RPM version allows no `-`, so `0.12.0-rc009` cannot be bundled). Run this
-section on the stable release once it is published.
+Run this section on the stable release once it is published.
 
 ### L-R-1 Install
 
