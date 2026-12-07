@@ -157,6 +157,12 @@ describe("TaskDialog", () => {
     await settle();
     expect(picker.level()).toBe("epic");
     expect(rows()).toHaveLength(1);
+    const marked = () =>
+      [...root.querySelectorAll(".level.app-filter-set")].map((b) => b.textContent!.trim());
+    expect(marked()).toEqual(["epic"]);
+    root.querySelectorAll<HTMLButtonElement>(".level")[0].click(); // off again
+    await settle();
+    expect(marked()).toEqual([]);
   });
 
   it("moves with Up/Down (wrapping) and Enter returns issue and mode", async () => {

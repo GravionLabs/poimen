@@ -361,14 +361,18 @@ describe("MilestonesSection", () => {
 
     const pick = () =>
       el.querySelector<HTMLButtonElement>("[aria-label='Filter issues by milestone 1.2.0']")!;
+    expect(pick().classList).not.toContain("app-filter-set");
     pick().click();
     expect(shown()).toEqual([2]);
     fixture.detectChanges();
     expect(pick().getAttribute("aria-pressed")).toBe("true");
+    expect(pick().classList).toContain("app-filter-set");
+    expect(el.querySelectorAll(".app-filter-set")).toHaveLength(1);
     pick().click();
     fixture.detectChanges();
     expect(shown()).toEqual([1, 2, 3]);
     expect(pick().getAttribute("aria-pressed")).toBe("false");
+    expect(pick().classList).not.toContain("app-filter-set");
   });
 
   it("a selection only filters the repository it belongs to, and is dropped when the milestone is gone", async () => {

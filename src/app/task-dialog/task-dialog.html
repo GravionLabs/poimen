@@ -46,9 +46,9 @@
             hx-button
             size="small"
             severity="secondary"
-            [variant]="picker.level() === level ? 'outlined' : 'text'"
+            variant="text"
             class="level"
-            [class.on]="picker.level() === level"
+            [class.app-filter-set]="picker.level() === level"
             [attr.aria-pressed]="picker.level() === level"
             (click)="picker.setLevel(level)"
           >

@@ -79,6 +79,7 @@
               size="small"
               class="pick"
               [attr.aria-pressed]="milestones.isSelected(r.repo, m.title)"
+              [class.app-filter-set]="milestones.isSelected(r.repo, m.title)"
               [attr.aria-label]="'Filter issues by milestone ' + m.title"
               (click)="milestones.toggle(r.repo, m.title)"
             >
