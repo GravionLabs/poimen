@@ -275,6 +275,7 @@ A component overrides none of them.
 `src/app/ui/toggle-contrast.spec.ts` checks every bundled scheme and the default look.
 A filter that is neither (a `button[hx-button]` or an `hx-select`) gets the class `app-filter-set` while it is set (#1832): one rule in `src/styles.css`, with the same tokens, and no color or pressed style of its own.
 A select is set while its value differs from its default.
+Muted text, counts and badges inside a set button take the label color, and a badge there has no tint of its own.
 
 ## Forms, rows and text sizes (#1360, helix-ui 22.9)
 

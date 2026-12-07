@@ -224,8 +224,8 @@ body {
 
 /*
  * A set filter that is no toggle or select button (#1832), a button or a select, looks like a set
- * toggle button. Muted text and colored counts inside take the label color: they miss AA on the
- * tint. Only colors: nothing changes its size.
+ * toggle button. Muted text, colored counts and badges inside take the label color, and a badge
+ * has no tint of its own: they miss AA on the tint. Only colors: nothing changes its size.
  */
 .hx-button.app-filter-set,
 .hx-select.app-filter-set {
@@ -235,8 +235,12 @@ body {
 }
 
 .hx-select.app-filter-set .hx-select-trigger,
-.hx-button.app-filter-set :is(.hint, .add, .del) {
+.hx-button.app-filter-set :is(.hint, .add, .del, .badge) {
   color: var(--h-togglebutton-checked-color);
+}
+
+.hx-button.app-filter-set .badge {
+  background: transparent;
 }
 
 /* A select shows focus by its border only, which a set one already has (#1832). */

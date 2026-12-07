@@ -18,6 +18,11 @@ const setHover =
     styles,
   )![1];
 
+/** A badge inside a set filter button, such as "current" of a milestone, lies on the tint of it. */
+const setBadge = /\.hx-button\.app-filter-set \.badge\s*\{\s*background:\s*([^;]+);/.exec(
+  styles,
+)![1];
+
 describe("the rule of a set filter (#1832)", () => {
   const rule = (selector: string) =>
     styles
@@ -31,7 +36,7 @@ describe("the rule of a set filter (#1832)", () => {
       "background: var(--h-togglebutton-checked-background);",
       "color: var(--h-togglebutton-checked-color);",
     ]);
-    expect(rule(".hx-button.app-filter-set :is(.hint, .add, .del)")).toContain(
+    expect(rule(".hx-button.app-filter-set :is(.hint, .add, .del, .badge)")).toContain(
       "color: var(--h-togglebutton-checked-color);",
     );
     expect(styles).toContain(".hx-button.app-filter-set:not(:disabled):hover,\n.hx-toggle-button");
@@ -60,6 +65,14 @@ describe.each(LOOKS)("toggle and select buttons in $name", ({ vars }) => {
     ["set hover", "checked-color", setHover],
   ])("%s: label at AA", (_, color, background) => {
     expect(contrast(token(color), value(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ["set", "var(--h-togglebutton-checked-background)"],
+    ["set hover", setHover],
+  ])("%s: a badge inside at AA", (_, background) => {
+    const badge = paint(setBadge, vars, value(background));
+    expect(contrast(token("checked-color"), badge)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(["checked-border-color", "focus-ring-color"])("%s stands out at 3:1", (key) => {
