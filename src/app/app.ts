@@ -53,6 +53,7 @@ import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
 import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
+import { activeActivityId, isTabView } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
@@ -136,6 +137,7 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
+import { StartGateDialog } from "./start-gate-dialog/start-gate-dialog";
 import { UnsavedDialog } from "./unsaved-dialog/unsaved-dialog";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
@@ -202,6 +204,7 @@ import {
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
+    StartGateDialog,
     UnsavedDialog,
     ResultDialog,
     AgentPickerView,
@@ -281,6 +284,8 @@ export class App {
     ),
   );
 
+  protected readonly activeActivity = activeActivityId;
+
   /** A click on the activity bar: switch the view; the active one collapses the sidebar. */
   protected selectView(id: string): void {
     const tab = tabOf(id);
@@ -289,7 +294,7 @@ export class App {
     else if (tab === "deliver") this.editor.openDeliver();
     else if (tab === "scripts") this.editor.openScripts();
     else if (tab === "settings") this.editor.openSettings();
-    else this.ui.selectView(id, SIDEBAR_VIEW_IDS);
+    else this.ui.selectView(id, SIDEBAR_VIEW_IDS, isTabView(this.editor.activeId()));
   }
   protected readonly minWidth = SIDEBAR_MIN_WIDTH;
   protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
@@ -470,10 +475,7 @@ export class App {
     void seedSpaceDefaults(this.bridge, this.ui);
   }
 
-  /**
-   * The pane and agent session the open output panel follows (`FlowFollow`: the active tab's agent,
-   * else another agent of its space); `null` when hidden or there is none to follow.
-   */
+  /** What the open output panel follows (`FlowFollow`); `null` when hidden or without an agent. */
   private readonly subagentTarget = computed(
     () => {
       const pane = this.ui.panelOpen() ? this.flowFollow.pane() : undefined;

@@ -1,0 +1,29 @@
+@if (gate.current(); as question) {
+  <app-dialog-shell
+    size="sm"
+    heading="Start near the usage limit?"
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="question.answer(false)"
+  >
+    @for (reason of question.reasons; track reason) {
+      <p class="reason">{{ reason }}</p>
+    }
+    <p class="hint">The thresholds are the setting limits.startGate.</p>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="deny"
+        (click)="question.answer(false)"
+      >
+        Cancel
+      </button>
+      <button type="button" hx-button class="allow" (click)="question.answer(true)">
+        Start anyway
+      </button>
+    </div>
+  </app-dialog-shell>
+}

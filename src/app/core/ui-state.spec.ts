@@ -196,6 +196,13 @@ describe("view switching", () => {
     expect(state.sidebarCollapsed()).toBe(false);
   });
 
+  it("keeps the sidebar open on a click on the active view while a tab view shows", () => {
+    const state = stateOn(fakeStorage());
+    state.selectView("spaces", VIEWS, true);
+    expect(state.sidebarCollapsed()).toBe(false);
+    expect(state.activeView()).toBe("spaces");
+  });
+
   it("shows another view while the sidebar is collapsed", () => {
     const state = stateOn(fakeStorage());
     state.toggleSidebar();

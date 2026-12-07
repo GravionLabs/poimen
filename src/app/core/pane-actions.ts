@@ -10,6 +10,7 @@ import {
   rowName,
   spaceContaining,
   spaceRoot,
+  splitId,
   type Terminal,
   type SplitDirection,
 } from "./snapshot";
@@ -20,6 +21,7 @@ import { Machines } from "./machines";
 import { SpaceActions } from "./space-actions";
 import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
+import { StartGate } from "./start-gate";
 
 /** A dialog the user has to answer before a pane is created or closed. */
 export type PaneDialogState =
@@ -51,6 +53,7 @@ export class PaneActions {
   private readonly machines = inject(Machines, { optional: true });
   private readonly settings = inject(SettingsStore, { optional: true });
   private readonly ui = inject(UiState, { optional: true });
+  private readonly gate = inject(StartGate);
 
   /** Ratios waiting behind a request in flight, per `tab/split`; `null` = nothing waiting. */
   private readonly resizing = new Map<string, number | null>();
@@ -209,6 +212,7 @@ export class PaneActions {
     if (dialog?.kind !== "new") return undefined;
     this._dialog.set(null);
     if (this.blocked(dialog.workspaceId)) return undefined;
+    if (agent && !(await this.mayStart(agent.kind, account, dialog.workspaceId))) return undefined;
     const pane = await this.create(() =>
       this.bridge.invoke<string | null>("terminal_create", {
         spaceId: dialog.workspaceId,
@@ -352,6 +356,7 @@ export class PaneActions {
     if (dialog?.kind !== "agent" || !kind.trim()) return false;
     this._dialog.set(null);
     if (this.blocked(dialog.paneId)) return false;
+    if (!(await this.mayStart(kind.trim(), account, dialog.paneId))) return false;
     return this.run(() =>
       this.bridge.invoke("agent_start", {
         terminalId: dialog.paneId,
@@ -380,6 +385,15 @@ export class PaneActions {
         ? this.bridge.invoke("agent_rename", { target: paneId, name: name.trim() || null })
         : this.bridge.invoke("pane_rename", { terminalId: paneId, label: name.trim() || null }),
     );
+  }
+
+  /** The start gate of the account, read from the server of the space or pane `id` (#1804). */
+  private mayStart(
+    program: string,
+    account: AccountChoice | null | undefined,
+    id: string,
+  ): Promise<boolean> {
+    return this.gate.confirm([{ program, account: account?.name, machine: splitId(id).machine }]);
   }
 
   /** Whether `id` is on a machine that is not connected; sets `error` to the reason (#693). */

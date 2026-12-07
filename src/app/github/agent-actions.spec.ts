@@ -5,6 +5,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseAgentActions, type AgentAction } from "../core/settings";
 import { tauri } from "../core/tauri.mock";
+import { StartGate } from "../core/start-gate";
 import { UI_STORAGE } from "../core/ui-state";
 import {
   AgentActions,
@@ -370,6 +371,36 @@ describe("AgentActions", () => {
     expect(await actions.request(review(), [pullTarget(pull(1))], false)).toBeNull();
     expect(tauri.calls("create_space")).toEqual([]);
     expect(lastToast()).toBe('Review: unknown harness "x"');
+  });
+
+  describe("start gate (#1804)", () => {
+    const GATE = "Claude 5h at 86 %, resets 09:50";
+    const targets = () => [pullTarget(pull(1)), pullTarget(pull(2))];
+
+    it.each(["root", "worktree"])("a cancel of a %s run creates nothing", async (run) => {
+      tauri.answer("limits_start_gate", () => GATE);
+      const gate = TestBed.inject(StartGate);
+      const done = actions.request(action({ id: "r", on: "pr", run }), targets(), false);
+      await vi.waitFor(() => expect(gate.current()?.reasons).toEqual([GATE]));
+      gate.current()!.answer(false);
+      expect(await done).toBeNull();
+      for (const command of ["pr_worktree", "create_space", "terminal_create", "agent_start"])
+        expect(tauri.calls(command)).toEqual([]);
+    });
+
+    it("asks once for several agents and starts them after a yes", async () => {
+      tauri.answer("limits_start_gate", () => GATE);
+      const gate = TestBed.inject(StartGate);
+      const done = actions.request(review(), targets(), false);
+      await vi.waitFor(() => expect(gate.current()).not.toBeNull());
+      gate.current()!.answer(true);
+      await done;
+      expect(gate.current()).toBeNull();
+      expect(tauri.calls("agent_start")).toHaveLength(2);
+      expect(tauri.calls("limits_start_gate")).toEqual([
+        { program: "claude", account: null, machine: null },
+      ]);
+    });
   });
 
   describe("worktree runs", () => {

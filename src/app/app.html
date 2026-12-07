@@ -18,7 +18,7 @@
     slot="activity"
     label="Views"
     [items]="activityItems()"
-    [activeId]="ui.activeView()"
+    [activeId]="activeActivity(ui.activeView(), editor.activeId())"
     [expanded]="!ui.sidebarCollapsed()"
     (selected)="selectView($event)"
   />
@@ -126,6 +126,7 @@
 <app-resume-dialog (created)="open($event, true)" />
 <app-space-dialog (closed)="onSpaceClosed($event)" />
 <app-trust-dialog />
+<app-start-gate-dialog />
 <app-unsaved-dialog />
 <app-result-dialog />
 <app-agent-picker />

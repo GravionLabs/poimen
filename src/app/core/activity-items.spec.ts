@@ -1,6 +1,14 @@
 import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
-import { ACTIVITY_ENTRIES, SIDEBAR_VIEW_IDS, activityItems, tabOf } from "./activity-items";
+import {
+  ACTIVITY_ENTRIES,
+  SIDEBAR_VIEW_IDS,
+  activeActivityId,
+  activityItems,
+  isTabView,
+  tabOf,
+} from "./activity-items";
+import { AGENTS_TAB, DELIVER_TAB, GITHUB_TAB, SCRIPTS_TAB, SETTINGS_TAB } from "./editor-tabs";
 
 const tpl = (name: string) => ({ name }) as unknown as TemplateRef<unknown>;
 const icons = Object.fromEntries(ACTIVITY_ENTRIES.map((e) => [e.id, tpl(e.id)]));
@@ -72,5 +80,24 @@ describe("tabOf and SIDEBAR_VIEW_IDS", () => {
 
   it("lists the sidebar views", () => {
     expect(SIDEBAR_VIEW_IDS).toEqual(["spaces", "explorer", "notifications"]);
+  });
+});
+
+describe("activeActivityId and isTabView", () => {
+  it("highlights the item of each active tab view", () => {
+    expect(activeActivityId("notifications", AGENTS_TAB)).toBe("agents");
+    expect(activeActivityId("notifications", GITHUB_TAB)).toBe("github");
+    expect(activeActivityId("notifications", DELIVER_TAB)).toBe("deliver");
+    expect(activeActivityId("notifications", SCRIPTS_TAB)).toBe("scripts");
+    expect(activeActivityId("notifications", SETTINGS_TAB)).toBe("settings");
+    expect(isTabView(GITHUB_TAB)).toBe(true);
+  });
+
+  it("highlights the sidebar view for a pane tab, a file tab and no tab", () => {
+    expect(activeActivityId("notifications", "poimen:pane-1")).toBe("notifications");
+    expect(activeActivityId("explorer", null)).toBe("explorer");
+    expect(isTabView("poimen:pane-1")).toBe(false);
+    expect(isTabView(null)).toBe(false);
+    expect(isTabView("constructor")).toBe(false);
   });
 });
