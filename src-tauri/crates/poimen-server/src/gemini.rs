@@ -125,7 +125,7 @@ pub fn install(
         &EVENTS,
         &[],
         &hook_entry(exe, cfg!(windows), channel),
-        channel,
+        crate::claude::marker(channel),
     )
 }
 

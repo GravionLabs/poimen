@@ -44,6 +44,40 @@ pub struct LimitsSnapshot {
     pub accounts: Vec<AccountLimits>,
 }
 
+/// Params of `limits.hold` (#1511): the pause hook of the Claude agent in `terminal_id` asks whether
+/// to hold it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitsHold {
+    pub terminal_id: String,
+    /// `CLAUDE_CONFIG_DIR` of the agent; absent on the default login. An agent whose directory is
+    /// not the one of the terminal's account is never held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_dir: Option<String>,
+}
+
+/// Result of `limits.hold`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "decision", rename_all = "snake_case")]
+pub enum LimitsHoldAnswer {
+    /// The agent proceeds. `reason` is set when there is no valid reading; the hook logs it.
+    Go {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// The agent waits; the hook asks again.
+    Hold(Paused),
+}
+
+/// Why an agent is paused: the window at its threshold (the one that resets last).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Paused {
+    /// As [`LimitReading::window`].
+    pub window: String,
+    /// When it resets (RFC 3339); absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +100,56 @@ mod tests {
             serde_json::from_str::<LimitsSnapshot>("{}").unwrap(),
             LimitsSnapshot::default()
         );
+    }
+
+    #[test]
+    fn the_hold_request_and_its_answers_parse() {
+        use serde_json::{from_value, json, to_value};
+        let plain = json!({"terminal_id": "t1"});
+        let p: LimitsHold = from_value(plain.clone()).unwrap();
+        assert_eq!(p.config_dir, None);
+        assert_eq!(to_value(&p).unwrap(), plain);
+        let p: LimitsHold = from_value(json!({"terminal_id": "t1", "config_dir": "/c"})).unwrap();
+        assert_eq!(p.config_dir.as_deref(), Some("/c"));
+
+        let hold =
+            json!({"decision": "hold", "window": "five_hour", "resets_at": "2026-12-06T20:00:00Z"});
+        let a: LimitsHoldAnswer = from_value(hold.clone()).unwrap();
+        assert_eq!(
+            a,
+            LimitsHoldAnswer::Hold(Paused {
+                window: "five_hour".into(),
+                resets_at: Some("2026-12-06T20:00:00Z".into()),
+            })
+        );
+        assert_eq!(to_value(&a).unwrap(), hold);
+        for go in [
+            json!({"decision": "go"}),
+            json!({"decision": "go", "reason": "no limit reading"}),
+        ] {
+            let a: LimitsHoldAnswer = from_value(go.clone()).unwrap();
+            assert!(matches!(a, LimitsHoldAnswer::Go { .. }));
+            assert_eq!(to_value(&a).unwrap(), go);
+        }
+    }
+
+    #[test]
+    fn a_terminal_shows_its_pause_and_an_older_one_has_none() {
+        let mut json = serde_json::json!({
+            "id": "t1", "space_id": "s1", "name": "n", "cwd": "/", "cols": 80, "rows": 24,
+            "status": "running", "paused": {"window": "seven_day"}
+        });
+        let t: crate::Terminal = serde_json::from_value(json.clone()).unwrap();
+        let paused = t.paused.clone().unwrap();
+        assert_eq!(
+            (paused.window.as_str(), paused.resets_at),
+            ("seven_day", None)
+        );
+        assert_eq!(serde_json::to_value(&t).unwrap()["paused"], json["paused"]);
+        json.as_object_mut().unwrap().remove("paused");
+        let t: crate::Terminal = serde_json::from_value(json).unwrap();
+        assert!(t.paused.is_none());
+        assert!(serde_json::to_value(&t).unwrap().get("paused").is_none());
     }
 
     #[test]

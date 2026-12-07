@@ -536,6 +536,10 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
 - `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
   Without a reading of the last 30 minutes the start is allowed.
   Invalid values log a warning and keep the default.
+- `limits.pause` (#1511, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`; with `enabled`, a running Claude agent waits before its next tool call or prompt while its account is at or above the percentage, and continues on its own after the reset.
+  Raising a percentage or turning it off releases it within about 30 seconds.
+  Install the Claude Code hooks again (Settings › Backend › Server, or `poimen integration install claude`) after changing `enabled`.
+  Without a reading of the last 30 minutes no agent waits.
 - `agents.hibernateAfter` (#903, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)): minutes after which poimen-server hibernates an agent that has been `done` without change (default absent or `0`: off).
   The server types the harness's `exitInput` (`/exit` for the built-in harnesses) into the terminal and remembers the agent and its session id; the terminal and its shell stay.
   It only applies to a hook-reported agent whose harness has `exitInput` and `resumeArgs`, with a known session id, and never while the agent works or is blocked or a client controls the terminal.

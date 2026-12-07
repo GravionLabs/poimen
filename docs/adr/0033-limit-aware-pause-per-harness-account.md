@@ -54,6 +54,8 @@ Three stages, each one tighter than the one before:
 1. **Start gate.** Starting a new agent or a new turn in a space of an account above its threshold asks for a confirmation that shows the window and its reset time. It never blocks silently.
    Amendment (#1510): MCP `start_agent` and scheduled runs have nobody to ask, so they are refused with the reason instead of confirmed; without a valid reading (none, an error, older than 30 minutes) they start and it is logged.
 2. **Pause at a turn boundary.** A running agent is paused when its turn ends: the server holds the next prompt, the agent process is kept, and the terminal shows the pause and the reset time. This is the normal path; no turn is cut in the middle.
+   Amendment (#1511): the hook waits before the next tool call or prompt, so an agent in one long turn is held too, and its status stays `working`; off by default (`limits.pause.enabled`).
+   No valid reading, no server or an agent of another login: it is not held.
 3. **Signal as last resort.** When the account is above its hard threshold and the agent is still working, the server sends the harness's interrupt signal. It is the only stage that can lose an unfinished turn, so it is off by default and needs an explicit setting.
 
 Default thresholds, per window, as a share of `utilization`:
@@ -76,6 +78,7 @@ The server never sends a kill signal to a process (non-destructive rule, `AGENTS
 ### Where the state lives and how it reaches remote machines
 
 - The readings and the pause state live in `poimen-server`, in memory, with the paused terminals in `server.json` so a server restart keeps a pause.
+  Amendment (#1511): nothing goes to `server.json`; the waiting hook is the durable part, and its next poll sets the mark of the terminal again.
 - A remote machine (ADR 0008) runs its own server, so its readings come from its own account: the local server does not read a remote account's usage and does not forward a local reading there.
 - A remote terminal is gated by the server that runs it.
   The app shows its pause through the snapshot of that machine.

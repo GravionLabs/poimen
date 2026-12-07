@@ -19,6 +19,12 @@ Notes on a change go here, not in `AGENTS.md`.
   `TerminalReportAgent.message_fallback` marks the tool text of a `PermissionRequest`, which `terminal_report_agent` does not let replace a notification text.
   The tests of `claude.rs` are in `claude_tests.rs` (line-count ratchet).
   Copilot has no version gate (unverified for older versions).
+- Pause hook (#1511, ADR 0033): the one hook that holds its agent, `poimen-server hook claude-hold` (`claude_hold.rs`), an entry of its own on `PreToolUse` and `UserPromptSubmit` (`claude::HOLD_EVENTS`, marker `# poimen-hold-hook`, `# poimen-rc-hold-hook` on rc, timeout 24 h).
+  `integration install claude` writes it when `limits.pause.enabled` is on and removes it when off (`claude::install_hold`; the status entries stay); `status` is `partially installed` while the entry does not fit the setting, so the app offers Repair after the setting changed.
+  It asks `limits.hold` every 30 s and returns without output or decision once the server says `go`; no reading, no server or no answer in time returns at once with a line in `hooks.log`.
+  The server (`Shared::limits_hold`, `limits.rs`) reads the settings at each poll and compares the agent's `CLAUDE_CONFIG_DIR` with the directory of the terminal's account: another login is never held.
+  `Terminal.paused` (window, reset time) is in memory; `limits.changed` announces it, and it goes after 100 s without a poll (a killed hook).
+  Tests: `claude_hold_tests.rs` (the entry), `tests/hooks/hold.rs` (the hook), `limit_gate.rs` in `poimen-core` (thresholds).
 - Model of the agent (#1396): `AgentInfo.model` comes from `SessionStart.model` and `PostModelSwitch.to_model` (`claude::Report.model`; a switch is sent as `terminal.report_model` (`HookRequest::Model`), applied by `Shared::terminal_report_model` to the known agent without touching status, text or session; an older server answers `unknown_method` and the hook ignores it, never a stand-in status).
   Keep/clear rule is in `agent_state::reported_model`: no model keeps the one of the same session, a new session id clears it.
   Copilot, Gemini and Codex report none.

@@ -5,7 +5,9 @@
 
 use std::process::ExitCode;
 
-use poimen_server::{Config, Server, StartError, claude, hook, integration, report, stdio};
+use poimen_server::{
+    Config, Server, StartError, claude, claude_hold, hook, integration, report, stdio,
+};
 
 const HELP: &str = "\
 usage:
@@ -15,6 +17,7 @@ usage:
   poimen-server --help, -h           print this usage
   poimen-server report tokens|clear|agent
   poimen-server hook claude
+  poimen-server hook claude-hold     wait while the account is at its pause threshold
   poimen-server hook copilot <event>
   poimen-server hook gemini
   poimen-server hook codex <payload>
@@ -85,7 +88,11 @@ fn subcommand(args: &[String]) -> ExitCode {
             // Never fails and never blocks the agent, whatever happens; a report that does not
             // get through is a line in the hook log (`hook.rs`).
             let env = hook::HookEnv::from_env();
-            if let Some(kind) = args.get(1).and_then(|n| integration::kind(n)) {
+            if args.get(1).is_some_and(|n| n == claude_hold::NAME) {
+                // The one hook that holds its agent on purpose (#1511).
+                let config_dir = std::env::var("CLAUDE_CONFIG_DIR").ok();
+                claude_hold::run(std::io::stdin(), &env, config_dir, claude_hold::POLL);
+            } else if let Some(kind) = args.get(1).and_then(|n| integration::kind(n)) {
                 // The last argument after the kind: Copilot's event, Codex's payload.
                 (kind.run_hook)(args.last().filter(|_| args.len() > 2).cloned(), &env);
             }

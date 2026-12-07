@@ -43,6 +43,8 @@ An agent row shows the tokens its session used (hover for input, output, cache r
 
 Near a limit, no new Claude agents start by themselves: from 80 % of the 5-hour window or 85 % of a 7-day window, [`start_agent`](/guide/mcp) and scheduled runs are refused with the reason, for example `Claude 5h at 86 %, resets 09:50`. Agents you start in the app and other harnesses are not affected, and without a current reading the start is allowed. `limits.startGate` (`{ "fiveHour": 80, "sevenDay": 85 }`) changes the percentages.
 
+Running agents can wait for the limit instead of failing at it: with `"limits": { "pause": { "enabled": true } }`, a Claude agent waits before its next tool call or prompt from 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay`), and continues on its own after the reset. Install the Claude Code hooks again after changing `enabled` (**Settings › Backend › Server**). To release waiting agents earlier, raise the percentage or turn the pause off.
+
 ## Keeping agents running
 
 - **Keep awake.** `agents.keepAwake` keeps the computer from sleeping while a local agent works or a run is running.

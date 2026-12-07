@@ -81,8 +81,8 @@ pub enum Event {
     /// The server started or stopped holding a sleep inhibitor (`agents.keepAwake`, #987).
     #[serde(rename = "server.awake_changed")]
     ServerAwakeChanged { awake: bool },
-    /// A limit reading or the error of an account changed (ADR 0033, #1509): read `limits.get`
-    /// again. Only to subscriptions that declared a client.
+    /// A limit reading or the error of an account (ADR 0033, #1509), or the pause of a terminal
+    /// (#1511) changed: read `limits.get` and the terminals again. Only to subscriptions that declared a client.
     #[serde(rename = "limits.changed")]
     LimitsChanged {},
     /// Progress events of a run (agent-events, jsonl-file binding) in the repository at `root`,

@@ -2,7 +2,9 @@
 //! installer that registers it in `~/.claude/settings.json` next to whatever is there.
 //!
 //! The hook is `poimen-server hook claude`: Claude Code runs it with the event as JSON on stdin.
-//! It does nothing outside a poimen terminal and never blocks or fails Claude.
+//! It does nothing outside a poimen terminal and never blocks or fails Claude. The pause hook, which
+//! does hold Claude (`limits.pause`, #1511), is an entry of its own ([`install_hold`]); it runs in
+//! `claude_hold.rs`.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -24,6 +26,15 @@ pub const fn marker(channel: Channel) -> &'static str {
         Channel::Rc => "# poimen-rc-agent-hook",
     }
 }
+/// Marks the pause hook (#1511); it contains no [`marker`], so the two are found apart.
+pub const fn hold_marker(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Stable => "# poimen-hold-hook",
+        Channel::Rc => "# poimen-rc-hold-hook",
+    }
+}
+/// The events the pause hook holds at; every Claude Code version knows them.
+pub const HOLD_EVENTS: [&str; 2] = ["PreToolUse", "UserPromptSubmit"];
 /// The hook events every Claude Code version knows; poimen always registers them.
 pub const EVENTS: [&str; 6] = [
     "SessionStart",
@@ -125,6 +136,10 @@ impl HookStatus {
 }
 /// Seconds Claude Code waits for the hook before giving up on it.
 const HOOK_TIMEOUT_SECS: u64 = 2;
+/// Seconds Claude Code waits for the pause hook: 24 hours. A longer hold times out, which does not
+/// block: the call proceeds and the next one holds again. Claude Code 2.1.337 takes any number and
+/// hands `timeout * 1000` to a JavaScript timer, which fires at once above 2^31-1 ms (2147483 s).
+const HOLD_TIMEOUT_SECS: u64 = 24 * 60 * 60;
 /// On Windows: the hook runs through PowerShell, whose start alone can take a second.
 pub(crate) const WINDOWS_HOOK_TIMEOUT_SECS: u64 = 5;
 
@@ -301,18 +316,23 @@ pub fn hook_exe(
 
 /// The shell command of the hook for the binary at `exe`, marked for `channel`.
 pub fn hook_command(exe: &Path, channel: Channel) -> String {
+    shell_command(exe, "claude", marker(channel))
+}
+
+fn shell_command(exe: &Path, args: &str, marker: &str) -> String {
     let quoted = exe.display().to_string().replace('\'', r"'\''");
-    format!("'{quoted}' hook claude {}", marker(channel))
+    format!("'{quoted}' hook {args} {marker}")
 }
 
 /// The PowerShell command of the hook: `& '<exe>' hook <args> # poimen-agent-hook` (the call
 /// operator runs a quoted path; `#` starts a comment there too, so the marker stays inert).
 pub fn powershell_command(exe: &Path, args: &str, channel: Channel) -> String {
-    format!(
-        "& {} hook {args} {}",
-        powershell_quote(&exe.display().to_string()),
-        marker(channel)
-    )
+    powershell_marked(exe, args, marker(channel))
+}
+
+fn powershell_marked(exe: &Path, args: &str, marker: &str) -> String {
+    let exe = powershell_quote(&exe.display().to_string());
+    format!("& {exe} hook {args} {marker}")
 }
 
 /// The binary a hook command of ours runs: the quoted path of [`hook_command`] (`'\''` for a
@@ -383,15 +403,30 @@ pub fn hook_entry(exe: &Path, windows: bool, channel: Channel) -> Value {
     }
 }
 
+/// The entry of the pause hook in `settings.json`, as [`hook_entry`] with a long timeout.
+pub fn hold_entry(exe: &Path, windows: bool, channel: Channel) -> Value {
+    let (name, marker) = (crate::claude_hold::NAME, hold_marker(channel));
+    if windows {
+        json!({
+            "type": "command",
+            "shell": "powershell",
+            "command": powershell_marked(exe, name, marker),
+            "timeout": HOLD_TIMEOUT_SECS
+        })
+    } else {
+        json!({"type": "command", "command": shell_command(exe, name, marker), "timeout": HOLD_TIMEOUT_SECS})
+    }
+}
+
 /// `<home>/.claude/settings.json`.
 pub fn default_settings_path(home: &Path) -> PathBuf {
     home.join(".claude").join("settings.json")
 }
 
-fn is_ours(hook: &Value, channel: Channel) -> bool {
+fn is_ours(hook: &Value, marker: &str) -> bool {
     hook.get("command")
         .and_then(Value::as_str)
-        .is_some_and(|c| c.contains(marker(channel)))
+        .is_some_and(|c| c.contains(marker))
 }
 
 /// Whether a command of ours still has its binary: an entry whose binary is gone (moved, or the
@@ -402,8 +437,8 @@ pub(crate) fn binary_present(command: &str) -> bool {
 }
 
 /// One of ours whose binary is there.
-fn is_live(hook: &Value, channel: Channel) -> bool {
-    is_ours(hook, channel)
+fn is_live(hook: &Value, marker: &str) -> bool {
+    is_ours(hook, marker)
         && hook
             .get("command")
             .and_then(Value::as_str)
@@ -443,13 +478,13 @@ pub(crate) fn write_atomic(path: &Path, settings: &Map<String, Value>) -> Result
     })
 }
 
-/// Removes our hooks from one event's groups; returns whether anything was removed.
-fn strip(groups: &mut Vec<Value>, channel: Channel) -> bool {
+/// Removes our hooks with `marker` from one event's groups; returns whether anything was removed.
+fn strip(groups: &mut Vec<Value>, marker: &str) -> bool {
     let mut removed = false;
     for group in groups.iter_mut() {
         if let Some(hooks) = group.get_mut("hooks").and_then(Value::as_array_mut) {
             let before = hooks.len();
-            hooks.retain(|h| !is_ours(h, channel));
+            hooks.retain(|h| !is_ours(h, marker));
             removed |= hooks.len() != before;
         }
     }
@@ -482,8 +517,30 @@ pub fn install(
         &events,
         &unknown,
         &hook_entry(exe, cfg!(windows), channel),
-        channel,
+        marker(channel),
     )
+}
+
+/// Registers the pause hook (#1511) for [`HOLD_EVENTS`] next to whatever is there when `enabled`,
+/// else removes it. The status hooks stay. Idempotent.
+pub fn install_hold(
+    settings_path: &Path,
+    exe: &Path,
+    channel: Channel,
+    enabled: bool,
+) -> Result<(), String> {
+    let marker = hold_marker(channel);
+    if enabled {
+        let entry = hold_entry(exe, cfg!(windows), channel);
+        install_events(settings_path, &HOLD_EVENTS, &[], &entry, marker)
+    } else {
+        remove(settings_path, &[marker]).map(drop)
+    }
+}
+
+/// The events of [`HOLD_EVENTS`] that have the pause hook, with its binary present.
+pub fn hold_status(settings_path: &Path, channel: Channel) -> Result<Vec<&'static str>, String> {
+    status_marked(settings_path, &HOLD_EVENTS, hold_marker(channel))
 }
 
 /// [`install`] for any agent whose settings file has the `hooks.<event>[].hooks[]` shape (Claude
@@ -493,7 +550,7 @@ pub(crate) fn install_events(
     events: &[&str],
     unknown: &[&str],
     entry: &Value,
-    channel: Channel,
+    marker: &str,
 ) -> Result<(), String> {
     let mut settings = read_settings(settings_path)?;
     let hooks = settings
@@ -507,12 +564,12 @@ pub(crate) fn install_events(
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
             .ok_or_else(|| format!("hooks.{event} is not an array; left untouched"))?;
-        strip(groups, channel);
+        strip(groups, marker);
         groups.push(json!({ "hooks": [entry.clone()] }));
     }
     for event in unknown {
         if let Some(groups) = hooks.get_mut(*event).and_then(Value::as_array_mut) {
-            strip(groups, channel);
+            strip(groups, marker);
             if groups.is_empty() {
                 hooks.remove(*event);
             }
@@ -524,11 +581,18 @@ pub(crate) fn install_events(
 /// Removes only our entries (and the event arrays or `hooks` object that this leaves empty).
 /// Returns whether anything was removed. A missing file is left missing.
 pub fn uninstall(settings_path: &Path, channel: Channel) -> Result<bool, String> {
+    remove(settings_path, &[marker(channel), hold_marker(channel)])
+}
+
+/// [`uninstall`] for the entries with one of `markers`.
+fn remove(settings_path: &Path, markers: &[&str]) -> Result<bool, String> {
     let mut settings = read_settings(settings_path)?;
     let mut removed = false;
     if let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) {
         for groups in hooks.values_mut().filter_map(Value::as_array_mut) {
-            removed |= strip(groups, channel);
+            for marker in markers {
+                removed |= strip(groups, marker);
+            }
         }
         if removed {
             hooks.retain(|_, v| v.as_array().is_none_or(|a| !a.is_empty()));
@@ -568,6 +632,14 @@ pub(crate) fn status_events(
     events: &[&'static str],
     channel: Channel,
 ) -> Result<Vec<&'static str>, String> {
+    status_marked(settings_path, events, marker(channel))
+}
+
+fn status_marked(
+    settings_path: &Path,
+    events: &[&'static str],
+    marker: &str,
+) -> Result<Vec<&'static str>, String> {
     let settings = read_settings(settings_path)?;
     Ok(events
         .iter()
@@ -581,7 +653,7 @@ pub(crate) fn status_events(
                     groups.iter().any(|g| {
                         g.get("hooks")
                             .and_then(Value::as_array)
-                            .is_some_and(|h| h.iter().any(|hook| is_live(hook, channel)))
+                            .is_some_and(|h| h.iter().any(|hook| is_live(hook, marker)))
                     })
                 })
         })

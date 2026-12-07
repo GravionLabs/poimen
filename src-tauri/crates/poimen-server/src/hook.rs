@@ -103,14 +103,33 @@ pub fn run<R: Into<HookRequest>>(
     build: impl FnOnce(&str, u64, &Value) -> Option<R> + Send + 'static,
 ) -> Outcome {
     let outcome = report(stdin, env, build);
-    if let Outcome::Failed(why) = &outcome {
+    log_failure(&outcome, env, what);
+    outcome
+}
+
+/// Writes a failure to the log and stderr.
+pub(crate) fn log_failure(outcome: &Outcome, env: &HookEnv, what: &str) {
+    if let Outcome::Failed(why) = outcome {
         let line = log_line(now_secs(), what, why, env);
         eprintln!("{line}");
         if let Some(log) = &env.log {
             append(log, &line);
         }
     }
-    outcome
+}
+
+/// The terminal the hook runs in; `Err` with the outcome of a run that has none.
+pub(crate) fn terminal_of(env: &HookEnv) -> Result<String, Outcome> {
+    if env.foreign {
+        return Err(Outcome::Outside);
+    }
+    match env.terminal_id.clone().filter(|t| !t.is_empty()) {
+        Some(id) => Ok(id),
+        None if env.in_poimen => Err(Outcome::Failed(format!(
+            "{ENV_TERMINAL_ID} is not set although {ENV_SOCKET} is, so the report has no terminal"
+        ))),
+        None => Err(Outcome::Outside),
+    }
 }
 
 fn report<R: Into<HookRequest>>(
@@ -118,18 +137,9 @@ fn report<R: Into<HookRequest>>(
     env: &HookEnv,
     build: impl FnOnce(&str, u64, &Value) -> Option<R> + Send + 'static,
 ) -> Outcome {
-    if env.foreign {
-        return Outcome::Outside;
-    }
-    let Some(terminal_id) = env.terminal_id.clone().filter(|t| !t.is_empty()) else {
-        return if env.in_poimen {
-            Outcome::Failed(format!(
-                "{ENV_TERMINAL_ID} is not set although {ENV_SOCKET} is, so the report has no \
-                 terminal"
-            ))
-        } else {
-            Outcome::Outside
-        };
+    let terminal_id = match terminal_of(env) {
+        Ok(id) => id,
+        Err(outcome) => return outcome,
     };
     let socket = env.socket.clone();
     let read = Arc::new(AtomicBool::new(false));
