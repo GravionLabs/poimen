@@ -36,8 +36,8 @@ Read the file before you touch the area.
 - **Non-destructive.**
   Closing a view or the app releases controllers and never ends a terminal.
   Taking over a controller requires an explicit user action.
-  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended ([ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
-  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost ([ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
+  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended (ADR 0014).
+  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost (ADR 0027).
 - **Tests stay read-only.**
   Live tests (`#[ignore]`) may list and observe, never control, send input or create panes in the user's session.
 - **Protocol drift.**
@@ -84,6 +84,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Starts in another space without asking: `start_shell`, `start_agent` without a worktree, `create_space`, behind a setting, limit shared with ADR 0026; supersedes ADR 0012 in part (proposed, [ADR 0034](docs/adr/0034-starts-in-another-space-without-asking-behind-a-setting.md)).
 - Windows as a remote machine: x86_64, PowerShell as ssh shell (`cmd` refused), install in the user profile; amends ADR 0008 and 0013 (proposed, [ADR 0035](docs/adr/0035-windows-as-a-remote-machine.md)).
 - Bots and polled `gh` events (proposed, [ADR 0036](docs/adr/0036-bots-and-polled-github-triggers.md)).
+- Phone app: terms of a relay; stay with #959 (proposed, [ADR 0037](docs/adr/0037-phone-app-and-relay.md)).
 
 ## Verification
 
