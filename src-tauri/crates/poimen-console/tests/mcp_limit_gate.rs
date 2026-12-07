@@ -1,4 +1,4 @@
-//! The start gate of `start_agent` (ADR 0033, #1510) through `poimen mcp` against an in-process
+//! The start gate of `start_agent` (ADR 0033, #1510) and `prompt_agent` (#1804) through `poimen mcp` against an in-process
 //! poimen-server with a stubbed limit source: no network, no real agent. Unix-only.
 #![cfg(unix)]
 
@@ -21,12 +21,15 @@ use serde_json::{Value, json};
 
 const LATER: &str = "2099-06-15T12:00:00Z";
 
-/// Answers the windows the test set.
+/// Answers the windows the test set for the default login; a named account is at 3 %.
 struct Usage(Mutex<Result<Vec<Window>, String>>);
 
 impl LimitSource for Usage {
-    fn read(&self, _agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
-        self.0.lock().unwrap().clone()
+    fn read(&self, _agent: &str, login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+        match login {
+            Login::Default => self.0.lock().unwrap().clone(),
+            Login::Dir(_) => window("5h", 3.0, LATER),
+        }
     }
 }
 
@@ -57,11 +60,12 @@ fn fixture(name: &str, limits: Value) -> Fixture {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let settings = json!({
         "harnesses": {
-            "claude": {"command": [dir.join("claude")]},
+            "claude": {"command": [dir.join("claude")], "accountEnv": "CLAUDE_CONFIG_DIR"},
             "copilot": {"command": [dir.join("copilot")]},
             "other": {"command": [dir.join("other")]},
         },
         "limits": limits,
+        "accounts": {"claude": [{"name": "work", "dir": dir.join("work")}]},
     });
     std::fs::write(file, settings.to_string()).unwrap();
     let config = Config {
@@ -120,7 +124,37 @@ impl Fixture {
         (self.sweep)(Instant::now() + Duration::from_secs(3600));
     }
 
+    /// An idle `kind` agent in the lead's space, with `account`.
+    fn agent(&self, kind: &str, account: Option<&str>) -> String {
+        let space_id = self.client.list_terminals(None).unwrap()[0]
+            .space_id
+            .clone();
+        let id = self
+            .client
+            .create_terminal(&TerminalCreate {
+                space_id,
+                command: Some(vec!["cat".into()]),
+                ..Default::default()
+            })
+            .unwrap()
+            .id;
+        if let Some(name) = account {
+            self.client.set_account(&id, kind, Some(name)).unwrap();
+        }
+        self.client
+            .request(
+                "terminal.report_agent",
+                json!({"terminal_id": id, "seq": 1, "status": AgentStatus::Idle, "agent": kind}),
+            )
+            .unwrap();
+        id
+    }
+
     fn start(&self, harness: &str) -> Value {
+        self.call("start_agent", json!({"harness": harness}))
+    }
+
+    fn call(&self, tool: &str, arguments: Value) -> Value {
         let env = Env {
             terminal_id: Some(&self.lead),
             home: self.config.home.clone(),
@@ -128,7 +162,7 @@ impl Fixture {
             events_dir: None,
         };
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "start_agent", "arguments": {"harness": harness}}});
+            "params": {"name": tool, "arguments": arguments}});
         let mut out = Vec::new();
         mcp::serve_with(
             &self.client,
@@ -213,4 +247,54 @@ fn copilot_is_refused_from_the_threshold_of_its_monthly_quota_on() {
     f.refuses("copilot", "Copilot premium at 85 %, resets 2099-06-1");
     // Claude's default account has no reading of its own here.
     f.starts("claude");
+}
+
+#[test]
+fn prompt_agent_is_refused_at_the_threshold_before_anything_is_typed() {
+    let f = fixture("prompt", json!({}));
+    let target = f.agent("claude", None);
+    f.read(window("5h", 80.0, LATER));
+    for text in ["fix it", "/compact"] {
+        let r = f.call("prompt_agent", json!({"terminal": target, "text": text}));
+        assert_eq!(r["isError"], true, "{r}");
+        let message = r["content"][0]["text"].as_str().unwrap_or("");
+        assert!(
+            message.contains("limit for new agents: Claude 5h at 80 %"),
+            "{message}"
+        );
+    }
+    let listed = f.client.list_terminals(None).unwrap();
+    assert_eq!(
+        listed.iter().find(|t| t.id == target).unwrap().dispatch,
+        None
+    );
+    f.read(window("5h", 3.0, LATER));
+    let r = f.call(
+        "prompt_agent",
+        json!({"terminal": target, "text": "/compact"}),
+    );
+    assert_eq!(r["isError"], Value::Null, "{r}");
+}
+
+#[test]
+fn a_group_prompt_reports_the_refusal_per_member_and_prompts_other_accounts() {
+    let f = fixture("group", json!({}));
+    let default = f.agent("claude", None);
+    let work = f.agent("claude", Some("work"));
+    // The default account is at 90 %, the account `work` is not.
+    f.read(window("5h", 90.0, LATER));
+    let r = f.call("prompt_agent", json!({"to": "@claude", "text": "/compact"}));
+    let answer: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    let result = |id: &str| {
+        let results = answer["results"].as_array().unwrap();
+        results
+            .iter()
+            .find(|e| e["terminal"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(result(&default)["sent"], false, "{answer}");
+    let error = result(&default)["error"].as_str().unwrap().to_owned();
+    assert!(error.contains("Claude 5h at 90 %"), "{error}");
+    assert_eq!(result(&work)["sent"], true, "{answer}");
 }

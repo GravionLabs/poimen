@@ -74,6 +74,7 @@ commands! {
         app::ensure_backend,
         limits::limits_get,
         limits::limits_release,
+        limits::limits_start_gate,
         setup_checks::local_check,
         quit::quit_and_stop_server,
         app::restart_server,
