@@ -80,9 +80,20 @@
   padding: calc(var(--h-space-1) * 0.5) var(--h-space-2);
 }
 
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+}
+
 .tool,
 .thinking {
   margin: calc(var(--h-space-1) * 0.5) 0;
+}
+
+/* Thinking is prose: it keeps the font and size of the host. */
+.tool {
   font-size: var(--h-font-size-xs);
   font-family: var(--h-font-family-mono);
 }

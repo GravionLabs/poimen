@@ -449,5 +449,6 @@ Tab indents, Escape blurs the editor (or closes the search panel first).
 It has its own `Subagents` and follows with `{ mainEntries: true }`; it takes no controller and sends nothing but what `app-prompt-bar` sends.
 `core/chat-items.ts` (`chatItems`) makes every user text a prompt; `transcriptItems` of the Output panel is another function.
 Answers go through `renderMarkdown` (the `chatMarkdown` pipe, pure, so old answers are not rendered again); a link opens only for `http(s)`, through `TauriBridge.openUrl`.
+While `Subagents.pending` it shows `app-loading-rows`; a rejected watch (`Subagents.failed`) is an `hx-message` with Retry, since `Subagents` retries only a transcript that is not there yet.
 A server without `main_entries` is told by `Subagents.mainEntriesMissing` (the agent has answered, no messages came), shown for remote panes only after `OUTDATED_AFTER_MS`.
 "Show terminal" of a blocked agent opens the pane and focuses its xterm by the `data-terminal` attribute of `app-terminal-view` (`chat-tab/focus-terminal.ts`).

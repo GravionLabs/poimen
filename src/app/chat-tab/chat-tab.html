@@ -1,5 +1,23 @@
-<div class="scroll" #box aria-label="Conversation" tabindex="0" (scroll)="onScroll()">
-  @if (block() || !subagents.supported()) {
+<div class="scroll" #box role="region" aria-label="Conversation" tabindex="0" (scroll)="onScroll()">
+  @if (!block() && subagents.pending()) {
+    <app-loading-rows [active]="true" label="Loading the conversation" testId="chat-loading" />
+  } @else if (!block() && subagents.failed(); as reason) {
+    <div class="failure">
+      <hx-message severity="error" size="small"
+        >The conversation could not be read: {{ reason }}</hx-message
+      >
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="follow()"
+      >
+        Retry
+      </button>
+    </div>
+  } @else if (block() || !subagents.supported()) {
     <p class="empty">{{ emptyText() }}</p>
   } @else if (outdated()) {
     <p class="empty">The chat is unavailable: the server of {{ machine() }} needs an update.</p>

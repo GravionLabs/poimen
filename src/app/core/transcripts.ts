@@ -406,6 +406,12 @@ export class Subagents {
   readonly paneId = this._paneId.asReadonly();
   /** `false` for a pane without a followed session (other agents, plain terminals). */
   readonly supported = this._supported.asReadonly();
+  private readonly _pending = signal(false);
+  /** The backend has not answered yet whether the followed session has a transcript. */
+  readonly pending = this._pending.asReadonly();
+  private readonly _failed = signal<string | null>(null);
+  /** Why the watch failed; nothing is retried then, `follow` again to do so. `null` otherwise. */
+  readonly failed = this._failed.asReadonly();
   /** The shown subagent: the picked one while it exists, else the default. */
   readonly selectedId = computed(() => {
     const picked = this._picked();
@@ -452,6 +458,8 @@ export class Subagents {
     this._entries.set(new Map());
     this._main.set({ calls: [], tools: 0, usage: [] });
     this._supported.set(false);
+    this._pending.set(paneId !== null && session !== null);
+    this._failed.set(null);
     this._paneId.set(session === null ? null : paneId);
     this.listening ??= this.bridge.listen<unknown>("subagents", (raw) => {
       if (isObject(raw) && raw["key"] === this.key) this.apply(raw);
@@ -484,6 +492,7 @@ export class Subagents {
         ...(this.wantsMainEntries ? { mainEntries: true } : {}),
       });
       if (generation !== this.generation) return;
+      this._pending.set(false);
       this._supported.set(watching === true);
       if (watching !== true && attempt < WATCH_RETRIES) {
         setTimeout(
@@ -495,8 +504,11 @@ export class Subagents {
           Math.min(WATCH_RETRY_MS * (attempt + 1), WATCH_RETRY_MAX_MS),
         );
       }
-    } catch {
-      if (generation === this.generation) this._supported.set(false);
+    } catch (e) {
+      if (generation !== this.generation) return;
+      this._pending.set(false);
+      this._supported.set(false);
+      this._failed.set(e instanceof Error ? e.message : String(e));
     }
   }
 

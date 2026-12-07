@@ -2,13 +2,15 @@
 import { readFileSync } from "node:fs";
 import { ChangeDetectionStrategy, Component, Input, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
 import { qualifyId, type Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
+import type { LoadingRows } from "../ui/loading/loading-rows";
 import { ChatMarkdown } from "./chat-markdown.pipe";
 import { ChatTab, OUTDATED_AFTER_MS } from "./chat-tab";
 
@@ -38,7 +40,22 @@ const text = (uuid: string, role: "user" | "assistant", value: string) => ({
   blocks: [{ type: "text", text: value }],
 });
 
-async function mount(pane: Terminal, { watching = true, blocked = null as string | null } = {}) {
+/** Its template is a file, which the specs do not load. */
+@Component({
+  selector: "app-loading-rows",
+  template: "{{ label }}",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class StubLoadingRows implements Pick<LoadingRows, "label"> {
+  @Input() active = false;
+  @Input() label = "";
+  @Input() testId = "";
+}
+
+async function mount(
+  pane: Terminal,
+  { watching = true as boolean | (() => Promise<boolean>), blocked = null as string | null } = {},
+) {
   let handler: (raw: unknown) => void = () => undefined;
   let key = "";
   const calls: [string, Record<string, unknown> | undefined][] = [];
@@ -51,7 +68,8 @@ async function mount(pane: Terminal, { watching = true, blocked = null as string
     invoke: (command: string, args?: Record<string, unknown>) => {
       calls.push([command, args]);
       if (command === "subagents_watch") key = String(args?.["key"]);
-      return Promise.resolve(watching);
+      if (command !== "subagents_watch") return Promise.resolve(null);
+      return typeof watching === "function" ? watching() : Promise.resolve(watching);
     },
     openUrl,
   };
@@ -67,7 +85,7 @@ async function mount(pane: Terminal, { watching = true, blocked = null as string
     set: {
       templateUrl: undefined,
       styleUrl: undefined,
-      imports: [ChatMarkdown, HxButton, StubPromptBar],
+      imports: [ChatMarkdown, HxButton, HxMessage, HxTooltip, StubLoadingRows, StubPromptBar],
       template: readFileSync("src/app/chat-tab/chat-tab.html", "utf8"),
     },
   });
@@ -76,6 +94,8 @@ async function mount(pane: Terminal, { watching = true, blocked = null as string
   const settle = async () => {
     fixture.detectChanges();
     await fixture.whenStable();
+    // The answer of the fake watch passes through several promises.
+    await new Promise((resolve) => setImmediate(resolve));
     fixture.detectChanges();
   };
   await settle();
@@ -197,6 +217,50 @@ describe("ChatTab (#1845)", () => {
       expect(click.defaultPrevented).toBe(true);
     }
     expect(openUrl.mock.calls).toEqual([["https://example.com/x"]]);
+  });
+
+  it("shows the whole argument of a tool call in its tooltip", async () => {
+    const { fixture, entries } = await mount(agent("t1"));
+    const command = `echo ${"x".repeat(300)}`;
+    await entries([
+      {
+        uuid: "a",
+        role: "assistant",
+        blocks: [{ type: "tool_use", id: "u", name: "Bash", input: JSON.stringify({ command }) }],
+      },
+    ]);
+    const arg = fixture.debugElement.query(By.css(".tool-arg"));
+    expect(arg.nativeElement.textContent).toBe(command);
+    expect(arg.injector.get(HxTooltip).text()).toBe(command);
+  });
+
+  it("loads until the watch answers", async () => {
+    let answer: (found: boolean) => void = () => undefined;
+    const { el, settle } = await mount(agent("t1"), {
+      watching: () => new Promise((resolve) => (answer = resolve)),
+    });
+    expect(el.querySelector(".scroll")!.textContent).toContain("Loading the conversation");
+    expect(el.textContent).not.toContain("Waiting for");
+    answer(true);
+    await settle();
+    expect(el.textContent).not.toContain("Loading");
+    expect(el.textContent).toContain("No messages yet.");
+  });
+
+  it("says why the watch failed and tries again on Retry", async () => {
+    const watching = vi
+      .fn<() => Promise<boolean>>()
+      .mockRejectedValueOnce("the agent transcript cannot be read: denied")
+      .mockResolvedValue(true);
+    const { el, entries, settle } = await mount(agent("t1"), { watching });
+    const message = el.querySelector("hx-message")!;
+    expect(message.textContent).toContain("cannot be read: denied");
+    expect(el.textContent).not.toContain("Waiting for");
+    el.querySelector<HTMLButtonElement>(".failure button")!.click();
+    await settle();
+    expect(el.querySelector(".failure")).toBeNull();
+    await entries([text("a", "user", "one")]);
+    expect(el.querySelectorAll(".message")).toHaveLength(1);
   });
 
   it("says why there is no transcript", async () => {

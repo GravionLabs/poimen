@@ -13,7 +13,7 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { chatItems } from "../core/chat-items";
 import { Machines } from "../core/machines";
 import {
@@ -27,6 +27,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { Subagents, atBottom, toolSummary } from "../core/transcripts";
 import { PromptBar } from "../prompt-bar/prompt-bar";
+import { LoadingRows } from "../ui/loading/loading-rows";
 import { ChatMarkdown } from "./chat-markdown.pipe";
 
 /**
@@ -42,7 +43,7 @@ export const OUTDATED_AFTER_MS = 1000;
  */
 @Component({
   selector: "app-chat-tab",
-  imports: [ChatMarkdown, HxButton, HxTooltip, PromptBar],
+  imports: [ChatMarkdown, HxButton, HxMessage, HxTooltip, LoadingRows, PromptBar],
   providers: [Subagents],
   templateUrl: "./chat-tab.html",
   styleUrl: "./chat-tab.css",
@@ -77,7 +78,8 @@ export class ChatTab {
     if (!pane || !supportsFlow(pane) || pane.agent_status !== "blocked") return null;
     return statusText(pane) ?? pane.agent_status;
   });
-  protected readonly summary = toolSummary;
+  /** The whole argument: CSS cuts the line, the tooltip has the rest. */
+  protected readonly summary = (input: string) => toolSummary(input, Infinity);
 
   /** New messages scroll into view until the user scrolls up. */
   protected readonly following = signal(true);
@@ -90,12 +92,9 @@ export class ChatTab {
 
   constructor() {
     effect(() => {
-      const paneId = this.id();
-      const session = this.session();
-      untracked(() => {
-        this.following.set(true);
-        void this.subagents.follow(session ? paneId : null, session, { mainEntries: true });
-      });
+      this.id();
+      this.session();
+      untracked(() => this.follow());
     });
     // This computer's reader is part of the app; only a machine's server can be older (#1844).
     effect((onCleanup) => {
@@ -112,6 +111,13 @@ export class ChatTab {
       const box = this.box();
       if (box && untracked(this.following)) box.scrollTop = box.scrollHeight;
     });
+  }
+
+  /** Starts to follow the pane's session; also "Retry" after a failure. */
+  protected follow(): void {
+    const session = this.session();
+    this.following.set(true);
+    void this.subagents.follow(session ? this.id() : null, session, { mainEntries: true });
   }
 
   protected onScroll(): void {
