@@ -106,6 +106,11 @@ fn versions() -> String {
     )
 }
 
+/// The verify output of an archive that holds the console, reporting `line`.
+fn versions_with_console(line: &str) -> String {
+    format!("{}\n{CONSOLE_MARKER}\n{line}", versions())
+}
+
 fn prepared(remote: &FakeRemote) -> Prepared {
     let fetch = FakeFetch::new(b"archive", VERSION, "x86_64-unknown-linux-musl", None);
     prepare(remote, &fetch, &machine(), VERSION).unwrap()
@@ -357,6 +362,123 @@ fn staged_binaries_of_another_version_or_protocol_are_never_moved() {
         let e = run(&remote, &p, &|_| {}).unwrap_err();
         assert!(e.contains("the old files stay"), "{e}");
         assert!(!remote.calls().iter().any(|c| c.contains("mv -f")));
+    }
+}
+
+#[test]
+fn the_install_expects_these_file_names_per_channel() {
+    let names = |c| {
+        let n = Names::of(c);
+        [n.server, n.host, n.agent_scripts, n.console]
+    };
+    assert_eq!(
+        names(Channel::Stable),
+        [
+            "poimen-server",
+            "poimen-pty-host",
+            "agent-scripts",
+            "poimen"
+        ]
+    );
+    assert_eq!(
+        names(Channel::Rc),
+        [
+            "poimen-server-rc",
+            "poimen-pty-host-rc",
+            "agent-scripts-rc",
+            "poimen-rc"
+        ]
+    );
+}
+
+#[test]
+fn the_plan_names_the_console_and_verifies_it_before_the_move() {
+    let p = prepared(&probe("Linux x86_64"));
+    let console = CHANNEL.named("poimen");
+    assert_eq!(p.plan.console, console);
+    let verify = &p.plan.steps[2].command;
+    assert!(
+        verify.contains(&format!("./{console} --version")),
+        "{verify}"
+    );
+    let moved = &p.plan.steps[3].command;
+    assert!(
+        moved.contains(&format!("{STAGE}/{console} {DIR}/{console}")),
+        "{moved}"
+    );
+}
+
+#[test]
+fn a_staged_console_of_the_apps_version_is_installed() {
+    let remote = FakeRemote::new(vec![
+        ("uname", ok("Linux x86_64")),
+        (
+            "--version",
+            ok(&versions_with_console(&format!("poimen {VERSION}"))),
+        ),
+    ]);
+    let p = prepared(&remote);
+    run(&remote, &p, &|_| {}).unwrap();
+    assert!(remote.calls().iter().any(|c| c.contains("mv -f")));
+}
+
+#[test]
+fn a_staged_console_of_another_version_stops_the_install() {
+    for line in [
+        "poimen 0.17.0".to_owned(),
+        format!("poimen {VERSION}-rc001"),
+        String::new(),
+    ] {
+        let remote = FakeRemote::new(vec![
+            ("uname", ok("Linux x86_64")),
+            ("--version", ok(&versions_with_console(&line))),
+        ]);
+        let p = prepared(&remote);
+        let e = run(&remote, &p, &|_| {}).unwrap_err();
+        assert!(e.contains("the old files stay"), "{e}");
+        assert!(!remote.calls().iter().any(|c| c.contains("mv -f")));
+        assert!(remote.calls().last().unwrap().contains("rm -rf"));
+    }
+}
+
+/// The verify and move commands of the plan, run by a real `sh` on a temporary `HOME` with
+/// scripts as the staged binaries.
+#[cfg(unix)]
+#[test]
+fn the_commands_install_with_and_without_a_console_in_the_archive() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let plan = prepared(&probe("Linux x86_64")).plan;
+    for with_console in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local/bin");
+        let stage = bin.join(".poimen-install");
+        std::fs::create_dir_all(&stage).unwrap();
+        std::fs::write(bin.join(&plan.console), "old").unwrap();
+        let mut staged = vec![&plan.server, &plan.host, &plan.agent_scripts];
+        if with_console {
+            staged.push(&plan.console);
+        }
+        for name in &staged {
+            let file = stage.join(name);
+            std::fs::write(&file, format!("#!/bin/sh\necho {name}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let sh = |step: usize| {
+            let out = gui_path::command(std::path::Path::new("sh"))
+                .args(["-c", &plan.steps[step].command])
+                .env("HOME", home.path())
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        assert_eq!(sh(2).contains(CONSOLE_MARKER), with_console);
+        sh(3);
+        assert!(!stage.exists());
+        assert!(bin.join(&plan.server).exists());
+        let console = std::fs::read_to_string(bin.join(&plan.console)).unwrap();
+        assert_eq!(console != "old", with_console, "{console}");
     }
 }
 

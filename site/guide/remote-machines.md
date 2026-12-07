@@ -18,7 +18,7 @@ poimen keeps one connection per machine with `ssh -T -o BatchMode=yes <target> p
 
 ## Install or update the server
 
-If a machine has no server or an old one, the machines page offers **Install** or **Update**. It shows what it will do first and runs nothing before you confirm: it downloads the release archive of the app's own version, checks its checksum, copies the server into `~/.local/bin` over the ssh connection and verifies its version. A failed step removes its staging and keeps the old files. Hooks are a separate step.
+If a machine has no server or an old one, the machines page offers **Install** or **Update**. It shows what it will do first and runs nothing before you confirm: it downloads the release archive of the app's own version, checks its checksum, copies the server (and the [console](/guide/console#attach-from-a-phone), when the release archive holds it) into `~/.local/bin` over the ssh connection and verifies the versions. A failed step removes its staging and keeps the old files. Hooks are a separate step.
 
 ## What works
 
