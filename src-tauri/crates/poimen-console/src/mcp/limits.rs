@@ -5,7 +5,8 @@
 use std::path::Path;
 
 use poimen_client::protocol::{
-    AccountLimits, DEFAULT_ACCOUNT, ErrorCode, LimitReading, LimitsSnapshot,
+    AccountLimits, CLAUDE_AGENT, COPILOT_AGENT, DEFAULT_ACCOUNT, ErrorCode, LimitReading,
+    LimitsSnapshot,
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::limit_gate::{self, Thresholds};
@@ -13,9 +14,6 @@ use poimen_core::{accounts, settings};
 use serde_json::{Value, json};
 
 use super::{Env, Fail, runs};
-
-/// The only agent with a limit source (#1514 adds others).
-const CLAUDE: &str = "claude";
 
 pub(super) fn tool() -> Value {
     json!({
@@ -51,7 +49,9 @@ pub(crate) fn state(
     let mut known = known(home, &snapshot);
     if let Some(name) = account {
         if !known.iter().any(|(_, n)| n == name) {
-            let names: Vec<&str> = known.iter().map(|(_, n)| n.as_str()).collect();
+            let mut names: Vec<&str> = known.iter().map(|(_, n)| n.as_str()).collect();
+            names.sort_unstable();
+            names.dedup();
             return Err(format!(
                 "no account `{name}`; the accounts are: {}",
                 names.join(", ")
@@ -62,7 +62,7 @@ pub(crate) fn state(
     let list: Vec<Value> = known
         .iter()
         .map(|(agent, name)| {
-            let found = snapshot.accounts.iter().find(|a| a.account == *name);
+            let found = snapshot.find(agent, name);
             entry(agent, name, found, &thresholds, now)
         })
         .collect();
@@ -90,21 +90,24 @@ fn read(client: &Client) -> Result<LimitsSnapshot, String> {
 }
 
 /// `(agent, account)`: the default login of Claude, the accounts of the config, and any other the
-/// server has readings of. As in the server, a configured Claude account `default` is ignored.
+/// server has readings of. As in the server, a configured account `default` of an agent with a
+/// limit source is ignored: that name is the default login.
 fn known(home: Option<&Path>, snapshot: &LimitsSnapshot) -> Vec<(String, String)> {
     let root = home
         .and_then(|h| std::fs::read_to_string(settings::config_path(h)).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or(Value::Null);
-    let mut out = vec![(CLAUDE.to_owned(), DEFAULT_ACCOUNT.to_owned())];
+    let mut out = vec![(CLAUDE_AGENT.to_owned(), DEFAULT_ACCOUNT.to_owned())];
     let configured = accounts::from_root(&root, &mut Vec::new())
         .into_iter()
-        .filter(|a| a.agent != CLAUDE || a.name != DEFAULT_ACCOUNT)
+        .filter(|a| {
+            a.name != DEFAULT_ACCOUNT || ![CLAUDE_AGENT, COPILOT_AGENT].contains(&a.agent.as_str())
+        })
         .map(|a| (a.agent, a.name));
     let read = snapshot
         .accounts
         .iter()
-        .map(|a| (CLAUDE.to_owned(), a.account.clone()));
+        .map(|a| (a.agent.clone(), a.account.clone()));
     for account in configured.chain(read) {
         if !out.contains(&account) {
             out.push(account);
@@ -120,8 +123,6 @@ fn entry(
     thresholds: &Thresholds,
     now_ms: u64,
 ) -> Value {
-    // The server's readings are Claude's; an account of another agent may share the name.
-    let found = found.filter(|_| agent == CLAUDE);
     let windows: Vec<Value> =
         found.map_or_else(Vec::new, |a| a.readings.iter().map(window).collect());
     let mut v = json!({"agent": agent, "account": name, "windows": windows});
@@ -158,8 +159,10 @@ mod tests {
 
     fn account(window: &str, share: f64) -> AccountLimits {
         AccountLimits {
+            agent: CLAUDE_AGENT.into(),
             account: DEFAULT_ACCOUNT.into(),
             readings: vec![LimitReading {
+                agent: CLAUDE_AGENT.into(),
                 account: DEFAULT_ACCOUNT.into(),
                 window: window.into(),
                 utilization: Some(share),
@@ -172,7 +175,7 @@ mod tests {
 
     fn judged(a: &AccountLimits, now_ms: u64) -> Value {
         entry(
-            CLAUDE,
+            CLAUDE_AGENT,
             DEFAULT_ACCOUNT,
             Some(a),
             &Thresholds::default(),
@@ -215,15 +218,11 @@ mod tests {
 
     #[test]
     fn the_readings_of_claude_say_nothing_about_another_agent() {
-        let a = account("five_hour", 0.99);
-        let other = entry(
-            "copilot",
-            DEFAULT_ACCOUNT,
-            Some(&a),
-            &Thresholds::default(),
-            NOW,
-        );
-        assert_eq!(other["gated"], "unknown");
-        assert_eq!(other["windows"], json!([]));
+        let snapshot = LimitsSnapshot {
+            accounts: vec![account("five_hour", 0.99)],
+        };
+        assert!(snapshot.find(COPILOT_AGENT, DEFAULT_ACCOUNT).is_none());
+        let listed = known(None, &snapshot);
+        assert_eq!(listed, [(CLAUDE_AGENT.into(), DEFAULT_ACCOUNT.into())]);
     }
 }

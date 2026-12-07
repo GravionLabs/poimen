@@ -80,7 +80,7 @@ Notes on a change go here, not in `AGENTS.md`.
   `placement` is passed on, the server keeps none yet.
   Tests: `poimen-console/tests/session.rs` (in-process server, fake harness script, hooks reported by the test).
 - Limit state (#1513, ADR 0033): the read tool `limit_state` (`account?`) and `poimen limits [--json]` give one answer, `mcp/limits.rs::state` (the table is `commands::limits`).
-  Accounts: Claude's `default`, those of `accounts` in the user config (another agent's are `"unknown"`, #1514 adds sources) and any the server has readings of.
+  Accounts: Claude's `default`, those of `accounts` in the user config (one without a limit source is `"unknown"`) and any the server has readings of, as `agent` and `account` (Copilot's `default`, #1514).
   `gated` is `limit_gate::hold` with the `limits.startGate` thresholds, so it agrees with the start gate and names the window that resets last.
   A server without `limits.get` is an error naming its `ping.version`; the command exits 0 when gated and refuses `--machine` (the thresholds are the local config's).
   The server reads an account only while it is in use (a running agent of it or a subscribed client), so a script on an idle machine gets `"unknown"`.

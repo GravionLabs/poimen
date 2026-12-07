@@ -1,0 +1,52 @@
+{
+  "copilot_plan": "individual",
+  "quota_reset_date": "2027-01-01",
+  "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
+  "quota_snapshots": {
+    "chat": {
+      "credits_used": 0,
+      "entitlement": 200,
+      "has_quota": true,
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100.0,
+      "quota_id": "chat",
+      "quota_remaining": 200,
+      "quota_reset_at": 0,
+      "remaining": 200,
+      "timestamp_utc": "2026-12-07T03:43:22.670Z",
+      "token_based_billing": true,
+      "unlimited": false
+    },
+    "completions": {
+      "credits_used": 0,
+      "entitlement": 2000,
+      "has_quota": true,
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100.0,
+      "quota_id": "completions",
+      "quota_remaining": 2000,
+      "quota_reset_at": 0,
+      "remaining": 2000,
+      "timestamp_utc": "2026-12-07T03:43:22.670Z",
+      "token_based_billing": true,
+      "unlimited": false
+    },
+    "premium_interactions": {
+      "credits_used": 0,
+      "entitlement": 300,
+      "has_quota": true,
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 25.0,
+      "quota_id": "premium_interactions",
+      "quota_remaining": 75,
+      "quota_reset_at": 0,
+      "remaining": 75,
+      "timestamp_utc": "2026-12-07T03:43:22.670Z",
+      "token_based_billing": true,
+      "unlimited": false
+    }
+  }
+}

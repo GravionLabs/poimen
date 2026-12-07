@@ -23,7 +23,7 @@ struct Stub {
 }
 
 impl LimitSource for Stub {
-    fn read(&self, login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         self.asked.lock().unwrap().push(login.clone());
         if matches!(login, Login::Dir(d) if d.ends_with("broken")) {
             return Err("no Claude Code login found".into());
@@ -133,7 +133,7 @@ struct Window5h {
 }
 
 impl LimitSource for Window5h {
-    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         Ok(vec![Window {
             label: "5h".into(),
             used_percent: Some(*self.percent.lock().unwrap()),
@@ -298,4 +298,76 @@ fn a_release_ends_with_the_reset_of_its_window() {
     sweep(later + Duration::from_secs(301));
     assert_eq!(decision(&client, &one), "hold");
     assert!(paused(&client, &one));
+}
+
+/// 40 % of Claude's 5 hours; of Copilot the set answer.
+struct PerHarness(Mutex<Result<Vec<Window>, String>>);
+
+impl LimitSource for PerHarness {
+    fn read(&self, agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+        if agent == "copilot" {
+            return self.0.lock().unwrap().clone();
+        }
+        Ok(vec![Window {
+            label: "5h".into(),
+            used_percent: Some(40.0),
+            resets_at: None,
+        }])
+    }
+}
+
+#[test]
+fn the_default_logins_of_claude_and_copilot_are_read_apart() {
+    let dir = ServerDir::new("poimen-limits-copilot-");
+    let home = dir.join("home");
+    std::fs::create_dir_all(home.join(".copilot")).unwrap();
+    let config = Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: Some(home),
+        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+    };
+    let server = Server::bind(config.clone()).unwrap();
+    let source = Arc::new(PerHarness(Mutex::new(Ok(vec![Window {
+        label: "premium".into(),
+        used_percent: Some(85.0),
+        resets_at: Some("2099-01-01T00:00:00Z".into()),
+    }]))));
+    server.set_limit_source(source.clone());
+    let sweep = server.limits_sweeper();
+    dir.serve(server);
+    let client = Client::new(&config.socket);
+    // A connected client puts every account in use.
+    let _events = client
+        .subscribe_as(Some(ClientInfo {
+            kind: ClientKind::App,
+            pid: std::process::id(),
+        }))
+        .unwrap();
+
+    let now = Instant::now();
+    sweep(now);
+    let snap = client.limits().unwrap();
+    let agents: Vec<_> = snap
+        .accounts
+        .iter()
+        .map(|a| (a.agent.as_str(), a.account.as_str()))
+        .collect();
+    assert_eq!(agents, [("claude", "default"), ("copilot", "default")]);
+    let copilot = &snap.find("copilot", "default").unwrap().readings[0];
+    assert_eq!(copilot.agent, "copilot");
+    assert_eq!(copilot.window, "premium_monthly");
+    assert_eq!(copilot.utilization, Some(0.85));
+    let claude = &snap.find("claude", "default").unwrap().readings[0];
+    assert_eq!(claude.utilization, Some(0.4));
+
+    // A failure keeps the last reading with the error, and Claude's is not touched.
+    *source.0.lock().unwrap() = Err("gh is not installed".into());
+    sweep(now + Duration::from_secs(301));
+    let snap = client.limits().unwrap();
+    let copilot = snap.find("copilot", "default").unwrap();
+    assert_eq!(copilot.error.as_deref(), Some("gh is not installed"));
+    assert_eq!(snap.find("claude", "default").unwrap().error, None);
 }

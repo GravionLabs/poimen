@@ -25,7 +25,7 @@ const MANY_POLLS: Duration = Duration::from_millis(400);
 struct Usage(Mutex<HashMap<String, f64>>);
 
 impl LimitSource for Usage {
-    fn read(&self, login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         let name = match login {
             Login::Dir(dir) => dir.file_name().unwrap().to_string_lossy().into_owned(),
             _ => ".claude".to_owned(),

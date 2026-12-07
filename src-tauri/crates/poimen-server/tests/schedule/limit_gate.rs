@@ -13,7 +13,7 @@ use super::*;
 pub(super) struct Usage(Mutex<Option<f64>>);
 
 impl LimitSource for Usage {
-    fn read(&self, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
+    fn read(&self, _agent: &str, _login: &Login, _home: &Path) -> Result<Vec<Window>, String> {
         let used = self.0.lock().unwrap().ok_or("no Claude Code login found")?;
         Ok(vec![Window {
             label: "5h".into(),

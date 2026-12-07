@@ -1,4 +1,4 @@
-//! The limit gates of a Claude account (ADR 0033). The start gate (#1510): at the threshold of a
+//! The limit gates of a harness account (ADR 0033). The start gate (#1510): at the threshold of a
 //! limit window no new agent of the account starts. The pause (#1511): at a higher one, running
 //! agents are held. Pure; the callers bring the readings of `limits.get`.
 //!
@@ -8,7 +8,7 @@ use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use poimen_protocol::{AccountLimits, LimitReading, Paused};
+use poimen_protocol::{AccountLimits, CLAUDE_AGENT, COPILOT_AGENT, LimitReading, Paused};
 use serde_json::{Map, Value};
 
 use crate::usage::window_label;
@@ -20,7 +20,7 @@ pub const MAX_AGE_MS: u64 = 30 * 60 * 1000;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
     pub five_hour: f64,
-    /// Also for the 7-day windows per model.
+    /// Also for the 7-day windows per model and the monthly one of Copilot.
     pub seven_day: f64,
 }
 
@@ -39,6 +39,7 @@ impl Thresholds {
         match window {
             "five_hour" => Some(self.five_hour),
             w if w.starts_with("seven_day") => Some(self.seven_day),
+            "premium_monthly" => Some(self.seven_day),
             _ => None,
         }
     }
@@ -145,12 +146,13 @@ pub fn thresholds_in(home: Option<&Path>) -> Thresholds {
     start_gate_thresholds(&config_in(home), &mut Vec::new())
 }
 
-/// Whether `program` is the Claude CLI; another program has no account with readings.
-pub fn is_claude(program: &str) -> bool {
-    Path::new(program)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case("claude"))
+/// The harness of `program` when it has a limit source: the Claude or the Copilot CLI. Another
+/// program has no account with readings.
+pub fn gated_agent(program: &str) -> Option<&'static str> {
+    let stem = Path::new(program).file_stem()?.to_str()?;
+    [CLAUDE_AGENT, COPILOT_AGENT]
+        .into_iter()
+        .find(|agent| stem.eq_ignore_ascii_case(agent))
 }
 
 /// What the gate says about a start.
@@ -244,7 +246,11 @@ pub fn start_gate(
                 |t| format!("resets {}", clock_time(t, now, zone)),
             );
             let label = window_label(&r.reading.window);
-            format!("Claude {label} at {:.0} %, {resets}", r.used)
+            let agent = match r.reading.agent.as_str() {
+                COPILOT_AGENT => "Copilot",
+                _ => "Claude",
+            };
+            format!("{agent} {label} at {:.0} %, {resets}", r.used)
         })
         .collect();
     StartGate::Refused(reasons.join("; "))
@@ -317,6 +323,7 @@ mod tests {
 
     fn reading(window: &str, share: f64) -> LimitReading {
         LimitReading {
+            agent: "claude".into(),
             account: "default".into(),
             window: window.into(),
             utilization: Some(share),
@@ -327,6 +334,7 @@ mod tests {
 
     fn account(readings: Vec<LimitReading>) -> AccountLimits {
         AccountLimits {
+            agent: "claude".into(),
             account: "default".into(),
             readings,
             error: None,
@@ -650,12 +658,32 @@ mod tests {
     }
 
     #[test]
-    fn only_the_claude_cli_is_claude() {
-        assert!(is_claude("claude"));
-        assert!(is_claude("/opt/bin/claude"));
-        assert!(is_claude("claude.cmd"));
-        assert!(!is_claude("copilot"));
-        assert!(!is_claude("claude-wrapper"));
-        assert!(!is_claude(""));
+    fn the_monthly_window_of_copilot_gates_from_the_seven_day_threshold_on() {
+        let monthly = |share| LimitReading {
+            agent: "copilot".into(),
+            resets_at: Some("2027-01-01T00:00:00Z".into()),
+            ..reading("premium_monthly", share)
+        };
+        assert_eq!(gate(vec![monthly(0.849)]), StartGate::Open);
+        assert_eq!(
+            gate(vec![monthly(0.85)]),
+            refused("Copilot premium at 85 %, resets 2027-01-01 00:00")
+        );
+        assert_eq!(held_window(vec![monthly(0.949)]), None);
+        assert_eq!(
+            held_window(vec![monthly(0.95)]).as_deref(),
+            Some("premium_monthly")
+        );
+    }
+
+    #[test]
+    fn only_the_claude_and_copilot_clis_are_gated() {
+        for program in ["claude", "/opt/bin/claude", "claude.cmd"] {
+            assert_eq!(gated_agent(program), Some("claude"));
+        }
+        assert_eq!(gated_agent("/usr/bin/copilot"), Some("copilot"));
+        for program in ["codex", "claude-wrapper", ""] {
+            assert_eq!(gated_agent(program), None);
+        }
     }
 }

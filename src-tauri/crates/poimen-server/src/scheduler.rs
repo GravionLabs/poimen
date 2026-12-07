@@ -490,17 +490,17 @@ impl Shared {
         }
     }
 
-    /// The start gate of a command that runs Claude itself (#1510), on the default account; any
-    /// other command is not gated.
+    /// The start gate of a command that runs Claude or Copilot itself (#1510), on the default
+    /// account; any other command is not gated.
     fn command_gate(&self, s: &Schedule) -> Result<(), String> {
         let program = match &s.command {
             CommandSpec::Argv(argv) => argv.first().map(String::as_str),
             CommandSpec::Shell(line) => line.split_whitespace().next(),
         };
-        if !program.is_some_and(limit_gate::is_claude) {
+        let Some(agent) = program.and_then(limit_gate::gated_agent) else {
             return Ok(());
-        }
-        self.start_gate(DEFAULT_ACCOUNT, &format!("schedule {}", s.key))
+        };
+        self.start_gate(agent, DEFAULT_ACCOUNT, &format!("schedule {}", s.key))
     }
 
     /// The space of `dir`; without one it is created with the user's layout. The project file

@@ -15,6 +15,8 @@ export interface LimitReading {
 
 /** An account of a server: the windows of its last success and why its last request failed. */
 export interface AccountLimits {
+  /** The harness of the account; absent from an older server, which read Claude only. */
+  agent?: string;
   account: string;
   readings?: LimitReading[];
   error?: string;
@@ -45,6 +47,11 @@ export const WARN_PERCENT = 80;
 
 /** The account of a terminal that was started without one. */
 const DEFAULT_ACCOUNT = "default";
+const COPILOT = "copilot";
+
+function isClaude(a: AccountLimits): boolean {
+  return (a.agent ?? "claude") === "claude";
+}
 /** The key of this computer's readings. */
 const LOCAL = "";
 
@@ -58,18 +65,24 @@ function resetText(iso: string | undefined): string {
 }
 
 function accountName(a: AccountLimits): string {
-  return a.machine ? `${a.machine}: ${a.account}` : a.account;
+  const name = a.agent === COPILOT ? `Copilot ${a.account}` : a.account;
+  return a.machine ? `${a.machine}: ${name}` : name;
 }
 
 /**
  * The status bar item: the windows of every account, a warning from 80 %, name, use and reset time
- * in the tooltip. The account is named in the bar unless it is this computer's default login alone.
+ * in the tooltip. The account is named in the bar unless it is this computer's default Claude login
+ * alone.
  * `null` without a known use.
  */
 export function limitsItem(accounts: readonly AccountLimits[]): LimitsItem | null {
   const read = accounts.filter((a) => a.readings?.some((r) => r.utilization !== undefined));
   if (read.length === 0) return null;
-  const alone = read.length === 1 && !read[0].machine && read[0].account === DEFAULT_ACCOUNT;
+  const alone =
+    read.length === 1 &&
+    isClaude(read[0]) &&
+    !read[0].machine &&
+    read[0].account === DEFAULT_ACCOUNT;
   const prefix = (a: AccountLimits) => (alone ? "" : `${accountName(a)} `);
   let top = { share: -1, text: "" };
   for (const a of read) {
@@ -95,7 +108,7 @@ export function limitsItem(accounts: readonly AccountLimits[]): LimitsItem | nul
   return {
     text: top.text,
     full: full.join(" | "),
-    title: `Claude limits\n${lines.join("\n")}`,
+    title: `${accounts.every(isClaude) ? "Claude" : "Usage"} limits\n${lines.join("\n")}`,
     warning: top.share * 100 >= WARN_PERCENT,
   };
 }
@@ -154,7 +167,7 @@ export class ClaudeLimits {
     const account = pane.account ?? DEFAULT_ACCOUNT;
     const reading = this.read()
       .get(pane.machine ?? LOCAL)
-      ?.find((a) => a.account === account)
+      ?.find((a) => isClaude(a) && a.account === account)
       ?.readings?.find((r) => r.window === pane.paused!.window);
     return pauseText(pane.paused, reading?.utilization, now);
   }

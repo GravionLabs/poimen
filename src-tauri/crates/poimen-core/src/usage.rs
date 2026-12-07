@@ -46,18 +46,23 @@ const CLAUDE_WINDOWS: &[(&str, &str)] = &[
     ("seven_day_sonnet", "7d Sonnet"),
 ];
 
+/// The JSON key and short name of the Copilot window ([`crate::copilot_quota`]).
+pub const COPILOT_WINDOW: (&str, &str) = ("premium_monthly", "premium");
+
+fn windows() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    CLAUDE_WINDOWS.iter().chain([&COPILOT_WINDOW])
+}
+
 /// The JSON key of the window shown as `label` (`5h` is `five_hour`); the label when unknown.
 pub fn window_key(label: &str) -> &str {
-    CLAUDE_WINDOWS
-        .iter()
+    windows()
         .find(|(_, l)| *l == label)
         .map_or(label, |(key, _)| key)
 }
 
 /// The short name of the window with the JSON key `key`, the reverse of [`window_key`].
 pub fn window_label(key: &str) -> &str {
-    CLAUDE_WINDOWS
-        .iter()
+    windows()
         .find(|(k, _)| *k == key)
         .map_or(key, |(_, label)| label)
 }
@@ -172,11 +177,12 @@ pub fn keychain_item(dir: &Path) -> String {
 }
 
 /// Whether a failed request is worth waiting longer for (#1509): a 429, a 5xx or a network error,
-/// not a refused login (401, 403) or an unreadable answer.
+/// not a refused login (401, 403), a login without the endpoint (404) or an unreadable answer.
 pub fn is_transient(error: &str) -> bool {
     error.starts_with("the usage request failed:")
         && !error.contains("returned error: 401")
         && !error.contains("returned error: 403")
+        && !error.contains("returned error: 404")
 }
 
 /// The real source: files, `security` and `curl`.
@@ -220,47 +226,58 @@ impl Source for System {
     }
 
     fn fetch(&self, token: &str) -> Result<String, String> {
-        let program = gui_path::resolve_program("curl", &gui_path::child_path())
-            .ok_or("curl is not on the PATH")?;
-        let mut child = gui_path::command(&program)
-            .args([
-                "--fail",
-                "--silent",
-                "--show-error",
-                "--proto",
-                "=https",
-                "--max-time",
-                &TIMEOUT_SECS.to_string(),
-                "--max-filesize",
-                "1048576",
-                "--config",
-                "-",
-                "--",
-                CLAUDE_URL,
-            ])
-            .env("PATH", gui_path::child_path())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        // The headers go through the config on stdin so the token never shows in a process list.
-        let config = format!(
-            "header = \"Authorization: Bearer {}\"\nheader = \"anthropic-beta: {CLAUDE_BETA}\"\n",
-            token.replace(['\\', '"', '\n', '\r'], "")
-        );
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(config.as_bytes());
-        }
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let why = String::from_utf8_lossy(&out.stderr);
-            let why = why.trim();
-            // curl names the status ("returned error: 401") and never echoes the config.
-            return Err(format!("the usage request failed: {why}"));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        curl_get(
+            CLAUDE_URL,
+            &[
+                &format!("Authorization: Bearer {token}"),
+                &format!("anthropic-beta: {CLAUDE_BETA}"),
+            ],
+        )
     }
+}
+
+/// `GET` of `url` with `headers` through `curl`; the body of a success, else a text without them.
+pub(crate) fn curl_get(url: &str, headers: &[&str]) -> Result<String, String> {
+    let program = gui_path::resolve_program("curl", &gui_path::child_path())
+        .ok_or("curl is not on the PATH")?;
+    let mut child = gui_path::command(&program)
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--proto",
+            "=https",
+            "--max-time",
+            &TIMEOUT_SECS.to_string(),
+            "--max-filesize",
+            "1048576",
+            "--config",
+            "-",
+            "--",
+            url,
+        ])
+        .env("PATH", gui_path::child_path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // The headers go through the config on stdin so the token never shows in a process list.
+    let config: String = headers
+        .iter()
+        .map(|h| format!("header = \"{}\"\n", h.replace(['\\', '"', '\n', '\r'], "")))
+        .collect();
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(config.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        let why = why.trim();
+        // curl names the status ("returned error: 401") and never echoes the config.
+        return Err(format!("the usage request failed: {why}"));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -380,6 +397,9 @@ mod tests {
         ));
         assert!(is_transient(
             "the usage request failed: curl: (28) Failed to connect after 403 ms"
+        ));
+        assert!(!is_transient(
+            "the usage request failed: curl: (22) The requested URL returned error: 404"
         ));
         assert!(!is_transient("no Claude Code login found"));
     }
