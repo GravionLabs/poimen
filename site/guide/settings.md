@@ -32,6 +32,7 @@ Settings are optional. They live in `~/.config/poimen/config.json` (comments are
 - `agents.silentAfter`, `agents.keepAwake`, `agents.hibernateAfter`, `agents.removeFinishedWorktrees` and `agents.claude.classicRenderer`, see [Agents](/guide/agents).
 - `usage.claude`: the Claude limits in the status bar.
 - `limits.startGate`: from which use of your Claude limits agents start no more agents, see [Agents](/guide/agents#tokens-and-claude-limits).
+- `limits.pause`: lets running Claude agents wait near a limit, see [Agents](/guide/agents#tokens-and-claude-limits).
 - `github.agentActions` and `tasks`: see [GitHub and tasks](/guide/github).
 
 ## Machines, trust and console

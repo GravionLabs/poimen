@@ -1,21 +1,22 @@
-//! The start gate of a Claude account (ADR 0033, #1510): at the threshold of a limit window no new
-//! agent of the account starts. Pure; the callers bring the readings of `limits.get`.
+//! The limit gates of a Claude account (ADR 0033). The start gate (#1510): at the threshold of a
+//! limit window no new agent of the account starts. The pause (#1511): at a higher one, running
+//! agents are held. Pure; the callers bring the readings of `limits.get`.
 //!
-//! The gate fails open: without a valid reading the start is allowed.
+//! The gates fail open: without a valid reading the start is allowed and no agent is held.
 
 use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use poimen_protocol::{AccountLimits, LimitReading};
-use serde_json::Value;
+use poimen_protocol::{AccountLimits, LimitReading, Paused};
+use serde_json::{Map, Value};
 
 use crate::usage::window_label;
 
 /// A reading older than this says nothing.
 pub const MAX_AGE_MS: u64 = 30 * 60 * 1000;
 
-/// `limits.startGate`: the used percentage from which no agent starts.
+/// The used percentage from which a gate acts; the default is the one of `limits.startGate`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
     pub five_hour: f64,
@@ -45,7 +46,7 @@ impl Thresholds {
 
 /// `limits.startGate` of the user config `root`; an invalid value warns and is the default.
 pub fn start_gate_thresholds(root: &Value, warnings: &mut Vec<String>) -> Thresholds {
-    let mut out = Thresholds::default();
+    let out = Thresholds::default();
     let Some(limits) = root.get("limits") else {
         return out;
     };
@@ -60,6 +61,16 @@ pub fn start_gate_thresholds(root: &Value, warnings: &mut Vec<String>) -> Thresh
         warnings.push("limits.startGate must be an object".into());
         return out;
     };
+    thresholds("startGate", gate, out, warnings)
+}
+
+/// `fiveHour` and `sevenDay` of the object `gate` (`limits.<name>`) over `out`.
+fn thresholds(
+    name: &str,
+    gate: &Map<String, Value>,
+    mut out: Thresholds,
+    warnings: &mut Vec<String>,
+) -> Thresholds {
     for (key, field) in [
         ("fiveHour", &mut out.five_hour),
         ("sevenDay", &mut out.seven_day),
@@ -70,21 +81,68 @@ pub fn start_gate_thresholds(root: &Value, warnings: &mut Vec<String>) -> Thresh
         match value.as_f64().filter(|n| (1.0..=100.0).contains(n)) {
             Some(n) => *field = n,
             None => warnings.push(format!(
-                "limits.startGate.{key} must be a number from 1 to 100; using {field}"
+                "limits.{name}.{key} must be a number from 1 to 100; using {field}"
             )),
         }
     }
     out
 }
 
+/// `limits.pause` (#1511).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pause {
+    pub enabled: bool,
+    pub thresholds: Thresholds,
+}
+
+/// `limits.pause` of the user config `root`; an invalid value warns and is the default (off, 90
+/// and 95). A `limits` that is no object is the warning of [`start_gate_thresholds`].
+pub fn pause(root: &Value, warnings: &mut Vec<String>) -> Pause {
+    let mut out = Pause {
+        enabled: false,
+        thresholds: Thresholds {
+            five_hour: 90.0,
+            seven_day: 95.0,
+        },
+    };
+    let Some(value) = root.get("limits").and_then(|l| l.get("pause")) else {
+        return out;
+    };
+    let Some(object) = value.as_object() else {
+        warnings.push("limits.pause must be an object".into());
+        return out;
+    };
+    match object.get("enabled") {
+        None => {}
+        Some(Value::Bool(on)) => out.enabled = *on,
+        Some(_) => warnings.push("limits.pause.enabled must be true or false; using false".into()),
+    }
+    out.thresholds = thresholds("pause", object, out.thresholds, warnings);
+    out
+}
+
+/// The warnings of the `limits` settings of the user config `root`.
+pub fn check_settings(root: &Value, warnings: &mut Vec<String>) {
+    start_gate_thresholds(root, warnings);
+    pause(root, warnings);
+}
+
+/// The user config below `home`, read now; `null` when there is none or it cannot be read.
+fn config_in(home: Option<&Path>) -> Value {
+    home.and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+/// [`pause`] of the config file below `home`, read now.
+pub fn pause_in(home: Option<&Path>) -> Pause {
+    pause(&config_in(home), &mut Vec::new())
+}
+
 /// [`start_gate_thresholds`] of the config file below `home`, read now; the defaults when there is
 /// none or it cannot be read.
 pub fn thresholds_in(home: Option<&Path>) -> Thresholds {
-    let root = home
-        .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(Value::Null);
-    start_gate_thresholds(&root, &mut Vec::new())
+    start_gate_thresholds(&config_in(home), &mut Vec::new())
 }
 
 /// Whether `program` is the Claude CLI; another program has no account with readings.
@@ -106,6 +164,62 @@ pub enum StartGate {
     Refused(String),
 }
 
+/// A window at its threshold that has not reset.
+struct Reached<'a> {
+    reading: &'a LimitReading,
+    /// Percent.
+    used: f64,
+    /// `None` when unknown.
+    resets: Option<Timestamp>,
+}
+
+/// The windows of `account` at their threshold at `now`; `Err` says why there is no valid reading.
+fn reached<'a>(
+    account: Option<&'a AccountLimits>,
+    thresholds: &Thresholds,
+    now_ms: u64,
+) -> Result<Vec<Reached<'a>>, String> {
+    let Some(account) = account else {
+        return Err("no limit reading".into());
+    };
+    if let Some(error) = &account.error {
+        return Err(format!("the last limit reading failed: {error}"));
+    }
+    let known: Vec<(&LimitReading, f64)> = account
+        .readings
+        .iter()
+        .filter_map(|r| Some((r, percent(r.utilization?))))
+        .collect();
+    if known.is_empty() {
+        return Err("no limit reading".into());
+    }
+    let fresh = |r: &LimitReading| now_ms.saturating_sub(r.read_at) <= MAX_AGE_MS;
+    if !known.iter().any(|(r, _)| fresh(r)) {
+        return Err("the limit reading is older than 30 minutes".into());
+    }
+    let now = timestamp(now_ms);
+    Ok(known
+        .into_iter()
+        .filter(|(r, used)| fresh(r) && thresholds.of(&r.window).is_some_and(|t| *used >= t))
+        .map(|(reading, used)| Reached {
+            reading,
+            used,
+            resets: reading
+                .resets_at
+                .as_deref()
+                .and_then(|t| t.parse::<Timestamp>().ok()),
+        })
+        .filter(|r| r.resets.is_none_or(|t| t > now))
+        .collect())
+}
+
+fn timestamp(ms: u64) -> Timestamp {
+    i64::try_from(ms)
+        .ok()
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+        .unwrap_or(Timestamp::MAX)
+}
+
 /// The gate for the readings of the account of a start, at `now_ms` (milliseconds since the
 /// epoch). Reset times are written in `zone`.
 pub fn start_gate(
@@ -114,52 +228,42 @@ pub fn start_gate(
     now_ms: u64,
     zone: &TimeZone,
 ) -> StartGate {
-    let Some(account) = account else {
-        return StartGate::Unknown("no limit reading".into());
+    let reached = match reached(account, thresholds, now_ms) {
+        Ok(reached) => reached,
+        Err(why) => return StartGate::Unknown(why),
     };
-    if let Some(error) = &account.error {
-        return StartGate::Unknown(format!("the last limit reading failed: {error}"));
+    if reached.is_empty() {
+        return StartGate::Open;
     }
-    let known: Vec<(&LimitReading, f64)> = account
-        .readings
+    let now = timestamp(now_ms);
+    let reasons: Vec<String> = reached
         .iter()
-        .filter_map(|r| Some((r, percent(r.utilization?))))
-        .collect();
-    if known.is_empty() {
-        return StartGate::Unknown("no limit reading".into());
-    }
-    let fresh = |r: &LimitReading| now_ms.saturating_sub(r.read_at) <= MAX_AGE_MS;
-    if !known.iter().any(|(r, _)| fresh(r)) {
-        return StartGate::Unknown("the limit reading is older than 30 minutes".into());
-    }
-    let now = i64::try_from(now_ms)
-        .ok()
-        .and_then(|ms| Timestamp::from_millisecond(ms).ok())
-        .unwrap_or(Timestamp::MAX);
-    let reached: Vec<String> = known
-        .into_iter()
-        .filter(|(r, used)| fresh(r) && thresholds.of(&r.window).is_some_and(|t| *used >= t))
-        .filter_map(|(r, used)| {
-            let resets = r
-                .resets_at
-                .as_deref()
-                .and_then(|t| t.parse::<Timestamp>().ok());
-            if resets.is_some_and(|t| t <= now) {
-                return None;
-            }
-            let resets = resets.map_or_else(
+        .map(|r| {
+            let resets = r.resets.map_or_else(
                 || "reset time unknown".to_owned(),
                 |t| format!("resets {}", clock_time(t, now, zone)),
             );
-            let label = window_label(&r.window);
-            Some(format!("Claude {label} at {used:.0} %, {resets}"))
+            let label = window_label(&r.reading.window);
+            format!("Claude {label} at {:.0} %, {resets}", r.used)
         })
         .collect();
-    if reached.is_empty() {
-        StartGate::Open
-    } else {
-        StartGate::Refused(reached.join("; "))
-    }
+    StartGate::Refused(reasons.join("; "))
+}
+
+/// Whether an agent of the account is held at `now_ms`: the window at its threshold, of several
+/// the one that resets last. `Err` says why there is no valid reading; the agent proceeds then.
+pub fn hold(
+    account: Option<&AccountLimits>,
+    thresholds: &Thresholds,
+    now_ms: u64,
+) -> Result<Option<Paused>, String> {
+    Ok(reached(account, thresholds, now_ms)?
+        .into_iter()
+        .max_by_key(|r| r.resets.unwrap_or(Timestamp::MAX))
+        .map(|r| Paused {
+            window: r.reading.window.clone(),
+            resets_at: r.resets.and(r.reading.resets_at.clone()),
+        }))
 }
 
 /// [`start_gate`] at the current time, in the time zone of this machine.
@@ -373,6 +477,131 @@ mod tests {
         assert_eq!(
             parse(json!({"limits": {"startGate": []}})).1,
             ["limits.startGate must be an object"]
+        );
+    }
+
+    fn hold_at(a: &AccountLimits, now_ms: u64) -> Result<Option<Paused>, String> {
+        hold(
+            Some(a),
+            &pause(&Value::Null, &mut Vec::new()).thresholds,
+            now_ms,
+        )
+    }
+
+    fn held_window(readings: Vec<LimitReading>) -> Option<String> {
+        hold_at(&account(readings), NOW).unwrap().map(|p| p.window)
+    }
+
+    #[test]
+    fn an_agent_is_held_from_the_pause_threshold_of_a_window_on() {
+        for (window, below, at, above) in [
+            ("five_hour", 0.899, 0.90, 0.97),
+            ("seven_day", 0.949, 0.95, 1.0),
+            ("seven_day_opus", 0.949, 0.95, 1.0),
+            ("seven_day_sonnet", 0.949, 0.95, 1.0),
+        ] {
+            assert_eq!(held_window(vec![reading(window, below)]), None);
+            for used in [at, above] {
+                assert_eq!(
+                    hold_at(&account(vec![reading(window, used)]), NOW),
+                    Ok(Some(Paused {
+                        window: window.into(),
+                        resets_at: Some("2026-12-06T09:50:00+00:00".into()),
+                    }))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn of_several_windows_the_one_that_resets_last_is_named() {
+        let week = LimitReading {
+            resets_at: Some("2026-12-09T07:00:00Z".into()),
+            ..reading("seven_day", 0.96)
+        };
+        let readings = || vec![week.clone(), reading("five_hour", 0.99)];
+        assert_eq!(held_window(readings()).as_deref(), Some("seven_day"));
+        let open_end = LimitReading {
+            resets_at: None,
+            ..reading("seven_day_opus", 1.0)
+        };
+        let mut all = readings();
+        all.insert(0, open_end);
+        assert_eq!(held_window(all).as_deref(), Some("seven_day_opus"));
+    }
+
+    #[test]
+    fn a_held_agent_is_released_at_the_reset_of_its_window() {
+        // 09:50:00Z, the reset time of `reading`; the reading itself is 5 minutes old then.
+        let reset = NOW + 110 * MINUTE;
+        let a = account(vec![LimitReading {
+            read_at: reset - 5 * MINUTE,
+            ..reading("five_hour", 0.99)
+        }]);
+        assert!(hold_at(&a, reset - 1).unwrap().is_some());
+        assert_eq!(hold_at(&a, reset), Ok(None));
+    }
+
+    #[test]
+    fn without_a_valid_reading_no_agent_is_held() {
+        let t = pause(&Value::Null, &mut Vec::new()).thresholds;
+        assert_eq!(hold(None, &t, NOW), Err("no limit reading".into()));
+        let full = account(vec![reading("five_hour", 1.0)]);
+        assert!(hold_at(&full, NOW + 30 * MINUTE).unwrap().is_some());
+        assert_eq!(
+            hold_at(&full, NOW + 30 * MINUTE + 1),
+            Err("the limit reading is older than 30 minutes".into())
+        );
+        let failed = AccountLimits {
+            error: Some("429".into()),
+            ..full
+        };
+        assert_eq!(
+            hold_at(&failed, NOW),
+            Err("the last limit reading failed: 429".into())
+        );
+    }
+
+    #[test]
+    fn the_pause_is_off_by_default_and_an_invalid_value_warns() {
+        let parse = |value: Value| {
+            let mut warnings = Vec::new();
+            let p = pause(&json!({"limits": {"pause": value}}), &mut warnings);
+            let t = p.thresholds;
+            ((p.enabled, t.five_hour, t.seven_day), warnings)
+        };
+        assert_eq!(parse(json!({})), ((false, 90.0, 95.0), vec![]));
+        assert_eq!(
+            parse(json!({"enabled": true, "fiveHour": 70, "sevenDay": 99.5})),
+            ((true, 70.0, 99.5), vec![])
+        );
+        let (value, warnings) = parse(json!({"enabled": "yes", "fiveHour": 0}));
+        assert_eq!(value, (false, 90.0, 95.0));
+        assert_eq!(
+            warnings,
+            [
+                "limits.pause.enabled must be true or false; using false",
+                "limits.pause.fiveHour must be a number from 1 to 100; using 90"
+            ]
+        );
+        assert_eq!(parse(json!(true)).1, ["limits.pause must be an object"]);
+    }
+
+    #[test]
+    fn the_settings_check_names_every_gate_once() {
+        let check = |root: Value| {
+            let mut warnings = Vec::new();
+            check_settings(&root, &mut warnings);
+            warnings
+        };
+        assert_eq!(check(json!({"limits": 5})), ["limits must be an object"]);
+        let both = json!({"limits": {"startGate": 1, "pause": 1}});
+        assert_eq!(
+            check(both),
+            [
+                "limits.startGate must be an object",
+                "limits.pause must be an object"
+            ]
         );
     }
 

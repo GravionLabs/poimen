@@ -10,6 +10,7 @@ mod agent_state;
 mod awake;
 pub mod check;
 pub mod claude;
+pub mod claude_hold;
 pub mod codex;
 mod confirm;
 pub mod copilot;
@@ -1121,6 +1122,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         "limits.get" => limits::limits_get(shared),
+        "limits.hold" => shared.limits_hold(parsed(request)?),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
@@ -1671,6 +1673,7 @@ fn spawn_terminal(
         listening_ports: None,
         from_history: false,
         account: None,
+        paused: None,
     };
     inner.terminals.push(TerminalEntry {
         info: info.clone(),

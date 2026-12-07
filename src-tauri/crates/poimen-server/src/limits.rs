@@ -6,7 +6,8 @@
 //! every account is). It is asked every 5 minutes; a 429 or a network error doubles the wait up
 //! to 30 minutes, a success resets it. A failed request keeps the last reading.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,12 +16,12 @@ use poimen_core::accounts;
 use poimen_core::limit_gate::{self, StartGate};
 use poimen_core::usage::{self, Login, Window};
 use poimen_protocol::{
-    AccountLimits, AgentStatus, DEFAULT_ACCOUNT, Event, LimitReading, LimitsSnapshot,
-    TerminalStatus,
+    AccountLimits, AgentStatus, DEFAULT_ACCOUNT, Event, LimitReading, LimitsHold, LimitsHoldAnswer,
+    LimitsSnapshot, Paused, TerminalStatus,
 };
 
 use crate::hibernate::config_root;
-use crate::{ApiResult, Shared, lock, notify_declared, now_millis};
+use crate::{ApiResult, Shared, lock, notify_declared, now_millis, terminal_mut};
 
 /// How often an account in use is asked.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
@@ -28,6 +29,9 @@ pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
 pub(crate) const MAX_INTERVAL: Duration = Duration::from_secs(1800);
 /// How often the poller looks which accounts are due.
 const SWEEP: Duration = Duration::from_secs(5);
+/// A pause mark goes when its hook has not asked for this long (it was killed); several of its
+/// polls ([`crate::claude_hold::POLL`]).
+const HOLD_EXPIRES: Duration = Duration::from_secs(100);
 
 /// Reads the windows of an account's login; replaced by tests, so none goes to the network.
 pub trait LimitSource: Send + Sync {
@@ -49,6 +53,8 @@ impl LimitSource for Endpoint {
 /// The readings and the source they come from.
 pub(crate) struct Limits {
     state: Mutex<State>,
+    /// When a hook that holds last asked, by terminal id. Taken after `Shared::inner`.
+    holds: Mutex<HashMap<String, Instant>>,
     pub(crate) source: RwLock<Arc<dyn LimitSource>>,
 }
 
@@ -56,6 +62,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             state: Mutex::default(),
+            holds: Mutex::default(),
             source: RwLock::new(Arc::new(Endpoint)),
         }
     }
@@ -194,6 +201,7 @@ impl Shared {
     /// One look at the accounts: asks each one in use that is due, tells the subscribers when a
     /// reading or an error changed.
     pub(crate) fn limits_sweep(&self, now: Instant) {
+        self.expire_holds(now);
         let Some(home) = self.home.clone() else {
             return;
         };
@@ -233,6 +241,103 @@ impl Shared {
                 "the account is at its limit for new agents: {reason}"
             )),
         }
+    }
+}
+
+/// Whether a Claude agent with the `CLAUDE_CONFIG_DIR` `config_dir` is on `login`.
+fn is_on(login: &Login, config_dir: Option<&str>, home: &Path) -> bool {
+    let default = home.join(".claude");
+    let expected = match login {
+        Login::Dir(dir) => dir.as_path(),
+        Login::Default | Login::Process => &default,
+    };
+    config_dir.map_or(default.as_path(), Path::new) == expected
+}
+
+impl Shared {
+    /// `limits.hold` (#1511): whether the pause hook of a Claude agent waits. Sets or clears the
+    /// pause mark of the terminal.
+    pub(crate) fn limits_hold(&self, p: LimitsHold) -> ApiResult {
+        let (account, running) = {
+            let mut inner = lock(&self.inner);
+            let info = &terminal_mut(&mut inner, &p.terminal_id)?.info;
+            let account = info.account.clone();
+            (
+                account.unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned()),
+                info.status == TerminalStatus::Running,
+            )
+        };
+        let answer = if running {
+            self.hold_answer(&account, p.config_dir.as_deref())
+        } else {
+            LimitsHoldAnswer::Go { reason: None }
+        };
+        let paused = match &answer {
+            LimitsHoldAnswer::Hold(paused) => Some(paused.clone()),
+            LimitsHoldAnswer::Go { .. } => None,
+        };
+        self.mark_paused(&p.terminal_id, paused);
+        Ok(serde_json::json!(answer))
+    }
+
+    fn hold_answer(&self, account: &str, config_dir: Option<&str>) -> LimitsHoldAnswer {
+        let go = LimitsHoldAnswer::Go { reason: None };
+        let pause = limit_gate::pause_in(self.home.as_deref());
+        let Some(home) = self.home.as_deref().filter(|_| pause.enabled) else {
+            return go;
+        };
+        let mapped = logins(self)
+            .iter()
+            .any(|(name, login)| name == account && is_on(login, config_dir, home));
+        if !mapped {
+            return go;
+        }
+        let snapshot = lock(&self.limits.state).snapshot();
+        let found = snapshot.accounts.iter().find(|a| a.account == account);
+        match limit_gate::hold(found, &pause.thresholds, now_millis()) {
+            Ok(Some(paused)) => LimitsHoldAnswer::Hold(paused),
+            Ok(None) => go,
+            Err(why) => LimitsHoldAnswer::Go { reason: Some(why) },
+        }
+    }
+
+    fn mark_paused(&self, terminal_id: &str, paused: Option<Paused>) {
+        {
+            let mut inner = lock(&self.inner);
+            let Ok(entry) = terminal_mut(&mut inner, terminal_id) else {
+                return;
+            };
+            let mut holds = lock(&self.limits.holds);
+            if paused.is_some() {
+                holds.insert(terminal_id.to_owned(), Instant::now());
+            } else {
+                holds.remove(terminal_id);
+            }
+            if entry.info.paused == paused {
+                return;
+            }
+            entry.info.paused = paused;
+        }
+        notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
+    }
+
+    /// Clears the pause marks whose hook no longer asks.
+    fn expire_holds(&self, now: Instant) {
+        {
+            let mut inner = lock(&self.inner);
+            let mut holds = lock(&self.limits.holds);
+            let before = holds.len();
+            holds.retain(|_, asked| now.saturating_duration_since(*asked) < HOLD_EXPIRES);
+            if holds.len() == before {
+                return;
+            }
+            for entry in &mut inner.terminals {
+                if !holds.contains_key(&entry.info.id) {
+                    entry.info.paused = None;
+                }
+            }
+        }
+        notify_declared(&mut lock(&self.subscribers), &Event::LimitsChanged {});
     }
 }
 
@@ -290,6 +395,17 @@ mod tests {
         let used = in_use(logins3(), &["work".into(), "ghost".into()], false);
         assert_eq!(names(used), ["work"]);
         assert!(in_use(logins3(), &[], false).is_empty());
+    }
+
+    #[test]
+    fn an_agent_is_on_an_account_only_with_its_directory() {
+        let home = Path::new("/home/u");
+        let work = Login::Dir("/home/u/work".into());
+        assert!(is_on(&work, Some("/home/u/work/"), home));
+        assert!(!is_on(&work, None, home));
+        assert!(is_on(&Login::Default, None, home));
+        assert!(is_on(&Login::Default, Some("/home/u/.claude"), home));
+        assert!(!is_on(&Login::Default, Some("/home/u/work"), home));
     }
 
     #[test]

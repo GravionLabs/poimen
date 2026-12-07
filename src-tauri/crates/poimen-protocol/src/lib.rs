@@ -605,6 +605,9 @@ pub struct Terminal {
     /// The account the agent was started with (`terminal.set_account`, ADR 0031, #1351); a hibernation resume uses it. Absent: the default directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The pause hook holds the agent before its next tool call or prompt (ADR 0033, #1511); in memory only. Absent when it does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Paused>,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the

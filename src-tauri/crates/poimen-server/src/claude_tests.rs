@@ -494,7 +494,7 @@ fn the_windows_entry_runs_in_powershell_with_a_longer_timeout() {
     );
     assert!(is_ours(
         &hook_entry(exe, true, Channel::Stable),
-        Channel::Stable
+        marker(Channel::Stable)
     ));
 }
 

@@ -19,6 +19,9 @@ Notes on a change go here, not in `AGENTS.md`.
 - Start gate (#1510, ADR 0033): `limits.startGate` `{ fiveHour, sevenDay }` (percent 1 to 100, defaults 80 and 85; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::start_gate_thresholds`.
   The app's `settings.rs` only adds its warnings; the gate reads the file at each start (`thresholds_in`).
   How it works: "Start gate" in `backend-and-server.md`.
+- Pause (#1511, ADR 0033): `limits.pause` `{ enabled, fiveHour, sevenDay }` (defaults false, 90 and 95; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::pause`.
+  The server reads it at each poll of a pause hook; `enabled` also decides whether `integration install claude` writes that hook.
+  How it works: "Pause hook" in `agents-and-hooks.md`.
 - Open in editor (#1002): `src-tauri/src/editor.rs` (`open_in_editor(path, line?, column?)`).
   `editor` in `config.json` is a preset id (`vscode`, `cursor`, `zed`, `idea`, `webstorm`, `pycharm`, `goland`, `clion`, `rustrover`) or an argv array with `{path}`, `{line}`, `{column}` (a missing position is 1); without it the first preset found on the login-shell `PATH` (`gui_path::child_path`) is used.
   Run without a shell (each element is one argument), the launcher is reaped on a thread.
