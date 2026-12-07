@@ -8,7 +8,7 @@ import { TauriBridge } from "./tauri";
 /** One window of an account as `limits_get` returns it. */
 export interface LimitReading {
   window: string;
-  /** Used share 0 to 1; absent when the provider did not say. */
+  /** Used share 0 to 1, above 1 for an exceeded budget; absent when the provider did not say. */
   utilization?: number;
   resetsAt?: string;
 }
@@ -47,7 +47,8 @@ export const WARN_PERCENT = 80;
 
 /** The account of a terminal that was started without one. */
 const DEFAULT_ACCOUNT = "default";
-const COPILOT = "copilot";
+/** The harnesses named before their account, with their name; Claude's accounts stand alone. */
+const HARNESS_NAMES: Record<string, string> = { copilot: "Copilot", opencode: "opencode" };
 
 function isClaude(a: AccountLimits): boolean {
   return (a.agent ?? "claude") === "claude";
@@ -65,7 +66,8 @@ function resetText(iso: string | undefined): string {
 }
 
 function accountName(a: AccountLimits): string {
-  const name = a.agent === COPILOT ? `Copilot ${a.account}` : a.account;
+  const harness = HARNESS_NAMES[a.agent ?? ""];
+  const name = harness ? `${harness} ${a.account}` : a.account;
   return a.machine ? `${a.machine}: ${name}` : name;
 }
 

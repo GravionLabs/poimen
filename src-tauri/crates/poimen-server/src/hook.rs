@@ -21,7 +21,7 @@ use crate::log::append;
 use poimen_client::{Client, ClientError};
 use poimen_protocol::files::{now_secs, utc};
 use poimen_protocol::{
-    ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, TerminalReportAgent, TerminalReportModel,
+    ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, LimitsSpend, TerminalReportAgent, TerminalReportModel,
 };
 use serde_json::Value;
 
@@ -65,12 +65,14 @@ pub fn log_path(state_file: &Path) -> PathBuf {
     state_file.with_file_name(LOG_NAME)
 }
 
-/// What a hook sends: a state report, or only the model (`terminal.report_model`, #1396). The
-/// model has a method of its own so that a server which does not know it refuses it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a hook sends: a state report, only the model (`terminal.report_model`, #1396) or the cost of
+/// a message (`limits.spend`, #1809). The last two have a method of their own so that a server which
+/// does not know it refuses it.
+#[derive(Debug, Clone, PartialEq)]
 pub enum HookRequest {
     Agent(TerminalReportAgent),
     Model(TerminalReportModel),
+    Spend(LimitsSpend),
 }
 
 impl From<TerminalReportAgent> for HookRequest {
@@ -195,15 +197,16 @@ fn send(socket: &Path, request: HookRequest) -> Outcome {
             r.terminal_id.clone(),
             serde_json::to_value(r),
         ),
+        HookRequest::Spend(r) => ("limits.spend", "-".to_owned(), serde_json::to_value(r)),
     };
     let params = params.unwrap_or(Value::Null);
     match Client::new(socket).request(method, params) {
-        // A server one release behind has no `terminal.report_model`: nothing to report to,
+        // A server one release behind has only `terminal.report_agent`: nothing to report to,
         // and no stand-in status is better than a wrong one.
         Err(ClientError::Server {
             code: ErrorCode::UnknownMethod,
             ..
-        }) if method == "terminal.report_model" => Outcome::Ignored,
+        }) if method != "terminal.report_agent" => Outcome::Ignored,
         Ok(result) if result.get("accepted") == Some(&Value::Bool(false)) => Outcome::Failed(
             "the server dropped the report as stale (its seq is not above the last one)".into(),
         ),

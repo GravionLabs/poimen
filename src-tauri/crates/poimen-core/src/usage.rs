@@ -49,8 +49,17 @@ const CLAUDE_WINDOWS: &[(&str, &str)] = &[
 /// The JSON key and short name of the Copilot window ([`crate::copilot_quota`]).
 pub const COPILOT_WINDOW: (&str, &str) = ("premium_monthly", "premium");
 
+/// The JSON keys and short names of the budgets ([`crate::budgets`]).
+const BUDGET_WINDOWS: &[(&str, &str)] = &[
+    ("budget_day", "day budget"),
+    ("budget_month", "month budget"),
+];
+
 fn windows() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    CLAUDE_WINDOWS.iter().chain([&COPILOT_WINDOW])
+    CLAUDE_WINDOWS
+        .iter()
+        .chain([&COPILOT_WINDOW])
+        .chain(BUDGET_WINDOWS)
 }
 
 /// Whether `key` is the JSON key of a Claude window.

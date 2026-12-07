@@ -10,6 +10,8 @@ pub const DEFAULT_ACCOUNT: &str = "default";
 /// The harnesses with a limit source (#1514). Their accounts are apart: both have a `default`.
 pub const CLAUDE_AGENT: &str = "claude";
 pub const COPILOT_AGENT: &str = "copilot";
+/// Its accounts are the providers with a budget (#1809).
+pub const OPENCODE_AGENT: &str = "opencode";
 
 /// The harness of a reading of an older server, which read Claude only.
 fn claude_agent() -> String {
@@ -20,14 +22,14 @@ fn claude_agent() -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitReading {
-    /// The harness of the account: `claude` (also when absent) or `copilot`.
+    /// The harness of the account: `claude` (also when absent), `copilot` or `opencode`.
     #[serde(default = "claude_agent")]
     pub agent: String,
     pub account: String,
     /// `five_hour`, `seven_day`, `seven_day_opus` or `seven_day_sonnet` of Claude,
-    /// `premium_monthly` of Copilot.
+    /// `premium_monthly` of Copilot, `budget_day` or `budget_month` of opencode.
     pub window: String,
-    /// Used share 0 to 1; absent when the provider did not say.
+    /// Used share 0 to 1, above 1 for an exceeded budget; absent when the provider did not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub utilization: Option<f64>,
     /// When the window resets (RFC 3339); absent when unknown.
@@ -127,6 +129,20 @@ pub struct LimitsReport {
     pub windows: Vec<ReportedWindow>,
     /// When the runner got them, milliseconds since the epoch.
     pub read_at: u64,
+}
+
+/// Params of `limits.spend` (#1809): the cost of a completed assistant message of opencode. The
+/// server adds it to the budgets of the provider; without one nothing happens. The result is `{}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LimitsSpend {
+    /// A message counts once.
+    pub message_id: String,
+    /// The provider id of opencode, such as `anthropic`.
+    pub provider: String,
+    /// US dollars, not negative.
+    pub cost: f64,
+    /// When the message was completed, milliseconds since the epoch; it counts in that period only.
+    pub completed_at: u64,
 }
 
 /// Why an agent is paused: the window at its threshold (the one that resets last).
@@ -237,6 +253,63 @@ mod tests {
         assert_eq!((p.account.clone(), p.terminal_id.clone()), (None, None));
         assert_eq!(to_value(&p).unwrap(), plain);
         assert!(from_value::<LimitsReport>(json!({"windows": []})).is_err());
+    }
+
+    #[test]
+    fn the_spend_request_parses() {
+        use serde_json::{from_value, json, to_value};
+        let json = json!({"message_id": "msg_1", "provider": "anthropic", "cost": 0.25, "completed_at": 5});
+        let p: LimitsSpend = from_value(json.clone()).unwrap();
+        assert_eq!((p.cost, p.completed_at), (0.25, 5));
+        assert_eq!(to_value(&p).unwrap(), json);
+        assert!(from_value::<LimitsSpend>(json!({"message_id": "msg_1"})).is_err());
+    }
+
+    #[test]
+    fn a_client_that_knows_no_harness_reads_an_answer_with_a_budget() {
+        // `limits.get` as a client before #1514 reads it: accounts by name alone.
+        #[derive(Deserialize)]
+        struct OldSnapshot {
+            accounts: Vec<OldAccount>,
+        }
+        #[derive(Deserialize)]
+        struct OldAccount {
+            account: String,
+            readings: Vec<OldReading>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct OldReading {
+            window: String,
+            utilization: Option<f64>,
+            resets_at: Option<String>,
+        }
+        let budget = AccountLimits {
+            agent: OPENCODE_AGENT.into(),
+            account: "anthropic".into(),
+            readings: vec![LimitReading {
+                agent: OPENCODE_AGENT.into(),
+                account: "anthropic".into(),
+                window: "budget_month".into(),
+                utilization: Some(1.2),
+                resets_at: Some("2027-01-01T00:00:00Z".into()),
+                read_at: 5,
+            }],
+            error: None,
+        };
+        let wire = serde_json::to_string(&LimitsSnapshot {
+            accounts: vec![budget],
+        })
+        .unwrap();
+        let old: OldSnapshot = serde_json::from_str(&wire).unwrap();
+        let account = &old.accounts[0];
+        assert_eq!(account.account, "anthropic");
+        assert_eq!(account.readings[0].window, "budget_month");
+        assert_eq!(account.readings[0].utilization, Some(1.2));
+        assert_eq!(
+            account.readings[0].resets_at.as_deref(),
+            Some("2027-01-01T00:00:00Z")
+        );
     }
 
     #[test]

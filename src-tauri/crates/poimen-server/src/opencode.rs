@@ -10,11 +10,11 @@
 
 use std::path::{Path, PathBuf};
 
-use poimen_protocol::{AgentStatus, Channel, TerminalReportAgent};
+use poimen_protocol::{AgentStatus, Channel, LimitsSpend, TerminalReportAgent};
 use serde_json::Value;
 
 use crate::claude::{HookStatus, Report, Version};
-use crate::hook::{HookEnv, Outcome};
+use crate::hook::{HookEnv, HookRequest, Outcome};
 
 /// The one part the status names: the plugin file.
 pub const PARTS: [&str; 1] = ["plugin"];
@@ -105,10 +105,26 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
     })
 }
 
-/// The report request for a payload in the terminal `terminal_id`.
-pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
+/// The cost of a completed message (`message.completed`, #1809); `None` for any other payload.
+fn spend(payload: &Value) -> Option<LimitsSpend> {
+    if first_str(payload, "event")? != "message.completed" {
+        return None;
+    }
+    Some(LimitsSpend {
+        message_id: first_str(payload, "message_id")?.to_owned(),
+        provider: first_str(payload, "provider")?.to_owned(),
+        cost: payload.get("cost")?.as_f64().filter(|c| *c >= 0.0)?,
+        completed_at: payload.get("completed_at")?.as_u64()?,
+    })
+}
+
+/// The request for a payload in the terminal `terminal_id`: a status report or the cost of a message.
+pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookRequest> {
+    if let Some(spend) = spend(payload) {
+        return Some(HookRequest::Spend(spend));
+    }
     let report = map_hook(payload)?;
-    Some(TerminalReportAgent {
+    Some(HookRequest::Agent(TerminalReportAgent {
         terminal_id: terminal_id.to_owned(),
         seq,
         status: report.status,
@@ -117,7 +133,7 @@ pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<Termi
         model: None,
         message: report.message,
         message_fallback: false,
-    })
+    }))
 }
 
 /// Runs the hook (see [`crate::hook::run`]).
