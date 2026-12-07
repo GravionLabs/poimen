@@ -317,7 +317,7 @@ function parseTerminalHistory(v: unknown): TerminalHistorySettings {
   };
 }
 
-/** `usage.claude` (default true): off reads no token and sends no request. */
+/** `usage.claude` (default true): off hides the Claude limits in the status bar. */
 export interface UsageSettings {
   claude: boolean;
 }

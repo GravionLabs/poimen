@@ -19,6 +19,7 @@ pub mod agent;
 mod connector_tests;
 pub mod pipe;
 mod repos;
+mod run_requests;
 mod scripts;
 mod space_requests;
 pub mod ssh;
@@ -384,12 +385,11 @@ impl Client {
         follower: &str,
         restart: bool,
     ) -> Result<AgentTranscriptResult, ClientError> {
-        let params = serde_json::to_value(AgentTranscript {
+        let params = to_value(&AgentTranscript {
             terminal_id: terminal_id.to_owned(),
             follower: follower.to_owned(),
             restart,
-        })
-        .unwrap_or(Value::Null);
+        });
         self.typed("agent.transcript", params, None)
     }
 

@@ -1,20 +1,19 @@
-@if (unsupported()) {
-  <span class="text" [class.dim]="dim">{{ text }}</span>
-} @else {
+@if (!unsupported()) {
   <button
     type="button"
     hx-button
     variant="text"
     severity="secondary"
     size="small"
-    class="open text"
+    iconOnly
+    class="pane-resources"
     aria-haspopup="dialog"
-    [class.dim]="dim"
-    [hx-tooltip]="tip"
+    [attr.aria-label]="'Processes of ' + label"
+    [hx-tooltip]="'Processes of ' + label"
     [attr.tabindex]="tabbable ? 0 : -1"
     (click)="toggle($event)"
   >
-    {{ text }}
+    <app-icon name="activity" [size]="13" />
   </button>
   <hx-popover #pop ariaLabel="Processes and peak" panelClass="resources-pop">
     @if (error(); as message) {

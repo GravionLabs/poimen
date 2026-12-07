@@ -1,12 +1,14 @@
-//! The single-request commands of `poimen` (`ls`, `status`, `new`, `send`, `prompt`) over
+//! The single-request commands of `poimen` (`ls`, `status`, `new`, `send`, `prompt`, `limits`) over
 //! `poimen-client`. Output goes to any `Write`; an error carries the exit code.
 
 use std::io::Write;
+use std::path::Path;
 use std::time::Duration;
 
 use poimen_client::agent::{AgentError, PromptResult};
 use poimen_client::protocol::{AgentStatus, Space, Tab, Terminal, TerminalCreate, TerminalStatus};
 use poimen_client::{Client, ClientError};
+use poimen_core::usage::window_label;
 use serde_json::{Value, json};
 
 use crate::cli::Request;
@@ -34,6 +36,63 @@ impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
         Failure(e.to_string())
     }
+}
+
+/// `poimen limits [--json]` (#1513): the answer of the MCP tool `limit_state`, as JSON or a table.
+/// `home` has the thresholds and accounts. A gated account is not a failure.
+pub fn limits(
+    client: &Client,
+    home: Option<&Path>,
+    json: bool,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    let state = crate::mcp::limits::state(client, home, None).map_err(Failure)?;
+    if json {
+        writeln!(out, "{state}")?;
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "{:<8} {:<16} {:<8} WINDOWS",
+        "AGENT", "ACCOUNT", "GATED"
+    )?;
+    for a in state["accounts"].as_array().into_iter().flatten() {
+        let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
+        let gated = match &a["gated"] {
+            Value::Bool(true) => "yes",
+            Value::Bool(false) => "no",
+            _ => "unknown",
+        };
+        let windows: Vec<String> = a["windows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|w| {
+                let label = window_label(w["window"].as_str()?);
+                Some(format!(
+                    "{label} {:.0} %",
+                    w["utilization"].as_f64()? * 100.0
+                ))
+            })
+            .collect();
+        let mut line = format!(
+            "{:<8} {:<16} {gated:<8} {}",
+            text(&a["agent"]),
+            text(&a["account"]),
+            windows.join(", ")
+        );
+        if let Some(window) = a["gate"]["window"].as_str() {
+            let resets = a["gate"]["resetsAt"]
+                .as_str()
+                .unwrap_or("at an unknown time");
+            line.push_str(&format!(" ({} resets {resets})", window_label(window)));
+        }
+        if let Some(error) = a["error"].as_str() {
+            line.push_str(&format!(" ({error})"));
+        }
+        writeln!(out, "{}", line.trim_end())?;
+    }
+    Ok(())
 }
 
 /// Runs `request` against the server; `wait` is the `prompt` wait.

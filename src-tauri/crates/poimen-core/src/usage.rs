@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::gui_path;
+use crate::trust::sha256_hex;
 
 /// The endpoint of the Claude usage numbers.
 pub const CLAUDE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
@@ -44,6 +45,32 @@ const CLAUDE_WINDOWS: &[(&str, &str)] = &[
     ("seven_day_opus", "7d Opus"),
     ("seven_day_sonnet", "7d Sonnet"),
 ];
+
+/// The JSON key and short name of the Copilot window ([`crate::copilot_quota`]).
+pub const COPILOT_WINDOW: (&str, &str) = ("premium_monthly", "premium");
+
+fn windows() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    CLAUDE_WINDOWS.iter().chain([&COPILOT_WINDOW])
+}
+
+/// Whether `key` is the JSON key of a Claude window.
+pub fn is_claude_window(key: &str) -> bool {
+    CLAUDE_WINDOWS.iter().any(|(k, _)| *k == key)
+}
+
+/// The JSON key of the window shown as `label` (`5h` is `five_hour`); the label when unknown.
+pub fn window_key(label: &str) -> &str {
+    windows()
+        .find(|(_, l)| *l == label)
+        .map_or(label, |(key, _)| key)
+}
+
+/// The short name of the window with the JSON key `key`, the reverse of [`window_key`].
+pub fn window_label(key: &str) -> &str {
+    windows()
+        .find(|(k, _)| *k == key)
+        .map_or(key, |(_, label)| label)
+}
 
 /// `utilization` as 0 to 100: below 1 it is a fraction, otherwise already a percentage.
 pub fn to_percent(utilization: f64) -> f64 {
@@ -138,18 +165,50 @@ pub fn claude_windows(source: &dyn Source) -> Result<Vec<Window>, String> {
     parse_claude(&source.fetch(&token)?)
 }
 
+/// Whose login the real source reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Login {
+    /// The default login: `~/.claude` whatever `CLAUDE_CONFIG_DIR` says (the account `default`).
+    Default,
+    /// The login of the account in this configuration directory (#1509).
+    Dir(PathBuf),
+}
+
+/// The name of the Keychain item of the login in `dir`. Claude Code names the item of a
+/// non-default directory after a hash of the path; the default login has the plain name.
+pub fn keychain_item(dir: &Path) -> String {
+    let hash = sha256_hex(dir.to_string_lossy().as_bytes());
+    format!("{KEYCHAIN_ITEM}-{}", &hash[..8])
+}
+
+/// Whether a failed request is worth waiting longer for (#1509): a 429, a 5xx or a network error,
+/// not a refused login (401, 403), a login without the endpoint (404) or an unreadable answer.
+pub fn is_transient(error: &str) -> bool {
+    error.starts_with("the usage request failed:")
+        && !error.contains("returned error: 401")
+        && !error.contains("returned error: 403")
+        && !error.contains("returned error: 404")
+}
+
 /// The real source: files, `security` and `curl`.
 pub struct System {
     pub home: PathBuf,
+    pub login: Login,
+}
+
+impl System {
+    /// The directory of the credentials file and, for a named directory, the Keychain item.
+    fn dir(&self) -> (PathBuf, Option<String>) {
+        match &self.login {
+            Login::Default => (self.home.join(".claude"), None),
+            Login::Dir(dir) => (dir.clone(), Some(keychain_item(dir))),
+        }
+    }
 }
 
 impl Source for System {
     fn credentials_file(&self) -> Option<String> {
-        let dir = claude_dir(
-            std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(),
-            &self.home,
-        );
-        std::fs::read_to_string(dir.join(".credentials.json")).ok()
+        std::fs::read_to_string(self.dir().0.join(".credentials.json")).ok()
     }
 
     fn keychain(&self) -> Option<String> {
@@ -157,7 +216,12 @@ impl Source for System {
             return None;
         }
         let out = gui_path::command("/usr/bin/security")
-            .args(["find-generic-password", "-s", KEYCHAIN_ITEM, "-w"])
+            .args([
+                "find-generic-password",
+                "-s",
+                &self.dir().1.unwrap_or_else(|| KEYCHAIN_ITEM.to_owned()),
+                "-w",
+            ])
             .stdin(Stdio::null())
             .output()
             .ok()?;
@@ -167,47 +231,58 @@ impl Source for System {
     }
 
     fn fetch(&self, token: &str) -> Result<String, String> {
-        let program = gui_path::resolve_program("curl", &gui_path::child_path())
-            .ok_or("curl is not on the PATH")?;
-        let mut child = gui_path::command(&program)
-            .args([
-                "--fail",
-                "--silent",
-                "--show-error",
-                "--proto",
-                "=https",
-                "--max-time",
-                &TIMEOUT_SECS.to_string(),
-                "--max-filesize",
-                "1048576",
-                "--config",
-                "-",
-                "--",
-                CLAUDE_URL,
-            ])
-            .env("PATH", gui_path::child_path())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        // The headers go through the config on stdin so the token never shows in a process list.
-        let config = format!(
-            "header = \"Authorization: Bearer {}\"\nheader = \"anthropic-beta: {CLAUDE_BETA}\"\n",
-            token.replace(['\\', '"', '\n', '\r'], "")
-        );
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(config.as_bytes());
-        }
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let why = String::from_utf8_lossy(&out.stderr);
-            let why = why.trim();
-            // curl names the status ("returned error: 401") and never echoes the config.
-            return Err(format!("the usage request failed: {why}"));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        curl_get(
+            CLAUDE_URL,
+            &[
+                &format!("Authorization: Bearer {token}"),
+                &format!("anthropic-beta: {CLAUDE_BETA}"),
+            ],
+        )
     }
+}
+
+/// `GET` of `url` with `headers` through `curl`; the body of a success, else a text without them.
+pub(crate) fn curl_get(url: &str, headers: &[&str]) -> Result<String, String> {
+    let program = gui_path::resolve_program("curl", &gui_path::child_path())
+        .ok_or("curl is not on the PATH")?;
+    let mut child = gui_path::command(&program)
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--proto",
+            "=https",
+            "--max-time",
+            &TIMEOUT_SECS.to_string(),
+            "--max-filesize",
+            "1048576",
+            "--config",
+            "-",
+            "--",
+            url,
+        ])
+        .env("PATH", gui_path::child_path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // The headers go through the config on stdin so the token never shows in a process list.
+    let config: String = headers
+        .iter()
+        .map(|h| format!("header = \"{}\"\n", h.replace(['\\', '"', '\n', '\r'], "")))
+        .collect();
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(config.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        let why = why.trim();
+        // curl names the status ("returned error: 401") and never echoes the config.
+        return Err(format!("the usage request failed: {why}"));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -284,6 +359,54 @@ mod tests {
         assert_eq!(claude_dir(Some("/c"), home), PathBuf::from("/c"));
         assert_eq!(claude_dir(Some(" "), home), PathBuf::from("/h/.claude"));
         assert_eq!(claude_dir(None, home), PathBuf::from("/h/.claude"));
+    }
+
+    #[test]
+    fn a_named_directory_has_its_own_file_and_keychain_item() {
+        let dir = std::env::temp_dir().join(format!("poimen-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".credentials.json"), LOGIN).unwrap();
+        let named = System {
+            home: PathBuf::from("/nowhere"),
+            login: Login::Dir(dir.clone()),
+        };
+        assert_eq!(named.credentials_file().as_deref(), Some(LOGIN));
+        let item = keychain_item(&dir);
+        assert!(item.starts_with("Claude Code-credentials-"));
+        assert_eq!(item.len(), KEYCHAIN_ITEM.len() + 9);
+        assert_ne!(item, keychain_item(Path::new("/other")));
+        // The default login reads `<home>/.claude`, not the named directory.
+        let default = System {
+            home: dir.clone(),
+            login: Login::Default,
+        };
+        assert_eq!(default.credentials_file(), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_label_maps_back_to_its_key() {
+        assert_eq!(window_key("5h"), "five_hour");
+        assert_eq!(window_key("7d Opus"), "seven_day_opus");
+        assert_eq!(window_key("x"), "x");
+    }
+
+    #[test]
+    fn only_a_busy_or_unreachable_endpoint_is_transient() {
+        assert!(is_transient("the usage request failed: curl: (22) 429"));
+        assert!(is_transient(
+            "the usage request failed: curl: (28) timed out"
+        ));
+        assert!(!is_transient(
+            "the usage request failed: curl: (22) The requested URL returned error: 401"
+        ));
+        assert!(is_transient(
+            "the usage request failed: curl: (28) Failed to connect after 403 ms"
+        ));
+        assert!(!is_transient(
+            "the usage request failed: curl: (22) The requested URL returned error: 404"
+        ));
+        assert!(!is_transient("no Claude Code login found"));
     }
 
     struct Fake {

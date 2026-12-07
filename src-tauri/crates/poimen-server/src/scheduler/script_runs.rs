@@ -11,11 +11,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-use poimen_core::gui_path;
 use poimen_core::schedules::{GRACE_MS, Schedules, Timing};
 use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
+use poimen_core::{gui_path, limit_gate};
 use poimen_protocol::{
-    Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, Space, TerminalCreate,
+    DEFAULT_ACCOUNT, Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, Space,
+    TerminalCreate,
 };
 use serde_json::Value;
 
@@ -35,6 +36,8 @@ struct Reading {
     blocked: Option<String>,
     /// The name of the script, for its terminal.
     name: String,
+    /// The harness of the script; empty when it could not be read.
+    harness: String,
 }
 
 /// A run the sweep decided to start.
@@ -43,6 +46,7 @@ struct ScriptDue {
     path: String,
     sha256: String,
     name: String,
+    harness: String,
     due_ms: u64,
 }
 
@@ -64,6 +68,7 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
                 triggers: None,
                 blocked: Some(reason),
                 name: fallback,
+                harness: String::new(),
             };
         }
     };
@@ -99,6 +104,7 @@ fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Reading {
         triggers: Some(triggers),
         blocked,
         name,
+        harness: script.harness,
     }
 }
 
@@ -233,6 +239,7 @@ impl ScriptRegistration {
                 path: self.path.clone(),
                 sha256: self.sha256.clone(),
                 name: reading.name,
+                harness: reading.harness,
                 due_ms: newest,
             });
         }
@@ -334,7 +341,13 @@ impl Shared {
 
     /// Starts a due script run, and records why when it does not start.
     fn run_script(self: &Arc<Self>, due: ScriptDue) {
-        let Err(reason) = self.start_script(&due) else {
+        let started = match self.script_gate(&due) {
+            Err(reason) => Err((ScheduleOutcome::Skipped, reason)),
+            Ok(()) => self
+                .start_script(&due)
+                .map_err(|e| (ScheduleOutcome::Failed, e)),
+        };
+        let Err((outcome, reason)) = started else {
             return;
         };
         self.log(
@@ -346,14 +359,19 @@ impl Shared {
         let state = &mut inner.schedules;
         state.starting.remove(&due.key());
         if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {
-            reg.record(
-                &mut state.alerts,
-                ScheduleOutcome::Failed,
-                now,
-                Some(reason),
-            );
+            reg.record(&mut state.alerts, outcome, now, Some(reason));
         }
         self.persist(&inner);
+    }
+
+    /// The start gate of a Claude or Copilot script (#1510); a run sets no account, so it is the
+    /// default one.
+    fn script_gate(&self, due: &ScriptDue) -> Result<(), String> {
+        let Some(agent) = limit_gate::gated_agent(&due.harness) else {
+            return Ok(());
+        };
+        let what = format!("script {} in {}", due.path, due.root);
+        self.start_gate(agent, DEFAULT_ACCOUNT, &what)
     }
 
     /// The space of `root`; without one it is created empty, so that no layout pane starts

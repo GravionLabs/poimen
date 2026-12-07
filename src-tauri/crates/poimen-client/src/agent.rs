@@ -227,6 +227,32 @@ impl Client {
             .map_err(|e| ClientError::Protocol(e.to_string()))
     }
 
+    /// Asks whether the agent in a terminal is held at its limit (`limits.hold`, #1511), waiting at
+    /// most `timeout`. An older server answers `unknown_method`.
+    pub fn limits_hold(
+        &self,
+        params: &poimen_protocol::LimitsHold,
+        timeout: Duration,
+    ) -> Result<poimen_protocol::LimitsHoldAnswer, ClientError> {
+        let answer = self.request_within("limits.hold", to_value(params), timeout)?;
+        serde_json::from_value(answer).map_err(|e| ClientError::Protocol(e.to_string()))
+    }
+
+    /// The limit readings of the server's accounts (`limits.get`, #1509). An older server answers
+    /// `unknown_method`.
+    pub fn limits(&self) -> Result<poimen_protocol::LimitsSnapshot, ClientError> {
+        let answer = self.request("limits.get", serde_json::json!({}))?;
+        serde_json::from_value(answer).map_err(|e| ClientError::Protocol(e.to_string()))
+    }
+
+    /// Lets the held agent in a terminal continue (`limits.release`, #1512).
+    pub fn limits_release(&self, terminal_id: &str) -> Result<(), ClientError> {
+        let params = poimen_protocol::LimitsRelease {
+            terminal_id: terminal_id.into(),
+        };
+        self.request("limits.release", to_value(&params)).map(drop)
+    }
+
     /// Acknowledges the status of the agent in a terminal (`terminal.mark_seen`, #1369).
     pub fn mark_seen(&self, terminal_id: &str) -> Result<(), crate::ClientError> {
         let params = poimen_protocol::status::TerminalMarkSeen {

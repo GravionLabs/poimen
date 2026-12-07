@@ -10,7 +10,7 @@
             [attr.aria-label]="stateTip()"
             [title]="stateTip()"
           ></span>
-        } @else if (seg.status === "working") {
+        } @else if (seg.status === "working" && !seg.paused) {
           <app-icon class="spinner" name="loader" [size]="12" />
         } @else {
           <span
@@ -125,17 +125,13 @@
           <span class="text res-value" [class.dim]="seg.dim" [hx-tooltip]="seg.tip ?? ''">{{
             seg.text
           }}</span>
-        } @else if (seg.terminalId; as terminalId) {
+        } @else if (seg.terminalId) {
           @if (seg.sep && !chip) {
             <span class="text">· </span>
           }
-          <app-terminal-resources
-            [text]="seg.text"
-            [terminalId]="terminalId"
-            [tip]="seg.tip ?? ''"
-            [dim]="seg.dim"
-            [tabbable]="!!nav && nav === stopSignal()"
-          />
+          <span class="text res-value" [class.dim]="seg.dim" [hx-tooltip]="seg.tip ?? ''">{{
+            seg.text
+          }}</span>
         } @else {
           <span
             class="text"
@@ -233,6 +229,16 @@
         </span>
       }
     </span>
+    @if (paneResources(d.lines); as terminalId) {
+      <app-terminal-resources
+        [terminalId]="terminalId"
+        [label]="d.row.name"
+        [tabbable]="d.row.pane.terminal_id === stopSignal()"
+      />
+    }
+    @if (d.row.pane.paused) {
+      <app-pause-icon [pane]="d.row.pane" />
+    }
     @if (silentMark(d.row); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>
     }
@@ -368,6 +374,9 @@
     }
     @if (closing()) {
       <span class="closing-label" role="status">Closing…</span>
+    }
+    @if (paused(); as pane) {
+      <app-pause-icon class="space-paused" [pane]="pane" />
     }
     @if (silent(); as silent) {
       <span class="silent" title="The agent reported nothing for a while">{{ silent }}</span>

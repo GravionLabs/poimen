@@ -1,12 +1,15 @@
 //! The real `poimen-server hook copilot|claude|opencode` against a real server on a temp socket (#485):
 //! run inside terminals of several spaces and of a space restored after a restart, with a stdin
-//! that stays open, and with a server that cannot take the report (the hook log).
+//! that stays open, and with a server that cannot take the report (the hook log). The pause hook
+//! (`hook claude-hold`, #1511) is in `hooks/hold.rs`.
 //!
 //! Unix-only: the terminals run `sh`. The Windows command lines of the hooks are covered by the
 //! unit tests of `claude.rs` and `copilot.rs`.
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "hooks/hold.rs"]
+mod hold;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -131,16 +134,21 @@ fn agent(client: &Client, id: &str) -> Option<AgentInfo> {
 }
 
 fn wait_for(client: &Client, id: &str, status: AgentStatus) -> AgentInfo {
+    let reported = || agent(client, id).filter(|a| a.status == status);
+    until(reported).unwrap_or_else(|| {
+        let last = agent(client, id);
+        panic!("terminal {id} never reported {status:?}: {last:?}")
+    })
+}
+
+/// Asks `probe` for at most 10 s until it answers.
+fn until<T>(probe: impl Fn() -> Option<T>) -> Option<T> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(info) = agent(client, id).filter(|a| a.status == status) {
-            return info;
+        let found = probe();
+        if found.is_some() || Instant::now() >= deadline {
+            return found;
         }
-        assert!(
-            Instant::now() < deadline,
-            "terminal {id} never reported {status:?}: {:?}",
-            agent(client, id)
-        );
         thread::sleep(Duration::from_millis(20));
     }
 }

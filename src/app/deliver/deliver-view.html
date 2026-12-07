@@ -349,6 +349,20 @@
           <span data-testid="run-started-by">started by {{ by }}</span>
         }
       </p>
+      <!-- Keyed by the run: the controls of one run never turn into those of another. -->
+      @for (r of [run]; track r.key) {
+        <app-run-controls [run]="r" />
+        @for (a of alerts(r.status); track a.id) {
+          <p class="hint" data-testid="alert-text">
+            {{ outcomeText(a) ?? a.reason }}
+          </p>
+          <app-run-controls [run]="r" [attention]="a" />
+        }
+      }
+    } @else {
+      @for (r of [cardRun(g)]; track r.key) {
+        <app-run-controls [run]="r" />
+      }
     }
 
     <footer>
@@ -450,6 +464,9 @@
                 <span class="hint note" data-testid="note">{{ n }}</span>
               }
             </div>
+            @if (r.key !== cardRun(g).key) {
+              <app-run-controls [run]="r" />
+            }
             @if (lineOpen) {
               <div class="details" data-testid="details">
                 @if (isRunning(r)) {
@@ -544,6 +561,7 @@
                             {{ linkLabel(l) }}
                           </button>
                         }
+                        <app-run-controls [run]="r" [attention]="a" />
                       </li>
                     }
                   </ul>

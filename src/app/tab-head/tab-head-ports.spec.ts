@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { tabMarks } from "../core/agent-priority";
 import type { Terminal } from "../core/snapshot";
-import { TauriBridge } from "../core/tauri";
 import { inlineTabHead } from "./tab-head.mock";
 import { TabHead } from "./tab-head";
 
@@ -15,36 +15,41 @@ beforeAll(() => {
   }
 });
 
-function render(pane: Partial<Terminal>) {
+function render(pane: Partial<Terminal>): HTMLElement {
   TestBed.resetTestingModule();
-  const openUrl = vi.fn(async () => undefined);
-  TestBed.configureTestingModule({
-    providers: [{ provide: TauriBridge, useValue: { openUrl } }],
-  });
   inlineTabHead();
   const fixture = TestBed.createComponent(TabHead);
   fixture.componentInstance.pane = { terminal_id: "p1", ...pane } as Terminal;
   fixture.componentInstance.icon = "terminal";
   fixture.detectChanges();
-  return { el: fixture.nativeElement as HTMLElement, openUrl };
+  return fixture.nativeElement as HTMLElement;
 }
 
-describe("tab ports (#1376)", () => {
-  it("shows a tag and opens a local port in the system browser", () => {
-    const { el, openUrl } = render({ listening_ports: [3000] });
-    expect(el.querySelector("hx-tag.port")?.textContent).toContain(":3000");
-    el.querySelector<HTMLButtonElement>("button.open-port")!.click();
-    expect(openUrl).toHaveBeenCalledWith("http://localhost:3000");
-  });
-
-  it("marks a remote port and offers no link", () => {
-    const { el } = render({ listening_ports: [8080], machine: "build" });
-    expect(el.querySelector("hx-tag.port")?.textContent).toContain(":8080 on build");
-    expect(el.querySelector("button.open-port")).toBeNull();
-  });
-
-  it("shows nothing without ports", () => {
-    const { el } = render({});
+describe("tab header machine and ports (#1801)", () => {
+  it("shows no remote mark and no port tag on a local tab", () => {
+    const el = render({});
+    expect(el.querySelector("app-icon.remote")).toBeNull();
     expect(el.querySelector("hx-tag")).toBeNull();
+  });
+
+  it("names the machine once, by the remote icon", () => {
+    const el = render({ machine: "ergon" });
+    const marks = el.querySelectorAll("app-icon.remote");
+    expect(marks).toHaveLength(1);
+    expect(marks[0].getAttribute("aria-label")).toBe("ergon");
+    expect(el.textContent).not.toContain("ergon");
+    expect(el.querySelector("hx-tag")).toBeNull();
+  });
+
+  it("shows no port tag for a local or a remote port; the tooltip keeps the port", () => {
+    const local = render({ listening_ports: [3000] });
+    expect(local.querySelector("hx-tag")).toBeNull();
+    expect(local.querySelector("button.open-port")).toBeNull();
+
+    const pane = { listening_ports: [34431], machine: "ergon" } as Terminal;
+    const remote = render(pane);
+    expect(remote.querySelector("hx-tag")).toBeNull();
+    expect(remote.querySelectorAll("app-icon.remote")).toHaveLength(1);
+    expect(tabMarks("ergon: poimen", pane, 0)).toContain("34431 (remote)");
   });
 });

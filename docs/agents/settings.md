@@ -16,6 +16,16 @@ Notes on a change go here, not in `AGENTS.md`.
   Paths come from `tauri-plugin-dialog` (`TauriBridge.pickSaveFile`/`pickJsonFile`, capability `dialog:allow-save`).
   Frontend `core/settings-transfer.ts` (`SettingsTransfer`: pending plan, mode, apply), `settings-view/settings-import-panel` (the diff and Import/Cancel), page "Export & import" (group General) and Export/Import on the Spaces page.
 - `src-tauri/src/schemes.rs`: user color schemes (WezTerm TOML in `~/.config/poimen/themes/`, parsed by `poimen_core::schemes`, which the TUI uses too); `get_color_schemes` command plus a polling watcher emitting `color-schemes`; frontend side is `core/user-schemes.ts`.
+- Start gate (#1510, ADR 0033): `limits.startGate` `{ fiveHour, sevenDay }` (percent 1 to 100, defaults 80 and 85; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::start_gate_thresholds`.
+  `sevenDay` also gates the monthly premium requests of Copilot (#1514).
+  The app's `settings.rs` only adds its warnings; the gate reads the file at each start (`thresholds_in`).
+  How it works: "Start gate" in `backend-and-server.md`.
+- Pause (#1511, ADR 0033): `limits.pause` `{ enabled, fiveHour, sevenDay }` (defaults false, 90 and 95; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::pause`.
+  The server reads it at each poll of a pause hook; `enabled` also decides whether `integration install claude` writes that hook.
+  How it works: "Pause hook" in `agents-and-hooks.md`.
+- Signal (#1628, ADR 0033): `limits.signal` `{ enabled, fiveHour, sevenDay }` (defaults false, 98 and 99; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::signal`.
+  The server reads it at each limit sweep (5 s).
+  How it works: "Signal" in `agents-and-hooks.md`.
 - Open in editor (#1002): `src-tauri/src/editor.rs` (`open_in_editor(path, line?, column?)`).
   `editor` in `config.json` is a preset id (`vscode`, `cursor`, `zed`, `idea`, `webstorm`, `pycharm`, `goland`, `clion`, `rustrover`) or an argv array with `{path}`, `{line}`, `{column}` (a missing position is 1); without it the first preset found on the login-shell `PATH` (`gui_path::child_path`) is used.
   Run without a shell (each element is one argument), the launcher is reaped on a thread.
@@ -52,6 +62,7 @@ Notes on a change go here, not in `AGENTS.md`.
 - General pages (#1416, `settings-view/general-settings.ts`): `generalPages` adds "Export & import" to helix's General group (always last, order 1000): two `action` items and one `custom` item with the transfer's error, outcome and `SettingsImportPanel`.
   The Setup page has the section "Agent skills" (#1345): the action "Install skills" (disabled while busy or when nothing would be written) and a `custom` item (template `skillFiles`) listing per agent the files of `skill_stubs_plan` with their action (New, Update, Up to date, Kept with the reason); `core/skill-stubs.ts` (`SkillStubs`) calls `skill_stubs_plan` when the page registers and `skill_stubs_install` (`src-tauri/src/skill_stubs.rs`, agents whose config directory exists).
 - Backend pages (#1415, `settings-view/backend-settings.ts`): `BackendSettings` (rendered by `SettingsView`, no own output; static `@ViewChild` templates) registers the group `backend` (order 200) with Server, Notifications, Machines and Agents from `backendPages`.
+  Agents also holds the switch of ADR 0034 (#1791): `agents.crossSpaceStarts` (`"allow"` or `"ask"`, written by `set_worktree_rule` with `crossSpace`, read back as `cross_space` by `get_worktree_rule`, `core/worktree-rule-setting.ts`), and the limit `agents.worktreeStartLimit` labelled "agents started without asking".
   Server info is `readonly` items, "Restart server…" an `action`, the switches are `toggle` items (`description` = hint); hooks table, harnesses, models, agent actions, supported agents and the two child components are `custom` items whose `keywords` are the texts inside them.
   The two terminal history limits are `custom` items (the label is the first keyword) with a native number input that saves on `change`, not helix `number` items: `hx-input-number` saves on every key and clamps to `min`, so typing a new limit would make the server drop history down to the first digit.
   While a write error is set, every Backend page shows it in a first section (`write-error`).

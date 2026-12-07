@@ -25,6 +25,7 @@ import {
   DELIVER_TAB,
   tabPaneId,
 } from "./editor-tabs";
+import { orgRoot, orgTab } from "./org-tab";
 import { UI_STATE_KEY, UI_STORAGE } from "./ui-state";
 
 describe("changes tab ids", () => {
@@ -44,6 +45,17 @@ describe("changes tab ids", () => {
       focusedId: 1,
     };
     expect(parseEditor(stored)?.groups[0].activeId).toBe(id);
+  });
+});
+
+describe("organization tab ids", () => {
+  it("map a source root to its tab and back", () => {
+    expect(orgTab("~/src/acme")).toBe("org:~/src/acme");
+    expect(orgRoot(orgTab("~/src/acme"))).toBe("~/src/acme");
+    expect(orgRoot("w1:p2")).toBeNull();
+    expect(tabKind(orgTab("~/src/acme"))).toBe("org");
+    expect(tabKindIcon(orgTab("~/src/acme"))).toBe("folderTree");
+    expect(tabPaneId(orgTab("~/src/acme"))).toBeNull();
   });
 });
 

@@ -51,12 +51,12 @@ export function createPoimenDemo(): DemoBackend {
       ...DEFAULT_SETTINGS,
       home: HOME,
       theme: "system",
-      machines: MACHINES.map(({ name, ssh, reposDir }) => ({ name, ssh, reposDir })),
+      machines: MACHINES.map(({ name, ssh, reposDir }) => ({
+        name,
+        ssh,
+        reposDir,
+      })),
     },
-    usage_claude: [
-      { label: "5h", usedPercent: 38, resetsAt: "2026-11-21T13:00:00Z" },
-      { label: "7d", usedPercent: 21, resetsAt: "2026-11-25T09:00:00Z" },
-    ],
     seed_space_defaults: null,
     repo_prefix: "",
     preview_watch: null,
@@ -69,7 +69,7 @@ export function createPoimenDemo(): DemoBackend {
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
     agent_grants: { grants: [] },
-    get_worktree_rule: { mode: "unset", limit: 4 },
+    get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
     set_terminal_colors: null,
     set_source_roots: null,
     account_add: { dir: `${HOME}/.claude-work` },
@@ -117,6 +117,20 @@ export function createPoimenDemo(): DemoBackend {
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    limits_get: (args) => ({
+      accounts: args?.["machine"]
+        ? []
+        : [
+            {
+              account: "default",
+              readings: [
+                { window: "five_hour", utilization: 0.38, resetsAt: "2026-11-21T13:00:00Z" },
+                { window: "seven_day", utilization: 0.21, resetsAt: "2026-11-25T09:00:00Z" },
+              ],
+            },
+          ],
+    }),
+    limits_release: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
     changes_abort_operation: () => "",
@@ -130,21 +144,40 @@ export function createPoimenDemo(): DemoBackend {
     preview_read: (args) => {
       const path = text(args, "path").replace(`${POIMEN}/`, "");
       const content = FILE_TEXTS[path] ?? '{\n  "name": "poimen"\n}\n';
-      return { state: "text", text: content, size: content.length, hash: "demo" };
+      return {
+        state: "text",
+        text: content,
+        size: content.length,
+        hash: "demo",
+      };
     },
     github_pulls: (args) =>
       ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)
-        .map((root) => ({ root, repo: "acme/poimen", status: "ok", pulls: [] })),
+        .map((root) => ({
+          root,
+          repo: "acme/poimen",
+          status: "ok",
+          pulls: [],
+        })),
     subagents_watch: (args, b) => {
       const id = text(args, "terminalId");
       const session = SNAPSHOT.terminals.find((t) => t.terminal_id === id)?.agent_session?.value;
       if (!session) return false;
       // The transcript reader answers with the main agent's calls once the watch started.
       setTimeout(() => {
-        const update = { kind: "main", calls: MAIN_CALLS, tools: 14, usage: [] };
+        const update = {
+          kind: "main",
+          calls: MAIN_CALLS,
+          tools: 14,
+          usage: [],
+        };
         b.emit("subagents", { key: args?.["key"], session, update });
-        b.emit("subagents", { key: args?.["key"], session, update: { kind: "list", agents: [] } });
+        b.emit("subagents", {
+          key: args?.["key"],
+          session,
+          update: { kind: "list", agents: [] },
+        });
       }, 30);
       return true;
     },
@@ -157,7 +190,12 @@ export function createPoimenDemo(): DemoBackend {
     github_milestones: (args) =>
       ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)
-        .map((root) => ({ root, repo: "acme/poimen", status: "ok", milestones: MILESTONES })),
+        .map((root) => ({
+          root,
+          repo: "acme/poimen",
+          status: "ok",
+          milestones: MILESTONES,
+        })),
     github_issues: (args) =>
       ((args?.["dirs"] as string[] | undefined) ?? [])
         .filter((d) => d === POIMEN)
@@ -177,6 +215,7 @@ export function createPoimenDemo(): DemoBackend {
       }
       return dirs.filter((d) => d === root);
     },
+    deliver_run_command: () => "demo-command",
     repo_list: (args) => ({
       path: args?.["path"],
       provider: "github",
@@ -184,12 +223,27 @@ export function createPoimenDemo(): DemoBackend {
       dir: args?.["path"],
       truncated: false,
       repos: [
-        { name: "poimen", folder: "poimen", cloned: true, cloned_path: POIMEN, archived: false },
-        { name: "site", folder: "site", cloned: false, archived: false, description: "Website" },
+        {
+          name: "poimen",
+          folder: "poimen",
+          cloned: true,
+          cloned_path: POIMEN,
+          archived: false,
+        },
+        {
+          name: "site",
+          folder: "site",
+          cloned: false,
+          archived: false,
+          description: "Website",
+        },
         { name: "legacy", folder: "legacy", cloned: false, archived: true },
       ],
     }),
-    repo_clone: (args) => ({ path: `${args?.["path"]}/${args?.["name"]}`, cloned: true }),
+    repo_clone: (args) => ({
+      path: `${args?.["path"]}/${args?.["name"]}`,
+      cloned: true,
+    }),
     repo_info: (args) =>
       Object.fromEntries(
         ((args?.["dirs"] as string[] | undefined) ?? []).flatMap((dir) => {

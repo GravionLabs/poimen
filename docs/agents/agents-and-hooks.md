@@ -19,6 +19,20 @@ Notes on a change go here, not in `AGENTS.md`.
   `TerminalReportAgent.message_fallback` marks the tool text of a `PermissionRequest`, which `terminal_report_agent` does not let replace a notification text.
   The tests of `claude.rs` are in `claude_tests.rs` (line-count ratchet).
   Copilot has no version gate (unverified for older versions).
+- Pause hook (#1511, ADR 0033): the one hook that holds its agent, `poimen-server hook claude-hold` (`claude_hold.rs`), an entry of its own on `PreToolUse` and `UserPromptSubmit` (`claude::HOLD_EVENTS`, marker `# poimen-hold-hook`, `# poimen-rc-hold-hook` on rc, timeout 24 h).
+  `integration install claude` writes it when `limits.pause.enabled` is on and removes it when off (`claude::install_hold`; the status entries stay); `status` is `partially installed` while the entry does not fit the setting, so the app offers Repair after the setting changed.
+  It asks `limits.hold` every 30 s and returns without output or decision once the server says `go`; no reading, no server or no answer in time returns at once with a line in `hooks.log`.
+  The server (`Shared::limits_hold`, `limits.rs`) reads the settings at each poll and compares the agent's `CLAUDE_CONFIG_DIR` with the directory of the terminal's account: another login is never held.
+  `Terminal.paused` (window, reset time) is in memory; `limits.changed` announces it, and it goes after 100 s without a poll (a killed hook).
+  `limits.release` (#1512, `Shared::limits_release`) ends a pause early: the terminal gets `go` until the held window resets (`limit_gate::release_lasts`), whatever other window is at its threshold meanwhile; in memory, so a server restart holds again.
+  Tests: `claude_hold_tests.rs` (the entry), `tests/hooks/hold.rs` (the hook), `limit_gate.rs` in `poimen-core` (thresholds).
+- Signal (#1628, ADR 0033): the last stage, off by default; `Shared::signal_sweep` (`poimen-server/src/limits/signal.rs`) runs at the end of each limit sweep.
+  A `working` agent whose account is at a hard threshold (`limits.signal`) gets the harness's `interruptInput` typed as it is, without Enter; no process signal, and the server log names the window and the reset.
+  Once per terminal and window until that window resets (`Limits::interrupted`, in memory); an agent the user released with `limits.release` is interrupted too.
+  Not touched: a `paused` terminal, a status of OSC 7501, and a Claude session whose transcript is not in the `projects` folder of the account's directory (an agent started by hand on another login).
+  With `limits.pause` on, a new server interrupts no Claude agent for 45 s, until the hooks that hold have asked again.
+  `interruptInput` is Esc for `claude` and `codex` (Codex has no account with readings yet); `copilot` and `opencode` want two presses and `gemini` is not verified, so they have none.
+  Tests: `tests/limits/signal.rs`.
 - Model of the agent (#1396): `AgentInfo.model` comes from `SessionStart.model` and `PostModelSwitch.to_model` (`claude::Report.model`; a switch is sent as `terminal.report_model` (`HookRequest::Model`), applied by `Shared::terminal_report_model` to the known agent without touching status, text or session; an older server answers `unknown_method` and the hook ignores it, never a stand-in status).
   Keep/clear rule is in `agent_state::reported_model`: no model keeps the one of the same session, a new session id clears it.
   Copilot, Gemini and Codex report none.
@@ -38,6 +52,15 @@ Notes on a change go here, not in `AGENTS.md`.
   Transcripts, tokens and the model of Codex are not read; no MCP entry.
   The harness default `codex` (`poimen-core/src/harness.rs`) has no resume.
 - `src-tauri/crates/poimen-server/src/copilot.rs`: Copilot CLI integration, same pattern as `claude.rs`: `map_hook` accepts camelCase and PascalCase/snake_case payloads (event from the payload or the command line, `poimen-server hook copilot <event>`), the installer owns `~/.copilot/hooks/poimen-agent-state.json` (`poimen-rc-agent-state.json` on rc).
+- Copilot quota (#1514, ADR 0033): `poimen-core/src/copilot_quota.rs` asks `https://api.github.com/copilot_internal/user` with the token of `gh auth token`, read at each poll and never stored; `premium_interactions` is the window `premium_monthly` of `copilot`/`default`.
+  The endpoint is undocumented: an unexpected shape, a plan with `entitlement` 0, no `gh` or no login is an error and no window; `unlimited` is no window.
+  The server asks only on a machine with `~/.copilot` or a running Copilot agent, so `gh` gives no token on a machine without Copilot.
+  A Copilot terminal without an account is on `default`; named Copilot accounts stay unmapped.
+  The monthly window uses the `sevenDay` thresholds; Copilot has the start gate, no pause (no blocking hook), and the signal only with an `interruptInput` of the user.
+  Tests: `copilot_quota_tests.rs` with `fixtures/copilot-user.json`, `poimen-server/tests/limits.rs`.
+- Reported limits (#1798, ADR 0033): a runner of `claude -p --output-format stream-json` pipes each `rate_limit_event` line to `poimen-server report limits [--terminal <id>] [--account <name>]` (`poimen-core/src/rate_limit_event.rs` parses it).
+  The server (`poimen-server/src/limits/report.rs`, `limits.report`) puts the named windows over the readings of the account until the endpoint is read after them.
+  The account is `--account`, else the terminal's, else `default`; the command does not look at `CLAUDE_CONFIG_DIR`, so a runner on another login passes `--account`.
 - `src-tauri/crates/poimen-server/src/opencode.rs` (#1382): opencode integration, checked with opencode 1.18.3.
   opencode does not report through OSC 7501 (no such sequence in its binary) and has no command hooks, so the installer writes a plugin of our own, `~/.config/opencode/plugins/poimen-agent-state.js` (`poimen-rc-agent-state.js` on rc; opencode reads `~/.config` on every platform), from the template `opencode_plugin.js` with the `poimen-server` path filled in.
   The file is found by its first line (`// poimen-agent-hook:`); a file of that name without it is refused, other plugins are never touched; `status` reports `plugin` only for the current text with an existing binary, so an older plugin shows as a repair.
@@ -79,6 +102,10 @@ Notes on a change go here, not in `AGENTS.md`.
   The server holds it (`poimen-server` `confirm/worktree_rule.rs`): setting `agents.worktreeStarts`/`worktreeStartLimit` (`poimen_core::worktree_rule`; no server home reads as `ask`, which is why tests without a home keep asking), the one-time question, and the workers in `worktree-workers.json` beside `server.json` (limit per first starter, ownership for `prompt_agent`/`stop_terminal`).
   Every `start_agent` and `run_session` registers its terminal (`agent.worktree_register`), so a worker's own starts count against the chain.
   The app: `core/worktree-rule.ts`, `worktree-rule-dialog/`, `core/worktree-rule-setting.ts` (Settings, Agents).
+- Cross-space starts (#1791, ADR 0034): `agents.crossSpaceStarts` (`"allow"`; anything else, no home or an unreadable config asks) is read by the server at every start (`WorktreeRuleSetting.cross_space`, `agent.worktree_rule` `cross_space`).
+  `authorize_write_with` (`poimen_client` `agent/session.rs`) returns `Authorized::CrossSpace` for `start_shell`, `start_agent` without `worktree` (both in another space) and `create_space` after a grant check and the worktree rule, before the per-call question; an agent start over the limit is refused with `worktree_limit_refusal`.
+  `start_agent` and `start_shell` register the terminal with `cross_space` (`start_shell` also `uncounted`: owned for `prompt_agent`/`stop_terminal`, not counted), so the limit and the ownership are those of ADR 0026 under the server's lock; the notice (`agent.write_notice`) carries the command line and the prompt.
+  Tests: `poimen-console/tests/mcp_cross_space.rs`.
 - Done with a warning (#1152): OSC 7501 `tone=warning` with `state=done` (`emulator::Report.tone`, `protocol::TONES`; kept only for `done` in `lib.rs`/`records.rs`, so any later report without it clears it).
   `AgentInfo.tone` and `ChildRecord.tone` ride the snapshot, `agent.status_changed` and `server.json`.
   The app (`paneWarning`, `paneNeedsAttention`, `Attention.observe(…, warnings)`, `.status-done.warning` diamond, `done: warning`, tab tooltip `withWarning`) and the TUI (`Row.warning`, `Attention::observe_with_warnings`, icon `!`) count it like `blocked`/`error`; `poimen mcp` `list_terminals` returns `agent.tone`.

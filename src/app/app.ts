@@ -99,6 +99,7 @@ import type { ShortcutAction } from "./core/shortcuts";
 import type { LayoutNode } from "./core/editor-layout";
 import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesRepos } from "./changes/changes-repos";
+import { OrganizationView } from "./organization/organization-view";
 import { FilePreview } from "./file-preview/file-preview";
 import { paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
@@ -188,6 +189,7 @@ import {
     RailIcon,
     FlowTab,
     ChangesRepos,
+    OrganizationView,
     FilePreview,
     PaneEditor,
     SpaceOverview,
@@ -286,7 +288,7 @@ export class App {
     else if (tab === "github") this.editor.openGithub();
     else if (tab === "deliver") this.editor.openDeliver();
     else if (tab === "scripts") this.editor.openScripts();
-    else if (tab === "settings") this.openSettings();
+    else if (tab === "settings") this.editor.openSettings();
     else this.ui.selectView(id, SIDEBAR_VIEW_IDS);
   }
   protected readonly minWidth = SIDEBAR_MIN_WIDTH;
@@ -309,13 +311,14 @@ export class App {
   private readonly baseItems = computed(() => {
     const snap = this.store.all();
     this.store.panes();
+    const roots = this.prefs.settings().sourceRoots;
     const ringing = this.attention.attention();
     const unread = this.attention.unread();
     return new Map(
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots);
           if (special) return { ...special, preview: !tab.pinned };
           const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
           const pane = this.pane(paneId);
@@ -326,8 +329,6 @@ export class App {
             ? snap.spaces.find((w) => w.space_id === pane.space_id)?.label
             : undefined;
           const header = tabHeader(workspace, pane ? rowName(pane, tabLabel) : paneId);
-          if (pane?.machine)
-            header.group = `${pane.machine}: ${header.group ?? ""}`.replace(/: $/, "");
           const view = paneViewItem(tab.paneId, header, this.editor);
           if (view) return view;
           const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;
@@ -339,7 +340,7 @@ export class App {
             attention: ringing.has(tab.paneId),
             unread: unread.has(tab.paneId),
             note: this.hostNote(pane),
-            title: tabMarks(base, pane, this.clock()),
+            title: tabMarks(base, pane, this.clock(), this.claudeLimits),
           };
         }),
       ]),
@@ -426,7 +427,7 @@ export class App {
     destroyRef.onDestroy(() => void menu.then((stop) => stop()));
     // The deliver loops of the repositories of the open spaces (status files, watched, no polling).
     destroyRef.onDestroy(this.deliver.start());
-    // The Claude limits (#784): at start, every 5 minutes and on focus, only while the app runs.
+    // The limit state of the servers (#1512): read now and on every `limits.changed`.
     destroyRef.onDestroy(this.claudeLimits.start());
     // Spaces back from a server restart without terminals get their layout again.
     destroyRef.onDestroy(this.spaceRebuild.start());
@@ -530,7 +531,7 @@ export class App {
 
   /** Runs a menu or shortcut action; ids come from the native menu and the shortcut table. */
   protected run(id: string): void {
-    if (id === "openSettings") return this.openSettings();
+    if (id === "openSettings") return this.editor.openSettings();
     if (id === "addMachine" || id === "openMachines") {
       if (id === "addMachine") this.machines.openForm();
       this.editor.openSettings("machines");
@@ -920,10 +921,6 @@ export class App {
 
   protected isView(id: string | null, kind: TabKind): boolean {
     return id !== null && tabKind(id) === kind;
-  }
-
-  protected openSettings(): void {
-    this.editor.openSettings();
   }
 
   /** The mode a tab asks for; the terminal view falls back to read-only when it is not free. */

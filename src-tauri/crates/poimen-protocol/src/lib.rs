@@ -18,10 +18,12 @@ pub mod files;
 mod grant;
 pub mod host;
 pub mod lead;
+mod limits;
 mod machine_check;
 mod question;
 mod repo_list;
 pub mod report;
+mod run_command;
 mod schedule;
 mod scripts;
 mod space_issue;
@@ -34,7 +36,7 @@ mod terminal_processes;
 mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
-pub use attach::{AttachMode, AttachResult, DetachReason, TerminalSetDraft};
+pub use attach::{AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalSetDraft};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::*;
@@ -45,9 +47,11 @@ pub use grant::{
     AgentGrantRevoke, AgentGrants, GRANT_DEFAULT_SECS, GRANT_MAX_SECS, GRANT_WAIT_MS,
     GRANT_WORKTREE_PROTOCOL, GrantEndReason, GrantInfo, GrantResult, GrantSpace, GrantVerdict,
 };
+pub use limits::*;
 pub use machine_check::{CheckStatus, MachineCheckItem, MachineCheckResult};
 pub use question::*;
 pub use repo_list::*;
+pub use run_command::*;
 pub use schedule::*;
 pub use scripts::*;
 pub use space_issue::SpaceIssue;
@@ -601,6 +605,9 @@ pub struct Terminal {
     /// The account the agent was started with (`terminal.set_account`, ADR 0031, #1351); a hibernation resume uses it. Absent: the default directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The pause hook holds the agent before its next tool call or prompt (ADR 0033, #1511); in memory only. Absent when it does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<Paused>,
 }
 
 /// What an agent in a terminal is doing (reported by hooks). `Gone` is only ever reported: the
@@ -980,18 +987,6 @@ pub struct TerminalResize {
     pub cols: u16,
     pub rows: u16,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalAttach {
-    pub terminal_id: String,
-    pub mode: AttachMode,
-    /// With `control`: replace the current controller (which gets `terminal.detached` with
-    /// reason `taken_over`) instead of failing with `conflict`.
-    #[serde(default)]
-    pub take_over: bool,
-}
-
-// --- events ------------------------------------------------------------------------------------
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

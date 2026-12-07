@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "status": "running",
+  "run": "r1",
+  "tasks": [],
+  "finished": {
+    "succeeded": [],
+    "failed": [],
+    "cancelled": [],
+    "skipped": []
+  },
+  "attentions": [
+    {
+      "id": "a1",
+      "reason": "needs-decision",
+      "needsYou": true
+    }
+  ],
+  "needsYou": true,
+  "commands": [
+    {
+      "command": "c1",
+      "status": "applied"
+    },
+    {
+      "command": "c2",
+      "status": "rejected",
+      "reason": "duplicate",
+      "text": "command already handled"
+    },
+    {
+      "command": "c3",
+      "status": "rejected",
+      "reason": "attention-not-open"
+    },
+    {
+      "command": "c4",
+      "status": "accepted"
+    }
+  ],
+  "links": [],
+  "gaps": [],
+  "lastSeq": 9,
+  "updated": "2026-11-26T10:00:09.000Z"
+}

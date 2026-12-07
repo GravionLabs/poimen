@@ -28,6 +28,7 @@
     }
   ],
   "needsYou": false,
+  "commands": [],
   "links": [
     {
       "rel": "log",

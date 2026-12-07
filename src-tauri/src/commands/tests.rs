@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use super::GROUPS;
 
-/// The command names `lib.rs` registered before the move.
+/// The command names `lib.rs` registered before the move, without the ones removed since
+/// (`usage_claude`, #1512).
 const BEFORE_THE_MOVE: &[&str] = &[
     "agent_action_plan",
     "agent_confirm_answer",
@@ -45,6 +46,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "create_space",
     "default_spaces_layout",
     "deliver_plan",
+    "deliver_run_command",
     "deliver_start",
     "deliver_watch",
     "detected_entries",
@@ -234,7 +236,6 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "tokens_watch",
     "update_check",
     "update_install",
-    "usage_claude",
     "worktree_branches",
 ];
 

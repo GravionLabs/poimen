@@ -30,6 +30,7 @@ const KINDS: IconName[] = [
   "issue",
   "branch",
   "folder",
+  "remote",
   "loader",
   "agentClaude",
   "agentCopilot",

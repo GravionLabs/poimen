@@ -120,6 +120,47 @@ describe("Agents page worktree start rule", () => {
   });
 });
 
+describe("Agents page cross-space starts switch", () => {
+  const LABEL = "Let agents start terminals and agents in other spaces without asking";
+
+  async function page(crossSpace: boolean) {
+    const made = agentsPage(false);
+    tauri.answer("get_worktree_rule", () => ({
+      mode: "ask",
+      limit: 3,
+      cross_space: crossSpace,
+    }));
+    tauri.answer("set_worktree_rule", (args) => ({
+      mode: "ask",
+      limit: 3,
+      cross_space: args?.["crossSpace"] === true,
+    }));
+    await TestBed.inject(WorktreeRuleSetting).load();
+    made.fixture.detectChanges();
+    return made;
+  }
+
+  it("is off by default and writes only crossSpace when switched on", async () => {
+    const { fixture, host } = await page(false);
+    const box = toggleOf(host, LABEL);
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(tauri.calls("set_worktree_rule")).toEqual([{ crossSpace: true }]);
+    expect(toggleOf(host, LABEL).checked).toBe(true);
+  });
+
+  it("is on when the setting is", async () => {
+    expect(toggleOf((await page(true)).host, LABEL).checked).toBe(true);
+  });
+
+  it("labels the shared limit", async () => {
+    expect((await page(false)).host.textContent).toContain("Agents started without asking");
+  });
+});
+
 describe("Agents page worktree cleanup switch", () => {
   const LABEL = "Remove the worktree of a finished worker";
 

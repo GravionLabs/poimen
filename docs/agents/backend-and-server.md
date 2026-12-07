@@ -45,7 +45,7 @@ Notes on a change go here, not in `AGENTS.md`.
   Agent start, prompt and rename work (see `poimen-client/src/agent.rs`).
   Never started or stopped by poimen beyond `poimen_server::ensure_running` and the confirmed `restart`/`stop`.
 - OSC 7501 child records (#684): `poimen-server/src/records.rs` (`Records`: reports with an `id`, bounded to 256 by least recent update, subtree clear, `app` inherited; lifetime applied from `TerminalEntry::apply_signal` and `terminal_exited`), `Terminal.records`, event `terminal.records_changed`, `StoredTerminal.records`; shown by the app (`sidebar/spaces.ts` `recordRows`, folded above `RECORDS_SHOWN`) and the TUI (`RowKind::Record`).
-- `src-tauri/crates/poimen-server/src/report.rs`: the `poimen-server report tokens|clear|agent` CLI (`plan` is pure: args plus `POIMEN_TERMINAL_ID` to a request or `Skip`; `run` never fails the caller, usage errors exit 2).
+- `src-tauri/crates/poimen-server/src/report.rs`: the `poimen-server report tokens|clear|agent|limits` CLI (`plan` is pure: args plus `POIMEN_TERMINAL_ID` to a request or `Skip`; `run` never fails the caller, usage errors exit 2).
   The server keeps tokens per terminal (`terminal.report_tokens`, `terminal.clear_tokens`, the name and TTL rules, owner = last source, a sweeper thread in `serve` expires TTLs, `terminal.tokens_changed` event, `Terminal.tokens`); `poimen_backend.rs` puts them in the pane's `tokens`, which is where the herdr backend's `$<name>` row tokens read them.
   Tests: `crates/poimen-server/tests/tokens.rs`.
 - Logs (#966): `poimen-server/src/log.rs` (`line(log, component, message)`, `append` with rotation at 256 KiB, files 0600; `hook.rs` uses it) writes `server.log` next to `server.json` and stderr; every runtime `eprintln!` of the server goes through it (`Shared::log`), the CLI usage errors stay on stderr.
@@ -173,3 +173,14 @@ The compatibility is not covered for a release more than one behind.
   The running count reads `started_by` and the reported agent status, so a burst of starts before the first hook report can exceed the limit by the starts in flight.
   Revoking ends no terminal.
   App side: `core/agent-grants.ts`, `agent-grant-dialog/` (inside `AgentConfirmDialog`), the list with Revoke in the notifications view; Tauri commands in `src-tauri/src/agent_grants.rs`.
+- Limit readings (ADR 0033, #1509): `poimen-server/src/limits.rs` asks the usage endpoint of `poimen-core/src/usage.rs` per Claude account, and the quota of the default Copilot login (`agents-and-hooks.md`), and keeps the newest reading in memory (nothing in `server.json`).
+  The accounts are the `claude` entries of the user settings plus `default` (`~/.claude`, whatever `CLAUDE_CONFIG_DIR` says); a terminal without an account is `default`.
+  An account is asked every 5 minutes while a terminal runs a Claude agent of it, or while any client is subscribed (then all of them); a 429 or a network error doubles the wait up to 30 minutes, a success resets it, a failure keeps the last reading and records the error text without the token.
+  `limits.get` answers `LimitsSnapshot` (`poimen-protocol/src/limits.rs`); `limits.changed` goes to declared subscribers when a reading or an error changes, an older server answers `unknown_method`.
+  A remote machine's server polls its own accounts, the local one forwards nothing.
+  The Keychain item of a named directory is `Claude Code-credentials-<first 8 hex of sha256(dir)>` (to confirm on a Mac).
+  Tests: `limits.rs` (backoff, change detection), `tests/limits.rs` (stubbed `LimitSource`, `Server::limits_sweeper`).
+- Start gate (ADR 0033, #1510): `poimen-core/src/limit_gate.rs` (`start_gate`, pure) refuses a start at the threshold of a window of the account, with the window, use and reset time; no reading, one with an error or one older than 30 minutes allows it and the caller logs it.
+  Callers: MCP `start_agent` (`poimen-console/src/mcp/limit_gate.rs`, over `limits.get`, before anything is asked or created; an older server has no gate; logs to stderr) and the scheduler (`Shared::start_gate`: a script of harness `claude` or `copilot`, a command whose program is one of them; the due time is skipped with the reason, logs to `server.log`).
+  Both start on the `default` account; a program other than `claude` is never gated.
+  Not gated: app starts, `prompt_agent`, and the scripts of remote machines, which an app starts.

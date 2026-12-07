@@ -460,9 +460,8 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     load!("repoColors", repo_colors, repo_colors::resolve);
     load!("pinnedScripts", pinned_scripts, pinned_scripts::resolve);
     load!("usage", usage, resolve_usage);
-    if let Some(value) = root.get("agents") {
-        crate::agent_settings::resolve_agents(value, &mut s);
-    }
+    crate::agent_settings::resolve_agents(&root, &mut s);
+    poimen_core::limit_gate::check_settings(&root, &mut s.warnings);
     s.terminal_history = poimen_core::terminal_history::from_root(&root, &mut s.warnings);
     s.notify = poimen_core::notify::from_root(&root, &mut s.warnings);
     if let Some(ui) = root.get("ui") {

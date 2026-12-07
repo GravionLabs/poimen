@@ -39,7 +39,13 @@ The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and sho
 
 ## Tokens and Claude limits
 
-An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. With `usage.claude` on, the status bar shows how close you are to your Claude limits, for example `5h 62 %`, with every window and its reset time in the tooltip.
+An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. With `usage.claude` on, the status bar shows how close you are to your Claude limits, for example `5h 62 %`, per account and machine, with every window and its reset time in the tooltip. The premium requests of your Copilot plan show there too; poimen reads them from GitHub with the token of `gh auth token`, only on a computer that has the Copilot CLI. An agent that is paused at a limit is marked in its tab, pane and space, with the reset time; Continue in the pane lets it go on until that limit resets.
+
+Near a limit, no new Claude or Copilot agents start by themselves: from 80 % of Claude's 5-hour window, 85 % of a 7-day window or 85 % of the monthly Copilot premium requests, [`start_agent`](/guide/mcp) and scheduled runs are refused with the reason, for example `Claude 5h at 86 %, resets 09:50`. Agents you start in the app and other harnesses are not affected, and without a current reading the start is allowed. `limits.startGate` (`{ "fiveHour": 80, "sevenDay": 85 }`) changes the percentages.
+
+Running agents can wait for the limit instead of failing at it: with `"limits": { "pause": { "enabled": true } }`, a Claude agent waits before its next tool call or prompt from 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay`), and continues on its own after the reset. Install the Claude Code hooks again after changing `enabled` (**Settings › Backend › Server**). To release waiting agents earlier, raise the percentage or turn the pause off.
+
+As a last resort, `"limits": { "signal": { "enabled": true } }` stops a working Claude agent just before the limit does: from 98 % of the 5-hour window (`fiveHour`) or 99 % of a 7-day window (`sevenDay`), poimen presses Esc in its terminal, once until that window resets. The unfinished turn can be lost and is not resumed by itself; the agent and its terminal stay. Other harnesses need an `interruptInput` in `harnesses` and a limit poimen can read.
 
 ## Keeping agents running
 

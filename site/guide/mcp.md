@@ -48,6 +48,7 @@ Read tools work on every space and never ask.
 | `wait_agent` | `terminal`, `timeout_s?` | Waits until the agent is done, blocked, in error or gone, or the timeout (default 300 s, at most 3600 s) passed. Returns the status, the `dispatch` it waited for, the question of a blocked agent and its `report_done` report on that dispatch. Uses the server's events, no polling. |
 | `wait_any` | `terminals?`, `runs?`, `timeout_s?` | Waits on several targets and returns at the first that needs you: an agent that is done, blocked, in error or gone, or a run (`{run, repository?}`) that is finished or needs you. At least one target. Returns `fired` (the target, its status, the question of a blocked agent, the `report_done` report, the outcome of a run), the state of the `others` and `timed_out`. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run, for example a scripted run per repository. Uses events and file watching, no polling. |
 | `list_runs` | `repository?`, `repo?`, `status?`, `limit?`, `compact?` | The runs of all repositories in the [event directory](/guide/runs#where-runs-come-from), newest first (default 20), each with its `origin`. `repository` keeps those of the repository containing the directory (also its older `.agents/events`), `repo` those of `owner/repo`. `status` is `running`, `finished` or `needs-you`; `compact` drops the `finished` and `links` lists. |
+| `limit_state` | `account?` | The usage limits per agent account: `agent`, `account`, `windows` (`window`, `utilization` 0 to 1, `resetsAt`, `readAt`) and `gated`: `true` when no new agent of the account starts (`gate` names the window and its reset), `false`, or `"unknown"` with `error` when there is no reading from the last 30 minutes. Ask before you start work or after a refused `start_agent`. `poimen limits --json` prints the same. |
 | `list_repositories` | none | The git repositories poimen knows: those of your spaces (a linked worktree counts as its main checkout) and your trusted projects, each with the `path` of its main checkout, the `origin` URL, `owner/repo` when that remote is on GitHub, and the `spaces` on it. Use it to find the directory a repository name refers to. |
 | `read_run` | `repository?`, `run?` | The recorded state of a lead run (see `record_run`): the run as the Runs view folds it, the newest plan, members, dependencies, grant, decisions and the lead terminal. Without `run` it reads your own open run, else lists the open lead runs of the repository so you can resume one. The record may lag: re-check terminals first. |
 | `get_events` | `run`, `repository?`, `after?`, `type?`, `limit?` | The raw events of one run after a sequence number (default 100, at most 1000), and whether there are more. |
@@ -128,6 +129,7 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 
 - In the **calling agent's own space**, `start_agent` (without `worktree`), `start_shell`, `stop_terminal` and `prompt_agent` just run.
 - A **start on a new worktree** needs no confirmation in any space once you allowed that, see [Agents on new worktrees](#agents-on-new-worktrees).
+- A **`start_shell`, `start_agent` without `worktree` and `create_space`** needs no confirmation in any space once you turned on [starts in other spaces](#starts-in-other-spaces-without-asking).
 - In **any other space**, for every **`create_space`**, and for a worktree start you did not allow, poimen asks you in the app and waits up to 60 seconds. A declined or unanswered request, or one while the app is not open, is refused.
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
 - Every write shows in the notification center with the terminal that made it.
@@ -145,6 +147,19 @@ With a yes:
 - reusing a worktree that is not the caller's own worker (for example one you opened) still asks.
 
 An agent that was misled by a text it read can use this up to the limit: it can start an agent with a prompt of its choice in any repository open in poimen. With a no, every worktree start asks, unless a grant with `worktrees` covers it. Every other write into another space is unchanged.
+
+### Starts in other spaces without asking
+
+Off by default. In **Settings > Agents**, the switch **Let agents start terminals and agents in other spaces without asking** sets `agents.crossSpaceStarts` to `"allow"` (any other value, an unreadable config or a missing home directory ask per call). Each machine reads its own config.
+
+With it on:
+
+- `start_shell`, `start_agent` without `worktree` and `create_space` need no confirmation and no grant, in any local space;
+- the agent that started a terminal this way prompts and stops it without a confirmation;
+- agents started this way count against `agents.worktreeStartLimit` (default 4, "agents started without asking" in the settings) together with the worktree starts above; an agent over the limit is refused and nobody is asked; a shell is never counted;
+- every such start shows in the notification center with the caller, the space and the command line.
+
+`prompt_agent`, `write_terminal` and `stop_terminal` into a terminal the agent did not start, grants, and the trust of a project file for `create_space` are unchanged. An agent that was misled by a text it read can open terminals and start agents with a prompt of its choice in any space open in poimen, and make spaces on any directory; it cannot write into or stop a session it did not start.
 
 ## Leading other agents
 

@@ -22,6 +22,7 @@ import { paneKindIcon, paneKindLabel, paneModelTier } from "../core/pane-kind";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { portTags } from "../core/ports";
 import { PortTags } from "../ui/port-tags/port-tags";
+import { PauseIcon } from "../ui/pause/pause-icon";
 import { SpaceResources } from "../ui/space-resources/space-resources";
 import { TerminalResources } from "../ui/terminal-resources/terminal-resources";
 import { ModelBars } from "../ui/model-bars/model-bars";
@@ -48,6 +49,7 @@ import {
   spaceCpu,
   spaceMemory,
   stateLabel,
+  type Line,
   type Segment,
 } from "./spaces";
 
@@ -127,6 +129,7 @@ export interface SpaceOrigin {
     HxTooltip,
     Icon,
     ModelBars,
+    PauseIcon,
     PortTags,
     NgTemplateOutlet,
     SpaceEditFocus,
@@ -420,6 +423,9 @@ export class SpaceCard {
     return timer;
   })();
 
+  /** A paused agent of the space (#1512), for the mark of the header. */
+  protected readonly paused = computed(() => this.space()?.rows.find((r) => r.pane.paused)?.pane);
+
   /** The longest silence among the agents of the space, as on the tree row. */
   protected readonly silent = computed(() => {
     const since = (this.space()?.rows ?? [])
@@ -463,6 +469,11 @@ export class SpaceCard {
 
   protected toggle(): void {
     this.ui.setCardCollapsed(this.id(), !this.collapsed());
+  }
+
+  /** The terminal whose processes the row's activity button opens: one with memory or CPU (#1792). */
+  protected paneResources(lines: readonly Line[]): string | undefined {
+    return lines.flat().find((seg) => seg.terminalId)?.terminalId;
   }
 
   protected row(node: HxTreeNode): Extract<SpaceData, { kind: "pane" }> {

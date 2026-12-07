@@ -1,0 +1,172 @@
+@let c = controls();
+@if (attention; as a) {
+  @if (c.answer && a.needsYou) {
+    <form
+      hxForm
+      #hxForm="hxForm"
+      class="answer"
+      data-testid="answer"
+      [formGroup]="form"
+      (ngSubmit)="answer(hxForm)"
+    >
+      @if (a.choices; as options) {
+        @if (options.length > 5) {
+          <hx-field label="Choices">
+            <hx-select
+              size="small"
+              ariaLabel="Choices"
+              placeholder="Select a choice"
+              data-testid="choices"
+              showClear
+              [filter]="options.length >= 10"
+              [options]="options"
+              [value]="choice() || null"
+              [disabled]="busy()"
+              (valueChange)="pick($event ?? '')"
+            />
+          </hx-field>
+        } @else if (options.length > 0) {
+          <hx-field label="Choices" group data-testid="choices">
+            @for (option of options; track option) {
+              <label class="choice" data-testid="choice">
+                <input
+                  type="radio"
+                  hx-radio
+                  name="choice"
+                  [value]="option"
+                  [checked]="choice() === option"
+                  [disabled]="busy()"
+                  (change)="pick(option)"
+                />
+                {{ option }}
+              </label>
+            }
+          </hx-field>
+        }
+      }
+      @if (shown(); as s) {
+        @if (isError(s)) {
+          <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+        }
+      }
+      <div class="row">
+        <hx-field label="Answer" error="Write an answer or pick a choice." required>
+          <input
+            hx-input
+            size="small"
+            type="text"
+            data-testid="answer-text"
+            formControlName="text"
+            [readOnly]="blocked() !== null"
+            (input)="choice.set('')"
+          />
+        </hx-field>
+        <button
+          type="submit"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          data-testid="answer-send"
+          [loading]="sending()"
+          [disabled]="busy()"
+        >
+          Answer
+        </button>
+      </div>
+      @if (blocked(); as why) {
+        <p class="outcome" data-testid="blocked">{{ why }}</p>
+      }
+    </form>
+  }
+  @if (shown(); as s) {
+    @if (!isError(s) || !(c.answer && a.needsYou)) {
+      <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+    }
+  }
+} @else {
+  @if (c.stop) {
+    <div class="row" data-testid="stop-controls">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        data-testid="stop-after"
+        [disabled]="busy()"
+        (click)="stop('after-task')"
+      >
+        Stop after this task
+      </button>
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="danger"
+        size="small"
+        data-testid="stop-now"
+        [disabled]="busy()"
+        (click)="confirming.set(true)"
+      >
+        Stop now
+      </button>
+    </div>
+    @if (blocked(); as why) {
+      <p class="outcome" data-testid="blocked">{{ why }}</p>
+    }
+  }
+  @if (shown(); as s) {
+    <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+  }
+  @for (s of closedAnswers(); track s.key) {
+    <ng-container *ngTemplateOutlet="outcomeTpl; context: { $implicit: s }" />
+  }
+  @if (confirming()) {
+    <app-dialog-shell
+      size="sm"
+      heading="Stop now?"
+      [alert]="true"
+      [cancelDefault]="true"
+      (cancelled)="confirming.set(false)"
+    >
+      <p class="hint">
+        Asks the run to cancel its open tasks now, as far as it can. The run decides: you see here
+        whether it accepted.
+      </p>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          data-testid="stop-cancel"
+          (click)="confirming.set(false)"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          hx-button
+          severity="danger"
+          data-testid="stop-confirm"
+          (click)="stop('now')"
+        >
+          Stop now
+        </button>
+      </div>
+    </app-dialog-shell>
+  }
+}
+
+<ng-template #outcomeTpl let-s>
+  @if (isError(s)) {
+    <hx-message severity="error" size="small" data-testid="outcome" [attr.data-state]="s.state">
+      {{ s.text }}
+    </hx-message>
+  } @else {
+    <p class="outcome" data-testid="outcome" [attr.data-state]="s.state">
+      {{ s.text }}
+    </p>
+  }
+</ng-template>

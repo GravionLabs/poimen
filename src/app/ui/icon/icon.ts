@@ -184,6 +184,15 @@ const STROKES = {
   folder: [
     "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
   ],
+  // Lucide "server": a remote machine (#1801).
+  remote: [
+    "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
+    "M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z",
+    "M6 6h.01",
+    "M6 18h.01",
+  ],
+  // Lucide "pause": an agent held at a usage limit (#1512).
+  pause: ["M6 4h3v16H6z", "M15 4h3v16h-3z"],
   // Lucide "loader-circle": a running operation. It spins (`icon.html`).
   loader: ["M21 12a9 9 0 1 1-6.219-8.56"],
 } as const;

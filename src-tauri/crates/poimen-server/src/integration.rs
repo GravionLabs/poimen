@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use poimen_core::limit_gate;
 use poimen_protocol::{CHANNEL, Channel};
 
 use crate::claude::{CliVersion, HookStatus, Version};
@@ -144,9 +145,15 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
         .filter(|_| args.get(2).is_none())
         .and_then(|m| Some((m, (m.default_path)(&std::env::home_dir()?))));
     let cli = kind.cli_version(&claude::SystemCli);
+    // The pause hook (#1511): only Claude Code has one.
+    let pause = (kind.name == "claude")
+        .then(|| limit_gate::pause_in(std::env::home_dir().as_deref()).enabled);
     let result = match action.as_str() {
         "install" => hook_exe.and_then(|exe| {
             (kind.install)(&path, &exe, CHANNEL, cli)?;
+            if let Some(on) = pause {
+                claude::install_hold(&path, &exe, CHANNEL, on)?;
+            }
             let mut message = format!("installed in {}", path.display());
             if let Some((m, mcp_path)) = &mcp {
                 let path_var = std::env::var_os("PATH");
@@ -172,17 +179,11 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
             })
         }),
         "status" => (kind.status)(&path, CHANNEL, cli).and_then(|status| {
-            let mut out = if status.installed.is_empty() {
-                "not installed".to_owned()
-            } else if status.missing.is_empty() {
-                "installed".to_owned()
-            } else {
-                format!(
-                    "partially installed: {}; missing: {}",
-                    status.installed.join(", "),
-                    status.missing.join(", ")
-                )
+            let hold = match pause {
+                Some(on) => Some((on, claude::hold_status(&path, CHANNEL)?)),
+                None => None,
             };
+            let mut out = status_text(&status, hold.as_ref().map(|(on, h)| (*on, h.as_slice())));
             if let Some((_, mcp_path)) = &mcp {
                 out.push('\n');
                 out.push_str(mcp_status_line(mcp_path)?);
@@ -204,6 +205,32 @@ pub fn run(args: &[String], prog: &str, hook_exe: Result<PathBuf, String>) -> Ex
             ExitCode::FAILURE
         }
     }
+}
+
+/// The hooks line of `status`. `hold` is whether the pause is on and the events that have its hook:
+/// one that does not fit the setting is `partially installed`, so an install repairs it.
+fn status_text(status: &HookStatus, hold: Option<(bool, &[&str])>) -> String {
+    if status.installed.is_empty() {
+        return "not installed".to_owned();
+    }
+    let mut wrong = Vec::new();
+    if !status.missing.is_empty() {
+        wrong.push(format!("missing: {}", status.missing.join(", ")));
+    }
+    match hold {
+        Some((true, events)) if events.len() < claude::HOLD_EVENTS.len() => {
+            wrong.push("missing: pause hook".to_owned());
+        }
+        Some((false, events)) if !events.is_empty() => {
+            wrong.push("left over: pause hook".to_owned());
+        }
+        _ => {}
+    }
+    if wrong.is_empty() {
+        return "installed".to_owned();
+    }
+    let installed = status.installed.join(", ");
+    format!("partially installed: {installed}; {}", wrong.join("; "))
 }
 
 /// `mcp: installed|not installed|unavailable` (`unavailable`: no `poimen` binary to register).
@@ -255,6 +282,30 @@ mod tests {
         );
         assert!(kind("gemini").unwrap().mcp.is_none());
         assert!(kind("opencode").unwrap().mcp.is_none());
+    }
+
+    #[test]
+    fn a_pause_hook_that_does_not_fit_the_setting_is_a_partial_install() {
+        let full = HookStatus::new(vec!["Stop"], &["Stop"]);
+        let both = claude::HOLD_EVENTS.as_slice();
+        assert_eq!(status_text(&full, None), "installed");
+        assert_eq!(status_text(&full, Some((true, both))), "installed");
+        assert_eq!(status_text(&full, Some((false, &[]))), "installed");
+        assert_eq!(
+            status_text(&full, Some((true, &both[..1]))),
+            "partially installed: Stop; missing: pause hook"
+        );
+        assert_eq!(
+            status_text(&full, Some((false, both))),
+            "partially installed: Stop; left over: pause hook"
+        );
+        let part = HookStatus::new(vec!["Stop"], &["Stop", "SessionEnd"]);
+        assert_eq!(
+            status_text(&part, Some((true, &[]))),
+            "partially installed: Stop; missing: SessionEnd; missing: pause hook"
+        );
+        let none = HookStatus::new(vec![], &["Stop"]);
+        assert_eq!(status_text(&none, Some((true, &[]))), "not installed");
     }
 
     #[test]

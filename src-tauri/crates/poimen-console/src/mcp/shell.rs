@@ -4,10 +4,11 @@
 use std::collections::BTreeMap;
 
 use poimen_client::Client;
-use poimen_client::protocol::{AgentWriteAction, TerminalCreate};
+use poimen_client::agent::{Authorized, WriteAsk};
+use poimen_client::protocol::{AgentWorktreeRegister, AgentWriteAction, TerminalCreate};
 use serde_json::{Value, json};
 
-use super::{Env, Fail, announce, authorize, runs, server_error, text_arg};
+use super::{Env, Fail, announce, authorize_as, runs, server_error, text_arg};
 
 /// `command` as an argv list: a non-empty array of strings, the first one not blank.
 fn command_arg(args: &Value) -> Result<Vec<String>, Fail> {
@@ -77,15 +78,20 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
         return Err(Fail::Tool(format!("space {space_id} not found")));
     }
     let command_line = argv.join(" ");
-    let confirmed = authorize(
+    let allowed = authorize_as(
         client,
         env,
-        &space_id,
-        AgentWriteAction::StartShell,
-        None,
-        &command_line,
-        false,
+        &WriteAsk {
+            space_id: &space_id,
+            action: AgentWriteAction::StartShell,
+            terminal_id: None,
+            text: &command_line,
+            always_ask: false,
+            worktree: false,
+            grant: None,
+        },
     )?;
+    let confirmed = allowed == Authorized::Confirmed;
     let program = argv[0].rsplit('/').next().unwrap_or(&argv[0]).to_owned();
     let terminal = client
         .create_terminal(&TerminalCreate {
@@ -98,6 +104,21 @@ pub(super) fn start_shell(client: &Client, env: &Env, args: &Value) -> Result<Va
             ..Default::default()
         })
         .map_err(server_error)?;
+    // A shell started without asking (ADR 0034) is the caller's own to prompt and stop; it does
+    // not count against the limit.
+    if allowed == Authorized::CrossSpace
+        && let Some(caller) = env.terminal_id.filter(|i| !i.is_empty())
+        && let Err(e) = client.register_worktree_worker(&AgentWorktreeRegister {
+            caller_terminal_id: caller.to_owned(),
+            terminal_id: terminal.id.clone(),
+            by_rule: true,
+            cross_space: true,
+            uncounted: true,
+        })
+    {
+        let _ = client.close_terminal(&terminal.id);
+        return Err(server_error(e));
+    }
     announce(
         client,
         env,

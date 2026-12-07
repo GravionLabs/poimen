@@ -56,6 +56,11 @@ An `@if` block projects only with a single root element, so every item has its o
 A boolean input needs a binding (`[announce]="true"`): the bare attribute is the empty string.
 The update details stay a `position: fixed` section until the updater PBI moves them into the item popover.
 
+## Limit state (#1512)
+
+`core/claude-limits.ts` reads `limits_get` per server (this computer's and each connected machine's) at start and on its `limits.changed`; the app asks no usage endpoint, and `usage.claude` off only hides the status bar item.
+A paused terminal (`Terminal.paused`) shows `ui/pause/pause-icon` in its tab, sidebar row and space header and `ui/pause/pause-banner` (Continue, `limits_release`) above its terminal; the mark comes and goes with the snapshot.
+
 ## Sidebar cards (#934, #1111)
 
 The sidebar renders `app-space-card` (`src/app/sidebar/space-card.*`) per node of `spaceNodes`; it is the only layout (#1111): the tree, the `split` layout with its Agents section and the `sidebar.layout`/`sidebar.agents` settings are gone, and an old value of either key in a config is ignored without a warning.
@@ -411,12 +416,13 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
 
 ## Ports (#1376)
 
-`core/ports.ts` turns `listening_ports` (#1375) into tags: the space row of the sidebar (`space-card`) and the tab head (`tab-head`) show an `hx-tag` per port with an Open button that opens `http://localhost:<port>` in the system browser (`TauriBridge.openUrl`); the tab tooltip lists the ports as text (`withPorts`, through `tabMarks`).
+`core/ports.ts` turns `listening_ports` (#1375) into tags: the space row of the sidebar (`space-card`) shows an `hx-tag` per port with an Open button that opens `http://localhost:<port>` in the system browser (`TauriBridge.openUrl`); the tab head shows no port tag (#1801); the tab tooltip lists the ports as text (`withPorts`, through `tabMarks`).
+A remote tab names its machine once: the `remote` icon of the tab head (aria label and tooltip: the machine), no `<machine>: ` prefix on the tab label; `withMachine` stays in the tab tooltip, window title, jump palette and notifications.
 A port of a machine says "on <machine>" and offers no link (forwarding is #958).
 No ports, or no field, shows nothing.
 The browser pane (#1352) is not shipped: switch `openPort` then.
 
-- Resources of a terminal in the sidebar (#1611): the `memory` and `cpu` values of a terminal row (not the sums of a space) are `app-terminal-resources` (`src/app/ui/terminal-resources/`), a button that opens an `hx-popover` with the process list (`terminal_processes`, read on every open) and the last memory and CPU peaks with time and largest processes (`terminal_resources`).
+- Resources of a terminal in the sidebar (#1611): the `memory` and `cpu` values of a terminal row are plain text (`.res-value`) like those of the space line, and the row's activity icon button (`app-terminal-resources`, `src/app/ui/terminal-resources/`, `SpaceCard.paneResources`, shown only when a value carries a `terminalId`, #1792) is the one control that opens an `hx-popover` with the process list (`terminal_processes`, read on every open) and the last memory and CPU peaks with time and largest processes (`terminal_resources`).
   Both Tauri commands (`src-tauri/src/terminal_resources.rs`) route by the qualified terminal id, so a remote terminal asks its machine's server.
   An `unknown_method` answer (older server) turns the value into plain text for good; a failed peak request keeps the list; an empty peak shows no section.
 The space card's header has an `activity` button (#1692) that opens `app-space-resources`: one section per terminal in the order of the rows, with the space total on top.

@@ -122,3 +122,25 @@ export function resizeSizes(
   next[index + 1] = pair - first;
   return next;
 }
+
+/** Whether `node` is a well-formed stored layout; the ids of its groups are pushed to `seen`. */
+export function validLayout(node: unknown, seen: number[]): node is LayoutNode {
+  if (typeof node !== "object" || node === null) return false;
+  const n = node as Record<string, unknown>;
+  if (!Number.isInteger(n["id"])) return false;
+  if (n["kind"] === "group") {
+    seen.push(n["id"] as number);
+    return true;
+  }
+  const { children, sizes, dir } = n;
+  return (
+    n["kind"] === "split" &&
+    (dir === "row" || dir === "column") &&
+    Array.isArray(children) &&
+    children.length >= 2 &&
+    Array.isArray(sizes) &&
+    sizes.length === children.length &&
+    sizes.every((s) => typeof s === "number" && Number.isFinite(s) && s > 0) &&
+    children.every((c) => validLayout(c, seen))
+  );
+}

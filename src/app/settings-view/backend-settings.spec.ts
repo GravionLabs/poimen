@@ -111,6 +111,7 @@ describe("registered Backend pages", () => {
           "toggle:classic-renderer",
           "toggle:keep-awake",
           "toggle:worktree-starts",
+          "toggle:cross-space-starts",
           "custom:worktree-limit",
           "toggle:remove-worktrees",
         ],

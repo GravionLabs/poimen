@@ -153,6 +153,7 @@ The read tools:
 - `list_spaces`: the spaces of the server with their tabs.
 - `list_terminals`: the terminals, with the agent status and the space of each.
 - `whoami`: the terminal the agent runs in (`POIMEN_TERMINAL_ID`); `{in_poimen: false}` outside poimen.
+- `limit_state` (`account?`): the usage windows per agent account and whether new agents are gated; `poimen limits --json` prints the same.
 - `list_runs` (`repository?`, `repo?`): the agent runs of all repositories in the per-user event directory (`AGENT_EVENTS_DIR`), or those of one repository by their `origin`; `get_events` reads the events of one run.
 - `start_agent` (`harness`, `space?`, `model?`, `prompt?`, `name?`): a new terminal running a harness of your `harnesses` config.
 - `start_shell` (`command` argv list, `cwd?`, `name?`, `space?`, `env?`): a new terminal that runs a long command (for example the deliver loop); it stays listed after the command ends.
@@ -207,6 +208,10 @@ The start sits behind a `Backend` trait (`ensure_running`, `src-tauri/src/backen
 pnpm install
 pnpm tauri dev
 ```
+
+Every task worktree builds `src-tauri` cold, so a machine-wide sccache shares the Rust build across worktrees.
+It is set with `rustc-wrapper` in `~/.cargo/config.toml`, never in the repository.
+The [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) has the steps.
 
 A complete app without an installer (app, `poimen-server`, `poimen-pty-host`, `poimen` and `agent-scripts` in one directory) for the host, or a given target, on Linux, macOS and Windows:
 
@@ -502,7 +507,7 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   Placeholders: `{nr}`, `{title}`, `{url}`, `{repo}`, `{slug}` (title without `[Level]`, type and scope, lowercase, `-` for other characters, at most 40), `{type}` (`feat`, `fix`, `refactor`, `docs`, `build`, `chore`, `test`, `perf`, `ci`, else `issue`), and in `command`, `cleanup` and `prompt` also `{branch}`; in `command` and `cleanup` also `{prompt}` (the default prompt), in `cleanup` also `{pr}` (the merged pull request).
   Deprecated, accepted for one release with a warning (`tasks.modes.<name>: string command is deprecated, use harness + prompt or an argv list`): `command` and `cleanup` as a shell string, whose values are single-quoted.
   An invalid entry (unknown placeholder, `command` with `harness`, malformed `command`, duplicate `name`) logs a warning and is skipped.
-- `harnesses`: the agent CLIs poimen can start, as a map from id to `command` (argv array), `modelArgs` (argv template with `{model}`, appended only when a model is chosen), `promptArgs` (argv template with `{prompt}`), `models[]`, an optional `defaultModel`, an optional `exitInput` (text typed at the agent's prompt to end its session) and `resumeArgs` (argv template with `{session}`, appended to `command` to resume a session; none means the harness cannot resume) and `slashSkills` (boolean, default false for a custom entry: the agent runs a skill typed as `/<skill>`, so the palette Skills tab sends to it).
+- `harnesses`: the agent CLIs poimen can start, as a map from id to `command` (argv array), `modelArgs` (argv template with `{model}`, appended only when a model is chosen), `promptArgs` (argv template with `{prompt}`), `models[]`, an optional `defaultModel`, an optional `exitInput` (text typed at the agent's prompt to end its session), an optional `interruptInput` (keys that stop a working turn, for `limits.signal`; `"\u001b"` is Esc, the default of `claude` and `codex`) and `resumeArgs` (argv template with `{session}`, appended to `command` to resume a session; none means the harness cannot resume) and `slashSkills` (boolean, default false for a custom entry: the agent runs a skill typed as `/<skill>`, so the palette Skills tab sends to it).
   Templates expand per argv element and never go through a shell, so a prompt with spaces, quotes or newlines stays one argument.
   Defaults: `claude` (`--model {model}`, prompt as the argument; models `opus`, `sonnet`, `haiku`) `copilot` (`--model {model}`, `-i {prompt}`; models `auto`, `gpt-5.4`) and `opencode` (`--model {model}` as `provider/model`, `--prompt {prompt}`; no models listed); all default to `exitInput` `/exit`.
   `claude` and `copilot` have `resumeArgs` `["--resume", "{session}"]` and `slashSkills` `true`, `opencode` has `["--session", "{session}"]` and `false`.
@@ -529,6 +534,16 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   `caffeinate` on macOS, `systemd-inhibit` on Linux, the execution state through PowerShell on Windows.
   It is released a minute after the last one stopped, when the setting goes off, and when the server ends; the server holds it, so it works with the app closed.
   The status bar shows `awake` while it is held.
+- `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
+  Without a reading of the last 30 minutes the start is allowed.
+  Invalid values log a warning and keep the default.
+- `limits.pause` (#1511, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`; with `enabled`, a running Claude agent waits before its next tool call or prompt while its account is at or above the percentage, and continues on its own after the reset.
+  Raising a percentage or turning it off releases it within about 30 seconds.
+  Install the Claude Code hooks again (Settings › Backend › Server, or `poimen integration install claude`) after changing `enabled`.
+  Without a reading of the last 30 minutes no agent waits.
+- `limits.signal` (#1628, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "enabled": false, "fiveHour": 98, "sevenDay": 99 }`; with `enabled`, a working agent whose account is at or above the percentage gets the harness's `interruptInput` typed, once per terminal and reset.
+  It stops the turn at the prompt, so unfinished work of that turn can be lost; the agent and its terminal stay, and nothing resumes the turn after the reset.
+  Without a reading of the last 30 minutes nothing is typed.
 - `agents.hibernateAfter` (#903, [ADR 0014](docs/adr/0014-hibernate-idle-agents.md)): minutes after which poimen-server hibernates an agent that has been `done` without change (default absent or `0`: off).
   The server types the harness's `exitInput` (`/exit` for the built-in harnesses) into the terminal and remembers the agent and its session id; the terminal and its shell stay.
   It only applies to a hook-reported agent whose harness has `exitInput` and `resumeArgs`, with a known session id, and never while the agent works or is blocked or a client controls the terminal.
@@ -564,10 +579,10 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   The Appearance page of the settings has a "Sounds" section with a switch, a file field and "Test" for each.
   Blocked and done agents show as marks on tabs and sidebar rows and in the notification center view.
 - `usage` (#784): `{ "claude": true }`.
-  The status bar shows how close you are to the Claude limits: the tightest window (`5h 62 %`, warning color from 80 %) with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip.
-  poimen reads your Claude Code login (`<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`, else on macOS the Keychain item `Claude Code-credentials`) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses, at start, every 5 minutes and when the window gets focus (at most once a minute, only while the app runs); the token is sent to that endpoint only and never stored or logged.
-  The endpoint is not a documented public API: without a login, on an HTTP error or an unknown answer the item is hidden and one warning names the cause.
-  `false` reads no token and sends no request.
+  The status bar shows how close you are to the Claude limits, per account and machine (`5h 62 %`, warning color from 80 %), with all windows (5 hours, 7 days, Opus, Sonnet) and their reset times in the tooltip.
+  poimen-server reads them with your Claude Code login (`<config directory>/.credentials.json`, else on macOS the Keychain) from `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses; the token is sent to that endpoint only and never stored or logged.
+  The endpoint is not a documented public API: an account without a known use is not shown.
+  `false` hides the status bar item; the server still reads the limits for the start gate and the pause.
   - **Dock badge:** the dock icon shows how many agents wait for you (blocked) and clears at 0; it follows the agent status events of the backend.
     Platforms without dock badges ignore it (a console warning).
 - `paneEditor.placement`: where "Open editor" of a pane puts its editor tab (the file tree of the pane's git root and tabs of the opened files, editable after "Edit" and saved with CmdOrCtrl+S): `beside` (default) in the editor group to the right of the pane's group, split off when there is none; `same-group` in the pane's group.

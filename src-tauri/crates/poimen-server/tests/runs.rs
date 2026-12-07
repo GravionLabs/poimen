@@ -15,8 +15,11 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use poimen_client::Client;
-use poimen_client::protocol::{Event, EventsSubscribe, TerminalCreate};
+use poimen_client::protocol::files::utc_now;
+use poimen_client::protocol::{
+    ErrorCode, Event, EventsSubscribe, RunCommand, RunCommandKind, TerminalCreate,
+};
+use poimen_client::{Client, ClientError};
 use poimen_server::{Config, PtyHost, Server};
 use serde_json::Value;
 
@@ -308,4 +311,117 @@ fn a_run_without_origin_belongs_to_the_repository_of_its_terminal() {
         .unwrap();
     assert_eq!(run_seqs(&rx, 1), [pair("mine", 1)]);
     no_run_events(&rx);
+}
+
+/// A `run.started` line of now in the repository `o/api`, with `accepts`.
+fn accepting(run: &str, accepts: &[&str]) -> String {
+    let event = serde_json::json!({"v":1,"seq":1,"ts":utc_now(),"run":run,"type":"run.started",
+        "tone":"neutral","origin":{"repo":"o/api"},"accepts":accepts});
+    format!("{event}\n")
+}
+
+fn stop(run: &str) -> RunCommand {
+    RunCommand {
+        run: run.into(),
+        command: RunCommandKind::Stop { when: "now".into() },
+    }
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+fn refusal(env: &Env, command: &RunCommand) -> ErrorCode {
+    match env.client.run_command(command) {
+        Err(ClientError::Server { code, .. }) => code,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+#[test]
+fn run_command_writes_one_command_file_beside_the_run_and_no_event_file() {
+    let env = Env::new("command");
+    let events = accepting("r.1", &["run.stop"]);
+    append(&env.shared_file("r.1"), &events);
+    let id = env.client.run_command(&stop("r.1")).unwrap().id;
+    assert_eq!(names(&env.shared), ["r.1.commands", "r.1.jsonl"]);
+    let dir = env.shared.join("r.1.commands");
+    assert_eq!(names(&dir), [format!("{id}.json")]);
+    let text = std::fs::read_to_string(dir.join(format!("{id}.json"))).unwrap();
+    let command: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(command["id"], id.as_str());
+    assert_eq!(command["run"], "r.1");
+    assert_eq!(command["type"], "run.stop");
+    assert_eq!(command["when"], "now");
+    assert_eq!(command["issuer"]["kind"], "human");
+    assert_eq!(
+        std::fs::read_to_string(env.shared_file("r.1")).unwrap(),
+        events
+    );
+
+    // A run of the legacy directory has its commands there.
+    let legacy = env.events_file("old");
+    append(&legacy, &accepting("old", &["run.stop"]));
+    env.client.run_command(&stop("old")).unwrap();
+    assert_eq!(names(&legacy.with_extension("commands")).len(), 1);
+}
+
+#[test]
+fn run_command_refuses_a_run_that_is_not_known_here() {
+    let env = Env::new("command-foreign");
+    let foreign = accepting("foreign", &["run.stop"]).replace("o/api", "o/other");
+    append(&env.shared_file("foreign"), &foreign);
+    // A run file outside the event directories, named by a path.
+    let outside = env.shared.parent().unwrap().join("outside.jsonl");
+    append(&outside, &accepting("outside", &["run.stop"]));
+    let absolute = outside.with_extension("").display().to_string();
+    for run in ["foreign", "../outside", &absolute, "gone", ""] {
+        assert_eq!(refusal(&env, &stop(run)), ErrorCode::NotFound, "{run}");
+    }
+    assert_eq!(names(&env.shared), ["foreign.jsonl"]);
+    assert!(!outside.with_extension("commands").exists());
+}
+
+#[test]
+fn run_command_refuses_an_unaccepted_type_an_ended_run_and_a_bad_command() {
+    let env = Env::new("command-refused");
+    append(
+        &env.shared_file("answers"),
+        &accepting("answers", &["attention.answer"]),
+    );
+    append(&env.shared_file("none"), &accepting("none", &[]));
+    let finished = serde_json::json!({"v":1,"seq":2,"ts":utc_now(),"run":"ended",
+        "type":"run.finished","tone":"success","outcome":"succeeded"});
+    append(
+        &env.shared_file("ended"),
+        &format!("{}{finished}\n", accepting("ended", &["run.stop"])),
+    );
+    for run in ["answers", "none", "ended"] {
+        assert_eq!(
+            refusal(&env, &stop(run)),
+            ErrorCode::InvalidRequest,
+            "{run}"
+        );
+    }
+    let answer = |text: String| RunCommand {
+        run: "answers".into(),
+        command: RunCommandKind::Answer {
+            attention: "a1".into(),
+            text,
+            choice: None,
+        },
+    };
+    for text in [" ".to_owned(), "x".repeat(20_000)] {
+        assert_eq!(refusal(&env, &answer(text)), ErrorCode::InvalidParams);
+    }
+    assert_eq!(
+        names(&env.shared),
+        ["answers.jsonl", "ended.jsonl", "none.jsonl"]
+    );
+    env.client.run_command(&answer("Use B".into())).unwrap();
 }

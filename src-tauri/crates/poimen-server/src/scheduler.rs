@@ -18,11 +18,12 @@ use std::time::{Duration, Instant};
 
 use poimen_core::schedules::{self, GRACE_MS, Schedule, Schedules};
 use poimen_core::settings::config_path;
-use poimen_core::tasks::{self, Cmd, TaskVars};
-use poimen_core::{git, gui_path};
+use poimen_core::tasks::{self, Cmd, CommandSpec, TaskVars};
+use poimen_core::{git, gui_path, limit_gate};
 use poimen_protocol::{
-    ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo, ScheduleList,
-    ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus, TrustAnswer,
+    DEFAULT_ACCOUNT, ErrorCode, Request, ScheduleAckAlerts, ScheduleAlerts, ScheduleInfo,
+    ScheduleList, ScheduleOutcome, ScheduleResult, ScheduleRun, TerminalCreate, TerminalStatus,
+    TrustAnswer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -460,9 +461,12 @@ impl Shared {
                 Some(c) if !c.list.iter().any(|n| n.key == s.key && n.enabled) => {
                     Err((ScheduleOutcome::Skipped, "switched off".to_owned()))
                 }
-                Some(_) => self
-                    .start_run(&due)
-                    .map_err(|e| (ScheduleOutcome::Failed, e)),
+                Some(_) => match self.command_gate(s) {
+                    Err(reason) => Err((ScheduleOutcome::Skipped, reason)),
+                    Ok(()) => self
+                        .start_run(&due)
+                        .map_err(|e| (ScheduleOutcome::Failed, e)),
+                },
                 // Whether it is paused or switched off now is not known.
                 None => Err((
                     ScheduleOutcome::Skipped,
@@ -484,6 +488,19 @@ impl Shared {
             }
             self.persist(&inner);
         }
+    }
+
+    /// The start gate of a command that runs Claude or Copilot itself (#1510), on the default
+    /// account; any other command is not gated.
+    fn command_gate(&self, s: &Schedule) -> Result<(), String> {
+        let program = match &s.command {
+            CommandSpec::Argv(argv) => argv.first().map(String::as_str),
+            CommandSpec::Shell(line) => line.split_whitespace().next(),
+        };
+        let Some(agent) = program.and_then(limit_gate::gated_agent) else {
+            return Ok(());
+        };
+        self.start_gate(agent, DEFAULT_ACCOUNT, &format!("schedule {}", s.key))
     }
 
     /// The space of `dir`; without one it is created with the user's layout. The project file

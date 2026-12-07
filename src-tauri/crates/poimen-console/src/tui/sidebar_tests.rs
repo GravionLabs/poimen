@@ -35,6 +35,7 @@ fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
         listening_ports: None,
         from_history: false,
         account: None,
+        paused: None,
     }
 }
 

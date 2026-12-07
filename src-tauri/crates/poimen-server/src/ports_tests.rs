@@ -79,3 +79,23 @@ fn a_listener_of_this_process_is_found() {
     let ports = read_ports(&[me]).expect("ports");
     assert!(ports[&me].contains(&port), "{ports:?}");
 }
+
+#[test]
+fn an_agent_process_is_dropped_from_its_tree_but_not_its_children() {
+    use crate::memory::Proc;
+    use crate::processes::Row;
+    let row = |ppid, command: &str| Row {
+        proc: Proc {
+            ppid,
+            rss_kb: 0,
+            cpu: 0.0,
+        },
+        command: command.to_owned(),
+    };
+    let rows = HashMap::from([
+        (10, row(1, "zsh")),
+        (11, row(10, "claude")),
+        (12, row(11, "node")),
+    ]);
+    assert_eq!(without_agents(vec![10, 11, 12], &rows), vec![10, 12]);
+}
