@@ -1,0 +1,14 @@
+# The codec cost of the PTY byte path (#1615): base64 and JSON of 100 MiB in 16 KiB records, timed with the
+# repository's own functions. A separate package, not a member of src-tauri's workspace; see
+# docs/agents/backend-and-server.md, "PTY byte path: measurement".
+[package]
+name = "codec-share"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+poimen-protocol = { path = "../../src-tauri/crates/poimen-protocol" }
+serde_json = "1"
+
+[workspace]
