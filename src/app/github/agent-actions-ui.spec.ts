@@ -11,6 +11,7 @@ import { AgentActionDialog } from "./agent-action-dialog/agent-action-dialog";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AgentActions } from "./agent-actions";
 import { GithubView } from "./github-view";
+import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { InboxSection } from "./inbox-section";
 import { IssueDetailPane } from "./issue-detail/issue-detail";
 import { IssuesSection } from "./issues-section";
@@ -111,6 +112,7 @@ async function openDetail() {
   withTemplate(IssuesSection, "issues-section.html");
   withTemplate(InboxSection, "inbox-section.html");
   withTemplate(MilestonesSection, "milestones-section.html");
+  withTemplate(AzureWorkItemsSection, "azure-work-items-section.html");
   withTemplate(PullDetailPane, "pull-detail/pull-detail.html");
   withTemplate(ChipPicker, "chip-picker/chip-picker.html");
   withTemplate(IssueDetailPane, "issue-detail/issue-detail.html");

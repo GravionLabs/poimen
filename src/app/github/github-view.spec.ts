@@ -9,6 +9,7 @@ import { UI_STORAGE, UiState, type GithubPage } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { GithubView } from "./github-view";
+import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { pull, RESULT } from "../../testing/github-pulls-fixture";
 
 const rows = (el: HTMLElement) =>
@@ -56,6 +57,13 @@ async function render(result: PullsResult = RESULT, page: GithubPage | null = "p
   });
   TestBed.overrideComponent(IssueFormPane, {
     set: { templateUrl: undefined, styleUrl: undefined, template: "" },
+  });
+  TestBed.overrideComponent(AzureWorkItemsSection, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/github/azure-work-items-section.html", "utf8"),
+    },
   });
   TestBed.overrideComponent(IssuesSection, {
     set: {

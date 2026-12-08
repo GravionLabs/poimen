@@ -7,6 +7,7 @@ mod agent_settings;
 mod app_menu;
 mod azure_pull_list;
 mod azure_pulls;
+mod azure_work_items;
 mod backend;
 #[cfg(test)]
 mod backend_fake;

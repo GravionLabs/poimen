@@ -52,7 +52,12 @@ const SETUP_ERRORS: ReadonlySet<AzError["kind"]> = new Set([
 ]);
 
 /** The error messages to show: a setup problem once, any other one per repository. */
-export function azureErrors(repos: readonly AzureRepoPulls[]): string[] {
+export function azureErrors(
+  repos: readonly ({ repo: string } & (
+    | { status: "ok" | "no-iteration" }
+    | { status: "error"; error: AzError; message: string }
+  ))[],
+): string[] {
   const messages = repos.flatMap((r) =>
     r.status !== "error"
       ? []
