@@ -2,18 +2,21 @@
 //! command to run on the machine when something is missing. Read-only: nothing is installed,
 //! logged in or changed, and the commands in `fix` are only shown.
 //!
+//! A Windows machine has no `poimen` on its `PATH` (ADR 0035), so the hook install is shown there
+//! as a PowerShell call of the binary next to the running server.
+//!
 //! Tools are looked for on the login-shell `PATH` (`poimen_core::gui_path::child_path`), since a
 //! server started over SSH has a thin one. `gh auth status` is the only command that runs.
 //! Everything outside the process goes through [`Env`], which tests fake.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use poimen_core::gui_path;
 use poimen_protocol::{CHANNEL, Channel, CheckStatus, MachineCheckItem, MachineCheckResult};
 
-use crate::{claude, copilot};
+use crate::{claude, copilot, mcp_config};
 
 /// What a check needs from the machine.
 pub trait Env {
@@ -26,6 +29,8 @@ pub trait Env {
     fn home(&self) -> Option<PathBuf>;
     /// The version of the installed agent CLI `program`; `None` when unknown.
     fn cli_version(&self, program: &str) -> Option<claude::Version>;
+    /// The running server's own binary on a Windows machine; `None` on every other system.
+    fn windows_server(&self) -> Option<PathBuf>;
 }
 
 /// The environment of every check command: `gh` asks nothing, sends no telemetry and looks for no
@@ -70,6 +75,10 @@ impl Env for System {
 
     fn cli_version(&self, program: &str) -> Option<claude::Version> {
         claude::CliVersion::version(&claude::SystemCli, program)
+    }
+
+    fn windows_server(&self) -> Option<PathBuf> {
+        cfg!(windows).then(std::env::current_exe)?.ok()
     }
 }
 
@@ -168,10 +177,11 @@ pub fn run(env: &dyn Env, version: &str, protocol: u32, channel: Channel) -> Mac
     ));
 
     let home = env.home();
+    let windows_server = env.windows_server();
+    let install = |agent| install_command(channel, windows_server.as_deref(), agent);
     if claude_on {
         checks.push(hooks(
             "hooks_claude",
-            "claude",
             home.as_deref().map(|h| {
                 claude::status(
                     &claude::default_settings_path(h),
@@ -179,16 +189,15 @@ pub fn run(env: &dyn Env, version: &str, protocol: u32, channel: Channel) -> Mac
                     env.cli_version("claude"),
                 )
             }),
-            server,
+            install("claude"),
         ));
     }
     if copilot_on {
         checks.push(hooks(
             "hooks_copilot",
-            "copilot",
             home.as_deref()
                 .map(|h| copilot::status(&copilot::default_hook_path(h, CHANNEL), CHANNEL, None)),
-            server,
+            install("copilot"),
         ));
     }
 
@@ -216,19 +225,25 @@ fn agent(name: &str, present: bool, missing: CheckStatus, fix: &str) -> MachineC
     }
 }
 
+/// The command that installs the hooks of `agent`: the console's (#1173). On Windows a PowerShell
+/// call of the console next to `windows_server`, or of the server itself when there is none.
+fn install_command(channel: Channel, windows_server: Option<&Path>, agent: &str) -> String {
+    let Some(server) = windows_server else {
+        let console = mcp_config::console_name(channel);
+        return format!("{console} integration install {agent}");
+    };
+    let exe = mcp_config::console_exe(server, channel, None);
+    let exe = exe.as_deref().unwrap_or(server).display().to_string();
+    let exe = claude::powershell_quote(&exe);
+    format!("& {exe} integration install {agent}")
+}
+
 fn hooks(
     id: &str,
-    agent: &str,
     installed: Option<Result<claude::HookStatus, String>>,
-    server: &str,
+    fix: String,
 ) -> MachineCheckItem {
-    // The command is the console's (#1173); `server` tells the channel.
-    let console = if server.ends_with("-rc") {
-        crate::mcp_config::console_name(Channel::Rc)
-    } else {
-        crate::mcp_config::console_name(Channel::Stable)
-    };
-    let fix = Some(format!("{console} integration install {agent}"));
+    let fix = Some(fix);
     match installed {
         Some(Ok(s)) if s.missing.is_empty() => item(id, CheckStatus::Ok, None, None),
         Some(Ok(s)) if s.installed.is_empty() => item(
@@ -266,6 +281,7 @@ mod tests {
         tools: HashSet<&'static str>,
         auth: Option<io::Result<(bool, String)>>,
         home: Option<PathBuf>,
+        windows_server: Option<PathBuf>,
         /// Removes the home directory when the fake drops.
         _guard: Option<tempfile::TempDir>,
     }
@@ -287,6 +303,9 @@ mod tests {
         fn cli_version(&self, _: &str) -> Option<claude::Version> {
             None
         }
+        fn windows_server(&self) -> Option<PathBuf> {
+            self.windows_server.clone()
+        }
     }
 
     fn home(name: &str) -> tempfile::TempDir {
@@ -302,6 +321,7 @@ mod tests {
             tools: tools.iter().copied().collect(),
             auth,
             home: Some(guard.path().to_path_buf()),
+            windows_server: None,
             _guard: Some(guard),
         }
     }
@@ -461,6 +481,41 @@ mod tests {
             get(&rc, "hooks_claude").fix.as_deref(),
             Some("poimen-cli-rc integration install claude")
         );
+    }
+
+    #[test]
+    fn a_windows_machine_calls_the_console_next_to_its_server() {
+        let mut env = fake(
+            &["git", "gh", "claude", "copilot"],
+            Some(Ok((true, String::new()))),
+            "windows",
+        );
+        // A quote in the profile name is doubled for PowerShell.
+        let dir = env.home.clone().unwrap().join("o'neil");
+        std::fs::create_dir_all(&dir).unwrap();
+        let server = dir.join("poimen-server.exe");
+        env.windows_server = Some(server.clone());
+        let quoted = |p: &Path| claude::powershell_quote(&p.display().to_string());
+        let fix = |r: &MachineCheckResult, id: &str| get(r, id).fix.clone().unwrap();
+
+        // No console there: the server's own `integration` command.
+        let r = run(&env, "1", 6, Channel::Stable);
+        assert_eq!(
+            fix(&r, "hooks_claude"),
+            format!("& {} integration install claude", quoted(&server))
+        );
+
+        let console = dir.join(format!("poimen{}", std::env::consts::EXE_SUFFIX));
+        std::fs::write(&console, "").unwrap();
+        let r = run(&env, "1", 6, Channel::Stable);
+        for agent in ["claude", "copilot"] {
+            let command = fix(&r, &format!("hooks_{agent}"));
+            assert_eq!(
+                command,
+                format!("& {} integration install {agent}", quoted(&console))
+            );
+            assert!(command.contains("o''neil"), "{command}");
+        }
     }
 
     #[test]

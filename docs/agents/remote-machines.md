@@ -4,8 +4,16 @@ Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+- Targets and shells (ADR 0008, ADR 0013, ADR 0035):
+  Linux x86_64 and aarch64: supported, with install from the app; the ssh command runs in the login shell (POSIX).
+  Windows x86_64: connection, terminals and hooks; install from the app is not done (#1612); the `DefaultShell` of the OpenSSH server must be Windows PowerShell 5.1 or PowerShell 7 or later, `cmd` and other shells are not supported.
+  macOS arm64: no server archive and no install from the app yet (#1015); a `poimen-server` put on the `PATH` by hand is reached like a Linux one.
 - Windows machines (#1383): decided in `docs/adr/0035-windows-as-a-remote-machine.md` (detection, shells, install directory, paths and worktrees).
-  Done (#1613): connection, terminals and paths, as follows; detection and install (#1612) and hooks (#1614) are not, so nothing writes `os` yet and everything below is Linux unless it says otherwise.
+  Done: connection, terminals and paths (#1613) and agent hooks (#1614), as follows; detection and install (#1612) are not, so nothing writes `os` yet and everything below is Linux unless it says otherwise.
+  Hooks: `integration install claude|copilot` on the machine writes the PowerShell form because the binary was built for Windows (`claude::hook_entry`, `copilot::hook_file`); the app writes no file there.
+  `machine.check` shows the command to copy: on Windows `& '<dir of the running server>\poimen.exe' integration install <kind>` (`check.rs`, `install_command`; nothing is on `PATH`), elsewhere `poimen integration install <kind>`.
+  The hooks call the `poimen-server.exe` of one version directory: after an update they keep calling the old one, and once that directory is removed the check reports them as not installed, so the command is run again.
+  `tests/hooks_windows.rs` of `poimen-server` runs the installed commands in PowerShell 5.1 and 7 on the Windows CI runner.
   `os` (`linux` or `windows`) of a `machines[]` entry is `MachineConfig::os`; an edit keeps it while the ssh target is the same (`src-tauri/src/machines/entry.rs`).
   With `windows`, `SshConnector::for_machine` runs `ssh::windows_server` (PowerShell: the `poimen-server.exe` of the version named in `%LOCALAPPDATA%\poimen-server\machine\current`), `serverPath` is not used, and a `reposDir` outside `~` and a drive is a settings warning.
   `poimen-server stdio` starts the server with `CREATE_BREAKAWAY_FROM_JOB` and fails when the session's job refuses it, so terminals never end with a connection.

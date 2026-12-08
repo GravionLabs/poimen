@@ -3,8 +3,8 @@
 //! that stays open, and with a server that cannot take the report (the hook log). The pause hook
 //! (`hook claude-hold`, #1511) is in `hooks/hold.rs`.
 //!
-//! Unix-only: the terminals run `sh`. The Windows command lines of the hooks are covered by the
-//! unit tests of `claude.rs` and `copilot.rs`.
+//! Unix-only: the terminals run `sh`. The Windows command lines of the hooks run in
+//! `hooks_windows.rs`.
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
