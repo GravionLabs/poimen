@@ -17,24 +17,17 @@ h2 {
 }
 h3 {
   font-size: var(--h-font-size-sm);
-  font-family: monospace;
   margin: var(--h-space-4) 0 var(--h-space-2);
-}
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-li {
-  border-bottom: 1px solid var(--h-content-border-color);
 }
 .entry {
   display: flex;
   align-items: baseline;
   gap: var(--h-space-2);
+  flex: 1;
   min-width: 0;
 }
 .title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

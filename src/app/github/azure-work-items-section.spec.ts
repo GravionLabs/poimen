@@ -118,9 +118,31 @@ describe("Azure DevOps work items", () => {
     expect(all("work-item")).toHaveLength(3);
   });
 
+  it("ignores case in the repository filter", async () => {
+    const { all, settle } = await render([WEB]);
+    TestBed.inject(GithubFilter).repo.set("acme/web/Site");
+    await settle();
+    expect(all("work-item")).toHaveLength(3);
+  });
+
+  it("opens an item again with a second click and with Enter", async () => {
+    const { el, all, settle } = await render([WEB]);
+    all("work-item")[1].click();
+    await settle();
+    all("work-item")[1].click();
+    el.querySelector("[role=treeitem][data-key='2']")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    expect(opener.openUrl.mock.calls).toEqual([[`${URL}3`], [`${URL}3`], [`${URL}2`]]);
+  });
+
   it("opens an item in the browser and only Azure DevOps links", async () => {
     const { all } = await render([
-      { ...WEB, status: "ok", items: [item(1), item(2, { url: "https://evil.example/2" })] },
+      {
+        ...WEB,
+        status: "ok",
+        items: [item(1), item(2, { url: "https://evil.example/2" })],
+      },
     ]);
     for (const button of all("work-item")) button.click();
     expect(opener.openUrl.mock.calls).toEqual([[`${URL}1`]]);
@@ -129,8 +151,19 @@ describe("Azure DevOps work items", () => {
   it("says when a list is cut, empty or without a current iteration", async () => {
     const { all } = await render([
       { ...WEB, status: "ok", truncated: true },
-      { project: "acme/Empty", repos: [], status: "ok", items: [], truncated: false },
-      { project: "acme/Ops", repos: [], status: "no-iteration", team: "Ops Team" },
+      {
+        project: "acme/Empty",
+        repos: [],
+        status: "ok",
+        items: [],
+        truncated: false,
+      },
+      {
+        project: "acme/Ops",
+        repos: [],
+        status: "no-iteration",
+        team: "Ops Team",
+      },
     ]);
     expect(all("work-items-truncated")).toHaveLength(1);
     expect(all("work-items-empty")[0].textContent).toContain("no open work items");

@@ -70,4 +70,4 @@ Notes on a change go here, not in `AGENTS.md`.
   Names go into WIQL as string literals with doubled quotes.
   A state is closed per work item type (category `Completed` or `Removed`); the query leaves out only names closed in every type, the rest is filtered afterwards.
   "Assigned to me" is a second query with `@Me`, not a name comparison.
-  Frontend: `github/azure-work-items.ts` (store, tree; a parent cycle is cut and still shown) and `azure-work-items-section.ts`, a sibling of the issues section, so cursor, marks, detail pane and agent actions never see a work item.
+  Frontend: `github/azure-work-items.ts` (store, tree; a parent cycle is cut and still shown; the repository filter ignores case, as origins spell a project differently) and `azure-work-items-section.ts`, a sibling of the issues section, so cursor, marks, detail pane and agent actions never see a work item.

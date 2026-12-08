@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
+import type { HxTreeNode } from "@gravionlabs/helix-ui";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { azureErrors, type AzError } from "./azure-pulls";
@@ -30,7 +31,8 @@ export interface WorkItemGroup {
   project: string;
   /** Set when the team has no current iteration. */
   team: string | null;
-  rows: WorkItemRow[];
+  count: number;
+  nodes: WorkItemNode[];
   empty: string | null;
   truncated: boolean;
 }
@@ -38,6 +40,28 @@ export interface WorkItemGroup {
 export interface WorkItemRow {
   item: WorkItem;
   depth: number;
+}
+
+export type WorkItemNode = HxTreeNode<WorkItem>;
+
+/** The rows as expanded `hx-tree` nodes; the label is the title. */
+export function workItemNodes(rows: readonly WorkItemRow[]): WorkItemNode[] {
+  const roots: WorkItemNode[] = [];
+  const path: WorkItemNode[] = [];
+  for (const { item, depth } of rows) {
+    const node = {
+      key: String(item.id),
+      label: item.title,
+      data: item,
+      expanded: true,
+    };
+    path.length = depth;
+    const parent: WorkItemNode | undefined = path[depth - 1];
+    if (parent) (parent.children ??= []).push(node);
+    else roots.push(node);
+    path.push(node);
+  }
+  return roots;
 }
 
 /**
@@ -118,13 +142,24 @@ export class AzureWorkItems {
   );
 
   readonly groups = computed<WorkItemGroup[]>(() => {
-    const repo = this.filter.repo();
+    // The origins of a project may spell it differently.
+    const repo = this.filter.repo()?.toLowerCase() ?? null;
     const filter = { mine: this.mine(), text: this.issues.text() };
     const filtered = filter.mine || filter.text.trim() !== "";
     return (this._projects() ?? []).flatMap<WorkItemGroup>((p) => {
-      if (p.status === "error" || (repo !== null && !p.repos.includes(repo))) return [];
+      if (p.status === "error" || (repo !== null && !p.repos.some((r) => r.toLowerCase() === repo)))
+        return [];
       if (p.status === "no-iteration") {
-        return [{ project: p.project, team: p.team, rows: [], empty: null, truncated: false }];
+        return [
+          {
+            project: p.project,
+            team: p.team,
+            count: 0,
+            nodes: [],
+            empty: null,
+            truncated: false,
+          },
+        ];
       }
       const rows = workItemRows(filterWorkItems(p.items, filter));
       // As for issues: a filter that leaves nothing hides the group.
@@ -132,12 +167,22 @@ export class AzureWorkItems {
       const empty = rows.length
         ? null
         : p.items.length
-          ? "No work items match."
-          : "The current iteration has no open work items.";
-      return [{ project: p.project, team: null, rows, empty, truncated: p.truncated }];
+          ? 'No work items match. Change the search or turn off "Assigned to me".'
+          : "The current iteration has no open work items. Add some to it in Azure DevOps.";
+      const nodes = workItemNodes(rows);
+      return [
+        {
+          project: p.project,
+          team: null,
+          count: rows.length,
+          nodes,
+          empty,
+          truncated: p.truncated,
+        },
+      ];
     });
   });
-  readonly count = computed(() => this.groups().reduce((n, g) => n + g.rows.length, 0));
+  readonly count = computed(() => this.groups().reduce((n, g) => n + g.count, 0));
 
   /** As `GithubPulls.load`: not twice at once, and unless `force` not within 30 s. */
   async load(force = true): Promise<void> {

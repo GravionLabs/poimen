@@ -48,42 +48,42 @@
     @for (group of work.groups(); track group.project) {
       <h3>
         {{ group.project }}
-        <span class="hint" data-testid="work-items-count">{{ group.rows.length }}</span>
+        <span class="hint" data-testid="work-items-count">{{ group.count }}</span>
       </h3>
       @if (group.team !== null) {
         <p class="hint" data-testid="work-items-no-iteration">
-          The team {{ group.team }} has no current iteration.
+          The team {{ group.team }} has no current iteration. Set one for the team in Azure DevOps.
         </p>
       }
       @if (group.empty) {
         <p class="hint" data-testid="work-items-empty">{{ group.empty }}</p>
       }
-      <ul [attr.aria-label]="group.project + ' work items'">
-        @for (row of group.rows; track row.item.id) {
-          <li [style.padding-left.px]="row.depth * 20">
-            <button
-              type="button"
-              hx-button
-              variant="text"
-              severity="secondary"
-              size="small"
-              data-testid="work-item"
-              [attr.aria-label]="'Open work item #' + row.item.id + ' in browser'"
-              (click)="work.openUrl(row.item.url)"
-            >
-              <span class="entry">
-                <span class="hint">{{ row.item.type }}</span>
-                <span class="hint">#{{ row.item.id }}</span>
-                <span class="title">{{ row.item.title }}</span>
-                <span class="hint">{{ row.item.state }}</span>
-                @if (row.item.assignee) {
-                  <span class="hint">{{ row.item.assignee }}</span>
-                }
-              </span>
-            </button>
-          </li>
-        }
-      </ul>
+      @if (group.nodes.length) {
+        <hx-tree
+          #tree
+          selectionMode="single"
+          [value]="group.nodes"
+          [ariaLabel]="group.project + ' work items'"
+          (selectionChange)="open(tree, group.nodes, $event)"
+        >
+          <ng-template hxTreeNode let-node>
+            <span class="entry" data-testid="work-item">
+              <span class="hint">{{ node.data.type }}</span>
+              <span class="hint">#{{ node.data.id }}</span>
+              <span
+                class="title hx-tree-node-label"
+                [hx-tooltip]="node.label"
+                [hxTooltipWhenTruncated]="true"
+                >{{ node.label }}</span
+              >
+              <span class="hint">{{ node.data.state }}</span>
+              @if (node.data.assignee) {
+                <span class="hint">{{ node.data.assignee }}</span>
+              }
+            </span>
+          </ng-template>
+        </hx-tree>
+      }
       @if (group.truncated) {
         <p class="hint" data-testid="work-items-truncated">Showing the first 200 work items.</p>
       }
