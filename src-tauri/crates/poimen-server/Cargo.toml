@@ -31,10 +31,6 @@ toml_edit = "0.25"
 # `scripts.list` (#1097); the same tag as the app's.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 
-[target.'cfg(windows)'.dependencies]
-# The version `poimen-pty-host` uses.
-winapi = { version = "0.3", features = ["handleapi", "winbase"] }
-
 [dev-dependencies]
 # Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
 tempfile = "3"
@@ -42,8 +38,7 @@ tempfile = "3"
 poimen-pty-host = { path = "../poimen-pty-host" }
 
 [lints.rust]
-# Only `stdio::handles` calls the OS (handle inheritance on Windows).
-unsafe_code = "deny"
+unsafe_code = "forbid"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

@@ -53,9 +53,8 @@ async function sendAndType(
 ): Promise<void> {
   try {
     const sent = await io.send(machine, paths);
-    // The paths are the machine's own: those of a Windows machine (ADR 0035) start with a drive.
-    const windows = sent.every((path) => /^[a-z]:[\\/]/i.test(path));
-    if (io.controls()) io.paste(quotePaths(sent, windows));
+    // Windows machines are not supported (ADR 0035): the remote shell is a POSIX one.
+    if (io.controls()) io.paste(quotePaths(sent, false));
     else io.notify(`This terminal is read-only now: ${what} not typed.`);
   } catch (e) {
     io.notify(`Nothing was typed, ${what} not sent to ${machine}: ${e}`);

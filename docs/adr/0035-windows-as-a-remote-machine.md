@@ -1,11 +1,11 @@
 # ADR 0035: Windows as a remote machine
 
-- Status: Proposed
+- Status: Rejected
 - Date: 2026-12-07
 - Issues: #1383, Feature #958
-- Changed: owner decision 2026-12-08 (#1874): the app does not install the server on a Windows machine; the detection and the install below are not implemented
+- Rejected because: Windows is not needed as an ssh target (owner decision 2026-12-08, #1874, #1875). What was built of it is removed; no release contained it. The text below is kept as the record.
 - Builds on: [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)
-- Amends: [ADR 0008](0008-remote-machines-over-ssh.md) (remote platforms, repositories and worktrees), [ADR 0013](0013-install-poimen-server-on-a-machine-from-the-app.md) (install targets, probe, install directory)
+- Would have amended: [ADR 0008](0008-remote-machines-over-ssh.md) (remote platforms, repositories and worktrees), [ADR 0013](0013-install-poimen-server-on-a-machine-from-the-app.md) (install targets, probe, install directory)
 
 ## Context
 

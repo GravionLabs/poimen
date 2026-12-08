@@ -342,18 +342,6 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
   terminal of that version has ended.
 - **Source:** #605, ADR 0009.
 
-### W-R-1 Windows as a remote machine
-
-- **Steps:** on a Windows machine with OpenSSH Server, set `DefaultShell` to Windows PowerShell 5.1,
-  put the binaries of the release into `%LOCALAPPDATA%\poimen-server\machine\<version>\` and
-  `<version>` into `%LOCALAPPDATA%\poimen-server\machine\current`, and end any `poimen-server.exe`.
-  In the app of another computer add the machine with `"os": "windows"` in `machines[]`. Create a
-  space there, open, split, resize and close terminals, start a task with a worktree. Start a long
-  command, cut the network for a minute, reconnect. Repeat with PowerShell 7 as `DefaultShell`.
-- **Expected:** the machine connects; paths show with `\`; after the reconnect the same terminals run
-  with their output (`poimen-server.exe` has the same PID).
-- **Source:** #1613, ADR 0035 (Terminals).
-
 ## Windows: `.msi`
 
 The core flows run again on the `.msi` package. The open M10 checks are covered in the `-setup.exe`

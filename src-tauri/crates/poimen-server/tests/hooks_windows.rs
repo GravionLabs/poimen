@@ -1,4 +1,4 @@
-//! The hooks `integration install` writes on Windows (#1614, ADR 0035), run as the agents run
+//! The hooks `integration install` writes on Windows (#1614), run as the agents run
 //! them: the installed PowerShell command, version 5.1 and 7, with the event on stdin and the
 //! environment of a terminal of a real server on a temp pipe. The Unix hooks are in `hooks.rs`.
 

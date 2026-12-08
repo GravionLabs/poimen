@@ -9,7 +9,6 @@ fn machine() -> MachineConfig {
         ssh: "me@box".into(),
         repos_dir: "~/Source/{owner}/{repo}".into(),
         server_path: None,
-        os: None,
     }
 }
 

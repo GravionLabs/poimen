@@ -1,4 +1,4 @@
-//! Directory names and commands of task worktrees on Windows (ADR 0035): names poimen builds from
+//! Directory names and commands of task worktrees on Windows: names poimen builds from
 //! a placeholder or a branch follow the rules of the file system, the branch itself never changes.
 
 use crate::tasks::{TaskVars, expand, shell_quote};

@@ -128,7 +128,6 @@ fn a_connector_that_ssh_cannot_open_is_offline_with_the_advice_of_the_app() {
         ssh: "me@box".into(),
         repos_dir: poimen_core::machines::DEFAULT_REPOS_DIR.into(),
         server_path: None,
-        os: None,
     };
     let state = remote::classify(Client::with_connector("ssh:box", Arc::new(Missing)).ping());
     let message = state.failure(&machine).unwrap();

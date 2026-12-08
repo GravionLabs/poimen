@@ -92,7 +92,6 @@ pub fn validate(name: &str, ssh: &str, repos_dir: &str) -> Result<MachineConfig,
         ssh: ssh.to_owned(),
         repos_dir: repos.to_owned(),
         server_path: None,
-        os: None,
     })
 }
 
@@ -951,7 +950,6 @@ mod tests {
             ssh: format!("{name}.lan"),
             repos_dir: DEFAULT_REPOS_DIR.into(),
             server_path: None,
-            os: None,
         }
     }
 
@@ -970,14 +968,12 @@ mod tests {
                     ssh: "box".into(),
                     repos_dir: "~/Source/{owner}/{repo}".into(),
                     server_path: None,
-                    os: None,
                 },
                 MachineConfig {
                     name: "gpu".into(),
                     ssh: "me@gpu.lan".into(),
                     repos_dir: "~/code/{owner}-{repo}".into(),
                     server_path: None,
-                    os: None,
                 },
             ]
         );
