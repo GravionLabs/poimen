@@ -30,6 +30,7 @@ use serde_json::Value;
 use crate::backend::{Backend, BackendEvent};
 use crate::poimen_backend::{PoimenBackend, backend_event};
 
+use entry::entry_value;
 pub use poimen_core::machines::{
     DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target, parse,
 };
@@ -90,6 +91,7 @@ pub fn validate(name: &str, ssh: &str, repos_dir: &str) -> Result<MachineConfig,
         ssh: ssh.to_owned(),
         repos_dir: repos.to_owned(),
         server_path: None,
+        os: None,
     })
 }
 
@@ -118,19 +120,6 @@ fn entry_name(entry: &Value) -> Option<&str> {
 fn write_machines(text: &str, list: Vec<Value>) -> Result<String, String> {
     let value = serde_json::to_string(&list).map_err(|e| e.to_string())?;
     poimen_core::settings::set_key_text(text, "machines", &value)
-}
-
-fn entry_value(m: &MachineConfig, server_path: Option<&Value>) -> Value {
-    let mut o = serde_json::Map::new();
-    o.insert("name".into(), m.name.clone().into());
-    o.insert("ssh".into(), m.ssh.clone().into());
-    if m.repos_dir != DEFAULT_REPOS_DIR {
-        o.insert("reposDir".into(), m.repos_dir.clone().into());
-    }
-    if let Some(path) = server_path {
-        o.insert("serverPath".into(), path.clone());
-    }
-    Value::Object(o)
 }
 
 /// Adds a machine (`original` `None`) or replaces the one named `original`, in place, through
@@ -163,8 +152,7 @@ pub fn save_machine(
             return Err("name taken".into());
         }
         match at {
-            // An edit keeps the `serverPath` an install recorded.
-            Some(i) => list[i] = entry_value(&machine, list[i].get("serverPath")),
+            Some(i) => list[i] = entry_value(&machine, Some(&list[i])),
             None => list.push(entry_value(&machine, None)),
         }
         write_machines(text, list)
@@ -846,6 +834,7 @@ impl RemoteStreams {
     }
 }
 
+mod entry;
 pub mod wake;
 pub use poimen_client::ssh::SshConnector;
 pub(crate) use poimen_client::ssh::mux as ssh_mux;
@@ -988,6 +977,7 @@ mod tests {
             ssh: format!("{name}.lan"),
             repos_dir: DEFAULT_REPOS_DIR.into(),
             server_path: None,
+            os: None,
         }
     }
 
@@ -1006,12 +996,14 @@ mod tests {
                     ssh: "box".into(),
                     repos_dir: "~/Source/{owner}/{repo}".into(),
                     server_path: None,
+                    os: None,
                 },
                 MachineConfig {
                     name: "gpu".into(),
                     ssh: "me@gpu.lan".into(),
                     repos_dir: "~/code/{owner}-{repo}".into(),
                     server_path: None,
+                    os: None,
                 },
             ]
         );
