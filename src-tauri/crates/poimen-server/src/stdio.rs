@@ -97,7 +97,7 @@ pub fn spawn_server() -> io::Result<()> {
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(CREATION_FLAGS);
-        handles::keep_std_handles()?;
+        handles::keep_handles()?;
     }
     let mut child = command
         .spawn()
