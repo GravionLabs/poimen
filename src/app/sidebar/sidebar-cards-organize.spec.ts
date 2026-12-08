@@ -9,8 +9,6 @@ import { SpacesStore } from "../core/spaces-store";
 import { DEFAULT_SETTINGS, SettingsStore, type SidebarSort } from "../core/settings";
 import { SpaceActions } from "../core/space-actions";
 import { UI_STATE_KEY, UI_STORAGE } from "../core/ui-state";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
-import { SplitPaneStub } from "../ui/helix-candidates/split-pane/split-pane.testing";
 import { Sidebar } from "./sidebar";
 import { SpaceCard } from "./space-card";
 
@@ -66,10 +64,6 @@ async function setup(sort: SidebarSort = "manual", nodes = [node("w1", 1), node(
     template: readFileSync(`src/app/sidebar/${file}`, "utf8"),
   });
   TestBed.overrideComponent(Sidebar, { set: inline("sidebar.html") });
-  TestBed.overrideComponent(Sidebar, {
-    remove: { imports: [SplitPane] },
-    add: { imports: [SplitPaneStub] },
-  });
   TestBed.overrideComponent(SpaceCard, { set: inline("space-card.html") });
   const actions = TestBed.inject(SpaceActions);
   const reorder = vi.spyOn(actions, "reorder").mockImplementation(() => {});

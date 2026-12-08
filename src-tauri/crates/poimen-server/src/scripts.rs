@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use agent_scripts::dir::{self, Loaded, PROJECT_SCRIPTS};
 use agent_scripts::{expand, format};
+use poimen_core::github_triggers;
 use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
 use poimen_core::trust::sha256_hex;
@@ -116,6 +117,10 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
                 .triggers
                 .iter()
                 .map(|t| {
+                    let github = serde_json::to_value(t).ok();
+                    if let Some(text) = github.as_ref().and_then(github_triggers::list_text) {
+                        return text;
+                    }
                     let field = |key: &str| t.get(key).and_then(|v| v.as_str());
                     match (field("schedule"), field("timezone")) {
                         (Some(cron), Some(zone)) => format!("schedule {cron} ({zone})"),

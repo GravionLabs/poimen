@@ -43,6 +43,24 @@ describe("StartGate (#1804)", () => {
     expect(gate.current()).toBeNull();
   });
 
+  it("sends the arguments for opencode only, whose account is its model's provider", async () => {
+    tauri.answer("limits_start_gate", () => null);
+    await gate.confirm([
+      { program: "claude", args: ["one"] },
+      { program: "claude", args: ["two"] },
+      { program: "/opt/bin/opencode", args: ["--model", "anthropic/x"] },
+    ]);
+    expect(tauri.calls("limits_start_gate")).toEqual([
+      { program: "claude", account: null, machine: null },
+      {
+        program: "/opt/bin/opencode",
+        args: ["--model", "anthropic/x"],
+        account: null,
+        machine: null,
+      },
+    ]);
+  });
+
   it("reads the program of a command line", () => {
     expect(programOf("claude 'implement #1'")).toBe("claude");
     expect(programOf("'/opt/my tools/claude' --model x")).toBe("/opt/my tools/claude");

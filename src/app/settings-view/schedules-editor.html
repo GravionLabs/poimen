@@ -62,6 +62,9 @@
               ><code>{{ s.cron.join("; ") }}</code></span
             >
           }
+          @for (g of s.github; track $index) {
+            <span class="hint" data-testid="script-github">{{ g }}</span>
+          }
           <span class="spacer"></span>
           <span data-testid="script-next">Next: {{ s.next }}</span>
           <span data-testid="script-last">Last: {{ s.result }}</span>

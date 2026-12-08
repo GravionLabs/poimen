@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import cases from "../../../src-tauri/crates/poimen-console/tests/fixtures/fuzzy-cases.json";
 import { fuzzyFilter, fuzzyMatch, fuzzyRank, fuzzyScore } from "./fuzzy";
 
 describe("fuzzyScore", () => {
@@ -41,6 +42,13 @@ describe("fuzzyRank", () => {
   it("ranks like fuzzyFilter and carries the positions", () => {
     const ranked = fuzzyRank(["Toggle Sidebar", "Open Settings"], "set", (s) => s);
     expect(ranked[0]).toEqual({ item: "Open Settings", positions: [5, 6, 7] });
+  });
+});
+
+describe("cases shared with the console", () => {
+  it.each(cases)("ranks $query", ({ query, ranked, rejected }) => {
+    const labels = [...ranked].reverse().concat(rejected);
+    expect(fuzzyFilter(labels, query, (s) => s)).toEqual(ranked);
   });
 });
 

@@ -1,0 +1,18 @@
+@for (i of indexes(); track i) {
+  <div class="pane" [style.flex-grow]="shares()[i]">
+    @if (pane) {
+      <ng-container [ngTemplateOutlet]="pane" [ngTemplateOutletContext]="{ $implicit: i }" />
+    }
+  </div>
+  @if (i < count - 1) {
+    <hx-splitter
+      label="Resize split"
+      [orientation]="direction === 'column' ? 'horizontal' : 'vertical'"
+      [value]="shares()[i] * extent()"
+      [min]="floor(i) * extent()"
+      [max]="(shares()[i] + shares()[i + 1] - floor(i)) * extent()"
+      [step]="step * extent()"
+      (valueChange)="resize(i, $event / extent() - shares()[i])"
+    />
+  }
+}

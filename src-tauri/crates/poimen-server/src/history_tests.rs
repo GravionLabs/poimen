@@ -1,10 +1,8 @@
 use super::*;
+use crate::test_dir::TestDir;
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-history-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp(name: &str) -> TestDir {
+    TestDir::new(name)
 }
 
 fn history(dir: &Path, per_terminal: u64, total: u64) -> History {
@@ -49,7 +47,6 @@ fn output_and_resize_round_trip_in_order() {
     );
     assert_eq!(read(&dir.join("history").join("t2")), vec![out("other")]);
     assert!(read(&dir.join("history").join("missing")).is_empty());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -65,7 +62,6 @@ fn a_torn_last_record_is_ignored() {
         std::fs::write(&path, &data[..data.len() - cut]).unwrap();
         assert_eq!(read(&path), vec![out("one")], "cut {cut}");
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -85,7 +81,6 @@ fn a_flipped_bit_ends_the_list_at_the_damage() {
     assert_eq!(read(&path), vec![out("one")]);
     std::fs::write(&path, b"not a history").unwrap();
     assert!(read(&path).is_empty());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -117,7 +112,6 @@ fn the_per_terminal_cap_drops_the_oldest_records() {
         })
         .collect();
     assert!(numbers.windows(2).all(|w| w[1] == w[0] + 1));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -141,7 +135,6 @@ fn the_total_cap_drops_the_oldest_data_of_the_largest_log() {
     let big = read(&dir.join("history").join("big"));
     assert!(big.len() < 100);
     assert!(matches!(big.last(), Some(Record::Output(b)) if b.starts_with(b"0099")));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -158,7 +151,6 @@ fn a_new_writer_continues_a_log_and_counts_it_in_the_total() {
         read(&dir.join("history").join("t1")),
         vec![out("before"), out("after")]
     );
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[cfg(unix)]
@@ -175,7 +167,6 @@ fn the_files_are_private() {
     assert_eq!(mode(dir.join("history")), 0o700);
     // Also after a shrink rewrote the file.
     assert_eq!(mode(dir.join("history").join("t1")), 0o600);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -200,7 +191,6 @@ fn a_write_error_is_logged_once_and_does_not_stop_the_writer() {
         1,
         "{log}"
     );
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -211,7 +201,6 @@ fn an_id_with_a_path_separator_writes_nothing() {
     h.output("", b"x");
     h.flush();
     assert!(!dir.join("evil").exists());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -237,7 +226,6 @@ fn appends_after_a_torn_tail_of_an_earlier_run_stay_readable() {
     h.output("t1", b"three");
     h.flush();
     assert_eq!(read(&path), vec![out("one"), out("three")]);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 fn checkpoint(seq: u64, grid: &str) -> Checkpoint {
@@ -266,7 +254,6 @@ fn a_checkpoint_and_the_seq_of_the_output_round_trip() {
             out("def")
         ]
     );
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -281,7 +268,6 @@ fn a_short_checkpoint_does_not_hide_the_records_after_it() {
     assert_eq!(records.len(), 2);
     assert!(matches!(&records[0], Record::Checkpoint(c) if c.cols == 0));
     assert_eq!(records[1], out("x"));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -319,7 +305,6 @@ fn eviction_keeps_a_checkpoint_as_the_first_record() {
         .collect();
     assert!(numbers.windows(2).all(|w| w[1] == w[0] + 1));
     assert_eq!(numbers.last(), Some(&59));
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -340,7 +325,6 @@ fn eviction_with_the_only_checkpoint_far_back_keeps_it_and_does_not_rewrite_on_e
             .count(),
         10
     );
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -352,7 +336,6 @@ fn a_reset_removes_the_log_and_the_next_record_starts_a_new_one() {
     h.output("t1", b"new");
     h.flush();
     assert_eq!(read(&dir.join("history").join("t1")), vec![out("new")]);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -375,7 +358,6 @@ fn off_writes_nothing_and_leaves_what_exists_then_on_continues_with_a_hole() {
         read(&dir.join("history").join("t1")),
         vec![out("before"), Record::Hole, out("after")]
     );
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -397,7 +379,6 @@ fn changed_limits_apply_to_the_next_writes() {
         .unwrap()
         .len();
     assert!(size <= 2000, "{size}");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -410,7 +391,6 @@ fn remove_deletes_the_log() {
     h.remove("t1");
     h.flush();
     assert!(!dir.join("history").join("t1").exists());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -428,7 +408,6 @@ fn the_orphan_sweep_removes_logs_without_a_terminal_and_leftovers_only() {
     assert!(!logs.join(".t1.tmp").exists());
     assert!(logs.join("sub").is_dir());
     assert_eq!(sweep_orphans(&dir.join("missing"), &keep), 0);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -441,7 +420,6 @@ fn late_output_of_a_removed_terminal_does_not_bring_its_log_back() {
     h.resize("t1", 10, 10);
     h.flush();
     assert!(!dir.join("history").join("t1").exists());
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -454,5 +432,4 @@ fn a_reset_while_off_leaves_the_log() {
     h.reset("t1");
     h.flush();
     assert_eq!(read(&dir.join("history").join("t1")), vec![out("x")]);
-    let _ = std::fs::remove_dir_all(dir);
 }

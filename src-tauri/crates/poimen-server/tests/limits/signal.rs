@@ -343,3 +343,79 @@ fn without_a_valid_reading_nothing_is_typed() {
     env.used("claude", 100.0);
     assert_eq!(env.typed(&id), ESC);
 }
+
+/// The signal on, a monthly budget of 10 dollars for `anthropic` and an interrupt input for
+/// opencode, which has none of its own.
+fn budgeted(signal: bool) -> Env {
+    let budgets = json!([{"provider": "anthropic", "amount": 10, "period": "month"}]);
+    let opencode = json!({"command": ["opencode"], "interruptInput": "stop"});
+    Env::with(
+        json!({"signal": {"enabled": signal}, "budgets": budgets}),
+        json!({"opencode": opencode}),
+    )
+}
+
+impl Env {
+    /// A message of `cost` dollars of the opencode in `id`.
+    fn spend(&self, id: &str, provider: &str, cost: f64) {
+        let completed_at = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
+        let params = json!({"message_id": format!("m{}", self.next()), "provider": provider,
+                            "cost": cost, "completed_at": completed_at, "terminal_id": id});
+        self.client.request("limits.spend", params).unwrap();
+        self.read();
+    }
+}
+
+#[test]
+fn a_working_opencode_over_the_budget_of_its_provider_is_interrupted_once() {
+    let env = budgeted(true);
+    let (id, silent) = (env.terminal(), env.terminal());
+    env.report(&id, "opencode", "o1", "working");
+    env.report(&silent, "opencode", "o2", "working");
+    env.spend(&id, "anthropic", 9.8);
+    assert_eq!(env.typed(&id), "");
+
+    env.spend(&id, "anthropic", 0.1);
+    assert_eq!(env.typed(&id), "stop");
+    env.spend(&id, "anthropic", 5.0);
+    assert_eq!(env.typed(&id), "stop");
+    // It reported no message: nothing says which provider it uses.
+    assert_eq!(env.typed(&silent), "");
+
+    // It is on the provider of its last message.
+    env.spend(&silent, "anthropic", 0.0);
+    assert_eq!(env.typed(&silent), "stop");
+    let other = env.terminal();
+    env.report(&other, "opencode", "o3", "working");
+    env.client
+        .request(
+            "limits.spend",
+            json!({"message_id": "x", "provider": "openai", "cost": 1.0, "completed_at": 1,
+                   "terminal_id": other}),
+        )
+        .unwrap();
+    env.read();
+    assert_eq!(env.typed(&other), "");
+}
+
+#[test]
+fn a_new_opencode_in_the_terminal_is_unmapped_until_its_first_message() {
+    let env = budgeted(true);
+    let id = env.terminal();
+    env.report(&id, "opencode", "o1", "done");
+    env.spend(&id, "anthropic", 10.0);
+    env.report(&id, "opencode", "o1", "gone");
+    env.report(&id, "opencode", "o2", "idle");
+    env.report(&id, "opencode", "o2", "working");
+    env.read();
+    assert_eq!(env.typed(&id), "");
+}
+
+#[test]
+fn an_opencode_over_its_budget_is_left_alone_without_the_signal() {
+    let env = budgeted(false);
+    let id = env.terminal();
+    env.report(&id, "opencode", "o1", "working");
+    env.spend(&id, "anthropic", 20.0);
+    assert_eq!(env.typed(&id), "");
+}

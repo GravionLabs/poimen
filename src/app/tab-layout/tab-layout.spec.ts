@@ -7,8 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { TabTree, Terminal } from "../core/snapshot";
 import type { Mode } from "../core/backend";
 import { TerminalView } from "../terminal-view/terminal-view";
-import { SplitPane } from "../ui/helix-candidates/split-pane/split-pane";
-import { SplitPaneStub } from "../ui/helix-candidates/split-pane/split-pane.testing";
+import { SplitLayout } from "../ui/split-layout/split-layout";
 import { TabLayout, cycleFocus, focusDelta } from "./tab-layout";
 
 @Component({ selector: "app-terminal-view", template: "" })
@@ -54,6 +53,13 @@ beforeAll(() => {
 function setup(root: TabTree = tree, focused: string | null = "t1") {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({});
+  TestBed.overrideComponent(SplitLayout, {
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: readFileSync("src/app/ui/split-layout/split-layout.html", "utf8"),
+    },
+  });
   TestBed.overrideComponent(TabLayout, {
     set: {
       templateUrl: undefined,
@@ -62,8 +68,8 @@ function setup(root: TabTree = tree, focused: string | null = "t1") {
     },
   });
   TestBed.overrideComponent(TabLayout, {
-    remove: { imports: [SplitPane, TerminalView] },
-    add: { imports: [SplitPaneStub, TerminalViewStub] },
+    remove: { imports: [TerminalView] },
+    add: { imports: [TerminalViewStub] },
   });
   const fixture = TestBed.createComponent(TabLayout);
   const c = fixture.componentInstance;
@@ -88,13 +94,13 @@ function setup(root: TabTree = tree, focused: string | null = "t1") {
 describe("TabLayout", () => {
   it("renders one terminal view per leaf in the nesting of the tree", () => {
     const { el } = setup();
-    const outer = el.querySelector(":scope > app-split-pane")!;
+    const outer = el.querySelector(":scope > app-split-layout")!;
     expect(outer).toBeTruthy();
     expect(el.querySelectorAll("app-terminal-view")).toHaveLength(3);
-    expect(outer.querySelectorAll("app-split-pane")).toHaveLength(1);
+    expect(outer.querySelectorAll("app-split-layout")).toHaveLength(1);
     // t1 sits directly in the outer split; t2 and t3 in the inner one.
     expect(outer.querySelector(":scope > .pane > .leaf")?.getAttribute("data-terminal")).toBe("t1");
-    const inner = outer.querySelector("app-split-pane")!;
+    const inner = outer.querySelector("app-split-layout")!;
     expect(
       [...inner.querySelectorAll(".leaf")].map((l) => l.getAttribute("data-terminal")),
     ).toEqual(["t2", "t3"]);
@@ -102,7 +108,7 @@ describe("TabLayout", () => {
 
   it("takes the share of each split from its ratio", () => {
     const { el } = setup();
-    const outer = el.querySelector(":scope > app-split-pane")!;
+    const outer = el.querySelector(":scope > app-split-layout")!;
     const [first, second] = [...outer.querySelectorAll<HTMLElement>(":scope > .pane")];
     expect(first.style.flexGrow).toBe("0.3");
     expect(Number(second.style.flexGrow)).toBeCloseTo(0.7);
@@ -127,7 +133,7 @@ describe("TabLayout", () => {
 
   it("reports the ratio of the dragged divider with its split id", () => {
     const { el, log } = setup();
-    const dividers = el.querySelectorAll<HTMLElement>(".divider");
+    const dividers = el.querySelectorAll<HTMLElement>("hx-splitter");
     // The outer divider comes first in document order, the inner one after it.
     dividers[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     dividers[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));

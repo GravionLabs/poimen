@@ -5,7 +5,7 @@ Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md); this file says how they are wired and checked.
 
-- `src/app/tab-layout/` (#514): the editor tab of a split tab (poimen backend, `Tab.root` a split) renders one `terminal-view` per leaf through nested `app-split-pane`s (direction and ratio from the tree; decorator `@Input`s for the specs).
+- `src/app/tab-layout/` (#514): the editor tab of a split tab (poimen backend, `Tab.root` a split) renders one `terminal-view` per leaf through nested `app-split-layout`s (`src/app/ui/split-layout/`, an `hx-splitter` between two panes) (direction and ratio from the tree; decorator `@Input`s for the specs).
   A divider drag emits `ratioChange` with the `split_id`; `PaneActions.resizeSplit` sends `tab_resize_split` (`Backend::resize_split`, `tab.resize_split`; only the latest ratio per split while a request is in flight).
   Focus: click, or Alt+arrows (`cycleFocus`, tree order), kept in `App.leafFocus` and sent as `tab_focus` (`Backend::focus_tab`, `tab.focus`); only the focused leaf gets the wanted mode, the others observe.
   Context menu of a leaf: split right/down, close pane (through `PaneActions`).

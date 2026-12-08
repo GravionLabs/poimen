@@ -1,0 +1,27 @@
+[
+  {
+    "query": "dl",
+    "ranked": ["Project: dlq", "Project: deliver-log", "Preset: dial", "Project: model"],
+    "rejected": ["Space: New"]
+  },
+  {
+    "query": "log",
+    "ranked": ["Project: log", "Project: catalog"],
+    "rejected": ["Project: glo"]
+  },
+  {
+    "query": "preview",
+    "ranked": ["Project: preview", "Project: build-and-serve-preview", "Preset: review"],
+    "rejected": ["Project: pre"]
+  },
+  {
+    "query": "prep",
+    "ranked": ["Project: prepare", "Preset: up"],
+    "rejected": ["Project: ram"]
+  },
+  {
+    "query": "SP cl",
+    "ranked": ["Space: Close"],
+    "rejected": ["Space: New", "Terminal: Close"]
+  }
+]

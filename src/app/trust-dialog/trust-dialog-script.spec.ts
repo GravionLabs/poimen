@@ -150,6 +150,7 @@ const SCHEDULE = {
     {
       cron: "0 9 * * *",
       timezone: "UTC",
+      github: null,
       nextMs: new Date(2026, 0, 2, 9, 0).getTime(),
       error: null,
     },
@@ -174,6 +175,26 @@ describe("TrustDialog for a script with triggers (#1357)", () => {
     expect(text("schedule-dropped")).toBe("Bash, WebFetch");
     expect(root.querySelector(".manual")?.textContent).toContain("Trust for manual runs only");
     expect(root.querySelector(".confirm")?.textContent).toContain("Trust, schedule and run");
+  });
+
+  it("names each GitHub trigger in words before the consent (#1842)", async () => {
+    const none = { cron: "", timezone: "", github: null, nextMs: null, error: null };
+    const labeled = "when a label bot is added to an issue of owner/repo";
+    const triggers = [
+      ...SCHEDULE.triggers,
+      { ...none, github: labeled },
+      { ...none, github: labeled, error: "GitHub triggers are for bots only" },
+      { ...none, error: 'triggers[3]: github must be "owner/repo"' },
+    ];
+    const { root } = await setup(() => timed({ schedule: { ...SCHEDULE, triggers } }));
+    const shown = [...root.querySelectorAll("[data-testid=trigger]")].map((e) => e.textContent);
+    expect(shown).toEqual([
+      "0 9 * * * (UTC): next 2026-01-02 09:00",
+      "when a label bot is added to an issue of owner/repo",
+      "when a label bot is added to an issue of owner/repo: GitHub triggers are for bots only",
+      'triggers[3]: github must be "owner/repo"',
+    ]);
+    expect(root.querySelector("[data-testid=schedule-tools]")).not.toBeNull();
   });
 
   it("Trust for manual runs only runs it without the consent", async () => {

@@ -153,7 +153,7 @@ import { TaskCleanup } from "./core/task-cleanup";
 import { StatusBar } from "./status-bar/status-bar";
 import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
-import { SplitPane } from "./ui/helix-candidates/split-pane/split-pane";
+import { SplitLayout } from "./ui/split-layout/split-layout";
 import {
   TabBar,
   type TabBarItem,
@@ -182,7 +182,7 @@ import {
     ScriptsView,
     TabBar,
     TabHead,
-    SplitPane,
+    SplitLayout,
     StatusBar,
     StartPage,
     Toolbar,

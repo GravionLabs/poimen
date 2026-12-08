@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_dir::TestDir;
 use serde_json::json;
 
 fn st(p: Value) -> Option<AgentStatus> {
@@ -91,12 +92,41 @@ fn unknown_and_malformed_payloads_are_ignored() {
 
 #[test]
 fn the_request_names_opencode() {
-    let r = request_for("t4", 9, &event("session.idle")).unwrap();
+    let Some(HookRequest::Agent(r)) = request_for("t4", 9, &event("session.idle")) else {
+        panic!("expected a status report");
+    };
     assert_eq!(
         serde_json::to_value(r).unwrap(),
         json!({"terminal_id":"t4","seq":9,"status":"done","agent":"opencode","session_id":"ses_1"})
     );
     assert!(request_for("t4", 9, &event("session.updated")).is_none());
+}
+
+#[test]
+fn a_completed_message_is_spend_and_no_status() {
+    let message = json!({"event": "message.completed", "message_id": "msg_1", "provider": "anthropic", "cost": 0.25, "completed_at": 7});
+    assert_eq!(st(message.clone()), None);
+    assert_eq!(
+        request_for("t4", 9, &message),
+        Some(HookRequest::Spend(LimitsSpend {
+            message_id: "msg_1".into(),
+            provider: "anthropic".into(),
+            cost: 0.25,
+            completed_at: 7,
+            terminal_id: Some("t4".into()),
+        }))
+    );
+    for (key, bad) in [
+        ("cost", json!(-0.1)),
+        ("cost", Value::Null),
+        ("message_id", json!("")),
+        ("provider", Value::Null),
+        ("completed_at", Value::Null),
+    ] {
+        let mut broken = message.clone();
+        broken[key] = bad;
+        assert_eq!(request_for("t4", 9, &broken), None, "{broken}");
+    }
 }
 
 #[test]
@@ -130,16 +160,18 @@ fn the_plugin_forwards_every_event_map_hook_knows() {
     ] {
         assert!(TEMPLATE.contains(&format!("\"{name}\",")), "{name}");
     }
-    for name in ["poimen.start", "poimen.exit", "chat.message"] {
+    for name in [
+        "poimen.start",
+        "poimen.exit",
+        "chat.message",
+        "message.completed",
+    ] {
         assert!(TEMPLATE.contains(&format!("event: \"{name}\"")), "{name}");
     }
 }
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-opencode-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp(name: &str) -> TestDir {
+    TestDir::new(name)
 }
 
 #[test]
@@ -172,7 +204,6 @@ fn install_is_idempotent_and_leaves_other_plugins_alone() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 2, "no temp file is left: {names:?}");
-    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -206,7 +237,6 @@ fn an_older_plugin_or_a_moved_binary_is_missing_and_install_repairs_it() {
             .installed
             .is_empty()
     );
-    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -221,5 +251,4 @@ fn a_file_of_that_name_that_is_not_ours_is_refused_and_kept() {
         std::fs::read_to_string(&path).unwrap(),
         "export const Mine = async () => ({});\n"
     );
-    std::fs::remove_dir_all(&home).unwrap();
 }

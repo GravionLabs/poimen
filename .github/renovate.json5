@@ -3,7 +3,7 @@
 // docs/agents/ci-and-releases.md.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  // github>GravionLabs/ci: 7 days minimum release age (security fixes exempt), actions pinned to commit SHAs.
+  // github>GravionLabs/ci: 7 days minimum release age (security fixes exempt), third-party actions pinned to commit SHAs.
   // github>GravionLabs/ci:release-next: pull requests target release/next, so no back-merge of main after a dependency
   // update; every minor, patch, pin and digest update and every security fix comes in one pull request, `all non-major
   // dependencies`. No groupName of our own below: a later rule would split that group again.
@@ -41,6 +41,11 @@
   },
   osvVulnerabilityAlerts: true,
   packageRules: [
+    {
+      // GravionLabs/ci is referenced at the moving major tag @v1 (owner decision 2026-11-29, GravionLabs/ci#287): no digest pin.
+      matchPackageNames: ["GravionLabs/ci", "GravionLabs/ci/**"],
+      pinDigests: false,
+    },
     {
       // A helix release is not held back for 7 days (helix-desktop has helix-ui as a peer; the preset exempts them too).
       matchPackageNames: ["@gravionlabs/helix-*"],

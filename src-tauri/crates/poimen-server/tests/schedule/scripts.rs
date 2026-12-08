@@ -42,7 +42,7 @@ impl Dirs {
         );
     }
 
-    fn state(&self) -> Value {
+    pub(super) fn state(&self) -> Value {
         let text = std::fs::read_to_string(self.root.join("state/server.json")).unwrap();
         serde_json::from_str(&text).unwrap()
     }
@@ -346,4 +346,60 @@ fn neither_a_project_file_nor_a_script_sets_or_raises_the_limits() {
     dirs.trusting(&[(&path, &text)], json!({}));
     assert!(!env.list().paused);
     assert_eq!(env.only().next_ms, Some(NINE));
+}
+
+#[test]
+fn github_triggers_are_listed_with_a_reason_and_the_schedule_of_the_script_fires_as_before() {
+    let dirs = Dirs::new();
+    dirs.git();
+    let text = SCRIPT.replace(
+        "triggers:\n",
+        "triggers:\n  - github: owner/repo\n    event: issue_labeled\n    label: bot\n  \
+         - github: owner/repo\n    event: ci_failed\n",
+    );
+    let path = dirs.script("bot.md", &text);
+    dirs.trusting(&[(&path, &text)], json!({}));
+    let env = dirs.start();
+    env.tick(BEFORE);
+    env.register(&path, &text).unwrap();
+
+    let rows = env.list().schedules;
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|s| (s.cron.as_str(), s.github.as_deref(), s.reason.as_deref()))
+        .collect();
+    let labeled = "when a label bot is added to an issue of owner/repo";
+    let failed = "when a workflow run of owner/repo fails";
+    let no_bot = Some("GitHub triggers are for bots only");
+    assert_eq!(
+        shown,
+        [
+            ("", Some(labeled), no_bot),
+            ("", Some(failed), no_bot),
+            ("0 9 * * *", None, None),
+        ]
+    );
+    assert_ne!(rows[0].key, rows[1].key);
+    assert_eq!((rows[0].next_ms, rows[2].next_ms), (None, Some(NINE)));
+
+    std::fs::write(dirs.root.join("repo/SOUL.md"), "A bot.\n").unwrap();
+    let reasons: Vec<_> = (env.list().schedules.into_iter())
+        .map(|s| s.reason)
+        .collect();
+    assert_eq!(reasons, [None, None, None]);
+
+    // Without an event only the schedule starts a run.
+    env.tick(NINE);
+    let deadline = Instant::now() + LONG;
+    let last = loop {
+        let last = env.list().schedules.remove(2).last;
+        match last {
+            Some(last) if last.outcome != ScheduleOutcome::Running => break last,
+            last => assert!(Instant::now() < deadline, "the last result stays {last:?}"),
+        }
+        let _ = env.events.recv_timeout(Duration::from_millis(50));
+    };
+    assert_eq!((last.outcome, last.reason), (ScheduleOutcome::Ok, None));
+    let runs = env.list().schedules.remove(0).runs;
+    assert_eq!(runs.len(), 1, "listed once, on the first row");
 }

@@ -456,7 +456,7 @@ fn sync_dir(dir: Option<&Path>) {
 }
 
 /// Creates the directory (and parents) with mode 0700; an existing one is left as it is.
-fn create_private_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
@@ -470,7 +470,7 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Writes the file with mode 0600 (a leftover temp file is replaced).
-fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     use std::io::Write;
     let _ = fs::remove_file(path);
     let mut options = fs::OpenOptions::new();

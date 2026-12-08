@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use poimen_client::protocol::{AgentTranscriptResult, TranscriptState};
+use poimen_client::protocol::{AgentTranscript, AgentTranscriptResult, TranscriptState};
 
 use serde_json::json;
 
@@ -272,14 +272,15 @@ impl Backend for FakeBackend {
         Ok(None)
     }
 
-    fn agent_transcript(
-        &self,
-        terminal_id: &str,
-        follower: &str,
-        restart: bool,
-    ) -> Result<AgentTranscriptResult, String> {
+    fn agent_transcript(&self, request: &AgentTranscript) -> Result<AgentTranscriptResult, String> {
+        let option = if request.main_entries {
+            " main_entries"
+        } else {
+            ""
+        };
         self.record(format!(
-            "agent_transcript {terminal_id} {follower} {restart}"
+            "agent_transcript {} {} {}{option}",
+            request.terminal_id, request.follower, request.restart
         ))?;
         let next = self.transcripts.lock().unwrap().pop_front();
         next.unwrap_or_else(|| {

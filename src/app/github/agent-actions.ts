@@ -432,7 +432,8 @@ export class AgentActions {
       return null;
     }
     // One question for all launches, before any worktree, space or terminal (#1804).
-    if (!(await this.gate.confirm(launches.map((l) => ({ program: l.kind }))))) return null;
+    if (!(await this.gate.confirm(launches.map((l) => ({ program: l.kind, args: l.args })))))
+      return null;
     // `each` has one launch per target, `once` one for all of them.
     const groups =
       launches.length === targets.length && action.batch !== "once"
