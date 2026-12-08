@@ -405,13 +405,20 @@ describe("Subagents", () => {
     }
   });
 
-  it("is unsupported when the backend fails", async () => {
+  it("is unsupported and says why when the backend fails, until it is followed again", async () => {
     tauri.answer("subagents_watch", () => {
       throw new Error("boom");
     });
     const s = create();
-    await s.follow("w1:p1", "S");
+    const started = s.follow("w1:p1", "S");
+    expect(s.pending()).toBe(true);
+    await started;
     expect(s.supported()).toBe(false);
+    expect(s.pending()).toBe(false);
+    expect(s.failed()).toBe("boom");
+    void s.follow(null, null);
+    expect(s.failed()).toBeNull();
+    expect(s.pending()).toBe(false);
   });
 
   it("stops watching without a pane and clears the state", async () => {

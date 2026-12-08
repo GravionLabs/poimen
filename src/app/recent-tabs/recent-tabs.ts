@@ -19,6 +19,7 @@ import {
   tabKind,
   tabKindIcon,
 } from "../core/editor-tabs";
+import { chatPane } from "../core/chat-tab-id";
 import { fileName } from "../file-preview/preview-model";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { SpacesStore } from "../core/spaces-store";
@@ -93,6 +94,8 @@ export class RecentTabs {
         return this.editor.previewTitles().get(id) ?? fileName(previewPath(id) ?? "");
       case "editor":
         return `Editor: ${this.titleOf(paneEditorPane(id) ?? id)}`;
+      case "chat":
+        return `Chat: ${this.titleOf(chatPane(id) ?? id)}`;
       case "flow":
         return `Flow: ${this.titleOf(flowPane(id) ?? id)}`;
       default:

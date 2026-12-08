@@ -1,4 +1,5 @@
 import { orgRoot } from "./core/org-tab";
+import { chatPane } from "./core/chat-tab-id";
 import {
   changesDir,
   flowPane,
@@ -8,7 +9,14 @@ import {
   tabKind,
   type EditorTabs,
 } from "./core/editor-tabs";
-import { rowName, type Snapshot, type Space, type Terminal } from "./core/snapshot";
+import {
+  olderHost,
+  olderHostNote,
+  rowName,
+  type Snapshot,
+  type Space,
+  type Terminal,
+} from "./core/snapshot";
 import { tabHeader } from "./core/tab-header";
 import { SOURCE_PROVIDERS, type SourceRoot } from "./core/source-roots-model";
 import { fileName } from "./file-preview/preview-model";
@@ -16,7 +24,7 @@ import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 /**
  * The tab bar item of a tab that is no terminal (settings, GitHub, Runs, Scripts, space overview, changes,
- * file preview, titled by `previews`, see `previewTitlesOf`); `null` for a pane or a flow tab.
+ * file preview, titled by `previews`, see `previewTitlesOf`); `null` for a pane or a view of one (`paneViewItem`).
  */
 export function specialTabItem(
   id: string,
@@ -69,7 +77,7 @@ export function specialTabItem(
 }
 
 /**
- * The tab bar item of a flow or pane editor tab, from the header of its pane; `null` for any other
+ * The tab bar item of a flow, chat or pane editor tab, from the header of its pane; `null` for any other
  * tab.
  */
 export function paneViewItem(
@@ -81,11 +89,20 @@ export function paneViewItem(
   if (flowPane(id) !== null) {
     return { id, label: `Flow: ${label}`, group, title: `Agent flow of ${title}` };
   }
+  if (chatPane(id) !== null) {
+    return { id, label: `Chat: ${label}`, group, title: `Chat of ${title}` };
+  }
   if (paneEditorPane(id) !== null) {
     const dirty = editor?.unsaved().has(id) ?? false;
     return { id, label: `Editor: ${label}`, group, title: `Editor of ${title}`, dirty };
   }
   return null;
+}
+
+/** The note of a pane's tab while its terminal runs on an older host. */
+export function hostNote(pane: Terminal | undefined): string | undefined {
+  const host = olderHost(pane);
+  return host ? olderHostNote(host) : undefined;
 }
 
 /** The header of the tab of `pane`: its space and its name, or `paneId` without a pane. */

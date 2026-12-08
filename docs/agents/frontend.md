@@ -442,3 +442,13 @@ The memory and CPU values of the space's details line are plain text (`.res-valu
 The Advanced mode of the script editor is `app-script-source-editor` (#1756): CodeMirror with `yamlFrontmatter({ content: markdown() })`, the diff's highlight and theme, line numbers, history and `findExtension`.
 It reports only the user's edits; an outside text is applied as a remote transaction and only when it differs (CRLF normalized), so the cursor stays.
 Tab indents, Escape blurs the editor (or closes the search panel first).
+
+## Chat tab (#1845)
+
+`chat-tab/` (`app-chat-tab`) is the conversation of one pane as an editor tab: tab menu "Open as chat" (`runTabMenu` in `tab-menu.ts`, offered while `supportsFlow`), tab ids in `core/chat-tab-id.ts`, closed with its pane like the flow tab.
+It has its own `Subagents` and follows with `{ mainEntries: true }`; it takes no controller and sends nothing but what `app-prompt-bar` sends.
+`core/chat-items.ts` (`chatItems`) makes every user text a prompt; `transcriptItems` of the Output panel is another function.
+Answers go through `renderMarkdown` (the `chatMarkdown` pipe, pure, so old answers are not rendered again); a link opens only for `http(s)`, through `TauriBridge.openUrl`.
+While `Subagents.pending` it shows `app-loading-rows`; a rejected watch (`Subagents.failed`) is an `hx-message` with Retry, since `Subagents` retries only a transcript that is not there yet.
+A server without `main_entries` is told by `Subagents.mainEntriesMissing` (the agent has answered, no messages came), shown for remote panes only after `OUTDATED_AFTER_MS`.
+"Show terminal" of a blocked agent opens the pane and focuses its xterm by the `data-terminal` attribute of `app-terminal-view` (`chat-tab/focus-terminal.ts`).

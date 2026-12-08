@@ -15,6 +15,7 @@ import {
   FILE_TEXTS,
   HARNESSES,
   MAIN_CALLS,
+  MAIN_ENTRIES,
   MILESTONES,
   OPEN_ISSUES,
   TOKENS,
@@ -184,6 +185,15 @@ export function createPoimenDemo(): DemoBackend {
           session,
           update: { kind: "list", agents: [] },
         });
+        if (args?.["mainEntries"]) {
+          const update = {
+            kind: "main_entries",
+            entries: MAIN_ENTRIES,
+            fresh: true,
+            truncated: false,
+          };
+          b.emit("subagents", { key: args["key"], session, update });
+        }
       }, 30);
       return true;
     },

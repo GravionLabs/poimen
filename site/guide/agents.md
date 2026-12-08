@@ -29,6 +29,10 @@ On the first start the setup dialog offers to install the hooks. Later, **Settin
 - From a shell, `poimen prompt <terminal> <text>` does the same, see [Console](/guide/console#poimen-prompt).
 - Agents can start and prompt other agents themselves through the [MCP server](/guide/mcp). The sidebar then shows which agent started which, and the Flow shows the agents an agent started.
 
+## Chat view
+
+**Open as chat** in the tab menu of a Claude Code or GitHub Copilot CLI pane opens an editor tab with its conversation: your prompts, the answers as formatted text, and thinking and tool calls folded to one line each. The view follows the newest message until you scroll up. A prompt bar below sends to the agent. The chat is read-only otherwise: when the agent asks a question or waits for an approval, **Show terminal** takes you there to answer. The terminal keeps running as it is. A very long session shows only its newest messages, and an agent on a remote machine needs an up-to-date server there.
+
 ## Subagents and the Flow tab
 
 The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and shows what its subagents do, read from the session transcripts of Claude Code and GitHub Copilot CLI, read-only. The **Flow** tab draws the run as a graph: the main agent, every skill call and every subagent, nested under the one that called them, with status, duration, tool calls and tokens per node. Agents started through the MCP tools appear as their own nodes; a click focuses their terminal. A Flow can also open as an editor tab.
