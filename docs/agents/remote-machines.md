@@ -4,7 +4,14 @@ Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
-- Windows machines (#1383): decided in `docs/adr/0035-windows-as-a-remote-machine.md` (detection, shells, install directory, paths and worktrees), not implemented yet; everything below is Linux.
+- Windows machines (#1383): decided in `docs/adr/0035-windows-as-a-remote-machine.md` (detection, shells, install directory, paths and worktrees).
+  Done (#1613): connection, terminals and paths, as follows; detection and install (#1612) and hooks (#1614) are not, so nothing writes `os` yet and everything below is Linux unless it says otherwise.
+  `os` (`linux` or `windows`) of a `machines[]` entry is `MachineConfig::os`; an edit keeps it while the ssh target is the same (`src-tauri/src/machines/entry.rs`).
+  With `windows`, `SshConnector::for_machine` runs `ssh::windows_server` (PowerShell: the `poimen-server.exe` of the version named in `%LOCALAPPDATA%\poimen-server\machine\current`), `serverPath` is not used, and a `reposDir` outside `~` and a drive is a settings warning.
+  `poimen-server stdio` starts the server with `CREATE_BREAKAWAY_FROM_JOB` and fails when the session's job refuses it, so terminals never end with a connection.
+  The bridge makes all its handles non-inheritable first (`stdio/handles.rs`; Windows PowerShell 5.1 passes on the session's pipes beside the stdio handles): a server that held the session's pipes would leave the app's connection open after the bridge ended.
+  Names of worktree and task folders: `poimen-core/src/worktree_names.rs`; paths of git (`/`) are written with `\` by `worktree::listed_path`.
+  `tests/stdio_windows.rs` of `poimen-server` runs the bridge in PowerShell 5.1 and 7 inside such a job on the Windows CI runner; a real OpenSSH server is an item of `docs/manual-acceptance.md`.
 - `src-tauri/src/machines.rs` (#279, ADR 0008): remote machines.
   `parse` reads `machines[]` of the user config (`name` unique, `ssh` one target that is not an option, `reposDir` with `{owner}`/`{repo}`, default `~/Source/{owner}/{repo}`; invalid entries are settings warnings, `Settings.machines`).
   `Machines` (managed, `sync` from the settings watcher: an unchanged machine keeps its connection) holds one `Machine` per entry: a supervisor thread (`supervise` over a `Link`, faked in tests with a `Pause` that does not sleep) holds one connection (`Client::ping_and_subscribe_with`, `run_events` set) and reports `State` `connecting`/`connected`/`offline` (ssh's stderr as the error, `SshOutput`)/`incompatible` (other protocol: no subscription, no further requests, retried only on demand); a drop is retried with `Backoff` (1 s doubling to 60 s) or at once by `reconnect`, which `src-tauri/src/machines/wake.rs` (#1011) also calls for every machine that is not connected on a resume from sleep (a gap in the 3 s wall-clock ticks) and when the default route appears or changes (UDP `connect` to a TEST-NET address, nothing is sent); the loop only ends when the machine is removed, and a half-open connection ends with ssh's keep-alive (15 s x 3).
@@ -51,5 +58,5 @@ Notes on a change go here, not in `AGENTS.md`.
 - Pasted images and dropped files on a remote pane (#1013, protocol 16): `src-tauri/src/remote_files.rs` (`remote_files_send(machine, paths, onProgress)`) checks every local file first (no directory; png, jpeg, gif or webp; 1 byte to 20 MiB, as a local image paste), then sends them with `Client::write_file` (`poimen-client/src/machine_requests.rs`: 256 KiB chunks over one connection, 60 s per chunk) and answers the paths on the machine; any failure answers no path.
   The server side is `poimen-server/src/file_write.rs` (`docs/protocol.md` "Files of a client").
   A pasted image is saved locally by `paste_image` first, so its limits apply, then sent like a dropped file.
-  Frontend: `terminal-view/paste-image.ts` (`dropFiles`, `pasteImage`), `core/file-transfers.ts` (`FileTransfers.label` is the progress in the status bar); the paths are quoted for a POSIX shell.
+  Frontend: `terminal-view/paste-image.ts` (`dropFiles`, `pasteImage`), `core/file-transfers.ts` (`FileTransfers.label` is the progress in the status bar); the paths are quoted for a POSIX shell, those that start with a drive (a Windows machine) for PowerShell.
   A machine whose server is too old (`incompatible` with a lower protocol, or `unknown_method`) is refused with an update hint.

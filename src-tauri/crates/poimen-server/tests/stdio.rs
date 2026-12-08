@@ -1,7 +1,5 @@
-//! The stdio bridge against a server on a temp socket. Unix-only (directory modes). A real user
+//! The stdio bridge against a server on a temp socket (a named pipe on Windows). A real user
 //! server is never touched: every socket is under the temp dir and the "start" is a closure.
-
-#![cfg(unix)]
 
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
@@ -14,7 +12,7 @@ use std::time::Duration;
 
 use poimen_client::Client;
 use poimen_client::protocol::TerminalCreate;
-use poimen_server::stdio::{bridge, connect_or_start};
+use poimen_server::stdio::{bridge, connect_or_start, explain_start};
 use poimen_server::{Config, PtyHost, Server};
 
 struct Env {
@@ -191,4 +189,17 @@ fn a_server_that_never_answers_times_out() {
     let config = env.config();
     let err = connect_or_start(&config.socket, || Ok(()), Duration::from_millis(300)).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+}
+
+#[test]
+fn a_job_that_forbids_leaving_it_is_named_on_windows_only() {
+    let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+    let text = explain_start(denied(), true).to_string();
+    assert!(text.contains("outlive the connection"), "{text}");
+    assert_eq!(
+        explain_start(denied(), false).to_string(),
+        denied().to_string()
+    );
+    let missing = explain_start(io::ErrorKind::NotFound.into(), true);
+    assert_eq!(missing.kind(), io::ErrorKind::NotFound);
 }
