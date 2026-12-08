@@ -279,16 +279,25 @@ export interface PullFilter {
   text: string;
 }
 
+/** What the filters read of a row; `authorLogin` is compared instead of `author` when there is one. */
+export type Filterable = Pick<
+  PullRow,
+  "repo" | "number" | "title" | "author" | "reviewRequests"
+> & {
+  authorLogin?: string | null;
+};
+
 /**
  * Applies the filters. The text matches the title (case-insensitive) or the number (`12` and `#12`
  * both match #12 and #123).
  */
-export function filterPulls(rows: readonly PullRow[], f: PullFilter): PullRow[] {
+export function filterPulls<R extends Filterable>(rows: readonly R[], f: PullFilter): R[] {
   const text = f.text.trim().toLowerCase().replace(/^#/, "");
   const me = f.viewer?.toLowerCase();
   return rows.filter((r) => {
     if (f.repo && r.repo !== f.repo) return false;
-    if (f.scope === "mine" && (!me || r.author?.toLowerCase() !== me)) return false;
+    if (f.scope === "mine" && (!me || (r.authorLogin ?? r.author)?.toLowerCase() !== me))
+      return false;
     if (f.scope === "review" && (!me || !r.reviewRequests.some((l) => l.toLowerCase() === me)))
       return false;
     return !text || r.title.toLowerCase().includes(text) || String(r.number).includes(text);
@@ -386,7 +395,7 @@ export class GithubPulls {
   });
 
   /** Space and explorer directories; the backend resolves them to repositories. */
-  private dirs(): string[] {
+  dirs(): string[] {
     const found = new Set<string>();
     for (const pane of this.store.snapshot().terminals) {
       const dir = paneDir(pane);

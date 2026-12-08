@@ -131,6 +131,7 @@ commands! {
     }
     // GitHub views and the task picker (github.md).
     github {
+        github::azure_pulls,
         github::branch_pulls,
         pull_request::github_check_log,
         github::github_issue_action,
