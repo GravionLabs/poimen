@@ -215,7 +215,8 @@ async function run() {
     bytes: fileBytes.length,
     received: got.length,
     seconds: round(seconds, 3),
-    mibPerSecond: round(fileBytes.length / 1048576 / seconds, 2),
+    // The bytes that arrived, not the file: a run that loses output must not look faster.
+    mibPerSecond: round(got.length / 1048576 / seconds, 2),
     cpuSeconds: {
       server: cpu.server,
       host: cpu.host,
