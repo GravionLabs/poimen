@@ -60,6 +60,23 @@
   max-inline-size: var(--h-measure-text);
 }
 
+/* Headings on the Helix scale: with the body text and the tool rows the screen uses four sizes. */
+.markdown ::ng-deep :is(h1) {
+  font-size: var(--h-font-size-lg);
+}
+
+.markdown ::ng-deep :is(h2) {
+  font-size: var(--h-font-size-md);
+}
+
+.markdown ::ng-deep :is(h3, h4, h5, h6) {
+  font-size: var(--h-font-size-sm);
+}
+
+.markdown ::ng-deep :is(pre, code) {
+  font-family: var(--h-font-family-mono);
+}
+
 .markdown ::ng-deep :is(img) {
   max-width: 100%;
 }
