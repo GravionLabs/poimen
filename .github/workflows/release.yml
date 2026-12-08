@@ -489,74 +489,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The server archive for Windows machines (ADR 0035): the four .exe files, not signed (#1024).
-  server-windows:
-    name: Server x86_64-pc-windows-msvc
-    needs: [test, release, prerelease]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
-    runs-on: windows-latest
-    permissions:
-      contents: write # upload the assets to the release
-    defaults:
-      run:
-        shell: bash
-    env:
-      POIMEN_CHANNEL: ${{ needs.prerelease.outputs.version && 'rc' || 'stable' }}
-      VERSION: ${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
-      TARGET: x86_64-pc-windows-msvc
-      # Static C runtime: the machine needs no redistributable (ADR 0035).
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
-          persist-credentials: false
-
-      - name: Build the server
-        run: |
-          set -euo pipefail
-          rustup target add "$TARGET"
-          cd src-tauri
-          cargo build --release --locked -p poimen-server -p poimen-pty-host -p poimen-console --target "$TARGET"
-          # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
-          cargo build --release --locked -p agent-scripts --bin agent-scripts --target "$TARGET"
-
-      # The names the install from the app expects (server_install.rs `Names`): `-rc` on all four on the rc channel.
-      - name: Stage the binaries
-        run: |
-          set -euo pipefail
-          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
-          mkdir stage
-          for bin in poimen-server poimen-pty-host agent-scripts poimen; do
-            cp "src-tauri/target/$TARGET/release/$bin.exe" "stage/$bin$suffix.exe"
-          done
-
-      - name: Package
-        run: |
-          set -euo pipefail
-          for bin in stage/*; do "$bin" --version; done
-          mkdir dist
-          archive="dist/poimen-server-${VERSION:-$GITHUB_SHA}-$TARGET.tar.gz"
-          cd stage
-          tar -czf "../$archive" -- *
-          tar -tzf "../$archive"
-
-      - name: Attach to the release
-        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
-        run: gh release upload "$TAG" dist/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
-
-      - name: Upload the beta archive
-        if: ${{ !(needs.release.outputs.release-id || needs.prerelease.outputs.release-id) }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: server-x86_64-pc-windows-msvc
-          path: dist/*.tar.gz
-          if-no-files-found: error
-          retention-days: 7
-
   # The poimen CLI without the app (#519): static musl binaries on Linux as .tar.gz and as the packages poimen-cli
   # (.deb always, .rpm only for a version without '-'), a .tar.gz on macOS and a .zip on Windows, attached as
   # poimen-<version>-<target>.<ext>. The installers carry the CLI too (externalBin). A beta has no release: artifacts.
@@ -646,8 +578,8 @@ jobs:
   # installer was attached (a partial release gets no SHA256SUMS) and never for a beta (no release).
   checksums:
     name: Checksums and provenance
-    needs: [release, prerelease, installers, server-linux, server-macos, server-windows, cli]
-    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.server-windows.result == 'success' && needs.cli.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
+    needs: [release, prerelease, installers, server-linux, server-macos, cli]
+    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write # download the assets, upload SHA256SUMS
@@ -686,8 +618,7 @@ jobs:
   # never downloadable. Publishes only when every asset job and the checksums succeeded.
   publish:
     name: Publish the release
-    needs:
-      [release, prerelease, installers, server-linux, server-macos, server-windows, cli, checksums]
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, checksums]
     if: ${{ !cancelled() && needs.checksums.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
