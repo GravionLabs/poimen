@@ -59,3 +59,10 @@ Notes on a change go here, not in `AGENTS.md`.
   The repository filter always shows its repository expanded without changing the stored set.
   Collapsing deselects its pull requests and unmarks its issues; opening an entry or New issue/milestone expands its repository.
   The pure helpers live in `repo-collapse.ts`, `pull-groups.ts` and `issue-keys.ts`.
+- Azure DevOps pull requests on the Pull requests page (#1718): `src-tauri/src/azure_pull_list.rs`, command `azure_pulls(dirs)`: per remote (`unique`, case-insensitive) `az repos pr list --status active` and the user of `az account show`; fixture `fixtures/azure-pr-active.json`.
+  `az` is not started without an Azure DevOps repository.
+  Policies are read for the newest 20 pull requests of a repository (5 at a time); the rest, and a failed policy read, have no checks.
+  Votes: any -10 or -5 is `CHANGES_REQUESTED`, else any 10 or 5 is `APPROVED`; "review requested" are the reviewers with vote 0.
+  Frontend: `github/azure-pulls.ts` (`AzurePulls`) loads beside `GithubPulls` and shares its scope, text and repository filter (`organization/project/name`); Mine and Review requested compare with the `az` user.
+  The rows are a table of their own in `github-view.html`, so selection, detail pane, agent actions and the inbox never see them; a click opens the URL through `isPullUrl`.
+  A missing `az`, extension or login is shown once (`azureErrors`); `only()` names the tab "Azure DevOps" when no GitHub repository is known.

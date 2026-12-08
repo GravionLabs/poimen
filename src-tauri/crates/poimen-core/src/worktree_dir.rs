@@ -1,8 +1,9 @@
 //! Where a new worktree goes (`tasks.worktreeDir`) and the entry in `.git/info/exclude` that
 //! keeps one inside its repository out of `git status`.
 
-use crate::tasks::{TaskVars, expand};
+use crate::tasks::TaskVars;
 use crate::worktree::{git, git_ok, normalize};
+use crate::worktree_names::{dir_name, expand_dir};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -17,12 +18,13 @@ pub(crate) struct Target {
 }
 
 /// The directory name of the worktree of `branch`: the branch with `/` and the characters a file
-/// system refuses replaced by `-`.
+/// system refuses replaced by `-` (on Windows also its device names and trailing dots).
 pub(crate) fn branch_slug(branch: &str) -> String {
-    branch
+    let name = branch
         .chars()
         .map(|c| if "/\\<>:\"|?*".contains(c) { '-' } else { c })
-        .collect()
+        .collect();
+    dir_name(name, cfg!(windows))
 }
 
 /// `dir` from the setting, relative to the main worktree `root` unless it is absolute.
@@ -35,7 +37,7 @@ fn resolve(root: &Path, dir: &str) -> PathBuf {
 /// whole worktree path.
 pub(crate) fn target(root: &Path, setting: &str, vars: &TaskVars, branch: &str) -> Target {
     if setting.contains('{') {
-        let path = resolve(root, &expand(setting, vars, false));
+        let path = resolve(root, &expand_dir(setting, vars, cfg!(windows)));
         return Target {
             ignore: path.clone(),
             path,

@@ -1,4 +1,3 @@
-import { tabHeader } from "./core/tab-header";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,7 +21,6 @@ import {
   olderHostNote,
   paneDir,
   paneTitle,
-  rowName,
   splitId,
   treeTerminals,
   withMachine,
@@ -36,6 +34,7 @@ import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
 import { Attention, canMarkUnread, warningIds } from "./core/attention";
 import { Presence } from "./core/presence";
+import { AzurePulls } from "./github/azure-pulls";
 import { AgentRuns } from "./github/agent-runs";
 import { DockBadge } from "./core/dock-badge";
 import { NotificationCenter } from "./core/notification-center";
@@ -102,7 +101,7 @@ import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesRepos } from "./changes/changes-repos";
 import { OrganizationView } from "./organization/organization-view";
 import { FilePreview } from "./file-preview/file-preview";
-import { paneViewItem, specialTabItem } from "./tab-bar-special";
+import { paneHeader, paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
 import { PaneEditorOpener } from "./core/pane-editor";
 import { SpaceOverview } from "./space-overview/space-overview";
@@ -250,6 +249,7 @@ export class App {
   private readonly projectEntries = inject(ProjectEntries);
   protected readonly agentActions = inject(AgentActions);
   protected readonly pulls = inject(GithubPulls);
+  private readonly azure = inject(AzurePulls);
   protected readonly deliver = inject(Deliver);
   private readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
@@ -323,17 +323,11 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots, this.azure);
           if (special) return { ...special, preview: !tab.pinned };
           const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
           const pane = this.pane(paneId);
-          const tabLabel = pane
-            ? snap.tabs.find((t) => t.tab_id === pane.tab_id)?.label
-            : undefined;
-          const workspace = pane
-            ? snap.spaces.find((w) => w.space_id === pane.space_id)?.label
-            : undefined;
-          const header = tabHeader(workspace, pane ? rowName(pane, tabLabel) : paneId);
+          const header = paneHeader(snap, pane, paneId);
           const view = paneViewItem(tab.paneId, header, this.editor);
           if (view) return view;
           const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;

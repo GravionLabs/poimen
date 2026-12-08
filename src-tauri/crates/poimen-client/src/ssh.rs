@@ -8,13 +8,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
 use poimen_core::gui_path;
-use poimen_core::machines::check_target;
+use poimen_core::machines::{MachineConfig, MachineOs, check_target};
 
 use crate::pipe::{Connector, Pipe};
 
 mod args;
 pub mod mux;
-pub use args::{ssh_args, ssh_args_with};
+pub use args::{ssh_args, ssh_args_with, windows_server};
 
 /// How much of ssh's stderr is kept for the error of a failed connection.
 const MAX_SSH_ERROR: usize = 4096;
@@ -26,13 +26,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// `ssh -T -o BatchMode=yes ... <target> poimen-server stdio`: one ssh process per connection.
 pub struct SshConnector {
     target: String,
-    /// The server's command on the machine: its name, or the `serverPath` of the machine.
+    /// The server's command on the machine: its name, the `serverPath` of the machine, or on a
+    /// Windows machine [`windows_server`].
     server: String,
     /// The ssh program; `None` resolves `ssh` on the login shell's `PATH` at every connect.
     program: Option<PathBuf>,
 }
 
 impl SshConnector {
+    /// The connector of a machine of `machines[]`, for its system (ADR 0035).
+    pub fn for_machine(machine: &MachineConfig) -> Self {
+        match machine.os {
+            Some(MachineOs::Windows) => Self::new(
+                &machine.ssh,
+                Some(&windows_server(poimen_protocol::CHANNEL)),
+            ),
+            _ => Self::new(&machine.ssh, machine.server_path.as_deref()),
+        }
+    }
+
     pub fn new(target: &str, server_path: Option<&str>) -> Self {
         Self {
             target: target.to_owned(),
@@ -137,6 +149,24 @@ impl<R: Read> Read for SshOutput<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_machine_gets_its_own_command_and_no_server_path() {
+        let machine = |os| MachineConfig {
+            name: "m".into(),
+            ssh: "host".into(),
+            repos_dir: String::new(),
+            server_path: Some("/opt/poimen-server".into()),
+            os,
+        };
+        let server = |os| SshConnector::for_machine(&machine(os)).server;
+        assert_eq!(server(None), "/opt/poimen-server");
+        assert_eq!(server(Some(MachineOs::Linux)), "/opt/poimen-server");
+        assert_eq!(
+            server(Some(MachineOs::Windows)),
+            windows_server(poimen_protocol::CHANNEL)
+        );
+    }
 
     // --- ssh's error on the end of its output -------------------------------------------------
 

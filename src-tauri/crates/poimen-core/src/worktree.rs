@@ -173,7 +173,10 @@ pub fn list_worktrees(dir: &str) -> Result<Vec<Checkout>, String> {
     Ok(
         parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?)
             .into_iter()
-            .map(|(path, branch)| Checkout { path, branch })
+            .map(|(path, branch)| Checkout {
+                path: listed_path(&path),
+                branch,
+            })
             .collect(),
     )
 }
@@ -320,11 +323,7 @@ pub enum CleanupMode {
 
 /// The command that removes a worktree (and its branch) by hand.
 pub fn manual_command(path: &str, branch: &str) -> String {
-    format!(
-        "git worktree remove {} && git branch -d {}",
-        crate::tasks::shell_quote(path),
-        crate::tasks::shell_quote(branch)
-    )
+    crate::worktree_names::manual_command(path, branch, cfg!(windows))
 }
 
 /// The spaces in `worktree`: those with all their terminals in it (or, without terminals, whose
@@ -455,6 +454,7 @@ pub fn cleanup(
     let mut report = CleanupReport::default();
     for (path, branch) in listed {
         let Some(branch) = branch else { continue };
+        let path = listed_path(&path);
         let Some(pr) = merged.iter().find(|p| p.branch == branch) else {
             continue;
         };
