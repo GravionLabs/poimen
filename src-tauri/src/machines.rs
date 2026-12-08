@@ -31,8 +31,10 @@ use crate::backend::{Backend, BackendEvent};
 use crate::poimen_backend::{PoimenBackend, backend_event};
 
 use entry::entry_value;
+pub use entry::record_install;
 pub use poimen_core::machines::{
-    DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target, parse,
+    DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target,
+    check_windows_repos_dir, parse,
 };
 
 /// First wait after a failed or dropped connection; it doubles up to [`MAX_BACKOFF`].
@@ -162,33 +164,6 @@ pub fn save_machine(
         (Err(e), None) => Err(vec![FieldError::general(e)]),
         (Ok(()), None) => Ok(()),
     }
-}
-
-/// Records where the server of `name` is (`serverPath`), after an install that put it where the
-/// non-interactive `PATH` of ssh does not look. Only that entry changes; the settings watcher
-/// restarts the machine's connection with the new command.
-pub fn set_server_path(
-    home: &std::path::Path,
-    name: &str,
-    path: Option<&str>,
-) -> Result<(), String> {
-    if let Some(path) = path {
-        check_server_path(path)?;
-    }
-    poimen_core::settings::save_with(home, |text| {
-        let mut list = raw_machines(text)?;
-        let Some(entry) = list.iter_mut().find(|e| entry_name(e) == Some(name)) else {
-            return Err(format!("machine {name:?} is not in config.json"));
-        };
-        let Some(obj) = entry.as_object_mut() else {
-            return Err(format!("machine {name:?} is not an object"));
-        };
-        match path {
-            Some(path) => obj.insert("serverPath".into(), path.into()),
-            None => obj.remove("serverPath"),
-        };
-        write_machines(text, list)
-    })
 }
 
 /// Removes the machine named `name` from `machines[]`; an unknown name changes nothing. Only the
@@ -928,9 +903,9 @@ mod tests {
             "{\"machines\": [{\"name\": \"box\", \"ssh\": \"box\"}]}",
             "serverpath",
         );
-        set_server_path(&home, "box", Some("$HOME/.local/bin/poimen-server")).unwrap();
-        assert!(set_server_path(&home, "box", Some("a b; rm")).is_err());
-        assert!(set_server_path(&home, "nope", Some("/x/y")).is_err());
+        record_install(&home, "box", Some("$HOME/.local/bin/poimen-server"), false).unwrap();
+        assert!(record_install(&home, "box", Some("a b; rm"), false).is_err());
+        assert!(record_install(&home, "nope", Some("/x/y"), false).is_err());
         save_machine(&home, Some("box"), "box", "other", "").unwrap();
         let value: Value = serde_json::from_str(&config_of(&home)).unwrap();
         assert_eq!(

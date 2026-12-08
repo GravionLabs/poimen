@@ -97,7 +97,7 @@ fn parse_entry(entry: &Value) -> Result<MachineConfig, String> {
 
 /// On a Windows machine `reposDir` is under `~` or starts with a drive; a network share is
 /// refused, as an ssh session with a key has no credentials for one (ADR 0035).
-fn check_windows_repos_dir(dir: &str) -> Result<(), String> {
+pub fn check_windows_repos_dir(dir: &str) -> Result<(), String> {
     let b = dir.as_bytes();
     let separator = |i: usize| matches!(b.get(i), Some(b'/' | b'\\'));
     let home = dir == "~" || (dir.starts_with('~') && separator(1));
