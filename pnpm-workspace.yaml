@@ -74,3 +74,5 @@ minimumReleaseAgeExclude:
   - "@angular/platform-browser@22.3.0"
   - "@angular/router@22.3.0"
   - "@schematics/angular@22.3.0"
+  # Renovate security update: dompurify@3.5.0
+  - dompurify@3.5.0
