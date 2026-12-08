@@ -185,3 +185,40 @@ The compatibility is not covered for a release more than one behind.
   Both start on the `default` account; a program other than `claude` is never gated.
   App starts and `prompt_agent` use the same gate (#1804; `settings.md`, `console.md`), also for named accounts.
   Not gated: the scripts of remote machines, which an app starts.
+
+## PTY byte path: measurement (#1615)
+
+Output and input travel as base64 inside JSON lines on both hops (`encode_bytes`/`decode_bytes` in `poimen-protocol`), and this section records what that costs under a flood.
+The measurement is local only, on one Linux machine with 16 CPUs; ssh and other machines are not measured.
+Repeat it with `scripts/pty-flood-bench.sh [server-binary]`, which starts a separate `poimen-server` on its own socket, state and home directories and never touches the installed server.
+Its client is `scripts/pty-flood-bench.mjs`, a Node stand-in for the app: it buffers the raw records in the timed window and decodes them after it, so its CPU is the receive cost only, and the Rust client and the app's Tauri Channel are not measured by it.
+Settings: `SIZE_MIB` (default 100), `RUNS` (default 3), `PROFILE_BIN` (an unstripped build, for `perf`).
+The flood is `cat` of a text file in one terminal; the client attaches in control mode and the timed window runs from the input that starts `cat` to `terminal.exited`.
+Each CPU figure is the process's CPU time over the window, sampled every 20 ms.
+
+Results of the release build of 0.55.0 (protocol 16), 100 MiB file, load average 6 to 7 at the start of the runs:
+
+| path | MiB/s | server CPU s | host CPU s | bridge CPU s | client CPU s | bytes received of 104 857 600 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unix socket, run 1 | 27.1 | 7.4 | 0.6 | - | 0.43 | 76.7 MB |
+| Unix socket, run 2 | 25.7 | 8.1 | 0.7 | - | 0.42 | 82.3 MB |
+| Unix socket, run 3 | 27.0 | 7.8 | 0.6 | - | 0.43 | 77.9 MB |
+| `poimen-server stdio` | 26.2 | 8.0 | 0.6 | 0.13 | 0.43 | 79.9 MB |
+| Unix socket, one run at load 9 | 16.0 | 12.0 | 1.1 | - | 0.72 | 93.3 MB, 2 gap markers |
+
+Lossless (the bytes equal the file) at smaller sizes over the Unix socket: 8 MiB at 17.7 MiB/s (server 0.7 s CPU), 30 MiB at 19.2 MiB/s (3.0 s), 50 MiB at 19.6 MiB/s (5.1 s), 64 MiB at 19.9 MiB/s (6.4 s); the stdio bridge is lossless at 30 MiB too (19.8 MiB/s).
+The stdio bridge copies bytes unchanged (`docs/protocol.md`, "Remote hosts: `poimen-server stdio`"), and the app's Tauri Channel sends PTY output as raw bytes (`commands/terminals.rs::channel_messages`, test `emulated_output_goes_over_the_channel_as_raw_bytes`, not run in this measurement).
+
+Finding: a flood above 64 MiB in one terminal loses output in the stream, with every run of 100 MiB losing 20 to 30 MB.
+The records keep a contiguous `seq`, nothing detaches, and the stream announces the loss with `[poimen: earlier output lost, ...]` lines (2 to 3 in the runs that counted them); the server's log shows no entry.
+The likely path is `host.rs` `QUEUE_BYTES` (64 MiB): past it the reader waits, the host drops the connection, and the reattach replays only the host's 1 MiB ring, so the rest is reported as a gap; the trigger (the reader getting more than 64 MiB ahead of the grid) is inferred from the size threshold and not traced.
+A separate bug report is needed; this section does not fix it.
+
+Share of base64 and JSON in the CPU profile: not measured.
+`perf` cannot sample on this machine (`/proc/sys/kernel/perf_event_paranoid` is 4 and the user has no `CAP_PERFMON`), so no share is stated.
+Of the CPU of one 100 MiB flood, the host, the bridge and the client together take about 1.1 s of 8.5 to 9.1 s; the rest is the server, whose split is not known.
+
+Go/no-go for #975 (binary frames): no-go on this result.
+The host and client hops, where base64 and JSON are most of the work, are about an eighth of the measured CPU, and the server's share, which is the largest, is unknown.
+Throughput is not the limit: 16 to 27 MiB/s is far above the output of an agent session.
+Reopen #975 when a profile with symbols (on a machine that allows `perf`) shows the base64 and JSON share of the server above what the owner accepts.
