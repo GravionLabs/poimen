@@ -33,6 +33,7 @@ Notes on a change go here, not in `AGENTS.md`.
   Local use only: no updater, no PATH entry, no hooks install, on macOS no `.app` bundle.
   Tests: `scripts/prepare-sidecar.test.mts`, `scripts/portable.test.mts` (in the `ratchets` job of `ci.yml`).
 - macOS signing (#45): `release.yml` signs and notarizes the arm64 app and its sidecars from the `APPLE_*` secrets (`scripts/macos-signing.sh plan|verify`, tested by `macos-signing.test.sh`; docs/releasing.md).
+  `macos-signing.sh sign-binaries <dir>` (#1015) signs and notarizes bare binaries with the same secrets, for the macOS server archive (#1839).
   A stable release without them fails, rc/beta/fork builds are unsigned with a warning.
 - Path rules (#1022): `scripts/changed-paths.json` (`frontend`, `rust`, `rustAll` regexes) is read by the `changes` job (`node scripts/check-changed.mjs --github-output <base sha>`) and by `pnpm check:changed [base]` (default `origin/release/next`; changes since the merge base, uncommitted and untracked files included).
   It runs ratchets, the frontend steps when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate), and prints what it ran and skipped.

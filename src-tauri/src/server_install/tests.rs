@@ -129,7 +129,8 @@ fn maps_uname_to_the_release_target_and_refuses_the_rest() {
         Ok("aarch64-unknown-linux-musl")
     );
     assert_eq!(target_of("Linux arm64"), Ok("aarch64-unknown-linux-musl"));
-    for other in ["Darwin arm64", "Linux riscv64", "", "FreeBSD amd64"] {
+    assert_eq!(target_of("Darwin arm64\n"), Ok("aarch64-apple-darwin"));
+    for other in ["Darwin x86_64", "Linux riscv64", "", "FreeBSD amd64"] {
         let e = target_of(other).unwrap_err();
         assert!(e.contains("only on Linux"), "{e}");
         assert!(e.contains(other.trim()), "{e}");
@@ -236,10 +237,37 @@ fn prepare_reports_a_failing_ssh_and_an_unsupported_machine() {
     assert!(e.contains("Permission denied"), "{e}");
     assert!(fetch.urls.lock().unwrap().is_empty(), "nothing downloaded");
 
-    let remote = probe("Darwin arm64");
+    let remote = probe("Darwin x86_64");
     let e = prepare(&remote, &fetch, &machine(), VERSION).err().unwrap();
     assert!(e.contains("only on Linux"), "{e}");
+    assert!(e.contains("Darwin x86_64"), "{e}");
     assert!(fetch.urls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_mac_gets_the_darwin_archive_with_the_same_steps() {
+    let fetch = FakeFetch::new(b"a", VERSION, "aarch64-apple-darwin", None);
+    let plan = prepare(&probe("Darwin arm64"), &fetch, &machine(), VERSION)
+        .unwrap()
+        .plan;
+    assert_eq!(
+        plan.archive,
+        "poimen-server-0.18.0-aarch64-apple-darwin.tar.gz"
+    );
+    assert_eq!(plan.steps, prepared(&probe("Linux x86_64")).plan.steps);
+}
+
+#[test]
+fn a_release_without_the_archive_of_a_mac_fails_before_anything_is_sent() {
+    let remote = probe("Darwin arm64");
+    let fetch = FakeFetch::new(b"a", VERSION, "aarch64-unknown-linux-musl", None);
+    let e = prepare(&remote, &fetch, &machine(), VERSION).err().unwrap();
+    assert_eq!(
+        e,
+        "SHA256SUMS of v0.18.0 lists no poimen-server-0.18.0-aarch64-apple-darwin.tar.gz"
+    );
+    assert_eq!(remote.calls().len(), 1, "only the probe ran");
+    assert_eq!(fetch.urls.lock().unwrap().len(), 1, "only SHA256SUMS");
 }
 
 #[test]
