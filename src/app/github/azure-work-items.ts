@@ -141,14 +141,23 @@ export class AzureWorkItems {
     azureErrors((this._projects() ?? []).map((p) => ({ ...p, repo: p.project }))),
   );
 
-  readonly groups = computed<WorkItemGroup[]>(() => {
-    // The origins of a project may spell it differently.
+  /** The projects of the repository filter; their origins may spell it differently. */
+  private readonly shown = computed(() => {
     const repo = this.filter.repo()?.toLowerCase() ?? null;
+    return (this._projects() ?? []).filter(
+      (p) => repo === null || p.repos.some((r) => r.toLowerCase() === repo),
+    );
+  });
+  /** The projects whose list was cut; the section names them when no group is left. */
+  readonly cut = computed(() =>
+    this.shown().flatMap((p) => (p.status === "ok" && p.truncated ? [p.project] : [])),
+  );
+
+  readonly groups = computed<WorkItemGroup[]>(() => {
     const filter = { mine: this.mine(), text: this.issues.text() };
     const filtered = filter.mine || filter.text.trim() !== "";
-    return (this._projects() ?? []).flatMap<WorkItemGroup>((p) => {
-      if (p.status === "error" || (repo !== null && !p.repos.some((r) => r.toLowerCase() === repo)))
-        return [];
+    return this.shown().flatMap<WorkItemGroup>((p) => {
+      if (p.status === "error") return [];
       if (p.status === "no-iteration") {
         return [
           {

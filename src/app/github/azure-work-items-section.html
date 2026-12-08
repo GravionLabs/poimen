@@ -45,6 +45,17 @@
         Retry
       </button>
     }
+    @if (!work.groups().length && !work.failed() && !work.errors().length) {
+      <p class="hint" data-testid="work-items-empty">
+        No work items match. Change the search or the repository filter, or turn off "Assigned to
+        me".
+      </p>
+      @for (project of work.cut(); track project) {
+        <p class="hint" data-testid="work-items-truncated">
+          Only the first 200 work items of {{ project }} were searched.
+        </p>
+      }
+    }
     @for (group of work.groups(); track group.project) {
       <h3>
         {{ group.project }}

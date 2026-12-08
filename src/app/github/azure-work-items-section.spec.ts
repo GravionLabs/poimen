@@ -172,6 +172,28 @@ describe("Azure DevOps work items", () => {
     );
   });
 
+  it("says once when the filters leave no group, and keeps the cut note", async () => {
+    const { all, settle } = await render([
+      { ...WEB, status: "ok", truncated: true },
+      { ...WEB, project: "acme/Ops", status: "ok", truncated: false },
+    ]);
+    expect(all("work-items-empty")).toEqual([]);
+
+    TestBed.inject(GithubIssues).text.set("nothing like it");
+    await settle();
+    expect(all("work-items-empty")).toHaveLength(1);
+    expect(all("work-items-empty")[0].textContent).toContain("No work items match");
+    expect(all("work-items-truncated").map((e) => e.textContent?.trim())).toEqual([
+      "Only the first 200 work items of acme/Web were searched.",
+    ]);
+
+    TestBed.inject(GithubIssues).text.set("");
+    TestBed.inject(GithubFilter).repo.set("acme/Web/other");
+    await settle();
+    expect(all("work-items-empty")).toHaveLength(1);
+    expect(all("work-items-truncated")).toEqual([]);
+  });
+
   it("shows a setup error once and nothing without a project", async () => {
     const failed = (project: string): ProjectItems => ({
       project,
@@ -182,6 +204,7 @@ describe("Azure DevOps work items", () => {
     });
     const { all } = await render([failed("acme/A"), failed("acme/B")]);
     expect(all("work-items-error").map((e) => e.textContent?.trim())).toEqual(["Run: az login"]);
+    expect(all("work-items-empty")).toEqual([]);
 
     TestBed.resetTestingModule();
     expect((await render([])).el.textContent?.trim()).toBe("");
