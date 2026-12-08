@@ -7,9 +7,6 @@
 //! SSH session ends only the bridge: the server sees one connection close, like any client, and
 //! keeps its terminals.
 
-#[cfg(windows)]
-mod handles;
-
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::mpsc;
@@ -58,28 +55,7 @@ pub fn connect_or_start(
     ))
 }
 
-/// The Windows creation flags of the server: `CREATE_NEW_PROCESS_GROUP`, `CREATE_NO_WINDOW` and
-/// `CREATE_BREAKAWAY_FROM_JOB`. OpenSSH may hold a session in a job object that ends its processes
-/// with it, so the server and the hosts it starts leave the job (ADR 0035).
-#[cfg(windows)]
-const CREATION_FLAGS: u32 = 0x0000_0200 | 0x0800_0000 | 0x0100_0000;
-
-/// Why the server could not be started. A job that forbids leaving it refuses the start on Windows;
-/// there is no second try inside the job, as its terminals would end with the ssh session.
-pub fn explain_start(e: io::Error, windows: bool) -> io::Error {
-    if windows && e.kind() == io::ErrorKind::PermissionDenied {
-        return io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!(
-                "this session does not let it outlive the connection, so its terminals would end with it ({e})"
-            ),
-        );
-    }
-    e
-}
-
-/// Starts this executable as the server: own process group, no terminal, never waited on; on
-/// Windows outside the job of the session and without its pipes, so the session ends with the bridge.
+/// Starts this executable as the server: own process group, no terminal, never waited on.
 #[allow(clippy::disallowed_methods)] // CREATE_NO_WINDOW is set below; gui_path is the app's
 pub fn spawn_server() -> io::Result<()> {
     use std::process::{Command, Stdio};
@@ -96,12 +72,10 @@ pub fn spawn_server() -> io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATION_FLAGS);
-        handles::keep_handles()?;
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        command.creation_flags(0x0000_0200 | 0x0800_0000);
     }
-    let mut child = command
-        .spawn()
-        .map_err(|e| explain_start(e, cfg!(windows)))?;
+    let mut child = command.spawn()?;
     // Reaped if it exits (a second server exits at once); never killed.
     thread::spawn(move || {
         let _ = child.wait();

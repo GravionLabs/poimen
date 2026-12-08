@@ -5,7 +5,6 @@
 - Issues: #864, Feature #718
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)
 - Amends: [ADR 0008](0008-remote-machines-over-ssh.md), section "Installing poimen-server on the remote"
-- Amended by: [ADR 0035](0035-windows-as-a-remote-machine.md) (Windows machines; the install there was removed, #1874)
 
 ## Context
 
@@ -77,7 +76,7 @@ poimen installs or replaces `poimen-server` on a Linux or macOS machine (Apple S
 - No root: no `sudo`, nothing outside the user's home, no profile or system file edited.
 - No open port: the server is still reached only through `ssh ... stdio`.
 - No install without a confirmation, no silent update, no install of a version other than the app's own, no unattended install when a machine is added or reconnects.
-- Intel Macs and a local server are out of scope (the local server comes with the app); so are Windows machines (owner decision 2026-12-08, #1874).
+- Intel Macs and a local server are out of scope (the local server comes with the app); so are Windows machines (owner decision 2026-12-08, [ADR 0035](0035-windows-as-a-remote-machine.md)).
 
 ## Alternatives
 

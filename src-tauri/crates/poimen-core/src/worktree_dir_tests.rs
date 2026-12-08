@@ -74,7 +74,7 @@ fn a_task_worktree_lands_below_the_default_folder_and_status_stays_clean() {
 #[test]
 fn paths_are_written_with_the_separators_of_the_platform() {
     let (_tmp, repo) = repo();
-    // Git lists its worktrees with `/`, and the setting has one, also on Windows (ADR 0035).
+    // Git lists its worktrees with `/`, and the setting has one, also on Windows.
     let made = make(&repo, "feat/one", "wt/{repo}-{title}");
     let expected = repo.join("wt").join("app-feat-one");
     assert_eq!(made.path, expected.to_str().unwrap());

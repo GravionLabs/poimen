@@ -4,22 +4,10 @@ Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
-- Targets and shells (ADR 0008, ADR 0013, ADR 0035):
+- Targets and shells (ADR 0008, ADR 0013):
   Linux x86_64 and aarch64: supported, with install from the app; the ssh command runs in the login shell (POSIX).
-  Windows x86_64: connection, terminals and hooks, no install from the app (#1874); the `DefaultShell` of the OpenSSH server must be Windows PowerShell 5.1 or PowerShell 7 or later, `cmd` and other shells are not supported.
+  Windows: not a target (owner decision 2026-12-08, `docs/adr/0035-windows-as-a-remote-machine.md`); the app on Windows as the ssh client works.
   macOS arm64: no server archive and no install from the app yet (#1015); a `poimen-server` put on the `PATH` by hand is reached like a Linux one.
-- Windows machines (#1383): decided in `docs/adr/0035-windows-as-a-remote-machine.md` (detection, shells, install directory, paths and worktrees).
-  Done: connection, terminals and paths (#1613) and agent hooks (#1614), as follows; the app neither detects nor installs there (owner decision 2026-12-08, #1874), so `os` is written by hand and everything below is Linux unless it says otherwise.
-  Hooks: `integration install claude|copilot` on the machine writes the PowerShell form because the binary was built for Windows (`claude::hook_entry`, `copilot::hook_file`); the app writes no file there.
-  `machine.check` shows the command to copy: on Windows `& '<dir of the running server>\poimen.exe' integration install <kind>` (`check.rs`, `install_command`; nothing is on `PATH`), elsewhere `poimen integration install <kind>`.
-  The hooks call the `poimen-server.exe` of one version directory: after an update they keep calling the old one, and once that directory is removed the check reports them as not installed, so the command is run again.
-  `tests/hooks_windows.rs` of `poimen-server` runs the installed commands in PowerShell 5.1 and 7 on the Windows CI runner.
-  `os` (`linux` or `windows`) of a `machines[]` entry is `MachineConfig::os`; an edit keeps it while the ssh target is the same (`src-tauri/src/machines/entry.rs`).
-  With `windows`, `SshConnector::for_machine` runs `ssh::windows_server` (PowerShell: the `poimen-server.exe` of the version named in `%LOCALAPPDATA%\poimen-server\machine\current`), `serverPath` is not used, and a `reposDir` outside `~` and a drive is a settings warning.
-  `poimen-server stdio` starts the server with `CREATE_BREAKAWAY_FROM_JOB` and fails when the session's job refuses it, so terminals never end with a connection.
-  The bridge makes all its handles non-inheritable first (`stdio/handles.rs`; Windows PowerShell 5.1 passes on the session's pipes beside the stdio handles): a server that held the session's pipes would leave the app's connection open after the bridge ended.
-  Names of worktree and task folders: `poimen-core/src/worktree_names.rs`; paths of git (`/`) are written with `\` by `worktree::listed_path`.
-  `tests/stdio_windows.rs` of `poimen-server` runs the bridge in PowerShell 5.1 and 7 inside such a job on the Windows CI runner; a real OpenSSH server is an item of `docs/manual-acceptance.md`.
 - macOS machines (#1015): `server_install::target_of` maps `Darwin arm64` to `aarch64-apple-darwin` (an Intel Mac is refused), the install flow is the Linux one; the archive comes from the release job of #1839, and a release without it fails at `SHA256SUMS`.
 - `src-tauri/src/machines.rs` (#279, ADR 0008): remote machines.
   `parse` reads `machines[]` of the user config (`name` unique, `ssh` one target that is not an option, `reposDir` with `{owner}`/`{repo}`, default `~/Source/{owner}/{repo}`; invalid entries are settings warnings, `Settings.machines`).
@@ -67,5 +55,5 @@ Notes on a change go here, not in `AGENTS.md`.
 - Pasted images and dropped files on a remote pane (#1013, protocol 16): `src-tauri/src/remote_files.rs` (`remote_files_send(machine, paths, onProgress)`) checks every local file first (no directory; png, jpeg, gif or webp; 1 byte to 20 MiB, as a local image paste), then sends them with `Client::write_file` (`poimen-client/src/machine_requests.rs`: 256 KiB chunks over one connection, 60 s per chunk) and answers the paths on the machine; any failure answers no path.
   The server side is `poimen-server/src/file_write.rs` (`docs/protocol.md` "Files of a client").
   A pasted image is saved locally by `paste_image` first, so its limits apply, then sent like a dropped file.
-  Frontend: `terminal-view/paste-image.ts` (`dropFiles`, `pasteImage`), `core/file-transfers.ts` (`FileTransfers.label` is the progress in the status bar); the paths are quoted for a POSIX shell, those that start with a drive (a Windows machine) for PowerShell.
+  Frontend: `terminal-view/paste-image.ts` (`dropFiles`, `pasteImage`), `core/file-transfers.ts` (`FileTransfers.label` is the progress in the status bar); the paths are quoted for a POSIX shell.
   A machine whose server is too old (`incompatible` with a lower protocol, or `unknown_method`) is refused with an update hint.
