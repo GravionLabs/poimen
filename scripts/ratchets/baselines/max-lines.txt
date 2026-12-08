@@ -13,7 +13,7 @@ src-tauri/crates/poimen-server/src/lib.rs	1911
 src-tauri/crates/poimen-server/src/tabs.rs	986
 src-tauri/src/changes.rs	870
 src-tauri/src/github_issues.rs	1196
-src-tauri/src/machines.rs	1641
+src-tauri/src/machines.rs	1640
 src-tauri/src/poimen_backend.rs	2345
 src-tauri/src/poimen_server.rs	1292
 src-tauri/src/settings.rs	2171

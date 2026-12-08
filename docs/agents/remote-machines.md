@@ -6,15 +6,10 @@ Notes on a change go here, not in `AGENTS.md`.
 
 - Targets and shells (ADR 0008, ADR 0013, ADR 0035):
   Linux x86_64 and aarch64: supported, with install from the app; the ssh command runs in the login shell (POSIX).
-  Windows x86_64: supported, with install from the app; the `DefaultShell` of the OpenSSH server must be Windows PowerShell 5.1 or PowerShell 7 or later, `cmd` and other shells are not supported.
+  Windows x86_64: connection, terminals and hooks, no install from the app (#1874); the `DefaultShell` of the OpenSSH server must be Windows PowerShell 5.1 or PowerShell 7 or later, `cmd` and other shells are not supported.
   macOS arm64: no server archive and no install from the app yet (#1015); a `poimen-server` put on the `PATH` by hand is reached like a Linux one.
 - Windows machines (#1383): decided in `docs/adr/0035-windows-as-a-remote-machine.md` (detection, shells, install directory, paths and worktrees).
-  Done: connection, terminals and paths (#1613), agent hooks (#1614) and detection and install (#1612), as follows; everything below is Linux unless it says otherwise.
-  Install: `server_install::detect` runs the probe of the ADR (a number is PowerShell, `Windows_NT` is `cmd`, else `uname -sm`) and refuses other shells and architectures before a download; the PowerShell steps are in `src-tauri/src/server_install/windows.rs`, the `sh` ones in `src-tauri/src/server_install/posix.rs`.
-  Each step is one line without a double quote, run as it is (no `sh -c`); the last step (`clean`, older versions nothing runs from) never fails the install.
-  A program runs when its file cannot be opened for writing; a running one in the directory of the same version stops the install, one of another version does not matter.
-  `machines::record_install` writes `os` (`windows`) after an install; the detection runs with the install only, not yet before the first connection as the ADR says.
-  `server_install/tests/windows_machine.rs` runs the commands in `pwsh` on Unix, with scripts as the binaries; Windows PowerShell 5.1 is an item of `docs/manual-acceptance.md`.
+  Done: connection, terminals and paths (#1613) and agent hooks (#1614), as follows; the app neither detects nor installs there (owner decision 2026-12-08, #1874), so `os` is written by hand and everything below is Linux unless it says otherwise.
   Hooks: `integration install claude|copilot` on the machine writes the PowerShell form because the binary was built for Windows (`claude::hook_entry`, `copilot::hook_file`); the app writes no file there.
   `machine.check` shows the command to copy: on Windows `& '<dir of the running server>\poimen.exe' integration install <kind>` (`check.rs`, `install_command`; nothing is on `PATH`), elsewhere `poimen integration install <kind>`.
   The hooks call the `poimen-server.exe` of one version directory: after an update they keep calling the old one, and once that directory is removed the check reports them as not installed, so the command is run again.
