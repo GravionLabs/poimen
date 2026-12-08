@@ -22,6 +22,17 @@ pub struct MachineConfig {
     /// install of #865, e.g. `$HOME/.local/bin/poimen-server`); `None` calls it by name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_path: Option<String>,
+    /// The system of the machine, once known; `None` is treated as Linux or macOS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub os: Option<MachineOs>,
+}
+
+/// The system of a machine (ADR 0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MachineOs {
+    Linux,
+    Windows,
 }
 
 /// The machines of `machines[]`; an invalid entry is a warning and is left out, the rest loads.
@@ -66,12 +77,37 @@ fn parse_entry(entry: &Value) -> Result<MachineConfig, String> {
         }
         None => None,
     };
+    let os = match text("os")?.as_deref() {
+        None => None,
+        Some("linux") => Some(MachineOs::Linux),
+        Some("windows") => Some(MachineOs::Windows),
+        Some(other) => return Err(format!("os {other:?} must be linux or windows")),
+    };
+    if os == Some(MachineOs::Windows) {
+        check_windows_repos_dir(&repos_dir)?;
+    }
     Ok(MachineConfig {
         name,
         ssh,
         repos_dir,
         server_path,
+        os,
     })
+}
+
+/// On a Windows machine `reposDir` is under `~` or starts with a drive; a network share is
+/// refused, as an ssh session with a key has no credentials for one (ADR 0035).
+fn check_windows_repos_dir(dir: &str) -> Result<(), String> {
+    let b = dir.as_bytes();
+    let separator = |i: usize| matches!(b.get(i), Some(b'/' | b'\\'));
+    let home = dir == "~" || (dir.starts_with('~') && separator(1));
+    let drive = b.first().is_some_and(u8::is_ascii_alphabetic) && b.get(1) == Some(&b':');
+    if home || (drive && separator(2)) {
+        return Ok(());
+    }
+    Err(format!(
+        "reposDir {dir:?} must be under ~ or start with a drive letter on a Windows machine"
+    ))
 }
 
 /// A server path is one shell word of plain path characters (`$HOME` and `~` allowed): it is
@@ -112,4 +148,56 @@ pub fn check_repos_dir(dir: &str) -> Result<(), String> {
         rest = &after[close + 1..];
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn parsed(entry: Value) -> (Vec<MachineConfig>, Vec<String>) {
+        let mut warnings = Vec::new();
+        (parse(&json!([entry]), &mut warnings), warnings)
+    }
+
+    #[test]
+    fn the_system_of_a_machine_is_read() {
+        for (os, expected) in [
+            (json!("windows"), Some(MachineOs::Windows)),
+            (json!("linux"), Some(MachineOs::Linux)),
+            (Value::Null, None),
+        ] {
+            let (machines, warnings) = parsed(json!({"name": "x", "ssh": "x", "os": os}));
+            assert_eq!(warnings, [""; 0]);
+            assert_eq!(machines[0].os, expected);
+        }
+        let (machines, warnings) = parsed(json!({"name": "x", "ssh": "x", "os": "beos"}));
+        assert!(machines.is_empty());
+        assert!(warnings[0].contains("beos"), "{warnings:?}");
+    }
+
+    #[test]
+    fn the_repositories_of_a_windows_machine_are_on_a_drive_of_it() {
+        let dir = |dir: &str, os: &str| {
+            parsed(json!({"name": "x", "ssh": "x", "os": os, "reposDir": dir})).1
+        };
+        for ok in [
+            "~/Source/{owner}/{repo}",
+            r"~\{repo}",
+            r"D:\src\{repo}",
+            "d:/{repo}",
+        ] {
+            assert_eq!(dir(ok, "windows"), [""; 0], "{ok}");
+        }
+        for bad in [
+            r"\\share\src\{repo}",
+            "//share/src",
+            "/srv/{repo}",
+            r"D:{repo}",
+            "~x/y",
+        ] {
+            assert!(dir(bad, "windows")[0].contains("reposDir"), "{bad}");
+        }
+        assert_eq!(dir("/srv/{repo}", "linux"), [""; 0]);
+    }
 }

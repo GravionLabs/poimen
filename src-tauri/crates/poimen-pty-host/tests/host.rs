@@ -217,7 +217,6 @@ impl TestClient {
     }
 
     /// Reads until the decoded output contains `text`.
-    #[cfg(unix)]
     fn output_until(&mut self, text: &'static str) -> Vec<HostMessage> {
         self.read_until(move |_, seen| output_text(seen).contains(text))
     }
@@ -239,7 +238,6 @@ impl TestClient {
     }
 }
 
-#[cfg(unix)]
 fn output_text(messages: &[HostMessage]) -> String {
     let mut bytes = Vec::new();
     for m in messages {
@@ -744,6 +742,20 @@ fn a_connected_client_holds_off_the_orphan_timeout() {
     assert_eq!(f.process.try_wait().unwrap(), None, "ended with a client");
     drop(client);
     assert_eq!(f.wait_end(WAIT), Some(0));
+}
+
+#[cfg(windows)]
+#[test]
+fn conpty_takes_input_and_a_resize() {
+    let f = start("conpty-io", &["cmd.exe", "/d", "/k", "echo marker"]);
+    let mut client = f.connect();
+    client.send(&ClientMessage::Attach { since: 0 });
+    client.output_until("marker");
+    client.send(&ClientMessage::Resize { cols: 99, rows: 31 });
+    client.input("mode con > size.txt & set /a 12345*9\r");
+    client.output_until("111105");
+    let size = std::fs::read_to_string(f.dir.join("size.txt")).unwrap();
+    assert!(size.contains("99") && size.contains("31"), "{size}");
 }
 
 /// ADR 0009, open point (Windows: ConPTY): the child of a host keeps running while its client

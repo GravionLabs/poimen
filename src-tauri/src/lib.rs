@@ -5,6 +5,7 @@ mod agent_scripts_bin;
 mod agent_session;
 mod agent_settings;
 mod app_menu;
+mod azure_pull_list;
 mod azure_pulls;
 mod backend;
 #[cfg(test)]

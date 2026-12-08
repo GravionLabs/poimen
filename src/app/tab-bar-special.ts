@@ -9,7 +9,15 @@ import {
   tabKind,
   type EditorTabs,
 } from "./core/editor-tabs";
-import { olderHost, olderHostNote, type Space, type Terminal } from "./core/snapshot";
+import {
+  olderHost,
+  olderHostNote,
+  rowName,
+  type Snapshot,
+  type Space,
+  type Terminal,
+} from "./core/snapshot";
+import { tabHeader } from "./core/tab-header";
 import { SOURCE_PROVIDERS, type SourceRoot } from "./core/source-roots-model";
 import { fileName } from "./file-preview/preview-model";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
@@ -23,11 +31,13 @@ export function specialTabItem(
   spaces: readonly Space[],
   editor?: Pick<EditorTabs, "previewTitles" | "unsaved">,
   roots: readonly SourceRoot[] = [],
+  azure?: { only(): boolean },
 ): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
   if (kind === "github") {
-    return { id, label: "Pull requests", group: "GitHub", title: "GitHub pull requests" };
+    const group = azure?.only() ? "Azure DevOps" : "GitHub";
+    return { id, label: "Pull requests", group, title: `${group} pull requests` };
   }
   if (kind === "deliver") return { id, label: "Runs", title: "Agent runs" };
   if (kind === "scripts") return { id, label: "Scripts", title: "Agent scripts" };
@@ -93,4 +103,16 @@ export function paneViewItem(
 export function hostNote(pane: Terminal | undefined): string | undefined {
   const host = olderHost(pane);
   return host ? olderHostNote(host) : undefined;
+}
+
+/** The header of the tab of `pane`: its space and its name, or `paneId` without a pane. */
+export function paneHeader(
+  snap: Pick<Snapshot, "spaces" | "tabs">,
+  pane: Terminal | undefined,
+  paneId: string,
+): ReturnType<typeof tabHeader> {
+  if (!pane) return tabHeader(undefined, paneId);
+  const tabLabel = snap.tabs.find((t) => t.tab_id === pane.tab_id)?.label;
+  const space = snap.spaces.find((w) => w.space_id === pane.space_id)?.label;
+  return tabHeader(space, rowName(pane, tabLabel));
 }

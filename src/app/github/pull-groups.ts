@@ -4,17 +4,19 @@ import { repoCollapsed } from "./repo-collapse";
 import type { PullRow, RepoPulls } from "./pulls";
 
 /** The pull requests of one repository, in the group view. */
-export interface PullGroup {
+export interface PullGroup<R = PullRow> {
   repo: string;
   root: string;
-  rows: PullRow[];
+  rows: R[];
   /** The rows are hidden; the heading stays (#1829). */
   collapsed: boolean;
 }
 
 /** Rows grouped by repository in first-seen order. */
-export function groupPulls(rows: readonly PullRow[]): PullGroup[] {
-  const groups = new Map<string, PullGroup>();
+export function groupPulls<R extends { repo: string; root: string }>(
+  rows: readonly R[],
+): PullGroup<R>[] {
+  const groups = new Map<string, PullGroup<R>>();
   for (const r of rows) {
     const g = groups.get(r.root) ?? { repo: r.repo, root: r.root, rows: [], collapsed: false };
     g.rows.push(r);
@@ -27,13 +29,13 @@ export function groupPulls(rows: readonly PullRow[]): PullGroup[] {
  * The groups of the pulls page: the visible rows by repository, plus the empty repositories when
  * `showEmpty` is on. A group is collapsed when its repository is stored as collapsed (#1829).
  */
-export function pullGroups(
-  rows: readonly PullRow[],
-  repos: readonly RepoPulls[],
+export function pullGroups<R extends { repo: string; root: string }>(
+  rows: readonly R[],
+  repos: readonly Pick<RepoPulls, "repo" | "root" | "status">[],
   showEmpty: boolean,
   wanted: string | null,
   collapsed: ReadonlySet<string>,
-): PullGroup[] {
+): PullGroup<R>[] {
   const byRoot = new Map(groupPulls(rows).map((g) => [g.root, g]));
   const groups = showEmpty
     ? repos.flatMap((r) =>

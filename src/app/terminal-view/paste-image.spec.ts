@@ -17,6 +17,12 @@ function setup(over: Partial<PasteIo> = {}) {
 }
 
 describe("dropFiles on a remote pane (#1013)", () => {
+  it("quotes the paths of a Windows machine for PowerShell", async () => {
+    const io = setup({ send: async () => ["C:\\Users\\O'Neil\\a b.png"] });
+    await dropFiles(["/a b.png"], io);
+    expect(io.paste).toHaveBeenCalledWith("'C:\\Users\\O''Neil\\a b.png'");
+  });
+
   it("sends the files and types the quoted paths of the machine", async () => {
     const io = setup();
     await dropFiles(["/a b.png", "/c.png"], io);

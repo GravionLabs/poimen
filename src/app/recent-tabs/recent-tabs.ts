@@ -23,6 +23,7 @@ import { chatPane } from "../core/chat-tab-id";
 import { fileName } from "../file-preview/preview-model";
 import { Icon, type IconName } from "../ui/icon/icon";
 import { SpacesStore } from "../core/spaces-store";
+import { AzurePulls } from "../github/azure-pulls";
 import { paneTitle } from "../core/snapshot";
 import { Keymap } from "../core/keymap";
 import { parseChord } from "../core/shortcuts";
@@ -50,6 +51,7 @@ export class RecentTabs {
   private readonly editor = inject(EditorTabs);
   private readonly keymap = inject(Keymap);
   private readonly store = inject(SpacesStore);
+  private readonly azure = inject(AzurePulls);
 
   private order: string[] = [];
   private readonly state = signal<Switching | null>(null);
@@ -73,7 +75,7 @@ export class RecentTabs {
       case "settings":
         return "Settings";
       case "github":
-        return "GitHub";
+        return this.azure.only() ? "Azure DevOps" : "GitHub";
       case "deliver":
         return "Runs";
       case "scripts":
