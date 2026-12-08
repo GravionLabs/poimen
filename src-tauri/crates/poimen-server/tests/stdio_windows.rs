@@ -126,7 +126,9 @@ fn bridge_through(shell: &str) {
     }
 
     // A directory of the machine comes back as it was sent.
-    let cwd = r"C:\Users\Jörg O'Neil\Source\app";
+    let cwd = dir.join("Jörg O'Neil").join("Source").join("app");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let cwd = cwd.to_str().unwrap();
     let (_, created) = session.ask(&json!({
         "id": "s", "method": "space.create", "params": {"name": "w", "cwd": cwd}
     }));
