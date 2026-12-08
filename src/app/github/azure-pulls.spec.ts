@@ -10,6 +10,7 @@ import { specialTabItem } from "../tab-bar-special";
 import { RESULT } from "../../testing/github-pulls-fixture";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AzurePulls, type AzurePull, type AzurePullsResult } from "./azure-pulls";
+import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { GithubView } from "./github-view";
 import { ChipPicker } from "./chip-picker/chip-picker";
 import { InboxSection } from "./inbox-section";
@@ -86,6 +87,7 @@ async function render(azure: AzurePullsResult, github: PullsResult = RESULT) {
     [InboxSection, "inbox-section"],
     [IssuesSection, "issues-section"],
     [MilestonesSection, "milestones-section"],
+    [AzureWorkItemsSection, "azure-work-items-section"],
     [ChipPicker, "chip-picker/chip-picker"],
     [AgentActionMenu, "agent-action-menu/agent-action-menu"],
     [GithubView, "github-view"],

@@ -18,6 +18,10 @@ For the open pull request of each branch that is checked out in a space, poimen 
 
 The Issues page shows the open issues of each repository as a tree over GitHub's native sub-issues, with level (epic, feature, PBI, bug) from the label or the title prefix, `[needs-refinement]` and `[needs-decision]` markers, assignees and linked pull requests with their checks. Filter by state, level, label, assignee or text. You can edit title, body, labels, assignees and milestone, close and reopen, create issues and sub-issues, change a parent, and apply edits to several selected issues at once. poimen writes a body only when it is unchanged on GitHub since you loaded it.
 
+## Azure DevOps work items
+
+Below the issues, the page lists for each Azure DevOps project of your repositories the open work items of the current iteration of its default team, as a tree by parent. *Assigned to me* narrows it to your own items; the text and repository filters apply as for issues. The list is read-only: a click opens the item in the browser. It shows at most 200 items per project and says when it was cut. It needs the same Azure CLI setup as the pull requests.
+
 ## Milestones
 
 The Milestones page lists the open milestones per repository, ordered by version, marks the current one and shows due date, counts and progress. Selecting one filters the issues to it.

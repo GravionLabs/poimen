@@ -7,8 +7,8 @@ use tauri::State;
 use poimen_core::github;
 
 use crate::{
-    AzureClient, GithubClient, azure_pull_list, github_branches, github_issues, github_milestones,
-    github_pulls, home_dir,
+    AzureClient, GithubClient, azure_pull_list, azure_work_items, github_branches, github_issues,
+    github_milestones, github_pulls, home_dir,
 };
 
 /// Open pull requests of the GitHub repositories among `dirs` (space and explorer directories),
@@ -43,6 +43,24 @@ pub(crate) async fn azure_pulls(
         .map(|d| github_pulls::expand_home(d, home.as_deref()))
         .collect();
     tauri::async_runtime::spawn_blocking(move || azure_pull_list::load(&client, &dirs))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Open work items of the current iteration of the Azure DevOps projects among `dirs` (#1848),
+/// read through `az`. A failing project carries its own error. Read-only.
+#[tauri::command]
+pub(crate) async fn azure_work_items(
+    client: State<'_, AzureClient>,
+    dirs: Vec<String>,
+) -> Result<azure_work_items::WorkItems, String> {
+    let client = client.inner().clone();
+    let home = home_dir();
+    let dirs: Vec<String> = dirs
+        .iter()
+        .map(|d| github_pulls::expand_home(d, home.as_deref()))
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || azure_work_items::load(&client, &dirs))
         .await
         .map_err(|e| e.to_string())
 }

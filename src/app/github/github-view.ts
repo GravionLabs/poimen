@@ -11,6 +11,8 @@ import { UiState, type GithubPage } from "../core/ui-state";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AgentRuns } from "./agent-runs";
 import { AzurePulls, type AzurePullRow } from "./azure-pulls";
+import { AzureWorkItems } from "./azure-work-items";
+import { AzureWorkItemsSection } from "./azure-work-items-section";
 import { AgentActions, pullTarget } from "./agent-actions";
 import { GithubIssues } from "./issues";
 import { GithubMilestones } from "./milestones";
@@ -64,6 +66,7 @@ import { selectOptions } from "../ui/select/select-options";
     InboxSection,
     MilestonesSection,
     IssuesSection,
+    AzureWorkItemsSection,
     PullDetailPane,
     IssueDetailPane,
     HxField,
@@ -81,6 +84,7 @@ import { selectOptions } from "../ui/select/select-options";
 export class GithubView {
   protected readonly pulls = inject(GithubPulls);
   protected readonly azure = inject(AzurePulls);
+  private readonly workItems = inject(AzureWorkItems);
   protected readonly issues = inject(GithubIssues);
   protected readonly milestones = inject(GithubMilestones);
   protected readonly filter = inject(GithubFilter);
@@ -109,7 +113,7 @@ export class GithubView {
       id: "issues",
       label: "Issues",
       icon: "○",
-      count: this.issues.result() ? this.issues.count() : null,
+      count: this.issues.result() ? this.issues.count() + this.workItems.count() : null,
     },
     {
       id: "milestones",
@@ -182,6 +186,7 @@ export class GithubView {
     void this.pulls.load(force);
     void this.azure.load(force);
     void this.issues.load(force);
+    void this.workItems.load(force);
     void this.milestones.load(force);
   }
 
@@ -192,8 +197,10 @@ export class GithubView {
     else if (page === "pulls") {
       void this.pulls.load();
       void this.azure.load();
-    } else if (page === "issues") void this.issues.load();
-    else void this.milestones.load();
+    } else if (page === "issues") {
+      void this.issues.load();
+      void this.workItems.load();
+    } else void this.milestones.load();
   }
 
   protected readonly slowRefresh = delayedBusy(() => this.loading);
@@ -205,7 +212,7 @@ export class GithubView {
       : page === "pulls"
         ? this.pulls.loading() || this.azure.loading()
         : page === "issues"
-          ? this.issues.loading()
+          ? this.issues.loading() || this.workItems.loading()
           : this.milestones.loading();
   }
 

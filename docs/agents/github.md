@@ -66,3 +66,8 @@ Notes on a change go here, not in `AGENTS.md`.
   Frontend: `github/azure-pulls.ts` (`AzurePulls`) loads beside `GithubPulls` and shares its scope, text and repository filter (`organization/project/name`); Mine and Review requested compare with the `az` user.
   The rows are a table of their own in `github-view.html`, so selection, detail pane, agent actions and the inbox never see them; a click opens the URL through `isPullUrl`.
   A missing `az`, extension or login is shown once (`azureErrors`); `only()` names the tab "Azure DevOps" when no GitHub repository is known.
+- Azure DevOps work items on the Issues page (#1848): `src-tauri/src/azure_work_items.rs`, command `azure_work_items(dirs)`, once per project: default team (`az devops project show`), its current iteration (`az boards iteration team list --timeframe current`), the state categories (`az devops invoke`, `wit/workitemtypes`) and `az boards query`.
+  Names go into WIQL as string literals with doubled quotes.
+  A state is closed per work item type (category `Completed` or `Removed`); the query leaves out only names closed in every type, the rest is filtered afterwards.
+  "Assigned to me" is a second query with `@Me`, not a name comparison.
+  Frontend: `github/azure-work-items.ts` (store, tree; a parent cycle is cut and still shown) and `azure-work-items-section.ts`, a sibling of the issues section, so cursor, marks, detail pane and agent actions never see a work item.
