@@ -72,15 +72,15 @@
               (click)="work.openUrl(row.item.url)"
             >
               <span class="entry">
-<span class="hint">{{ row.item.type }}</span>
-              <span class="hint">#{{ row.item.id }}</span>
-              <span class="title">{{ row.item.title }}</span>
-              <span class="hint">{{ row.item.state }}</span>
-              @if (row.item.assignee) {
-                <span class="hint">{{ row.item.assignee }}</span>
-              }
-</span>
-</button>
+                <span class="hint">{{ row.item.type }}</span>
+                <span class="hint">#{{ row.item.id }}</span>
+                <span class="title">{{ row.item.title }}</span>
+                <span class="hint">{{ row.item.state }}</span>
+                @if (row.item.assignee) {
+                  <span class="hint">{{ row.item.assignee }}</span>
+                }
+              </span>
+            </button>
           </li>
         }
       </ul>
