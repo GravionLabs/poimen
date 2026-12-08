@@ -1,11 +1,11 @@
 //! Tests of saving `spaceTemplates` (a child of `settings`, which they use).
 
 use super::*;
+use crate::test_dir::TestDir;
 
 #[test]
 fn save_space_templates_writes_only_that_key_and_keeps_the_rest() {
-    let home = std::env::temp_dir().join(format!("poimen-tpls-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
+    let home = TestDir::new("poimen-tpls-");
     std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
     std::fs::write(
         config_path(&home),
@@ -29,7 +29,6 @@ fn save_space_templates_writes_only_that_key_and_keeps_the_rest() {
     assert_eq!(s.space_templates[0].model.as_deref(), Some("opus"));
     save_space_templates(&home, &serde_json::json!([])).unwrap();
     assert!(load(&home).space_templates.is_empty());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

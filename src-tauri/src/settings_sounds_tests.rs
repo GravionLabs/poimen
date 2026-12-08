@@ -1,6 +1,7 @@
 //! Tests of the `sounds` setting and `sound_file` (a child of `settings`, which they use).
 
 use super::*;
+use crate::test_dir::TestDir;
 
 fn rows(json: &str) -> Settings {
     resolve(Some(json), || None)
@@ -39,9 +40,8 @@ fn set_sound_text_writes_one_key_and_refuses_other_values() {
     assert!(set_sound_text("{}", "done", &Value::from(3)).is_err());
 }
 
-fn sound_home(name: &str, config: &str) -> PathBuf {
-    let home = std::env::temp_dir().join(format!("poimen-sound-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
+fn sound_home(name: &str, config: &str) -> TestDir {
+    let home = TestDir::new(&format!("poimen-sound-{name}-"));
     std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
     std::fs::write(config_path(&home), config).unwrap();
     home

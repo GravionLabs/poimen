@@ -14,6 +14,7 @@ const MAX_FOLLOWERS: usize = 64;
 /// A transcript reader and the session it follows.
 pub(crate) struct Followed {
     session: String,
+    main_entries: bool,
     follow: poimen_core::transcripts::Follow,
 }
 
@@ -52,7 +53,11 @@ pub(crate) fn agent_transcript(shared: &Shared, p: AgentTranscript) -> ApiResult
         followers.remove(&key);
         return state(TranscriptState::NoAgent, None);
     };
-    let fresh = p.restart || followers.get(&key).is_none_or(|f| f.session != session);
+    let main_entries = p.main_entries;
+    let fresh = p.restart
+        || followers
+            .get(&key)
+            .is_none_or(|f| f.session != session || f.main_entries != main_entries);
     if fresh {
         followers.remove(&key);
         let Some(home) = shared.home.as_deref() else {
@@ -69,7 +74,8 @@ pub(crate) fn agent_transcript(shared: &Shared, p: AgentTranscript) -> ApiResult
                     key.clone(),
                     Followed {
                         session: session.clone(),
-                        follow,
+                        main_entries,
+                        follow: follow.with_main_entries(main_entries),
                     },
                 );
             }

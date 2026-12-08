@@ -15,3 +15,15 @@ export function withKey(keys: ReadonlySet<string>, key: string, add: boolean): R
   const rest = [...keys].filter((k) => k !== key);
   return new Set(add ? [...rest, key].slice(-EXPANDED_RUNS_LIMIT) : rest);
 }
+
+/** The collapsed node numbers per repository; repositories without numbers are left out. */
+export function parseIssueNumbers(value: unknown): Record<string, number[]> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value)
+    .map(([repo, nrs]): [string, number[]] => [
+      repo,
+      Array.isArray(nrs) ? nrs.filter((n): n is number => Number.isInteger(n)) : [],
+    ])
+    .filter(([, nrs]) => nrs.length > 0);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}

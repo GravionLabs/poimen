@@ -479,9 +479,8 @@ export function pathSegments(path: string): string[] {
   return path.split(/[\\/]+/).filter(Boolean);
 }
 
-function basename(path: string): string {
-  return pathSegments(path).pop() ?? path;
-}
+const basename = (path: string): string => pathSegments(path).pop() ?? path;
+const separatorOf = (path: string): string => (/^([a-z]:)?\\/i.test(path) ? "\\" : "/");
 
 export function paneLabel(pane: Terminal): string {
   return (
@@ -607,10 +606,10 @@ export function statusText(pane: Terminal): string | undefined {
   return [state, step].filter(Boolean).join(" · ") || undefined;
 }
 
-/** The last two path segments, so rows stay short. */
+/** The last two path segments, so rows stay short; a Windows path (also of a machine) keeps its `\`. */
 export function shortPath(path: string): string {
   const parts = pathSegments(path);
-  return parts.length <= 2 ? path : "…/" + parts.slice(-2).join("/");
+  return parts.length <= 2 ? path : ["…", ...parts.slice(-2)].join(separatorOf(path));
 }
 
 /** What a sidebar row shows for one pane. */

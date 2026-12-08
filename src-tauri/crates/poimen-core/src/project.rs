@@ -524,6 +524,7 @@ pub enum EntryOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     const FILE: &str = "/work/app/.poimen/config.json";
 
@@ -622,13 +623,12 @@ mod tests {
 
     #[test]
     fn load_reads_the_file_and_a_missing_file_is_empty() {
-        let dir = std::env::temp_dir().join(format!("poimen-project-{}", std::process::id()));
+        let dir = TestDir::new("poimen-project-");
         let root = dir.to_string_lossy().into_owned();
         assert_eq!(load(&root), Loaded::default());
         std::fs::create_dir_all(dir.join(".poimen")).unwrap();
         std::fs::write(dir.join(PROJECT_FILE), r#"{"setup":"make"}"#).unwrap();
         assert_eq!(load(&root).config.setup.as_deref(), Some("make"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

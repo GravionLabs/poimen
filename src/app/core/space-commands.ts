@@ -1,4 +1,5 @@
 import { Injectable, inject } from "@angular/core";
+import { BotDialogState } from "../bot-dialog/bot-dialog-state";
 import { NewSpaces } from "./new-space";
 import { SettingsStore } from "./settings";
 import { SpaceActions } from "./space-actions";
@@ -10,17 +11,19 @@ const SORTS = {
   sortSpacesRecent: "recent",
 } as const;
 
-/** The palette commands about the spaces of the sidebar: create, rename, pin, move and sort. */
+/** The palette commands about the spaces of the sidebar: create (also of a bot), rename, pin, move and sort. */
 @Injectable({ providedIn: "root" })
 export class SpaceCommands {
   private readonly spaces = inject(SpaceActions);
   private readonly create = inject(NewSpaces);
   private readonly settings = inject(SettingsStore);
+  private readonly bots = inject(BotDialogState);
 
   /** Runs `id` for the active space (`null`: none); `false` when `id` is not one of these. */
   run(id: string, active: string | null): boolean {
     if (id === "newSpace") this.create.askSpace(active);
     else if (id === "newWorktreeSpace") this.create.askWorktree(active);
+    else if (id === "newBot") this.bots.ask();
     else if (id === "renameSpace") {
       if (active) this.spaces.askRename(active);
     } else if (id === "pinSpace" || id === "unpinSpace") {

@@ -457,6 +457,59 @@ fn declining_a_project_entry_runs_nothing() {
     r.wait_gone("Command palette");
     r.wait_for("project commands are declined");
     assert!(!f.tab_names().contains(&"check".to_owned()));
+    // Neither the declined entry nor a failed start counts as used.
+    r.pick("Space: New");
+    r.typed(&format!("{}/nope", f.dir.display()));
+    r.key(KeyCode::Enter);
+    r.wait_for("cannot create the space");
+    r.pick("Tab: New");
+    r.wait_gone("Command palette");
+    let used = f.home.join(".local/state/poimen/console.json");
+    wait_until("the new tab is remembered", || used.exists());
+    let used = std::fs::read_to_string(used).unwrap();
+    assert!(used.contains("tab:new"), "{used}");
+    assert!(!used.contains("project:check"), "{used}");
+    assert!(!used.contains("space:new"), "{used}");
+    r.detach();
+}
+
+#[test]
+fn a_run_entry_is_on_top_when_the_palette_opens_again_also_after_a_restart() {
+    let f = fixture("recent", "{}");
+    f.space_with_terminal("app", &f.dir.join("work").display().to_string());
+    // `Tab: New` is above `Space: New` only once it was used.
+    let on_top = |r: &Running| {
+        let text = r.text();
+        let at = |entry: &str| {
+            text.find(entry)
+                .unwrap_or_else(|| panic!("{entry}:\n{text}"))
+        };
+        assert!(at("Tab: New") < at("Space: New"), "{text}");
+        // A cancelled dialog leaves nothing behind.
+        assert!(at("Space: New") < at("Space: Close"), "{text}");
+    };
+    let r = start(&f, None);
+    r.wait_for("app");
+    r.pick("Space: Close");
+    r.wait_for("Close space");
+    r.key(KeyCode::Char('n'));
+    r.wait_gone("Command palette");
+    r.pick("Tab: New");
+    r.wait_gone("Command palette");
+    r.open_palette();
+    r.wait_for("Task: Start");
+    on_top(&r);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
+    r.detach();
+
+    let r = start(&f, None);
+    r.wait_for("app");
+    r.open_palette();
+    r.wait_for("Task: Start");
+    on_top(&r);
+    r.key(KeyCode::Esc);
+    r.wait_gone("Command palette");
     r.detach();
 }
 

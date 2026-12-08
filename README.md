@@ -77,8 +77,9 @@ This README is the detailed reference.
   Copy the selection with Cmd+C (macOS) or Ctrl+Shift+C, in input and read-only tabs (read-only tabs select with a plain drag).
   Paste with Cmd+V or Ctrl+Shift+V in input mode, as bracketed paste when the pane application asked for it.
   Files dragged from the OS onto a terminal type their paths, shell-quoted (single quotes; PowerShell quoting on Windows) and space-separated, as a paste in input mode; the terminal is highlighted while you drag over it.
-  A read-only tab or a pane on a remote machine types nothing and says why in the status bar (the paths are local).
-  Pasting an image (a paste with an image and no text) saves it as `paste/<unix ms>.<png|jpg|gif|webp>` in poimen's app cache directory (at most 20 MiB, other types refused, files older than 24 hours removed on each paste) and types its quoted path the same way; a read-only tab or a remote pane refuses it.
+  A read-only tab types nothing and says why.
+  Pasting an image (a paste with an image and no text) saves it as `paste/<unix ms>.<png|jpg|gif|webp>` in poimen's app cache directory (at most 20 MiB, other types refused, files older than 24 hours removed on each paste) and types its quoted path the same way; a read-only tab refuses it.
+  On a pane of a remote machine, a pasted image and dropped files (png, jpeg, gif or webp, at most 20 MiB each, no directories) are sent to the machine through its `poimen-server`, which keeps them for 24 hours, and the paths there are typed; the status bar shows the progress.
   The wheel scrolls the pane.
 - **Editor tabs.**
   Opening a pane adds a tab to one tab bar above the terminal: a click opens a preview tab (italic, replaced by the next preview), a double click pins it, a second click on an open pane activates its tab.
@@ -433,6 +434,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   Every visible pane has its own attachment; only the focused pane controls.
   More actions after the prefix: `new_tab` (`"c"`), `next_tab`/`previous_tab` (`"n"`, `"p"`), `close_tab` (`"&"`), `split_right` (`"%"`), `split_down` (`"\""`), `close_pane` (`"x"`), `focus_left`/`focus_down`/`focus_up`/`focus_right` (`"h"`, `"j"`, `"k"`, `"l"`) and `resize_left`/`resize_down`/`resize_up`/`resize_right` (`"H"`, `"J"`, `"K"`, `"L"`: move the border of the focused pane by 5 %).
   `palette` (`":"`) opens the command palette: a filterable list to create (a directory input with Tab completion), rename and close spaces and terminals, open a tab, run the entries of the project file (`Project: <name>`, `Preset: <name>`, behind the same trust gate as the app) and start a task from an open issue (`Task: Start from issue`: issues through `gh`, task mode, then worktree and a space on it that runs the mode's command).
+  Typing ranks the entries: the characters of the query occur in this order in the label, and a prefix of a word beats word starts (`dl` for `deliver-log`), which beat scattered characters.
+  Without a query the entries used last come first (five are kept, in `~/.local/state/poimen/console.json`).
   A project file whose commands are not trusted yet is asked about in the palette (hash and commands: `t` trust, `w` without commands, Esc cancels) and the request is sent again with the answer.
   A click on a pane focuses it.
   Keys are written like `C-a`, `ctrl+a`, `M-x`, `q` or `pagedown`; an invalid key, an unknown action or two actions on one key warns and keeps the defaults.
@@ -534,7 +537,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   `caffeinate` on macOS, `systemd-inhibit` on Linux, the execution state through PowerShell on Windows.
   It is released a minute after the last one stopped, when the setting goes off, and when the server ends; the server holds it, so it works with the app closed.
   The status bar shows `awake` while it is held.
-- `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
+- `limits.startGate` (#1510, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) of the Claude limit windows from which `poimen mcp` `start_agent`, `prompt_agent` and scheduled runs of Claude are refused with the reason; `sevenDay` also holds for the windows per model.
+  An agent you start in the app (new pane, agent action, task, resumed session, conflict resolution) asks for a confirmation from the same percentage.
   Without a reading of the last 30 minutes the start is allowed.
   Invalid values log a warning and keep the default.
 - `limits.pause` (#1511, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)): `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`; with `enabled`, a running Claude agent waits before its next tool call or prompt while its account is at or above the percentage, and continues on its own after the reset.

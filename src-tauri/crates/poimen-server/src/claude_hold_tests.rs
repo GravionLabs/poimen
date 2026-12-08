@@ -10,25 +10,28 @@ use crate::claude::{
     EVENTS, HOLD_EVENTS, hold_entry, hold_marker, hold_status, install, install_hold, marker,
     status, uninstall,
 };
+use crate::test_dir::TestDir;
 
 const CHANNELS: [Channel; 2] = [Channel::Stable, Channel::Rc];
 
 /// A directory with a settings file of the user and a stand-in for the server binary.
 struct Setup {
-    dir: PathBuf,
+    _dir: TestDir,
     settings: PathBuf,
     exe: PathBuf,
 }
 
 impl Setup {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("poimen-hold-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TestDir::new(name);
         let (settings, exe) = (dir.join("settings.json"), dir.join("poimen-server"));
         std::fs::write(&exe, "").unwrap();
         std::fs::write(&settings, own().to_string()).unwrap();
-        Self { dir, settings, exe }
+        Self {
+            _dir: dir,
+            settings,
+            exe,
+        }
     }
 
     /// What `integration install claude` does with the pause on or off.
@@ -53,12 +56,6 @@ impl Setup {
 
     fn held(&self, channel: Channel) -> Vec<&'static str> {
         hold_status(&self.settings, channel).unwrap()
-    }
-}
-
-impl Drop for Setup {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

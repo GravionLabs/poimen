@@ -36,8 +36,8 @@ Read the file before you touch the area.
 - **Non-destructive.**
   Closing a view or the app releases controllers and never ends a terminal.
   Taking over a controller requires an explicit user action.
-  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended ([ADR 0014](docs/adr/0014-hibernate-idle-agents.md)).
-  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost ([ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
+  One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended (ADR 0014).
+  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost (ADR 0027).
 - **Tests stay read-only.**
   Live tests (`#[ignore]`) may list and observe, never control, send input or create panes in the user's session.
 - **Protocol drift.**
@@ -52,12 +52,12 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 
 ## Decisions
 
-- Frontend stack: Angular 22 and helix-ui, and when a component goes to helix-ui ([ADR 0001](docs/adr/0001-frontend-stack.md)).
-- Color schemes: bundled and imported schemes, a derived chrome and the `colorSchema` setting ([ADR 0002](docs/adr/0002-color-schemes.md)).
-- Own terminal backend `poimen-server`, the only one (herdr removed, #174); agent status from Claude Code and Copilot hooks (proposed, [ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
+- Frontend: Angular 22 and helix-ui, and when a component goes there ([ADR 0001](docs/adr/0001-frontend-stack.md)).
+- Color schemes: bundled and imported, a derived chrome and the `colorSchema` setting ([ADR 0002](docs/adr/0002-color-schemes.md)).
+- Own backend `poimen-server`, the only one (herdr removed, #174); agent status from Claude Code and Copilot hooks (proposed, [ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
 - GitHub views and agent harnesses native in poimen; the herdr plugin integration (ADR 0004) is removed (accepted, [ADR 0005](docs/adr/0005-github-views-and-agent-harnesses.md)).
 - poimen console with herdr scope: one `poimen` binary (TUI and CLI), tabs and splits owned by poimen-server, shared code in `poimen-core`; supersedes ADR 0003 in part (proposed, [ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
-- Plugin system with a sandboxed worker and view contexts; supersedes ADR 0005's "no plugin system now" in part (proposed, [ADR 0007](docs/adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)).
+- Plugins in a sandboxed worker and view contexts; supersedes ADR 0005's "no plugin system now" in part (proposed, [ADR 0007](docs/adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md)).
 - Remote machines over `poimen-server stdio` through SSH, no open port and no stored secret (proposed, [ADR 0008](docs/adr/0008-remote-machines-over-ssh.md)).
 - Terminals owned by a stable `poimen-pty-host` per terminal, so a server update or crash keeps them (accepted, [ADR 0009](docs/adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)); an outdated server restarts without a confirmation when nothing is lost (#1293).
 - Shells in a terminal panel at the bottom of the app by default, agents in editor tabs; the placement (`editor`/`panel`) is a server-owned tab field, splits stay (proposed, [ADR 0010](docs/adr/0010-terminal-panel-for-shells-in-the-app.md)).
@@ -71,7 +71,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Triggered runs of agent scripts: `poimen-server` schedules them, limited tools (accepted, [ADR 0020](docs/adr/0020-triggered-runs-of-agent-scripts.md)).
 - MCP `2026-07-28`: tasks, events (push of #1182), skills, opt-in (accepted, [ADR 0021](docs/adr/0021-mcp-2026-07-28-and-its-extensions.md)).
 - First-run setup: six skippable local steps, no telemetry or network call of its own, state in UI state; keeps `seed_space_defaults`, absorbs the first hooks offer (accepted, [ADR 0022](docs/adr/0022-first-run-setup-without-network-calls.md)).
-- Space panel on the right: Files, Changes and Checks of the active space; the pane editor keeps its tree, both trees are one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
+- Space panel on the right: Files, Changes, Checks; the pane editor keeps its tree, one component (proposed, [ADR 0023](docs/adr/0023-space-panel-on-the-right-beside-the-pane-editor.md)).
 - Edit files with CodeMirror 6, not Monaco: explicit save, no overwrite of a changed file without a choice, writes only inside space directories; supersedes the editing exclusion of #952 (accepted, [ADR 0024](docs/adr/0024-edit-files-in-poimen-with-codemirror-6.md)).
 - A worktree start needs no confirmation once allowed: asked once, a limit, a notification, a setting; supersedes ADR 0012 and 0025 in part (accepted, [ADR 0026](docs/adr/0026-worktree-starts-need-no-confirmation.md)).
 - Remove the worktrees of finished workers: only those `start_agent` created, never forced, a setting turns it off (proposed, [ADR 0027](docs/adr/0027-remove-the-worktrees-of-finished-workers.md)).
@@ -82,6 +82,9 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Browser pane: CDP to an installed browser over a pipe (proposed, [ADR 0032](docs/adr/0032-browser-pane-for-agents.md)).
 - Limit-aware pause of agents per harness account: a limit reading per account, a start gate, a pause at a turn boundary, a signal as last resort (proposed, [ADR 0033](docs/adr/0033-limit-aware-pause-per-harness-account.md)).
 - Starts in another space without asking: `start_shell`, `start_agent` without a worktree, `create_space`, behind a setting, limit shared with ADR 0026; supersedes ADR 0012 in part (proposed, [ADR 0034](docs/adr/0034-starts-in-another-space-without-asking-behind-a-setting.md)).
+- Windows is not a remote machine (rejected, [ADR 0035](docs/adr/0035-windows-as-a-remote-machine.md)).
+- Bots and polled `gh` events (proposed, [ADR 0036](docs/adr/0036-bots-and-polled-github-triggers.md)).
+- Phone app: terms of a relay; stay with #959 (proposed, [ADR 0037](docs/adr/0037-phone-app-and-relay.md)).
 
 ## Verification
 
@@ -101,7 +104,8 @@ Run it alone and first (it takes seconds, no build): after a change near a limit
 
 ## CI and releases
 
-- Reusable workflows and actions of GravionLabs/ci are pinned to a commit SHA with the version as a comment (`@<sha> # v1.15.0`), never `@main` or a branch; Renovate updates them.
+- `GravionLabs/ci` (workflows and actions) is referenced at the major tag `@v1`, never `@main` or a branch; Renovate pins no digest of it.
+- Third-party actions are pinned to a commit SHA with the version as a comment (`@<sha> # v1.15.0`); Renovate updates them.
   Details: `docs/agents/ci-and-releases.md`.
 - Manual acceptance: [`docs/manual-acceptance.md`](docs/manual-acceptance.md) is the checklist per OS and package (macOS `.dmg`; Windows `-setup.exe` and `.msi`; Linux `.deb`, `.rpm` and `.AppImage`) that CI cannot run.
   The test is done by hand beside the release PR, not as a gate before it (owner decision 2026-11-07), with `tauri dev` on `release/next`; no pre-release is built for it (owner decision 2026-12-07), package items run on the published release; no `release-test` issue is created per milestone anymore.

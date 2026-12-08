@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use poimen_core::limit_gate;
 use poimen_core::usage::{Login, window_label};
-use poimen_protocol::{AgentStatus, CLAUDE_AGENT, Paused};
+use poimen_protocol::{AgentStatus, CLAUDE_AGENT, OPENCODE_AGENT, Paused};
 
-use super::{Account, running_account};
+use super::{Account, Providers, running_account};
 use crate::hibernate::harnesses_of;
 use crate::{Shared, TerminalEntry, lock, now_millis};
 
@@ -30,6 +30,7 @@ fn to_interrupt(
     entry: &TerminalEntry,
     reached: &Reached,
     done: &Interrupted,
+    providers: &Providers,
 ) -> Option<(Account, Vec<Paused>)> {
     // `osc`: the program says itself what it is, so nothing proves it runs on this machine's login.
     if entry.info.paused.is_some() || entry.osc.is_some() {
@@ -38,7 +39,7 @@ fn to_interrupt(
     if entry.info.agent.as_ref()?.status != AgentStatus::Working {
         return None;
     }
-    let account = running_account(&entry.info)?;
+    let account = running_account(&entry.info, providers)?;
     let done = done.get(&entry.info.id).map_or(&[][..], Vec::as_slice);
     let fresh: Vec<Paused> = reached
         .get(&account)?
@@ -90,7 +91,7 @@ impl Shared {
             return;
         }
         let now_ms = now_millis();
-        let snapshot = lock(&self.limits.state).snapshot();
+        let snapshot = self.readings();
         let logins: BTreeMap<Account, Login> = logins.into_iter().collect();
         let mut reached: Reached = logins
             .keys()
@@ -100,6 +101,16 @@ impl Shared {
                 (account.clone(), windows)
             })
             .collect();
+        // The budgets have no login.
+        let budget_ms = self.reading_clock(OPENCODE_AGENT);
+        for found in snapshot
+            .accounts
+            .iter()
+            .filter(|a| a.agent == OPENCODE_AGENT)
+        {
+            let windows = limit_gate::windows_at(Some(found), &signal.thresholds, budget_ms);
+            reached.insert((OPENCODE_AGENT, found.account.clone()), windows);
+        }
         let holds_known = now.saturating_duration_since(self.limits.started) >= HOLDS_KNOWN;
         if !holds_known && limit_gate::pause_in(Some(home)).enabled {
             reached.retain(|account, _| account.0 != CLAUDE_AGENT);
@@ -109,16 +120,22 @@ impl Shared {
         {
             let inner = lock(&self.inner);
             let mut done = lock(&self.limits.interrupted);
+            let providers = lock(&self.limits.providers);
             let ids: HashSet<&str> = inner.terminals.iter().map(|t| &*t.info.id).collect();
             done.retain(|id, windows| {
                 windows.retain(|((agent, name), w)| {
                     let found = snapshot.find(agent, name);
-                    limit_gate::release_lasts(w, found, &signal.thresholds, now_ms)
+                    let now = if *agent == OPENCODE_AGENT {
+                        budget_ms
+                    } else {
+                        now_ms
+                    };
+                    limit_gate::release_lasts(w, found, &signal.thresholds, now)
                 });
                 ids.contains(&**id) && !windows.is_empty()
             });
             for entry in &inner.terminals {
-                if let Some((account, _)) = to_interrupt(entry, &reached, &done) {
+                if let Some((account, _)) = to_interrupt(entry, &reached, &done, &providers) {
                     let session = entry.info.agent.as_ref().and_then(|a| a.session_id.clone());
                     candidates.push((entry.info.id.clone(), account, session));
                 }
@@ -153,7 +170,9 @@ impl Shared {
                 let Some(entry) = inner.terminals.iter().find(|t| t.info.id == id) else {
                     continue;
                 };
-                let Some((now_on, windows)) = to_interrupt(entry, &reached, &done) else {
+                let providers = lock(&self.limits.providers);
+                let Some((now_on, windows)) = to_interrupt(entry, &reached, &done, &providers)
+                else {
                     continue;
                 };
                 let now_session = entry.info.agent.as_ref().and_then(|a| a.session_id.clone());

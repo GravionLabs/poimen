@@ -6,6 +6,10 @@ The GitHub item of the activity bar opens a tab with pull requests, issues and m
 
 The list shows checks, review state, size and age, with filters (review requested, mine, all; by repository; by title or number). A pull request opens a detail pane with its checks, reviews, linked issues and actions: approve, request changes, comment, ready or draft, close or reopen, merge (only when GitHub says it can be merged, with the allowed methods), re-run failed checks and edit reviewers, labels and assignees. A failing check that ran on GitHub Actions has *Show log*: it expands to the last 200 lines of the failed log (colors removed), fetched on the first expand and kept for the head commit. *Open on GitHub* stays. *Open space* or *Check out* creates a worktree for the pull request.
 
+## Azure DevOps pull requests
+
+The page also lists the active pull requests of the repositories whose `origin` is Azure DevOps, with draft, checks from the branch policies and the reviewer votes. It reads them through the Azure CLI: install it with the `azure-devops` extension (`az extension add --name azure-devops`) and run `az login`. *Mine* and *Review requested* compare with the user of `az account show`. The list is read-only: a click opens the pull request in the browser. Checks are read for the newest 20 pull requests of a repository. When only Azure DevOps repositories are known, the tab is named *Azure DevOps*.
+
 ## Checks that finish
 
 For the open pull request of each branch that is checked out in a space, poimen watches the checks while some are pending, never faster than the 30 second cache. When they finish, the notification center gets one entry with the pull request and the space: all passed, or failed with a *Fix checks* button that starts the agent action of that name. Each result is reported once per head commit, the `sounds` setting applies as for done and blocked, and nothing is requested without `gh` or without a pending check.
@@ -13,6 +17,10 @@ For the open pull request of each branch that is checked out in a space, poimen 
 ## Issues
 
 The Issues page shows the open issues of each repository as a tree over GitHub's native sub-issues, with level (epic, feature, PBI, bug) from the label or the title prefix, `[needs-refinement]` and `[needs-decision]` markers, assignees and linked pull requests with their checks. Filter by state, level, label, assignee or text. You can edit title, body, labels, assignees and milestone, close and reopen, create issues and sub-issues, change a parent, and apply edits to several selected issues at once. poimen writes a body only when it is unchanged on GitHub since you loaded it.
+
+## Azure DevOps work items
+
+Below the issues, the page lists for each Azure DevOps project of your repositories the open work items of the current iteration of its default team, as a tree by parent. *Assigned to me* narrows it to your own items; the text and repository filters apply as for issues. The list is read-only: a click opens the item in the browser. It shows at most 200 items per project and says when it was cut. It needs the same Azure CLI setup as the pull requests.
 
 ## Milestones
 

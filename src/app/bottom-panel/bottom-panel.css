@@ -1,42 +1,9 @@
 :host {
-  position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* Inside the framed content slot of the shell: a divider on top, the sash sits on it. */
-  border-top: 1px solid var(--h-content-border-color);
   font-size: var(--h-font-size-xs);
-}
-
-/* The splitter straddles the top divider; its line is always visible, thicker while used. */
-.resizer {
-  position: absolute;
-  inset: -5px 0 auto;
-  height: 9px;
-  z-index: 1;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.resizer::after {
-  content: "";
-  position: absolute;
-  inset: 4px 0 auto;
-  height: 1px;
-  background: transparent;
-}
-
-.resizer:hover::after,
-.resizer:focus-visible::after,
-.resizer.dragging::after {
-  inset: 3px 0 auto;
-  height: 3px;
-  background: var(--status-working);
-}
-
-.resizer:focus-visible {
-  outline: none;
 }
 
 .head {

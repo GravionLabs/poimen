@@ -102,6 +102,31 @@
   --h-button-danger-active-border-color: var(--h-red-900);
   --h-button-outlined-danger-color: var(--app-danger-text);
   --h-button-text-danger-color: var(--app-danger-text);
+  /*
+   * Toggle buttons and select buttons (#1831): helix-ui marks the set one with a slightly lighter gray
+   * only, so it gets an accent tint and an accent border, and the unset one reads the text color.
+   * toggle-contrast.spec.ts checks every scheme. The default look has no `--app-action-text`.
+   */
+  --app-selected-border: var(--app-action-text, var(--h-primary-color));
+  --h-togglebutton-background: var(--h-content-background);
+  --h-togglebutton-border-color: var(--h-content-border-color);
+  --h-togglebutton-color: var(--h-text-color);
+  --h-togglebutton-hover-background: color-mix(
+    in srgb,
+    var(--h-text-color) 6%,
+    var(--h-content-background)
+  );
+  --h-togglebutton-hover-color: var(--h-text-color);
+  --h-togglebutton-checked-background: color-mix(
+    in srgb,
+    var(--h-primary-color) 18%,
+    var(--h-content-background)
+  );
+  --h-togglebutton-checked-border-color: var(--app-selected-border);
+  --h-togglebutton-checked-color: var(--h-text-color);
+  --h-togglebutton-content-checked-background: transparent;
+  --h-togglebutton-content-checked-shadow: none;
+  --h-togglebutton-focus-ring-color: var(--app-selected-border);
   --status-idle: var(--h-surface-400);
   --status-working: var(--h-blue-500);
   --status-blocked: var(--h-orange-500);
@@ -188,6 +213,53 @@ body {
 
 .hx-button.hx-button-icon-only {
   width: var(--control-height);
+}
+
+/* helix-ui's hover rule of a toggle button wins over its checked rule: a set one stays set (#1831). */
+.hx-button.app-filter-set:not(:disabled):hover,
+.hx-toggle-button-checked .hx-toggle-button-control:not(:disabled):hover {
+  background: color-mix(in srgb, var(--h-primary-color) 28%, var(--h-content-background));
+  color: var(--h-togglebutton-checked-color);
+}
+
+/*
+ * A set filter that is no toggle or select button (#1832), a button or a select, looks like a set
+ * toggle button. Muted text, colored counts and badges inside take the label color, and a badge
+ * has no tint of its own: they miss AA on the tint. Only colors: nothing changes its size.
+ * helix-ui's hover rules are in a cascade layer, so the border here holds on hover too.
+ */
+.hx-button.app-filter-set,
+.hx-select.app-filter-set {
+  border-color: var(--h-togglebutton-checked-border-color);
+  background: var(--h-togglebutton-checked-background);
+  color: var(--h-togglebutton-checked-color);
+}
+
+.hx-select.app-filter-set .hx-select-trigger,
+.hx-button.app-filter-set :is(.hint, .add, .del, .badge) {
+  color: var(--h-togglebutton-checked-color);
+}
+
+.hx-button.app-filter-set .badge {
+  background: transparent;
+}
+
+/* A select shows focus by its border only, which a set one already has (#1832). */
+.hx-select.app-filter-set:has(.hx-select-trigger:focus-visible) {
+  outline: var(--h-focus-ring-width) var(--h-focus-ring-style) var(--app-selected-border);
+  outline-offset: var(--h-focus-ring-offset);
+}
+
+/* The options of a select button share one border: the chosen one gets all four sides (#1831). */
+.hx-select-button-option.hx-select-button-option-checked:not(:first-child) {
+  margin-inline-start: calc(var(--h-space-1) * -0.25);
+  border-inline-start-width: 1px;
+}
+
+/* A disabled control still shows which one is set (#1831). */
+.hx-toggle-button-checked .hx-toggle-button-control:disabled,
+.hx-select-button-option.hx-select-button-option-checked:disabled {
+  border-color: var(--h-togglebutton-checked-border-color);
 }
 
 /* Information is not interactive: no border, no pointer. A clickable badge is a button. */

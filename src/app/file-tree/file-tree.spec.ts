@@ -375,8 +375,12 @@ describe("file tree: filter and state", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.textContent?.trim()).toBe("");
     expect(toggle.querySelector("app-icon")).not.toBeNull();
+    expect(toggle.classList).not.toContain("app-filter-set");
     await ignored();
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.classList).toContain("app-filter-set");
+    await ignored();
+    expect(toggle.classList).not.toContain("app-filter-set");
   });
 
   it("keeps the loaded names that match, with their folders", async () => {

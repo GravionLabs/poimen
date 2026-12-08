@@ -46,10 +46,12 @@ A `TempDir` alone is not enough there: `serve()` runs on a detached thread that 
 `ServerDir::new_in` takes another base (`/tmp`) where the socket path must be short.
 A server test that creates spaces from the user config (schedules, for one) gives it a layout: the built-in layout starts the real `claude` of the machine, which also leaves directories behind.
 
-A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) and never removed stays on every run.
+A directory made by hand (`temp_dir().join(..)` and `create_dir_all`) stays when nothing removes it, and a removal at the end of the test does not run when an assertion fails.
 On Linux `/tmp` is often a tmpfs with a fixed number of inodes: it ran out at about a million leftover files and the desktop stopped (icons gone, apps frozen).
-The `test-temp-dirs` ratchet (`pnpm ratchets`, no baseline) fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`.
-In an integration test (a file under `tests/`) it also fails for a path of the test's own (`temp_dir().join(..)`), whatever else the file has.
+The `test-temp-dirs` ratchet (`pnpm ratchets`) fails for a path of the test's own (`temp_dir().join(..)`), in integration tests and in unit tests, whatever else the file has.
+It also fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`.
+In a unit test it reads from the first `#[cfg(test)]` that is not a `use` or a `mod x;`, so production code is not flagged.
+Its baseline (`scripts/ratchets/baselines/test-temp-dirs.txt`) lists the files of `poimen-server`, `poimen-console` and `poimen-client` that are not converted yet (#1594); it only shrinks.
 
 ## TUI tests
 

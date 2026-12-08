@@ -207,8 +207,8 @@ mod tests {
 
     #[test]
     fn tail_starts_at_a_line_and_scrub_hides_directories() {
-        let dir = std::env::temp_dir().join(format!("poimen-bundle-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = tmp.path();
         let log = dir.join("a.log");
         std::fs::write(&log, "first line\nsecond line\nthird\n").unwrap();
         assert_eq!(tail(&log, 12).unwrap(), "third\n");
@@ -220,18 +220,15 @@ mod tests {
             scrub("at /a/b/c here", Path::new("/a/b"), None),
             "at <state>/c here"
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn write_never_overwrites() {
-        let dir = std::env::temp_dir().join(format!("poimen-bundle-w-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let out = dir.join("b.json");
+        let tmp = tempfile::TempDir::new().unwrap();
+        let out = tmp.path().join("b.json");
         write(&out, &json!({"a": 1})).unwrap();
         let err = write(&out, &json!({"a": 2})).unwrap_err();
         assert!(err.contains("exists"), "{err}");
         assert!(std::fs::read_to_string(&out).unwrap().contains('1'));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

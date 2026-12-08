@@ -5,9 +5,19 @@ fn ms(text: &str) -> u64 {
     u64::try_from(text.parse::<Timestamp>().unwrap().as_millisecond()).unwrap()
 }
 
-/// An absolute directory on every platform.
+/// An absolute home on every platform; nothing is created in it.
+fn home() -> std::path::PathBuf {
+    if cfg!(windows) {
+        r"C:\home"
+    } else {
+        "/srv/home"
+    }
+    .into()
+}
+
+/// A repository directory below `home()`.
 fn repo() -> String {
-    std::env::temp_dir().join("repo").display().to_string()
+    home().join("repo").display().to_string()
 }
 
 fn config(schedules: Value) -> Value {
@@ -164,7 +174,7 @@ fn disabled_scripts_switch_off_script_schedules_and_wrong_values_warn() {
 fn a_leading_tilde_is_the_home() {
     let mut item = one("loop");
     item["dir"] = json!("~/work");
-    let home = std::env::temp_dir();
+    let home = home();
     let mut warnings = Vec::new();
     let s = parse(&config(json!([item])), Some(&home), &mut warnings);
     assert_eq!(s.list[0].dir, home.join("work").to_string_lossy());
@@ -277,7 +287,7 @@ fn a_script_switch_writes_disabled_scripts_and_keeps_the_other_keys() {
 
 #[test]
 fn a_script_switch_matches_a_root_written_with_a_home_and_refuses_a_bad_shape() {
-    let home = std::env::temp_dir();
+    let home = home();
     let text = r#"{"triggers": {"disabledScripts": {"~/repo": ["a.md"]}}}"#;
     let on = set_script_enabled_text(text, Some(&home), &repo(), "./a.md", true).unwrap();
     assert!(!on.contains("a.md"), "{on}");

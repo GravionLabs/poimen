@@ -133,10 +133,8 @@ pub fn continue_op(dir: &str, home: Option<&Path>) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static N: AtomicU32 = AtomicU32::new(0);
 
     fn git_raw(dir: &Path, args: &[&str]) -> std::process::Output {
         crate::gui_path::command("git")
@@ -159,20 +157,14 @@ mod tests {
 
     /// `main` and `topic` both change `a.txt` (a conflict) and `topic` has a second commit.
     struct Repo {
-        base: PathBuf,
+        _dir: TestDir,
         app: PathBuf,
     }
 
     impl Repo {
         fn new() -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-changes-op-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(&base).unwrap();
-            let app = base.canonicalize().unwrap().join("app");
+            let dir = TestDir::new("poimen-changes-op-");
+            let app = dir.join("app");
             std::fs::create_dir_all(&app).unwrap();
             git(&app, &["init", "-b", "main"]);
             for (k, v) in [
@@ -193,7 +185,7 @@ mod tests {
             commit("b.txt", "b\n", "topic b");
             git(&app, &["checkout", "main"]);
             commit("a.txt", "main\n", "main a");
-            Self { base, app }
+            Self { _dir: dir, app }
         }
 
         fn top(&self) -> &str {
@@ -209,12 +201,6 @@ mod tests {
         fn resolve(&self) {
             std::fs::write(self.app.join("a.txt"), "resolved\n").unwrap();
             git(&self.app, &["add", "a.txt"]);
-        }
-    }
-
-    impl Drop for Repo {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

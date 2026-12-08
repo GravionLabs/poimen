@@ -23,17 +23,11 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { useUnicode11 } from "./unicode";
 import { TaskStarter } from "../core/task-start";
 import { TauriBridge, type DragDrop, type Unlisten } from "../core/tauri";
-import { SpaceActions } from "../core/space-actions";
-import { dropAction, overRect, pastedImageType } from "./drop";
-import { pasteImage } from "./paste-image";
+import { overRect, pastedImageType } from "./drop";
+import { dropFiles, pasteImage, pasteIo, type PasteIo } from "./paste-image";
 import { agentKind, splitId, type Terminal } from "../core/snapshot";
 import type { Mode, StreamRecord } from "../core/backend";
-import {
-  SettingsStore,
-  defaultTerminalFontFamily,
-  isWindows,
-  windowsPtyOption,
-} from "../core/settings";
+import { SettingsStore, defaultTerminalFontFamily, windowsPtyOption } from "../core/settings";
 import { Keymap } from "../core/keymap";
 import { UiState } from "../core/ui-state";
 import { TerminalSession, TerminalStreamService } from "../core/terminal-stream";
@@ -111,6 +105,7 @@ export const IMAGE_OPTIONS = { pixelLimit: 16_777_216, storageLimit: 32 };
   host: {
     "[class.controlling]": "mode() === 'control'",
     "[class.drop-target]": "dropHover()",
+    "[attr.data-terminal]": "pane().terminal_id",
     "(focusin)": "onSearchFocus()",
     "(focusout)": "onSearchBlur($event)",
   },
@@ -389,14 +384,7 @@ export class TerminalView implements OnDestroy, Searchable {
     }
     this.dropHover.set(false);
     if (!over) return;
-    const action = dropAction(event.paths, {
-      remote: !!this.pane().machine,
-      control: this.mode() === "control" && !!this.session?.open,
-      windows: isWindows(),
-    });
-    if (!action) return;
-    if (action.kind === "refuse") this.injector.get(SpaceActions).notify(action.notice);
-    else this.term?.paste(action.text);
+    void dropFiles(event.paths, this.pasteIo());
   }
 
   /** Shows the search bar (a second call selects the query) and moves the focus into it. */
@@ -521,7 +509,7 @@ export class TerminalView implements OnDestroy, Searchable {
         const blob = Array.from(data!.items, (i) => i)
           .find((i) => i.type === image)
           ?.getAsFile();
-        if (blob) void this.pasteImage(blob, image);
+        if (blob) void pasteImage(blob, image, this.pasteIo());
         return;
       }
       const text = data?.getData("text/plain");
@@ -547,12 +535,14 @@ export class TerminalView implements OnDestroy, Searchable {
     copyText(this.term?.getSelection());
   }
 
-  private pasteImage(blob: Blob, mime: string): Promise<void> {
-    return pasteImage(blob, mime, {
-      tauri: this.tauri,
-      notify: (text) => this.injector.get(SpaceActions).notify(text),
-      remote: !!this.pane().machine,
-      controls: () => !this.destroyed && this.mode() === "control" && !!this.session?.open,
+  private pasteIo(): PasteIo {
+    const pane = this.pane();
+    return pasteIo(this.injector, pane, {
+      controls: () =>
+        !this.destroyed &&
+        this.pane().terminal_id === pane.terminal_id &&
+        this.mode() === "control" &&
+        !!this.session?.open,
       paste: (text) => this.term?.paste(text),
     });
   }

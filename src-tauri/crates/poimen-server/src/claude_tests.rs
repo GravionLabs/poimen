@@ -1,6 +1,7 @@
 //! Tests of `claude.rs` (kept in a file of their own: the module is long).
 
 use super::*;
+use crate::test_dir::TestDir;
 
 fn install(p: &Path, e: &Path, c: Channel) -> Result<(), String> {
     super::install(p, e, c, None)
@@ -18,7 +19,7 @@ fn event(name: &str) -> Value {
 fn agent_request(t: &str, seq: u64, payload: &Value) -> Option<TerminalReportAgent> {
     match request_for(t, seq, payload)? {
         HookRequest::Agent(r) => Some(r),
-        HookRequest::Model(_) => None,
+        HookRequest::Model(_) | HookRequest::Spend(_) => None,
     }
 }
 
@@ -226,11 +227,11 @@ fn the_hook_survives_garbage_and_a_missing_server() {
     );
 }
 
-fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("poimen-claude-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("settings.json")
+/// A test directory (kept by the guard) and the settings file in it.
+fn temp(name: &str) -> (TestDir, PathBuf) {
+    let dir = TestDir::new(name);
+    let path = dir.join("settings.json");
+    (dir, path)
 }
 
 fn herdr_settings() -> Value {
@@ -248,13 +249,9 @@ fn read(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn cleanup(path: &Path) {
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-}
-
 #[test]
 fn install_adds_our_hooks_and_keeps_everything_else() {
-    let path = temp("install");
+    let (_path_dir, path) = temp("install");
     std::fs::write(&path, herdr_settings().to_string()).unwrap();
     let exe = fake_exe(&path);
     install(&path, &exe, Channel::Stable).unwrap();
@@ -274,7 +271,6 @@ fn install_adds_our_hooks_and_keeps_everything_else() {
         hook_entry(&exe, cfg!(windows), Channel::Stable)
     );
     assert_eq!(status(&path, Channel::Stable).unwrap(), EVENTS.to_vec());
-    cleanup(&path);
 }
 
 /// A file standing in for the server binary next to `settings` (status checks it exists).
@@ -287,7 +283,7 @@ fn fake_exe(settings: &Path) -> PathBuf {
 #[test]
 fn entries_whose_binary_is_gone_are_not_installed() {
     // An AppImage mount of an earlier run: the marker is there, the binary is not.
-    let path = temp("gone");
+    let (_path_dir, path) = temp("gone");
     let exe = path.with_file_name("mount").join("poimen-server");
     install(&path, &exe, Channel::Stable).unwrap();
     assert!(status(&path, Channel::Stable).unwrap().is_empty());
@@ -297,12 +293,11 @@ fn entries_whose_binary_is_gone_are_not_installed() {
     assert_eq!(status(&path, Channel::Stable).unwrap(), EVENTS.to_vec());
     std::fs::remove_file(&exe).unwrap();
     assert!(status(&path, Channel::Stable).unwrap().is_empty());
-    cleanup(&path);
 }
 
 #[test]
 fn the_hook_binary_is_the_given_one_else_the_running_one() {
-    let path = temp("hook-exe");
+    let (_path_dir, path) = temp("hook-exe");
     let exe = fake_exe(&path);
     let running = || Ok(PathBuf::from("/tmp/.mount_poimenX/usr/bin/poimen-server"));
     assert_eq!(hook_exe(Some(exe.clone().into()), running), Ok(exe.clone()));
@@ -318,7 +313,6 @@ fn the_hook_binary_is_the_given_one_else_the_running_one() {
     assert!(hook_exe(Some(path.with_file_name("missing").into()), running).is_err());
     let failing = || Err(std::io::Error::other("no exe"));
     assert_eq!(hook_exe(None, failing), Err("no exe".into()));
-    cleanup(&path);
 }
 
 #[test]
@@ -346,7 +340,7 @@ fn the_binary_of_a_hook_command_is_read_back() {
 
 #[test]
 fn install_twice_changes_nothing_and_a_moved_binary_replaces_the_entry() {
-    let path = temp("idempotent");
+    let (_path_dir, path) = temp("idempotent");
     install(&path, Path::new("/a/poimen-server"), Channel::Stable).unwrap();
     let first = std::fs::read_to_string(&path).unwrap();
     install(&path, Path::new("/a/poimen-server"), Channel::Stable).unwrap();
@@ -368,12 +362,11 @@ fn install_twice_changes_nothing_and_a_moved_binary_replaces_the_entry() {
             r"'/b/it'\''s/poimen-server' hook claude # poimen-agent-hook"
         );
     }
-    cleanup(&path);
 }
 
 #[test]
 fn stable_and_rc_hooks_coexist_and_each_channel_manages_only_its_own() {
-    let path = temp("channels");
+    let (_path_dir, path) = temp("channels");
     std::fs::write(&path, herdr_settings().to_string()).unwrap();
     let stable = fake_exe(&path);
     let rc = path.with_file_name("poimen-server-rc");
@@ -411,7 +404,6 @@ fn stable_and_rc_hooks_coexist_and_each_channel_manages_only_its_own() {
     assert_eq!(status(&path, Channel::Rc).unwrap(), EVENTS.to_vec());
     assert!(uninstall(&path, Channel::Rc).unwrap());
     assert_eq!(read(&path), herdr_settings());
-    cleanup(&path);
 }
 
 #[test]
@@ -424,19 +416,18 @@ fn neither_channel_marker_contains_the_other() {
 
 #[test]
 fn uninstall_removes_only_ours_and_restores_the_original() {
-    let path = temp("uninstall");
+    let (_path_dir, path) = temp("uninstall");
     std::fs::write(&path, herdr_settings().to_string()).unwrap();
     install(&path, Path::new("/x/poimen-server"), Channel::Stable).unwrap();
     assert!(uninstall(&path, Channel::Stable).unwrap());
     assert_eq!(read(&path), herdr_settings());
     assert!(!uninstall(&path, Channel::Stable).unwrap());
     assert!(status(&path, Channel::Stable).unwrap().is_empty());
-    cleanup(&path);
 }
 
 #[test]
 fn uninstall_leaves_a_mixed_group_with_its_other_hook() {
-    let path = temp("mixed");
+    let (_path_dir, path) = temp("mixed");
     let mixed = json!({"hooks": {"Stop": [{"hooks": [
         {"type": "command", "command": "mine.sh"},
         {"type": "command", "command": "'/x/poimen-server' hook claude # poimen-agent-hook"}
@@ -447,23 +438,21 @@ fn uninstall_leaves_a_mixed_group_with_its_other_hook() {
         read(&path),
         json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine.sh"}]}]}})
     );
-    cleanup(&path);
 }
 
 #[test]
 fn a_missing_file_is_created_on_install_and_not_on_uninstall() {
-    let path = temp("missing");
+    let (_path_dir, path) = temp("missing");
     assert!(!uninstall(&path, Channel::Stable).unwrap());
     assert!(!path.exists());
     assert!(status(&path, Channel::Stable).unwrap().is_empty());
     install(&path, Path::new("/x/poimen-server"), Channel::Stable).unwrap();
     assert!(path.exists());
-    cleanup(&path);
 }
 
 #[test]
 fn broken_settings_are_refused_and_left_untouched() {
-    let path = temp("broken");
+    let (_path_dir, path) = temp("broken");
     for bad in [
         "{not json",
         "[1,2]",
@@ -477,7 +466,6 @@ fn broken_settings_are_refused_and_left_untouched() {
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), bad);
     }
-    cleanup(&path);
 }
 
 #[test]
@@ -523,7 +511,7 @@ fn powershell_quoting_doubles_every_single_quote() {
 #[test]
 fn the_file_mode_is_kept() {
     use std::os::unix::fs::PermissionsExt;
-    let path = temp("mode");
+    let (_path_dir, path) = temp("mode");
     std::fs::write(&path, "{}").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     install(&path, Path::new("/x/p"), Channel::Stable).unwrap();
@@ -531,7 +519,6 @@ fn the_file_mode_is_kept() {
         std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
-    cleanup(&path);
 }
 
 // --- permission requests, failed turns, CLI versions (#984) -------------------------------------
@@ -644,19 +631,18 @@ fn install_writes_only_the_events_the_cli_knows() {
         (Some((2, 1, 77)), 8),
         (Some((2, 1, 200)), 10),
     ] {
-        let path = temp("versions");
+        let (_path_dir, path) = temp("versions");
         let exe = fake_exe(&path);
         super::install(&path, &exe, Channel::Stable, cli).unwrap();
         assert_eq!(installed_events(&path).len(), count, "{cli:?}");
         let s = super::status(&path, Channel::Stable, cli).unwrap();
         assert_eq!((s.installed.len(), s.missing.len()), (count, 0), "{cli:?}");
-        cleanup(&path);
     }
 }
 
 #[test]
 fn status_reports_the_events_missing_for_the_installed_cli() {
-    let path = temp("missing-events");
+    let (_path_dir, path) = temp("missing-events");
     let exe = fake_exe(&path);
     super::install(&path, &exe, Channel::Stable, None).unwrap();
     let new = Some((2, 1, 329));
@@ -688,16 +674,14 @@ fn status_reports_the_events_missing_for_the_installed_cli() {
             .is_empty()
     );
     // Nothing installed: no event is installed, all are missing.
-    cleanup(&path);
-    let none = temp("missing-none");
+    let (_none_dir, none) = temp("missing-none");
     let s = super::status(&none, Channel::Stable, new).unwrap();
     assert!(s.installed.is_empty() && s.missing.len() == 11);
-    cleanup(&none);
 }
 
 #[test]
 fn a_downgraded_cli_loses_the_events_it_does_not_know() {
-    let path = temp("downgrade");
+    let (_path_dir, path) = temp("downgrade");
     let exe = Path::new("/x/poimen-server");
     let mut settings = herdr_settings();
     settings["hooks"]["PermissionRequest"] =
@@ -720,12 +704,11 @@ fn a_downgraded_cli_loses_the_events_it_does_not_know() {
     );
     assert!(s["hooks"].get("StopFailure").is_none());
     assert_eq!(installed_events(&path).len(), 8);
-    cleanup(&path);
 }
 
 #[test]
 fn uninstall_removes_the_new_entries_and_leaves_other_channels_and_the_user_alone() {
-    let path = temp("uninstall-new");
+    let (_path_dir, path) = temp("uninstall-new");
     std::fs::write(&path, herdr_settings().to_string()).unwrap();
     let new = Some((2, 1, 329));
     let stable = fake_exe(&path);
@@ -749,7 +732,6 @@ fn uninstall_removes_the_new_entries_and_leaves_other_channels_and_the_user_alon
     );
     assert!(uninstall(&path, Channel::Rc).unwrap());
     assert_eq!(read(&path), herdr_settings());
-    cleanup(&path);
 }
 
 #[test]

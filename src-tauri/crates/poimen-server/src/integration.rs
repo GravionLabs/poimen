@@ -332,9 +332,7 @@ mod tests {
 
     #[test]
     fn every_kind_installs_reports_and_removes_in_a_temp_dir() {
-        let dir = std::env::temp_dir().join(format!("poimen-kinds-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("kinds");
         let exe = dir.join("poimen-server");
         std::fs::write(&exe, "").unwrap();
         for k in &KINDS {
@@ -362,6 +360,5 @@ mod tests {
                     .is_empty()
             );
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

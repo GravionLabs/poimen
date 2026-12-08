@@ -11,6 +11,7 @@ import {
 import { SpaceActions, type SpaceOutcome } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
+import { StartGate } from "../core/start-gate";
 import { AgentRuns } from "./agent-runs";
 import { GithubIssues, issueLevel, type Issue } from "./issues";
 import { GithubPulls, type PullRow } from "./pulls";
@@ -237,6 +238,7 @@ export class AgentActions {
   private readonly ui = inject(UiState);
   private readonly runs = inject(AgentRuns);
   private readonly issueTasks = inject(IssueTasks);
+  private readonly gate = inject(StartGate);
 
   private readonly byRoot = signal<ReadonlyMap<string, readonly AgentAction[]>>(new Map());
   private readonly _dialog = signal<ActionDialog | null>(null);
@@ -429,6 +431,9 @@ export class AgentActions {
       this.spaces.notify(`${action.label}: ${text(err)}`, "error");
       return null;
     }
+    // One question for all launches, before any worktree, space or terminal (#1804).
+    if (!(await this.gate.confirm(launches.map((l) => ({ program: l.kind, args: l.args })))))
+      return null;
     // `each` has one launch per target, `once` one for all of them.
     const groups =
       launches.length === targets.length && action.batch !== "once"

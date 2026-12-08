@@ -3,6 +3,7 @@ import { AgentPrompts, promptMessage, promptSucceeded } from "../core/agent-prom
 import { HOOK_AGENT_KINDS } from "../core/backend";
 import { PaneActions } from "../core/pane-actions";
 import { parseHarnesses } from "../core/settings";
+import { StartGate } from "../core/start-gate";
 import { TauriBridge } from "../core/tauri";
 import { Changes } from "./changes";
 import { parseConflicts } from "./conflict-markers";
@@ -21,6 +22,7 @@ export class ConflictResolve {
   private readonly prompts = inject(AgentPrompts);
   private readonly panes = inject(PaneActions);
   private readonly bridge = inject(TauriBridge);
+  private readonly gate = inject(StartGate);
 
   readonly busy = signal(false);
   readonly message = signal<string | null>(null);
@@ -92,18 +94,21 @@ export class ConflictResolve {
         this.message.set("No agent harness is available.");
         return null;
       }
+      const [program = harness.id, ...base] = harness.command;
+      const hooked = HOOK_AGENT_KINDS.includes(harness.id) || harness.command.length === 0;
+      const kind = hooked ? harness.id : program;
+      const args = hooked ? [] : base;
+      if (!(await this.gate.confirm([{ program: kind, args }]))) return null;
       const pane = await this.panes.openTerminalIn(this.changes.dir());
       if (!pane) {
         this.message.set("The terminal for the agent was not created.");
         return null;
       }
-      const [program = harness.id, ...base] = harness.command;
-      const hooked = HOOK_AGENT_KINDS.includes(harness.id) || harness.command.length === 0;
       await this.bridge.invoke("agent_start", {
         terminalId: pane.terminal_id,
-        kind: hooked ? harness.id : program,
+        kind,
         name: "Resolve conflicts",
-        args: hooked ? [] : base,
+        args,
       });
       return pane.terminal_id;
     } catch (err) {

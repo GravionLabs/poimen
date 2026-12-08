@@ -55,3 +55,19 @@ Notes on a change go here, not in `AGENTS.md`.
 - Auto-merge (#1342): `autoMergeAllowed` and `autoMergeRequest` are read with the detail, `autoMergeRequest` also in the list.
   "Merge when ready" runs `gh pr merge --auto` and does not need a clean merge state; "Cancel auto-merge" runs `--disable-auto`.
   The merge code is in `github_pulls_merge.rs` and `pull-merge.ts`.
+- Collapsed repositories (#1829): the repository heading of Pull requests, Issues and Milestones toggles its rows; the set is `UiState.collapsedRepos` (`owner/name`, expanded by default, shared by the three pages).
+  The repository filter always shows its repository expanded without changing the stored set.
+  Collapsing deselects its pull requests and unmarks its issues; opening an entry or New issue/milestone expands its repository.
+  The pure helpers live in `repo-collapse.ts`, `pull-groups.ts` and `issue-keys.ts`.
+- Azure DevOps pull requests on the Pull requests page (#1718): `src-tauri/src/azure_pull_list.rs`, command `azure_pulls(dirs)`: per remote (`unique`, case-insensitive) `az repos pr list --status active` and the user of `az account show`; fixture `fixtures/azure-pr-active.json`.
+  `az` is not started without an Azure DevOps repository.
+  Policies are read for the newest 20 pull requests of a repository (5 at a time); the rest, and a failed policy read, have no checks.
+  Votes: any -10 or -5 is `CHANGES_REQUESTED`, else any 10 or 5 is `APPROVED`; "review requested" are the reviewers with vote 0.
+  Frontend: `github/azure-pulls.ts` (`AzurePulls`) loads beside `GithubPulls` and shares its scope, text and repository filter (`organization/project/name`); Mine and Review requested compare with the `az` user.
+  The rows are a table of their own in `github-view.html`, so selection, detail pane, agent actions and the inbox never see them; a click opens the URL through `isPullUrl`.
+  A missing `az`, extension or login is shown once (`azureErrors`); `only()` names the tab "Azure DevOps" when no GitHub repository is known.
+- Azure DevOps work items on the Issues page (#1848): `src-tauri/src/azure_work_items.rs`, command `azure_work_items(dirs)`, once per project: default team (`az devops project show`), its current iteration (`az boards iteration team list --timeframe current`), the state categories (`az devops invoke`, `wit/workitemtypes`) and `az boards query`.
+  Names go into WIQL as string literals with doubled quotes.
+  A state is closed per work item type (category `Completed` or `Removed`); the query leaves out only names closed in every type, the rest is filtered afterwards.
+  "Assigned to me" is a second query with `@Me`, not a name comparison.
+  Frontend: `github/azure-work-items.ts` (store, tree; a parent cycle is cut and still shown; the repository filter ignores case, as origins spell a project differently) and `azure-work-items-section.ts`, a sibling of the issues section, so cursor, marks, detail pane and agent actions never see a work item.

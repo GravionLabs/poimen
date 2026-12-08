@@ -79,7 +79,7 @@ pub(crate) async fn machine_install_run(
         let changed = machines.config(&name)?.server_path != installed.server_path;
         if changed {
             let home = home_dir().ok_or("the home directory is not known")?;
-            machines::set_server_path(&home, &name, installed.server_path.as_deref())
+            machines::record_install(&home, &name, installed.server_path.as_deref())
         } else {
             machines.reconnect(&name)
         }

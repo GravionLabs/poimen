@@ -9,7 +9,9 @@ use server_dir::ServerDir;
 use std::io::Write;
 use std::path::PathBuf;
 
-use poimen_client::protocol::{AgentTranscriptResult, ErrorCode, TerminalCreate, TranscriptState};
+use poimen_client::protocol::{
+    AgentTranscript, AgentTranscriptResult, ErrorCode, TerminalCreate, TranscriptState,
+};
 use poimen_client::{Client, ClientError};
 use poimen_core::transcripts::{project_dir_name, projects_root};
 use poimen_server::{Config, PtyHost, Server};
@@ -204,4 +206,56 @@ fn an_unknown_terminal_is_not_found() {
         Err(ClientError::Server { code, .. }) => assert_eq!(code, ErrorCode::NotFound),
         other => panic!("expected not_found, got {other:?}"),
     }
+}
+
+/// The uuids of each `main_entries` update.
+fn main_entries(result: &AgentTranscriptResult) -> Vec<Vec<&str>> {
+    result
+        .updates
+        .iter()
+        .filter(|u| u["kind"] == "main_entries")
+        .map(|u| {
+            let entries = u["entries"].as_array().unwrap();
+            entries
+                .iter()
+                .map(|e| e["uuid"].as_str().unwrap())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_follower_that_asks_gets_the_messages_of_the_main_agent() {
+    let env = Env::new("main-entries", true);
+    env.append(BASH);
+    env.report(1, "claude", SESSION);
+    let read = |main_entries| {
+        env.client
+            .agent_transcript_with(&AgentTranscript {
+                terminal_id: env.terminal.clone(),
+                follower: "chat".into(),
+                restart: false,
+                main_entries,
+            })
+            .unwrap()
+    };
+
+    assert!(main_entries(&env.read("panel", false)).is_empty());
+    let first = read(true);
+    assert!(first.fresh);
+    assert_eq!(main_entries(&first), [["a1"]]);
+
+    env.append(BASH_2);
+    let next = read(true);
+    assert!(!next.fresh);
+    assert_eq!(main_entries(&next), [["a2"]]);
+    assert!(main_entries(&env.read("panel", false)).is_empty());
+
+    // Switching the option restarts the reader, both ways.
+    let off = read(false);
+    assert!(off.fresh && main_entries(&off).is_empty());
+    assert_eq!(tools(&off), vec![2]);
+    let on = read(true);
+    assert!(on.fresh);
+    assert_eq!(main_entries(&on), [["a1", "a2"]]);
 }

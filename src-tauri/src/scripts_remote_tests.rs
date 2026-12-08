@@ -224,6 +224,41 @@ fn a_trusted_script_with_triggers_needs_the_schedule_consent_of_its_machine() {
 }
 
 #[test]
+fn a_remote_script_with_a_github_trigger_is_listed_with_the_reason() {
+    let with = |name: &str, triggers: &[&str]| {
+        let mut i = info(name);
+        i.triggers = triggers.iter().map(|t| (*t).to_owned()).collect();
+        i
+    };
+    let github = "github when a workflow run of o/r fails";
+    let cron = "schedule 0 3 * * * (UTC)";
+    let listing = ScriptListing {
+        root: "/srv/app".into(),
+        dir_exists: true,
+        scripts: vec![
+            with("only", &[github]),
+            with("both", &[cron, github]),
+            with("cron", &[cron]),
+        ],
+        errors: Vec::new(),
+    };
+    let store = poimen_core::script_trust::parse_trusted_scripts(&json!({
+        "build::/srv/app": {
+            ".agents/scripts/only.md": HASH,
+            ".agents/scripts/both.md": HASH,
+            ".agents/scripts/cron.md": HASH,
+        }
+    }));
+    let rows = list_rows("build", listing, &store).project;
+    let why = Some("GitHub triggers do not run for a script on another machine");
+    let reasons: Vec<_> = rows.iter().map(|r| r.github_reason.as_deref()).collect();
+    assert_eq!(reasons, [why, why, None]);
+    // There is nothing to consent to when only a GitHub trigger would be registered.
+    let needs: Vec<_> = rows.iter().map(|r| r.needs_schedule_consent).collect();
+    assert_eq!(needs, [false, true, true]);
+}
+
+#[test]
 fn the_dialog_of_a_remote_script_shows_its_schedule_and_its_trust() {
     let mut read = read(info("review"));
     read.frontmatter =

@@ -241,10 +241,8 @@ pub fn fetch_all(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicU32;
-
-    static N: AtomicU32 = AtomicU32::new(0);
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
@@ -261,25 +259,6 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 
-    struct Tmp(PathBuf);
-    impl Tmp {
-        fn new() -> Self {
-            let p = std::env::temp_dir().join(format!(
-                "poimen-git-sync-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&p);
-            std::fs::create_dir_all(&p).unwrap();
-            Self(p.canonicalize().unwrap())
-        }
-    }
-    impl Drop for Tmp {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     fn commit(dir: &Path, file: &str) {
         std::fs::write(dir.join(file), file).unwrap();
         git(dir, &["add", "."]);
@@ -293,8 +272,8 @@ mod tests {
     }
 
     /// Bare `origin.git`, clone `app` tracking `origin/main`, clone `other` to push from.
-    fn setup(t: &Tmp) -> (PathBuf, PathBuf) {
-        let b = &t.0;
+    fn setup(t: &TestDir) -> (PathBuf, PathBuf) {
+        let b: &Path = t;
         git(b, &["init", "--bare", "-b", "main", "origin.git"]);
         git(b, &["init", "-b", "main", "other"]);
         let other = b.join("other");
@@ -322,8 +301,8 @@ mod tests {
 
     #[test]
     fn discovers_repositories_with_limits() {
-        let t = Tmp::new();
-        let r = &t.0;
+        let t = TestDir::new("poimen-git-sync-");
+        let r = &t;
         for d in [
             "a/.git",
             "group/b/.git",
@@ -354,10 +333,10 @@ mod tests {
 
     #[test]
     fn discover_of_nothing_is_empty_and_of_a_repository_is_itself() {
-        let t = Tmp::new();
-        assert!(discover(&t.0, MAX_DEPTH).is_empty());
-        std::fs::create_dir_all(t.0.join(".git")).unwrap();
-        assert_eq!(discover(&t.0, MAX_DEPTH), vec![s(&t.0).to_owned()]);
+        let t = TestDir::new("poimen-git-sync-");
+        assert!(discover(&t, MAX_DEPTH).is_empty());
+        std::fs::create_dir_all(t.join(".git")).unwrap();
+        assert_eq!(discover(&t, MAX_DEPTH), vec![s(&t).to_owned()]);
     }
 
     #[test]
@@ -415,7 +394,7 @@ mod tests {
 
     #[test]
     fn fetch_reports_updated_then_current() {
-        let t = Tmp::new();
+        let t = TestDir::new("poimen-git-sync-");
         let (app, other) = setup(&t);
         assert_eq!(fetch_in(s(&app)).unwrap(), Outcome::Current);
         commit(&other, "b.txt");
@@ -426,7 +405,7 @@ mod tests {
 
     #[test]
     fn pull_fast_forwards() {
-        let t = Tmp::new();
+        let t = TestDir::new("poimen-git-sync-");
         let (app, other) = setup(&t);
         commit(&other, "b.txt");
         git(&other, &["push"]);
@@ -437,7 +416,7 @@ mod tests {
 
     #[test]
     fn pull_refuses_a_dirty_tree_and_a_diverged_branch() {
-        let t = Tmp::new();
+        let t = TestDir::new("poimen-git-sync-");
         let (app, other) = setup(&t);
         commit(&other, "b.txt");
         git(&other, &["push"]);
@@ -453,11 +432,11 @@ mod tests {
 
     #[test]
     fn fetch_all_runs_every_repository_and_reports_failures() {
-        let t = Tmp::new();
+        let t = TestDir::new("poimen-git-sync-");
         let (app, other) = setup(&t);
         commit(&other, "b.txt");
         git(&other, &["push"]);
-        let broken = t.0.join("group").join("broken");
+        let broken = t.join("group").join("broken");
         std::fs::create_dir_all(&broken).unwrap();
         git(&broken, &["init", "-b", "main"]);
         git(
@@ -465,7 +444,7 @@ mod tests {
             &["remote", "add", "origin", "/nonexistent/repo.git"],
         );
         let calls = AtomicUsize::new(0);
-        let sum = fetch_all(s(&t.0), None, |_, total, _| {
+        let sum = fetch_all(s(&t), None, |_, total, _| {
             assert_eq!(total, 3);
             calls.fetch_add(1, Ordering::SeqCst);
         })

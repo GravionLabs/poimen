@@ -9,10 +9,15 @@ use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use poimen_protocol::{AccountLimits, CLAUDE_AGENT, COPILOT_AGENT, LimitReading, Paused};
+use poimen_protocol::{
+    AccountLimits, CLAUDE_AGENT, COPILOT_AGENT, LimitReading, OPENCODE_AGENT, Paused,
+};
 use serde_json::{Map, Value};
 
 use crate::usage::window_label;
+
+mod start;
+pub use start::{command_words, start_account};
 
 /// A reading older than this says nothing.
 pub const MAX_AGE_MS: u64 = 30 * 60 * 1000;
@@ -21,7 +26,7 @@ pub const MAX_AGE_MS: u64 = 30 * 60 * 1000;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
     pub five_hour: f64,
-    /// Also for the 7-day windows per model and the monthly one of Copilot.
+    /// Also for the 7-day windows per model, the monthly one of Copilot and the budgets.
     pub seven_day: f64,
 }
 
@@ -40,7 +45,7 @@ impl Thresholds {
         match window {
             "five_hour" => Some(self.five_hour),
             w if w.starts_with("seven_day") => Some(self.seven_day),
-            "premium_monthly" => Some(self.seven_day),
+            "premium_monthly" | "budget_day" | "budget_month" => Some(self.seven_day),
             _ => None,
         }
     }
@@ -144,6 +149,7 @@ pub fn check_settings(root: &Value, warnings: &mut Vec<String>) {
     start_gate_thresholds(root, warnings);
     pause(root, warnings);
     signal(root, warnings);
+    crate::budgets::from_root(root, warnings);
 }
 
 /// The user config below `home`, read now; `null` when there is none or it cannot be read.
@@ -169,8 +175,8 @@ pub fn thresholds_in(home: Option<&Path>) -> Thresholds {
     start_gate_thresholds(&config_in(home), &mut Vec::new())
 }
 
-/// The harness of `program` when it has a limit source: the Claude or the Copilot CLI. Another
-/// program has no account with readings.
+/// The harness of `program` when its account is the one of the start: the Claude or the Copilot
+/// CLI. What a start is gated on, opencode included, is [`start_account`].
 pub fn gated_agent(program: &str) -> Option<&'static str> {
     let stem = Path::new(program).file_stem()?.to_str()?;
     [CLAUDE_AGENT, COPILOT_AGENT]
@@ -279,8 +285,10 @@ pub fn start_gate(
             );
             let label = window_label(&r.reading.window);
             let agent = match r.reading.agent.as_str() {
-                COPILOT_AGENT => "Copilot",
-                _ => "Claude",
+                COPILOT_AGENT => "Copilot".to_owned(),
+                // Its accounts are the providers.
+                OPENCODE_AGENT => format!("opencode {}", r.reading.account),
+                _ => "Claude".to_owned(),
             };
             format!("{agent} {label} at {:.0} %, {resets}", r.used)
         })
@@ -332,7 +340,16 @@ pub fn release_lasts(
 /// [`start_gate`] at the current time, in the time zone of this machine.
 pub fn start_gate_now(account: Option<&AccountLimits>, thresholds: &Thresholds) -> StartGate {
     let now = Timestamp::now().as_millisecond().unsigned_abs();
-    start_gate(account, thresholds, now, &TimeZone::system())
+    start_gate_at(account, thresholds, now)
+}
+
+/// [`start_gate`] at `now_ms`, in the time zone of this machine.
+pub fn start_gate_at(
+    account: Option<&AccountLimits>,
+    thresholds: &Thresholds,
+    now_ms: u64,
+) -> StartGate {
+    start_gate(account, thresholds, now_ms, &TimeZone::system())
 }
 
 /// A share 0 to 1 in percent, without the noise of the division it came from (0.58 is 58).

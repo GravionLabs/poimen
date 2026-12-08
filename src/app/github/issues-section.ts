@@ -22,6 +22,7 @@ import {
   HxInput,
   HxMessage,
   HxProgressBar,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
@@ -40,6 +41,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxInput,
     HxMessage,
     HxProgressBar,
+    HxTooltip,
   ],
   styleUrl: "./issues-section.css",
   changeDetection: ChangeDetectionStrategy.OnPush,

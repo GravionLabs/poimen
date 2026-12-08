@@ -108,12 +108,10 @@ pub fn prune_old(dir: &Path, age: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-log-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp(name: &str) -> TestDir {
+        TestDir::new(name)
     }
 
     #[test]
@@ -134,7 +132,6 @@ mod tests {
             text.contains("terminal t7 ended, process tree unconfirmed"),
             "{text}"
         );
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -166,7 +163,6 @@ mod tests {
             let mode = std::fs::metadata(&log).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -181,7 +177,6 @@ mod tests {
             std::fs::metadata(dir.join("server.log.1")).unwrap().len(),
             MAX_LOG
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -197,6 +192,5 @@ mod tests {
         assert!(!dir.join("old.log").exists());
         assert!(dir.join("new.log").exists());
         assert!(dir.join("plain").exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

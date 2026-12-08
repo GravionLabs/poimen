@@ -49,8 +49,17 @@ const CLAUDE_WINDOWS: &[(&str, &str)] = &[
 /// The JSON key and short name of the Copilot window ([`crate::copilot_quota`]).
 pub const COPILOT_WINDOW: (&str, &str) = ("premium_monthly", "premium");
 
+/// The JSON keys and short names of the budgets ([`crate::budgets`]).
+const BUDGET_WINDOWS: &[(&str, &str)] = &[
+    ("budget_day", "day budget"),
+    ("budget_month", "month budget"),
+];
+
 fn windows() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    CLAUDE_WINDOWS.iter().chain([&COPILOT_WINDOW])
+    CLAUDE_WINDOWS
+        .iter()
+        .chain([&COPILOT_WINDOW])
+        .chain(BUDGET_WINDOWS)
 }
 
 /// Whether `key` is the JSON key of a Claude window.
@@ -288,6 +297,7 @@ pub(crate) fn curl_get(url: &str, headers: &[&str]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     const PERCENT: &str = r#"{
         "five_hour": {"utilization": 62.5, "resets_at": "2026-11-18T20:00:00Z"},
@@ -363,12 +373,12 @@ mod tests {
 
     #[test]
     fn a_named_directory_has_its_own_file_and_keychain_item() {
-        let dir = std::env::temp_dir().join(format!("poimen-usage-{}", std::process::id()));
+        let dir = TestDir::new("poimen-usage-");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".credentials.json"), LOGIN).unwrap();
         let named = System {
             home: PathBuf::from("/nowhere"),
-            login: Login::Dir(dir.clone()),
+            login: Login::Dir(dir.to_path_buf()),
         };
         assert_eq!(named.credentials_file().as_deref(), Some(LOGIN));
         let item = keychain_item(&dir);
@@ -377,11 +387,10 @@ mod tests {
         assert_ne!(item, keychain_item(Path::new("/other")));
         // The default login reads `<home>/.claude`, not the named directory.
         let default = System {
-            home: dir.clone(),
+            home: dir.to_path_buf(),
             login: Login::Default,
         };
         assert_eq!(default.credentials_file(), None);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

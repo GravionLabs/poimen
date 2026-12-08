@@ -4,6 +4,7 @@ import { deriveInbox, type InboxEntry } from "./inbox";
 import { GithubFilter } from "./github-filter";
 import { GithubIssues } from "./issues";
 import { GithubPulls, flattenPulls } from "./pulls";
+import { revealRepo } from "./repo-collapse";
 import { HxButton } from "@gravionlabs/helix-ui";
 import { LoadingRows } from "../ui/loading/loading-rows";
 
@@ -29,6 +30,7 @@ export class InboxSection {
   /** Switches to the sub-page of the entry with the item selected and its pane open. */
   protected open(entry: InboxEntry): void {
     this.filter.repo.set(null);
+    revealRepo(this.ui, this.filter.repo(), entry.repo);
     if (entry.kind === "pull") {
       const row = flattenPulls(this.pulls.result()?.repos ?? []).find(
         (r) => r.repo === entry.repo && r.number === entry.number,

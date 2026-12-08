@@ -17,7 +17,6 @@ import {
   newIssueForm,
   parentCandidates,
   filterTree,
-  flattenTree,
   issueLevel,
   issueProgress,
   labelChips,
@@ -25,6 +24,9 @@ import {
   type Issue,
   type RepoIssues,
 } from "./issues";
+import { GithubFilter } from "./github-filter";
+import { issueKey } from "./issue-keys";
+import { flattenTree } from "./issue-rows";
 import { IssuesSection } from "./issues-section";
 import { SpaceActions } from "../core/space-actions";
 import { choose, shown } from "../../testing/select";
@@ -121,8 +123,17 @@ describe("buildTree", () => {
 
 describe("filterTree and flattenTree", () => {
   const issues = [
-    issue(1, { labels: ["epic"], title: "Views", subTotal: 4, subCompleted: 1 }),
-    issue(2, { labels: ["pbi", "needs-refinement"], parent: parent(1), assignees: ["jk"] }),
+    issue(1, {
+      labels: ["epic"],
+      title: "Views",
+      subTotal: 4,
+      subCompleted: 1,
+    }),
+    issue(2, {
+      labels: ["pbi", "needs-refinement"],
+      parent: parent(1),
+      assignees: ["jk"],
+    }),
     issue(3, { labels: ["bug"], parent: parent(1), title: "Crash" }),
     issue(4, { labels: ["pbi"], title: "Loose" }),
   ];
@@ -206,7 +217,11 @@ describe("filterTree and flattenTree", () => {
 describe("collapsed issues in the UI state", () => {
   it("is parsed per repository and tolerates garbage", () => {
     expect(
-      parseLayout(JSON.stringify({ collapsedIssues: { "o/n": [1, "x", 2.5, 3], "o/m": [] } })),
+      parseLayout(
+        JSON.stringify({
+          collapsedIssues: { "o/n": [1, "x", 2.5, 3], "o/m": [] },
+        }),
+      ),
     ).toMatchObject({ collapsedIssues: { "o/n": [1, 3] } });
     expect(parseLayout(JSON.stringify({ collapsedIssues: [1] })).collapsedIssues).toBeUndefined();
     expect(parseLayout(null).collapsedIssues).toBeUndefined();
@@ -219,14 +234,18 @@ describe("collapsed issues in the UI state", () => {
       setItem: (k: string, v: string) => void (data[k] = v),
     };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: storage }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: UI_STORAGE, useValue: storage }],
+    });
     const ui = TestBed.inject(UiState);
     ui.setIssueCollapsed("o/n", 1, true);
     ui.setIssueCollapsed("o/n", 2, true);
     ui.setIssueCollapsed("o/m", 1, true);
     ui.setIssueCollapsed("o/n", 2, false);
     ui.setIssueCollapsed("o/m", 1, false);
-    expect(parseLayout(data[UI_STATE_KEY]).collapsedIssues).toEqual({ "o/n": [1] });
+    expect(parseLayout(data[UI_STATE_KEY]).collapsedIssues).toEqual({
+      "o/n": [1],
+    });
   });
 });
 
@@ -237,7 +256,12 @@ const RESULT: RepoIssues[] = [
     status: "ok",
     truncated: false,
     issues: [
-      issue(1, { labels: ["epic"], title: "Views", subTotal: 4, subCompleted: 1 }),
+      issue(1, {
+        labels: ["epic"],
+        title: "Views",
+        subTotal: 4,
+        subCompleted: 1,
+      }),
       issue(2, {
         labels: ["pbi", "needs-refinement", "needs-decision"],
         parent: parent(1),
@@ -259,13 +283,23 @@ const RESULT: RepoIssues[] = [
       }),
     ],
   },
-  { root: "/src/m", repo: "o/m", status: "error", error: { kind: "not-logged-in" } },
+  {
+    root: "/src/m",
+    repo: "o/m",
+    status: "error",
+    error: { kind: "not-logged-in" },
+  },
 ];
 
 async function render(result: RepoIssues[] = RESULT) {
   tauri.answer("github_issues", () => result);
   TestBed.overrideComponent(IssueFormPane, {
-    set: { templateUrl: undefined, styleUrl: undefined, template: "", imports: [] },
+    set: {
+      templateUrl: undefined,
+      styleUrl: undefined,
+      template: "",
+      imports: [],
+    },
   });
   TestBed.overrideComponent(IssuesSection, {
     set: {
@@ -287,7 +321,9 @@ describe("IssuesSection", () => {
     tauri.reset();
     opener.openUrl.mockClear();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: UI_STORAGE, useValue: null }],
+    });
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -355,7 +391,32 @@ describe("IssuesSection", () => {
     await choose(state, "Closed", () => fixture.detectChanges());
     await fixture.whenStable();
     expect(shown(state)).toBe("Closed");
-    expect(tauri.calls("github_issues")[1]).toEqual({ dirs: expect.any(Array), closed: true });
+    expect(tauri.calls("github_issues")[1]).toEqual({
+      dirs: expect.any(Array),
+      closed: true,
+    });
+  });
+
+  it("marks State, Level, Label and Assignee while they differ from their default", async () => {
+    const fixture = await render();
+    const issues = TestBed.inject(GithubIssues);
+    const marked = () =>
+      [...fixture.nativeElement.querySelectorAll("hx-select.app-filter-set")].map((s) =>
+        s.getAttribute("ariaLabel"),
+      );
+    expect(marked()).toEqual([]);
+    issues.state.set("closed");
+    issues.level.set("epic");
+    issues.label.set("bug");
+    issues.assignee.set("jk");
+    fixture.detectChanges();
+    expect(marked()).toEqual(["State", "Level", "Label", "Assignee"]);
+    issues.state.set("open");
+    issues.level.set(null);
+    issues.label.set(null);
+    issues.assignee.set(null);
+    fixture.detectChanges();
+    expect(marked()).toEqual([]);
   });
 
   it("runs a bulk pick once and shows the placeholder again", async () => {
@@ -393,7 +454,12 @@ describe("IssuesSection", () => {
       throw new Error("boom");
     });
     TestBed.overrideComponent(IssueFormPane, {
-      set: { templateUrl: undefined, styleUrl: undefined, template: "", imports: [] },
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        template: "",
+        imports: [],
+      },
     });
     TestBed.overrideComponent(IssuesSection, {
       set: {
@@ -424,7 +490,11 @@ describe("new issue form (#341)", () => {
 
   it("presets title prefix and level label from the parent", () => {
     const epic = newIssueForm("o/n", "/r", issue(1, { labels: ["epic"], title: "Big" }));
-    expect(epic).toMatchObject({ title: "[Feature] ", labels: ["feature"], parent: { number: 1 } });
+    expect(epic).toMatchObject({
+      title: "[Feature] ",
+      labels: ["feature"],
+      parent: { number: 1 },
+    });
     const byPrefix = newIssueForm("o/n", "/r", issue(2, { title: "[Feature] F" }));
     expect(byPrefix).toMatchObject({ title: "[Pbi] ", labels: ["pbi"] });
     const top = newIssueForm("o/n", "/r", null);
@@ -478,7 +548,9 @@ describe("bulk selection and actions (#342)", () => {
   async function setup() {
     tauri.reset();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: UI_STORAGE, useValue: null }],
+    });
     tauri.answer("github_issues", () => TWO);
     const issues = TestBed.inject(GithubIssues);
     const notify = vi.fn<(text: string) => void>();
@@ -495,6 +567,45 @@ describe("bulk selection and actions (#342)", () => {
     expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1, 2, 3]);
     issues.mark("o/n#2");
     expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1, 3]);
+  });
+
+  it("a collapsed repository leaves its marked issues out of the bulk action (#1829)", async () => {
+    const { issues } = await setup();
+    issues.mark("o/n#1");
+    issues.mark("o/m#9");
+    expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1]);
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    expect(issues.markedIssues()).toEqual([]);
+    TestBed.inject(GithubFilter).repo.set("o/n");
+    expect(issues.markedIssues().map((m) => m.issue.number)).toEqual([1]);
+  });
+
+  it("collapsing a repository on another page drops its marks and cursor (#1829)", async () => {
+    const { issues } = await setup();
+    issues.mark("o/n#1");
+    expect(issues.cursor()).toBe("o/n#1");
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    TestBed.tick();
+    expect(issues.cursor()).toBeNull();
+    expect(issues.marked().size).toBe(0);
+  });
+
+  it("the arrow keys skip the rows of a collapsed repository (#1829)", async () => {
+    const { issues } = await setup();
+    const [first, second] = issues.trees();
+    issues.toggleRepo(first.repo, true);
+    expect(TestBed.inject(UiState).collapsedRepos().has(first.repo)).toBe(true);
+    issues.moveCursor(1);
+    const number = issues.rows(second)[0].node.issue.number;
+    expect(issues.cursor()).toBe(issueKey(second.repo, number));
+  });
+
+  it("New issue expands a collapsed repository (#1829)", async () => {
+    const { issues } = await setup();
+    const ui = TestBed.inject(UiState);
+    ui.setRepoCollapsed("o/n", true);
+    issues.openForm("o/n");
+    expect(ui.collapsedRepos().has("o/n")).toBe(false);
   });
 
   it("limits the selection to one repository", async () => {

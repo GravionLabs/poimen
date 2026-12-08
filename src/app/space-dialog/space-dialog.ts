@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, linkedSignal, output } from "@angular/core";
+import { BotDialog } from "../bot-dialog/bot-dialog";
+import { BotDialogState } from "../bot-dialog/bot-dialog-state";
 import { SpaceActions, dirName } from "../core/space-actions";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { delayedBusy } from "../ui/loading/delayed";
@@ -8,13 +10,23 @@ import { HxButton, HxField, HxInput, HxInputGroup, HxMessage } from "@gravionlab
 /** The question for a new space: a directory (typed with completion or picked) and a label. */
 @Component({
   selector: "app-space-dialog",
-  imports: [DialogShell, HxButton, HxField, HxInput, HxInputGroup, HxMessage, WorktreeDialog],
+  imports: [
+    BotDialog,
+    DialogShell,
+    HxButton,
+    HxField,
+    HxInput,
+    HxInputGroup,
+    HxMessage,
+    WorktreeDialog,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./space-dialog.html",
   styleUrl: "./space-dialog.css",
 })
 export class SpaceDialog {
   protected readonly actions = inject(SpaceActions);
+  protected readonly bots = inject(BotDialogState);
   /** "Creating…" shows only after 1 s; the button is disabled from the first moment (#1041). */
   protected readonly slow = delayedBusy(() => this.actions.busy());
   /** A space was closed in herdr; the host drops the tabs of these panes. */

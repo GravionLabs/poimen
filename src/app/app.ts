@@ -1,4 +1,3 @@
-import { tabHeader } from "./core/tab-header";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -18,11 +17,8 @@ import { applyUiFont } from "./core/ui-font";
 import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-desktop";
 import {
   flowSession,
-  olderHost,
-  olderHostNote,
   paneDir,
   paneTitle,
-  rowName,
   splitId,
   treeTerminals,
   withMachine,
@@ -36,6 +32,7 @@ import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
 import { Attention, canMarkUnread, warningIds } from "./core/attention";
 import { Presence } from "./core/presence";
+import { AzurePulls } from "./github/azure-pulls";
 import { AgentRuns } from "./github/agent-runs";
 import { DockBadge } from "./core/dock-badge";
 import { NotificationCenter } from "./core/notification-center";
@@ -53,6 +50,7 @@ import { UserSchemes } from "./core/user-schemes";
 import { TauriBridge } from "./core/tauri";
 import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
+import { activeActivityId, isTabView } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
 import { followAppearance } from "./core/appearance-sync";
@@ -101,16 +99,19 @@ import { BottomPanel } from "./bottom-panel/bottom-panel";
 import { ChangesRepos } from "./changes/changes-repos";
 import { OrganizationView } from "./organization/organization-view";
 import { FilePreview } from "./file-preview/file-preview";
-import { paneViewItem, specialTabItem } from "./tab-bar-special";
+import { hostNote, paneHeader, paneViewItem, specialTabItem } from "./tab-bar-special";
 import { PaneEditor } from "./pane-editor/pane-editor";
 import { PaneEditorOpener } from "./core/pane-editor";
 import { SpaceOverview } from "./space-overview/space-overview";
 import { FlowTab } from "./flow-tab/flow-tab";
+import { ChatTab } from "./chat-tab/chat-tab";
+import { focusTerminal } from "./chat-tab/focus-terminal";
+import { chatPane } from "./core/chat-tab-id";
 import { Subagents } from "./core/transcripts";
 import { Toolbar } from "./toolbar/toolbar";
 import { PaneActions, type PaneClosed } from "./core/pane-actions";
 import { PaneDialog } from "./pane-dialog/pane-dialog";
-import { tabMenuItems } from "./tab-menu";
+import { runTabMenu, tabMenuItems } from "./tab-menu";
 import { ResumeDialog } from "./resume-dialog/resume-dialog";
 import { SessionResume } from "./core/session-resume";
 import { SpaceActions } from "./core/space-actions";
@@ -136,6 +137,7 @@ import { AgentConfirm } from "./core/agent-confirm";
 import { ServerRestart } from "./core/server-restart";
 import { ResultDialog } from "./result-dialog/result-dialog";
 import { TrustDialog } from "./trust-dialog/trust-dialog";
+import { StartGateDialog } from "./start-gate-dialog/start-gate-dialog";
 import { UnsavedDialog } from "./unsaved-dialog/unsaved-dialog";
 import { AgentActionDialog } from "./github/agent-action-dialog/agent-action-dialog";
 import { AgentActions } from "./github/agent-actions";
@@ -151,7 +153,7 @@ import { TaskCleanup } from "./core/task-cleanup";
 import { StatusBar } from "./status-bar/status-bar";
 import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
-import { SplitPane } from "./ui/helix-candidates/split-pane/split-pane";
+import { SplitLayout } from "./ui/split-layout/split-layout";
 import {
   TabBar,
   type TabBarItem,
@@ -180,7 +182,7 @@ import {
     ScriptsView,
     TabBar,
     TabHead,
-    SplitPane,
+    SplitLayout,
     StatusBar,
     StartPage,
     Toolbar,
@@ -188,6 +190,7 @@ import {
     SpacePanel,
     RailIcon,
     FlowTab,
+    ChatTab,
     ChangesRepos,
     OrganizationView,
     FilePreview,
@@ -202,6 +205,7 @@ import {
     ServerDialog,
     AgentConfirmDialog,
     TrustDialog,
+    StartGateDialog,
     UnsavedDialog,
     ResultDialog,
     AgentPickerView,
@@ -247,6 +251,7 @@ export class App {
   private readonly projectEntries = inject(ProjectEntries);
   protected readonly agentActions = inject(AgentActions);
   protected readonly pulls = inject(GithubPulls);
+  private readonly azure = inject(AzurePulls);
   protected readonly deliver = inject(Deliver);
   private readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
@@ -281,6 +286,8 @@ export class App {
     ),
   );
 
+  protected readonly activeActivity = activeActivityId;
+
   /** A click on the activity bar: switch the view; the active one collapses the sidebar. */
   protected selectView(id: string): void {
     const tab = tabOf(id);
@@ -289,7 +296,7 @@ export class App {
     else if (tab === "deliver") this.editor.openDeliver();
     else if (tab === "scripts") this.editor.openScripts();
     else if (tab === "settings") this.editor.openSettings();
-    else this.ui.selectView(id, SIDEBAR_VIEW_IDS);
+    else this.ui.selectView(id, SIDEBAR_VIEW_IDS, isTabView(this.editor.activeId()));
   }
   protected readonly minWidth = SIDEBAR_MIN_WIDTH;
   protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
@@ -318,17 +325,11 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots, this.azure);
           if (special) return { ...special, preview: !tab.pinned };
           const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
           const pane = this.pane(paneId);
-          const tabLabel = pane
-            ? snap.tabs.find((t) => t.tab_id === pane.tab_id)?.label
-            : undefined;
-          const workspace = pane
-            ? snap.spaces.find((w) => w.space_id === pane.space_id)?.label
-            : undefined;
-          const header = tabHeader(workspace, pane ? rowName(pane, tabLabel) : paneId);
+          const header = paneHeader(snap, pane, paneId);
           const view = paneViewItem(tab.paneId, header, this.editor);
           if (view) return view;
           const base = `${withMachine(header.title, pane?.machine)}${tab.pinned ? "" : " (preview)"}`;
@@ -339,7 +340,7 @@ export class App {
             preview: !tab.pinned,
             attention: ringing.has(tab.paneId),
             unread: unread.has(tab.paneId),
-            note: this.hostNote(pane),
+            note: hostNote(pane),
             title: tabMarks(base, pane, this.clock(), this.claudeLimits),
           };
         }),
@@ -470,10 +471,7 @@ export class App {
     void seedSpaceDefaults(this.bridge, this.ui);
   }
 
-  /**
-   * The pane and agent session the open output panel follows (`FlowFollow`: the active tab's agent,
-   * else another agent of its space); `null` when hidden or there is none to follow.
-   */
+  /** What the open output panel follows (`FlowFollow`); `null` when hidden or without an agent. */
   private readonly subagentTarget = computed(
     () => {
       const pane = this.ui.panelOpen() ? this.flowFollow.pane() : undefined;
@@ -762,19 +760,9 @@ export class App {
     }
   }
 
-  /** The space of the group's active tab when that is a space overview. */
-  protected spaceOf(group: EditorGroup): string | null {
-    return group.activeId === null ? null : spaceOfTab(group.activeId);
-  }
-
   /** A space closed in herdr: all its panes go, so their tabs close without a successor. */
   protected onSpaceClosed(paneIds: string[]): void {
     for (const id of paneIds) this.editor.closePane(id);
-  }
-
-  private hostNote(pane: Terminal | undefined): string | undefined {
-    const host = olderHost(pane);
-    return host ? olderHostNote(host) : undefined;
   }
 
   protected paneAction(paneId: string, action: string): void {
@@ -819,12 +807,7 @@ export class App {
   }
 
   protected onTabMenu(id: string, action: string): void {
-    if (action === "split-right") this.editor.split(id, "row");
-    else if (action === "split-down") this.editor.split(id, "column");
-    else if (action === "close") this.editor.close(id);
-    else if (action === "open-flow") this.editor.openFlow(id);
-    else if (action.startsWith("pane-") && tabKind(id) === "pane")
-      this.paneAction(id, action.slice("pane-".length));
+    runTabMenu(this.editor, id, action, (paneId, pick) => this.paneAction(paneId, pick));
   }
 
   /** The panes a group keeps mounted (#978). */
@@ -915,6 +898,8 @@ export class App {
   }
 
   protected readonly flowOf = ofActiveTab(flowPane);
+  protected readonly chatOf = ofActiveTab(chatPane);
+  protected readonly spaceOf = ofActiveTab(spaceOfTab);
   protected readonly changesOf = ofActiveTab(changesDir);
   protected readonly previewOf = ofActiveTab(previewPath);
   protected readonly paneEditorOf = ofActiveTab(paneEditorPane);
@@ -940,6 +925,15 @@ export class App {
       this.open(entry.pane);
       this.focusLeaf(entry.pane.tab_id, entry.pane.terminal_id);
     } else this.editor.openSpace(entry.spaceId);
+  }
+
+  /** "Show terminal" of a chat: the pane's tab, its leaf and the keyboard focus. */
+  protected showTerminal(paneId: string): void {
+    const pane = this.pane(paneId);
+    if (!pane) return;
+    this.open(pane);
+    this.focusLeaf(pane.tab_id, paneId);
+    focusTerminal(paneId);
   }
 
   /** Opens the next blocked pane after the active one. */

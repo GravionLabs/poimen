@@ -618,13 +618,9 @@ impl Backend for PoimenBackend {
 
     fn agent_transcript(
         &self,
-        terminal_id: &str,
-        follower: &str,
-        restart: bool,
+        request: &wire::AgentTranscript,
     ) -> Result<wire::AgentTranscriptResult, String> {
-        self.client
-            .agent_transcript(terminal_id, follower, restart)
-            .map_err(text)
+        self.client.agent_transcript_with(request).map_err(text)
     }
 
     fn open_stream(
@@ -2037,7 +2033,7 @@ mod tests {
         let info = backend.info().unwrap();
         assert_eq!(
             (info.version.as_str(), info.protocol, info.supported),
-            ("0.9.0", Some(15), 15)
+            ("0.9.0", Some(16), 16)
         );
     }
 

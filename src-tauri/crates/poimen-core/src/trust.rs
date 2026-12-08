@@ -219,6 +219,7 @@ pub fn gate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     const ROOT: &str = "/work/app";
     const FILE: &str = r#"{
@@ -391,13 +392,11 @@ mod tests {
 
     #[test]
     fn read_loads_both_files() {
-        let dir = std::env::temp_dir().join(format!("poimen-trust-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestDir::new("poimen-trust-");
         std::fs::create_dir_all(dir.join(".poimen")).unwrap();
         std::fs::write(dir.join(PROJECT_FILE), r#"{"setup":"make"}"#).unwrap();
         let s = Sources::read(&dir.to_string_lossy());
         assert_eq!(s.project.unwrap().1, r#"{"setup":"make"}"#);
         assert!(s.legacy.is_none());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

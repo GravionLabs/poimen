@@ -173,7 +173,10 @@ pub fn list_worktrees(dir: &str) -> Result<Vec<Checkout>, String> {
     Ok(
         parse_worktrees(&git(&root, &["worktree", "list", "--porcelain"])?)
             .into_iter()
-            .map(|(path, branch)| Checkout { path, branch })
+            .map(|(path, branch)| Checkout {
+                path: listed_path(&path),
+                branch,
+            })
             .collect(),
     )
 }
@@ -320,11 +323,7 @@ pub enum CleanupMode {
 
 /// The command that removes a worktree (and its branch) by hand.
 pub fn manual_command(path: &str, branch: &str) -> String {
-    format!(
-        "git worktree remove {} && git branch -d {}",
-        crate::tasks::shell_quote(path),
-        crate::tasks::shell_quote(branch)
-    )
+    crate::worktree_names::manual_command(path, branch, cfg!(windows))
 }
 
 /// The spaces in `worktree`: those with all their terminals in it (or, without terminals, whose
@@ -455,6 +454,7 @@ pub fn cleanup(
     let mut report = CleanupReport::default();
     for (path, branch) in listed {
         let Some(branch) = branch else { continue };
+        let path = listed_path(&path);
         let Some(pr) = merged.iter().find(|p| p.branch == branch) else {
             continue;
         };
@@ -672,9 +672,7 @@ pub fn cleanup_merged(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static N: AtomicU32 = AtomicU32::new(0);
+    use crate::test_dir::TestDir;
 
     fn run(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
@@ -694,22 +692,17 @@ mod tests {
 
     struct Fixture {
         base: PathBuf,
+        _dir: TestDir,
         repo: PathBuf,
     }
 
     impl Fixture {
         /// A bare `origin` with branch `main` (and `release/next` when asked) and a clone `app`.
         fn new(release_next: bool) -> Self {
-            let base = std::env::temp_dir().join(format!(
-                "poimen-wt-{}-{}",
-                std::process::id(),
-                N.fetch_add(1, Ordering::SeqCst)
-            ));
-            let _ = std::fs::remove_dir_all(&base);
-            std::fs::create_dir_all(&base).unwrap();
+            let dir = TestDir::new("poimen-wt-");
             // Windows canonicalizes to `\\?\C:\...`, which git reads as a host name.
             let base = PathBuf::from(
-                base.canonicalize()
+                dir.canonicalize()
                     .unwrap()
                     .to_string_lossy()
                     .trim_start_matches(r"\\?\"),
@@ -736,7 +729,11 @@ mod tests {
             }
             run(&base, &["clone", origin.to_str().unwrap(), "app"]);
             let repo = base.join("app");
-            Self { base, repo }
+            Self {
+                base,
+                _dir: dir,
+                repo,
+            }
         }
 
         fn issue() -> Issue {
@@ -754,12 +751,6 @@ mod tests {
                 "{type}/{nr}-{slug}",
                 "../{repo}-{nr}",
             )
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 

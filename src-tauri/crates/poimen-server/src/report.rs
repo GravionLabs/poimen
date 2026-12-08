@@ -379,7 +379,8 @@ mod tests {
 
     #[test]
     fn without_a_server_the_report_exits_zero() {
-        let socket = std::env::temp_dir().join("poimen-no-such-server/server.sock");
+        let dir = crate::test_dir::TestDir::new("report");
+        let socket = dir.join("no-such-server/server.sock");
         assert_eq!(run(&a(&["limits"]), None, socket, WINDOWS.as_bytes()), 0);
     }
 

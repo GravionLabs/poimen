@@ -1,6 +1,7 @@
-//! Install or update `poimen-server` on a Linux machine after a confirmation (ADR 0013, #865),
+//! Install or update `poimen-server` on a Linux or macOS machine after a confirmation (ADR 0013, #865),
 //! with the `poimen-pty-host` it starts its terminals in and the `agent-scripts` runner a script
-//! pane runs (ADR 0019, #1316): the three binaries of the release archive.
+//! pane runs (ADR 0019, #1316), and the `poimen` console when the release archive holds it
+//! (#1018; an older archive installs the other three and leaves an existing console alone).
 //!
 //! Two phases, split by the user's confirmation:
 //!
@@ -20,7 +21,7 @@ use std::io;
 use std::process::Stdio;
 use std::sync::Mutex;
 
-use poimen_client::protocol::{CHANNEL, PROTOCOL_VERSION};
+use poimen_client::protocol::{CHANNEL, Channel, PROTOCOL_VERSION};
 use poimen_core::gui_path;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -39,6 +40,9 @@ const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
 /// The staging directory of an install, inside the target directory (same file system for `mv`).
 const STAGE: &str = "\"$HOME/.local/bin/.poimen-install\"";
 const DIR: &str = "\"$HOME/.local/bin\"";
+
+/// The line the verify step prints before the console's `--version`, only when one is staged.
+const CONSOLE_MARKER: &str = "staged-console";
 
 /// The result of a command on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,7 +126,7 @@ pub struct Plan {
     pub version: String,
     /// `stable` or `rc`.
     pub channel: &'static str,
-    /// `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`.
+    /// `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` or `aarch64-apple-darwin`.
     pub target: &'static str,
     pub archive: String,
     pub origin: String,
@@ -134,6 +138,8 @@ pub struct Plan {
     pub host: String,
     /// The `agent-scripts` runner (`agent-scripts-rc` on rc).
     pub agent_scripts: String,
+    /// The `poimen` console (`poimen-rc` on rc), installed when the archive holds it.
+    pub console: String,
     /// The `poimen-server` already on the machine's `PATH`, when there is one.
     pub existing: Option<String>,
     pub steps: Vec<PlanStep>,
@@ -162,8 +168,9 @@ pub fn target_of(uname: &str) -> Result<&'static str, String> {
     match uname.split_whitespace().collect::<Vec<_>>().as_slice() {
         ["Linux", "x86_64"] => Ok("x86_64-unknown-linux-musl"),
         ["Linux", "aarch64" | "arm64"] => Ok("aarch64-unknown-linux-musl"),
+        ["Darwin", "arm64"] => Ok("aarch64-apple-darwin"),
         _ => Err(format!(
-            "poimen installs the server only on Linux x86_64 and aarch64; this machine reports {:?}",
+            "poimen installs the server only on Linux (x86_64, aarch64) and macOS (arm64); this machine reports {:?}",
             uname.trim()
         )),
     }
@@ -192,8 +199,35 @@ fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
+/// The file names of a channel's binaries in the release archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Names {
+    server: String,
+    host: String,
+    agent_scripts: String,
+    /// Optional in the archive.
+    console: String,
+}
+
+impl Names {
+    fn of(channel: Channel) -> Self {
+        Self {
+            server: channel.named("poimen-server"),
+            host: channel.named("poimen-pty-host"),
+            agent_scripts: channel.named("agent-scripts"),
+            console: channel.named("poimen"),
+        }
+    }
+}
+
 /// The steps with their exact commands for this channel's binaries.
-fn steps(server: &str, host: &str, scripts: &str) -> Vec<PlanStep> {
+fn steps(names: &Names) -> Vec<PlanStep> {
+    let Names {
+        server,
+        host,
+        agent_scripts: scripts,
+        console,
+    } = names;
     vec![
         PlanStep {
             id: "mkdir",
@@ -209,14 +243,14 @@ fn steps(server: &str, host: &str, scripts: &str) -> Vec<PlanStep> {
             id: "verify",
             label: "Check the staged binaries (--version)",
             command: format!(
-                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version"
+                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
             ),
         },
         PlanStep {
             id: "move",
             label: "Move them into place",
             command: format!(
-                "mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
+                "{{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
             ),
         },
         PlanStep {
@@ -238,10 +272,8 @@ pub fn prepare(
     if let Some(why) = unavailable(version) {
         return Err(why);
     }
-    let server = CHANNEL.named("poimen-server");
-    let host = CHANNEL.named("poimen-pty-host");
-    let agent_scripts = CHANNEL.named("agent-scripts");
-    let probe = format!("uname -sm; command -v {server} || true");
+    let names = Names::of(CHANNEL);
+    let probe = format!("uname -sm; command -v {} || true", names.server);
     let out = remote
         .run(&machine.ssh, &format!("sh -c {}", quote(&probe)), None)
         .map_err(|e| e.to_string())?;
@@ -283,10 +315,11 @@ pub fn prepare(
         sha256,
         size: bytes.len(),
         dir: "~/.local/bin",
-        steps: steps(&server, &host, &agent_scripts),
-        server,
-        host,
-        agent_scripts,
+        steps: steps(&names),
+        server: names.server,
+        host: names.host,
+        agent_scripts: names.agent_scripts,
+        console: names.console,
         existing,
     };
     Ok(Prepared {
@@ -380,7 +413,8 @@ pub fn run(
 }
 
 /// The staged server must report the app's version and protocol, the host its version, the
-/// runner a version of its own (the tag of the git dependency, not the app's).
+/// runner a version of its own (the tag of the git dependency, not the app's). A staged console,
+/// announced by [`CONSOLE_MARKER`] after them, must report the app's version.
 fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> {
     let mut lines = text.lines();
     let server = lines.next().unwrap_or("");
@@ -404,6 +438,16 @@ fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> 
             "{} reports {scripts:?}, expected `agent-scripts <version>`; the old files stay",
             plan.agent_scripts
         ));
+    }
+    if lines.next() == Some(CONSOLE_MARKER) {
+        let console = lines.next().unwrap_or("");
+        // The console calls itself `poimen` on every channel.
+        if console != format!("poimen {version}") {
+            return Err(format!(
+                "{} reports {console:?}, expected `poimen {version}`; the old files stay",
+                plan.console
+            ));
+        }
     }
     Ok(())
 }

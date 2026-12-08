@@ -15,6 +15,7 @@ import {
   FILE_TEXTS,
   HARNESSES,
   MAIN_CALLS,
+  MAIN_ENTRIES,
   MILESTONES,
   OPEN_ISSUES,
   TOKENS,
@@ -70,6 +71,7 @@ export function createPoimenDemo(): DemoBackend {
     get_agent_actions: { actions: [] },
     agent_grants: { grants: [] },
     get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
+    remote_files_send: [],
     set_terminal_colors: null,
     set_source_roots: null,
     account_add: { dir: `${HOME}/.claude-work` },
@@ -103,7 +105,11 @@ export function createPoimenDemo(): DemoBackend {
     changes_file: CHANGED_FILE,
     changes_findings: { state: "none" },
     worktree_branches: [],
+    azure_pulls: { viewer: null, repos: [] },
+    azure_work_items: { projects: [] },
     scripts_watch: null,
+    bots_home_dir: HOME,
+    bots_create: { dir: `${HOME}/poimen-bots/build-watcher`, file: "build-watcher.md" },
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
     changes_pr_state: {
@@ -131,6 +137,7 @@ export function createPoimenDemo(): DemoBackend {
           ],
     }),
     limits_release: () => null,
+    limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
     changes_abort_operation: () => "",
@@ -178,6 +185,15 @@ export function createPoimenDemo(): DemoBackend {
           session,
           update: { kind: "list", agents: [] },
         });
+        if (args?.["mainEntries"]) {
+          const update = {
+            kind: "main_entries",
+            entries: MAIN_ENTRIES,
+            fresh: true,
+            truncated: false,
+          };
+          b.emit("subagents", { key: args["key"], session, update });
+        }
       }, 30);
       return true;
     },

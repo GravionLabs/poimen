@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::transcripts::{
-    self, Block, Entry, INPUT_LIMIT, MainCall, SubagentInfo, TEXT_LIMIT, Tailer, Update, Usage,
-    UsageSample, WatchHandle, is_safe_session_id, truncate,
+    self, Block, Entry, INPUT_LIMIT, MainCall, MainEntries, SubagentInfo, TEXT_LIMIT, Tailer,
+    Update, Usage, UsageSample, WatchHandle, is_safe_session_id, truncate,
 };
 
 /// `~/.copilot/session-state`.
@@ -150,6 +150,8 @@ pub struct Tracker {
     last_message: Option<String>,
     last_prompt: Option<String>,
     sent_last: (Option<String>, Option<String>),
+    /// Set when the follower asked for the messages of the main agent.
+    main_entries: Option<MainEntries>,
 }
 
 /// The usage record of one `events.jsonl` line of the main session: its event id and counts.
@@ -204,6 +206,78 @@ fn relevant(line: &str) -> bool {
         || line.contains("\"user.message\"")
 }
 
+/// The message an event is (a prompt, an answer, a tool result), if it is one.
+fn message(event: &Value) -> Option<Entry> {
+    let kind = text(event, "type");
+    let data = event.get("data").unwrap_or(&Value::Null);
+    let call_id = text(data, "toolCallId");
+    let entry = |role: &str, blocks: Vec<Block>| Entry {
+        uuid: text(event, "id").to_owned(),
+        role: role.to_owned(),
+        timestamp: event
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        blocks,
+        message_id: None,
+        model: None,
+        usage: None,
+    };
+    match kind {
+        "user.message" => {
+            let content = text(data, "content");
+            (!content.is_empty()).then(|| {
+                entry(
+                    "user",
+                    vec![Block::Text {
+                        text: truncate(content, TEXT_LIMIT),
+                    }],
+                )
+            })
+        }
+        "assistant.message" => {
+            let mut blocks = Vec::new();
+            let thinking = text(data, "reasoningText");
+            if !thinking.is_empty() {
+                blocks.push(Block::Thinking {
+                    text: truncate(thinking, TEXT_LIMIT),
+                });
+            }
+            let content = text(data, "content");
+            if !content.is_empty() {
+                blocks.push(Block::Text {
+                    text: truncate(content, TEXT_LIMIT),
+                });
+            }
+            let requests = data.get("toolRequests").and_then(Value::as_array);
+            for request in requests.into_iter().flatten() {
+                let id = text(request, "toolCallId");
+                let name = text(request, "name");
+                if id.is_empty() || name.is_empty() {
+                    continue;
+                }
+                let arguments = request.get("arguments").unwrap_or(&Value::Null);
+                let (name, input) = tool_call(name, arguments);
+                blocks.push(Block::ToolUse {
+                    id: id.to_owned(),
+                    name,
+                    input,
+                });
+            }
+            (!blocks.is_empty()).then(|| entry("assistant", blocks))
+        }
+        "tool.execution_complete" if !call_id.is_empty() => Some(entry(
+            "user",
+            vec![Block::ToolResult {
+                tool_use_id: call_id.to_owned(),
+                text: result_text(data),
+                is_error: data.get("success").and_then(Value::as_bool) == Some(false),
+            }],
+        )),
+        _ => None,
+    }
+}
+
 impl Tracker {
     /// `session_dir` holds `events.jsonl`.
     pub fn new(session_dir: &Path) -> Self {
@@ -220,13 +294,29 @@ impl Tracker {
             last_message: None,
             last_prompt: None,
             sent_last: (None, None),
+            main_entries: None,
+        }
+    }
+
+    /// Whether [`refresh`](Self::refresh) also gives the main agent's messages; set before the
+    /// first one.
+    pub fn set_main_entries(&mut self, on: bool) {
+        self.main_entries = on.then(MainEntries::default);
+        if on {
+            self.events.detect_replaced();
         }
     }
 
     /// Reads what the log gained; the updates are empty when nothing changed.
     pub fn refresh(&mut self) -> Vec<Update> {
         let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
-        for line in self.events.read_new() {
+        let lines = self.events.read_new();
+        if self.events.restarted()
+            && let Some(main) = &mut self.main_entries
+        {
+            main.restart();
+        }
+        for line in lines {
             if !relevant(&line) {
                 continue;
             }
@@ -276,6 +366,7 @@ impl Tracker {
                 last_prompt: self.last_prompt.clone(),
             });
         }
+        updates.extend(self.main_entries.as_mut().and_then(MainEntries::take));
         updates
     }
 
@@ -323,6 +414,13 @@ impl Tracker {
             } else if kind == "user.message" && !text(data, "content").trim().is_empty() {
                 self.last_prompt = Some(truncate(text(data, "content"), TEXT_LIMIT));
             }
+            // An event that names the call that spawned it is a subagent's, even without an `agentId`.
+            if text(data, "parentToolCallId").is_empty()
+                && let Some(main) = &mut self.main_entries
+                && let Some(entry) = message(event)
+            {
+                main.push(entry);
+            }
             self.apply_main(kind, data, call_id, timestamp);
             return;
         };
@@ -355,69 +453,7 @@ impl Tracker {
             self.spawned_by
                 .insert(call_id.to_owned(), agent_id.to_owned());
         }
-        let entry = |role: &str, blocks: Vec<Block>| Entry {
-            uuid: text(event, "id").to_owned(),
-            role: role.to_owned(),
-            timestamp: timestamp.clone(),
-            blocks,
-            message_id: None,
-            model: None,
-            usage: None,
-        };
-        let message = match kind {
-            "user.message" => {
-                let content = text(data, "content");
-                (!content.is_empty()).then(|| {
-                    entry(
-                        "user",
-                        vec![Block::Text {
-                            text: truncate(content, TEXT_LIMIT),
-                        }],
-                    )
-                })
-            }
-            "assistant.message" => {
-                let mut blocks = Vec::new();
-                let thinking = text(data, "reasoningText");
-                if !thinking.is_empty() {
-                    blocks.push(Block::Thinking {
-                        text: truncate(thinking, TEXT_LIMIT),
-                    });
-                }
-                let content = text(data, "content");
-                if !content.is_empty() {
-                    blocks.push(Block::Text {
-                        text: truncate(content, TEXT_LIMIT),
-                    });
-                }
-                let requests = data.get("toolRequests").and_then(Value::as_array);
-                for request in requests.into_iter().flatten() {
-                    let id = text(request, "toolCallId");
-                    let name = text(request, "name");
-                    if id.is_empty() || name.is_empty() {
-                        continue;
-                    }
-                    let arguments = request.get("arguments").unwrap_or(&Value::Null);
-                    let (name, input) = tool_call(name, arguments);
-                    blocks.push(Block::ToolUse {
-                        id: id.to_owned(),
-                        name,
-                        input,
-                    });
-                }
-                (!blocks.is_empty()).then(|| entry("assistant", blocks))
-            }
-            "tool.execution_complete" if !call_id.is_empty() => Some(entry(
-                "user",
-                vec![Block::ToolResult {
-                    tool_use_id: call_id.to_owned(),
-                    text: result_text(data),
-                    is_error: data.get("success").and_then(Value::as_bool) == Some(false),
-                }],
-            )),
-            _ => None,
-        };
-        if let Some(message) = message {
+        if let Some(message) = message(event) {
             entries
                 .entry(agent_id.to_owned())
                 .or_default()
@@ -481,9 +517,19 @@ pub fn watch(
     session_dir: &Path,
     emit: impl Fn(Update) + Send + 'static,
 ) -> Result<WatchHandle, String> {
+    watch_with(session_dir, false, emit)
+}
+
+/// [`watch`], with the messages of the main agent when `main_entries` is set.
+pub fn watch_with(
+    session_dir: &Path,
+    main_entries: bool,
+    emit: impl Fn(Update) + Send + 'static,
+) -> Result<WatchHandle, String> {
     let dir = session_dir.canonicalize().map_err(|e| e.to_string())?;
     let file = dir.join(EVENTS);
     let mut tracker = Tracker::new(&dir);
+    tracker.set_main_entries(main_entries);
     transcripts::watch_dir(&dir, move |p| p == file, move || tracker.refresh(), emit)
 }
 

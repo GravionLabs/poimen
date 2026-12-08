@@ -152,6 +152,32 @@ describe("UiState", () => {
   });
 });
 
+describe("collapsed repositories of the GitHub views (#1829)", () => {
+  it("starts expanded and stores each collapsed repository", () => {
+    const storage = fakeStorage();
+    const state = stateOn(storage);
+    expect(state.collapsedRepos().size).toBe(0);
+    state.setRepoCollapsed("GravionLabs/poimen", true);
+    state.setRepoCollapsed("GravionLabs/helix", true);
+    state.setRepoCollapsed("GravionLabs/helix", false);
+    expect(JSON.parse(storage.data.get(UI_STATE_KEY)!).collapsedRepos).toEqual([
+      "GravionLabs/poimen",
+    ]);
+  });
+
+  it("restores the collapsed repositories on the next start", () => {
+    const state = stateOn(fakeStorage('{"collapsedRepos":["GravionLabs/poimen",""]}'));
+    expect([...state.collapsedRepos()]).toEqual(["GravionLabs/poimen"]);
+  });
+
+  it("keeps the collapsed issue numbers of a repository and drops empty lists", () => {
+    const state = stateOn(
+      fakeStorage('{"collapsedIssues":{"GravionLabs/poimen":[3,"x",7],"GravionLabs/helix":[]}}'),
+    );
+    expect(state.collapsedIssues()).toEqual({ "GravionLabs/poimen": [3, 7] });
+  });
+});
+
 describe("editor state persistence", () => {
   it("round-trips the editor area next to the layout", () => {
     const storage = fakeStorage();
@@ -194,6 +220,13 @@ describe("view switching", () => {
     expect(state.sidebarCollapsed()).toBe(true);
     state.selectView("spaces", VIEWS);
     expect(state.sidebarCollapsed()).toBe(false);
+  });
+
+  it("keeps the sidebar open on a click on the active view while a tab view shows", () => {
+    const state = stateOn(fakeStorage());
+    state.selectView("spaces", VIEWS, true);
+    expect(state.sidebarCollapsed()).toBe(false);
+    expect(state.activeView()).toBe("spaces");
   });
 
   it("shows another view while the sidebar is collapsed", () => {

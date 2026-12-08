@@ -2,7 +2,8 @@ import { canMarkUnread } from "./core/attention";
 import { olderHost, supportsFlow, type Terminal } from "./core/snapshot";
 import type { ShortcutAction } from "./core/shortcuts";
 import type { TabBarMenuItem } from "./ui/helix-candidates/tab-bar/tab-bar";
-import { tabKind } from "./core/editor-tabs";
+import { tabKind, type EditorTabs } from "./core/editor-tabs";
+import { chatTab } from "./core/chat-tab-id";
 import { PANE_EDITOR_REMOTE_REASON, paneEditorUnavailable } from "./core/pane-editor";
 
 /** What the tab menu needs from the app. */
@@ -35,6 +36,11 @@ export function tabMenuItems(single: boolean, ctx: TabMenuContext): TabBarMenuIt
       appliesTo: (id) => isPane(id) && supportsFlow(ctx.pane(id)),
     },
     {
+      action: "open-chat",
+      label: "Open as chat",
+      appliesTo: (id) => isPane(id) && supportsFlow(ctx.pane(id)),
+    },
+    {
       action: "pane-open-editor",
       label: "Open editor",
       shortcut: ctx.shortcut("openPaneEditor"),
@@ -64,4 +70,20 @@ export function tabMenuItems(single: boolean, ctx: TabMenuContext): TabBarMenuIt
     },
     { action: "pane-close", label: "Close pane..." },
   ];
+}
+
+/** Runs a pick of that menu; `paneAction` gets the entries that act on the pane itself. */
+export function runTabMenu(
+  editor: Pick<EditorTabs, "split" | "close" | "openFlow" | "openPinned">,
+  id: string,
+  action: string,
+  paneAction: (id: string, action: string) => void,
+): void {
+  if (action === "split-right") editor.split(id, "row");
+  else if (action === "split-down") editor.split(id, "column");
+  else if (action === "close") editor.close(id);
+  else if (action === "open-flow") editor.openFlow(id);
+  else if (action === "open-chat") editor.openPinned(chatTab(id));
+  else if (action.startsWith("pane-") && tabKind(id) === "pane")
+    paneAction(id, action.slice("pane-".length));
 }

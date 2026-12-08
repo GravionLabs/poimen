@@ -7,7 +7,7 @@ import {
   parseEventColumns,
   type EventColumn,
 } from "./event-columns";
-import { EXPANDED_RUNS_LIMIT, parseKeys, withKey } from "./key-sets";
+import { EXPANDED_RUNS_LIMIT, parseIssueNumbers, parseKeys, withKey } from "./key-sets";
 import { PaneEditorLayouts, parsePaneEditors, type StoredPaneEditor } from "./pane-editor-layouts";
 import { parseLineComments, type CommentSet } from "./line-comments-state";
 import { parseOnboarding, setupDue, type OnboardingState } from "./onboarding-state";
@@ -124,6 +124,8 @@ export interface LayoutState {
   expandedRuns?: string[];
   /** Keys (`owner/repo#title`) of the expanded milestones of the Runs overview (#585). */
   expandedMilestones?: string[];
+  /** The repositories (`owner/name`) whose groups of the GitHub views are collapsed (#1829). */
+  collapsedRepos?: string[];
   /** The user answered "Not now" to the offer to install the agent hooks of the poimen backend. */
   hooksOfferDismissed?: boolean;
   /** Agents whose hooks were seen installed; a dismissed offer returns when one goes missing. */
@@ -195,6 +197,7 @@ export function parseLayout(raw: string | null): LayoutState {
       expandedRunGroups,
       expandedRuns,
       expandedMilestones,
+      collapsedRepos,
       hooksOfferDismissed,
       hooksSeen,
       defaultsSeeded,
@@ -224,19 +227,10 @@ export function parseLayout(raw: string | null): LayoutState {
     if (flowDirection === "TB" || flowDirection === "LR") state.flowDirection = flowDirection;
     const columns = parseEventColumns(eventColumns);
     if (columns) state.eventColumns = columns;
-    if (
-      typeof collapsedIssues === "object" &&
-      collapsedIssues !== null &&
-      !Array.isArray(collapsedIssues)
-    ) {
-      const entries = Object.entries(collapsedIssues)
-        .map(([repo, nrs]): [string, number[]] => [
-          repo,
-          Array.isArray(nrs) ? nrs.filter((n): n is number => Number.isInteger(n)) : [],
-        ])
-        .filter(([, nrs]) => nrs.length > 0);
-      if (entries.length) state.collapsedIssues = Object.fromEntries(entries);
-    }
+    const issues = parseIssueNumbers(collapsedIssues);
+    if (issues) state.collapsedIssues = issues;
+    const repos = parseKeys(collapsedRepos);
+    if (repos) state.collapsedRepos = repos;
     if (typeof settingsPage === "string" && settingsPage) state.settingsPage = settingsPage;
     if (taskMachine && typeof taskMachine === "object" && !Array.isArray(taskMachine)) {
       const clean = Object.fromEntries(
@@ -396,6 +390,8 @@ export class UiState {
   readonly expandedMilestones = signal<ReadonlySet<string>>(
     new Set(this.initial.expandedMilestones ?? []),
   );
+  /** The repositories whose groups of the GitHub views are collapsed (#1829); expanded by default. */
+  readonly collapsedRepos = signal<ReadonlySet<string>>(new Set(this.initial.collapsedRepos ?? []));
   /** Whether the hooks offer was declined; it is not shown again. */
   readonly hooksOfferDismissed = signal(this.initial.hooksOfferDismissed === true);
   /** Agents whose hooks were seen installed (persisted). */
@@ -505,6 +501,11 @@ export class UiState {
   /** Expands or collapses a timeline line (a run) of the Runs view. */
   setRunExpanded(key: string, expanded: boolean): void {
     this.expandedRuns.set(withKey(this.expandedRuns(), key, expanded));
+    this.save();
+  }
+
+  setRepoCollapsed(repo: string, collapsed: boolean): void {
+    this.collapsedRepos.set(withKey(this.collapsedRepos(), repo, collapsed));
     this.save();
   }
 
@@ -709,11 +710,11 @@ export class UiState {
 
   /**
    * A click on a view of the activity bar: the active view collapses the sidebar, any other view
-   * (also while collapsed) shows it. `known` are the valid view ids; an unknown id is ignored.
+   * (also while collapsed) shows it; `keepOpen` (a tab view shows) never collapses. `known` are the valid view ids; an unknown id is ignored.
    */
-  selectView(id: string, known: readonly string[]): void {
+  selectView(id: string, known: readonly string[], keepOpen = false): void {
     if (!known.includes(id)) return;
-    if (id === this.activeView() && !this.sidebarCollapsed()) {
+    if (id === this.activeView() && !this.sidebarCollapsed() && !keepOpen) {
       this.sidebarCollapsed.set(true);
     } else {
       this.activeView.set(id);
@@ -780,6 +781,7 @@ export class UiState {
       settingsCollapsed: this.settingsCollapsed().size ? [...this.settingsCollapsed()] : undefined,
       expandedRunGroups: this.expandedRunGroups().size ? [...this.expandedRunGroups()] : undefined,
       expandedRuns: this.expandedRuns().size ? [...this.expandedRuns()] : undefined,
+      collapsedRepos: this.collapsedRepos().size ? [...this.collapsedRepos()] : undefined,
       expandedMilestones: this.expandedMilestones().size
         ? [...this.expandedMilestones()]
         : undefined,

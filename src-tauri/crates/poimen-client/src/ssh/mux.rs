@@ -322,8 +322,8 @@ mod tests {
     #[test]
     fn a_directory_is_created_private_and_a_wide_one_is_refused() {
         use std::os::unix::fs::PermissionsExt;
-        let base = std::env::temp_dir().join(format!("poimen-mux-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let tmp = tempfile::TempDir::new().unwrap();
+        let base = tmp.path().join("mux");
         let uid = current_uid().unwrap();
         assert_eq!(ensure_dir(&base, uid).unwrap(), base);
         assert_eq!(
@@ -332,14 +332,13 @@ mod tests {
         );
         std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(ensure_dir(&base, uid).is_err());
-        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[cfg(unix)]
     #[test]
     fn only_a_socket_file_is_removed_as_stale() {
-        let base = std::env::temp_dir().join(format!("poimen-mux-rm-{}", std::process::id()));
-        std::fs::create_dir_all(&base).unwrap();
+        let tmp = tempfile::TempDir::new().unwrap();
+        let base = tmp.path();
         let file = base.join("plain");
         std::fs::write(&file, b"x").unwrap();
         assert!(!remove_stale(&file));
@@ -348,6 +347,5 @@ mod tests {
         let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         assert!(remove_stale(&sock));
         assert!(!sock.exists());
-        std::fs::remove_dir_all(&base).unwrap();
     }
 }

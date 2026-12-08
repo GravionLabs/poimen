@@ -11,6 +11,7 @@ import { qualifyId, type Snapshot } from "./snapshot";
 import { TauriBridge } from "./tauri";
 import { UI_STORAGE, UiState } from "./ui-state";
 import { tauri } from "./tauri.mock";
+import { StartGate } from "./start-gate";
 
 let injector: Injector;
 
@@ -72,6 +73,7 @@ describe("TaskStarter", () => {
       providers: [
         testMessages(),
         TauriBridge,
+        StartGate,
         SpacesStore,
         Machines,
         { provide: RemoteSpaces, useFactory: () => fakeRemote },
@@ -269,6 +271,41 @@ describe("TaskStarter", () => {
     ]);
   });
 
+  describe("start gate (#1804)", () => {
+    const GATE = "Claude 5h at 86 %, resets 09:50";
+    const CREATES = [
+      "task_worktree",
+      "create_space",
+      "task_tab",
+      "machine_repo_ensure",
+      "machine_worktree_create",
+      "machine_create_space",
+    ];
+
+    it.each([undefined, "dev"])("a cancel creates nothing (machine %s)", async (machine) => {
+      tauri.answer("limits_start_gate", () => GATE);
+      const gate = injector.get(StartGate);
+      const done = starter.run("/work/app", { ...CHOICE, machine });
+      await vi.waitFor(() => expect(gate.current()?.reasons).toEqual([GATE]));
+      gate.current()!.answer(false);
+      expect(await done).toBe(false);
+      for (const command of CREATES) expect(tauri.calls(command)).toEqual([]);
+      expect(tauri.calls("limits_start_gate")).toEqual([
+        { program: "claude", account: null, machine: machine ?? null },
+      ]);
+    });
+
+    it("starts as before after a yes", async () => {
+      tauri.answer("limits_start_gate", () => GATE);
+      const gate = injector.get(StartGate);
+      const done = starter.run("/work/app", CHOICE);
+      await vi.waitFor(() => expect(gate.current()).not.toBeNull());
+      gate.current()!.answer(true);
+      expect(await done).toBe(true);
+      expect(tauri.calls("create_space")).toHaveLength(1);
+    });
+  });
+
   describe("on a machine", () => {
     const REMOTE: TaskChoice = { ...CHOICE, machine: "dev" };
 
@@ -417,6 +454,7 @@ describe("TaskStarter", () => {
       providers: [
         testMessages(),
         TauriBridge,
+        StartGate,
         SpacesStore,
         Machines,
         { provide: RemoteSpaces, useFactory: () => fakeRemote },
@@ -453,6 +491,7 @@ describe("TaskStarter without an issue", () => {
       providers: [
         testMessages(),
         TauriBridge,
+        StartGate,
         SpacesStore,
         Machines,
         { provide: RemoteSpaces, useFactory: () => fakeRemote },
@@ -574,6 +613,7 @@ describe("TaskStarter multi-repo task", () => {
       providers: [
         testMessages(),
         TauriBridge,
+        StartGate,
         SpacesStore,
         Machines,
         { provide: RemoteSpaces, useFactory: () => fakeRemote },

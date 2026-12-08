@@ -17,13 +17,13 @@ pub(crate) mod terminals;
 pub(crate) mod transcripts;
 
 use crate::{
-    accounts, agent_grants, agent_scripts_bin, agent_session, agent_settings, changes_content,
-    changes_files, changes_git, commit_message, deliver_command, deliver_start, editor, file_ops,
-    file_preview, file_write, files, hooks, layout_file, limits, notify_settings, pane_commands,
-    paste, project, pull_request, quit, remote_source, repo_groups, schedules, scripts,
-    server_auto_restart, server_paths, settings_write, setup_checks, skill_stubs, snippets,
-    source_roots, space_create, space_status, stream_commands, task_start, terminal_colors,
-    terminal_resources, updater, worktree_commands,
+    accounts, agent_grants, agent_scripts_bin, agent_session, agent_settings, bots,
+    changes_content, changes_files, changes_git, commit_message, deliver_command, deliver_start,
+    editor, file_ops, file_preview, file_write, files, hooks, layout_file, limits, notify_settings,
+    pane_commands, paste, project, pull_request, quit, remote_files, remote_source, repo_groups,
+    schedules, scripts, server_auto_restart, server_paths, settings_write, setup_checks,
+    skill_stubs, snippets, source_roots, space_create, space_status, stream_commands, task_start,
+    terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -74,6 +74,7 @@ commands! {
         app::ensure_backend,
         limits::limits_get,
         limits::limits_release,
+        limits::limits_start_gate,
         setup_checks::local_check,
         quit::quit_and_stop_server,
         app::restart_server,
@@ -130,6 +131,8 @@ commands! {
     }
     // GitHub views and the task picker (github.md).
     github {
+        github::azure_pulls,
+        github::azure_work_items,
         github::branch_pulls,
         pull_request::github_check_log,
         github::github_issue_action,
@@ -175,6 +178,8 @@ commands! {
     // Agent scripts and their schedules (agents-and-hooks.md).
     scripts {
         agent_scripts_bin::agent_scripts_program,
+        bots::bots_create,
+        bots::bots_home_dir,
         schedules::schedules_ack_alerts,
         schedules::schedules_alerts,
         schedules::schedules_list,
@@ -292,6 +297,7 @@ commands! {
         terminals::pane_restart,
         terminals::pane_split,
         paste::paste_image,
+        remote_files::remote_files_send,
         terminal_colors::set_terminal_colors,
         terminals::tab_close,
         terminals::tab_focus,

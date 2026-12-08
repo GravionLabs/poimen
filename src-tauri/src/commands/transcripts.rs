@@ -13,6 +13,7 @@ use crate::{
 /// Starts following the subagent transcripts of the Claude Code or GitHub Copilot CLI agent in
 /// `terminal_id` (replacing the previous watch); updates arrive as `subagents` events. `false` when the
 /// pane has no such session or its transcript is not found; nothing is watched then. Read-only.
+/// `main_entries` (off when absent) adds the messages of the main agent.
 #[tauri::command]
 pub(crate) async fn subagents_watch(
     app: AppHandle,
@@ -21,7 +22,9 @@ pub(crate) async fn subagents_watch(
     watch: State<'_, SubagentWatch>,
     key: String,
     terminal_id: String,
+    main_entries: Option<bool>,
 ) -> Result<bool, String> {
+    let main_entries = main_entries.unwrap_or(false);
     let generation = watch.0.lock().map_err(|e| e.to_string())?.begin(&key);
     // The transcript files of a machine's agent are on that machine: its server reads them
     // (#698). A remote pane is never looked up in the local `~/.claude` or `~/.copilot` (#693).
@@ -29,10 +32,11 @@ pub(crate) async fn subagents_watch(
         let routed = machines.route_connected(backend.inner(), &terminal_id)?;
         let (follower, key_for_poll) = (key.clone(), key.clone());
         let started = tauri::async_runtime::spawn_blocking(move || {
-            remote_transcripts::start(
+            remote_transcripts::start_with(
                 routed.backend,
                 &routed.id,
                 &key_for_poll,
+                main_entries,
                 remote_transcripts::INTERVAL,
                 move |session, update| {
                     let event = json!({ "key": follower, "session": session, "update": update });
@@ -82,10 +86,10 @@ pub(crate) async fn subagents_watch(
     };
     let handle = match agent {
         agent_session::TranscriptAgent::Claude => {
-            Box::new(transcripts::watch(&dir, &session, emit)?) as FollowHandle
+            Box::new(transcripts::watch_with(&dir, &session, main_entries, emit)?) as FollowHandle
         }
         agent_session::TranscriptAgent::Copilot => {
-            Box::new(copilot::watch(&dir, emit)?) as FollowHandle
+            Box::new(copilot::watch_with(&dir, main_entries, emit)?) as FollowHandle
         }
     };
     let mut watches = watch.0.lock().map_err(|e| e.to_string())?;

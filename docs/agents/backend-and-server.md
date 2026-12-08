@@ -183,4 +183,49 @@ The compatibility is not covered for a release more than one behind.
 - Start gate (ADR 0033, #1510): `poimen-core/src/limit_gate.rs` (`start_gate`, pure) refuses a start at the threshold of a window of the account, with the window, use and reset time; no reading, one with an error or one older than 30 minutes allows it and the caller logs it.
   Callers: MCP `start_agent` (`poimen-console/src/mcp/limit_gate.rs`, over `limits.get`, before anything is asked or created; an older server has no gate; logs to stderr) and the scheduler (`Shared::start_gate`: a script of harness `claude` or `copilot`, a command whose program is one of them; the due time is skipped with the reason, logs to `server.log`).
   Both start on the `default` account; a program other than `claude` is never gated.
-  Not gated: app starts, `prompt_agent`, and the scripts of remote machines, which an app starts.
+  App starts and `prompt_agent` use the same gate (#1804; `settings.md`, `console.md`), also for named accounts.
+  Not gated: the scripts of remote machines, which an app starts.
+
+## PTY byte path: measurement (#1615)
+
+Output and input travel as base64 inside JSON lines on both hops (`encode_bytes`/`decode_bytes` in `poimen-protocol`), and this section records what that costs under a flood.
+The measurement is local only, on one Linux machine with 16 CPUs; ssh and other machines are not measured.
+Repeat it with `scripts/pty-flood-bench.sh [server-binary]`, which starts a separate `poimen-server` on its own socket, state and home directories and never touches the installed server.
+Its client is `scripts/pty-flood-bench.mjs`, a Node stand-in for the app: it buffers the raw records in the timed window and decodes them after it, so its CPU is the receive cost only, and the Rust client and the app's Tauri Channel are not measured by it.
+Settings: `SIZE_MIB` (default 100), `RUNS` (default 3), `PROFILE_BIN` (an unstripped build, for `perf`).
+The share of the codec in the CPU is timed by `cargo run --release --manifest-path scripts/codec-share/Cargo.toml` (see below), since `perf` is not available here.
+Throughput is the bytes received over the window, not the file size: a run that loses output shows the lower figure.
+The flood is `cat` of a text file in one terminal; the client attaches in control mode and the timed window runs from the input that starts `cat` to `terminal.exited`.
+Each CPU figure is the process's CPU time over the window, sampled every 20 ms.
+
+Results of the release build of 0.55.0 (protocol 16), 100 MiB file, load average 5.9 to 6.5 at the start of the runs (re-run after the throughput fix; the first table is not kept):
+
+| path | MiB/s | server CPU s | host CPU s | bridge CPU s | client CPU s | bytes received of 104 857 600 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unix socket, run 1 | 19.5 | 8.17 | 0.65 | - | 0.43 | 82.8 MB, 3 gap markers |
+| Unix socket, run 2 | 19.7 | 7.79 | 0.69 | - | 0.43 | 76.7 MB, 3 gap markers |
+| Unix socket, run 3 | 20.5 | 7.88 | 0.64 | - | 0.42 | 80.9 MB, 2 gap markers |
+| `poimen-server stdio` | 20.2 | 7.67 | 0.61 | 0.13 | 0.42 | 77.7 MB, 3 gap markers |
+| Unix socket, one run at load 9 (earlier run, not repeated) | 14.2 | 12.0 | 1.1 | - | 0.72 | 93.3 MB, 2 gap markers |
+
+The Node client's decode after each run takes 0.11 to 0.13 s; it is not in the client column.
+
+Lossless (the bytes equal the file) at smaller sizes over the Unix socket: 8 MiB at 17.7 MiB/s (server 0.7 s CPU), 30 MiB at 19.2 MiB/s (3.0 s), 50 MiB at 19.6 MiB/s (5.1 s), 64 MiB at 19.9 MiB/s (6.4 s); the stdio bridge is lossless at 30 MiB too (19.8 MiB/s).
+The stdio bridge copies bytes unchanged (`docs/protocol.md`, "Remote hosts: `poimen-server stdio`"), and the app's Tauri Channel sends PTY output as raw bytes (`commands/terminals.rs::channel_messages`, test `emulated_output_goes_over_the_channel_as_raw_bytes`, not run in this measurement).
+
+Finding: a flood above 64 MiB in one terminal loses output in the stream, with the four runs of 100 MiB losing 22 to 28 MB and the run at load 9 about 12 MB.
+The records keep a contiguous `seq`, nothing detaches, and the stream announces the loss with `[poimen: earlier output lost, ...]` lines (2 to 3 in the runs that counted them); the server's log shows no entry.
+The likely path is `host.rs` `QUEUE_BYTES` (64 MiB): past it the reader waits, the host drops the connection, and the reattach replays only the host's 1 MiB ring, so the rest is reported as a gap; the trigger (the reader getting more than 64 MiB ahead of the grid) is inferred from the size threshold and not traced.
+A separate bug report is needed; this section does not fix it.
+
+Share of base64 and JSON in the CPU: estimated, not profiled.
+`perf` cannot sample on this machine (`/proc/sys/kernel/perf_event_paranoid` is 4 and the user has no `CAP_PERFMON`), so the share comes from timing the codec alone with the repository's own functions: `encode_bytes`, `decode_bytes`, `parse_host_line` and the `Event` serde, on 100 MiB in 16 KiB records (the host's read size), four runs.
+Per 100 MiB: the host's base64 encode and line serialization take 0.18 s, the server's parse and decode of the host hop 0.08 s, and the server's base64 encode and serialization of the client hop 0.18 s.
+Against the measured CPU of the four runs, that is about 3 percent of the server's CPU (7.7 to 8.2 s), 26 to 30 percent of the host's (0.6 to 0.7 s), and about 5 percent of the server and host together.
+The base64 and the JSON are timed together, so their split is not stated; the rest of the server's CPU is not broken down.
+The timing loop runs warm without the socket, the scheduler or the ring, so the live stream may spend more on cache and allocation; the figure is an estimate, not a bound.
+
+Go/no-go for #975 (binary frames): no-go on this result.
+Binary frames would remove at most the base64 and JSON work of both hops, about 5 percent of the server and host CPU of a flood on this machine.
+Throughput is not the limit: 19.5 to 20.5 MiB/s over the socket is far above the output of an agent session.
+Reopen #975 when a profile with symbols (on a machine that allows `perf`) shows the base64 and JSON share of the server above what the owner accepts.

@@ -56,6 +56,7 @@ pub fn check_log<R: Runner>(client: &Client<R>, repo: &Repo, url: &str) -> Resul
 mod tests {
     use super::*;
     use crate::github::Output;
+    use crate::test_dir::TestDir;
     use std::cell::RefCell;
     use std::io;
     use std::time::Duration;
@@ -114,8 +115,8 @@ mod tests {
             stdout: "z".repeat(LOG_LIMIT_PER_RUN + 10),
             calls: RefCell::new(vec![]),
         };
-        let dir = std::env::temp_dir().join(format!("poimen-check-log-{}", std::process::id()));
-        let c = Client::new(&f, dir);
+        let dir = TestDir::new("poimen-check-log-");
+        let c = Client::new(&f, dir.to_path_buf());
         let text = check_log(&c, &repo(), "https://github.com/o/n/actions/runs/12/job/34").unwrap();
         assert!(text.starts_with("[... 10 earlier"));
         assert_eq!(

@@ -1,7 +1,5 @@
-//! The stdio bridge against a server on a temp socket. Unix-only (directory modes). A real user
+//! The stdio bridge against a server on a temp socket (a named pipe on Windows). A real user
 //! server is never touched: every socket is under the temp dir and the "start" is a closure.
-
-#![cfg(unix)]
 
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;

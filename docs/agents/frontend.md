@@ -5,7 +5,7 @@ Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md); this file says how they are wired and checked.
 
-- `src/app/tab-layout/` (#514): the editor tab of a split tab (poimen backend, `Tab.root` a split) renders one `terminal-view` per leaf through nested `app-split-pane`s (direction and ratio from the tree; decorator `@Input`s for the specs).
+- `src/app/tab-layout/` (#514): the editor tab of a split tab (poimen backend, `Tab.root` a split) renders one `terminal-view` per leaf through nested `app-split-layout`s (`src/app/ui/split-layout/`, an `hx-splitter` between two panes) (direction and ratio from the tree; decorator `@Input`s for the specs).
   A divider drag emits `ratioChange` with the `split_id`; `PaneActions.resizeSplit` sends `tab_resize_split` (`Backend::resize_split`, `tab.resize_split`; only the latest ratio per split while a request is in flight).
   Focus: click, or Alt+arrows (`cycleFocus`, tree order), kept in `App.leafFocus` and sent as `tab_focus` (`Backend::focus_tab`, `tab.focus`); only the focused leaf gets the wanted mode, the others observe.
   Context menu of a leaf: split right/down, close pane (through `PaneActions`).
@@ -37,7 +37,8 @@ The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI
 - Tab order in the sidebar: `UiState.tabOrder` (`tab_id`s per `space_id`, `core/ui-state.ts`) is the user's order of the tabs of a space; `orderTabs` (ids of the order first, new tabs by number) is applied in `buildTree`/`buildSpaces` of `core/snapshot.ts`, the only places that list tabs of a space, so pane rows follow it; `SpaceActions.reorderTabs` writes it from a drag in `sidebar`; `spaces-store.ts` prunes closed tabs and spaces on every snapshot read; drag is disabled while a filter is active.
 - `src/`: Angular 22 (standalone components, signals) on helix-ui, built with `@angular/build` (`angular.json`), tested with Vitest.
   `src/app/core/` is the Tauri bridge and state: `tauri.ts` (the only `invoke`/`listen` caller), `snapshot.ts` (the neutral model of spaces, tabs and terminals, pure helpers), `backend.ts` (events, stream records, version labels, agent kinds), `spaces-store.ts` (`SpacesStore`: snapshot signals, debounced re-read), `terminal-stream.ts` (opens a stream with a `Channel`; streams deliver PTY bytes as `bytes` records, no early-frame buffering).
-  `src/app/terminal-view/` wraps xterm.js for the active editor tab (`core/editor-tabs.ts` holds tabs, preview/pinned and mode; `src/app/ui/helix-candidates/tab-bar/` is the generic tab bar, a helix-ui candidate); `src/app/sidebar/` shows the spaces as cards (`app-space-card`; `src-tauri/src/git.rs` answers the read-only `repo_info` command with branch and worktree per directory); the view rail is `hx-activity-bar` of helix-desktop fed by `core/activity-items.ts` (`ACTIVITY_ENTRIES`, `activityItems`, `tabOf`; SVG templates in `app.html`); `src/app/notifications/` is the notification center view over `core/notification-center.ts` (in-memory list fed by `Attention` status changes); `core/ui-state.ts` holds persisted UI state (sidebar width/collapsed), never pane state.
+  `src/app/terminal-view/` wraps xterm.js for the active editor tab (`core/editor-tabs.ts` holds tabs, preview/pinned and mode; `src/app/ui/helix-candidates/tab-bar/` is the generic tab bar, a helix-ui candidate); `src/app/sidebar/` shows the spaces as cards (`app-space-card`; `src-tauri/src/git.rs` answers the read-only `repo_info` command with branch and worktree per directory); the view rail is `hx-activity-bar` of helix-desktop fed by `core/activity-items.ts` (`ACTIVITY_ENTRIES`, `activityItems`, `tabOf`; SVG templates in `app.html`);
+its highlight follows the active tab view, else the sidebar view (`activeActivityId`, #1820); `src/app/notifications/` is the notification center view over `core/notification-center.ts` (in-memory list fed by `Attention` status changes); `core/ui-state.ts` holds persisted UI state (sidebar width/collapsed), never pane state.
   Space order: `UiState.spaceOrder` (`space_id`s) is applied by `orderSpaces` in `core/snapshot.ts` (stored ids first, new spaces by number, closed ones pruned on snapshot reads); `SpacesStore.tree`/`spaces`/`orderedSpaces`, `neighbourSpace` and the sidebar all read it, `SpaceActions.reorder`/`shift` change it (drag and drop in the sidebar, off while a filter is active; palette "Move Space Up/Down").
   Pins (#710): `UiState.pinnedSpaces` (`space_id`s, pruned with `pruneSpaceOrder`) is the fourth argument of `orderSpaces`, which puts pinned spaces first in every sort mode (a pinned worktree head brings its members, a pinned member is first among its siblings); `SpaceActions.setPinned`, space menu "Pin space"/"Unpin space" (local spaces only) and palette "Pin Space"/"Unpin Space".
   `core/attention.ts` keeps in-memory UI marks derived from agent statuses: a pane that turns blocked while not viewed rings on its tab and sidebar row, one that turns done while not viewed counts as unread (workspace rows sum their panes); viewing the tab (active tab of a group) clears both.
@@ -199,7 +200,7 @@ Use it after you change the markup or CSS of a component that has fixtures, and 
 - Seen: the server owns it (`terminal.mark_seen`, `AgentInfo.seen_at`, snapshot field `agent_seen_at`; seen while `agent_seen_at > agent_status_since`, so a new turn is unseen again without a reset).
   `core/agent-seen.ts` (`AgentSeen`, called from `App` next to `Attention.observe`) asks for it once per finished turn for a `done` agent in a tab the user is looking at (`viewedPanes`, so presence counts); the command is `pane_mark_seen` (`pane_commands.rs`, routed to the machine of a qualified id).
   Opening a card's pane is the way to see it.
-- Search, chips and stale (#1372): the field above the lanes matches every word against space, repository, agent, terminal name, the last message (the question of a blocked agent) and `#<pr>` (`matchesFilter`, `filterLanes` in `core/agent-board.ts`); the chips Space, Repository and Machine are `UiState.agentBoardChips` (per window, `core/agent-board-chips.ts`), the query is not kept.
+- Search, chips and stale (#1372): the field above the lanes matches every word against space, repository, agent, terminal name, the last message (the question of a blocked agent) and `#<pr>` (`matchesFilter`, `filterLanes` in `core/agent-board.ts`); the chips Space, Repository and Machine (each group shows its name, which also labels the group) are `UiState.agentBoardChips` (per window, `core/agent-board-chips.ts`), the query is not kept.
   `openAgents` asks `AgentBoardFocus` to focus the field.
   The repository and PR of a card come from `SpacesStore.repos`/`pulls` by the pane's directory.
   A Working or Needs you card shows "no update for N min" from the server's `agent_silent_since` (`agents.silentAfter`; no client setting).
@@ -265,6 +266,16 @@ Rules: [style guide](../STYLEGUIDE.md).
 Buttons on special surfaces (toolbar, terminal search bar, explorer tree row) are `hx-button` with the surface's colors and height set in the component CSS.
 A progress bar is `hx-progress-bar` with `[showValue]="false"` and an `[ariaLabel]`; its height is `--h-progressbar-height`.
 Reference surfaces: settings Appearance and the hooks dialog.
+
+## Toggle and select buttons (#1831)
+
+A set `hx-toggle-button` and the chosen option of an `hx-select-button` have an accent tint and an accent border everywhere; the solid accent stays the primary action's.
+`src/styles.css` sets the `--h-togglebutton-*` tokens once (both controls read them) and the few rules tokens cannot express: hover of a set toggle, the left border of a chosen option, the border of a disabled set one.
+A component overrides none of them.
+`src/app/ui/toggle-contrast.spec.ts` checks every bundled scheme and the default look.
+A filter that is neither (a `button[hx-button]` or an `hx-select`) gets the class `app-filter-set` while it is set (#1832): one rule in `src/styles.css`, with the same tokens, and no color or pressed style of its own.
+A select is set while its value differs from its default.
+Muted text, counts and badges inside a set button take the label color, and a badge there has no tint of its own.
 
 ## Forms, rows and text sizes (#1360, helix-ui 22.9)
 
@@ -431,3 +442,13 @@ The memory and CPU values of the space's details line are plain text (`.res-valu
 The Advanced mode of the script editor is `app-script-source-editor` (#1756): CodeMirror with `yamlFrontmatter({ content: markdown() })`, the diff's highlight and theme, line numbers, history and `findExtension`.
 It reports only the user's edits; an outside text is applied as a remote transaction and only when it differs (CRLF normalized), so the cursor stays.
 Tab indents, Escape blurs the editor (or closes the search panel first).
+
+## Chat tab (#1845)
+
+`chat-tab/` (`app-chat-tab`) is the conversation of one pane as an editor tab: tab menu "Open as chat" (`runTabMenu` in `tab-menu.ts`, offered while `supportsFlow`), tab ids in `core/chat-tab-id.ts`, closed with its pane like the flow tab.
+It has its own `Subagents` and follows with `{ mainEntries: true }`; it takes no controller and sends nothing but what `app-prompt-bar` sends.
+`core/chat-items.ts` (`chatItems`) makes every user text a prompt; `transcriptItems` of the Output panel is another function.
+Answers go through `renderMarkdown` (the `chatMarkdown` pipe, pure, so old answers are not rendered again); a link opens only for `http(s)`, through `TauriBridge.openUrl`.
+While `Subagents.pending` it shows `app-loading-rows`; a rejected watch (`Subagents.failed`) is an `hx-message` with Retry, since `Subagents` retries only a transcript that is not there yet.
+A server without `main_entries` is told by `Subagents.mainEntriesMissing` (the agent has answered, no messages came), shown for remote panes only after `OUTDATED_AFTER_MS`.
+"Show terminal" of a blocked agent opens the pane and focuses its xterm by the `data-terminal` attribute of `app-terminal-view` (`chat-tab/focus-terminal.ts`).

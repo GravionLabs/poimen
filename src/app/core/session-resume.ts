@@ -5,6 +5,7 @@ import { parseHarnesses, type HarnessInfo } from "./settings";
 import { paneDir, spaceRoot, splitId, type Terminal } from "./snapshot";
 import { SpaceActions } from "./space-actions";
 import { SpacesStore } from "./spaces-store";
+import { StartGate } from "./start-gate";
 import { TauriBridge } from "./tauri";
 
 /** An earlier agent session of a directory (`list_agent_sessions`, wire shape of `agent_sessions.rs`). */
@@ -87,6 +88,7 @@ export class SessionResume {
   private readonly store = inject(SpacesStore);
   private readonly toast = inject(SpaceActions);
   private readonly machines = inject(Machines, { optional: true });
+  private readonly gate = inject(StartGate);
 
   private readonly _dialog = signal<ResumeDialog | null>(null);
   readonly dialog = this._dialog.asReadonly();
@@ -170,6 +172,9 @@ export class SessionResume {
     this._dialog.set(null);
     this.generation++;
     const { target } = dialog;
+    // Sessions are local only, and a resume runs on the default account (#1804).
+    if (!(await this.gate.confirm([{ program: command.kind, args: command.args }])))
+      return undefined;
     try {
       let terminalId: string | null;
       if (target.kind === "pane") terminalId = target.paneId;

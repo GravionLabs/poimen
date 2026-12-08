@@ -30,6 +30,8 @@ use serde_json::Value;
 use crate::backend::{Backend, BackendEvent};
 use crate::poimen_backend::{PoimenBackend, backend_event};
 
+use entry::entry_value;
+pub use entry::record_install;
 pub use poimen_core::machines::{
     DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target, parse,
 };
@@ -120,19 +122,6 @@ fn write_machines(text: &str, list: Vec<Value>) -> Result<String, String> {
     poimen_core::settings::set_key_text(text, "machines", &value)
 }
 
-fn entry_value(m: &MachineConfig, server_path: Option<&Value>) -> Value {
-    let mut o = serde_json::Map::new();
-    o.insert("name".into(), m.name.clone().into());
-    o.insert("ssh".into(), m.ssh.clone().into());
-    if m.repos_dir != DEFAULT_REPOS_DIR {
-        o.insert("reposDir".into(), m.repos_dir.clone().into());
-    }
-    if let Some(path) = server_path {
-        o.insert("serverPath".into(), path.clone());
-    }
-    Value::Object(o)
-}
-
 /// Adds a machine (`original` `None`) or replaces the one named `original`, in place, through
 /// `save_with`: only `machines` changes, comments and other keys stay, other entries (also invalid
 /// ones) stay as they are. The name must stay unique. The settings watcher connects the machine.
@@ -163,8 +152,7 @@ pub fn save_machine(
             return Err("name taken".into());
         }
         match at {
-            // An edit keeps the `serverPath` an install recorded.
-            Some(i) => list[i] = entry_value(&machine, list[i].get("serverPath")),
+            Some(i) => list[i] = entry_value(&machine, Some(&list[i])),
             None => list.push(entry_value(&machine, None)),
         }
         write_machines(text, list)
@@ -174,33 +162,6 @@ pub fn save_machine(
         (Err(e), None) => Err(vec![FieldError::general(e)]),
         (Ok(()), None) => Ok(()),
     }
-}
-
-/// Records where the server of `name` is (`serverPath`), after an install that put it where the
-/// non-interactive `PATH` of ssh does not look. Only that entry changes; the settings watcher
-/// restarts the machine's connection with the new command.
-pub fn set_server_path(
-    home: &std::path::Path,
-    name: &str,
-    path: Option<&str>,
-) -> Result<(), String> {
-    if let Some(path) = path {
-        check_server_path(path)?;
-    }
-    poimen_core::settings::save_with(home, |text| {
-        let mut list = raw_machines(text)?;
-        let Some(entry) = list.iter_mut().find(|e| entry_name(e) == Some(name)) else {
-            return Err(format!("machine {name:?} is not in config.json"));
-        };
-        let Some(obj) = entry.as_object_mut() else {
-            return Err(format!("machine {name:?} is not an object"));
-        };
-        match path {
-            Some(path) => obj.insert("serverPath".into(), path.into()),
-            None => obj.remove("serverPath"),
-        };
-        write_machines(text, list)
-    })
 }
 
 /// Removes the machine named `name` from `machines[]`; an unknown name changes nothing. Only the
@@ -846,6 +807,7 @@ impl RemoteStreams {
     }
 }
 
+mod entry;
 pub mod wake;
 pub use poimen_client::ssh::SshConnector;
 pub(crate) use poimen_client::ssh::mux as ssh_mux;
@@ -854,15 +816,14 @@ pub use poimen_client::ssh::ssh_args;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use serde_json::json;
     use std::collections::VecDeque;
-    use std::path::PathBuf;
     use std::sync::atomic::AtomicU32;
 
     #[test]
     fn ssh_hosts_marks_configured_and_keeps_only_names() {
-        let home = std::env::temp_dir().join(format!("poimen-sshhosts-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-sshhosts-");
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
         std::fs::write(
             home.join(".ssh/config"),
@@ -887,13 +848,10 @@ mod tests {
         let json = serde_json::to_string(&hosts).unwrap();
         assert!(!json.contains("1.2.3.4") && !json.contains("key"));
         assert!(ssh_hosts(&home.join("none"), &configured).is_empty());
-        let _ = std::fs::remove_dir_all(&home);
     }
 
-    fn home_with(config: &str, tag: &str) -> PathBuf {
-        let home =
-            std::env::temp_dir().join(format!("poimen-machines-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+    fn home_with(config: &str, tag: &str) -> TestDir {
+        let home = TestDir::new(&format!("poimen-machines-{tag}-"));
         let path = poimen_core::settings::config_path(&home);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, config).unwrap();
@@ -943,9 +901,9 @@ mod tests {
             "{\"machines\": [{\"name\": \"box\", \"ssh\": \"box\"}]}",
             "serverpath",
         );
-        set_server_path(&home, "box", Some("$HOME/.local/bin/poimen-server")).unwrap();
-        assert!(set_server_path(&home, "box", Some("a b; rm")).is_err());
-        assert!(set_server_path(&home, "nope", Some("/x/y")).is_err());
+        record_install(&home, "box", Some("$HOME/.local/bin/poimen-server")).unwrap();
+        assert!(record_install(&home, "box", Some("a b; rm")).is_err());
+        assert!(record_install(&home, "nope", Some("/x/y")).is_err());
         save_machine(&home, Some("box"), "box", "other", "").unwrap();
         let value: Value = serde_json::from_str(&config_of(&home)).unwrap();
         assert_eq!(
@@ -966,8 +924,7 @@ mod tests {
 
     #[test]
     fn save_creates_the_file_and_reports_fields() {
-        let home = std::env::temp_dir().join(format!("poimen-machines-new-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TestDir::new("poimen-machines-new-");
         save_machine(&home, None, "box", "box", "").unwrap();
         assert!(config_of(&home).contains("\"machines\""));
         let errors = save_machine(&home, None, "", "-o", "~/{org}").unwrap_err();
@@ -980,7 +937,6 @@ mod tests {
         let errors = save_machine(&home, Some("gone"), "n", "x", "").unwrap_err();
         assert_eq!(errors[0].field, None);
         assert_eq!(config_of(&home), before);
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     fn parsed(value: Value) -> (Vec<MachineConfig>, Vec<String>) {

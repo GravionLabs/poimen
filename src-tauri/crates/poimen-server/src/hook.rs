@@ -21,7 +21,7 @@ use crate::log::append;
 use poimen_client::{Client, ClientError};
 use poimen_protocol::files::{now_secs, utc};
 use poimen_protocol::{
-    ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, TerminalReportAgent, TerminalReportModel,
+    ENV_SOCKET, ENV_TERMINAL_ID, ErrorCode, LimitsSpend, TerminalReportAgent, TerminalReportModel,
 };
 use serde_json::Value;
 
@@ -65,12 +65,14 @@ pub fn log_path(state_file: &Path) -> PathBuf {
     state_file.with_file_name(LOG_NAME)
 }
 
-/// What a hook sends: a state report, or only the model (`terminal.report_model`, #1396). The
-/// model has a method of its own so that a server which does not know it refuses it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a hook sends: a state report, only the model (`terminal.report_model`, #1396) or the cost of
+/// a message (`limits.spend`, #1809). The last two have a method of their own so that a server which
+/// does not know it refuses it.
+#[derive(Debug, Clone, PartialEq)]
 pub enum HookRequest {
     Agent(TerminalReportAgent),
     Model(TerminalReportModel),
+    Spend(LimitsSpend),
 }
 
 impl From<TerminalReportAgent> for HookRequest {
@@ -195,15 +197,20 @@ fn send(socket: &Path, request: HookRequest) -> Outcome {
             r.terminal_id.clone(),
             serde_json::to_value(r),
         ),
+        HookRequest::Spend(r) => (
+            "limits.spend",
+            r.terminal_id.clone().unwrap_or_else(|| "-".to_owned()),
+            serde_json::to_value(r),
+        ),
     };
     let params = params.unwrap_or(Value::Null);
     match Client::new(socket).request(method, params) {
-        // A server one release behind has no `terminal.report_model`: nothing to report to,
+        // A server one release behind has only `terminal.report_agent`: nothing to report to,
         // and no stand-in status is better than a wrong one.
         Err(ClientError::Server {
             code: ErrorCode::UnknownMethod,
             ..
-        }) if method == "terminal.report_model" => Outcome::Ignored,
+        }) if method != "terminal.report_agent" => Outcome::Ignored,
         Ok(result) if result.get("accepted") == Some(&Value::Bool(false)) => Outcome::Failed(
             "the server dropped the report as stale (its seq is not above the last one)".into(),
         ),
@@ -237,14 +244,12 @@ fn log_line(secs: u64, what: &str, why: &str, env: &HookEnv) -> String {
 mod tests {
     use super::*;
     use crate::log::MAX_LOG;
+    use crate::test_dir::TestDir;
     use poimen_protocol::AgentStatus;
     use serde_json::json;
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-hook-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp(name: &str) -> TestDir {
+        TestDir::new(name)
     }
 
     fn env(terminal: Option<&str>, in_poimen: bool, log: Option<PathBuf>) -> HookEnv {
@@ -271,7 +276,6 @@ mod tests {
             Outcome::Outside
         );
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn build(t: &str, seq: u64, _: &Value) -> Option<TerminalReportAgent> {
@@ -310,7 +314,6 @@ mod tests {
         );
         assert_eq!(outcome, Outcome::Outside);
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -353,7 +356,6 @@ mod tests {
         assert!(lines[2].contains("no payload on stdin"));
         assert!(lines[3].contains("not reachable") && lines[3].contains("terminal t2"));
         assert!(lines.iter().all(|l| l.contains(env!("CARGO_PKG_VERSION"))));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -368,7 +370,6 @@ mod tests {
         );
         assert_eq!(outcome, Outcome::Ignored);
         assert!(!log.exists());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A stdin that delivers `data` and then never ends.
@@ -427,7 +428,6 @@ mod tests {
         );
         append(&log, "next");
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "new\nnext\n");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

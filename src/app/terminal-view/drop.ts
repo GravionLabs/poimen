@@ -27,18 +27,35 @@ export function overRect(
   return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 }
 
-/** What a drop does: type the paths, or refuse with the notice. */
-export type DropAction = { kind: "type"; text: string } | { kind: "refuse"; notice: string };
+/** The machine of a remote pane. */
+export interface RemotePane {
+  machine: string;
+  /** Its `poimen-server` is older than `file.write` (#1013). */
+  tooOld: boolean;
+}
+
+/** What a drop does: type the paths, send the files to the machine first, or refuse. */
+export type DropAction =
+  | { kind: "type"; text: string }
+  | { kind: "send"; machine: string }
+  | { kind: "refuse"; notice: string };
+
+/** The refusal of a machine whose server cannot take files, with what to do about it. */
+const withUpdate = (refusal: string, machine: string): string =>
+  `${refusal} Update poimen-server on ${machine} (Settings, Machines) to send files there.`;
 
 export function dropAction(
   paths: readonly string[],
-  opts: { remote: boolean; control: boolean; windows: boolean },
+  opts: { remote: RemotePane | null; control: boolean; windows: boolean },
 ): DropAction | null {
   if (paths.length === 0) return null;
-  if (opts.remote) {
+  if (opts.remote?.tooOld) {
     return {
       kind: "refuse",
-      notice: "Dropped files are local paths and do not exist on a remote machine.",
+      notice: withUpdate(
+        "Dropped files are local paths and do not exist on a remote machine.",
+        opts.remote.machine,
+      ),
     };
   }
   if (!opts.control) {
@@ -47,6 +64,7 @@ export function dropAction(
       notice: "This terminal is read-only: the dropped paths were not typed.",
     };
   }
+  if (opts.remote) return { kind: "send", machine: opts.remote.machine };
   return { kind: "type", text: quotePaths(paths, opts.windows) };
 }
 
@@ -62,10 +80,16 @@ export function pastedImageType(types: readonly string[]): string | null {
   return types.find((t) => t.startsWith("image/")) ?? null;
 }
 
-/** What an image paste does: type the quoted path of the saved file, or refuse. */
-export function imagePasteRefusal(opts: { remote: boolean; control: boolean }): string | null {
-  if (opts.remote) {
-    return "A pasted image is saved on this Mac and does not exist on a remote machine.";
+/** Why an image paste types no path; `null` when it does. */
+export function imagePasteRefusal(opts: {
+  remote: RemotePane | null;
+  control: boolean;
+}): string | null {
+  if (opts.remote?.tooOld) {
+    return withUpdate(
+      "A pasted image is saved on this computer and does not exist on a remote machine.",
+      opts.remote.machine,
+    );
   }
   if (!opts.control) return "This terminal is read-only: the pasted image was not typed.";
   return null;

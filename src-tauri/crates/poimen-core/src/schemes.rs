@@ -183,6 +183,7 @@ pub fn load(home: &Path) -> Schemes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     const FULL: &str = r##"
 [colors]
@@ -259,9 +260,8 @@ brights = ["#888888", "#999999", "#aaaaaa", "#bbbbbb", "#cccccc", "#dddddd", "#e
         assert!(parse_scheme(MINIMAL, "___").unwrap_err().contains("name"));
     }
 
-    fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-schemes-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn temp_dir(tag: &str) -> TestDir {
+        let dir = TestDir::new(&format!("poimen-schemes-{tag}-"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

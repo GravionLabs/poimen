@@ -20,6 +20,10 @@ Notes on a change go here, not in `AGENTS.md`.
   `sevenDay` also gates the monthly premium requests of Copilot (#1514).
   The app's `settings.rs` only adds its warnings; the gate reads the file at each start (`thresholds_in`).
   How it works: "Start gate" in `backend-and-server.md`.
+- Start gate of the app (#1804): `limits_start_gate(program, account?, machine?)` (`src-tauri/src/limits.rs`) answers the reason of `limit_gate::start_gate_now` or nothing, with the readings of the server the agent starts on and the thresholds of this computer.
+  `src/app/core/start-gate.ts` (`StartGate.confirm`, one question per user action, a failing call is no reading) and `start-gate-dialog/`.
+  Every start path the user asks for awaits it before it creates anything: `PaneActions.confirmNew`/`confirmStartAgent`, `AgentActions.run`, `TaskStarter.run`, `SessionResume.pick`, `changes/conflict-resolve.ts`; a new one has to as well.
+  Templates, layouts, hibernation resume and `agent_prompt` are not gated.
 - Pause (#1511, ADR 0033): `limits.pause` `{ enabled, fiveHour, sevenDay }` (defaults false, 90 and 95; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::pause`.
   The server reads it at each poll of a pause hook; `enabled` also decides whether `integration install claude` writes that hook.
   How it works: "Pause hook" in `agents-and-hooks.md`.

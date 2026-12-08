@@ -84,9 +84,6 @@ h3 {
 .item {
   min-width: 0;
 }
-.pick[aria-pressed="true"] {
-  background: var(--h-content-hover-background);
-}
 hx-progress-bar {
   --h-progressbar-height: 8px;
   width: 100%;
@@ -97,7 +94,8 @@ hx-progress-bar {
 .item.current {
   background: color-mix(in srgb, var(--h-primary-color) 8%, transparent);
 }
-.item.dim .pick {
+/* A set filter is not dimmed: its label stays readable. */
+.item.dim .pick:not(.app-filter-set) {
   opacity: 0.55;
 }
 .item:hover,

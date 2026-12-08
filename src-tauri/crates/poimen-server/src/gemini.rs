@@ -217,16 +217,16 @@ mod tests {
         assert!(request_for("t4", 9, &event("BeforeTool")).is_none());
     }
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("poimen-gemini-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("settings.json")
+    /// A test directory (kept by the guard) and the settings file in it.
+    fn temp(name: &str) -> (crate::test_dir::TestDir, PathBuf) {
+        let dir = crate::test_dir::TestDir::new(name);
+        let path = dir.join("settings.json");
+        (dir, path)
     }
 
     #[test]
     fn install_keeps_the_users_settings_and_is_idempotent() {
-        let path = temp("install");
+        let (_dir, path) = temp("install");
         let exe = path.with_file_name("poimen-server");
         std::fs::write(&exe, "").unwrap();
         let theirs = json!({"theme": "Dark", "hooks": {"AfterTool": [{"matcher": "*", "hooks": [{"type": "command", "command": "mine"}]}]}});
@@ -248,7 +248,6 @@ mod tests {
         let after: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(after, theirs);
         assert!(!uninstall(&path, Channel::Stable).unwrap());
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]
@@ -271,10 +270,9 @@ mod tests {
 
     #[test]
     fn a_settings_file_that_is_not_an_object_is_refused() {
-        let path = temp("bad");
+        let (_dir, path) = temp("bad");
         std::fs::write(&path, "[1]").unwrap();
         assert!(install(&path, Path::new("/x/p"), Channel::Stable).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[1]");
-        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

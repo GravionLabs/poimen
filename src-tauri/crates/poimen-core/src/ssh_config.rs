@@ -165,54 +165,28 @@ fn glob(pattern: &str, text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    fn home_with(files: &[(&str, &str)]) -> tempfile_dir::Dir {
-        let d = tempfile_dir::Dir::new();
+    fn home_with(files: &[(&str, &str)]) -> TestDir {
+        let d = TestDir::new("poimen-ssh-config-");
         for (name, body) in files {
-            let p = d.path().join(name);
+            let p = d.join(name);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, body).unwrap();
         }
         d
     }
 
-    /// A tiny temp dir without a new dependency.
-    mod tempfile_dir {
-        use std::path::{Path, PathBuf};
-        pub struct Dir(PathBuf);
-        impl Dir {
-            pub fn new() -> Self {
-                use std::sync::atomic::{AtomicU32, Ordering};
-                static N: AtomicU32 = AtomicU32::new(0);
-                let p = std::env::temp_dir().join(format!(
-                    "poimen-ssh-config-{}-{}",
-                    std::process::id(),
-                    N.fetch_add(1, Ordering::SeqCst)
-                ));
-                std::fs::create_dir_all(&p).unwrap();
-                Dir(p)
-            }
-            pub fn path(&self) -> &Path {
-                &self.0
-            }
-        }
-        impl Drop for Dir {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-    }
-
     #[test]
     fn missing_config_is_empty() {
         let d = home_with(&[]);
-        assert!(hosts(d.path()).is_empty());
+        assert!(hosts(&d).is_empty());
     }
 
     #[test]
     fn a_directory_instead_of_a_file_is_empty() {
         let d = home_with(&[(".ssh/config/x", "Host a")]);
-        assert!(hosts(d.path()).is_empty());
+        assert!(hosts(&d).is_empty());
     }
 
     #[test]
@@ -222,7 +196,7 @@ mod tests {
             "# comment\nHost box other  # trailing\n  HostName 10.0.0.1\n  IdentityFile ~/.ssh/secret\n\
              host=lower\nHOST *.example.com !bad dev? \"quoted\" box\nHost *\n",
         )]);
-        assert_eq!(hosts(d.path()), ["box", "other", "lower", "quoted"]);
+        assert_eq!(hosts(&d), ["box", "other", "lower", "quoted"]);
     }
 
     #[test]
@@ -233,7 +207,7 @@ mod tests {
         )]);
         // `Host` under a `Match` line is a `Host` line of the file; only the `Match` operands are
         // never read as names.
-        let found = hosts(d.path());
+        let found = hosts(&d);
         assert!(!found.contains(&"foo".to_string()));
         assert!(found.contains(&"real".to_string()));
     }
@@ -248,13 +222,13 @@ mod tests {
             (".ssh/nested", "Host deep\n"),
             (".ssh/extra", "Host extra\n"),
         ]);
-        assert_eq!(hosts(d.path()), ["a1", "a2", "deep", "b1", "extra", "main"]);
+        assert_eq!(hosts(&d), ["a1", "a2", "deep", "b1", "extra", "main"]);
     }
 
     #[test]
     fn include_loops_end() {
         let d = home_with(&[(".ssh/config", "Include config\nHost one\n")]);
-        assert_eq!(hosts(d.path()), ["one"]);
+        assert_eq!(hosts(&d), ["one"]);
     }
 
     #[test]

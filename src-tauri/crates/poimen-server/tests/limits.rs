@@ -7,6 +7,8 @@ use server_dir::ServerDir;
 #[cfg(unix)] // Its fake agent is a shell script on a raw terminal.
 #[path = "limits/signal.rs"]
 mod signal;
+#[path = "limits/spend.rs"]
+mod spend;
 
 use std::path::Path;
 use std::sync::mpsc::channel;

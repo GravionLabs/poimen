@@ -64,6 +64,17 @@ function setup(answers: Record<string, AccountLimits[]>, claude = true) {
 }
 
 describe("limitsItem", () => {
+  it("names the windows of an opencode provider as budgets", () => {
+    const budget = {
+      ...account("anthropic", ["budget_day", 0.4], ["budget_month", 1.2]),
+      agent: "opencode",
+    };
+    const item = limitsItem([budget]);
+    expect(item?.text).toBe("opencode anthropic month budget 120 %");
+    expect(item?.full).toBe("opencode anthropic day budget 40 % · month budget 120 %");
+    expect(item?.warning).toBe(true);
+  });
+
   it("names a Copilot account apart from Claude's of the same name", () => {
     const copilot = { ...account("default", ["premium_monthly", 0.85]), agent: "copilot" };
     const item = limitsItem([account("default", ["five_hour", 0.4]), copilot]);

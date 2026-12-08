@@ -1,4 +1,7 @@
 <app-worktree-dialog />
+@if (bots.open()) {
+  <app-bot-dialog />
+}
 @if (actions.open()) {
   <app-dialog-shell size="md" heading="New space" (cancelled)="cancel()">
     <form (submit)="$event.preventDefault(); submit()">

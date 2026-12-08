@@ -379,7 +379,8 @@ describe("AgentBoard", () => {
       snapshotOf(pane("t1", "working", { label: "alpha" })),
     );
     await fixture.whenStable();
-    const chip = el.querySelector<HTMLButtonElement>('[aria-label="Space"] button')!;
+    const chip = el.querySelector<HTMLButtonElement>(".tools [role=group] button")!;
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
     chip.click();
     await fixture.whenStable();
     expect(chips().spaces).toEqual(["api"]);
@@ -390,6 +391,27 @@ describe("AgentBoard", () => {
       .click();
     await fixture.whenStable();
     expect(chips().spaces).toEqual([]);
+  });
+
+  it("names each filter group with visible text", async () => {
+    const node = {
+      workspace: { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
+      repo: { branch: "main", worktree: false, common_dir: "/src/api/.git" },
+      rows: [{ pane: pane("t1", "working"), branch: "main", worktree: false }],
+    } as unknown as SpaceNode;
+    const { fixture, el } = setup(snapshotOf(pane("t1", "working")), [node]);
+    await fixture.whenStable();
+    const groups = [...el.querySelectorAll(".tools [role=group]")].map((group) => {
+      const name = group.querySelector(`[id="${group.getAttribute("aria-labelledby")}"]`)!;
+      expect(name.classList.contains("sr-only")).toBe(false);
+      const values = [...group.querySelectorAll("button")].map((b) => b.textContent?.trim());
+      return [name.textContent, values];
+    });
+    expect(groups).toEqual([
+      ["Space", ["api"]],
+      ["Repository", ["api"]],
+      ["Machine", ["local"]],
+    ]);
   });
 
   it("shows how long a Working card has had no update", async () => {

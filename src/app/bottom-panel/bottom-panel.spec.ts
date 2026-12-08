@@ -48,6 +48,7 @@ describe("BottomPanel empty states", () => {
     const ui = {
       panelTab: signal(tab),
       panelHeight: signal(200),
+      setPanelHeight: vi.fn((height: number) => ui.panelHeight.set(height)),
       togglePanel: vi.fn(),
       eventColumns: signal({ time: 80, task: 80, result: 80 }),
       eventsAll,
@@ -108,6 +109,7 @@ describe("BottomPanel empty states", () => {
     fixture.detectChanges();
     return {
       fixture,
+      ui,
       subagents,
       text: () =>
         (fixture.nativeElement as HTMLElement).querySelector(".empty")?.textContent?.trim(),
@@ -117,6 +119,26 @@ describe("BottomPanel empty states", () => {
       },
     };
   }
+
+  it("resizes its height with the Helix splitter", () => {
+    const { fixture, ui } = render("output", undefined, true);
+    const splitter = (fixture.nativeElement as HTMLElement).querySelector("hx-splitter")!;
+    expect(splitter.getAttribute("aria-label")).toBe("Resize panel");
+    expect(splitter.getAttribute("aria-orientation")).toBe("horizontal");
+    const send = (event: Event) => {
+      splitter.dispatchEvent(event);
+      fixture.detectChanges();
+      return ui.panelHeight();
+    };
+    const key = (name: string, shiftKey = false) =>
+      send(new KeyboardEvent("keydown", { key: name, shiftKey }));
+    expect(key("ArrowUp")).toBe(210);
+    expect(key("ArrowDown", true)).toBe(170);
+    // The panel is below the splitter: dragging up grows it, down to the minimum height.
+    send(new MouseEvent("pointerdown", { clientY: 500 }));
+    expect(send(new MouseEvent("pointermove", { clientY: 450 }))).toBe(220);
+    expect(send(new MouseEvent("pointermove", { clientY: 900 }))).toBe(80);
+  });
 
   it("names Claude Code and GitHub Copilot CLI on the Output tab", () => {
     const panel = render("output", pane({ agent: "codex" }), false);

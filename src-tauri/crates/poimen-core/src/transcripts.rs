@@ -15,7 +15,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
@@ -30,6 +29,10 @@ use crate::copilot;
 mod glance;
 pub use glance::assistant_text;
 use glance::user_prompt;
+mod main_entries;
+pub(crate) use main_entries::MainEntries;
+mod tailer;
+pub use tailer::Tailer;
 
 /// A session id is used as a file or directory name below the agent's transcript root; only
 /// `[A-Za-z0-9_-]+` is accepted, so a value reported by a pane cannot escape that directory.
@@ -235,7 +238,10 @@ fn parse_block(block: &Value) -> Option<Block> {
 /// Parses one JSONL line. `None` for text that is not a JSON object; a known object of an
 /// unknown type (attachments, queue operations, ...) has a timestamp but no entry.
 pub fn parse_line(line: &str) -> Option<Line> {
-    let value: Value = serde_json::from_str(line).ok()?;
+    parse_value(&serde_json::from_str(line).ok()?)
+}
+
+fn parse_value(value: &Value) -> Option<Line> {
     let object = value.as_object()?;
     let timestamp = object
         .get("timestamp")
@@ -435,56 +441,6 @@ pub struct SubagentInfo {
     pub last: Option<String>,
 }
 
-/// Reads the lines a file gained since the last call. A half-written last line waits for its
-/// newline; a file that shrank (rewritten) is read from the start again.
-#[derive(Debug)]
-pub struct Tailer {
-    path: PathBuf,
-    offset: u64,
-    partial: Vec<u8>,
-}
-
-impl Tailer {
-    pub fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            offset: 0,
-            partial: Vec::new(),
-        }
-    }
-
-    pub fn read_new(&mut self) -> Vec<String> {
-        let Ok(mut file) = File::open(&self.path) else {
-            return Vec::new();
-        };
-        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        if len < self.offset {
-            self.offset = 0;
-            self.partial.clear();
-        }
-        if len == self.offset || file.seek(SeekFrom::Start(self.offset)).is_err() {
-            return Vec::new();
-        }
-        let mut bytes = Vec::new();
-        if file.read_to_end(&mut bytes).is_err() {
-            return Vec::new();
-        }
-        self.offset += bytes.len() as u64;
-        self.partial.extend(bytes);
-        // One pass; only the bytes after the last newline stay for the next read.
-        let Some(last) = self.partial.iter().rposition(|b| *b == b'\n') else {
-            return Vec::new();
-        };
-        let tail = self.partial.split_off(last + 1);
-        let complete = std::mem::replace(&mut self.partial, tail);
-        complete[..last]
-            .split(|b| *b == b'\n')
-            .map(|line| String::from_utf8_lossy(line).trim().to_owned())
-            .filter(|text| !text.is_empty())
-            .collect()
-    }
-}
-
 /// What a refresh found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -511,6 +467,15 @@ pub enum Update {
         #[serde(skip_serializing_if = "Option::is_none")]
         last_prompt: Option<String>,
     },
+    /// New messages of the main agent, in file order; only for a follower that asked for them.
+    MainEntries {
+        entries: Vec<Entry>,
+        /// The list starts here (the first read, or the file was replaced or truncated): entries
+        /// sent before no longer count.
+        fresh: bool,
+        /// Older entries were left out of this first read.
+        truncated: bool,
+    },
 }
 
 struct Tracked {
@@ -535,6 +500,8 @@ pub struct Tracker {
     last_message: Option<String>,
     last_prompt: Option<String>,
     sent_last: (Option<String>, Option<String>),
+    /// Set when the follower asked for the messages of the main agent.
+    main_entries: Option<MainEntries>,
 }
 
 impl Tracker {
@@ -558,13 +525,18 @@ impl Tracker {
             last_message: None,
             last_prompt: None,
             sent_last: (None, None),
+            main_entries: None,
         })
     }
 
     /// Reads what the files gained; the updates are empty when nothing changed.
     pub fn refresh(&mut self) -> Vec<Update> {
         let mut usage_changed = false;
-        for line in self.parent.read_new() {
+        let lines = self.parent.read_new();
+        if let Some(main) = &mut self.main_entries {
+            main.read_claude(self.parent.restarted(), &lines);
+        }
+        for line in lines {
             if line.contains("\"usage\"")
                 && let Some(sample) = parse_usage_sample(&line)
             {
@@ -680,6 +652,7 @@ impl Tracker {
                 last_prompt: self.last_prompt.clone(),
             });
         }
+        updates.extend(self.main_entries.as_mut().and_then(MainEntries::take));
         updates
     }
 }
@@ -709,6 +682,16 @@ pub fn watch(
     session: &str,
     emit: impl Fn(Update) + Send + 'static,
 ) -> Result<WatchHandle, String> {
+    watch_with(project_dir, session, false, emit)
+}
+
+/// [`watch`], with the messages of the main agent when `main_entries` is set.
+pub fn watch_with(
+    project_dir: &Path,
+    session: &str,
+    main_entries: bool,
+    emit: impl Fn(Update) + Send + 'static,
+) -> Result<WatchHandle, String> {
     if !is_safe_session_id(session) {
         return Err(format!("not a valid session id: {session:?}"));
     }
@@ -717,6 +700,7 @@ pub fn watch(
     let session_dir = project_dir.join(session);
     let session_file = project_dir.join(format!("{session}.jsonl"));
     let mut tracker = Tracker::new(project_dir, session).ok_or("not a valid session id")?;
+    tracker.set_main_entries(main_entries);
     watch_dir(
         project_dir,
         move |p| p == session_file || p.starts_with(&session_dir),
@@ -853,7 +837,7 @@ impl UsageSum {
                     }
                 }
             }
-            Update::List { .. } => {}
+            Update::List { .. } | Update::MainEntries { .. } => {}
         }
         changed
     }

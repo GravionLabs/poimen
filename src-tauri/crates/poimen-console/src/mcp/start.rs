@@ -86,7 +86,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     let cwd = text_arg(args, "cwd")
         .map(|c| start_cwd::inside(c, &space.cwd))
         .transpose()?;
-    limit_gate::check(client, env, &argv[0])?;
+    limit_gate::check(client, env, &argv, None)?;
     let command_line = argv.join(" ");
     let confirm_text = match &worktree {
         Some(spec) if new_space => format!(

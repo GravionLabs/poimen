@@ -18,7 +18,7 @@
     slot="activity"
     label="Views"
     [items]="activityItems()"
-    [activeId]="ui.activeView()"
+    [activeId]="activeActivity(ui.activeView(), editor.activeId())"
     [expanded]="!ui.sidebarCollapsed()"
     (selected)="selectView($event)"
   />
@@ -126,6 +126,7 @@
 <app-resume-dialog (created)="open($event, true)" />
 <app-space-dialog (closed)="onSpaceClosed($event)" />
 <app-trust-dialog />
+<app-start-gate-dialog />
 <app-unsaved-dialog />
 <app-result-dialog />
 <app-agent-picker />
@@ -149,7 +150,7 @@
 
 <ng-template #nodeTpl let-node>
   @if (node.kind === "split") {
-    <app-split-pane
+    <app-split-layout
       [direction]="node.dir"
       [count]="node.children.length"
       [sizes]="node.sizes"
@@ -161,7 +162,7 @@
           [ngTemplateOutletContext]="{ $implicit: node.children[i] }"
         />
       </ng-template>
-    </app-split-pane>
+    </app-split-layout>
   } @else {
     @if (group(node.id); as g) {
       <section
@@ -236,6 +237,14 @@
               (openAgent)="openAgentOutput($event)"
               (paneChosen)="openPaneById($event)"
             />
+          }
+        }
+        @for (chatPaneId of [chatOf(g)]; track chatPaneId) {
+          @if (chatPaneId) {
+            <!-- Loaded when a chat opens, like the preview. -->
+            @defer (on immediate) {
+              <app-chat-tab [paneId]="chatPaneId" (paneChosen)="showTerminal($event)" />
+            }
           }
         }
         @for (spaceIdOfGroup of [spaceOf(g)]; track spaceIdOfGroup) {

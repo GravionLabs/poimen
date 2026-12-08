@@ -14,19 +14,19 @@ Owner decision 2026-11-17: poimen may install the server on a machine after an e
 
 What exists:
 
-- The release workflow attaches `poimen-server-<version>-<target>.tar.gz` for `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` (job `server-linux`, built by the same steps as `scripts/prepare-sidecar.sh`). Each archive holds two static binaries: `poimen-server` and `poimen-pty-host` (`-rc` suffixes on the rc channel), which the server needs next to it (ADR 0009). A beta has no release, only workflow artifacts.
+- The release workflow attaches `poimen-server-<version>-<target>.tar.gz` for `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` (job `server-linux`, built by the same steps as `scripts/prepare-sidecar.sh`). Each archive holds two static binaries: `poimen-server` and `poimen-pty-host` (`-rc` suffixes on the rc channel), which the server needs next to it (ADR 0009). Since ADR 0019 the archive also holds the `agent-scripts` runner, and since #1018 it names the console `poimen` (`poimen-rc` on rc) as a fourth binary (the workflow part is #1520). A beta has no release, only workflow artifacts.
 - `poimen-server --version` prints the version and the protocol version; the machine check of the app already reads it.
 - A machine is reached with `ssh -T -o BatchMode=yes -- <target> poimen-server[-rc] stdio` (`machines.rs`), so the binary must be found on the non-interactive `PATH`.
 - Terminals run in their own `poimen-pty-host` and survive a server restart (ADR 0009).
 
 ## Decision
 
-poimen installs or replaces `poimen-server` on a Linux machine over the existing SSH connection, only after the user confirms the exact plan in the app. This amends ADR 0008: "the user runs the install command" becomes "poimen runs it after a confirmation"; the command stays visible and can still be copied and run by hand.
+poimen installs or replaces `poimen-server` on a Linux or macOS machine (Apple Silicon, #1015) over the existing SSH connection, only after the user confirms the exact plan in the app. This amends ADR 0008: "the user runs the install command" becomes "poimen runs it after a confirmation"; the command stays visible and can still be copied and run by hand.
 
 ### Where the binaries come from
 
 - The release archive of the app's own version and channel: `poimen-server-<version>-<target>.tar.gz` of the GitHub release `v<version>` (on the rc channel the pre-release `v<version>-rc<nnn>`, whose archive carries the `-rc` binaries). The version and channel are those compiled into the app (`CHANNEL`, bundled version), so the installed server always has the protocol the app was built for.
-- `<target>` comes from the machine, not from a guess: `uname -sm` over ssh. `Linux x86_64` is `x86_64-unknown-linux-musl`, `Linux aarch64` and `arm64` are `aarch64-unknown-linux-musl`. Any other result (macOS, Windows, another architecture) stops with that text; ADR 0008's scope (Linux only) is unchanged.
+- `<target>` comes from the machine, not from a guess: `uname -sm` over ssh. `Linux x86_64` is `x86_64-unknown-linux-musl`, `Linux aarch64` and `arm64` are `aarch64-unknown-linux-musl`, and since #1015 `Darwin arm64` is `aarch64-apple-darwin`, with the same flow. Any other result (an Intel Mac, `Darwin x86_64`; another architecture) stops with that text. A release whose `SHA256SUMS` does not list the archive of the target stops before anything is sent. The macOS binaries are signed and notarized (`scripts/macos-signing.sh sign-binaries`; the release job is #1839); a bare binary cannot be stapled, so Gatekeeper checks it online.
 - A build without a release asset (a beta, a development build) has nothing to install: the action is not offered and the machine shows why. poimen never builds on the machine and never installs a different version than its own.
 
 ### How they get there
@@ -39,13 +39,14 @@ poimen installs or replaces `poimen-server` on a Linux machine over the existing
 
 - User directory, no root: `~/.local/bin` on the machine (created when missing). The two binaries are written as temporary files in that directory and moved into place with `mv`, so a server that is running keeps its open file and a failure leaves the old binary.
 - poimen-server finds its PTY host next to its own binary (ADR 0009), so both always go to the same directory, in one step.
+- The console `poimen[-rc]` goes to the same directory when the archive holds it, so `ssh <target> .local/bin/poimen[-rc]` attaches without a package. An archive without it (an older release) installs the other binaries and leaves an existing console untouched.
 - The non-interactive `PATH` of ssh often lacks `~/.local/bin`. After the install poimen runs `command -v poimen-server[-rc]` the way the connection does; when it is not found, the connector's command for that machine uses the absolute path (`$HOME/.local/bin/poimen-server[-rc] stdio`) and the confirmation says so. poimen never edits shell profiles or `/etc`.
 - No `sudo`, no package manager, no systemd unit. The server is still started by the connection (`stdio`), not as a service.
 
 ### Verification
 
 - Before sending: the SHA-256 of the downloaded archive is compared with the published one. The release workflow publishes `poimen-server-<version>-<target>.tar.gz.sha256` next to each archive (a new asset, a follow-up of the implementation PBI; until it exists GitHub's own asset `digest` of the release API is the reference). A mismatch stops before any byte reaches the machine.
-- After installing: `poimen-server[-rc] --version` runs on the machine over ssh and must report the app's version and protocol version; `poimen-pty-host[-rc] --version` must report its own. A mismatch is an error: the new files are removed, the old ones stay, and the machine state is `incompatible` or `missing` as before. Only then the machine reconnects.
+- After installing: `poimen-server[-rc] --version` runs on the machine over ssh and must report the app's version and protocol version; `poimen-pty-host[-rc] --version` must report its own. A staged console must report the app's version too. A mismatch is an error: the new files are removed, the old ones stay, and the machine state is `incompatible` or `missing` as before. Only then the machine reconnects.
 
 ### What the confirmation shows, and that nothing runs before it
 
@@ -75,7 +76,7 @@ poimen installs or replaces `poimen-server` on a Linux machine over the existing
 - No root: no `sudo`, nothing outside the user's home, no profile or system file edited.
 - No open port: the server is still reached only through `ssh ... stdio`.
 - No install without a confirmation, no silent update, no install of a version other than the app's own, no unattended install when a machine is added or reconnects.
-- macOS and Windows machines, and a local server, are out of scope (the local server comes with the app).
+- Intel Macs and a local server are out of scope (the local server comes with the app); so are Windows machines (owner decision 2026-12-08, [ADR 0035](0035-windows-as-a-remote-machine.md)).
 
 ## Alternatives
 

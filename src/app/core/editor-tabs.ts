@@ -2,6 +2,7 @@ import { BOARD_TAB } from "./board-tab";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { AgentBoardFocus } from "./agent-board-focus";
 import { orgRoot, orgTab } from "./org-tab";
+import { chatPane, chatTab } from "./chat-tab-id";
 import { joinPath } from "./path";
 import { UiState } from "./ui-state";
 import type { IconName } from "../ui/icon/icon";
@@ -126,6 +127,7 @@ export type TabKind =
   | "agents"
   | "board"
   | "flow"
+  | "chat"
   | "changes"
   | "preview"
   | "editor"
@@ -144,6 +146,7 @@ export function tabKind(id: string): TabKind {
   if (paneEditorPane(id) !== null) return "editor";
   if (spaceOfTab(id) !== null) return "space";
   if (orgRoot(id) !== null) return "org";
+  if (chatPane(id) !== null) return "chat";
   return flowPane(id) !== null ? "flow" : "pane";
 }
 
@@ -155,6 +158,7 @@ const KIND_ICONS: Partial<Record<TabKind, IconName>> = {
   agents: "agents",
   board: "board",
   flow: "flow",
+  chat: "chat",
   changes: "changes",
   editor: "folderTree",
   space: "space",
@@ -200,11 +204,11 @@ export function withKindIcons<T extends { id: string; icon?: IconName }>(
   );
 }
 
-/** The pane a tab is about: the pane itself or that of a flow or editor tab; else `null`. */
+/** The pane a tab is about: the pane itself or that of a flow, chat or editor tab; else `null`. */
 export function tabPaneId(id: string): string | null {
   const kind = tabKind(id);
   if (kind === "pane") return id;
-  return kind === "flow" ? flowPane(id) : paneEditorPane(id);
+  return flowPane(id) ?? chatPane(id) ?? paneEditorPane(id);
 }
 
 /** An open editor tab. A preview tab (not pinned) is replaced by the next preview, as in VS Code. */
@@ -618,13 +622,14 @@ export class EditorTabs {
   }
 
   /**
-   * A closed pane: its flow tab and its editor go, and its tab passes to `successor` (another leaf of its split
+   * A closed pane: its flow tab, its chat and its editor go, and its tab passes to `successor` (another leaf of its split
    * tab, see `paneSuccessor`) when there is one, else it closes too.
    */
   closePane(paneId: string, successor?: string): void {
     if (successor) this.replace(paneId, successor);
     else this.close(paneId);
     this.close(flowTab(paneId));
+    this.close(chatTab(paneId));
     this.close(paneEditorTab(paneId));
   }
 

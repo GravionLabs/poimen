@@ -32,6 +32,7 @@ import { DEFAULT_SETTINGS, SettingsStore } from "./settings";
 import type { Snippet } from "./snippets-model";
 import { TauriBridge } from "./tauri";
 import { tauri } from "./tauri.mock";
+import { StartGate } from "./start-gate";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("./tauri.mock")).tauri.invoke,
@@ -72,6 +73,7 @@ describe("CommandPalette", () => {
       providers: [
         { provide: UI_STORAGE, useValue: null },
         TauriBridge,
+        StartGate,
         SpacesStore,
         SettingsStore,
         Keymap,

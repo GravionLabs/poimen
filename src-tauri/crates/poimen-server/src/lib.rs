@@ -16,6 +16,7 @@ mod confirm;
 pub mod copilot;
 mod create;
 mod emulator;
+mod file_write;
 mod finished;
 pub mod gemini;
 mod hex_color;
@@ -28,6 +29,7 @@ pub mod limits;
 mod lock_file;
 mod replace;
 mod tab_split;
+mod test_dir;
 use lock_file::open_lock;
 pub mod integration;
 pub mod log;
@@ -56,6 +58,7 @@ mod store;
 mod stream;
 mod tab_ops;
 mod tokens;
+use records::records_event;
 use tab_ops::{drop_terminal, publish_all};
 use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
@@ -745,6 +748,7 @@ impl Server {
             events_dir: Mutex::new(agent_events::shared_dir_here()),
             transcripts: Mutex::default(),
             finished: finished::Finished::load(&config.state_file),
+            limits: limits::Limits::load(&config.state_file),
             confirms: confirm::Confirms::default(),
             next_id: AtomicU64::new(next_id),
             socket: config.socket,
@@ -753,7 +757,6 @@ impl Server {
             state_file: config.state_file,
             scrollback: config.scrollback,
             home: config.home,
-            limits: limits::Limits::default(),
             awake: Mutex::default(),
             silent_after: Mutex::new(None),
             notified: Mutex::new(Default::default()),
@@ -805,15 +808,6 @@ impl Server {
         &self.shared.socket
     }
 
-    /// The silent sweep (#898) as a function of `(now_ms, minutes)` (`minutes` is
-    /// `agents.silentAfter`); for tests, which have no clock to wait for and give `serve` the
-    /// server.
-    #[doc(hidden)]
-    pub fn silent_sweep(&self) -> impl Fn(u64, u64) + Send + Sync + 'static {
-        let shared = Arc::clone(&self.shared);
-        move |now_ms, minutes| shared.mark_silent(now_ms, minutes)
-    }
-
     /// Sets what runs after a `server.shutdown` ended the terminals and removed the socket; the
     /// `poimen-server` binary exits the process there. Without it the server only stops serving
     /// its terminals (tests use this to observe a shutdown without ending their process).
@@ -838,6 +832,7 @@ impl Server {
                 thread::sleep(hibernate::SWEEP);
                 hibernation.hibernate_sweep(now_millis());
                 resources::ensure(&hibernation);
+                hibernation.file_sweep();
             }
         });
         awake::spawn_sweeper(&self.shared);
@@ -1106,6 +1101,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
         m if m.starts_with("schedule.") => scheduler::dispatch(shared, request),
+        "file.write" => file_write::file_write(shared, parsed(request)?),
         m if m.starts_with("scripts.") => scripts::dispatch(shared, request),
         "space.list" => {
             let inner = lock(&shared.inner);
@@ -1121,10 +1117,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "space.close" => space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
-        "limits.get" => limits::limits_get(shared),
-        "limits.hold" => shared.limits_hold(parsed(request)?),
-        "limits.release" => shared.limits_release(parsed(request)?),
-        "limits.report" => shared.limits_report(parsed(request)?),
+        m if m.starts_with("limits.") => limits::dispatch(shared, request),
         "terminal.resources" => resources::terminal_resources(shared, parsed(request)?),
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
@@ -1139,7 +1132,7 @@ fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -
         "tab.focus" => tab_ops::tab_focus(shared, parsed(request)?),
         "server.shutdown" => shutdown::server_shutdown(shared, parsed(request)?),
         "server.set_colors" => hex_color::server_set_colors(shared, parsed(request)?),
-        "terminal.report_agent" => terminal_report_agent(shared, parsed(request)?),
+        "terminal.report_agent" => limits::report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
         "terminal.set_account" => shared.set_account(parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
@@ -1812,14 +1805,6 @@ fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
     // the status comes back after a restart.
     shared.persist(&inner);
     Ok(json!({ "accepted": true }))
-}
-
-/// The event for the child records of a terminal (#684): the whole list.
-fn records_event(entry: &TerminalEntry) -> Event {
-    Event::TerminalRecordsChanged {
-        terminal_id: entry.info.id.clone(),
-        records: entry.info.records.clone(),
-    }
 }
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {

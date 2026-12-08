@@ -13,7 +13,7 @@ use std::process::Stdio;
 use poimen_core::gui_path;
 use poimen_protocol::{CHANNEL, Channel, CheckStatus, MachineCheckItem, MachineCheckResult};
 
-use crate::{claude, copilot};
+use crate::{claude, copilot, mcp_config};
 
 /// What a check needs from the machine.
 pub trait Env {
@@ -171,7 +171,6 @@ pub fn run(env: &dyn Env, version: &str, protocol: u32, channel: Channel) -> Mac
     if claude_on {
         checks.push(hooks(
             "hooks_claude",
-            "claude",
             home.as_deref().map(|h| {
                 claude::status(
                     &claude::default_settings_path(h),
@@ -179,16 +178,15 @@ pub fn run(env: &dyn Env, version: &str, protocol: u32, channel: Channel) -> Mac
                     env.cli_version("claude"),
                 )
             }),
-            server,
+            install_command(channel, "claude"),
         ));
     }
     if copilot_on {
         checks.push(hooks(
             "hooks_copilot",
-            "copilot",
             home.as_deref()
                 .map(|h| copilot::status(&copilot::default_hook_path(h, CHANNEL), CHANNEL, None)),
-            server,
+            install_command(channel, "copilot"),
         ));
     }
 
@@ -216,19 +214,18 @@ fn agent(name: &str, present: bool, missing: CheckStatus, fix: &str) -> MachineC
     }
 }
 
+/// The command that installs the hooks of `agent`: the console's (#1173).
+fn install_command(channel: Channel, agent: &str) -> String {
+    let console = mcp_config::console_name(channel);
+    format!("{console} integration install {agent}")
+}
+
 fn hooks(
     id: &str,
-    agent: &str,
     installed: Option<Result<claude::HookStatus, String>>,
-    server: &str,
+    fix: String,
 ) -> MachineCheckItem {
-    // The command is the console's (#1173); `server` tells the channel.
-    let console = if server.ends_with("-rc") {
-        crate::mcp_config::console_name(Channel::Rc)
-    } else {
-        crate::mcp_config::console_name(Channel::Stable)
-    };
-    let fix = Some(format!("{console} integration install {agent}"));
+    let fix = Some(fix);
     match installed {
         Some(Ok(s)) if s.missing.is_empty() => item(id, CheckStatus::Ok, None, None),
         Some(Ok(s)) if s.installed.is_empty() => item(

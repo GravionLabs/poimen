@@ -331,6 +331,23 @@ describe("ScriptsView", () => {
       );
     });
 
+    it("says why the GitHub trigger of a machine's script does not run (#1842)", async () => {
+      one();
+      const why = "GitHub triggers do not run for a script on another machine";
+      const github = "github when a workflow run of o/r fails";
+      const only = await sched(timed({ triggers: [github], githubReason: why }));
+      expect(text(only.item.querySelector("[data-testid=schedule-reason]"))).toBe(
+        `Not scheduled: ${why}`,
+      );
+      expect(only.item.querySelector("[data-testid=schedule-switch]")).toBeNull();
+      const triggers = ["schedule 0 9 * * * (UTC)", github];
+      const both = await sched(timed({ triggers, githubReason: why }));
+      expect(text(both.item.querySelector("[data-testid=schedule-github]"))).toBe(why);
+      expect(text(both.item.querySelector("[data-testid=schedule-next]"))).toBe(
+        "Next: 2026-01-11 09:00",
+      );
+    });
+
     it("gives a user script no switch and the reason", async () => {
       one();
       const { el } = await render(listOf({ user: [timed({ trust: null })] }));

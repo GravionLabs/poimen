@@ -7,6 +7,7 @@ import { spaceIssue, type SpaceIssue } from "./space-issue";
 import { RemoteSpaces } from "./remote-spaces";
 import { SpaceActions, type SpaceOutcome } from "./space-actions";
 import { TauriBridge } from "./tauri";
+import { StartGate, programOf } from "./start-gate";
 
 /** The steps of starting a task; a failure names the one that failed. */
 export type TaskStep = "mode" | "clone" | "worktree" | "space" | "tab";
@@ -23,6 +24,8 @@ const STEP_NAMES: Record<TaskStep, string> = {
 export interface TaskPlan {
   worktree: boolean;
   command: string;
+  /** The expanded argv of the mode; empty for a deprecated string command. */
+  argv?: string[];
   label: string;
   tab: string;
 }
@@ -83,6 +86,7 @@ export class TaskStarter {
   private readonly spaces = inject(SpaceActions);
   private readonly store = inject(SpacesStore);
   private readonly remote = inject(RemoteSpaces);
+  private readonly gate = inject(StartGate);
   private readonly _steps = signal<SpaceStep[] | null>(null);
   /** The steps of the space with a worktree being created (current one marked), else null. */
   readonly steps = this._steps.asReadonly();
@@ -201,6 +205,12 @@ export class TaskStarter {
     } catch (err) {
       return this.fail("mode", err);
     }
+    // Before the clone, worktree or space: a cancel leaves nothing behind (#1804).
+    const program = plan.argv?.[0] ?? programOf(plan.command);
+    const args = plan.argv?.slice(1);
+    const command = plan.argv?.length ? undefined : plan.command;
+    const start = { program, args, command, machine: choice.machine };
+    if (!(await this.gate.confirm([start]))) return false;
     const linked = await spaceIssue(this.bridge, dir, issue);
     if (choice.machine) {
       return this.onMachine(choice.machine, dir, issue, choice.mode, plan, linked);

@@ -25,7 +25,7 @@ impl LimitSource for Usage {
 
 impl Env<'_> {
     /// Sets the 5-hour use and has the server read it, whatever it read last.
-    fn used(&self, percent: Option<f64>) {
+    pub(super) fn used(&self, percent: Option<f64>) {
         *self.dirs.usage.0.lock().unwrap() = percent;
         (self.read_limits)(Instant::now() + Duration::from_secs(3600));
     }
@@ -120,4 +120,33 @@ fn a_scheduled_command_is_gated_only_when_it_is_claude() {
     d.config(json!([d.schedule("0 9 * * *")]), json!({}));
     env.tick(NINE + DAY);
     env.finished(1);
+}
+
+#[test]
+fn a_scheduled_opencode_command_is_gated_by_the_budget_of_its_provider() {
+    let d = Dirs::new();
+    let opencode = d.root.join("opencode");
+    std::fs::copy(d.root.join("runner"), &opencode).unwrap();
+    let command = [
+        &opencode.display().to_string(),
+        "--model",
+        "anthropic/claude",
+    ];
+    let budgets = json!([{"provider": "anthropic", "amount": 10, "period": "month"}]);
+    d.config(
+        json!([d.schedule("0 9 * * *")]),
+        json!({"limits": {"budgets": budgets}, "tasks": {"modes": [
+            {"name": "job", "command": command, "worktree": false}
+        ]}}),
+    );
+    let env = d.start();
+    env.tick(BEFORE);
+    let spend = json!({"message_id": "m1", "provider": "anthropic", "cost": 9,
+                       "completed_at": BEFORE});
+    env.client.request("limits.spend", spend).unwrap();
+    env.tick(NINE);
+    let reason = env.gated();
+    let why = "opencode anthropic month budget at 90 %, resets ";
+    assert!(reason.contains(why), "{reason}");
+    assert!(env.spaces().spaces.is_empty());
 }

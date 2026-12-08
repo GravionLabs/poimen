@@ -5,6 +5,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { UI_STORAGE, UiState } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
+import { GithubFilter } from "./github-filter";
 import { GithubIssues, type Issue, type RepoIssues } from "./issues";
 import {
   GithubMilestones,
@@ -66,12 +67,22 @@ const MILESTONES: RepoMilestones[] = [
     repo: "o/n",
     status: "ok",
     milestones: [
-      ms(1, "1.1.5", { open: 1, closed: 3, current: true, dueOn: "2026-11-20T08:00:00Z" }),
+      ms(1, "1.1.5", {
+        open: 1,
+        closed: 3,
+        current: true,
+        dueOn: "2026-11-20T08:00:00Z",
+      }),
       ms(2, "1.2.0", { open: 3, closed: 0 }),
       ms(3, "Backlog", { open: 0, closed: 2 }),
     ],
   },
-  { root: "/src/m", repo: "o/m", status: "error", error: { kind: "not-logged-in" } },
+  {
+    root: "/src/m",
+    repo: "o/m",
+    status: "error",
+    error: { kind: "not-logged-in" },
+  },
 ];
 
 const ISSUES: RepoIssues[] = [
@@ -109,7 +120,9 @@ describe("MilestonesSection", () => {
     tauri.reset();
     opener.openUrl.mockClear();
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: UI_STORAGE, useValue: null }],
+    });
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -166,6 +179,51 @@ describe("MilestonesSection", () => {
     expect(el.querySelector("[data-testid=milestones-empty]")).not.toBeNull();
   });
 
+  it("collapses the milestones of a repository from its heading and keeps the heading (#1829)", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const toggle = el.querySelector<HTMLButtonElement>("h3 button.toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-label")).toBe("Collapse o/n");
+    expect(items(el)).toHaveLength(3);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe("Expand o/n");
+    expect(items(el)).toHaveLength(0);
+    expect(el.querySelector("h3 [data-testid=repo-count]")!.textContent).toBe("3");
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(true);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(items(el)).toHaveLength(3);
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(false);
+  });
+
+  it("the toggle is off under a repository filter, which shows the repository and keeps its stored state", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    TestBed.inject(UiState).setRepoCollapsed("o/n", true);
+    fixture.detectChanges();
+    expect(items(el)).toHaveLength(0);
+
+    TestBed.inject(GithubFilter).repo.set("o/n");
+    fixture.detectChanges();
+    const toggle = el.querySelector<HTMLButtonElement>("h3 button.toggle")!;
+    expect(toggle.disabled).toBe(true);
+    expect(items(el)).toHaveLength(3);
+    expect(TestBed.inject(UiState).collapsedRepos().has("o/n")).toBe(true);
+  });
+
+  it("New milestone expands a collapsed repository (#1829)", async () => {
+    await render();
+    const ui = TestBed.inject(UiState);
+    ui.setRepoCollapsed("o/n", true);
+    await TestBed.inject(GithubMilestones).openCreate("/src/n", "o/n");
+    expect(ui.collapsedRepos().has("o/n")).toBe(false);
+  });
+
   describe("writes", () => {
     const click = async (
       fixture: { detectChanges(): void; whenStable(): Promise<unknown> },
@@ -192,7 +250,12 @@ describe("MilestonesSection", () => {
       expect(tauri.calls("github_milestone_write")).toEqual([
         {
           root: "/src/n",
-          write: { kind: "create", title: "M4", description: "", dueOn: "2026-12-01" },
+          write: {
+            kind: "create",
+            title: "M4",
+            description: "",
+            dueOn: "2026-12-01",
+          },
         },
       ]);
       expect(tauri.calls("github_milestones")).toHaveLength(2);
@@ -208,7 +271,13 @@ describe("MilestonesSection", () => {
       await click(fixture, el, "[data-testid=milestone-submit]");
       expect(tauri.calls("github_milestone_write")[0]).toEqual({
         root: "/src/n",
-        write: { kind: "update", number: 1, title: "1.1.5", description: "", dueOn: "2026-11-20" },
+        write: {
+          kind: "update",
+          number: 1,
+          title: "1.1.5",
+          description: "",
+          dueOn: "2026-11-20",
+        },
       });
     });
 
@@ -292,14 +361,18 @@ describe("MilestonesSection", () => {
 
     const pick = () =>
       el.querySelector<HTMLButtonElement>("[aria-label='Filter issues by milestone 1.2.0']")!;
+    expect(pick().classList).not.toContain("app-filter-set");
     pick().click();
     expect(shown()).toEqual([2]);
     fixture.detectChanges();
     expect(pick().getAttribute("aria-pressed")).toBe("true");
+    expect(pick().classList).toContain("app-filter-set");
+    expect(el.querySelectorAll(".app-filter-set")).toHaveLength(1);
     pick().click();
     fixture.detectChanges();
     expect(shown()).toEqual([1, 2, 3]);
     expect(pick().getAttribute("aria-pressed")).toBe("false");
+    expect(pick().classList).not.toContain("app-filter-set");
   });
 
   it("a selection only filters the repository it belongs to, and is dropped when the milestone is gone", async () => {
@@ -315,7 +388,12 @@ describe("MilestonesSection", () => {
     expect(issues.trees().map((t) => t.count)).toEqual([1, 3]);
 
     tauri.answer("github_milestones", () => [
-      { root: "/src/n", repo: "o/n", status: "ok", milestones: [ms(1, "1.1.5")] },
+      {
+        root: "/src/n",
+        repo: "o/n",
+        status: "ok",
+        milestones: [ms(1, "1.1.5")],
+      },
     ]);
     await milestones.load();
     expect(milestones.selected()).toBeNull();

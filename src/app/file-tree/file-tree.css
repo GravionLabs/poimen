@@ -30,10 +30,6 @@
   flex: none;
 }
 
-.ignored-toggle[aria-pressed="true"] {
-  background: var(--h-content-hover-background);
-}
-
 hx-tree {
   padding: 0 var(--h-space-1);
   --h-tree-gap: 0;

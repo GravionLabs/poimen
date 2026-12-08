@@ -7,6 +7,7 @@ import { UI_STORAGE, UiState } from "../../core/ui-state";
 import { tauri } from "../../core/tauri.mock";
 import { AgentActionMenu } from "../agent-action-menu/agent-action-menu";
 import { GithubView } from "../github-view";
+import { AzureWorkItemsSection } from "../azure-work-items-section";
 import { GithubIssues, type Issue, type IssueDetail, type RepoIssues } from "../issues";
 import { IssuesSection } from "../issues-section";
 import { InboxSection } from "../inbox-section";
@@ -129,6 +130,7 @@ async function render(detail: () => unknown = () => DETAIL) {
   withTemplate(IssuesSection, "issues-section.html");
   withTemplate(InboxSection, "inbox-section.html");
   withTemplate(MilestonesSection, "milestones-section.html");
+  withTemplate(AzureWorkItemsSection, "azure-work-items-section.html");
   withTemplate(PullDetailPane, "pull-detail/pull-detail.html");
   withTemplate(ChipPicker, "chip-picker/chip-picker.html");
   withTemplate(IssueDetailPane, "issue-detail/issue-detail.html");
