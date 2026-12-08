@@ -344,15 +344,15 @@ The open M10 checks (W-S-9 to W-S-14) run once, here. The `.msi` section repeats
 
 ### W-R-1 Windows as a remote machine
 
-- **Steps:** on a Windows machine with OpenSSH Server, keep `cmd` as the `DefaultShell` and end any `poimen-server.exe`.
-  In the app of another computer add the machine and press "Install server…"; then set `DefaultShell` to
-  Windows PowerShell 5.1 as the error says and press it again. Create a
+- **Steps:** on a Windows machine with OpenSSH Server, set `DefaultShell` to Windows PowerShell 5.1,
+  put the binaries of the release into `%LOCALAPPDATA%\poimen-server\machine\<version>\` and
+  `<version>` into `%LOCALAPPDATA%\poimen-server\machine\current`, and end any `poimen-server.exe`.
+  In the app of another computer add the machine with `"os": "windows"` in `machines[]`. Create a
   space there, open, split, resize and close terminals, start a task with a worktree. Start a long
   command, cut the network for a minute, reconnect. Repeat with PowerShell 7 as `DefaultShell`.
-- **Expected:** with `cmd` the install is refused and nothing is written there; with PowerShell it installs
-  and the machine connects; paths show with `\`; after the reconnect the same terminals run
+- **Expected:** the machine connects; paths show with `\`; after the reconnect the same terminals run
   with their output (`poimen-server.exe` has the same PID).
-- **Source:** #1612, #1613, ADR 0035 (Install, Terminals).
+- **Source:** #1613, ADR 0035 (Terminals).
 
 ## Windows: `.msi`
 

@@ -33,8 +33,7 @@ use crate::poimen_backend::{PoimenBackend, backend_event};
 use entry::entry_value;
 pub use entry::record_install;
 pub use poimen_core::machines::{
-    DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target,
-    check_windows_repos_dir, parse,
+    DEFAULT_REPOS_DIR, MachineConfig, check_repos_dir, check_server_path, check_target, parse,
 };
 
 /// First wait after a failed or dropped connection; it doubles up to [`MAX_BACKOFF`].
@@ -903,9 +902,9 @@ mod tests {
             "{\"machines\": [{\"name\": \"box\", \"ssh\": \"box\"}]}",
             "serverpath",
         );
-        record_install(&home, "box", Some("$HOME/.local/bin/poimen-server"), false).unwrap();
-        assert!(record_install(&home, "box", Some("a b; rm"), false).is_err());
-        assert!(record_install(&home, "nope", Some("/x/y"), false).is_err());
+        record_install(&home, "box", Some("$HOME/.local/bin/poimen-server")).unwrap();
+        assert!(record_install(&home, "box", Some("a b; rm")).is_err());
+        assert!(record_install(&home, "nope", Some("/x/y")).is_err());
         save_machine(&home, Some("box"), "box", "other", "").unwrap();
         let value: Value = serde_json::from_str(&config_of(&home)).unwrap();
         assert_eq!(

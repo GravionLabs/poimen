@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
-import { ServerInstall, planScript, targetPath, sizeText } from "../core/server-install";
+import { ServerInstall, planScript, sizeText } from "../core/server-install";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 
 const ICON = { pending: "·", running: "…", ok: "✓", failed: "✕" } as const;
@@ -63,7 +63,6 @@ export class ServerInstallDialog {
   protected readonly install = inject(ServerInstall);
   protected readonly copied = signal(false);
   protected readonly script = planScript;
-  protected readonly path = targetPath;
   protected readonly size = sizeText;
   protected readonly icon = (status: keyof typeof ICON): string => ICON[status];
 

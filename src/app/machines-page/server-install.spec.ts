@@ -106,19 +106,6 @@ describe("Install server dialog", () => {
     expect(el.querySelector(".confirm")!.textContent).toContain("Install on box");
   });
 
-  it("shows the path of a Windows machine with its separator", async () => {
-    const dir = "%LOCALAPPDATA%\\poimen-server\\machine\\0.23.0";
-    const { el, open } = await setup(missing, () => ({
-      ...PLAN,
-      dir,
-      server: "poimen-server.exe",
-    }));
-    await open();
-    expect(el.querySelector("dialog")!.textContent).toContain(
-      "%LOCALAPPDATA%\\poimen-server\\machine\\0.23.0\\poimen-server.exe",
-    );
-  });
-
   it("offers Update for an incompatible server and names the version found", async () => {
     const { el, open } = await setup(incompatible);
     expect(el.querySelector(".install")!.textContent).toContain("Update server…");

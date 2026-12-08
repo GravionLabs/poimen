@@ -1,10 +1,7 @@
 //! Tests of `server_install.rs`: ssh and the download are faked, nothing runs on a machine.
 
-use super::posix::{DIR, STAGE, quote};
 use super::*;
 use std::sync::Mutex;
-
-mod windows_machine;
 
 fn machine() -> MachineConfig {
     MachineConfig {
@@ -169,12 +166,8 @@ fn prepare_probes_read_only_downloads_and_plans_the_exact_commands() {
     let remote = probe("Linux x86_64\n/usr/local/bin/poimen-server");
     let fetch = FakeFetch::new(b"archive", VERSION, "x86_64-unknown-linux-musl", None);
     let p = prepare(&remote, &fetch, &machine(), VERSION).unwrap();
-    assert_eq!(
-        remote.calls().len(),
-        2,
-        "only the probes ran on the machine"
-    );
-    assert!(remote.calls()[1].contains("uname -sm"));
+    assert_eq!(remote.calls().len(), 1, "only the probe ran on the machine");
+    assert!(remote.calls()[0].contains("uname -sm"));
     assert_eq!(p.plan.target, "x86_64-unknown-linux-musl");
     assert_eq!(
         p.plan.archive,
@@ -273,7 +266,7 @@ fn a_release_without_the_archive_of_a_mac_fails_before_anything_is_sent() {
         e,
         "SHA256SUMS of v0.18.0 lists no poimen-server-0.18.0-aarch64-apple-darwin.tar.gz"
     );
-    assert_eq!(remote.calls().len(), 2, "only the probes ran");
+    assert_eq!(remote.calls().len(), 1, "only the probe ran");
     assert_eq!(fetch.urls.lock().unwrap().len(), 1, "only SHA256SUMS");
 }
 
@@ -306,7 +299,7 @@ fn run_executes_every_step_in_order_and_sends_the_archive_only_to_the_copy() {
     .unwrap();
     assert_eq!(done.server_path, None);
     let calls = remote.calls.lock().unwrap().clone();
-    assert_eq!(calls.len(), 2 + 5, "two probes plus five steps");
+    assert_eq!(calls.len(), 1 + 5, "probe plus five steps");
     let with_input: Vec<_> = calls.iter().filter(|c| c.1.is_some()).collect();
     assert_eq!(with_input.len(), 1);
     assert!(with_input[0].0.contains("tar -xzf"));

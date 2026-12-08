@@ -10,7 +10,7 @@ poimen can show spaces and agents of another computer next to your own. It reach
 | --- | --- | --- |
 | Linux (x86_64, aarch64) | yes | the login shell (POSIX) |
 | macOS (arm64) | not yet: put `poimen-server` and `poimen-pty-host` on the `PATH` yourself | the login shell (POSIX) |
-| Windows (x86_64) | yes: see [Windows](#windows) | Windows PowerShell 5.1 or PowerShell 7+ |
+| Windows (x86_64) | no: see [Windows](#windows) | Windows PowerShell 5.1 or PowerShell 7+ |
 
 ## Add a machine
 
@@ -32,13 +32,13 @@ If a machine has no server or an old one, the machines page offers **Install** o
 
 A Windows machine needs OpenSSH Server whose `DefaultShell` is Windows PowerShell 5.1 or PowerShell 7 or later. `cmd`, the default of OpenSSH, and other shells such as Git Bash are not supported. This is the shell of the ssh connection only; in a terminal you can run any shell.
 
-**Install** puts the server into `%LOCALAPPDATA%\poimen-server\machine\<version>\`, names that version in the text file `current` next to it, removes older versions that nothing runs from, and sets `"os": "windows"` in the machine's entry. It needs no administrator rights and stops no process: when the same version is running there, its files are locked and the install says so. `serverPath` and the machine's `PATH` are not used.
+The app does not install the server there: put `poimen-server.exe`, `poimen-pty-host.exe` and the console `poimen.exe` into `%LOCALAPPDATA%\poimen-server\machine\<version>\`, write that version into the text file `%LOCALAPPDATA%\poimen-server\machine\current`, and set `"os": "windows"` in the machine's entry. `serverPath` and the machine's `PATH` are not used.
 
 ## Agent hooks
 
 Agents report *working*, *blocked* and *done* only with the hooks installed on the machine. The machine's check (on the machines page, or *Check* in the sidebar) shows the command for each agent with missing hooks; copy it and run it in a terminal on the machine. On Linux and macOS it is `poimen integration install claude` (or `copilot`). On Windows it is a PowerShell command with the full path, such as `& 'C:\Users\me\AppData\Local\poimen-server\machine\<version>\poimen.exe' integration install claude`. After an update of the server on a Windows machine, run it again.
 
-This works on Linux (x86_64 and aarch64), on a Mac with Apple Silicon (`aarch64-apple-darwin`) and on Windows (x86_64); an Intel Mac and Windows on arm64 are refused. If the release of your app's version has no archive for the machine, the install stops before anything is sent.
+This works on Linux (x86_64 and aarch64) and on a Mac with Apple Silicon (`aarch64-apple-darwin`); an Intel Mac is refused. If the release of your app's version has no archive for the machine, the install stops before anything is sent.
 
 ## What works
 
