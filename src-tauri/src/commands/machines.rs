@@ -33,7 +33,7 @@ pub(crate) fn machine_save(
 }
 
 /// Plans the install or update of `poimen-server` on a machine (ADR 0013, #865): reads the
-/// machine (`uname -sm`, `command -v`) and downloads and verifies the archive here. Nothing is
+/// machine (its system and the server it has) and downloads and verifies the archive here. Nothing is
 /// written on the machine; the plan is kept until `machine_install_run` or the next plan.
 #[tauri::command]
 pub(crate) async fn machine_install_plan(
@@ -76,10 +76,17 @@ pub(crate) async fn machine_install_run(
             let _ = app.emit("machine:install_step", step);
         })?;
         // The settings watcher restarts the machine when its entry changes; else reconnect.
-        let changed = machines.config(&name)?.server_path != installed.server_path;
+        let config = machines.config(&name)?;
+        let windows = config.os == Some(poimen_core::machines::MachineOs::Windows);
+        let changed = config.server_path != installed.server_path || windows != installed.windows;
         if changed {
             let home = home_dir().ok_or("the home directory is not known")?;
-            machines::set_server_path(&home, &name, installed.server_path.as_deref())
+            machines::record_install(
+                &home,
+                &name,
+                installed.server_path.as_deref(),
+                installed.windows,
+            )
         } else {
             machines.reconnect(&name)
         }

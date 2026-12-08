@@ -1,16 +1,17 @@
-//! Install or update `poimen-server` on a Linux or macOS machine after a confirmation (ADR 0013, #865),
+//! Install or update `poimen-server` on a machine after a confirmation (ADR 0013, #865),
 //! with the `poimen-pty-host` it starts its terminals in and the `agent-scripts` runner a script
 //! pane runs (ADR 0019, #1316), and the `poimen` console when the release archive holds it
 //! (#1018; an older archive installs the other three and leaves an existing console alone).
 //!
 //! Two phases, split by the user's confirmation:
 //!
-//! - [`prepare`] changes nothing on the machine: the read-only probe (`uname -sm`, `command -v`),
-//!   and, here on this Mac, the download of the release archive of the app's own version and its
+//! - [`prepare`] changes nothing on the machine: the read-only probe (which shell and system, the
+//!   installed server), and, here on this Mac, the download of the release archive of the app's own version and its
 //!   check against `SHA256SUMS`. The result is a [`Plan`] with the exact commands.
 //! - [`run`] (only after the confirmation) streams the archive through the machine's ssh into a
 //!   staging directory, verifies the staged binaries by running `--version`, and only then moves
-//!   them into `~/.local/bin`. A failing step stops, names ssh's output and removes the staging
+//!   them into place: `~/.local/bin` on Linux and macOS (`posix.rs`), a directory per version in the
+//!   user profile on Windows (`windows.rs`, ADR 0035). A failing step stops, names ssh's output and removes the staging
 //!   directory; the old binaries stay. No process on the machine is stopped or signalled.
 //!
 //! Everything outside the process (ssh, the download) goes through [`Remote`] and [`Fetch`], which
@@ -26,7 +27,7 @@ use poimen_core::gui_path;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::machines::MachineConfig;
+use crate::machines::{MachineConfig, check_windows_repos_dir};
 
 /// The repository whose releases carry the server archives.
 const RELEASES: &str = "https://github.com/GravionLabs/poimen/releases/download";
@@ -36,10 +37,6 @@ const MAX_OUTPUT: usize = 4096;
 
 /// A bound on a downloaded asset (the archives are a few MiB).
 const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
-
-/// The staging directory of an install, inside the target directory (same file system for `mv`).
-const STAGE: &str = "\"$HOME/.local/bin/.poimen-install\"";
-const DIR: &str = "\"$HOME/.local/bin\"";
 
 /// The line the verify step prints before the console's `--version`, only when one is staged.
 const CONSOLE_MARKER: &str = "staged-console";
@@ -113,7 +110,7 @@ impl Fetch for Curl {
 pub struct PlanStep {
     pub id: &'static str,
     pub label: &'static str,
-    /// What runs on the machine, as shell text (run through `sh -c`).
+    /// What runs on the machine: text for `sh -c`, on Windows for PowerShell.
     pub command: String,
 }
 
@@ -126,21 +123,23 @@ pub struct Plan {
     pub version: String,
     /// `stable` or `rc`.
     pub channel: &'static str,
-    /// `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` or `aarch64-apple-darwin`.
+    /// `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `aarch64-apple-darwin` or
+    /// `x86_64-pc-windows-msvc`.
     pub target: &'static str,
     pub archive: String,
     pub origin: String,
     pub sha256: String,
     pub size: usize,
     /// The directory on the machine, as shown.
-    pub dir: &'static str,
+    pub dir: String,
     pub server: String,
     pub host: String,
     /// The `agent-scripts` runner (`agent-scripts-rc` on rc).
     pub agent_scripts: String,
     /// The `poimen` console (`poimen-rc` on rc), installed when the archive holds it.
     pub console: String,
-    /// The `poimen-server` already on the machine's `PATH`, when there is one.
+    /// The `poimen-server` already on the machine's `PATH` (on Windows the directory of the
+    /// installed version), when there is one.
     pub existing: Option<String>,
     pub steps: Vec<PlanStep>,
 }
@@ -148,9 +147,42 @@ pub struct Plan {
 /// A plan with the verified archive; the archive never leaves this process.
 pub struct Prepared {
     pub plan: Plan,
+    system: System,
     ssh: String,
     version: String,
     archive: Vec<u8>,
+}
+
+/// The system of a machine: which shell its commands are for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum System {
+    Posix,
+    Windows,
+}
+
+impl System {
+    /// The ssh command that runs `script`; on Windows the shell of the connection is PowerShell.
+    fn command(self, script: &str) -> String {
+        match self {
+            Self::Posix => posix::sh(script),
+            Self::Windows => script.to_owned(),
+        }
+    }
+
+    /// The ssh command that removes the staging directory.
+    fn cleanup(self) -> String {
+        match self {
+            Self::Posix => self.command(&posix::cleanup()),
+            Self::Windows => self.command(&windows::cleanup(CHANNEL)),
+        }
+    }
+}
+
+/// What the probe found on a machine.
+struct Found {
+    system: System,
+    target: &'static str,
+    existing: Option<String>,
 }
 
 /// `Some(reason)` when this build has nothing to install from: a beta has no release.
@@ -170,7 +202,7 @@ pub fn target_of(uname: &str) -> Result<&'static str, String> {
         ["Linux", "aarch64" | "arm64"] => Ok("aarch64-unknown-linux-musl"),
         ["Darwin", "arm64"] => Ok("aarch64-apple-darwin"),
         _ => Err(format!(
-            "poimen installs the server only on Linux (x86_64, aarch64) and macOS (arm64); this machine reports {:?}",
+            "poimen installs the server only on Linux (x86_64, aarch64), macOS (arm64) and Windows (x86_64); this machine reports {:?}",
             uname.trim()
         )),
     }
@@ -194,11 +226,6 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// `'text'` for `sh`.
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
-}
-
 /// The file names of a channel's binaries in the release archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Names {
@@ -218,47 +245,62 @@ impl Names {
             console: channel.named("poimen"),
         }
     }
+
+    /// The names on Windows.
+    fn exe(self) -> Self {
+        let exe = |name: String| format!("{name}.exe");
+        Self {
+            server: exe(self.server),
+            host: exe(self.host),
+            agent_scripts: exe(self.agent_scripts),
+            console: exe(self.console),
+        }
+    }
 }
 
-/// The steps with their exact commands for this channel's binaries.
-fn steps(names: &Names) -> Vec<PlanStep> {
-    let Names {
-        server,
-        host,
-        agent_scripts: scripts,
-        console,
-    } = names;
-    vec![
-        PlanStep {
-            id: "mkdir",
-            label: "Create the target directory",
-            command: format!("mkdir -p {DIR} && rm -rf {STAGE} && mkdir {STAGE}"),
-        },
-        PlanStep {
-            id: "copy",
-            label: "Copy the archive and unpack it into a staging directory",
-            command: format!("tar -xzf - -C {STAGE}"),
-        },
-        PlanStep {
-            id: "verify",
-            label: "Check the staged binaries (--version)",
-            command: format!(
-                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
-            ),
-        },
-        PlanStep {
-            id: "move",
-            label: "Move them into place",
-            command: format!(
-                "{{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
-            ),
-        },
-        PlanStep {
-            id: "path",
-            label: "Check that a non-interactive ssh finds the new server first",
-            command: format!("p=$(command -v {server}) && [ \"$p\" = {DIR}/{server} ]"),
-        },
-    ]
+/// Detects the system of the machine (ADR 0035), read-only: PowerShell and `cmd` answer
+/// [`windows::SHELL_PROBE`] in their own way, any other shell is asked with `uname -sm`.
+fn detect(remote: &dyn Remote, machine: &MachineConfig, names: &Names) -> Result<Found, String> {
+    let run = |command: &str| {
+        remote
+            .run(&machine.ssh, command, None)
+            .map_err(|e| e.to_string())
+    };
+    // A shell that fails here (or an ssh that does) is asked again below, and that answer counts.
+    if windows::is_powershell(&machine.name, &run(windows::SHELL_PROBE)?.text)? {
+        let out = run(&windows::system_probe(CHANNEL))?;
+        if !out.ok {
+            return Err(format!("ssh to {} failed: {}", machine.ssh, out.text));
+        }
+        // The entry gets `os: windows` after the install and must be valid with it.
+        check_windows_repos_dir(&machine.repos_dir)?;
+        return Ok(Found {
+            system: System::Windows,
+            target: windows::target_of(&out.text)?,
+            existing: windows::existing(CHANNEL, &out.text),
+        });
+    }
+    let probe = format!("uname -sm; command -v {} || true", names.server);
+    let out = run(&posix::sh(&probe))?;
+    if !out.ok {
+        return Err(format!("ssh to {} failed: {}", machine.ssh, out.text));
+    }
+    let mut lines = out.text.lines();
+    let uname = lines.next().unwrap_or("");
+    if ["MINGW", "MSYS", "CYGWIN"]
+        .iter()
+        .any(|s| uname.starts_with(s))
+    {
+        return Err(windows::refused_shell(&machine.name, uname.trim()));
+    }
+    Ok(Found {
+        system: System::Posix,
+        target: target_of(uname)?,
+        existing: lines
+            .map(str::trim)
+            .find(|l| l.starts_with('/'))
+            .map(str::to_owned),
+    })
 }
 
 /// Probes the machine, downloads and verifies the archive and returns the plan. Nothing is
@@ -273,19 +315,11 @@ pub fn prepare(
         return Err(why);
     }
     let names = Names::of(CHANNEL);
-    let probe = format!("uname -sm; command -v {} || true", names.server);
-    let out = remote
-        .run(&machine.ssh, &format!("sh -c {}", quote(&probe)), None)
-        .map_err(|e| e.to_string())?;
-    if !out.ok {
-        return Err(format!("ssh to {} failed: {}", machine.ssh, out.text));
-    }
-    let mut lines = out.text.lines();
-    let target = target_of(lines.next().unwrap_or(""))?;
-    let existing = lines
-        .map(str::trim)
-        .find(|l| l.starts_with('/'))
-        .map(str::to_owned);
+    let Found {
+        system,
+        target,
+        existing,
+    } = detect(remote, machine, &names)?;
     let archive = format!("poimen-server-{version}-{target}.tar.gz");
     let base = format!("{RELEASES}/v{version}");
     let sums = fetch.get(&format!("{base}/SHA256SUMS"))?;
@@ -300,6 +334,17 @@ pub fn prepare(
             machine.name
         ));
     }
+    let (names, dir, steps) = match system {
+        System::Posix => {
+            let steps = posix::steps(&names);
+            (names, "~/.local/bin".to_owned(), steps)
+        }
+        System::Windows => {
+            let names = names.exe();
+            let steps = windows::steps(CHANNEL, &names, version, &sha256);
+            (names, windows::shown_dir(CHANNEL, version), steps)
+        }
+    };
     let plan = Plan {
         machine: machine.name.clone(),
         ssh: machine.ssh.clone(),
@@ -314,8 +359,8 @@ pub fn prepare(
         archive,
         sha256,
         size: bytes.len(),
-        dir: "~/.local/bin",
-        steps: steps(&names),
+        dir,
+        steps,
         server: names.server,
         host: names.host,
         agent_scripts: names.agent_scripts,
@@ -324,6 +369,7 @@ pub fn prepare(
     };
     Ok(Prepared {
         plan,
+        system,
         ssh: machine.ssh.clone(),
         version: version.to_owned(),
         archive: bytes,
@@ -342,15 +388,13 @@ pub struct StepEvent {
     pub output: String,
 }
 
-/// The server is reachable by name on a non-interactive `PATH`, or only by its absolute path.
+/// How the connection reaches the installed server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     /// `None`: found by name. `Some(path)`: the connector must call this path.
     pub server_path: Option<String>,
-}
-
-fn sh(script: &str) -> String {
-    format!("sh -c {}", quote(script))
+    /// The machine runs Windows: the connector uses the command of ADR 0035.
+    pub windows: bool,
 }
 
 /// Runs the confirmed plan. A failed step stops, removes the staging directory (nothing is
@@ -370,12 +414,16 @@ pub fn run(
         });
     };
     let cleanup = || {
-        let _ = remote.run(&prepared.ssh, &sh(&format!("rm -rf {STAGE}")), None);
+        let _ = remote.run(&prepared.ssh, &prepared.system.cleanup(), None);
     };
     for step in &plan.steps {
         event(step.id, "running", "");
         let input = (step.id == "copy").then_some(prepared.archive.as_slice());
-        let result = remote.run(&prepared.ssh, &sh(&step.command), input);
+        let result = remote.run(
+            &prepared.ssh,
+            &prepared.system.command(&step.command),
+            input,
+        );
         let (ok, text) = match result {
             Ok(Out { ok, text }) => (ok, text),
             Err(e) => (false, e.to_string()),
@@ -386,7 +434,13 @@ pub fn run(
             // Only the new binary first on the PATH counts; another one ahead of it is not it.
             return Ok(Installed {
                 server_path: (!ok).then(|| format!("$HOME/.local/bin/{}", plan.server)),
+                windows: false,
             });
+        }
+        // The new version is in place: an old one that cannot be removed is no failure.
+        if step.id == windows::CLEAN {
+            event(step.id, "ok", &text);
+            continue;
         }
         let verified = if ok && step.id == "verify" {
             check_versions(&text, plan, &prepared.version)
@@ -409,7 +463,10 @@ pub fn run(
             }
         }
     }
-    Ok(Installed { server_path: None })
+    Ok(Installed {
+        server_path: None,
+        windows: prepared.system == System::Windows,
+    })
 }
 
 /// The staged server must report the app's version and protocol, the host its version, the
@@ -479,7 +536,9 @@ impl Prepared {
     }
 }
 
+mod posix;
 mod ssh;
+mod windows;
 pub use ssh::Ssh;
 
 #[cfg(test)]

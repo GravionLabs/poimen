@@ -101,6 +101,11 @@ export function planScript(plan: InstallPlan): string {
     .join("\n");
 }
 
+/** The path of an installed file on the machine, with the separator of its system. */
+export function targetPath(plan: InstallPlan, file: string): string {
+  return `${plan.dir}${plan.dir.includes("\\") ? "\\" : "/"}${file}`;
+}
+
 /** `1.2 MiB` for a byte count. */
 export function sizeText(bytes: number): string {
   return bytes >= 1024 * 1024
