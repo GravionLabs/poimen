@@ -5,6 +5,7 @@
 - Issues: #1095, Feature #1090
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0014](0014-hibernate-idle-agents.md), [ADR 0019](0019-agent-scripts-format-and-runner.md)
 - Supersedes in part: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md) ("No persistence": "A run starts on request only."), for agent scripts only; [ADR 0017](0017-script-environment-for-runs.md) ("No triggers, no schedules, no autostart. poimen adds no process that runs a script on its own."), for the schedules of agent scripts and of command task modes
+- Amended by: [ADR 0036](0036-bots-and-polled-github-triggers.md) ("Event triggers": two polled GitHub triggers for bots)
 
 ## Context
 
@@ -90,6 +91,8 @@ A triggered run is print mode (ADR 0019), so nobody can answer it. The runner ad
 - **Telling the user that the server runs schedules:** the trust dialog says it; while at least one schedule is active the app shows it in the status bar with the next run; "Quit poimen and stop server" says that schedules stop with the server.
 
 ### Event triggers
+
+Amended by [ADR 0036](0036-bots-and-polled-github-triggers.md): a bot may also be started by `gh` polling for `ci_failed` and `issue_labeled`; webhooks, a file watch and comment events stay excluded. The text below is the decision of the first version of the scheduler.
 
 **None in the first version**; a schedule is the only trigger. An event trigger starts a run on content that others choose, when they choose: anyone who can comment on an issue could start an agent and write its input. It needs rules for who may trigger, deduplication and rate limits, and GitHub events arrive without a hosted service only by polling. Candidates without a hosted service, for #962: polling `gh` (issues, comments, checks) and a file watch. A webhook needs an open port or a hosted relay and is not a candidate.
 

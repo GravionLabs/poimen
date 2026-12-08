@@ -76,7 +76,9 @@ export interface MainSnapshot {
 export type SubagentUpdate =
   | { kind: "list"; agents: SubagentInfo[] }
   | ({ kind: "main"; last_message?: string; last_prompt?: string } & MainSnapshot)
-  | { kind: "entries"; agent_id: string; entries: TranscriptEntry[] };
+  | { kind: "entries"; agent_id: string; entries: TranscriptEntry[] }
+  /** Messages of the main agent; `fresh` starts the list over, `truncated`: older ones are left out. */
+  | { kind: "main_entries"; entries: TranscriptEntry[]; fresh: boolean; truncated: boolean };
 
 /** Payload of the `subagents` Tauri event. */
 export interface SubagentEvent {
@@ -210,6 +212,14 @@ export function parseSubagentEvent(raw: unknown): SubagentEvent | null {
       },
     };
   }
+  if (update["kind"] === "main_entries" && Array.isArray(update["entries"])) {
+    const entries = update["entries"]
+      .map(parseEntry)
+      .filter((e): e is TranscriptEntry => e !== null);
+    const fresh = update["fresh"] === true;
+    const truncated = update["truncated"] === true;
+    return { session: raw["session"], update: { kind: "main_entries", entries, fresh, truncated } };
+  }
   if (update["kind"] === "entries" && typeof update["agent_id"] === "string") {
     const list = Array.isArray(update["entries"]) ? update["entries"] : [];
     const entries = list.map(parseEntry).filter((e): e is TranscriptEntry => e !== null);
@@ -331,6 +341,20 @@ export function reportIndex(items: readonly TranscriptItem[]): number {
   return -1;
 }
 
+/** `known` and the entries of `added` it does not hold yet (by `uuid`; one without is kept). */
+function withNewEntries(
+  known: readonly TranscriptEntry[],
+  added: readonly TranscriptEntry[],
+): readonly TranscriptEntry[] {
+  const seen = new Set(known.map((e) => e.uuid));
+  const fresh = added.filter((e) => {
+    if (e.uuid && seen.has(e.uuid)) return false;
+    seen.add(e.uuid);
+    return true;
+  });
+  return [...known, ...fresh];
+}
+
 /** Each `Subagents` instance watches under its own key, so the watches of followers are separate. */
 let followers = 0;
 
@@ -352,6 +376,7 @@ export class Subagents {
   private listening: Promise<() => void> | null = null;
   private session: string | null = null;
   private generation = 0;
+  private wantsMainEntries = false;
 
   private readonly _agents = signal<readonly SubagentInfo[]>([]);
   private readonly _entries = signal<ReadonlyMap<string, readonly TranscriptEntry[]>>(new Map());
@@ -363,6 +388,12 @@ export class Subagents {
   readonly main = this._main.asReadonly();
   /** Messages of every subagent seen so far, by agent id. */
   readonly entries = this._entries.asReadonly();
+  private readonly _mainEntries = signal<readonly TranscriptEntry[]>([]);
+  /** Messages of the main agent, in order; empty unless `follow` asked for them. */
+  readonly mainEntries = this._mainEntries.asReadonly();
+  private readonly _mainTruncated = signal(false);
+  /** Whether the main agent has older messages than `mainEntries` holds. */
+  readonly mainTruncated = this._mainTruncated.asReadonly();
   private readonly _paneId = signal<string | null>(null);
   /** The pane followed; `null` when nothing is followed. */
   readonly paneId = this._paneId.asReadonly();
@@ -395,10 +426,18 @@ export class Subagents {
 
   /**
    * Follows the agent of `paneId` (`null` stops). Call again when the pane or its session id
-   * changes; the previous state is dropped first.
+   * changes; the previous state is dropped first. `mainEntries` also asks for the messages of the
+   * main agent.
    */
-  async follow(paneId: string | null, session: string | null): Promise<void> {
+  async follow(
+    paneId: string | null,
+    session: string | null,
+    options: { mainEntries?: boolean } = {},
+  ): Promise<void> {
     const generation = ++this.generation;
+    this.wantsMainEntries = options.mainEntries === true;
+    this._mainEntries.set([]);
+    this._mainTruncated.set(false);
     this.session = null;
     this._agents.set([]);
     this._entries.set(new Map());
@@ -433,6 +472,7 @@ export class Subagents {
       const watching = await this.bridge.invoke<boolean>("subagents_watch", {
         key: this.key,
         terminalId: paneId,
+        ...(this.wantsMainEntries ? { mainEntries: true } : {}),
       });
       if (generation !== this.generation) return;
       this._supported.set(watching === true);
@@ -459,14 +499,21 @@ export class Subagents {
       this._agents.set(update.agents);
     } else if (update.kind === "main") {
       this._main.set({ calls: update.calls, tools: update.tools, usage: update.usage });
+    } else if (update.kind === "main_entries") {
+      // A watch of an earlier `follow` may still report what this one did not ask for.
+      if (!this.wantsMainEntries) return;
+      if (update.fresh) this._mainTruncated.set(update.truncated);
+      this._mainEntries.update((known) =>
+        withNewEntries(update.fresh ? [] : known, update.entries),
+      );
     } else {
-      this._entries.update((map) => {
-        const known = map.get(update.agent_id) ?? [];
-        // A truncated file is read again from the start: skip what is already shown.
-        const seen = new Set(known.map((e) => e.uuid).filter(Boolean));
-        const fresh = update.entries.filter((e) => !e.uuid || !seen.has(e.uuid));
-        return new Map(map).set(update.agent_id, [...known, ...fresh]);
-      });
+      // A truncated file is read again from the start: skip what is already shown.
+      this._entries.update((map) =>
+        new Map(map).set(
+          update.agent_id,
+          withNewEntries(map.get(update.agent_id) ?? [], update.entries),
+        ),
+      );
     }
   }
 }

@@ -97,7 +97,8 @@ export class ConflictResolve {
       const [program = harness.id, ...base] = harness.command;
       const hooked = HOOK_AGENT_KINDS.includes(harness.id) || harness.command.length === 0;
       const kind = hooked ? harness.id : program;
-      if (!(await this.gate.confirm([{ program: kind }]))) return null;
+      const args = hooked ? [] : base;
+      if (!(await this.gate.confirm([{ program: kind, args }]))) return null;
       const pane = await this.panes.openTerminalIn(this.changes.dir());
       if (!pane) {
         this.message.set("The terminal for the agent was not created.");
@@ -107,7 +108,7 @@ export class ConflictResolve {
         terminalId: pane.terminal_id,
         kind,
         name: "Resolve conflicts",
-        args: hooked ? [] : base,
+        args,
       });
       return pane.terminal_id;
     } catch (err) {

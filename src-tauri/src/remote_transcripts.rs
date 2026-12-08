@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use poimen_client::protocol::TranscriptState;
+use poimen_client::protocol::{AgentTranscript, TranscriptState};
 use serde_json::Value;
 
 use crate::backend::Backend;
@@ -50,7 +50,29 @@ pub fn start(
     interval: Duration,
     emit: impl Fn(&str, Value) + Send + 'static,
 ) -> Result<Started, String> {
-    let first = backend.agent_transcript(terminal_id, follower, true)?;
+    start_with(backend, terminal_id, follower, false, interval, emit)
+}
+
+/// [`start`], with the messages of the main agent when `main_entries` is set. That reader has a
+/// name of its own on the server: while the option is switched, the last request of the old
+/// follow would otherwise switch the new one's reader back, and end it.
+pub fn start_with(
+    backend: Arc<dyn Backend>,
+    terminal_id: &str,
+    follower: &str,
+    main_entries: bool,
+    interval: Duration,
+    emit: impl Fn(&str, Value) + Send + 'static,
+) -> Result<Started, String> {
+    let suffix = if main_entries { ":main" } else { "" };
+    let mut request = AgentTranscript {
+        terminal_id: terminal_id.to_owned(),
+        follower: format!("{follower}{suffix}"),
+        restart: true,
+        main_entries,
+    };
+    let first = backend.agent_transcript(&request)?;
+    request.restart = false;
     match first.state {
         TranscriptState::Ok => {}
         TranscriptState::Unreadable => {
@@ -67,7 +89,6 @@ pub fn start(
     }
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
-    let (terminal, follower) = (terminal_id.to_owned(), follower.to_owned());
     std::thread::spawn(move || {
         loop {
             // Short sleeps, so a dropped follow ends without waiting a whole interval.
@@ -80,7 +101,7 @@ pub fn start(
             if flag.load(Ordering::Relaxed) {
                 return;
             }
-            let Ok(next) = backend.agent_transcript(&terminal, &follower, false) else {
+            let Ok(next) = backend.agent_transcript(&request) else {
                 continue;
             };
             if next.state != TranscriptState::Ok {
@@ -149,6 +170,30 @@ mod tests {
         let calls = fake.calls();
         assert_eq!(calls[0], "agent_transcript t7 panel true");
         assert_eq!(calls[1], "agent_transcript t7 panel false");
+    }
+
+    #[test]
+    fn a_follow_with_main_entries_asks_for_them_in_every_request_under_its_own_name() {
+        let fake = backend(vec![
+            Ok(result(TranscriptState::Ok, vec![])),
+            Ok(result(
+                TranscriptState::Ok,
+                vec![json!({"kind": "main_entries"})],
+            )),
+        ]);
+        let (tx, rx) = mpsc::channel();
+        let _started = start_with(fake.clone(), "t7", "panel", true, FAST, move |_, u| {
+            tx.send(u).unwrap();
+        })
+        .unwrap();
+        let update = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(update, json!({"kind": "main_entries"}));
+        let calls = fake.calls();
+        assert_eq!(calls[0], "agent_transcript t7 panel:main true main_entries");
+        assert_eq!(
+            calls[1],
+            "agent_transcript t7 panel:main false main_entries"
+        );
     }
 
     #[test]

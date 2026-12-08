@@ -618,13 +618,9 @@ impl Backend for PoimenBackend {
 
     fn agent_transcript(
         &self,
-        terminal_id: &str,
-        follower: &str,
-        restart: bool,
+        request: &wire::AgentTranscript,
     ) -> Result<wire::AgentTranscriptResult, String> {
-        self.client
-            .agent_transcript(terminal_id, follower, restart)
-            .map_err(text)
+        self.client.agent_transcript_with(request).map_err(text)
     }
 
     fn open_stream(

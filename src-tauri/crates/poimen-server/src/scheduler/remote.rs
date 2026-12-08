@@ -396,7 +396,7 @@ pub(super) fn infos(
                 next_ms,
                 last: reg.last.clone(),
                 pending_ms: reg.pending_ms,
-                runs: Vec::new(),
+                ..ScheduleInfo::default()
             });
         }
         // The runs belong to the script: listed once.

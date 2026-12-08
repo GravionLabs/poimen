@@ -1,0 +1,75 @@
+<app-dialog-shell size="md" heading="New bot" (cancelled)="cancel()">
+  <form hxForm [formGroup]="form" (ngSubmit)="create()">
+    <hx-field
+      label="Name"
+      hint="Lowercase letters, digits and -, for example build-watcher"
+      [error]="errorOf('name')"
+      required
+    >
+      <input
+        hx-input
+        size="small"
+        type="text"
+        formControlName="name"
+        autocomplete="off"
+        data-dialog-focus
+      />
+    </hx-field>
+    <hx-field label="Parent directory" [error]="errorOf('parent')" required>
+      <hx-input-group>
+        <input hx-input size="small" type="text" formControlName="parent" readonly />
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="browse"
+          (click)="browse()"
+        >
+          Browse...
+        </button>
+      </hx-input-group>
+    </hx-field>
+    <hx-field
+      label="Schedule (cron)"
+      hint="Minute, hour, day of month, month, day of week"
+      [error]="errorOf('cron')"
+      required
+    >
+      <input hx-input size="small" type="text" formControlName="cron" autocomplete="off" />
+    </hx-field>
+    <hx-field label="Time zone" [error]="errorOf('timezone')" required>
+      <input hx-input size="small" type="text" formControlName="timezone" autocomplete="off" />
+    </hx-field>
+    <hx-field
+      label="Identity"
+      hint="One paragraph: who the bot is and what it does (SOUL.md)"
+      [error]="errorOf('identity')"
+      required
+    >
+      <textarea hx-input size="small" formControlName="identity" rows="4"></textarea>
+    </hx-field>
+    @if (target(); as t) {
+      <p class="hint" data-testid="bot-target">
+        Creates <code>{{ t }}</code>
+      </p>
+    }
+    @if (error(); as message) {
+      <hx-message severity="error" size="small" data-testid="bot-error">{{ message }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="text"
+        severity="secondary"
+        class="cancel"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+      <button type="submit" hx-button class="confirm" [loading]="busy()">Create bot</button>
+    </div>
+  </form>
+</app-dialog-shell>

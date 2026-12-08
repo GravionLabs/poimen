@@ -401,14 +401,12 @@ pub trait Backend: Send + Sync {
     }
     /// The agent session of a terminal whose transcript poimen can read.
     fn agent_session(&self, terminal_id: &str) -> Result<Option<AgentSession>, String>;
-    /// The updates the agent transcript of a terminal gained since the last call of `follower`,
+    /// The updates the agent transcript of a terminal gained since the follower's last call,
     /// read where the transcript lives (`agent.transcript`, #698). Only the poimen backend can:
     /// the others read the local files themselves.
     fn agent_transcript(
         &self,
-        _terminal_id: &str,
-        _follower: &str,
-        _restart: bool,
+        _request: &poimen_client::protocol::AgentTranscript,
     ) -> Result<poimen_client::protocol::AgentTranscriptResult, String> {
         Err("this backend cannot read agent transcripts".into())
     }

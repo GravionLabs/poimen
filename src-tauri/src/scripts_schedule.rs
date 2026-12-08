@@ -12,6 +12,7 @@ use std::path::Path;
 
 use agent_scripts::{dir, format, harness};
 use poimen_client::protocol::{ScheduleKind, ScheduleList};
+use poimen_core::github_triggers;
 use poimen_core::schedules::{Timing, script_path};
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, schedule_consent, script_trust, trust_script, trusted_scripts,
@@ -29,9 +30,11 @@ use super::run::Ask;
 pub struct TriggerAsk {
     pub cron: String,
     pub timezone: String,
+    /// A GitHub trigger in words (#1842); `cron` and `timezone` are then empty.
+    pub github: Option<String>,
     /// The next due time (milliseconds); `None` when the trigger cannot be read or never matches.
     pub next_ms: Option<u64>,
-    /// Why the trigger cannot be read.
+    /// Why the trigger cannot be read, or why a GitHub trigger never starts a run.
     pub error: Option<String>,
 }
 
@@ -55,8 +58,21 @@ fn tool_name(entry: &str) -> &str {
 }
 
 /// The trigger `value` of the frontmatter, `{schedule, timezone}`, with its next due time after
-/// `now_ms`.
-fn trigger(value: &Value, now_ms: u64) -> TriggerAsk {
+/// `now_ms`, or a GitHub trigger, which `no_github` says why it never starts a run.
+fn trigger(i: usize, value: &Value, now_ms: u64, no_github: Option<&str>) -> TriggerAsk {
+    if let Some(github) = github_triggers::parse(i, value) {
+        let (github, error) = match github {
+            Ok(t) => (Some(t.text()), no_github.map(str::to_owned)),
+            Err(e) => (None, Some(e)),
+        };
+        return TriggerAsk {
+            cron: String::new(),
+            timezone: String::new(),
+            github,
+            next_ms: None,
+            error,
+        };
+    }
     let text = |key: &str| {
         value
             .get(key)
@@ -77,17 +93,20 @@ fn trigger(value: &Value, now_ms: u64) -> TriggerAsk {
     TriggerAsk {
         cron: cron.unwrap_or_default(),
         timezone: timezone.unwrap_or_default(),
+        github: None,
         next_ms,
         error,
     }
 }
 
 /// The schedule of `script` for the dialog, with the harness definition `found` (as the runner
-/// finds it); `None` for a script without `triggers`.
+/// finds it); `None` for a script without `triggers`. `no_github`: why its GitHub triggers never
+/// start a run (no bot, or on a machine).
 pub fn schedule_ask(
     script: &format::Script,
     found: Result<harness::Harness, String>,
     now_ms: u64,
+    no_github: Option<&str>,
 ) -> Option<ScheduleAsk> {
     if script.triggers.is_empty() {
         return None;
@@ -95,7 +114,11 @@ pub fn schedule_ask(
     let triggers = script
         .triggers
         .iter()
-        .map(|t| trigger(&serde_json::to_value(t).unwrap_or(Value::Null), now_ms))
+        .enumerate()
+        .map(|(i, t)| {
+            let value = serde_json::to_value(t).unwrap_or(Value::Null);
+            trigger(i, &value, now_ms, no_github)
+        })
         .collect();
     let (limits, refused) = match found {
         Ok(h) => match h.triggered {
@@ -132,7 +155,11 @@ pub fn schedule_of(script: &format::Script) -> Option<ScheduleAsk> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    schedule_ask(script, found, now)
+    // `<root>/.agents/scripts/<file>`.
+    let root = script.file.ancestors().nth(3);
+    let bot = root.is_some_and(github_triggers::is_bot_home);
+    let no_github = (!bot).then_some(github_triggers::BOTS_ONLY);
+    schedule_ask(script, found, now, no_github)
 }
 
 /// The registered scripts of `list` as repository root and relative path: those of this machine

@@ -37,7 +37,7 @@ pub struct ScriptInfo {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
-    /// One text per trigger (`schedule <cron> (<time zone>)`).
+    /// One text per trigger: `schedule <cron> (<time zone>)`, or `github <words>` (#1842).
     #[serde(default)]
     pub triggers: Vec<String>,
     /// SHA-256 of the content the entry was read from (hex); empty when it cannot be read.

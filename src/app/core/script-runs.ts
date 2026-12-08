@@ -191,7 +191,11 @@ export class ScriptRuns {
    * The trust dialog for the schedule consent of a project script, opened from the Scripts tab
    * ("Schedule needs consent"): no run follows the answer.
    */
-  async askSchedule(row: ScriptRow, dir: string, spaceId?: string): Promise<void> {
+  async askSchedule(
+    row: Pick<ScriptRow, "name" | "fileName">,
+    dir: string,
+    spaceId?: string,
+  ): Promise<void> {
     // A space of a machine reads the file there and keeps its trust for that machine (#1599).
     const remoteSpace =
       spaceId !== undefined && splitId(spaceId).machine !== undefined ? spaceId : undefined;

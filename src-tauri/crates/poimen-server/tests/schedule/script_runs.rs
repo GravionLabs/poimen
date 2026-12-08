@@ -23,7 +23,7 @@ impl Dirs {
     }
 
     /// The argument lines of the runner's starts.
-    fn runner_log(&self) -> Vec<String> {
+    pub(super) fn runner_log(&self) -> Vec<String> {
         std::fs::read_to_string(self.root.join("runner.log"))
             .unwrap_or_default()
             .lines()
@@ -31,7 +31,7 @@ impl Dirs {
             .collect()
     }
 
-    fn hold(&self, on: bool) {
+    pub(super) fn hold(&self, on: bool) {
         let hold = self.root.join("hold");
         if on {
             std::fs::write(hold, "").unwrap();

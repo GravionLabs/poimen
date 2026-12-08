@@ -212,7 +212,8 @@ export class PaneActions {
     if (dialog?.kind !== "new") return undefined;
     this._dialog.set(null);
     if (this.blocked(dialog.workspaceId)) return undefined;
-    if (agent && !(await this.mayStart(agent.kind, account, dialog.workspaceId))) return undefined;
+    if (agent && !(await this.mayStart(agent.kind, agent.args, account, dialog.workspaceId)))
+      return undefined;
     const pane = await this.create(() =>
       this.bridge.invoke<string | null>("terminal_create", {
         spaceId: dialog.workspaceId,
@@ -356,13 +357,14 @@ export class PaneActions {
     if (dialog?.kind !== "agent" || !kind.trim()) return false;
     this._dialog.set(null);
     if (this.blocked(dialog.paneId)) return false;
-    if (!(await this.mayStart(kind.trim(), account, dialog.paneId))) return false;
+    const argv = args.split(/\s+/).filter(Boolean);
+    if (!(await this.mayStart(kind.trim(), argv, account, dialog.paneId))) return false;
     return this.run(() =>
       this.bridge.invoke("agent_start", {
         terminalId: dialog.paneId,
         kind: kind.trim(),
         name: name.trim() || null,
-        args: args.split(/\s+/).filter(Boolean),
+        args: argv,
         ...(account ? { account } : {}),
       }),
     );
@@ -390,10 +392,13 @@ export class PaneActions {
   /** The start gate of the account, read from the server of the space or pane `id` (#1804). */
   private mayStart(
     program: string,
+    args: readonly string[],
     account: AccountChoice | null | undefined,
     id: string,
   ): Promise<boolean> {
-    return this.gate.confirm([{ program, account: account?.name, machine: splitId(id).machine }]);
+    return this.gate.confirm([
+      { program, args, account: account?.name, machine: splitId(id).machine },
+    ]);
   }
 
   /** Whether `id` is on a machine that is not connected; sets `error` to the reason (#693). */

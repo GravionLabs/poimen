@@ -48,7 +48,7 @@ fn a_valid_script_shows_its_name_description_harness_and_triggers() {
     let f = fixture("valid");
     f.project(
         "review.md",
-        "---\nname: review\ndescription: Reviews\nharness: copilot\ntriggers:\n  - schedule: \"0 9 * * 1\"\n    timezone: Europe/Berlin\n  - on: push\n---\nPrompt.\n",
+        "---\nname: review\ndescription: Reviews\nharness: copilot\ntriggers:\n  - schedule: \"0 9 * * 1\"\n    timezone: Europe/Berlin\n  - on: push\n  - github: o/r\n    event: ci_failed\n---\nPrompt.\n",
     );
     f.user("plain.md", PLAIN);
     let list = f.list(&TrustedScripts::new());
@@ -65,7 +65,11 @@ fn a_valid_script_shows_its_name_description_harness_and_triggers() {
     assert_eq!(review.harness.as_deref(), Some("copilot"));
     assert_eq!(
         review.triggers,
-        ["schedule 0 9 * * 1 (Europe/Berlin)", "unknown trigger"]
+        [
+            "schedule 0 9 * * 1 (Europe/Berlin)",
+            "unknown trigger",
+            "github when a workflow run of o/r fails"
+        ]
     );
     let plain = &list.user[0];
     assert_eq!(plain.name, "plain");
