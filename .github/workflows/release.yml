@@ -324,8 +324,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # poimen-server (with the poimen-pty-host it starts its terminals in and the agent-scripts runner a script pane runs,
-  # ADR 0019) for Linux hosts reached over SSH
+  # poimen-server (with the poimen-pty-host it starts its terminals in, the agent-scripts runner a script pane runs,
+  # ADR 0019, and the poimen console, #1018) for Linux hosts reached over SSH
   # (`poimen-server stdio`, #278): static musl binaries, so no glibc version matters, attached as
   # poimen-server-<version>-<target>.tar.gz. A beta has no release: workflow artifacts.
   server-linux:
@@ -355,7 +355,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y musl-tools
           rustup target add "${{ matrix.target }}"
           cd src-tauri
-          cargo build --release --locked -p poimen-server -p poimen-pty-host --target "${{ matrix.target }}"
+          cargo build --release --locked -p poimen-server -p poimen-pty-host -p poimen-console --target "${{ matrix.target }}"
           # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
           cargo build --release --locked -p agent-scripts --bin agent-scripts --target "${{ matrix.target }}"
 
@@ -365,21 +365,23 @@ jobs:
           name="poimen-server-${VERSION:-$GITHUB_SHA}-${{ matrix.target }}"
           mkdir -p dist
           release="src-tauri/target/${{ matrix.target }}/release"
-          # The server starts its terminals in the PTY host next to it (ADR 0009), named for the channel.
-          host="poimen-pty-host"
-          # A script pane runs agent-scripts (ADR 0019); the install from the app checks it with --version (ADR 0013).
-          scripts="agent-scripts"
-          if [ "$POIMEN_CHANNEL" = rc ]; then host="poimen-pty-host-rc"; scripts="agent-scripts-rc"; fi
+          # The install from the app looks for the names of its channel (ADR 0013), so all four carry the suffix on rc.
+          # The server starts its terminals in the PTY host next to it (ADR 0009) and a script pane runs
+          # agent-scripts (ADR 0019); poimen is the console (#1018).
+          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
           stage="$(mktemp -d)"
-          cp "$release/poimen-server" "$stage/poimen-server"
-          cp "$release/poimen-pty-host" "$stage/$host"
-          cp "$release/agent-scripts" "$stage/$scripts"
-          tar -C "$stage" -czf "dist/$name.tar.gz" poimen-server "$host" "$scripts"
+          files=()
+          for bin in poimen-server poimen-pty-host agent-scripts poimen; do
+            cp "$release/$bin" "$stage/$bin$suffix"
+            files+=("$bin$suffix")
+          done
+          tar -C "$stage" -czf "dist/$name.tar.gz" "${files[@]}"
           # The binaries must be static (no glibc) and report their versions and protocols.
-          file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts"
+          file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts" "$release/poimen"
           "$release/poimen-server" --version
           "$release/poimen-pty-host" --version
           "$release/agent-scripts" --version
+          "$release/poimen" --version
           tar -tzf "dist/$name.tar.gz"
 
       - name: Attach to the release
