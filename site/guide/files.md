@@ -7,7 +7,7 @@ poimen shows the files of a space next to its terminals: a panel on the right fo
 The rail at the right window edge has one icon per view (Files, Changes, Checks). A click shows that view in the *Project* panel on the right and opens it; a click on the icon of the shown view collapses the panel. The panel shows one view at a time, filling its height. `CmdOrCtrl+L` or the command palette (*Toggle Project Panel*) opens it with the last shown view; *Toggle Project Files*, *Toggle Project Changes* and *Toggle Project Checks* act like the icons (bind a shortcut in the settings). It follows the space of the active tab, and you can drag it wider or narrower.
 
 - **Files.** The file tree of the space's directory, with the git status of each file against the base branch. A folder shows the strongest change below it. The filter field narrows the names already loaded, and *Ignored* shows or hides ignored files.
-- **Changes.** Inside a git repository: the changed files with their added and removed lines. A click opens the diff in the [Changes view](/guide/spaces#changes-view).
+- **Changes.** Inside a git repository: the changed files with their added and removed lines. A click opens the diff in the [Changes tab](/guide/changes).
 - **Checks.** When the branch has a pull request: its check runs. A failing check has *Log*, which opens it in the browser.
 
 <Screenshot src="space-panel-dark.png" light="space-panel-light.png" alt="The Project panel on the right of the window with its views Files, Changes and Checks (one shown at a time): the file tree with git status letters, three changed files with line counts and a pull request with two passing checks and one failing check" caption="The Project panel: files, changes and checks of the active space (demo data)." />

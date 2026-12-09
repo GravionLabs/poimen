@@ -55,7 +55,7 @@ Named layouts (`layouts`) can be shared by templates and edited under **Settings
 
 ## Project files and trust
 
-`.poimen/config.json` in a repository can hold a layout, presets, a `setup` and `teardown` command and named commands that show up in the command palette as *Project: ...* and *Preset: ...*. Because these run commands, poimen runs them only after you **trust** the exact file: a dialog lists every command and offers *Trust and run*, *Run without project commands* and *Cancel*. A changed file revokes the trust. **Settings > Workspace > Trusted projects** lists the trusted roots with a *Revoke* button. The format is in [docs/project-config.md](https://github.com/GravionLabs/poimen/blob/main/docs/project-config.md).
+`.poimen/config.json` in a repository can hold a layout, presets, a `setup` and `teardown` command and named commands that show up in the command palette as *Project: ...* and *Preset: ...*. Because these run commands, poimen runs them only after you **trust** the exact file: a dialog lists every command and offers *Trust and run*, *Run without project commands* and *Cancel*. A changed file revokes the trust. **Settings > Workspace > Trusted projects** lists the trusted roots with a *Revoke* button. Every key, examples to copy and the trust prompt are in [The project file](/guide/project-file).
 
 ## Files of a space
 
@@ -63,10 +63,4 @@ The panel on the right and the editor beside a pane are described in [Files and 
 
 ## Changes view
 
-*Show changes* in a space's menu opens the diff of the working tree against the base branch (or against `HEAD`): files with counts, side by side or inline, with syntax highlighting. You can comment on lines and send the comments to an agent of the space, stage files, commit and push from there. Push is never forced and is refused on `main` and `release/*`.
-
-<Screenshot src="changes-dark.png" light="changes-light.png" alt="The Changes tab with the changed files of the branch and the diff of angular.json" caption="The Changes view against the base branch (demo data)." />
-
-- **Sections and actions per file.** Against `HEAD` the list has the sections *Conflicts*, *Staged* and *Changes* with a count each. Empty sections are hidden, a section collapses, and its header offers *Stage all* or *Unstage all*. A row shows the file name, the directory in muted text, the status and the added and removed lines. On hover or focus it offers *Stage* or *Unstage* and *Discard*; discarding asks first, names the file and cannot be undone. Shift-click selects a range, Escape clears it, and the actions then apply to the selection. Against the base branch the list stays flat.
-- **Large diffs.** A file above a size limit shows its counts and a *Load diff* button instead of the diff, so a lock file does not slow the view. Above a hard limit the diff is not offered and the row says why.
-- **Create a pull request.** When the branch is pushed and has no open pull request, *Create pull request...* opens a dialog with base, title, description and a *Draft* checkbox. *Draft with agent* fills title and description from the commits and the diff through a one-shot call of a harness. Create runs `gh pr create`, never pushes, and opens the pull request in the [GitHub](/guide/github) tab. An error of `gh` stays in the dialog with everything you typed.
+The diff of a space, line comments for the agent, findings, commit, push, fetch and pull are in [Changes and review](/guide/changes).
