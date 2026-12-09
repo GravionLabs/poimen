@@ -22,6 +22,27 @@ impl TerminalEntry {
         changed
     }
 
+    /// While a program status applies, it carries the session id and model the hooks reported
+    /// (#1896), so the transcript of the agent behind it is still found; true when they changed.
+    pub(crate) fn sync_hook_session(&mut self) -> bool {
+        let Some(osc) = self.osc.as_mut() else {
+            return false;
+        };
+        let hook = self.hook_agent.as_ref();
+        let session = hook.and_then(|a| a.session_id.clone());
+        let model = hook.and_then(|a| a.model.clone());
+        if osc.session_id == session && osc.model == model {
+            return false;
+        }
+        osc.session_id.clone_from(&session);
+        osc.model.clone_from(&model);
+        if let Some(agent) = self.info.agent.as_mut() {
+            agent.session_id = session;
+            agent.model = model;
+        }
+        true
+    }
+
     /// Whether `info.agent` is the program's own report, also once the process is gone and only
     /// the history is left.
     pub(crate) fn program_status(&self) -> bool {
@@ -33,6 +54,7 @@ impl TerminalEntry {
     /// change of status or source adds a record (at most `MAX_STATUS_HISTORY`, oldest dropped).
     pub(crate) fn track_status(&mut self, now_ms: u64) {
         self.sync_hook_agent();
+        self.sync_hook_session();
         let source = self.info.agent.as_ref().map(|a| {
             if self.osc.is_some() {
                 "osc7501".to_string()
@@ -82,10 +104,12 @@ impl Server {
 
 impl Shared {
     /// Keeps a hook report that arrives behind a program status. The visible status stays; the
-    /// event only goes out when the kind of the hook agent changed, so a client reads it again.
+    /// event only goes out when the kind, session or model of the hook agent changed, so a client
+    /// reads it again.
     pub(crate) fn keep_hook_agent(&self, entry: &mut TerminalEntry, next: Option<AgentInfo>) {
         entry.hook_agent = next;
-        if entry.sync_hook_agent() {
+        let session = entry.sync_hook_session();
+        if entry.sync_hook_agent() | session {
             self.publish(agent_event(&entry.info.id, entry.info.agent.as_ref()));
         }
     }
