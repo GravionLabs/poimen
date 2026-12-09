@@ -7,7 +7,7 @@ poimen ships its own terminal server (`poimen-server`), so no other tool is need
 *Poimen* (ποιμήν) is Greek for shepherd.
 `poimen-server` keeps the herd; poimen is the window you watch it through.
 
-Site, downloads and the user guide (getting started, spaces, agents, GitHub, runs, remote machines, console and MCP, settings): <https://gravionlabs.github.io/poimen/>.
+Site, downloads and the user guide (a tour of the window, spaces and terminals, changes and review, the space and agent boards, accounts and limits, GitHub and multi-repo tasks, runs, remote machines, console and MCP, shortcuts, settings, questions and answers): <https://gravionlabs.github.io/poimen/guide/>.
 This README is the detailed reference.
 
 > **Status: early.**
