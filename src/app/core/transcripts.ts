@@ -7,7 +7,12 @@ export type TranscriptBlock =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   | { type: "tool_use"; id: string; name: string; input: string }
-  | { type: "tool_result"; tool_use_id: string; text: string; is_error: boolean };
+  | {
+      type: "tool_result";
+      tool_use_id: string;
+      text: string;
+      is_error: boolean;
+    };
 
 /** Token counts of one assistant message (`message.usage`). */
 export interface TokenUsage {
@@ -75,10 +80,19 @@ export interface MainSnapshot {
 
 export type SubagentUpdate =
   | { kind: "list"; agents: SubagentInfo[] }
-  | ({ kind: "main"; last_message?: string; last_prompt?: string } & MainSnapshot)
+  | ({
+      kind: "main";
+      last_message?: string;
+      last_prompt?: string;
+    } & MainSnapshot)
   | { kind: "entries"; agent_id: string; entries: TranscriptEntry[] }
   /** Messages of the main agent; `fresh` starts the list over, `truncated`: older ones are left out. */
-  | { kind: "main_entries"; entries: TranscriptEntry[]; fresh: boolean; truncated: boolean };
+  | {
+      kind: "main_entries";
+      entries: TranscriptEntry[];
+      fresh: boolean;
+      truncated: boolean;
+    };
 
 /** Payload of the `subagents` Tauri event. */
 export interface SubagentEvent {
@@ -218,7 +232,10 @@ export function parseSubagentEvent(raw: unknown): SubagentEvent | null {
       .filter((e): e is TranscriptEntry => e !== null);
     const fresh = update["fresh"] === true;
     const truncated = update["truncated"] === true;
-    return { session: raw["session"], update: { kind: "main_entries", entries, fresh, truncated } };
+    return {
+      session: raw["session"],
+      update: { kind: "main_entries", entries, fresh, truncated },
+    };
   }
   if (update["kind"] === "entries" && typeof update["agent_id"] === "string") {
     const list = Array.isArray(update["entries"]) ? update["entries"] : [];
@@ -325,7 +342,12 @@ export function transcriptItems(entries: readonly TranscriptEntry[]): Transcript
             : entry.role === "user" && items.length === 0
               ? "prompt"
               : "message";
-        items.push({ kind, role: entry.role, text: block.text, time: entry.timestamp });
+        items.push({
+          kind,
+          role: entry.role,
+          text: block.text,
+          time: entry.timestamp,
+        });
       }
     }
   }
@@ -355,6 +377,11 @@ function withNewEntries(
   return [...known, ...fresh];
 }
 
+/** What `subagents_watch` follows: the agent of a pane, or a session by itself. */
+type WatchTarget =
+  | { terminalId: string }
+  | { session: { harness: string; id: string; cwd: string } };
+
 /** Each `Subagents` instance watches under its own key, so the watches of followers are separate. */
 let followers = 0;
 
@@ -382,7 +409,11 @@ export class Subagents {
   private readonly _entries = signal<ReadonlyMap<string, readonly TranscriptEntry[]>>(new Map());
   private readonly _picked = signal<string | null>(null);
   private readonly _supported = signal(false);
-  private readonly _main = signal<MainSnapshot>({ calls: [], tools: 0, usage: [] });
+  private readonly _main = signal<MainSnapshot>({
+    calls: [],
+    tools: 0,
+    usage: [],
+  });
   readonly agents = this._agents.asReadonly();
   /** Skill and agent calls of the main transcript. */
   readonly main = this._main.asReadonly();
@@ -447,6 +478,22 @@ export class Subagents {
     session: string | null,
     options: { mainEntries?: boolean } = {},
   ): Promise<void> {
+    const target = paneId === null || session === null ? null : { terminalId: paneId };
+    await this.start(session === null ? null : paneId, session, target, options);
+  }
+
+  /** Follows a session of this computer that no pane runs: the worker of a script's run (#1696). */
+  async followSession(session: { harness: string; id: string; cwd: string }): Promise<void> {
+    const { harness, id, cwd } = session;
+    await this.start(null, id, { session: { harness, id, cwd } });
+  }
+
+  private async start(
+    paneId: string | null,
+    session: string | null,
+    target: WatchTarget | null,
+    options: { mainEntries?: boolean } = {},
+  ): Promise<void> {
     const generation = ++this.generation;
     this.wantsMainEntries = options.mainEntries === true;
     this._mainEntries.set([]);
@@ -458,20 +505,20 @@ export class Subagents {
     this._entries.set(new Map());
     this._main.set({ calls: [], tools: 0, usage: [] });
     this._supported.set(false);
-    this._pending.set(paneId !== null && session !== null);
+    this._pending.set(target !== null);
     this._failed.set(null);
-    this._paneId.set(session === null ? null : paneId);
+    this._paneId.set(paneId);
     this.listening ??= this.bridge.listen<unknown>("subagents", (raw) => {
       if (isObject(raw) && raw["key"] === this.key) this.apply(raw);
     });
     await this.listening;
     if (generation !== this.generation) return;
-    if (paneId === null || session === null) {
+    if (target === null) {
       await this.bridge.invoke("subagents_unwatch", { key: this.key }).catch(() => undefined);
       return;
     }
     this.session = session;
-    await this.watch(paneId, session, generation, 0);
+    await this.watch(target, generation, 0);
   }
 
   /**
@@ -479,16 +526,11 @@ export class Subagents {
    * first prompt, so a miss is retried with a growing delay while this is still the followed
    * session; a failure is not.
    */
-  private async watch(
-    paneId: string,
-    session: string,
-    generation: number,
-    attempt: number,
-  ): Promise<void> {
+  private async watch(target: WatchTarget, generation: number, attempt: number): Promise<void> {
     try {
       const watching = await this.bridge.invoke<boolean>("subagents_watch", {
         key: this.key,
-        terminalId: paneId,
+        ...target,
         ...(this.wantsMainEntries ? { mainEntries: true } : {}),
       });
       if (generation !== this.generation) return;
@@ -498,7 +540,7 @@ export class Subagents {
         setTimeout(
           () => {
             if (generation === this.generation) {
-              void this.watch(paneId, session, generation, attempt + 1);
+              void this.watch(target, generation, attempt + 1);
             }
           },
           Math.min(WATCH_RETRY_MS * (attempt + 1), WATCH_RETRY_MAX_MS),
@@ -519,7 +561,11 @@ export class Subagents {
     if (update.kind === "list") {
       this._agents.set(update.agents);
     } else if (update.kind === "main") {
-      this._main.set({ calls: update.calls, tools: update.tools, usage: update.usage });
+      this._main.set({
+        calls: update.calls,
+        tools: update.tools,
+        usage: update.usage,
+      });
       const answered = update.calls.length + update.tools + (update.usage?.length ?? 0) > 0;
       if (this.wantsMainEntries && (answered || update.last_message)) this._mainActive.set(true);
     } else if (update.kind === "main_entries") {

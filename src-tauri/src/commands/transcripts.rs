@@ -1,19 +1,74 @@
 //! The transcript commands: subagent and token watches of an agent pane.
 
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
 
 use poimen_core::{copilot, transcripts};
 
+use crate::agent_session::{AgentSession, TranscriptAgent};
 use crate::watches::{FollowHandle, SubagentWatch, TokenWatch};
 use crate::{
     Shared, SharedMachines, agent_session, home_dir, machines, on_routed, remote_transcripts,
 };
 
+/// A session to follow without a terminal: the worker of a script's run (#1696). Local only.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct WatchSession {
+    /// `claude` or `copilot`.
+    harness: String,
+    id: String,
+    #[serde(default)]
+    cwd: String,
+}
+
+/// The transcript directory of `session` below `home`; `None` when there is none.
+fn transcript_dir(home: &Path, session: &AgentSession) -> Option<PathBuf> {
+    match session.agent {
+        TranscriptAgent::Claude => transcripts::locate_project_dir(
+            &transcripts::projects_root(home),
+            &session.cwd,
+            &session.session,
+        ),
+        TranscriptAgent::Copilot => {
+            copilot::locate_session_dir(&copilot::sessions_root(home), &session.session)
+        }
+    }
+}
+
+/// Watches the transcript of `session` below `home`; `None` when it has no transcript (yet).
+fn follow_session(
+    home: &Path,
+    session: &AgentSession,
+    main_entries: bool,
+    emit: impl Fn(transcripts::Update) + Send + 'static,
+) -> Result<Option<FollowHandle>, String> {
+    let Some(dir) = transcript_dir(home, session) else {
+        return Ok(None);
+    };
+    let handle = match session.agent {
+        TranscriptAgent::Claude => Box::new(transcripts::watch_with(
+            &dir,
+            &session.session,
+            main_entries,
+            emit,
+        )?) as FollowHandle,
+        TranscriptAgent::Copilot => {
+            Box::new(copilot::watch_with(&dir, main_entries, emit)?) as FollowHandle
+        }
+    };
+    Ok(Some(handle))
+}
+
 /// Starts following the subagent transcripts of the Claude Code or GitHub Copilot CLI agent in
-/// `terminal_id` (replacing the previous watch); updates arrive as `subagents` events. `false` when the
-/// pane has no such session or its transcript is not found; nothing is watched then. Read-only.
-/// `main_entries` (off when absent) adds the messages of the main agent.
+/// `terminal_id`, or of `session` when no terminal is given (replacing the previous watch of
+/// `key`); updates arrive as `subagents` events. `false` when there is no such session or its
+/// transcript is not found; nothing is watched then. Read-only. `main_entries` (off when absent)
+/// adds the messages of the main agent.
+// Tauri injects the first four; the rest is the request.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub(crate) async fn subagents_watch(
     app: AppHandle,
@@ -21,15 +76,22 @@ pub(crate) async fn subagents_watch(
     machines: State<'_, SharedMachines>,
     watch: State<'_, SubagentWatch>,
     key: String,
-    terminal_id: String,
+    terminal_id: Option<String>,
+    session: Option<WatchSession>,
     main_entries: Option<bool>,
 ) -> Result<bool, String> {
+    if terminal_id.is_some() == session.is_some() {
+        return Err("give a terminal or a session".to_owned());
+    }
     let main_entries = main_entries.unwrap_or(false);
     let generation = watch.0.lock().map_err(|e| e.to_string())?.begin(&key);
     // The transcript files of a machine's agent are on that machine: its server reads them
     // (#698). A remote pane is never looked up in the local `~/.claude` or `~/.copilot` (#693).
-    if machines::split_id(&terminal_id).0.is_some() {
-        let routed = machines.route_connected(backend.inner(), &terminal_id)?;
+    if let Some(terminal_id) = terminal_id
+        .as_deref()
+        .filter(|id| machines::split_id(id).0.is_some())
+    {
+        let routed = machines.route_connected(backend.inner(), terminal_id)?;
         let (follower, key_for_poll) = (key.clone(), key.clone());
         let started = tauri::async_runtime::spawn_blocking(move || {
             remote_transcripts::start_with(
@@ -56,45 +118,31 @@ pub(crate) async fn subagents_watch(
         let mut watches = watch.0.lock().map_err(|e| e.to_string())?;
         return Ok(watches.store(&key, generation, handle) && following);
     }
-    let session = on_routed(backend.inner(), machines.inner(), &terminal_id, |b, id| {
-        b.agent_session(id)
-    })
-    .await?;
-    let found = session.and_then(|s| {
-        let home = home_dir()?;
-        let dir = match s.agent {
-            agent_session::TranscriptAgent::Claude => transcripts::locate_project_dir(
-                &transcripts::projects_root(&home),
-                &s.cwd,
-                &s.session,
-            )?,
-            agent_session::TranscriptAgent::Copilot => {
-                copilot::locate_session_dir(&copilot::sessions_root(&home), &s.session)?
-            }
-        };
-        Some((s.agent, dir, s.session))
-    });
-    let Some((agent, dir, session)) = found else {
-        let mut watches = watch.0.lock().map_err(|e| e.to_string())?;
-        watches.store(&key, generation, None);
-        return Ok(false);
-    };
-    let (id, follower) = (session.clone(), key.clone());
-    let emit = move |update| {
-        let event = json!({ "key": follower, "session": id, "update": update });
-        let _ = app.emit("subagents", event);
-    };
-    let handle = match agent {
-        agent_session::TranscriptAgent::Claude => {
-            Box::new(transcripts::watch_with(&dir, &session, main_entries, emit)?) as FollowHandle
+    let found = match (terminal_id, session) {
+        (Some(terminal_id), _) => {
+            on_routed(backend.inner(), machines.inner(), &terminal_id, |b, id| {
+                b.agent_session(id)
+            })
+            .await?
         }
-        agent_session::TranscriptAgent::Copilot => {
-            Box::new(copilot::watch_with(&dir, main_entries, emit)?) as FollowHandle
+        (None, session) => {
+            session.and_then(|s| agent_session::session_of(Some(&s.harness), Some(&s.id), &s.cwd))
         }
     };
+    let handle = match found.zip(home_dir()) {
+        Some((found, home)) => {
+            let (id, follower) = (found.session.clone(), key.clone());
+            follow_session(&home, &found, main_entries, move |update| {
+                let event = json!({ "key": follower, "session": id, "update": update });
+                let _ = app.emit("subagents", event);
+            })?
+        }
+        None => None,
+    };
+    let following = handle.is_some();
     let mut watches = watch.0.lock().map_err(|e| e.to_string())?;
     // A stale handle is dropped here, which stops its watcher; so is one whose key was unwatched.
-    Ok(watches.store(&key, generation, Some(handle)))
+    Ok(watches.store(&key, generation, handle) && following)
 }
 
 /// Follows the token usage of the agent in `terminal_id` (every local agent pane, one file watch
@@ -195,5 +243,47 @@ pub(crate) fn tokens_unwatch(watch: State<'_, TokenWatch>, terminal_id: String) 
 pub(crate) fn subagents_unwatch(watch: State<'_, SubagentWatch>, key: String) {
     if let Ok(mut watches) = watch.0.lock() {
         watches.remove(&key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use super::*;
+
+    fn session(json: &str) -> Option<AgentSession> {
+        let s: WatchSession = serde_json::from_str(json).unwrap();
+        agent_session::session_of(Some(&s.harness), Some(&s.id), &s.cwd)
+    }
+
+    #[test]
+    fn a_session_without_a_terminal_is_watched_by_harness_id_and_cwd() {
+        let home = tempfile::tempdir().unwrap();
+        let found = session(r#"{"harness":"claude","id":"abc-1","cwd":"/w/repo"}"#).unwrap();
+        assert!(
+            follow_session(home.path(), &found, false, |_| {})
+                .unwrap()
+                .is_none()
+        );
+        let dir =
+            transcripts::projects_root(home.path()).join(transcripts::project_dir_name("/w/repo"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = r#"{"type":"assistant","uuid":"u1","timestamp":"2026-12-09T10:00:00Z","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"deliver"}}],"usage":{"input_tokens":1,"output_tokens":2}}}"#;
+        std::fs::write(dir.join("abc-1.jsonl"), format!("{line}\n")).unwrap();
+        let (sent, received) = mpsc::channel();
+        let handle = follow_session(home.path(), &found, false, move |update| {
+            let _ = sent.send(update);
+        })
+        .unwrap();
+        assert!(handle.is_some());
+        assert!(received.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
+
+    #[test]
+    fn a_session_that_is_no_plain_id_is_not_looked_up() {
+        assert!(session(r#"{"harness":"claude","id":"../x","cwd":"/w"}"#).is_none());
+        assert!(session(r#"{"harness":"codex","id":"abc","cwd":"/w"}"#).is_none());
     }
 }

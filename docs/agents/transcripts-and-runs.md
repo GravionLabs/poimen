@@ -85,3 +85,9 @@ poimen-hosted sessions (ADR 0016) need a session seam in the loop and are a late
   It changes neither the run state, the event count nor the tone; an event without `issue`, `role`, `handle` or `name` is dropped.
   The wire (`run.events`) carries the raw events, so `PROTOCOL_VERSION` stays: only the reducer's output (`Run.events`) gained the optional field.
   The fixture `poimen-core/fixtures/deliver-run.jsonl` (two tasks, a fix round, three workers) is read by the reducer test and `deliver/run-worker.spec.ts`.
+- Workers in Flow (#1696): a `deliver.session` event (skills#1527, `data.deliver = {handle, session: {harness, id, cwd}}`) is the second profile type the reducer keeps, a row with only `workerSession` (`poimen-protocol` `WorkerSession`, `agent_events/worker.rs`); the Events tab does not list it (`foldSkipped`).
+  `core/run-flow.ts` draws a `worker` node per `deliver.worker` row under its step and attaches the session of the same `handle`; only then, for `claude` or `copilot` and a run of this computer, the node has an expand control.
+  Expanding creates a `Subagents` instance of its own (`core/worker-follows.ts`, one child injector per worker) which calls `subagents_watch` with `session` instead of `terminalId`; `underWorker` hangs the session's flow graph under the worker, whose node shows the tokens of the session's main agent.
+  The watch ends with its injector: on collapse, when the worker is no longer in the shown run, and when the view closes.
+  Nothing is stored, so a reopened view starts collapsed.
+

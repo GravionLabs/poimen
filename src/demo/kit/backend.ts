@@ -39,6 +39,8 @@ declare global {
     __demo?: DemoBackend;
     /** Fixed answers by command a test sets before the app starts (`addInitScript`); read by the fake variant. */
     __demoFake?: Fixed;
+    /** Answers that replace canned ones of the default variant before the app starts (`addInitScript`). */
+    __demoOverrides?: Fixed;
   }
 }
 

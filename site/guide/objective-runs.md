@@ -57,6 +57,8 @@ Closing a tab's view or the app ends no loop; closing the terminal does.
 
 ## The Deliver panel (Runs view)
 
+<Screenshot src="runs-dark.png" light="runs-light.png" alt="The Runs view: a milestone with its progress, the run working on issue 1109 and a gate that needs you" caption="The Deliver panel: the milestone, the running loop with its current task and what needs you (demo data, follows the site theme)." />
+
 The Runs item of the activity bar shows the runs of all spaces together:
 
 - **Running now**: each running loop, its current task and step, *Focus terminal*.
@@ -66,6 +68,8 @@ The Runs item of the activity bar shows the runs of all spaces together:
 See [Runs](/guide/runs) for the whole view.
 
 ## The Events tab
+
+<Screenshot src="run-events-dark.png" light="run-events-light.png" alt="The Events tab of the bottom panel below a Claude Code pane: the run of milestone M031 picked in the run list, and its events with time, task, step and result, among them two finished issues and the attention raised for issue 1105" caption="The Events tab follows the run of the active pane's repository (demo data, follows the site theme)." />
 
 The **Events** tab of the bottom panel lists the events of one run of the active pane's repository: time, task, step and result, colored by their tone. Pick another run in the list; runs of the same subject (a loop starts a new run after every stop) can be shown together with *All runs*. It follows new events until you scroll up.
 

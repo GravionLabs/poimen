@@ -405,6 +405,22 @@ fn unknown_profile_types_and_malformed_workers_are_still_dropped() {
     assert_eq!(run.events.len(), 1);
 }
 
+#[test]
+fn a_deliver_session_event_is_a_row_with_the_session_of_a_worker() {
+    let run = worker_run(&[
+        r#"{"v":1,"seq":2,"run":"r","type":"deliver.session","data":{"deliver":{"handle":"t9","session":{"harness":"claude","id":"s-1","cwd":"/w"}}}}"#,
+        r#"{"v":1,"seq":3,"run":"r","type":"deliver.session","data":{"deliver":{"handle":"t9","session":{"harness":"claude"}}}}"#,
+    ]);
+    assert_eq!(run.events.len(), 2);
+    assert_eq!(run.tone, "neutral");
+    let json = serde_json::to_value(&run.events[1]).unwrap();
+    assert_eq!(json["type"], "deliver.session");
+    assert_eq!(
+        json["workerSession"],
+        serde_json::json!({"handle":"t9","harness":"claude","id":"s-1","cwd":"/w"})
+    );
+}
+
 /// The real deliver run (two tasks, a fix round, two workers) the Flow spec of #1695 reads too.
 #[test]
 fn the_deliver_run_fixture_has_its_workers_under_their_tasks() {

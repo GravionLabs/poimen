@@ -31,7 +31,7 @@ On the first start the setup dialog offers to install the hooks. Later, **Settin
 
 ## Chat view
 
-**Open as chat** in the tab menu of a Claude Code or GitHub Copilot CLI pane opens an editor tab with its conversation: your prompts, the answers as formatted text, and thinking and tool calls folded to one line each. The view follows the newest message until you scroll up. A prompt bar below sends to the agent. The chat is read-only otherwise: when the agent asks a question or waits for an approval, **Show terminal** takes you there to answer. The terminal keeps running as it is. A very long session shows only its newest messages, and an agent on a remote machine needs an up-to-date server there.
+**Open as chat** in the tab menu of a Claude Code or GitHub Copilot CLI pane opens its conversation as an editor tab: your prompts, the answers as formatted text, and thinking and tool calls folded to one line each, with a prompt bar below. The terminal keeps running as it is. The [Agent board and chat](/guide/agent-board#the-chat-tab) page has the details, and the agent board that shows all your agents by what they need.
 
 ## Subagents and the Flow tab
 
@@ -43,17 +43,13 @@ The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and sho
 
 ## Tokens and Claude limits
 
-An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. With `usage.claude` on, the status bar shows how close you are to your Claude limits, for example `5h 62 %`, per account and machine, with every window and its reset time in the tooltip. The premium requests of your Copilot plan show there too; poimen reads them from GitHub with the token of `gh auth token`, only on a computer that has the Copilot CLI. An agent that is paused at a limit is marked in its tab, pane and space, with the reset time; Continue in the pane lets it go on until that limit resets.
+An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. The status bar shows how close you are to your Claude limits, for example `5h 62 %`, and the premium requests of your Copilot plan (`usage.claude` hides it).
 
-Near a limit, no new Claude or Copilot agents start by themselves: from 80 % of Claude's 5-hour window, 85 % of a 7-day window or 85 % of the monthly Copilot premium requests, [`start_agent`](/guide/mcp) and scheduled runs are refused with the reason, for example `Claude 5h at 86 %, resets 09:50`. Agents you start in the app and other harnesses are not affected, and without a current reading the start is allowed. `limits.startGate` (`{ "fiveHour": 80, "sevenDay": 85 }`) changes the percentages.
-
-Running agents can wait for the limit instead of failing at it: with `"limits": { "pause": { "enabled": true } }`, a Claude agent waits before its next tool call or prompt from 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay`), and continues on its own after the reset. Install the Claude Code hooks again after changing `enabled` (**Settings › Backend › Server**). To release waiting agents earlier, raise the percentage or turn the pause off.
-
-As a last resort, `"limits": { "signal": { "enabled": true } }` stops a working Claude agent just before the limit does: from 98 % of the 5-hour window (`fiveHour`) or 99 % of a 7-day window (`sevenDay`), poimen presses Esc in its terminal, once until that window resets. The unfinished turn can be lost and is not resumed by itself; the agent and its terminal stay. Other harnesses need an `interruptInput` in `harnesses` and a limit poimen can read.
+Near a limit, poimen asks before you start an agent and refuses starts by agents and schedules (`limits.startGate`). Optionally, running Claude agents wait at a limit and go on after the reset (`limits.pause`), or are stopped just before it (`limits.signal`). [Accounts and limits](/guide/accounts-and-limits) has the details, and how to run Claude Code with more than one login.
 
 ## Keeping agents running
 
 - **Keep awake.** `agents.keepAwake` keeps the computer from sleeping while a local agent works or a run is running.
-- **Hibernation.** `agents.hibernateAfter` (minutes, off by default) lets the server end the process of an agent that has been done for that long and resume its session on your next attach. The terminal and its shell stay. It applies only to agents whose harness defines how to exit and resume, and never while the agent works, is blocked or someone controls the terminal. An agent that got input after it was done, for example text typed into its input box, is not hibernated either; it is again after its next done and the idle time.
+- **Hibernation.** `agents.hibernateAfter` (minutes, off by default) lets the server end the process of an agent that has been done for that long and resume its session when you open it for input again. The terminal and its shell stay. Which agents qualify is in [Accounts and limits](/guide/accounts-and-limits#hibernate-idle-agents).
 - **Finished workers are cleaned up.** When the agents in a worktree that [`start_agent`](/guide/mcp) created are done, and it is detached or its branch is merged or deleted on the remote, poimen closes its terminals and removes it with the local branch. Nothing is forced: with uncommitted changes, unpushed commits, a terminal that still works or one you opened, it stays and its tab says why. A worktree you made is never removed. `agents.removeFinishedWorktrees: false` turns this off.
 - **Classic renderer.** `agents.claude.classicRenderer` makes Claude Code write to the normal screen in poimen terminals, so scrollback, selection and search work.

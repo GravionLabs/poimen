@@ -2,6 +2,8 @@
 
 The GitHub item of the activity bar opens a tab with pull requests, issues and milestones of the repositories behind your spaces. It uses the GitHub CLI: run `gh auth login` once. Answers are cached for 30 seconds, and a repository that cannot be read shows its own message.
 
+<Screenshot src="github-dark.png" light="github-light.png" alt="The GitHub tab on its Issues page: the pages Inbox, Pull requests, Issues and Milestones on the left, and the open issues of acme/poimen with their level labels pbi and bug, filters for state, level, label and assignee above them" caption="The GitHub tab with the open issues of a repository (demo data, follows the site theme)." />
+
 ## Pull requests
 
 The list shows checks, review state, size and age, with filters (review requested, mine, all; by repository; by title or number). A pull request opens a detail pane with its checks, reviews, linked issues and actions: approve, request changes, comment, ready or draft, close or reopen, merge (only when GitHub says it can be merged, with the allowed methods), re-run failed checks and edit reviewers, labels and assignees. A failing check that ran on GitHub Actions has *Show log*: it expands to the last 200 lines of the failed log (colors removed), fetched on the first expand and kept for the head commit. *Open on GitHub* stays. *Open space* or *Check out* creates a worktree for the pull request.

@@ -5,10 +5,79 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.58.0] — 2026-12-09
+
+### Bug Fixes
+- **flow**: Tooltips, icon button and retry of the worker expand control (#1696)
+- **flow**: Error message and no loading flash on a worker node (#1696)
+- **ci**: Yanked serde 1.0.229 and the previous-release protocol expectation (#1696)
+
+
+### Features
+- **flow**: Expand a worker of a script's run into its agent session (#1696)
+- **flow**: Expand a worker of a script's run into its agent session (#1696) (#1894)
+
+
+## [0.57.0] — 2026-12-08
+
+### Bug Fixes
+- **activity-bar**: The item of the active tab view is highlighted, not the sidebar view (#1820) (#1822)
+- **deps**: Update serde_json to 1.0.157 for two advisories (#1825) (#1826)
+- Attach controller test fails under load (#1487) (#1821)
+- Unit tests leak their temp directory when they fail (#1486) (#1824)
+- **ui**: Show the focus ring of a set dropdown on keyboard focus only (#1832) (#1849)
+- **server**: Unit tests of poimen-server remove their temp directory when they fail (#1593) (#1856)
+- **console**: Unit tests of poimen-console and poimen-client remove their temp directory when they fail (#1594) (#1858)
+- **release**: Name all binaries of the Linux server archive for the channel and add the console (#1520) (#1885)
+- **deps**: Update dependency dompurify to v3.5.0 [security]
+
+
+### Documentation
+- **adr**: Windows as a remote machine (#1383) (#1852)
+- **adr**: Bots with a home, polled GitHub triggers and limits (#1840) (#1862)
+- **adr**: How a phone app and a self-hosted relay would fit ADR 0008 (#1846) (#1863)
+- Update CHANGELOG.md for v0.57.0 [skip ci]
+
+
+### Features
+- **limits**: Start gate for app starts and prompt_agent turns (#1804) (#1828)
+- **github**: Collapse and expand the repositories of the GitHub view (#1829) (#1830)
+- **ui**: Set filters and selected options show the accent color (#1831) (#1834)
+- **github**: Collapse and expand the repositories of the GitHub view (#1829) (#1833)
+- **ui**: Mark the set filters of GitHub, Changes, Start task and the file tree (#1832) (#1836)
+- **machines**: Install the console on a machine and document attaching from a phone (#1018) (#1850)
+- **machines**: Paste an image and drop files on a remote pane (#1013) (#1851)
+- **tui**: Ranked fuzzy filter and recently used entries in the palette (#1468) (#1853)
+- Use the Helix splitter for the resizable areas (#1683) (#1857)
+- **limits**: API-key budgets as a limit source (#1809) (#1861)
+- **bots**: GitHub triggers of a bot in the script, the trust dialog and the lists (#1842) (#1864)
+- **limits**: Gate opencode at its API-key budget (#1847) (#1865)
+- **transcripts**: Messages of the main agent for a chat view (#1844) (#1867)
+- **bots**: Create a bot with a home, identity and memory (#1841) (#1866)
+- **bots**: Poll GitHub and start a bot on its events (#1843) (#1869)
+- **azure-devops**: Pull requests in the GitHub view (#1718) (#1860)
+- **machines**: ConPTY terminals, paths and worktrees on a Windows machine (#1613) (#1859)
+- **azure-devops**: Work items of the current iteration in the GitHub view (#1848) (#1870)
+- **machines**: Agent hooks and docs for Windows machines (#1614) (#1871)
+- **machines**: MacOS as a remote machine (#1015) (#1854)
+- **chat**: Show an agent as a read-only chat with the prompt bar (#1845) (#1868)
+- **machines**: Install the server on a Windows machine over ssh (#1612) (#1873)
+
+
+### Performance
+- **protocol**: Measure the cost of base64 PTY bytes on both hops (#1615) (#1881)
+
+
+### Refactoring
+- **machines**: Remove the server install on Windows machines (#1874) (#1877)
+- **machines**: Remove Windows as a remote machine (#1875) (#1880)
+
+
 ## [0.56.1] — 2026-12-07
 
 ### Documentation
 - **release**: The manual test runs with tauri dev, no pre-release is built (#1817)
+- Update CHANGELOG.md for v0.56.1 [skip ci]
 
 
 ## [0.56.0] — 2026-12-07
