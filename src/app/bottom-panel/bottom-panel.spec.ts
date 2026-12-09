@@ -9,11 +9,12 @@ import type { Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { Deliver } from "../deliver/deliver";
 import { TaskLog } from "../core/task-log";
+import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { Subagents } from "../core/transcripts";
 import { parseStatus, type DeliverCard, type DeliverStatus } from "../deliver/deliver-status";
 import { By } from "@angular/platform-browser";
-import { buildRunFlow } from "../core/run-flow";
+import { buildRunFlow, type RunFlow, type RunFlowNode } from "../core/run-flow";
 import { BottomPanel } from "./bottom-panel";
 import { FlowView } from "./flow-view";
 import { choose, optionLabels, shown } from "../../testing/select";
@@ -43,6 +44,7 @@ describe("BottomPanel empty states", () => {
     cards = signal<DeliverCard[]>([]),
     agents: { agent_id: string; description: string }[] = [],
     others: Terminal[] = [],
+    bridge?: object,
   ) {
     const eventsAll = signal<Record<string, string>>({});
     const ui = {
@@ -85,6 +87,7 @@ describe("BottomPanel empty states", () => {
     });
     TestBed.configureTestingModule({
       providers: [
+        ...(bridge ? [{ provide: TauriBridge, useValue: bridge }] : []),
         { provide: UiState, useValue: ui },
         { provide: Subagents, useValue: subagents },
         {
@@ -94,7 +97,10 @@ describe("BottomPanel empty states", () => {
             openFlow: vi.fn(),
           },
         },
-        { provide: Deliver, useValue: { cards, openUrl: vi.fn(), tokensOf: signal(() => null) } },
+        {
+          provide: Deliver,
+          useValue: { cards, openUrl: vi.fn(), tokensOf: signal(() => null) },
+        },
         { provide: TaskLog, useValue: { lines: signal([]) } },
         {
           provide: SpacesStore,
@@ -263,6 +269,70 @@ describe("BottomPanel empty states", () => {
       ]);
       panel.fixture.detectChanges();
       expect(nodeCount(panel)).toBe(3);
+    });
+
+    it("watches the session of an expanded worker and stops on collapse (#1696)", async () => {
+      const calls: [string, Record<string, unknown> | undefined][] = [];
+      const worker = (handle: string) => [
+        ev("deliver.worker", "t1", {
+          step: "implement",
+          worker: { name: handle, role: "implement", handle },
+        }),
+        ev("deliver.session", "t1", {
+          workerSession: {
+            handle,
+            harness: "claude",
+            id: `s-${handle}`,
+            cwd: "/w",
+          },
+        }),
+      ];
+      const cards = signal([
+        card([ev("task.started", "t1"), ...worker("w-one"), ...worker("w-two")]),
+      ]);
+      const panel = render("flow", pane({ cwd: "/repo" }), false, cards, [], [], {
+        invoke: (command: string, args?: Record<string, unknown>) => {
+          calls.push([command, args]);
+          return Promise.resolve(true);
+        },
+        listen: () => Promise.resolve(() => undefined),
+      });
+      const [block] = await panel.fixture.getDeferBlocks();
+      await block!.render(DeferBlockState.Complete);
+      const view = panel.fixture.debugElement.query(By.directive(FlowView))
+        .componentInstance as unknown as {
+        runGraph: () => RunFlow;
+        toggleWorker: (node: RunFlowNode) => void;
+      };
+      const [one, two] = view.runGraph().nodes.filter((n) => n.kind === "worker");
+      const settle = async () => {
+        panel.fixture.detectChanges();
+        await panel.fixture.whenStable();
+      };
+      const of = (command: string) => calls.filter(([c]) => c === command).map(([, a]) => a!);
+
+      expect(of("subagents_watch")).toEqual([]);
+      view.toggleWorker(one!);
+      view.toggleWorker(two!);
+      await settle();
+      const watches = of("subagents_watch");
+      expect(watches.map((a) => a["session"])).toEqual([
+        { harness: "claude", id: "s-w-one", cwd: "/w" },
+        { harness: "claude", id: "s-w-two", cwd: "/w" },
+      ]);
+      expect(watches[0]!["key"]).not.toBe(watches[1]!["key"]);
+
+      view.toggleWorker(one!);
+      await settle();
+      expect(of("subagents_unwatch")).toEqual([{ key: watches[0]!["key"] }]);
+
+      // Closing the view stops what is still expanded.
+      panel.show("events");
+      await settle();
+      expect(of("subagents_unwatch")).toEqual([
+        { key: watches[0]!["key"] },
+        { key: watches[1]!["key"] },
+      ]);
     });
 
     it("keeps the empty text for a pane without a run", () => {

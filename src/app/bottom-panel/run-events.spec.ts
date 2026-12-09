@@ -435,3 +435,11 @@ describe("runs by subject (#780)", () => {
     expect(seps[0]!.start).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 });
+
+describe("deliver.session rows (#1696)", () => {
+  it("are not listed", () => {
+    const row = (type: string) => ({ type }) as Parameters<typeof foldSkipped>[0][number];
+    const items = foldSkipped([row("run.started"), row("deliver.session")]);
+    expect(items.map((i) => (i.kind === "row" ? i.row.type : i.kind))).toEqual(["run.started"]);
+  });
+});

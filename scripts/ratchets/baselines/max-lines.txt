@@ -21,7 +21,7 @@ src-tauri/src/settings_transfer.rs	1194
 src/app/app.ts	954
 src/app/core/snapshot.spec.ts	1040
 src/app/core/snapshot.ts	942
-src/app/deliver/deliver-status.ts	997
+src/app/deliver/deliver-status.ts	987
 src/app/deliver/deliver-view.spec.ts	879
 src/app/github/issues.ts	905
 src/app/terminal-view/terminal-view.spec.ts	1261

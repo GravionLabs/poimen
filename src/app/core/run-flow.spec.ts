@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseStatus, type DeliverStatus } from "../deliver/deliver-status";
-import { RUN_NODE_ID, buildRunFlow, runFlowDuration } from "./run-flow";
+import { buildFlowGraph } from "./flow-graph";
+import { RUN_NODE_ID, buildRunFlow, runFlowDuration, underWorker } from "./run-flow";
 
 const load = (raw: unknown): DeliverStatus => {
   const status = parseStatus(raw);
@@ -134,5 +135,89 @@ describe("buildRunFlow", () => {
       NOW,
     );
     expect(odd.nodes).toHaveLength(1);
+  });
+});
+
+describe("workers of a run (#1696)", () => {
+  const ts = "2026-12-05T10:00:00.000Z";
+  const row = (type: string, extra: Record<string, unknown>) => ({
+    type,
+    tone: "neutral",
+    ts,
+    ...extra,
+  });
+  const worker = (handle: string, step: string) =>
+    row("deliver.worker", {
+      task: "a",
+      step,
+      worker: { name: `${step} #1`, role: step, handle },
+    });
+  const session = (handle: string, harness = "claude") =>
+    row("deliver.session", {
+      workerSession: { handle, harness, id: `s-${handle}`, cwd: "/w" },
+    });
+  const events = [
+    row("task.started", { task: "a" }),
+    row("step.started", { task: "a", step: "implement" }),
+    worker("t1", "implement"),
+    worker("t2", "implement"),
+    session("t1"),
+    session("t9"),
+  ];
+  const build = (list: unknown[], remote = false) =>
+    buildRunFlow(load({ ...fixture, events: list }), "/repo", NOW, "", remote);
+  const workers = (list: unknown[], remote = false) =>
+    build(list, remote).nodes.filter((n) => n.kind === "worker");
+
+  it("hangs a worker under its step and lets it run as long as the step", () => {
+    const flow = build(events);
+    const step = flow.nodes.find((n) => n.kind === "step")!;
+    const [first] = flow.nodes.filter((n) => n.kind === "worker");
+    expect(flow.edges).toContainEqual(expect.objectContaining({ from: step.id, to: first!.id }));
+    expect(first).toMatchObject({
+      title: "implement #1",
+      label: "implement",
+      running: true,
+    });
+  });
+
+  it("attaches the session by handle; a worker without one has none", () => {
+    const [first, second] = workers(events);
+    expect(first!.session).toEqual({
+      handle: "t1",
+      harness: "claude",
+      id: "s-t1",
+      cwd: "/w",
+    });
+    expect(second!.session).toBeUndefined();
+  });
+
+  it("gives no session to a worker of a remote run or of an unread harness", () => {
+    expect(workers(events, true).some((n) => n.session)).toBe(false);
+    expect(workers([...events.slice(0, 4), session("t1", "codex")]).some((n) => n.session)).toBe(
+      false,
+    );
+  });
+
+  it("places the flow of a session under the worker, with ids of its own", () => {
+    const graph = buildFlowGraph([], new Map(), {
+      tools: 2,
+      usage: [],
+      calls: [
+        {
+          tool_use_id: "c1",
+          name: "Skill",
+          target: "deliver",
+          detail: "",
+          started: ts,
+          ended: ts,
+          is_error: false,
+        },
+      ],
+    });
+    const under = underWorker("worker:a:2", graph);
+    expect(under.main?.tools).toBe(2);
+    expect(under.nodes.map((n) => [n.id, n.title])).toEqual([["worker:a:2/c1", "deliver"]]);
+    expect(under.edges.map((e) => [e.from, e.to])).toEqual([["worker:a:2", "worker:a:2/c1"]]);
   });
 });

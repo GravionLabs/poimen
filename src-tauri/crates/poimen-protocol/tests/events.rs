@@ -182,3 +182,15 @@ fn a_run_worker_parses_with_and_without_session() {
         r#"{"name":"impl","role":"implement","handle":"t1"}"#
     );
 }
+
+#[test]
+fn a_worker_session_parses_with_and_without_cwd() {
+    let s: poimen_protocol::report::WorkerSession = serde_json::from_str(
+        r#"{"handle":"t9","harness":"claude","id":"s-1","cwd":"/w","future":1}"#,
+    )
+    .unwrap();
+    assert_eq!((s.handle.as_str(), s.cwd.as_str()), ("t9", "/w"));
+    let s: poimen_protocol::report::WorkerSession =
+        serde_json::from_str(r#"{"handle":"t1","harness":"copilot","id":"c-1"}"#).unwrap();
+    assert_eq!(s.cwd, "");
+}

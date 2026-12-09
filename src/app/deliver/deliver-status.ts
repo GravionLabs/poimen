@@ -10,7 +10,7 @@
  */
 
 import { qualifyId } from "../core/snapshot";
-import { asPullUrl, withLeftOpen, type RunEventRow } from "./run-wire";
+import { asPullUrl, eventRows, withLeftOpen, type RunEventRow } from "./run-wire";
 import { parseAccepts, parseCommands, type CommandOutcome } from "./run-commands";
 
 export type { RunEventRow };
@@ -259,28 +259,6 @@ function attentions(v: unknown): Attention[] {
   });
 }
 
-function eventRows(value: unknown): RunEventRow[] {
-  if (!Array.isArray(value)) return [];
-  const rows: RunEventRow[] = [];
-  for (const v of value) {
-    if (!isObject(v) || !isString(v["type"])) continue;
-    rows.push({
-      seq: isCount(v["seq"]) ? v["seq"] : null,
-      ts: str(v["ts"]),
-      type: v["type"],
-      tone: isTone(v["tone"]) ? v["tone"] : "neutral",
-      task: str(v["task"]),
-      step: str(v["step"]),
-      outcome: str(v["outcome"]),
-      link: str(v["link"]),
-      reason: str(v["reason"]),
-      text: str(v["text"]),
-      subject: str(v["subject"]),
-    });
-  }
-  return rows;
-}
-
 /**
  * Validates the core run state the panel uses; unknown fields (and profile extensions) are
  * ignored, a wrong known field fails.
@@ -437,7 +415,12 @@ export function fromLegacy(value: unknown): DeliverStatus | string {
   const relRc = str(rel["rcUrl"]);
   if (relPr && !(premature && !releaseRan))
     runLinks.push({ rel: "pull-request", url: relPr, title: "Release" });
-  if (relRc) runLinks.push({ rel: "release-candidate", url: relRc, title: str(rel["rcVersion"]) });
+  if (relRc)
+    runLinks.push({
+      rel: "release-candidate",
+      url: relRc,
+      title: str(rel["rcVersion"]),
+    });
   const tone: Tone =
     state === "blocked"
       ? "danger"
@@ -503,7 +486,11 @@ function onMachine(card: DeliverCard, machine: string): DeliverCard {
   const host = terminal
     ? { ...status.host, "poimen.terminal": qualifyId(machine, terminal) }
     : status.host;
-  return { ...card, machine, state: { kind: "ok", status: { ...status, host } } };
+  return {
+    ...card,
+    machine,
+    state: { kind: "ok", status: { ...status, host } },
+  };
 }
 
 /**
@@ -561,7 +548,10 @@ function localCards(root: string, read: DeliverRead): DeliverCard[] {
         cards.push({
           root,
           run: "",
-          state: { kind: "events-version", version: String(read.unknownVersion) },
+          state: {
+            kind: "events-version",
+            version: String(read.unknownVersion),
+          },
         });
       return cards;
     }

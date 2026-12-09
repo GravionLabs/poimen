@@ -1,7 +1,7 @@
 <f-flow
   fDraggable
   class="flow"
-  [attr.aria-label]="run() ? 'Run flow' : 'Agent flow'"
+  [attr.aria-label]="shownRun() ? 'Run flow' : 'Agent flow'"
   (fFullRendered)="fit(false)"
 >
   <f-background>
@@ -60,7 +60,31 @@
           @if (item.node.detail) {
             <span>{{ item.node.detail }}</span>
           }
+          @if (workers().get(item.node.id)?.state; as state) {
+            <span class="type" [title]="state">{{ state }}</span>
+          }
         </div>
+        @if (workers().get(item.node.id)?.main; as main) {
+          <app-flow-node-tokens [node]="main" />
+        }
+        @if (item.node.session) {
+          <button
+            type="button"
+            hx-button
+            variant="text"
+            severity="secondary"
+            size="small"
+            class="expand"
+            [attr.aria-expanded]="expanded(item.node)"
+            [attr.aria-label]="
+              (expanded(item.node) ? 'Hide' : 'Show') + ' session of ' + item.node.title
+            "
+            [attr.title]="expanded(item.node) ? 'Hide session' : 'Show session'"
+            (click)="toggleWorker(item.node)"
+          >
+            {{ expanded(item.node) ? "▾" : "▸" }}
+          </button>
+        }
         <span
           fConnector
           fConnectorType="source"
