@@ -5,6 +5,19 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.58.0] — 2026-12-09
+
+### Bug Fixes
+- **flow**: Tooltips, icon button and retry of the worker expand control (#1696)
+- **flow**: Error message and no loading flash on a worker node (#1696)
+- **ci**: Yanked serde 1.0.229 and the previous-release protocol expectation (#1696)
+
+
+### Features
+- **flow**: Expand a worker of a script's run into its agent session (#1696)
+- **flow**: Expand a worker of a script's run into its agent session (#1696) (#1894)
+
+
 ## [0.57.0] — 2026-12-08
 
 ### Bug Fixes
@@ -23,6 +36,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Windows as a remote machine (#1383) (#1852)
 - **adr**: Bots with a home, polled GitHub triggers and limits (#1840) (#1862)
 - **adr**: How a phone app and a self-hosted relay would fit ADR 0008 (#1846) (#1863)
+- Update CHANGELOG.md for v0.57.0 [skip ci]
 
 
 ### Features
