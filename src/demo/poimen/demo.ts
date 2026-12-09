@@ -10,6 +10,7 @@ import {
   CHANGED_FILE,
   CHANGES,
   CLOSED_ISSUES,
+  CONTROLLED_ELSEWHERE,
   DETECTED,
   FILES,
   FILE_TEXTS,
@@ -52,6 +53,11 @@ export function createPoimenDemo(): DemoBackend {
       ...DEFAULT_SETTINGS,
       home: HOME,
       theme: "system",
+      accounts: [{ agent: "claude", name: "work", dir: "~/.claude-work" }],
+      repoGroups: [
+        { name: "checkout", repos: ["acme/billing-api", "acme/web-client"] },
+        { name: "platform", repos: ["acme/billing-api", "acme/infra"] },
+      ],
       machines: MACHINES.map(({ name, ssh, reposDir }) => ({
         name,
         ssh,
@@ -65,7 +71,7 @@ export function createPoimenDemo(): DemoBackend {
     fs_watch: null,
     fs_unwatch: null,
     server_socket_path: `${HOME}/Library/Application Support/poimen/server.sock`,
-    server_log_path: `${HOME}/Library/Logs/poimen/server.log`,
+    server_log_path: `${HOME}/.local/state/poimen/server.log`,
     get_harnesses: HARNESSES,
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
@@ -88,9 +94,17 @@ export function createPoimenDemo(): DemoBackend {
     github_pull_detail: { ...BRANCH_PULL, checks: PULL_CHECKS },
     hooks_status: [
       { agent: "claude", state: "installed", mcp: "installed" },
+      { agent: "claude", account: "work", state: "installed", mcp: null },
       { agent: "copilot", state: "installed", mcp: "installed" },
     ],
     skill_stubs_plan: [],
+    list_dirs: [],
+    resolve_space_template: null,
+    repo_group_states: {
+      "acme/billing-api": "cloned",
+      "acme/web-client": "cloned",
+      "acme/infra": "not-cloned",
+    },
     machine_check: MACHINE_CHECK,
     local_check: MACHINE_CHECK,
     setup_agents: { agents: ["claude", "copilot"], seeded: false, layouts: {} },
@@ -287,6 +301,15 @@ export function createPoimenDemo(): DemoBackend {
       const control = args?.["mode"] === "control";
       // The view knows the stream only once this answer arrived: push after it, as the server does.
       setTimeout(() => {
+        // Another client (the console) holds the controller: the app reopens it read-only.
+        if (control && CONTROLLED_ELSEWHERE.has(id)) {
+          channel.send({
+            type: "closed",
+            reason: "the poimen console controls it",
+            code: "controller_held",
+          });
+          return;
+        }
         channel.send({ type: "reset", cols: 100, rows: 30 });
         if (control) channel.send({ type: "controller", attached: true });
         channel.send({
