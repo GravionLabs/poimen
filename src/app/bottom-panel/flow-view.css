@@ -258,7 +258,19 @@
   bottom: var(--h-space-1);
 }
 
-/* The error line of a worker holds its retry button. */
-.run-node .meta {
+/* The failed watch of a worker, with its retry button: compact for the fixed node size, and short
+   of the expand control. */
+.run-node .load-error {
+  margin-right: var(--h-space-8);
+  font-size: var(--h-font-size-xs);
+
+  --h-message-content-sm-padding: 0 var(--h-space-2);
+}
+
+.load-error .body {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-2);
+  white-space: nowrap;
 }

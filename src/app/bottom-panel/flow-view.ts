@@ -19,7 +19,7 @@ import {
   FZoomDirective,
   provideFFlow,
 } from "@foblex/flow";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { flowAgentName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
@@ -51,8 +51,11 @@ import { FlowNodeTokens } from "./flow-node-tokens";
 
 const FIT_PADDING = 24;
 
-/** The watch of an expanded worker's transcript. */
-type WorkerState = "ready" | "waiting" | "failed";
+/**
+ * The watch of an expanded worker's transcript. `loading` until the backend first answers: it shows
+ * no text, so a fast answer flashes nothing.
+ */
+type WorkerState = "loading" | "ready" | "waiting" | "failed";
 
 interface RunInput {
   status: DeliverStatus;
@@ -69,7 +72,7 @@ interface RunInput {
  */
 @Component({
   selector: "app-flow-view",
-  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton, HxTooltip],
+  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton, HxMessage, HxTooltip],
   providers: [provideFFlow()],
   templateUrl: "./flow-view.html",
   styleUrl: "./flow-view.css",
@@ -149,7 +152,13 @@ export class FlowView {
         subagents.main(),
         node.session.harness === "copilot" ? "GitHub Copilot CLI" : "Claude Code",
       );
-      const state = subagents.failed() ? "failed" : subagents.supported() ? "ready" : "waiting";
+      const state = subagents.failed()
+        ? "failed"
+        : subagents.pending()
+          ? "loading"
+          : subagents.supported()
+            ? "ready"
+            : "waiting";
       open.set(node.id, { ...underWorker(node.id, graph), state });
     }
     return open;

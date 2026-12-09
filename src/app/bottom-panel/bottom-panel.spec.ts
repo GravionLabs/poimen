@@ -369,6 +369,8 @@ describe("BottomPanel empty states", () => {
       const state = () => view.workers().get(node.id)?.state;
 
       view.toggleWorker(node);
+      // No answer yet: no waiting text to flash.
+      expect(state()).toBe("loading");
       await vi.waitFor(() => expect(state()).toBe("failed"));
 
       view.retryWorker(node);

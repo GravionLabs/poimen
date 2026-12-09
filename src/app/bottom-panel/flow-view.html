@@ -53,21 +53,24 @@
           <span class="status" [attr.data-tone]="item.node.tone">{{ item.node.label }}</span>
         </div>
         <div class="title">{{ item.node.title }}</div>
-        <div class="meta">
-          @if (workers().get(item.node.id)?.state === "failed") {
-            <span role="status">Session not loaded</span>
-            <button
-              type="button"
-              hx-button
-              variant="text"
-              size="small"
-              class="retry"
-              [attr.aria-label]="'Retry loading the session of ' + item.node.title"
-              (click)="retryWorker(item.node)"
-            >
-              Retry
-            </button>
-          } @else {
+        @if (workers().get(item.node.id)?.state === "failed") {
+          <hx-message class="load-error" severity="error" size="small">
+            <span class="body">
+              <span>Not loaded</span>
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                size="small"
+                [attr.aria-label]="'Retry loading the session of ' + item.node.title"
+                (click)="retryWorker(item.node)"
+              >
+                Retry
+              </button>
+            </span>
+          </hx-message>
+        } @else {
+          <div class="meta">
             @if (runDuration(item.node); as d) {
               <span>{{ d }}</span>
             }
@@ -82,8 +85,8 @@
                 >Waiting for the transcript</span
               >
             }
-          }
-        </div>
+          </div>
+        }
         @if (workers().get(item.node.id)?.main; as main) {
           <app-flow-node-tokens [node]="main" />
         }
