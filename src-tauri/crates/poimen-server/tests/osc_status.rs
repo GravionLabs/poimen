@@ -431,3 +431,49 @@ fn the_hook_agent_behind_a_program_status_is_told_apart() {
     wait_for(&env, Some(AgentStatus::Done));
     assert_eq!(terminal().hook_agent_kind(), Some("claude"));
 }
+
+#[test]
+fn a_program_status_keeps_the_session_and_model_of_the_hooks() {
+    // #1896: the Flow finds the transcript by the session id of the terminal's agent.
+    let env = Env::new("hook-session");
+    let session = || {
+        let a = env.client.list_terminals(None).unwrap().remove(0).agent;
+        a.map(|a| (a.session_id, a.model))
+    };
+    let report = |seq: u64, id: &str| {
+        env.client
+            .request(
+                "terminal.report_agent",
+                json!({"terminal_id": env.terminal, "seq": seq, "status": "working",
+                       "agent": "claude", "session_id": id, "model": "opus"}),
+            )
+            .unwrap();
+    };
+    report(1, "s1");
+    env.print(r"\033]7501;state=working:app=claude-code\033\\");
+    poll(
+        || {
+            format!(
+                "agent stays {:?}",
+                env.client.list_terminals(None).unwrap()[0].agent
+            )
+        },
+        || {
+            let t = env.client.list_terminals(None).unwrap().remove(0);
+            t.agent_source.as_deref() == Some("osc7501")
+        },
+    );
+    assert_eq!(session(), Some((Some("s1".into()), Some("opus".into()))));
+    // A new session behind the program status is published.
+    let rx = events(&env.client);
+    report(2, "s2");
+    assert_eq!(
+        next_status(&rx),
+        (AgentStatus::Working, Some("claude-code".into()))
+    );
+    assert_eq!(session(), Some((Some("s2".into()), Some("opus".into()))));
+    // The program's next report keeps it.
+    env.print(r"\033]7501;state=idle:app=claude-code\033\\");
+    wait_for(&env, Some(AgentStatus::Idle));
+    assert_eq!(session(), Some((Some("s2".into()), Some("opus".into()))));
+}

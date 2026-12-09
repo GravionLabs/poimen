@@ -573,9 +573,9 @@ export function agentKind(pane: Terminal): string | undefined {
   return pane.agent?.trim() || undefined;
 }
 
-/** Display name of the agent of `pane` if its transcripts can be followed (`Claude Code`, ...). */
+/** Name of the agent whose transcripts `pane` follows; the hooks' kind wins over OSC 7501 (#1896). */
 export function flowAgentName(pane: Terminal | undefined): string | undefined {
-  const kind = pane && agentKind(pane);
+  const kind = pane && (pane.hook_agent?.trim() || agentKind(pane));
   return kind !== undefined && hasTranscripts(kind) ? agentName(kind) : undefined;
 }
 

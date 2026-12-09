@@ -302,3 +302,51 @@ fn the_account_of_a_terminal_reaches_the_snapshot() {
     let pane = snapshot_terminal(&t, "s1", "tab1");
     assert_eq!(serde_json::to_value(&pane).unwrap()["account"], "work");
 }
+
+#[test]
+fn the_agent_session_is_the_id_and_directory_the_hooks_reported() {
+    let (_dir, path) = temp_socket("session");
+    let log = Arc::new(Mutex::new(Vec::new()));
+    serve(
+        &path,
+        log,
+        |method, _| match method {
+            "terminal.list" => {
+                let mut a = term_json("t1", "s1");
+                a["agent"] = json!({"status": "idle", "agent": "claude", "session_id": "abc-1"});
+                let mut b = term_json("t2", "s1");
+                b["agent"] = json!({"status": "idle", "agent": "copilot", "session_id": "0b7e"});
+                let mut c = term_json("t3", "s1");
+                c["agent"] = json!({"status": "idle", "agent": "claude"});
+                // #1896: Claude Code's own status (OSC 7501) over the hooks' session.
+                let mut e = term_json("t5", "s1");
+                e["agent"] =
+                    json!({"status": "idle", "agent": "claude-code", "session_id": "abc-2"});
+                e["agent_source"] = json!("osc7501");
+                e["hook_agent"] = json!("claude");
+                Ok(json!({"terminals": [a, b, c, term_json("t4", "s1"), e]}))
+            }
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    let backend = PoimenBackend::new(Client::new(path));
+    let claude = backend.agent_session("t1").unwrap().unwrap();
+    assert_eq!(
+        (claude.agent, claude.session.as_str()),
+        (crate::agent_session::TranscriptAgent::Claude, "abc-1")
+    );
+    assert!(!claude.cwd.is_empty());
+    let copilot = backend.agent_session("t2").unwrap().unwrap();
+    assert_eq!(
+        (copilot.agent, copilot.session.as_str()),
+        (crate::agent_session::TranscriptAgent::Copilot, "0b7e")
+    );
+    assert_eq!(backend.agent_session("t3"), Ok(None));
+    assert_eq!(backend.agent_session("t4"), Ok(None));
+    let program = backend.agent_session("t5").unwrap().unwrap();
+    assert_eq!(
+        (program.agent, program.session.as_str()),
+        (crate::agent_session::TranscriptAgent::Claude, "abc-2")
+    );
+}

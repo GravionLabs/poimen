@@ -28,7 +28,12 @@ pub(crate) fn agent_transcript(shared: &Shared, p: AgentTranscript) -> ApiResult
     let (agent, session, cwd, live) = {
         let mut inner = lock(&shared.inner);
         let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-        let agent = entry.info.agent.as_ref();
+        // Behind a program's own status (OSC 7501) the hooks name the agent and session (#1896).
+        let agent = if entry.osc.is_some() {
+            entry.hook_agent.as_ref()
+        } else {
+            entry.info.agent.as_ref()
+        };
         let found = (
             agent.and_then(|a| a.agent.clone()),
             agent.and_then(|a| a.session_id.clone()),
