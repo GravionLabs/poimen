@@ -70,3 +70,17 @@ pub struct Worker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
 }
+
+/// The agent session of a worker (`deliver.session`, #1696, skills#1527): the optional
+/// `workerSession` field of a `RunEvent` in `Run.events`. `handle` is the one of its `Worker`.
+/// Additive like `Worker`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerSession {
+    pub handle: String,
+    /// `claude` or `copilot`.
+    pub harness: String,
+    pub id: String,
+    /// The directory the worker runs in; empty when not sent.
+    #[serde(default)]
+    pub cwd: String,
+}
