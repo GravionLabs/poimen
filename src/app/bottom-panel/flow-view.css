@@ -246,3 +246,31 @@
 .status[data-tone="danger"] {
   color: var(--status-blocked);
 }
+
+/* A worker of a run (#1696): like the subagents of an agent's flow. */
+.node.worker {
+  border-left: 3px solid var(--status-working);
+}
+
+.run-node .expand {
+  position: absolute;
+  right: var(--h-space-2);
+  bottom: var(--h-space-1);
+}
+
+/* The failed watch of a worker, with its retry button: compact for the fixed node size, and short
+   of the expand control. */
+.run-node .load-error {
+  margin-right: var(--h-space-8);
+  font-size: var(--h-font-size-xs);
+
+  --h-message-content-sm-padding: 0 var(--h-space-2);
+}
+
+.load-error .body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-2);
+  white-space: nowrap;
+}

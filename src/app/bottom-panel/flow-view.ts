@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  EnvironmentInjector,
   inject,
-  input,
+  Input,
   output,
   signal,
   untracked,
@@ -17,7 +19,7 @@ import {
   FZoomDirective,
   provideFFlow,
 } from "@foblex/flow";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { flowAgentName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
@@ -32,23 +34,45 @@ import {
   type FlowNode,
   type StartedTerminal,
 } from "../core/flow-graph";
-import { buildRunFlow, runFlowDuration, type RunFlowNode } from "../core/run-flow";
+import {
+  buildRunFlow,
+  runFlowDuration,
+  underWorker,
+  type RunFlowNode,
+  type WorkerGraph,
+} from "../core/run-flow";
 import type { DeliverStatus } from "../deliver/deliver-status";
 import { TokenTotalsService } from "../core/token-totals";
 import { FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH, layoutFlow } from "../core/flow-layout";
 import { Subagents, formatDuration } from "../core/transcripts";
+import { WorkerFollows } from "../core/worker-follows";
 import { Icon } from "../ui/icon/icon";
 import { FlowNodeTokens } from "./flow-node-tokens";
 
 const FIT_PADDING = 24;
 
 /**
+ * The watch of an expanded worker's transcript. `loading` until the backend first answers: it shows
+ * no text, so a fast answer flashes nothing.
+ */
+type WorkerState = "loading" | "ready" | "waiting" | "failed";
+
+interface RunInput {
+  status: DeliverStatus;
+  root: string;
+  tokens: string;
+  remote?: boolean;
+}
+
+/**
  * The Flow tab: the run of the agent as a graph (main agent, skill calls, subagents), laid out
  * automatically. The graph is rebuilt from the transcripts; the canvas keeps zoom and pan.
+ * For a script's run the graph is that of its events, and a worker with a session can be expanded
+ * into the flow of that session (#1696).
  */
 @Component({
   selector: "app-flow-view",
-  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton],
+  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton, HxMessage, HxTooltip],
   providers: [provideFFlow()],
   templateUrl: "./flow-view.html",
   styleUrl: "./flow-view.css",
@@ -59,16 +83,20 @@ export class FlowView {
   private readonly store = inject(SpacesStore);
   private readonly ui = inject(UiState);
   private readonly tokenTotals = inject(TokenTotalsService);
+  // Decorator inputs set into signals: the specs run without the signal-input transform.
   /** Clock for the durations of running nodes. */
-  readonly now = input.required<number>();
+  protected readonly clock = signal(Date.now());
+  @Input({ required: true }) set now(value: number) {
+    this.clock.set(value);
+  }
   /**
-   * A script's run (#1695): drawn instead of an agent's flow. `tokens` is the run's total text.
+   * A script's run (#1695): drawn instead of an agent's flow. `tokens` is the run's total text,
+   * `remote` that its workers run on a machine.
    */
-  readonly run = input<{
-    status: DeliverStatus;
-    root: string;
-    tokens: string;
-  } | null>(null);
+  protected readonly shownRun = signal<RunInput | null>(null);
+  @Input() set run(value: RunInput | null) {
+    this.shownRun.set(value);
+  }
   /** A subagent node was clicked: show its transcript. */
   readonly openAgent = output<string>();
 
@@ -108,34 +136,72 @@ export class FlowView {
 
   /** The graph of the run, when one is shown; the agent graph stays unbuilt then. */
   protected readonly runGraph = computed(() => {
-    const run = this.run();
-    return run ? buildRunFlow(run.status, run.root, this.now(), run.tokens) : null;
+    const run = this.shownRun();
+    return run ? buildRunFlow(run.status, run.root, this.clock(), run.tokens, run.remote) : null;
+  });
+  private readonly follows = new WorkerFollows(inject(EnvironmentInjector));
+  /** The session graphs of the expanded workers, by node id. */
+  protected readonly workers = computed(() => {
+    const open = new Map<string, WorkerGraph & { state: WorkerState }>();
+    for (const node of this.runGraph()?.nodes ?? []) {
+      const subagents = node.session && this.follows.get(this.followKey(node));
+      if (!node.session || !subagents) continue;
+      const graph = buildFlowGraph(
+        subagents.agents(),
+        subagents.entries(),
+        subagents.main(),
+        node.session.harness === "copilot" ? "GitHub Copilot CLI" : "Claude Code",
+      );
+      const state = subagents.failed()
+        ? "failed"
+        : subagents.pending()
+          ? "loading"
+          : subagents.supported()
+            ? "ready"
+            : "waiting";
+      open.set(node.id, { ...underWorker(node.id, graph), state });
+    }
+    return open;
   });
   protected readonly runNodes = computed(() => {
-    const graph = this.runGraph();
-    if (!graph) return [];
-    const positions = layoutFlow(graph, this.direction());
-    return graph.nodes.map((node) => ({
+    const positions = this.positions();
+    return (this.runGraph()?.nodes ?? []).map((node) => ({
       node,
       position: positions.get(node.id) ?? { x: 0, y: 0 },
     }));
   });
 
-  protected readonly graph = computed(() =>
-    this.run()
-      ? { nodes: [], edges: [] }
-      : withStartedTerminals(
-          buildFlowGraph(
-            this.subagents.agents(),
-            this.subagents.entries(),
-            this.subagents.main(),
-            flowAgentName(this.store.panes().get(this.subagents.paneId() ?? "")),
-          ),
-          this.started(),
-        ),
+  protected readonly graph = computed(() => {
+    if (this.shownRun()) {
+      const open = [...this.workers().values()];
+      return {
+        nodes: open.flatMap((g) => g.nodes),
+        edges: open.flatMap((g) => g.edges),
+      };
+    }
+    return withStartedTerminals(
+      buildFlowGraph(
+        this.subagents.agents(),
+        this.subagents.entries(),
+        this.subagents.main(),
+        flowAgentName(this.store.panes().get(this.subagents.paneId() ?? "")),
+      ),
+      this.started(),
+    );
+  });
+  protected readonly edges = computed(() => [
+    ...(this.runGraph()?.edges ?? []),
+    ...this.graph().edges,
+  ]);
+  protected readonly positions = computed(() =>
+    layoutFlow(
+      {
+        nodes: [...(this.runGraph()?.nodes ?? []), ...this.graph().nodes],
+        edges: this.edges(),
+      },
+      this.direction(),
+    ),
   );
-  protected readonly edges = computed(() => this.runGraph()?.edges ?? this.graph().edges);
-  protected readonly positions = computed(() => layoutFlow(this.graph(), this.direction()));
   protected readonly nodes = computed(() => {
     const positions = this.positions();
     return this.graph().nodes.map((node) => ({
@@ -148,6 +214,14 @@ export class FlowView {
   protected statusText = flowStatusText;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.follows.clear());
+    // A worker that is no longer shown (another run, an agent's flow) is not followed.
+    effect(() => {
+      const keys = new Set(
+        (this.runGraph()?.nodes ?? []).filter((n) => n.session).map((n) => this.followKey(n)),
+      );
+      untracked(() => this.follows.keep(keys));
+    });
     // Remember the started terminals; a pane change starts again.
     effect(() => {
       const started = this.started();
@@ -162,13 +236,36 @@ export class FlowView {
     });
   }
 
+  /** Node ids repeat across runs; the session makes the key of a watch its own. */
+  private followKey(node: RunFlowNode): string {
+    return `${this.shownRun()?.status.run}/${node.id}/${node.session?.id}`;
+  }
+
+  protected expanded(node: RunFlowNode): boolean {
+    return this.workers().has(node.id);
+  }
+
+  /** Follows the session of a worker, or stops following it. */
+  protected toggleWorker(node: RunFlowNode): void {
+    if (node.session) this.follows.toggle(this.followKey(node), node.session);
+  }
+
+  protected expandLabel(node: RunFlowNode): string {
+    return `${this.expanded(node) ? "Hide" : "Show"} session of ${node.title}`;
+  }
+
+  /** Starts the failed watch of an expanded worker again. */
+  protected retryWorker(node: RunFlowNode): void {
+    if (node.session) this.follows.retry(this.followKey(node), node.session);
+  }
+
   protected runDuration(node: RunFlowNode): string {
-    const ms = runFlowDuration(node, this.now());
+    const ms = runFlowDuration(node, this.clock());
     return ms === null ? "" : formatDuration(ms);
   }
 
   protected duration(node: FlowNode): string {
-    const ms = flowDuration(node, this.now());
+    const ms = flowDuration(node, this.clock());
     return ms === null ? "" : formatDuration(ms);
   }
 

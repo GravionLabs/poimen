@@ -5,6 +5,8 @@ import type { Tone } from "./deliver-status";
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+const TONES: readonly Tone[] = ["neutral", "info", "success", "warning", "danger"];
+
 /** Only a `/pull/<n>` URL is a pull request; the producer once wrote the issue URL (#538). */
 export const asPullUrl = (v: unknown): string | null =>
   typeof v === "string" && /\/pull\/\d+\/?$/.test(v) ? v : null;
@@ -49,6 +51,7 @@ export interface RunEventRow {
   /** Title (else id) of the event's `subject`. */
   subject?: string | null;
   worker?: RunWorker; // a `deliver.worker` row (#1738)
+  workerSession?: RunWorkerSession; // a `deliver.session` row (#1696)
 }
 
 /** The worker session of a `deliver.worker` event (#1738). */
@@ -58,4 +61,57 @@ export interface RunWorker {
   handle: string;
   /** The agent session id, once the deliver skill knows it. */
   session?: string;
+}
+
+/** The agent session of a worker, from a `deliver.session` event (#1696). */
+export interface RunWorkerSession {
+  handle: string;
+  /** `claude` or `copilot`. */
+  harness: string;
+  id: string;
+  cwd: string;
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+function workerOf(v: unknown): RunWorker | undefined {
+  if (!isObject(v)) return undefined;
+  const [name, role, handle] = [str(v["name"]), str(v["role"]), str(v["handle"])];
+  if (!name || !role || !handle) return undefined;
+  const session = str(v["session"]);
+  return { name, role, handle, ...(session ? { session } : {}) };
+}
+
+function workerSessionOf(v: unknown): RunWorkerSession | undefined {
+  if (!isObject(v)) return undefined;
+  const [handle, harness, id] = [str(v["handle"]), str(v["harness"]), str(v["id"])];
+  if (!handle || !harness || !id) return undefined;
+  return { handle, harness, id, cwd: str(v["cwd"]) ?? "" };
+}
+
+/** The event rows of a run; an entry without a `type` is skipped. */
+export function eventRows(value: unknown): RunEventRow[] {
+  if (!Array.isArray(value)) return [];
+  const rows: RunEventRow[] = [];
+  for (const v of value) {
+    if (!isObject(v) || typeof v["type"] !== "string") continue;
+    const worker = workerOf(v["worker"]);
+    const workerSession = workerSessionOf(v["workerSession"]);
+    rows.push({
+      seq: Number.isInteger(v["seq"]) && (v["seq"] as number) >= 0 ? (v["seq"] as number) : null,
+      ts: str(v["ts"]),
+      type: v["type"],
+      tone: TONES.includes(v["tone"] as Tone) ? (v["tone"] as Tone) : "neutral",
+      task: str(v["task"]),
+      step: str(v["step"]),
+      outcome: str(v["outcome"]),
+      link: str(v["link"]),
+      reason: str(v["reason"]),
+      text: str(v["text"]),
+      subject: str(v["subject"]),
+      ...(worker ? { worker } : {}),
+      ...(workerSession ? { workerSession } : {}),
+    });
+  }
+  return rows;
 }

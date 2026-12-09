@@ -163,6 +163,7 @@ export class BottomPanel {
       status: run.status,
       root: run.root,
       tokens: totals ? `${compactTotal(totals)} tokens` : "",
+      remote: card?.machine !== undefined,
     };
   });
   /** The runs by subject, for the picker (#780). */

@@ -293,7 +293,9 @@ function skippedPair(started: RunEventRow | undefined, finished: RunEventRow | u
  * the `task.finished` of the same task with outcome `skipped`; rows with tone `warning` or
  * `danger` are never folded. A single skipped task stays a fold of one.
  */
-export function foldSkipped(rows: readonly RunEventRow[]): EventItem[] {
+export function foldSkipped(all: readonly RunEventRow[]): EventItem[] {
+  // A `deliver.session` row only tells Flow where a worker's transcript is (#1696): nothing to list.
+  const rows = all.filter((row) => row.type !== "deliver.session");
   const items: EventItem[] = [];
   let i = 0;
   while (i < rows.length) {
