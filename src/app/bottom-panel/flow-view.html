@@ -54,14 +54,34 @@
         </div>
         <div class="title">{{ item.node.title }}</div>
         <div class="meta">
-          @if (runDuration(item.node); as d) {
-            <span>{{ d }}</span>
-          }
-          @if (item.node.detail) {
-            <span>{{ item.node.detail }}</span>
-          }
-          @if (workers().get(item.node.id)?.state; as state) {
-            <span class="type" [title]="state">{{ state }}</span>
+          @if (workers().get(item.node.id)?.state === "failed") {
+            <span role="status">Session not loaded</span>
+            <button
+              type="button"
+              hx-button
+              variant="text"
+              size="small"
+              class="retry"
+              [attr.aria-label]="'Retry loading the session of ' + item.node.title"
+              (click)="retryWorker(item.node)"
+            >
+              Retry
+            </button>
+          } @else {
+            @if (runDuration(item.node); as d) {
+              <span>{{ d }}</span>
+            }
+            @if (item.node.detail) {
+              <span>{{ item.node.detail }}</span>
+            }
+            @if (workers().get(item.node.id)?.state === "waiting") {
+              <span
+                class="type"
+                hx-tooltip="Waiting for the transcript"
+                [hxTooltipWhenTruncated]="true"
+                >Waiting for the transcript</span
+              >
+            }
           }
         </div>
         @if (workers().get(item.node.id)?.main; as main) {
@@ -74,15 +94,17 @@
             variant="text"
             severity="secondary"
             size="small"
+            iconOnly
             class="expand"
             [attr.aria-expanded]="expanded(item.node)"
-            [attr.aria-label]="
-              (expanded(item.node) ? 'Hide' : 'Show') + ' session of ' + item.node.title
-            "
-            [attr.title]="expanded(item.node) ? 'Hide session' : 'Show session'"
+            [attr.aria-label]="expandLabel(item.node)"
+            [hx-tooltip]="expandLabel(item.node)"
             (click)="toggleWorker(item.node)"
           >
-            {{ expanded(item.node) ? "▾" : "▸" }}
+            <app-icon
+              class="hx-button-icon"
+              [name]="expanded(item.node) ? 'chevronDown' : 'chevronRight'"
+            />
           </button>
         }
         <span

@@ -19,7 +19,7 @@ import {
   FZoomDirective,
   provideFFlow,
 } from "@foblex/flow";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { flowAgentName } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
@@ -51,6 +51,9 @@ import { FlowNodeTokens } from "./flow-node-tokens";
 
 const FIT_PADDING = 24;
 
+/** The watch of an expanded worker's transcript. */
+type WorkerState = "ready" | "waiting" | "failed";
+
 interface RunInput {
   status: DeliverStatus;
   root: string;
@@ -66,7 +69,7 @@ interface RunInput {
  */
 @Component({
   selector: "app-flow-view",
-  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton],
+  imports: [FFlowModule, FlowNodeTokens, Icon, HxButton, HxTooltip],
   providers: [provideFFlow()],
   templateUrl: "./flow-view.html",
   styleUrl: "./flow-view.css",
@@ -136,7 +139,7 @@ export class FlowView {
   private readonly follows = new WorkerFollows(inject(EnvironmentInjector));
   /** The session graphs of the expanded workers, by node id. */
   protected readonly workers = computed(() => {
-    const open = new Map<string, WorkerGraph & { state: string }>();
+    const open = new Map<string, WorkerGraph & { state: WorkerState }>();
     for (const node of this.runGraph()?.nodes ?? []) {
       const subagents = node.session && this.follows.get(this.followKey(node));
       if (!node.session || !subagents) continue;
@@ -146,8 +149,7 @@ export class FlowView {
         subagents.main(),
         node.session.harness === "copilot" ? "GitHub Copilot CLI" : "Claude Code",
       );
-      const failed = subagents.failed();
-      const state = failed ?? (subagents.supported() ? "" : "waiting for the transcript");
+      const state = subagents.failed() ? "failed" : subagents.supported() ? "ready" : "waiting";
       open.set(node.id, { ...underWorker(node.id, graph), state });
     }
     return open;
@@ -237,6 +239,15 @@ export class FlowView {
   /** Follows the session of a worker, or stops following it. */
   protected toggleWorker(node: RunFlowNode): void {
     if (node.session) this.follows.toggle(this.followKey(node), node.session);
+  }
+
+  protected expandLabel(node: RunFlowNode): string {
+    return `${this.expanded(node) ? "Hide" : "Show"} session of ${node.title}`;
+  }
+
+  /** Starts the failed watch of an expanded worker again. */
+  protected retryWorker(node: RunFlowNode): void {
+    if (node.session) this.follows.retry(this.followKey(node), node.session);
   }
 
   protected runDuration(node: RunFlowNode): string {

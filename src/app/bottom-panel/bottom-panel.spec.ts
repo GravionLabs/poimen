@@ -335,6 +335,47 @@ describe("BottomPanel empty states", () => {
       ]);
     });
 
+    it("offers a retry when the watch of a worker fails (#1696)", async () => {
+      let watches = 0;
+      const cards = signal([
+        card([
+          ev("task.started", "t1"),
+          ev("deliver.worker", "t1", {
+            worker: { name: "w-one", role: "implement", handle: "w-one" },
+          }),
+          ev("deliver.session", "t1", {
+            workerSession: { handle: "w-one", harness: "claude", id: "s-1", cwd: "/w" },
+          }),
+        ]),
+      ]);
+      const panel = render("flow", pane({ cwd: "/repo" }), false, cards, [], [], {
+        invoke: (command: string) => {
+          if (command !== "subagents_watch") return Promise.resolve(true);
+          return ++watches === 1 ? Promise.reject(new Error("boom")) : Promise.resolve(true);
+        },
+        listen: () => Promise.resolve(() => undefined),
+      });
+      const [block] = await panel.fixture.getDeferBlocks();
+      await block!.render(DeferBlockState.Complete);
+      const view = panel.fixture.debugElement.query(By.directive(FlowView))
+        .componentInstance as unknown as {
+        runGraph: () => RunFlow;
+        workers: () => ReadonlyMap<string, { state: string }>;
+        toggleWorker: (node: RunFlowNode) => void;
+        retryWorker: (node: RunFlowNode) => void;
+      };
+      const node = view.runGraph().nodes.find((n) => n.kind === "worker")!;
+
+      const state = () => view.workers().get(node.id)?.state;
+
+      view.toggleWorker(node);
+      await vi.waitFor(() => expect(state()).toBe("failed"));
+
+      view.retryWorker(node);
+      await vi.waitFor(() => expect(state()).toBe("ready"));
+      expect(watches).toBe(2);
+    });
+
     it("keeps the empty text for a pane without a run", () => {
       const panel = render("flow", pane({ cwd: "/repo" }), false, signal<DeliverCard[]>([]));
       expect(panel.text()).toBeDefined();

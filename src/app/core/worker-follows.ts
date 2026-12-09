@@ -37,6 +37,11 @@ export class WorkerFollows {
     this.followed.set(next);
   }
 
+  /** Follows the session of the expanded worker `key` again, after its watch failed. */
+  retry(key: string, session: RunWorkerSession): void {
+    void this.get(key)?.followSession(session);
+  }
+
   /** Stops every watch whose key is not in `keys`: its worker is no longer shown. */
   keep(keys: ReadonlySet<string>): void {
     const next = new Map(this.followed());
