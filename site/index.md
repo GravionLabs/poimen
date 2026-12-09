@@ -12,30 +12,47 @@ hero:
       text: Download
       link: /download
     - theme: alt
-      text: Installation
-      link: /guide/installation
+      text: Read the guide
+      link: /guide/
     - theme: alt
-      text: Guide
-      link: /guide/getting-started
+      text: Source on GitHub
+      link: https://github.com/GravionLabs/poimen
 features:
   - title: Spaces sidebar
     details: Every space with its terminals, agent status, branch and worktree, filterable by name, agent or branch.
+    link: /guide/spaces
   - title: Live terminals in tabs
-    details: A pane opens as an editor tab with a real terminal. Closing a tab never closes the pane or its agent.
+    details: A pane opens as an editor tab with a real terminal, shells in a panel below. Closing a tab never closes the pane or its agent.
+    link: /guide/terminals
   - title: Agent status and attention
-    details: Blocked and done agents ring on their tab and sidebar row, with unread counts, notifications and a dock badge.
+    details: Blocked and done agents ring on their tab and sidebar row, with unread counts, notifications and a dock badge. The agent board sorts every agent by what it needs.
+    link: /guide/agent-board
   - title: Files and editor
     details: The files, changes and checks of a space in a side panel, and an editor beside each agent's pane.
+    link: /guide/files
+  - title: Review like a pull request
+    details: The diff of an agent's work with line comments that go back to the agent as one prompt, review findings, commit and push.
+    link: /guide/changes
+  - title: Space board
+    details: Your spaces as cards in lanes such as Todo, In progress and In review, moved by drag and drop.
+    link: /guide/board
   - title: Subagents and Flow
     details: Read-only view of the subagents of Claude Code and GitHub Copilot CLI, and the run drawn as a graph.
   - title: GitHub and tasks
-    details: Pull requests, issues and milestones in one tab. Start a task from an issue in its own worktree with an agent.
+    details: Pull requests, issues and milestones in one tab. Start a task from an issue in its own worktree with an agent, also over several repositories.
+    link: /guide/github
   - title: Runs
     details: "Follow deliver loops and other agent runs: what works now, what needs you, and what finished."
+    link: /guide/runs
+  - title: Accounts and limits
+    details: An account per agent provider, the usage limits in the status bar, and agents that pause at a limit instead of failing.
+    link: /guide/accounts-and-limits
   - title: Remote machines
     details: Spaces and agents of another computer next to yours, over ssh, without an open port.
+    link: /guide/remote-machines
   - title: Console and MCP
     details: The same terminals from a shell or a phone with the poimen TUI and CLI, and an MCP server so agents can lead other agents.
+    link: /guide/mcp
   - title: Color schemes
     details: Bundled and imported WezTerm color schemes, light and dark, with a chrome derived from the scheme.
 ---
@@ -52,9 +69,9 @@ poimen does not keep any pane state of its own. `poimen-server`, bundled with th
 
 <Downloads />
 
-New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
+See [Download](/download) for the installers per platform and how to verify them. New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
 
-## Examples
+## A look around
 
 ### Spaces and live terminals
 
@@ -84,6 +101,18 @@ A longer run shows the nesting: the main agent starts subagents (implement, revi
 
 <Screenshot src="flow-subagents-dark.png" light="flow-subagents-light.png" alt="The Flow tab with a run of one main agent, subagents for implementing, reviewing and fixing, and the skills implementation and code-review nested under them, each with status, duration, tool calls and tokens" caption="A run with subagents and skills nested under the agent that called them (running nodes are outlined, follows the site theme)." />
 
+### Review like a pull request
+
+The Changes tab shows the diff of an agent's work against the base branch or the uncommitted changes. Comment on lines and send all comments to the agent as one prompt; findings of a review show below their lines. See [Changes and review](/guide/changes).
+
+<Screenshot src="changes-comments-dark.png" light="changes-comments-light.png" alt="The Changes tab with the diff of angular.json, a comment box below line 4 and the Comments panel with one pending comment" caption="A line comment on an agent's change, waiting to be sent (demo data, follows the site theme)." />
+
+### Space board
+
+The space board shows your spaces as cards in lanes of a status you choose, such as Todo, In progress, In review and Done, with the agents of each space. See [Space board](/guide/board).
+
+<Screenshot src="board-dark.png" light="board-light.png" alt="The space board with the lanes Todo, In progress, In review and Done and one card per space with its branch, machine and agents" caption="Spaces by status on the board (demo data, follows the site theme)." />
+
 ### Color schemes
 
 Light, dark or follow the system. Choose a bundled scheme, or drop WezTerm color scheme files into `~/.config/poimen/themes/`; the window chrome is derived from the scheme.
@@ -92,6 +121,8 @@ Light, dark or follow the system. Choose a bundled scheme, or drop WezTerm color
 
 ## Learn more
 
-- [Getting started](/guide/getting-started), then the guide pages for [spaces](/guide/spaces), [agents](/guide/agents), [files](/guide/files), [agent scripts](/guide/scripts), [GitHub](/guide/github), [runs](/guide/runs), [remote machines](/guide/remote-machines), the [console and MCP](/guide/console) and [settings](/guide/settings)
-- [Installation](/guide/installation) per platform
+- [Guide](/guide/): a tour of the window, then step by step from the first space to agents that lead other agents
+- [Download](/download) per platform, and [installation](/guide/installation)
+- [Questions and answers](/guide/faq)
+- [Changelog](https://github.com/GravionLabs/poimen/blob/main/CHANGELOG.md)
 - [Source and issues on GitHub](https://github.com/GravionLabs/poimen)

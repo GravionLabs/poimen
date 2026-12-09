@@ -3,7 +3,8 @@
 // `pnpm e2e` runs them; the variants of the backend are explained in `docs/agents/frontend.md`.
 import { defineConfig } from "@playwright/test";
 
-const PORT = 1422;
+// `POIMEN_DEMO_PORT` moves it when another app's demo server holds 1422 (as `pnpm screenshots`).
+const PORT = Number(process.env["POIMEN_DEMO_PORT"] ?? 1422);
 
 const use = {
   baseURL: `http://localhost:${PORT}`,

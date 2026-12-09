@@ -10,12 +10,17 @@ Notes on a change go here, not in `AGENTS.md`.
   The ADRs of `docs/adr/` are not published there; a dead link fails `npm run build`.
   Download links are resolved client-side from the latest release (`site/downloads.ts`, tested).
   Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching `site/`, deploy on push to `main`; one job calling `GravionLabs/ci` `vitepress-pages.yml@v1` (`site-path: site`, its input `deploy` defaults to `true`).
+- **Guide (#1898).**
+  The guide follows the Nixe site: `site/guide/index.md` is a tour of the window, `site/guide-sidebar.ts` groups the pages (Start, Spaces and terminals, Agents, GitHub and runs, Elsewhere, Reference).
+  `site/tests/guide.test.ts` fails when a page in `site/guide/` is missing from the sidebar or shows no `<Screenshot>`; `site/tests/screenshots.test.ts` fails when a picture is missing or has no light variant or alt text.
+  A new page: add it to the sidebar, give it a screenshot (a view in `scripts/screenshots/views.mjs`), steps where the user does something and a "When something goes wrong" table where it applies; check every label against the code.
 - **Screenshots (#1109).**
   `pnpm screenshots [view...] [--out dir]` writes `site/public/screenshots/<view>-<light|dark>.png` without Tauri: headless Chromium (the Playwright setup of `scripts/browser/playwright.mjs`, #1020) opens the app built with `ng build -c demo`, served as `poimen:serve:demo` on port 1422.
   That configuration swaps `src/app/core/tauri.ts` for `src/demo/tauri.demo.ts` (`fileReplacements`), so a `DemoBridge` answers every command, event, channel and dialog call of `TauriBridge`; it is not in the production bundle.
   Layout: `src/demo/kit/` is generic (answer registry, event emit, `DemoChannel`, the failure on an unanswered command) and imports nothing from the app; `src/demo/poimen/` has the demo data (`data.ts`, times count back from `NOW`) and the answers (`demo.ts`); `scripts/screenshots/views.mjs` lists the views and the clicks before each.
   Rules: a command with no answer fails the run and names the command (`window.__demoFailures`), also in a view that swallows the error; the clock is fixed (`TIME`), animation is off (`reducedMotion`), the window is 1280×800, xterm's cursor is hidden by the canned bytes; two runs give identical files (compare with `cmp`).
   Add a view: put its data in `data.ts`, answers in `demo.ts`, an entry in `views.mjs` that waits for what it shows (`terminalShows` for a terminal: a canvas has no text), run it, look at `tmp/shots/failed-<view>-<theme>.png` when it fails, then use the image in a guide page with `<Screenshot src light>`.
+  `POIMEN_DEMO_PORT=<port>` moves the demo server when another app's demo holds 1422 (a server that answers on the port is reused as is, so it must be poimen's).
   Redo the images after every UI change: `pnpm screenshots`, check `git diff --stat site/public/screenshots`, commit.
   `flow-subagents-*.png` is not produced by the script (a transcript of subagents is not in the demo data yet) and keeps its capture of 4 November.
   Single components come from `pnpm fixtures:shot` (#1020); use it where a page shows one component.

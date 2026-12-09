@@ -18,6 +18,9 @@ const term = (id: string, tab: string, space: string, over: Partial<Terminal> = 
   ...over,
 });
 
+/** The lane of a space on the space board (#1603): the snapshot carries it, the `Space` type does not. */
+const placed = (status: string, status_order = 1) => ({ status, status_order });
+
 const leaf = (id: string) => ({ kind: "terminal" as const, terminal_id: id });
 
 export const SNAPSHOT: Snapshot = {
@@ -28,6 +31,7 @@ export const SNAPSHOT: Snapshot = {
       number: 1,
       agent_status: "working",
       cwd: `${HOME}/code/poimen`,
+      ...placed("in-progress"),
     },
     {
       space_id: "s2",
@@ -35,8 +39,16 @@ export const SNAPSHOT: Snapshot = {
       number: 2,
       agent_status: "blocked",
       cwd: `${HOME}/code/billing-api`,
+      ...placed("in-review"),
     },
-    { space_id: "s3", label: "docs", number: 3, agent_status: "done", cwd: `${HOME}/code/docs` },
+    {
+      space_id: "s3",
+      label: "docs",
+      number: 3,
+      agent_status: "done",
+      cwd: `${HOME}/code/docs`,
+      ...placed("done"),
+    },
     {
       space_id: "s4",
       label: "infra",
@@ -125,7 +137,12 @@ export const SNAPSHOT: Snapshot = {
       label: "review",
       program: "claude",
     }),
-    term("t3", "tab2", "s1", { cwd: `${HOME}/code/poimen`, program: "pnpm", label: "tests" }),
+    term("t3", "tab2", "s1", {
+      cwd: `${HOME}/code/poimen`,
+      program: "pnpm",
+      label: "tests",
+      listening_ports: [4200],
+    }),
     term("t4", "tab3", "s2", {
       agent: "claude",
       hook_agent: "claude",
@@ -180,6 +197,9 @@ export const PULL_CHECKS = [
   { name: "ratchets", state: "passing", url: null },
   { name: "e2e", state: "failing", url: "https://github.com/acme/poimen/actions/runs/1" },
 ];
+
+/** The terminals another client (the console) controls: the app opens them read-only (`takeover` view). */
+export const CONTROLLED_ELSEWHERE = new Set(["t6"]);
 
 /** The text a terminal shows once opened (ANSI), by terminal id. */
 export const SCREENS: Record<string, string[]> = {
@@ -264,6 +284,7 @@ export const MACHINE_SNAPSHOT: Snapshot = {
       number: 1,
       agent_status: "working",
       cwd: "/home/demo/src/acme/ci-runner",
+      ...placed("in-progress", 2),
     },
   ],
   tabs: [
@@ -295,6 +316,7 @@ export const HARNESSES = [
   {
     id: "claude",
     command: ["claude"],
+    accountEnv: "CLAUDE_CONFIG_DIR",
     models: ["opus", "sonnet", "haiku"],
     defaultModel: null,
     exitInput: "/exit",

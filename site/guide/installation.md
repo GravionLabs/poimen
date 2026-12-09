@@ -119,5 +119,7 @@ Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in the [README](https:
 
 ## First start
 
+<Screenshot src="setup-dark.png" light="setup-light.png" alt="The dialog Set up poimen at its first step, Tools: the steps 1. Tools to 6. Space at the top, a row per tool with its state (git ok, the GitHub CLI missing with the command gh auth login), the button Check again, and Set up later and Next at the bottom" caption="The first start opens Set up poimen; the Tools step shows what this computer has and the command that closes a gap (demo data, follows the site theme)." />
+
 - The status bar shows "poimen connected" and the sidebar your spaces. If it shows "unreachable", press **Retry**; the message names the reason (for example the server did not answer in 10 s, or it speaks another protocol).
 - Settings are optional: `~/.config/poimen/config.json`, applied without a restart. See [Settings](/guide/settings).
