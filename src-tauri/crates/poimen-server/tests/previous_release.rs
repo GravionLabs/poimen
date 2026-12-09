@@ -254,13 +254,11 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     // The last release (0.57.0) speaks protocol 16, like this tree. A protocol step lowers this
     // to `PROTOCOL_VERSION - n` until a release with it is the last one.
     assert_eq!(
-        ping.protocol,
-        PROTOCOL_VERSION,
+        ping.protocol, PROTOCOL_VERSION,
         "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: a step \
          needs its expectation here (docs/agents/backend-and-server.md, \"Compatibility with the \
          last release\")",
-        ping.protocol,
-        ping.version
+        ping.protocol, ping.version
     );
 
     let space = client.create_space("work", &old.dir.work()).unwrap().id;
