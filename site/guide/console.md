@@ -99,6 +99,8 @@ The screen has three parts:
 
 The focused pane is attached as the **controller**: your keys go to it, and its size follows your terminal window. The other visible panes **observe**. If another client (the app, another TUI, `poimen attach --control`) already controls the focused terminal, the TUI observes it and asks `take over? [y/N]`. It never takes over without your answer, and when someone takes it from you, it falls back to observing.
 
+<Screenshot src="takeover-dark.png" light="takeover-light.png" alt="A shell tab in the app opened read-only: the banner Read-only: another client controls this terminal with the button Take over, and the status bar showing the mode Read-only" caption="While the console controls a terminal, the app shows it read-only and takes it over only on Take over (demo data, follows the site theme)." />
+
 Leaving the TUI never ends anything: detach only releases the attachments. Terminals, agents and the server keep running, and you get them back with the next `poimen` or in the app.
 
 ### Keys

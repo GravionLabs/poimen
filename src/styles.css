@@ -24,14 +24,15 @@
   --h-button-outlined-secondary-color: var(--h-text-color);
   --h-button-outlined-secondary-border-color: var(--h-content-border-color);
   --h-button-text-secondary-color: var(--h-text-color);
-  --h-button-primary-background: var(--app-action);
-  --h-button-primary-border-color: var(--app-action);
-  --h-button-primary-hover-background: var(--app-action-hover);
-  --h-button-primary-hover-border-color: var(--app-action-hover);
-  --h-button-primary-active-background: var(--app-action-active);
-  --h-button-primary-active-border-color: var(--app-action-active);
-  --h-button-outlined-primary-color: var(--app-action-text);
-  --h-button-text-primary-color: var(--app-action-text);
+  /* A color scheme sets `--app-action*`; the default look (no scheme, #1905) keeps helix-ui's primary. */
+  --h-button-primary-background: var(--app-action, var(--h-primary-color));
+  --h-button-primary-border-color: var(--app-action, var(--h-primary-color));
+  --h-button-primary-hover-background: var(--app-action-hover, var(--h-primary-hover-color));
+  --h-button-primary-hover-border-color: var(--app-action-hover, var(--h-primary-hover-color));
+  --h-button-primary-active-background: var(--app-action-active, var(--h-primary-active-color));
+  --h-button-primary-active-border-color: var(--app-action-active, var(--h-primary-active-color));
+  --h-button-outlined-primary-color: var(--app-action-text, var(--h-primary-color));
+  --h-button-text-primary-color: var(--app-action-text, var(--h-primary-color));
   --h-button-outlined-primary-hover-background: color-mix(
     in srgb,
     var(--h-button-outlined-primary-color) 6%,
@@ -92,7 +93,7 @@
     var(--h-button-text-secondary-color) 12%,
     transparent
   );
-  --h-button-primary-focus-ring-color: var(--app-action-text);
+  --h-button-primary-focus-ring-color: var(--app-action-text, var(--h-primary-color));
   --h-button-danger-focus-ring-color: var(--app-danger-text);
   --h-button-danger-background: var(--h-red-700);
   --h-button-danger-border-color: var(--h-red-700);

@@ -65,6 +65,21 @@ describe.each([...bundled.keys()])("buttons in %s", (name) => {
   });
 });
 
+// The default look (no `colorSchema`, #1905): no derived chrome, so `--app-action*` is not set.
+describe.each([
+  ["light", light],
+  ["dark", dark],
+] as const)("buttons in the default look, %s", (_, vars) => {
+  const ground = paint("var(--h-content-background)", vars, "#ffffff");
+
+  it.each(STATES)("filled primary%s: a visible background and a label at AA", (state) => {
+    const fg = paint(`var(--h-button-primary${state}-color)`, vars, ground);
+    const bg = paint(`var(--h-button-primary${state}-background)`, vars, ground);
+    expect(contrast(bg, ground)).toBeGreaterThan(1.5);
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("button states", () => {
   const rule = (selector: string): string => {
     const at = helixCss.indexOf(`\n  ${selector}`);

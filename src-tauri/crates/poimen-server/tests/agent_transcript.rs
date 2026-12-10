@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use poimen_client::protocol::{
-    AgentTranscript, AgentTranscriptResult, ErrorCode, TerminalCreate, TranscriptState,
+    AgentTranscript, AgentTranscriptResult, ErrorCode, Event, TerminalCreate, TranscriptState,
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::transcripts::{project_dir_name, projects_root};
@@ -258,4 +258,47 @@ fn a_follower_that_asks_gets_the_messages_of_the_main_agent() {
     let on = read(true);
     assert!(on.fresh);
     assert_eq!(main_entries(&on), [["a1", "a2"]]);
+}
+
+/// Prints an OSC 7501 report in the terminal and waits for the status event of `app`.
+fn print_program_status(env: &Env, report: &str, app: &str) {
+    let stream = env.client.subscribe().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for event in stream.flatten() {
+            if tx.send(event).is_err() {
+                return;
+            }
+        }
+    });
+    env.client
+        .input(
+            &env.terminal,
+            &format!("printf '\\033]7501;{report}\\007'\n"),
+        )
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let event = rx.recv_timeout(left).expect("no program status");
+        if matches!(&event, Event::AgentStatusChanged { agent, .. } if agent.as_deref() == Some(app))
+        {
+            return;
+        }
+    }
+}
+
+#[test]
+fn the_transcript_is_found_behind_a_program_status() {
+    // #1896: Claude Code reports its own status (OSC 7501, `app=claude-code`) after the hooks.
+    let env = Env::new("program-status", true);
+    env.append(BASH);
+    env.report(1, "claude", SESSION);
+    print_program_status(&env, "state=working:app=claude-code", "claude-code");
+    let r = env.read("panel", false);
+    assert_eq!(r.state, TranscriptState::Ok);
+    assert_eq!(r.session.as_deref(), Some(SESSION));
+    // A new session the hooks report behind the program status is followed.
+    env.report(2, "claude", "other-1");
+    assert_eq!(env.read("panel", false).state, TranscriptState::Missing);
 }

@@ -14,8 +14,11 @@ export const OUT_DIR = resolve("tmp/shots");
 export const TARGETS = {
   fixtures: { name: "poimen:fixtures", port: 1421 },
   app: { name: "poimen:serve", port: 1420 },
-  /** The app with the demo backend instead of Tauri (`build` configuration `demo`, #1109). */
-  demo: { name: "poimen:serve:demo", port: 1422 },
+  /**
+   * The app with the demo backend instead of Tauri (`build` configuration `demo`, #1109). `POIMEN_DEMO_PORT`
+   * moves it when another app's demo server holds 1422: a server that answers there is reused as is.
+   */
+  demo: { name: "poimen:serve:demo", port: Number(process.env["POIMEN_DEMO_PORT"] ?? 1422) },
 };
 
 async function reachable(url) {

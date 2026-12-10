@@ -134,6 +134,8 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 - `write_terminal` asks **every time**, also in the calling agent's own space, and the dialog shows the text. The only exception is a terminal the same agent started with `start_shell`. No setting turns the question off.
 - Every write shows in the notification center with the terminal that made it.
 
+<Screenshot src="agent-confirm-dialog-dark.png" light="agent-confirm-dialog-light.png" alt="The dialog claude wants to start an agent in billing-api: the prompt it runs, the note that the space is not the one of claude and that it waits up to 60 seconds, and the buttons Decline and Allow once" caption="An agent asks to start an agent in another space; poimen waits for your answer (demo data, follows the site theme)." />
+
 ### Agents on new worktrees
 
 The first time an agent starts an agent on a worktree, poimen asks once: **Allow agents to start agents on new worktrees without asking?** with the limit shown and editable. The answer is saved; no answer in 60 seconds counts as no. Change both at any time in **Settings > Agents** (`agents.worktreeStarts`, `agents.worktreeStartLimit`).

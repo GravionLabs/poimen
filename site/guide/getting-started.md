@@ -20,6 +20,8 @@ poimen is a window. The terminals, and the agents running in them, belong to `po
    **Set up later** closes it; **Open Setup** in the command palette or under **Settings > General > Setup** brings it back.
 3. Create your first space. While there is none, a start page offers *Add repository...*, *Start task from issue...*, *Set up agents* and the command palette. The **+** button in the Spaces header takes a directory (completes as you type, or use *Browse*) and a label.
 
+<Screenshot src="start-page-dark.png" light="start-page-light.png" alt="The start page while there is no space: the heading No spaces yet, the buttons Add repository, New space and Start task from issue, and below them Set up agents and Command palette" caption="Without a space, the start page offers the first steps (demo data, follows the site theme)." />
+
 A space is one project directory with its terminals. If a repository has a project file (`.poimen/config.json`), poimen asks before it runs anything the file contains, see [Spaces and layouts](/guide/spaces#project-files-and-trust).
 
 ## Your first agent

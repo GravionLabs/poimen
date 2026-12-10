@@ -1,4 +1,5 @@
 import { defineConfig } from "vitepress";
+import { guideSidebar } from "../guide-sidebar";
 
 // `/<repository>/` on GitHub Pages; the workflow sets SITE_BASE.
 const base = process.env["SITE_BASE"] ?? "/";
@@ -18,39 +19,15 @@ export default defineConfig({
   themeConfig: {
     logo: "/logo.png",
     nav: [
+      { text: "Guide", link: "/guide/", activeMatch: "^/guide/" },
       { text: "Download", link: "/download" },
-      { text: "Installation", link: "/guide/installation" },
-      { text: "Guide", link: "/guide/getting-started" },
+      { text: "Changelog", link: `${REPO_URL}/blob/main/CHANGELOG.md` },
       { text: "GitHub", link: REPO_URL },
     ],
-    sidebar: [
-      {
-        text: "Guide",
-        items: [
-          { text: "Download", link: "/download" },
-          { text: "Installation", link: "/guide/installation" },
-        ],
-      },
-      {
-        text: "Using poimen",
-        items: [
-          { text: "Getting started", link: "/guide/getting-started" },
-          { text: "Spaces and layouts", link: "/guide/spaces" },
-          { text: "Agents", link: "/guide/agents" },
-          { text: "Files and editor", link: "/guide/files" },
-          { text: "Agent scripts", link: "/guide/scripts" },
-          { text: "GitHub and tasks", link: "/guide/github" },
-          { text: "Runs", link: "/guide/runs" },
-          { text: "Objective runs", link: "/guide/objective-runs" },
-          { text: "Remote machines", link: "/guide/remote-machines" },
-          { text: "Console (TUI and CLI)", link: "/guide/console" },
-          { text: "MCP server", link: "/guide/mcp" },
-          { text: "Settings", link: "/guide/settings" },
-        ],
-      },
-    ],
+    sidebar: { "/guide/": guideSidebar },
+    outline: [2, 3],
     search: { provider: "local" },
-    editLink: { pattern: `${REPO_URL}/edit/main/:path`, text: "Edit this page on GitHub" },
+    editLink: { pattern: `${REPO_URL}/edit/main/site/:path`, text: "Edit this page on GitHub" },
     socialLinks: [{ icon: "github", link: REPO_URL }],
     footer: { message: "Released under the MIT license." },
   },
