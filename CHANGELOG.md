@@ -5,12 +5,27 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.58.1] — 2026-12-10
+
+### Bug Fixes
+- **ui**: Primary buttons keep helix-ui's primary without a color scheme (#1905) (#1906)
+- Flow view stays empty for Claude Code panes that report through OSC 7501 (#1896) (#1897)
+
+
+### Documentation
+- **site**: User guide in the style of the Nixe site, with a screenshot on every page (#1898) (#1908)
+
+
 ## [0.58.0] — 2026-12-09
 
 ### Bug Fixes
 - **flow**: Tooltips, icon button and retry of the worker expand control (#1696)
 - **flow**: Error message and no loading flash on a worker node (#1696)
 - **ci**: Yanked serde 1.0.229 and the previous-release protocol expectation (#1696)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.58.0 [skip ci]
 
 
 ### Features
