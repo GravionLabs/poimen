@@ -1,5 +1,5 @@
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideHxAppInfo } from "@gravionlabs/helix-desktop/tauri";
+import { provideHxAppInfo } from "@gravionlabs/helix-app";
 import { App } from "./app/app";
 import { appConfig } from "./app/app.config";
 import { readAppInfo } from "./app/core/app-info";

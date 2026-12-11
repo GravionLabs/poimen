@@ -13,7 +13,7 @@ import {
   type HxSettingsPage,
   HxSettingsRegistry,
   type HxSettingsSection,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import { HxButton, HxMessage, HxTooltip } from "@gravionlabs/helix-ui";
 import { PALETTE_SOURCES } from "../core/palette-settings";
 import { PaletteVisibility } from "../core/palette-visibility";

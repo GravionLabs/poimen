@@ -37,21 +37,21 @@ The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI
 - Tab order in the sidebar: `UiState.tabOrder` (`tab_id`s per `space_id`, `core/ui-state.ts`) is the user's order of the tabs of a space; `orderTabs` (ids of the order first, new tabs by number) is applied in `buildTree`/`buildSpaces` of `core/snapshot.ts`, the only places that list tabs of a space, so pane rows follow it; `SpaceActions.reorderTabs` writes it from a drag in `sidebar`; `spaces-store.ts` prunes closed tabs and spaces on every snapshot read; drag is disabled while a filter is active.
 - `src/`: Angular 22 (standalone components, signals) on helix-ui, built with `@angular/build` (`angular.json`), tested with Vitest.
   `src/app/core/` is the Tauri bridge and state: `tauri.ts` (the only `invoke`/`listen` caller), `snapshot.ts` (the neutral model of spaces, tabs and terminals, pure helpers), `backend.ts` (events, stream records, version labels, agent kinds), `spaces-store.ts` (`SpacesStore`: snapshot signals, debounced re-read), `terminal-stream.ts` (opens a stream with a `Channel`; streams deliver PTY bytes as `bytes` records, no early-frame buffering).
-  `src/app/terminal-view/` wraps xterm.js for the active editor tab (`core/editor-tabs.ts` holds tabs, preview/pinned and mode; `src/app/ui/helix-candidates/tab-bar/` is the generic tab bar, a helix-ui candidate); `src/app/sidebar/` shows the spaces as cards (`app-space-card`; `src-tauri/src/git.rs` answers the read-only `repo_info` command with branch and worktree per directory); the view rail is `hx-activity-bar` of helix-desktop fed by `core/activity-items.ts` (`ACTIVITY_ENTRIES`, `activityItems`, `tabOf`; SVG templates in `app.html`);
+  `src/app/terminal-view/` wraps xterm.js for the active editor tab (`core/editor-tabs.ts` holds tabs, preview/pinned and mode; `src/app/ui/helix-candidates/tab-bar/` is the generic tab bar, a helix-ui candidate); `src/app/sidebar/` shows the spaces as cards (`app-space-card`; `src-tauri/src/git.rs` answers the read-only `repo_info` command with branch and worktree per directory); the view rail is `hx-activity-bar` of helix-app fed by `core/activity-items.ts` (`ACTIVITY_ENTRIES`, `activityItems`, `tabOf`; SVG templates in `app.html`);
 its highlight follows the active tab view, else the sidebar view (`activeActivityId`, #1820); `src/app/notifications/` is the notification center view over `core/notification-center.ts` (in-memory list fed by `Attention` status changes); `core/ui-state.ts` holds persisted UI state (sidebar width/collapsed), never pane state.
   Space order: `UiState.spaceOrder` (`space_id`s) is applied by `orderSpaces` in `core/snapshot.ts` (stored ids first, new spaces by number, closed ones pruned on snapshot reads); `SpacesStore.tree`/`spaces`/`orderedSpaces`, `neighbourSpace` and the sidebar all read it, `SpaceActions.reorder`/`shift` change it (drag and drop in the sidebar, off while a filter is active; palette "Move Space Up/Down").
   Pins (#710): `UiState.pinnedSpaces` (`space_id`s, pruned with `pruneSpaceOrder`) is the fourth argument of `orderSpaces`, which puts pinned spaces first in every sort mode (a pinned worktree head brings its members, a pinned member is first among its siblings); `SpaceActions.setPinned`, space menu "Pin space"/"Unpin space" (local spaces only) and palette "Pin Space"/"Unpin Space".
   `core/attention.ts` keeps in-memory UI marks derived from agent statuses: a pane that turns blocked while not viewed rings on its tab and sidebar row, one that turns done while not viewed counts as unread (workspace rows sum their panes); viewing the tab (active tab of a group) clears both.
   Viewed (#1030) also needs `core/presence.ts` `Presence.present` (window visible and focused, pointer, key (capture phase, xterm stops keydown) or wheel input within `PRESENCE_MS` = 60 s): an agent that finishes in an on-screen tab while the user is away is unread, and the marks clear on the first input after the return, not on focus.
 
-- App shell (#930): `app.html` is one `hx-app-shell` of helix-desktop (slots `toolbar`, `activity`, `sidebar`, `status`; the editor area and the bottom panel are the default slot,).
+- App shell (#930): `app.html` is one `hx-app-shell` of helix-app (slots `toolbar`, `activity`, `sidebar`, `status`; the editor area and the bottom panel are the default slot,).
   The shell owns the splitter (limits `SIDEBAR_MIN_WIDTH`/`SIDEBAR_MAX_WIDTH`, step 10, Shift 40) and reports through `sidebarChange` to `App.onSidebarChange`, which persists via `UiState`; the activity bar still goes through `UiState.selectView`, so the shell's own `activeId` is unused.
   The sidebar view sits inside `@if (!ui.sidebarCollapsed())` because the shell only hides its slot.
   `app-toolbar` is a wrapper (`display: contents`) around `hx-app-toolbar` (26 px, `windowButtonsInset` off) with the Output and theme buttons in `slot="end"`.
 
 ## Status bar (#931)
 
-`app-status-bar` renders `hx-status-bar` (helix-desktop) in the `status` slot of the shell; every entry is an `hx-status-item` (`kind="button"` for actions, `tone` for warnings and errors, no CSS classes of poimen for them).
+`app-status-bar` renders `hx-status-bar` (helix-app) in the `status` slot of the shell; every entry is an `hx-status-item` (`kind="button"` for actions, `tone` for warnings and errors, no CSS classes of poimen for them).
 The bar is not a live region: only items whose value changes by itself set `[announce]="true"` (connection, run summary, limits, waiting, notices, update progress).
 An `@if` block projects only with a single root element, so every item has its own `@if`, and the update switch sits in `<ng-container ngProjectAs="[slot=end]">`.
 A boolean input needs a binding (`[announce]="true"`): the bare attribute is the empty string.
@@ -306,7 +306,7 @@ New and migrated UI builds on these helix primitives (migration: #1354); existin
   Spacing (`gap`, `padding`, `margin`) is `var(--h-space-1)` to `var(--h-space-8)` (0.25rem steps; 7 is 1.75rem, 8 is 2rem), and `calc(var(--h-space-1) * n)` for a value between or beyond the steps.
   Shadows and backdrops are `--h-overlay-popover-shadow`, `--h-overlay-modal-shadow` and `--h-mask-background`; no hex, `rgb()` or `hsl()`.
 - No control look in a component (#1365, rule in the [style guide](../STYLEGUIDE.md)): `ui/component-styles.spec.ts` checks sizes, selectors and colors.
-- Status bar tones: `src/styles.css` sets `--h-warn-color` and `--h-error-color`, because helix-desktop 22.9 changed their fallbacks.
+- Status bar tones: `src/styles.css` sets `--h-warn-color` and `--h-error-color`, because the fallbacks of helix-app are muted colors.
 
 ## Toasts (#1040)
 

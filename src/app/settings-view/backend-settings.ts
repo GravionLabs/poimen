@@ -16,7 +16,7 @@ import {
   type HxSettingsPage,
   HxSettingsRegistry,
   type HxSettingsSection,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import { HxButton, HxField, HxInput, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { agentSupport, HOOK_AGENT_KINDS } from "../core/backend";
 import { agentName, hookKey, HooksOffer, installAction, stateTag } from "../core/hooks-offer";

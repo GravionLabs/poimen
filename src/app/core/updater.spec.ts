@@ -1,6 +1,6 @@
 import { Injector } from "@angular/core";
 import { describe, expect, it, vi } from "vitest";
-import { HX_UPDATE_BACKEND } from "@gravionlabs/helix-desktop/tauri";
+import { HX_UPDATE_BACKEND } from "@gravionlabs/helix-app";
 import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 import { errorTitle, poimenUpdateBackend, Updater, type UpdateInfo } from "./updater";

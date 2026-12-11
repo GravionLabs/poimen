@@ -18,7 +18,7 @@ import {
   type HxSettingsSection,
   HxSettingsRegistry,
   provideHxSettings,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import {
   HxButton,
   HxField,

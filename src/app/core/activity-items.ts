@@ -1,5 +1,5 @@
 import type { TemplateRef } from "@angular/core";
-import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
+import type { HxActivityBarItem } from "@gravionlabs/helix-app/frame";
 import { AGENTS_TAB, DELIVER_TAB, GITHUB_TAB, SCRIPTS_TAB, SETTINGS_TAB } from "./editor-tabs";
 import type { GithubPage } from "./ui-state";
 
