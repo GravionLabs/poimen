@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::layout::{Layout, TabLayout, parse_layout_value, parse_tabs_value};
 pub use crate::project_env::{SetupPolicy, dir_env, setup_policy_of, workspace_env};
 pub use crate::project_runner::SystemRunner;
+use crate::tasks::Cmd;
 
 /// The project file, relative to the repository root.
 pub const PROJECT_FILE: &str = ".poimen/config.json";
@@ -148,6 +149,21 @@ pub fn shell_argv(
     argv
 }
 
+/// Whether `pwsh` is on the `PATH` of child processes.
+pub(crate) fn has_pwsh() -> bool {
+    crate::gui_path::resolve_program("pwsh", &crate::gui_path::child_path()).is_some()
+}
+
+/// The argv of a worktree cleanup command: an argv as it is, a shell line through `sh -c`, on
+/// Windows through the PowerShell of [`shell_argv`].
+pub(crate) fn cleanup_argv(platform: &str, has_pwsh: bool, command: &Cmd) -> Vec<String> {
+    match command {
+        Cmd::Argv(argv) => argv.clone(),
+        Cmd::Shell(line) if platform == "windows" => shell_argv(platform, None, has_pwsh, line),
+        Cmd::Shell(line) => vec!["sh".to_owned(), "-c".to_owned(), line.clone()],
+    }
+}
+
 /// Runs the `teardown` `command` in `worktree` through the user's shell. The caller has passed
 /// `trust::gate`.
 pub fn run_teardown(
@@ -155,12 +171,10 @@ pub fn run_teardown(
     command: &str,
     worktree: &Path,
 ) -> Result<RunResult, String> {
-    let has_pwsh =
-        crate::gui_path::resolve_program("pwsh", &crate::gui_path::child_path()).is_some();
     let argv = shell_argv(
         platform(),
         std::env::var("SHELL").ok().as_deref(),
-        has_pwsh,
+        has_pwsh(),
         command,
     );
     let env = crate::project_env::teardown_env(worktree);
@@ -647,6 +661,24 @@ mod tests {
             a("windows", None, false),
             ["powershell.exe", "-NoProfile", "-Command", "make down"]
         );
+    }
+
+    #[test]
+    fn cleanup_argv_per_platform() {
+        let line = Cmd::Shell("make clean".into());
+        let a = |p, pwsh| cleanup_argv(p, pwsh, &line);
+        assert_eq!(
+            a("windows", true),
+            ["pwsh", "-NoProfile", "-Command", "make clean"]
+        );
+        assert_eq!(
+            a("windows", false),
+            ["powershell.exe", "-NoProfile", "-Command", "make clean"]
+        );
+        assert_eq!(a("linux", true), ["sh", "-c", "make clean"]);
+        assert_eq!(a("macos", false), ["sh", "-c", "make clean"]);
+        let argv = Cmd::Argv(vec!["make".into(), "a b".into()]);
+        assert_eq!(cleanup_argv("windows", true, &argv), ["make", "a b"]);
     }
 
     #[test]

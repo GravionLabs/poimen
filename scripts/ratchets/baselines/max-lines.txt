@@ -7,7 +7,7 @@ src-tauri/crates/poimen-core/src/github.rs	1363
 src-tauri/crates/poimen-core/src/layout.rs	1186
 src-tauri/crates/poimen-core/src/settings.rs	1084
 src-tauri/crates/poimen-core/src/transcripts.rs	1089
-src-tauri/crates/poimen-core/src/worktree.rs	1724
+src-tauri/crates/poimen-core/src/worktree.rs	1710
 src-tauri/crates/poimen-protocol/src/lib.rs	953
 src-tauri/crates/poimen-server/src/lib.rs	1911
 src-tauri/crates/poimen-server/src/tabs.rs	986

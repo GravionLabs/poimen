@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::project::{OUTPUT_CAP, ProcessRunner, RunResult, setup_of, shell_argv};
+use crate::project::{OUTPUT_CAP, ProcessRunner, RunResult, has_pwsh, setup_of, shell_argv};
 use crate::trust::{Gate, Sources, gate};
 use crate::worktree::{git, git_ok, main_worktree, parse_worktrees};
 
@@ -445,12 +445,10 @@ fn run_setup(
     if !allowed {
         return Ok(report("untrusted", None));
     }
-    let has_pwsh =
-        crate::gui_path::resolve_program("pwsh", &crate::gui_path::child_path()).is_some();
     let argv = shell_argv(
         crate::project::platform(),
         std::env::var("SHELL").ok().as_deref(),
-        has_pwsh,
+        has_pwsh(),
         &command,
     );
     let mut env = crate::project::workspace_env(&root_str, &path_str, task);
