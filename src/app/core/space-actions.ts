@@ -14,6 +14,7 @@ import { SettingsStore, type SidebarSort } from "./settings";
 import { SpacesStore } from "./spaces-store";
 import { Machines } from "./machines";
 import type { SpaceIssue } from "./space-issue";
+import type { SpaceRepo } from "./space-repos";
 import type { TemplateHint } from "./space-templates";
 import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
@@ -60,6 +61,8 @@ export interface TrustPending {
   issue?: SpaceIssue;
   /** The space starts in the start lane of the board (a task start, #1605). */
   start?: boolean;
+  /** The repositories of a multi-repo task (ADR 0029). */
+  repos?: readonly SpaceRepo[];
   /** Runs once the space exists, also after the trust answer (a task tab in the space). */
   after?: (outcome: SpaceOutcome) => Promise<void>;
   /** Set when no space is created: "trust" calls it with the answer instead of `create_space`. */
@@ -283,6 +286,7 @@ export class SpaceActions {
     env?: Record<string, string>,
     issue?: SpaceIssue,
     start?: boolean,
+    repos?: readonly SpaceRepo[],
   ): Promise<SpaceOutcome | undefined> {
     this._error.set(null);
     this._busy.set(true);
@@ -296,6 +300,7 @@ export class SpaceActions {
         ...(issue ? { issue } : {}),
         // The backend reads the lane flagged `start` of the user's lanes; none: no status.
         ...(start ? { start } : {}),
+        ...(repos ? { repos } : {}),
       });
       this._open.set(false);
       if (outcome.trust) {
@@ -307,6 +312,7 @@ export class SpaceActions {
           env,
           issue,
           start,
+          repos,
           after,
           request: outcome.trust,
         });
@@ -354,6 +360,7 @@ export class SpaceActions {
       pending.env,
       pending.issue,
       pending.start,
+      pending.repos,
     );
   }
 

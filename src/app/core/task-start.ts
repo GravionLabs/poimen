@@ -4,6 +4,7 @@ import { TaskPicker, type TaskChoice } from "../task-dialog/task-picker";
 import { SpacesStore } from "./spaces-store";
 import { qualifyId } from "./snapshot";
 import { spaceIssue, type SpaceIssue } from "./space-issue";
+import type { SpaceRepo } from "./space-repos";
 import { RemoteSpaces } from "./remote-spaces";
 import { SpaceActions, type SpaceOutcome } from "./space-actions";
 import { TauriBridge } from "./tauri";
@@ -48,7 +49,7 @@ export interface MultiTaskInput {
 
 /** What `multi_task_worktrees` returns (`Created` of `multi_task.rs`), the part the app reads. */
 interface MultiTaskCreated {
-  record: { name: string; folder: string; branch: string; repos: { path: string }[] };
+  record: { name: string; folder: string; branch: string; repos: SpaceRepo[] };
 }
 
 /** The environment of a task's terminals: the issue number and the branch of its worktree. */
@@ -141,6 +142,7 @@ export class TaskStarter {
       input.issue === null ? undefined : taskEnv(input.issue, record.branch),
       issue,
       true,
+      record.repos,
     );
     // Held for the trust question: the answer creates the space.
     if (outcome || this.spaces.trust()) return null;

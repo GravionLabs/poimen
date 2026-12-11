@@ -5,14 +5,12 @@ use poimen_core::settings::{RowToken, SidebarRows, SidebarSort};
 
 fn repo_space(id: &str, name: &str, cwd: &str) -> Space {
     Space {
-        issue: None,
-        status: None,
-        status_order: None,
         id: id.into(),
         name: name.into(),
         cwd: cwd.into(),
         tabs: vec![],
         active_tab: None,
+        ..Default::default()
     }
 }
 
