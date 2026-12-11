@@ -14,7 +14,7 @@ import {
 import { NgTemplateOutlet } from "@angular/common";
 import { Title } from "@angular/platform-browser";
 import { applyUiFont } from "./core/ui-font";
-import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-desktop";
+import { HxActivityBar, HxAppShell, type HxSidebarState } from "@gravionlabs/helix-app/frame";
 import {
   flowSession,
   paneDir,

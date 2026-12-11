@@ -1,5 +1,5 @@
 import type { TemplateRef } from "@angular/core";
-import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
+import type { HxActivityBarItem } from "@gravionlabs/helix-app/frame";
 import type { ShortcutAction } from "../core/shortcuts";
 
 /** The command that toggles each view, for the shortcut in the tooltip. */

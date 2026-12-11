@@ -10,7 +10,7 @@ import {
   HX_SETTINGS_GROUP_GENERAL,
   HxSettingsRegistry,
   type HxSettingsPage,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { SettingsTransfer } from "../core/settings-transfer";
 import { actionLabel, SkillStubs } from "../core/skill-stubs";

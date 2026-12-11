@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
-import { HxSettingsView } from "@gravionlabs/helix-desktop";
+import { HxSettingsView } from "@gravionlabs/helix-app";
 import { UiState } from "../core/ui-state";
 import { AppearanceSettings } from "./appearance-settings";
 import { BackendSettings } from "./backend-settings";
