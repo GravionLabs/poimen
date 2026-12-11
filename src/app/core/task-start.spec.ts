@@ -583,12 +583,20 @@ describe("stepFailure", () => {
 });
 
 describe("TaskStarter multi-repo task", () => {
+  const entry = (repo: string, base: string) => ({
+    owner: "acme",
+    repo,
+    path: `/tasks/feat-x/${repo}`,
+    branch: "feat/x",
+    base,
+  });
+  const REPOS = [entry("api", "main"), entry("web", "develop")];
   const CREATED = {
     record: {
       name: "feat/x",
       folder: "/tasks/feat-x",
       branch: "feat/x",
-      repos: [{ path: "/tasks/feat-x/api" }, { path: "/tasks/feat-x/web" }],
+      repos: REPOS,
     },
     setups: [],
   };
@@ -655,8 +663,27 @@ describe("TaskStarter multi-repo task", () => {
         decision: null,
         command: null,
         start: true,
+        repos: REPOS,
       },
     ]);
+  });
+
+  it("keeps the repositories when the trust question holds the space", async () => {
+    tauri.answer("create_space", (args) =>
+      args?.["decision"]
+        ? { space_id: "w2", created: true }
+        : {
+            space_id: "",
+            created: false,
+            trust: { root: "/tasks/feat-x", files: ["f"], hash: "h1", commands: [] },
+          },
+    );
+    expect(await starter.startMulti(INPUT)).toBeNull();
+    await spaces.answerTrust("trust");
+    expect(tauri.calls("create_space")[1]).toMatchObject({
+      decision: { kind: "trust", hash: "h1" },
+      repos: REPOS,
+    });
   });
 
   it("links the issue and sets the task environment", async () => {

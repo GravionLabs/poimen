@@ -99,7 +99,14 @@ If a repository has a project file with a `setup` command, the setup runs in its
 
 ## Working in the task space
 
-The space's directory is the task folder. Agents and shells start there, so `ls`, search and relative paths reach all repositories. You change, commit and push each repository in its own folder with plain git, and open one pull request per repository.
+The space's directory is the task folder. Agents and shells start there, so `ls`, search and relative paths reach all repositories. You change, commit and push each repository in its own folder, and open one pull request per repository.
+
+The **space card** in the sidebar has a line for each repository: its name and branch, the number of changed files, the commits ahead and behind, and its pull request.
+
+The **Changes tab** of the task folder has a section for each repository, each with its own files, diff, comments and commit. Run **Show Changes** in the command palette while a pane in the task folder is focused.
+
+- **Refresh all** reads every repository again.
+- **Create pull requests...** opens one pull request for each repository whose branch is pushed and has none yet. You type one title and description; each pull request goes into its own repository's base and links the others. poimen does not push for you.
 
 When poimen starts an agent inside the worktree of one repository of a task (for example through the MCP tool `start_agent`), it adds the other worktrees of the task as directories the agent may reach. This works with harnesses that have such a flag: Claude Code and Copilot CLI (`--add-dir`).
 
@@ -153,16 +160,23 @@ Azure DevOps needs the Azure CLI with its extension (`az extension add --name az
 
 ## Cleaning up
 
-poimen leaves the task folder in place when you are done. To remove a task by hand, remove each worktree from its clone, then the folder:
+When the work is done, remove the task as a whole:
 
-```sh
-git -C ~/Source/acme/billing-api worktree remove ~/Source/.poimen-tasks/feat-1234-login/billing-api
-git -C ~/Source/acme/web-client worktree remove ~/Source/.poimen-tasks/feat-1234-login/web-client
-rm ~/Source/.poimen-tasks/feat-1234-login/.poimen-task.json
-rmdir ~/Source/.poimen-tasks/feat-1234-login
-```
+1. Right-click the space in the sidebar and choose **Clean up task…**. For the space of the focused pane, **Clean up merged tasks** in the command palette does the same.
+2. The dialog shows the state of each repository: whether the branch's pull request is merged, how many commits are on no remote branch, and whether a `teardown` of its project file runs first.
+3. Choose **Remove task**.
 
-`git worktree remove` refuses a worktree with uncommitted changes, so nothing unsaved is lost. Delete the branch in each clone afterwards with `git branch -d` once it is merged.
+poimen runs each trusted `teardown`, closes the space and removes the worktrees, the task record and the task folder. The clones stay.
+
+The button reads **Remove anyway** when something needs your consent:
+
+- A branch is not merged, or poimen cannot read its merge state.
+- A worktree has commits on no remote branch. Its branch then stays in the clone.
+- A repository has a `teardown` in a project file you did not trust. It does not run.
+
+Nothing is removed, and the dialog names the reason, when a worktree has uncommitted changes, is locked or is on another branch, when the task folder holds other files, or when the space has terminals both inside and outside the folder.
+
+A task space you created before poimen kept the list of repositories has no **Clean up task…**. Remove its worktrees with `git worktree remove` in each clone.
 
 ## When something goes wrong
 

@@ -14,6 +14,8 @@ pub struct NewSpace<'a> {
     pub issue: Option<&'a poimen_client::protocol::SpaceIssue>,
     /// The lane the new space starts in (#1605); `None` sends no status.
     pub status: Option<&'a str>,
+    /// The repositories of a multi-repo task (#1907); empty for any other space.
+    pub repos: &'a [poimen_client::protocol::SpaceRepo],
 }
 
 impl<'a> NewSpace<'a> {
@@ -26,12 +28,18 @@ impl<'a> NewSpace<'a> {
             env: env.as_ref(),
             issue: issue.as_ref(),
             status: None,
+            repos: &[],
         }
     }
 
     /// With the lane the new space starts in.
     pub fn in_lane(self, status: Option<&'a str>) -> Self {
         Self { status, ..self }
+    }
+
+    /// With the repositories of a multi-repo task.
+    pub fn with_repos(self, repos: &'a [poimen_client::protocol::SpaceRepo]) -> Self {
+        Self { repos, ..self }
     }
 }
 

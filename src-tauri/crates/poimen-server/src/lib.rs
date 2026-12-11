@@ -52,7 +52,7 @@ mod scripts;
 mod settings_reread;
 mod shutdown;
 mod space_ops;
-use space_ops::{check_lane_id, push_space};
+use space_ops::{check_create, push_space};
 pub mod stdio;
 mod store;
 mod stream;
@@ -1160,13 +1160,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
     if cwd.is_empty() {
         return Err((ErrorCode::InvalidParams, "cwd must not be empty".into()));
     }
-    if p.issue.as_ref().is_some_and(|i| !i.is_valid()) {
-        return Err((
-            ErrorCode::InvalidParams,
-            "issue needs a number and a URL".into(),
-        ));
-    }
-    p.status.as_deref().map(check_lane_id).transpose()?;
+    check_create(&p)?;
     if !p.layout {
         let mut inner = lock(&shared.inner);
         let space = Space {
@@ -1174,6 +1168,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
             name,
             cwd: p.cwd.clone(),
             issue: p.issue,
+            repos: p.repos,
             ..Default::default()
         };
         let space = push_space(shared, &mut inner, space, p.status.as_deref());
@@ -1201,6 +1196,7 @@ fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
         env: p.env,
         issue: p.issue,
         status: p.status,
+        repos: p.repos,
         ..build
     };
     let (mut created, typing) = build_space(shared, name, build)?;
@@ -1297,6 +1293,7 @@ fn build_space(
         name,
         cwd: build.dir.clone(),
         issue: build.issue.clone(),
+        repos: build.repos.clone(),
         ..Default::default()
     };
     let space = push_space(shared, &mut inner, space, build.status.as_deref());

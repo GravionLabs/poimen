@@ -30,14 +30,12 @@ fn text(rows: &[Row], id: &str) -> String {
 fn a_started_terminal_names_its_starter_and_a_gone_starter_names_nobody() {
     let model = Model {
         spaces: vec![Space {
-            issue: None,
-            status: None,
-            status_order: None,
             id: "s1".into(),
             name: "work".into(),
             cwd: "/w".into(),
             tabs: vec![],
             active_tab: None,
+            ..Default::default()
         }],
         tabs: vec![],
         terminals: vec![

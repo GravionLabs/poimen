@@ -29,6 +29,7 @@ pub(crate) async fn create_space(
     env: Option<std::collections::BTreeMap<String, String>>,
     issue: Option<poimen_client::protocol::SpaceIssue>,
     start: Option<bool>,
+    repos: Option<Vec<poimen_client::protocol::SpaceRepo>>,
 ) -> Result<spaces::SpaceOutcome, String> {
     on_backend(backend.inner(), move |b| {
         let lane = start_lane_if(start, home_dir().as_deref());
@@ -39,7 +40,9 @@ pub(crate) async fn create_space(
             label.as_deref(),
             decision,
             command.as_deref(),
-            spaces::NewSpace::of(&env, &issue).in_lane(lane.as_deref()),
+            spaces::NewSpace::of(&env, &issue)
+                .in_lane(lane.as_deref())
+                .with_repos(repos.as_deref().unwrap_or_default()),
         )
     })
     .await
@@ -106,6 +109,7 @@ pub(crate) fn create_space_with(
         env: new.env,
         issue: new.issue,
         status: new.status,
+        repos: new.repos,
     };
     if let Some(result) = backend.create_space_with_layout(request) {
         return match result? {
@@ -166,6 +170,7 @@ pub(crate) fn remote_create_space(
         env: new.env,
         issue: new.issue,
         status: new.status,
+        repos: new.repos,
     };
     match backend.create_space_with_layout(request) {
         None => Err("the machine's server cannot build a layout".into()),

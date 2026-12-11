@@ -3,7 +3,9 @@
 
 use serde_json::json;
 
-use poimen_protocol::{ErrorCode, Event, Space, SpaceRename, SpaceSetStatus, is_lane_id};
+use poimen_protocol::{
+    ErrorCode, Event, Space, SpaceCreate, SpaceRename, SpaceRepo, SpaceSetStatus, is_lane_id,
+};
 
 use crate::{ApiResult, Inner, Shared, lock, not_found, require_name};
 
@@ -38,6 +40,18 @@ pub(crate) fn check_lane_id(status: &str) -> Result<(), (ErrorCode, String)> {
             "status must be 1 to 32 characters of a-z, 0-9 and -".into(),
         ))
     }
+}
+
+/// Refuses a `space.create` whose issue, status or repositories are malformed.
+pub(crate) fn check_create(p: &SpaceCreate) -> Result<(), (ErrorCode, String)> {
+    let invalid = |text: &str| Err((ErrorCode::InvalidParams, text.into()));
+    if p.issue.as_ref().is_some_and(|i| !i.is_valid()) {
+        return invalid("issue needs a number and a URL");
+    }
+    if !p.repos.iter().all(SpaceRepo::is_valid) {
+        return invalid("each of repos needs owner, repo, path and branch");
+    }
+    p.status.as_deref().map_or(Ok(()), check_lane_id)
 }
 
 /// `space.set_status`: the space goes into the lane `status`, before `before` when that is a
