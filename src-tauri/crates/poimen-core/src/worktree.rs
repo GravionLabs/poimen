@@ -369,26 +369,12 @@ pub(crate) fn spaces_in(view: &Snapshot, worktree: &Path) -> (Vec<String>, Vec<S
 }
 
 /// Runs the expanded cleanup command in `root`: an argv directly, a (deprecated) shell line
-/// through the platform shell.
+/// through the platform shell (`cleanup_argv`).
 fn run_cleanup_command(root: &Path, command: &crate::tasks::Cmd) -> Result<(), String> {
-    use crate::tasks::Cmd;
-    let mut cmd = match command {
-        Cmd::Argv(argv) => {
-            let mut c = crate::gui_path::command(&argv[0]);
-            c.args(&argv[1..]);
-            c
-        }
-        Cmd::Shell(line) if cfg!(windows) => {
-            let mut c = crate::gui_path::command("powershell");
-            c.args(["-NoProfile", "-Command", line]);
-            c
-        }
-        Cmd::Shell(line) => {
-            let mut c = crate::gui_path::command("sh");
-            c.args(["-c", line]);
-            c
-        }
-    };
+    use crate::project::{cleanup_argv, has_pwsh, platform};
+    let argv = cleanup_argv(platform(), has_pwsh(), command);
+    let mut cmd = crate::gui_path::command(&argv[0]);
+    cmd.args(&argv[1..]);
     let out = cmd
         .current_dir(root)
         .env("PATH", crate::gui_path::child_path())
