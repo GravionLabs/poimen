@@ -1,5 +1,6 @@
 // The space panel (#1424, #1632) on the fake backend: toggle, one view at a time, empty state, active space, width, restart.
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "./a11y";
 import { startup } from "./fake-base";
 import { expectNoFailures, openFake, openPane } from "./support";
 
@@ -59,6 +60,7 @@ test.describe("space panel", () => {
 
     await openPane(page, "shell");
     await expect(panel.getByRole("heading", { name: "alpha" })).toBeVisible();
+    await expectAccessible(page, "space-panel");
 
     const handle = panel.getByRole("separator", { name: "Resize project panel" });
     await handle.focus();

@@ -1,0 +1,115 @@
+{
+  "command-palette:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "command-palette:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "command-palette:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "first-run-setup:color-contrast": {
+    "light": 2
+  },
+  "pane-editor:aria-input-field-name": {
+    "dark": 1,
+    "light": 1
+  },
+  "pane-editor:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "pane-editor:aria-required-parent": {
+    "dark": 2,
+    "light": 2
+  },
+  "pane-editor:color-contrast": {
+    "light": 1
+  },
+  "pane-editor:nested-interactive": {
+    "dark": 3,
+    "light": 3
+  },
+  "runs:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "runs:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "runs:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "runs:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "scripts:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "scripts:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "scripts:color-contrast": {
+    "dark": 5,
+    "light": 10
+  },
+  "scripts:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "settings:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "settings:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "settings:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "settings:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "shortcuts-dialog:color-contrast": {
+    "light": 3
+  },
+  "sidebar:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "sidebar:aria-required-parent": {
+    "dark": 13,
+    "light": 13
+  },
+  "sidebar:color-contrast": {
+    "dark": 5,
+    "light": 8
+  },
+  "space-panel:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  },
+  "space-panel:aria-required-parent": {
+    "dark": 2,
+    "light": 2
+  },
+  "space-panel:nested-interactive": {
+    "dark": 1,
+    "light": 1
+  },
+  "start-page:aria-required-children": {
+    "dark": 1,
+    "light": 1
+  }
+}

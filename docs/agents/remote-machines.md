@@ -4,6 +4,19 @@ Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0008](../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
+- [ADR 0013](../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0035](../adr/0035-windows-as-a-remote-machine.md): Windows is not a remote machine.
+- [ADR 0037](../adr/0037-phone-app-and-relay.md): phone app: terms of a relay.
+
+## Notes
+
 - Targets and shells (ADR 0008, ADR 0013):
   Linux x86_64 and aarch64: supported, with install from the app; the ssh command runs in the login shell (POSIX).
   Windows: not a target (owner decision 2026-12-08, `docs/adr/0035-windows-as-a-remote-machine.md`); the app on Windows as the ssh client works.
@@ -33,7 +46,8 @@ Notes on a change go here, not in `AGENTS.md`.
   poimen only shows the command.
 - Delivery runs on a machine (#1410): the machine's `poimen-server` reads its own event directory (`AGENT_EVENTS_DIR` of the server's environment on that machine, else the per-user default there) and the legacy `<common-dir>/.agents/events` of its repositories, and sets `AGENT_EVENTS_DIR` for the terminals it starts.
   It attributes a run to a repository by `origin` (`docs/protocol.md` "Runs") and sends `run.events` to the app.
-  `poimen mcp` run tools (`list_runs`, `get_events`, the `runs` of `wait_any`) read the files of the machine they run on and ask no server for runs, and `poimen --machine` refuses `mcp`: to follow a run of another machine from an agent, run the agent on that machine. "Deliver milestone…" is for local repositories only.
+  `poimen mcp` run tools (`list_runs`, `get_events`, the `runs` of `wait_any`) read the files of the machine they run on and ask no server for runs, and `poimen --machine` refuses `mcp`: to follow a run of another machine from an agent, run the agent on that machine.
+  "Deliver milestone…" is for local repositories only.
 - Agent scripts of a remote space (#1097, ADR 0019, ADR 0020 "Remote machines"): the machine's `poimen-server` lists and reads the project scripts of its spaces' repositories (`scripts.list`/`scripts.read`, `poimen-server/src/scripts.rs`, with the `agent-scripts` library; only a space's root, only files directly in its script directory, a link out of it refused) and publishes `scripts.changed` (`{root}`, forwarded as `machine:event`) for a listed root; the runner lookup (`poimen_core::script_runner`) and the directory watch (`poimen_core::script_watch`) are shared with the app.
   The app (`src-tauri/src/scripts_remote.rs`): `scripts_remote_list(machine, dir)` gives the Scripts tab's `ScriptList` (project scripts only, `user` empty) with the trust under `trustedScripts` key `<machine>::<root>` (`script_trust::machine_root`, root as on the machine; a local trust or one of another machine never counts, a renamed machine asks again); `scripts_remote_run(spaceId, dir, file, inputs, activeFile, trustedHash)` reads the file once on the machine (`scripts.read`), refuses before anything is created (machine not connected, `agent-scripts` not found there, invalid script, `{selection}`: "a selection cannot be passed to a remote run yet", missing input or file, a server that answers `unknown_method`: "too old"), asks for trust with the frontmatter and prompt of that read, stores its hash (`trust_script_hash`) and creates the terminal on the machine (`create_program_terminal`, placement `panel`, argv `agent-scripts run <root>/<path> --expect-sha256=<hash> --dir=<dir> …`) and answers the qualified id.
   Frontend: `ScriptSpace.machine`, `scriptsListCall`, `ScriptRuns.blockOf` (`Machines.blockedReason`, then `runBlock(row, context, remote)`) for the palette, the Scripts tab and the toolbar; pins of a machine's repository are under `<machine>::<root>` (`pinKey`); the end notification of a remote run names the machine (`terminal.exited` of `machine:event`).
