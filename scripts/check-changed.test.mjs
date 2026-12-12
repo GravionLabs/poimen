@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  crateDeps,
-  loadRules,
-  plan,
-  runSteps,
-  select,
-} from "./check-changed.mjs";
+import { crateDeps, loadRules, plan, runSteps, select } from "./check-changed.mjs";
 
 const rules = loadRules();
 const deps = crateDeps();
@@ -45,11 +39,7 @@ test("the app crate selects only itself", () => {
 });
 
 test("Cargo.lock, the toolchain and the workflow select every crate", () => {
-  for (const f of [
-    "src-tauri/Cargo.lock",
-    "rust-toolchain.toml",
-    ".github/workflows/ci.yml",
-  ]) {
+  for (const f of ["src-tauri/Cargo.lock", "rust-toolchain.toml", ".github/workflows/ci.yml"]) {
     assert.equal(sel(f).crates.length, 7, f);
   }
   assert.equal(sel(".github/workflows/ci.yml").frontend, true);
@@ -65,14 +55,7 @@ test("the plan names what it ran and skipped", () => {
   const p = plan(sel("src/app/app.ts"));
   assert.deepEqual(
     p.ran.map((s) => s.name),
-    [
-      "ratchets",
-      "pnpm check",
-      "pnpm lint",
-      "pnpm format:check",
-      "pnpm test",
-      "pnpm build",
-    ],
+    ["ratchets", "pnpm check", "pnpm lint", "pnpm format:check", "pnpm test", "pnpm build"],
   );
   assert.equal(p.skipped.length, 1);
   assert.match(p.skipped[0].name, /^rust/);
@@ -105,9 +88,7 @@ test("a failing step stops the run and carries its output and exit code", () => 
     { name: "three", cmd: "fake" },
   ];
   const run = (step) =>
-    step.name === "two"
-      ? { status: 3, output: "boom\n" }
-      : { status: 0, output: "" };
+    step.name === "two" ? { status: 3, output: "boom\n" } : { status: 0, output: "" };
   const r = runSteps(steps, { run });
   assert.deepEqual(r.done, ["one"]);
   assert.equal(r.failed.step.name, "two");

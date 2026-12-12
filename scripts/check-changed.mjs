@@ -9,9 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CRATES_DIR = "src-tauri/crates/";
 const APP_CRATE = "poimen-app";
 
-export function loadRules(
-  file = path.join(root, "scripts", "changed-paths.json"),
-) {
+export function loadRules(file = path.join(root, "scripts", "changed-paths.json")) {
   const json = JSON.parse(fs.readFileSync(file, "utf8"));
   const compile = (list) => list.map((source) => new RegExp(source));
   return {
@@ -22,8 +20,7 @@ export function loadRules(
   };
 }
 
-const matches = (patterns, files) =>
-  files.some((f) => patterns.some((re) => re.test(f)));
+const matches = (patterns, files) => files.some((f) => patterns.some((re) => re.test(f)));
 
 /** Crate name -> names of the workspace crates it depends on (path dependencies). */
 export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
@@ -34,9 +31,7 @@ export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
     const text = fs.readFileSync(manifest, "utf8");
     deps.set(
       name,
-      [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map(
-        (m) => m[1],
-      ),
+      [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map((m) => m[1]),
     );
   }
   deps.set(APP_CRATE, [...deps.keys()]);
@@ -102,15 +97,7 @@ export function plan(selection) {
     ran.push({
       name: `cargo clippy (${selection.crates.join(", ")})`,
       cmd: "cargo",
-      args: [
-        "clippy",
-        ...pkgs,
-        "--all-targets",
-        "--locked",
-        "--",
-        "-D",
-        "warnings",
-      ],
+      args: ["clippy", ...pkgs, "--all-targets", "--locked", "--", "-D", "warnings"],
       cwd,
     });
     ran.push({
@@ -163,10 +150,7 @@ export function runStep(step, { verbose = false } = {}) {
  * Runs the steps in order and stops at the first failure.
  * Returns { done: names of the passed steps, failed: { step, status, output } | null }.
  */
-export function runSteps(
-  steps,
-  { verbose = false, run = runStep, log = () => {} } = {},
-) {
+export function runSteps(steps, { verbose = false, run = runStep, log = () => {} } = {}) {
   const done = [];
   for (const step of steps) {
     if (verbose) log(`\n> ${step.name}`);
@@ -183,25 +167,17 @@ function main(argv) {
   const deps = crateDeps();
   if (argv.includes("--github-output")) {
     // CI: `changes` job. Not a pull request or no base: everything runs (decided in the workflow).
-    const files = execFileSync(
-      "git",
-      ["diff", "--name-only", args[0], "HEAD"],
-      {
-        cwd: root,
-        encoding: "utf8",
-      },
-    )
+    const files = execFileSync("git", ["diff", "--name-only", args[0], "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+    })
       .split("\n")
       .filter(Boolean);
     console.log(files.join("\n"));
     const s = select(files, rules, deps);
     const compat = matches(rules.compat, files);
-    const out =
-      [`frontend=${s.frontend}`, `rust=${s.rust}`, `compat=${compat}`].join(
-        "\n",
-      ) + "\n";
-    if (process.env.GITHUB_OUTPUT)
-      fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+    const out = [`frontend=${s.frontend}`, `rust=${s.rust}`, `compat=${compat}`].join("\n") + "\n";
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
     else process.stdout.write(out);
     return 0;
   }
@@ -209,9 +185,7 @@ function main(argv) {
   const files = changedFiles(base);
   const { ran, skipped } = plan(select(files, rules, deps));
   if (argv.includes("--dry-run")) {
-    console.log(
-      `check:changed against ${base}: ${files.length} changed file(s)`,
-    );
+    console.log(`check:changed against ${base}: ${files.length} changed file(s)`);
     for (const s of skipped) console.log(`skip  ${s.name}: ${s.reason}`);
     for (const s of ran) console.log(`run   ${s.name}`);
     return 0;
@@ -228,16 +202,12 @@ function main(argv) {
   }
   const { step, status, output } = failed;
   console.log(`\nFAILED ${step.name} (exit ${status})`);
-  if (!verbose && output)
-    process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
+  if (!verbose && output) process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
   console.log(`ran: ${done.join(", ") || "-"}`);
   console.log(`skipped: ${skippedNames}`);
   return status;
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }
