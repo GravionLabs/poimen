@@ -5,6 +5,23 @@ Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md); this file says how they are wired and checked.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0001](../adr/0001-frontend-stack.md): frontend stack: Angular 22 and helix-ui, and when a component goes there.
+- [ADR 0002](../adr/0002-color-schemes.md): color schemes: bundled and imported, a derived chrome, the `colorSchema` setting.
+- [ADR 0007](../adr/0007-plugin-system-with-sandboxed-worker-and-view-contexts.md): plugins in a sandboxed worker and view contexts.
+- [ADR 0010](../adr/0010-terminal-panel-for-shells-in-the-app.md): terminal panel for shells, agents in editor tabs, placement is a server-owned tab field.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+- [ADR 0022](../adr/0022-first-run-setup-without-network-calls.md): first-run setup: skippable local steps, no network call of its own.
+- [ADR 0023](../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel on the right (Files, Changes, Checks) beside the pane editor.
+- [ADR 0024](../adr/0024-edit-files-in-poimen-with-codemirror-6.md): edit files with CodeMirror 6: explicit save, writes only inside space directories.
+- [ADR 0028](../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
+- [ADR 0032](../adr/0032-browser-pane-for-agents.md): browser pane for agents: CDP to an installed browser over a pipe.
+
+## Notes
+
 - `src/app/tab-layout/` (#514): the editor tab of a split tab (poimen backend, `Tab.root` a split) renders one `terminal-view` per leaf through nested `app-split-layout`s (`src/app/ui/split-layout/`, an `hx-splitter` between two panes) (direction and ratio from the tree; decorator `@Input`s for the specs).
   A divider drag emits `ratioChange` with the `split_id`; `PaneActions.resizeSplit` sends `tab_resize_split` (`Backend::resize_split`, `tab.resize_split`; only the latest ratio per split while a request is in flight).
   Focus: click, or Alt+arrows (`cycleFocus`, tree order), kept in `App.leafFocus` and sent as `tab_focus` (`Backend::focus_tab`, `tab.focus`); only the focused leaf gets the wanted mode, the others observe.

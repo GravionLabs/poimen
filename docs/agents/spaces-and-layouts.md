@@ -4,6 +4,24 @@ Creating spaces, layouts, templates, the project file, worktrees and trust.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0011](../adr/0011-named-layouts-referenced-by-templates.md): named layouts, referred to by templates.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0025](../adr/0025-worktree-workers-open-in-the-calling-space.md): worktree workers open in the calling space.
+- [ADR 0026](../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
+- [ADR 0027](../adr/0027-remove-the-worktrees-of-finished-workers.md): remove the worktrees of finished workers, only those `start_agent` created, never forced.
+- [ADR 0028](../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
+- [ADR 0029](../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
+- [ADR 0030](../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.
+- [ADR 0034](../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+- [ADR 0036](../adr/0036-bots-and-polled-github-triggers.md): bots and polled `gh` events.
+
+## Notes
+
 - `src-tauri/crates/poimen-server/src/create.rs`: `space.create` with `layout` (the default; `layout: false` is the empty space `Client::create_space` asks for, `Client::create_space_with` sends the rest): `prepare` reads the project files once into `trust::Sources`, the user config of `Config.home` (`~/.config/poimen/config.json`: `trustedProjects`, `spaceTemplates`, `spaces.layout`, `harnesses`, through `poimen_core::space_layout::UserSpaces`) on every request, and runs `trust::gate`: `Ask` answers `trust_required` (root, files, hash, commands, layout) and creates nothing, a fresh `trust` answer is stored through `settings::trust_project` before the first terminal, `Strip` builds without commands and setup.
   `lib.rs::build_space` builds the tree under the one lock (`build_tabs`: root pane in a new tab, later panes through `Layout::split`, then a `setup` tab) and types the commands once the lock is released (`type_commands`).
   `repo.ensure` and `worktree.create` (#282, `Client::ensure_repo`/`create_worktree`, `LONG_REQUEST_TIMEOUT`): `poimen_core::repos::ensure` (`reposDir` of the user config, default `~/Source/{owner}/{repo}`; absent path `gh repo clone` through the `repos::Gh` trait, `Server::set_gh` in tests; a clone of that repository `git fetch origin`; anything else `conflict`, never written into) and `poimen_core::worktree::task_worktree` (modes of `tasks::for_dir`); tests `tests/repos.rs` with a bare origin.

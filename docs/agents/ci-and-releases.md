@@ -4,6 +4,15 @@ The CI workflow, Renovate, security features and macOS signing.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0013](../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+
+## Notes
+
 - `.github/workflows/ci.yml`: the `changes` job outputs `frontend` (`src/`, Node/Angular config), `rust` (`src-tauri/`, `rust-toolchain.toml`) and `app` (either, because the app crate embeds the built frontend); a change of `ci.yml` sets all.
   Jobs of an untouched area are skipped: `frontend` (check, lint, format, test, build), `rust-server` (fmt of the workspace, clippy and test of `poimen-protocol`, `poimen-client`, `poimen-server`, `poimen-core`, `poimen-console`, `poimen-pty-host`; no Tauri libraries, no frontend build), and on `app` the `rust` job (app crate `poimen-app`: clippy and test with the Tauri Linux libraries and the built frontend) and `windows` (tests of the server crates, clippy of the app crate), all through GravionLabs/ci `@v1`.
   Its always-running `ci` gate job (needs every job; green when the checks passed or were skipped) and `pr-checks / PR checks` (`pr-checks.yml`: readiness, Conventional Commit title) are the checks required on `main` and `release/**`.

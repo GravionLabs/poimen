@@ -4,6 +4,15 @@ Transcripts, the Flow tab, token totals, `run.events` and the Runs view.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0016](../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0018](../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+
+## Notes
+
 - `src-tauri/crates/poimen-core/src/transcripts.rs` (moved from the app crate in #698, with `copilot.rs` and its fixture; the app uses it through `use poimen_core::{copilot, transcripts}`): read-only Claude Code transcripts (`~/.claude/projects`): path resolution, tolerant JSONL parsing (unknown entry types and fields are skipped), running/done detection, a `Tailer` per file and a `notify` watch (`watch_dir`) emitting `subagents` events; `subagents_watch`/`subagents_unwatch` commands (agent, session and cwd come from `agent_session::session_of`).
   `copilot.rs` (same crate) is the second transcript source: GitHub Copilot CLI's `~/.copilot/session-state/<session>/events.jsonl` (main session and subagents in one file, fixture `fixtures/copilot-events.jsonl`) mapped onto the same wire types (`task` as `Agent`, `skill` as `Skill`), so the frontend has no Copilot-specific code; which agents are followed is `supportsFlow`/`flowSession` in `core/snapshot.ts`.
   Remote panes (#698): `transcripts::open`/`Follow` is what `poimen-server` runs for `agent.transcript` (a reader per terminal and follower, files of the server's own home, docs/protocol.md "Agent transcripts"); the app's `subagents_watch` routes a `<machine>::<id>` pane through `Machines::route_connected` (an offline machine is an error, never the local files) and `remote_transcripts.rs` polls the request every 1.5 s, emitting the same `subagents` events; the views show the machine's block as the empty text (`machineBlock`).

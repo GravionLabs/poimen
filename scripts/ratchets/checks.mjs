@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const MAX_LINES = 800;
-export const AGENTS_MD_LIMIT = 12 * 1024;
+export const AGENTS_MD_LIMIT = 8000;
 
 function tracked(root) {
   const out = execFileSync("git", ["ls-files", "-z"], {
@@ -170,8 +170,10 @@ export function docPaths(root, files = tracked(root)) {
 }
 
 export function agentsMdSize(root) {
-  const size = fs.statSync(path.join(root, "AGENTS.md")).size;
-  return new Map(size > AGENTS_MD_LIMIT ? [["AGENTS.md bytes (limit 12288)", size]] : []);
+  // Characters (code points), not bytes: an arrow or a dash counts once.
+  const size = [...read(root, "AGENTS.md")].length;
+  const key = `AGENTS.md characters (limit ${AGENTS_MD_LIMIT})`;
+  return new Map(size > AGENTS_MD_LIMIT ? [[key, size]] : []);
 }
 
 // Every exception in src-tauri/deny.toml (an advisory `ignore` entry or a `[[licenses.exceptions]]` entry) needs a

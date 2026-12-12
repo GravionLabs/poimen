@@ -4,6 +4,22 @@ poimen-server, its protocol, the client and the PTY host.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0003](../adr/0003-own-terminal-backend-without-herdr.md): own backend `poimen-server`, the only one; agent status from hooks.
+- [ADR 0006](../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0009](../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): a stable `poimen-pty-host` per terminal; an update or crash of the server keeps terminals.
+- [ADR 0014](../adr/0014-hibernate-idle-agents.md): hibernate idle agents, off by default.
+- [ADR 0015](../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.
+- [ADR 0016](../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0018](../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0033](../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.
+
+## Notes
+
 - Backend: `poimen-server` only.
   The herdr backend was removed (#174): no `backend` setting (an old `backend`, `herdr` or `colorSchema: "herdr"` in `config.json` is ignored with a log line by `settings::ignored_herdr_keys`), no `herdr.autoStart`, no `herdr.rs`, `stream.rs` or `watch.rs`.
   Users who leave herdr remove its agent hooks with `herdr integration uninstall` (README "Requirements", site installation page).

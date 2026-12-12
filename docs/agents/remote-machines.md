@@ -4,6 +4,19 @@ Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0008](../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
+- [ADR 0013](../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0035](../adr/0035-windows-as-a-remote-machine.md): Windows is not a remote machine.
+- [ADR 0037](../adr/0037-phone-app-and-relay.md): phone app: terms of a relay.
+
+## Notes
+
 - Targets and shells (ADR 0008, ADR 0013):
   Linux x86_64 and aarch64: supported, with install from the app; the ssh command runs in the login shell (POSIX).
   Windows: not a target (owner decision 2026-12-08, `docs/adr/0035-windows-as-a-remote-machine.md`); the app on Windows as the ssh client works.
