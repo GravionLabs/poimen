@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { crateDeps, loadRules, plan, runSteps, select } from "./check-changed.mjs";
 
@@ -51,14 +54,96 @@ test("the root package.json selects both areas", () => {
   assert.equal(s.rust, true);
 });
 
-test("the plan names what it ran and skipped", () => {
-  const p = plan(sel("src/app/app.ts"));
-  assert.deepEqual(
-    p.ran.map((s) => s.name),
-    ["ratchets", "pnpm check", "pnpm lint", "pnpm format:check", "pnpm test", "pnpm build"],
+function fixture(t, files) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "check-changed-"));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.join(base, path.dirname(file)), { recursive: true });
+    fs.writeFileSync(path.join(base, file), text);
+  }
+  return base;
+}
+
+const planFor = (files, options) => plan(sel(...files), { files, rules, ...options });
+const names = (steps) => steps.map((s) => s.name);
+const relatedArgs = (p) => {
+  const step = p.ran.find((s) => s.name.startsWith("vitest related"));
+  assert.deepEqual(step.args.slice(0, 5), [
+    "exec",
+    "vitest",
+    "related",
+    "--run",
+    "--passWithNoTests",
+  ]);
+  return step.args.slice(5);
+};
+
+test("a changed source runs the related specs, not the suite, and no build", (t) => {
+  const base = fixture(t, { "src/app/a.ts": "" });
+  const p = planFor(["src/app/a.ts"], { base });
+  assert.deepEqual(names(p.ran), [
+    "ratchets",
+    "pnpm check",
+    "pnpm lint",
+    "pnpm format:check",
+    "vitest related (1 file(s))",
+  ]);
+  assert.deepEqual(relatedArgs(p), ["src/app/a.ts"]);
+  assert.equal(p.skipped[0].name, "pnpm build");
+  assert.match(p.skipped[1].name, /^rust/);
+});
+
+test("a changed template or stylesheet stands for the components that load it", (t) => {
+  const base = fixture(t, {
+    "src/app/a.ts": 'templateUrl: "./a.html"',
+    "src/app/b.ts": 'styleUrl: "./shared.css"',
+    "src/app/c.ts": 'styleUrl: "./shared.css"',
+    "src/app/c.spec.ts": 'readFileSync("./shared.css")',
+    "src/app/a.html": "",
+    "src/app/shared.css": "",
+  });
+  const p = planFor(["src/app/a.html", "src/app/shared.css"], { base });
+  assert.deepEqual(relatedArgs(p), ["src/app/a.ts", "src/app/b.ts", "src/app/c.ts"]);
+});
+
+test("a deleted file and a file outside the frontend are not passed to vitest", (t) => {
+  const base = fixture(t, { "docs/x.md": "" });
+  const p = planFor(["src/app/gone.ts", "docs/x.md"], { base });
+  assert.equal(
+    p.ran.some((s) => s.name.startsWith("vitest") || s.name === "pnpm test"),
+    false,
   );
-  assert.equal(p.skipped.length, 1);
-  assert.match(p.skipped[0].name, /^rust/);
+  assert.equal(p.skipped[0].name, "tests");
+});
+
+test("a change of the test or compiler setup runs the full suite, without a build", () => {
+  for (const f of [
+    "package.json",
+    "pnpm-lock.yaml",
+    "vitest.config.mts",
+    "vitest.setup.ts",
+    "tsconfig.json",
+    "tsconfig.spec.json",
+  ]) {
+    const ran = names(planFor([f]).ran);
+    assert.ok(ran.includes("pnpm test"), f);
+    assert.ok(!ran.includes("pnpm build"), f);
+  }
+});
+
+test("--all runs the suite, the build and every crate, whatever changed", () => {
+  const all = { ...sel(), rust: true, crates: [...deps.keys()] };
+  const p = plan(all, { files: [], rules, all: true });
+  assert.deepEqual(names(p.ran).slice(0, 7), [
+    "ratchets",
+    "pnpm check",
+    "pnpm lint",
+    "pnpm format:check",
+    "pnpm test",
+    "pnpm build",
+    "cargo fmt --check",
+  ]);
+  assert.deepEqual(p.skipped, []);
 });
 
 test("a passing step is not logged; the run reports every step done", () => {
