@@ -5,6 +5,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.58.2] — 2026-12-12
+
+### Bug Fixes
+- **worktree**: Run the cleanup command with PowerShell 7 when installed (#1876) (#1925)
+- Multi-repo task spaces never show their repositories, the server sends no Space.repos (#1907) (#1926)
+
+
 ## [0.58.1] — 2026-12-10
 
 ### Bug Fixes
@@ -14,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **site**: User guide in the style of the Nixe site, with a screenshot on every page (#1898) (#1908)
+- Update CHANGELOG.md for v0.58.1 [skip ci]
 
 
 ## [0.58.0] — 2026-12-09
