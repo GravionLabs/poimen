@@ -45,7 +45,7 @@ Read the ADRs that bind your change before you make it.
   `macos-signing.sh sign-binaries <dir>` (#1015) signs and notarizes bare binaries with the same secrets, for the macOS server archive (#1839).
   A stable release without them fails, rc/beta/fork builds are unsigned with a warning.
 - Path rules (#1022): `scripts/changed-paths.json` (`frontend`, `rust`, `rustAll` regexes) is read by the `changes` job (`node scripts/check-changed.mjs --github-output <base sha>`) and by `pnpm check:changed [base]` (default `origin/release/next`; changes since the merge base, uncommitted and untracked files included).
-  It runs ratchets, the frontend steps when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate), and prints what it ran and skipped.
+  It runs ratchets, the frontend steps when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate). A pass prints one line (the steps that ran and the skipped ones); a failure prints the captured output of the failed step only, under a header with its exit code. `--verbose` streams every step as it runs.
   `--dry-run` prints the plan only.
   Tests: `scripts/check-changed.test.mjs` (in the `ratchets` job).
 - Ratchets (#947): the `ratchets` job of `ci.yml` (always runs, no dependencies) runs `node --test scripts/ratchets/core.test.mjs` and `node scripts/ratchets/run.mjs`; the `ci` gate needs it.
