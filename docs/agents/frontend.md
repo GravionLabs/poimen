@@ -273,6 +273,11 @@ CI runs it on pull requests (job `e2e`, Chromium only, advisory; the HTML report
 - **Add a test**: put it in `e2e/<area>.spec.ts`, open with `openDemo` or `openFake`, use the step helpers of `scripts/screenshots/views.mjs` (`ready`, `openPane`, `terminalShows`, `button`; re-exported by `e2e/support.ts`, shared with the screenshots, never copied), wait on conditions (`expect(...).toBeVisible()`, `expect.poll`, `page.waitForFunction`), never on time (`pnpm ratchets` forbids `waitForTimeout`).
   A dialog test follows `ui/dialog-shell/dialog-contract.ts`: focus inside on open, Escape closes, the focus returns to the opener.
   A command the fake lacks fails with its name: add its answer to the test.
+- **Accessibility scan** (#1920): `expectAccessible(page, "<screen>")` (`e2e/a11y.ts`) runs axe on what the page shows and fails on a violation of impact `serious` or `critical`.
+  A new screen gets a name in `SCREENS` and one call in the test that opens it.
+  `e2e/a11y-baseline.json` freezes the violations of the introduction: key `<screen>:<rule id>`, value the number of elements per theme.
+  It only shrinks: more elements fail, and fewer fail as stale until the number is lowered (an entry without elements is removed).
+  The scan covers the whole page, so a violation in the sidebar shows on every screen with the sidebar.
 - Out of scope: a real `poimen-server` or the built Tauri app (#961), screenshot comparison, other browsers.
 
 ## Buttons: colors and usage (#844)
