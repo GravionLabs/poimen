@@ -7,15 +7,19 @@
 //!
 //! Threads: the PTY reader (output into the ring and to the client's queue), the child waiter
 //! (`exit`), the accept loop, a reader and a writer per client. [`Host::serve`] waits for the end
-//! on a condition variable. The PTY is never blocked by a client: a client whose queue is full is
-//! dropped and reconnects with `since`.
+//! on a condition variable. A client that falls behind holds back the PTY reader (#1882): once its
+//! queue is full, records wait in its backlog and the reader stops reading the PTY until the
+//! writer has taken the backlog, so the program waits as on a slow terminal and no record leaves
+//! the ring unread. Input, resize and kill go on meanwhile. A client is dropped only when its
+//! connection fails (or another one replaces it), and then reconnects with `since`.
 
 pub mod ring;
 pub mod tree;
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, SyncSender, TrySendError};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,10 +35,17 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use ring::Ring;
 use tree::Tree;
 
-/// Records waiting for one client; a client this far behind is dropped.
+/// Records in the writer's queue of one client; past it they wait in the client's backlog and the
+/// PTY reader waits for the client (#1882).
 const CLIENT_QUEUE: usize = 1024;
-/// How long the exit report waits for the output of the dead child to be read.
+/// How long the exit report waits for the output of the dead child to be read; it waits longer
+/// while the reader waits for the client or keeps reading ([`DRAIN_MAX`]).
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
+/// The longest the exit report waits for a reader that keeps reading without waiting for the
+/// client (a process outside the swept tree that holds the PTY open and writes).
+const DRAIN_MAX: Duration = Duration::from_secs(30);
+/// A waiting PTY reader looks at its client again after this, even without a notification.
+const BACKLOG_POLL: Duration = Duration::from_millis(100);
 /// How long the processes of a terminal get to hang up before they are killed (#968).
 const KILL_WAIT: Duration = Duration::from_secs(5);
 /// The host's wait for the end after a kill: the grace time plus the SIGKILL and its check.
@@ -63,6 +74,14 @@ struct Client {
     tx: SyncSender<Out>,
     conn: Conn,
     attached: bool,
+    /// Records for `tx` while its queue is full, in order; the writer moves them on.
+    backlog: VecDeque<Out>,
+}
+
+impl Client {
+    fn behind(&self) -> bool {
+        !self.backlog.is_empty()
+    }
 }
 
 struct State {
@@ -84,12 +103,24 @@ struct State {
 }
 
 impl State {
-    /// Queues `out` for the current client; a full queue drops the client.
+    /// Queues `out` for the current client, behind its backlog; a full queue puts it in the
+    /// backlog (never drops the client, #1882).
     fn send(&mut self, out: Out) {
-        let Some(client) = &self.client else { return };
-        if let Err(TrySendError::Full(_)) = client.tx.try_send(out) {
-            self.drop_client();
+        let Some(client) = &mut self.client else {
+            return;
+        };
+        if client.behind() {
+            client.backlog.push_back(out);
+            return;
         }
+        if let Err(TrySendError::Full(out)) = client.tx.try_send(out) {
+            client.backlog.push_back(out);
+        }
+    }
+
+    /// Whether the current client has records in its backlog: the PTY reader waits.
+    fn client_behind(&self) -> bool {
+        self.client.as_ref().is_some_and(Client::behind)
     }
 
     fn drop_client(&mut self) {
@@ -122,6 +153,52 @@ struct Shared {
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Moves the backlog of client `id` into its queue as far as there is room; wakes the PTY
+    /// reader once it is empty.
+    fn refill(&self, id: u64) {
+        let mut state = self.lock();
+        let Some(client) = state.client.as_mut().filter(|c| c.id == id) else {
+            return;
+        };
+        if !client.behind() {
+            return;
+        }
+        while let Some(out) = client.backlog.pop_front() {
+            match client.tx.try_send(out) {
+                Ok(()) => {}
+                Err(TrySendError::Full(out)) => {
+                    client.backlog.push_front(out);
+                    break;
+                }
+                // The writer is gone; `gone` drops the client.
+                Err(TrySendError::Disconnected(_)) => {
+                    client.backlog.clear();
+                    break;
+                }
+            }
+        }
+        if !client.behind() {
+            self.changed.notify_all();
+        }
+    }
+
+    /// Waits for the reader to drain the PTY of a dead child (`drained`): [`DRAIN_WAIT`] without
+    /// news, longer while the reader waits for the client or keeps reading (up to [`DRAIN_MAX`]
+    /// for the latter), so the exit never overtakes output of the child.
+    fn wait_drained(&self, drained: &mpsc::Receiver<()>) {
+        let started = Instant::now();
+        let mut last = self.lock().ring.last_seq();
+        while let Err(RecvTimeoutError::Timeout) = drained.recv_timeout(DRAIN_WAIT) {
+            let state = self.lock();
+            let seq = state.ring.last_seq();
+            let reading = seq != last && started.elapsed() < DRAIN_MAX;
+            if !state.client_behind() && !reading {
+                return;
+            }
+            last = seq;
+        }
     }
 
     fn hello(&self, state: &State) -> HostMessage {
@@ -273,7 +350,7 @@ impl Host {
             let tree = waiter.sweep();
             // A grandchild that keeps the PTY open must not delay the report for ever (and
             // ConPTY keeps its output pipe open until the pseudoconsole is closed).
-            let _ = drained_rx.recv_timeout(DRAIN_WAIT);
+            waiter.wait_drained(&drained_rx);
             let mut state = waiter.lock();
             state.exit = Some(code);
             state.tree = Some(tree);
@@ -383,7 +460,8 @@ impl Host {
     }
 }
 
-/// Drains the PTY into the ring and the attached client's queue until end of file.
+/// Drains the PTY into the ring and the attached client's queue until end of file. While the
+/// client is behind (records in its backlog), it waits before the next read (#1882).
 fn read_output(shared: &Shared, mut reader: Box<dyn Read + Send>) {
     let mut buf = [0u8; 16 * 1024];
     loop {
@@ -400,6 +478,14 @@ fn read_output(shared: &Shared, mut reader: Box<dyn Read + Send>) {
                 bytes: encode_bytes(data),
             });
             state.send(Out::Line(line));
+        }
+        // The lock is released while waiting: input, resize and kill go on.
+        while state.client_behind() {
+            state = shared
+                .changed
+                .wait_timeout(state, BACKLOG_POLL)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
         }
     }
 }
@@ -426,6 +512,7 @@ fn connect(shared: &Arc<Shared>, conn: Conn) {
             tx,
             conn: conn.clone(),
             attached: false,
+            backlog: VecDeque::new(),
         });
         state.alone_since = None;
         shared.changed.notify_all();
@@ -440,6 +527,8 @@ fn connect(shared: &Arc<Shared>, conn: Conn) {
 
 fn write_client(shared: &Shared, id: u64, conn: &Conn, rx: mpsc::Receiver<Out>) {
     for out in rx {
+        // A place in the queue is free: the backlog moves up before this record is written.
+        shared.refill(id);
         match out {
             Out::Line(line) => {
                 if (&*conn).write_all(&line).is_err() {
