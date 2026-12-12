@@ -1,6 +1,6 @@
 # ADR 0038: GitHub Agentic Workflows in poimen
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-12)
 - Date: 2026-12-12
 - Issues: #1887, Feature #1886; the sibling PBIs are refined after this ADR is accepted
 - Builds on: [ADR 0019](0019-agent-scripts-format-and-runner.md) (agent scripts and their trust), [ADR 0020](0020-triggered-runs-of-agent-scripts.md) (triggered runs and their consent), [ADR 0012](0012-mcp-server-for-agent-sessions.md) (permissions of writes), [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md) (scripted runs)
@@ -62,7 +62,8 @@ A local run simulates this:
 
 - poimen serves a local MCP server to the agent that offers the gh-aw safe-output tool names with the same arguments;
 - a call does not write anything; it adds an item to a preview list in the app;
-- the user approves each item, or approves the whole run at once; an approved item is applied with `gh` under the user's login;
+- the user approves each item on its own; there is no approval of the whole run at once, so every write is seen before it happens;
+- an approved item is applied with `gh` under the user's login;
 - an item the user rejects, or a run the user closes, writes nothing.
 
 A trusted workflow may not skip the preview.
@@ -84,7 +85,9 @@ Other expressions (`${{ secrets.* }}`, `${{ env.* }}`, `${{ steps.* }}`) are ref
 ### Cloud runs
 
 Cloud runs are read with `gh`: `gh run list` for the `.lock.yml` workflows of the space's repository, and `gh aw logs` and `gh aw audit` for the detail of one run.
-They are polled at an interval of 60 seconds while the Runs view is open; a run that has finished is cached by its run id and is not read again, since it does not change.
+They are polled while the app runs, only for repositories that have a space, so a failed run reaches the agent board and the notifications without the Runs view open.
+The interval is a user setting (default 60 seconds).
+A run that has finished is cached by its run id and is not read again, since it does not change.
 Cloud runs are shown in the Runs view as read-only entries, marked as cloud.
 They are not agent-events runs: a cloud run has no event stream of poimen's hooks, and poimen does not write its events into `run.events`.
 
@@ -96,7 +99,7 @@ The app says so on each local gh-aw run, and the preview of safe outputs is the 
 Options considered for running the cloud workflow itself:
 
 - **native reader** (chosen): the mapping above in agent-scripts, a local run in poimen, cloud runs read with `gh`;
-- **`act`**: runs the `.lock.yml` workflow in containers on the user's machine; it needs Docker, does not run the gh-aw safe-output job the same way, and gives no preview;
+- **`act`**: runs the `.lock.yml` workflow in containers on the user's machine; not decided here: the spike #1893 finds out whether a compiled gh-aw workflow runs under `act` at all, and its finding decides whether a run with `act` is added beside the native reader;
 - **trial repository only**: the user tests a workflow in a throwaway repository on GitHub; no local run, no preview, and it costs GitHub Actions minutes.
 
 ## Consequences
@@ -104,7 +107,8 @@ Options considered for running the cloud workflow itself:
 - The sibling PBIs (the mapping, the preview, the trust rule, the cloud-run reader) follow this ADR once it is accepted.
 - agent-scripts gets a gh-aw reader that nixe can also use.
 - A gh-aw run locally is less safe than in the cloud (no firewall, no threat detection); the preview of safe outputs and the refusals are what keep it bounded.
-- Cloud runs cost `gh` calls; the 60-second poll and the cache keep them small.
+- Cloud runs cost `gh` calls; the interval setting and the cache keep them small.
+- Whether poimen also runs the compiled workflow with `act` follows the spike #1893, not this ADR.
 
 ## Alternatives
 

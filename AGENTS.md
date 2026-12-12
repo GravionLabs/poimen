@@ -85,7 +85,7 @@ Feedback and interaction rules: [Helix UX rules](https://github.com/GravionLabs/
 - Windows is not a remote machine (rejected, [ADR 0035](docs/adr/0035-windows-as-a-remote-machine.md)).
 - Bots and polled `gh` events (proposed, [ADR 0036](docs/adr/0036-bots-and-polled-github-triggers.md)).
 - Phone app: terms of a relay; stay with #959 (proposed, [ADR 0037](docs/adr/0037-phone-app-and-relay.md)).
-- gh-aw workflows as agent scripts (proposed, [ADR 0038](docs/adr/0038-github-agentic-workflows-in-poimen.md)).
+- gh-aw workflows as agent scripts (accepted, [ADR 0038](docs/adr/0038-github-agentic-workflows-in-poimen.md)).
 
 ## Verification
 
