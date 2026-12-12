@@ -47,7 +47,7 @@
       pinDigests: false,
     },
     {
-      // A helix release is not held back for 7 days (helix-desktop has helix-ui as a peer; the preset exempts them too).
+      // A helix release is not held back for 7 days (helix-app has helix-ui as a peer; the preset exempts them too).
       matchPackageNames: ["@gravionlabs/helix-*"],
       minimumReleaseAge: null,
     },
@@ -60,7 +60,7 @@
         "@dagrejs/dagre",
         "@foblex/flow",
         "@gravionlabs/helix-ui",
-        "@gravionlabs/helix-desktop",
+        "@gravionlabs/helix-app",
         "@xterm/addon-search",
         "@xterm/addon-unicode11",
         "@xterm/headless",

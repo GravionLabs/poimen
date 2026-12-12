@@ -195,6 +195,7 @@ pub fn map_snapshot(layout: &SpaceList, terminals: &[Terminal]) -> Snapshot {
             issue: space.issue.clone(),
             status: space.status.clone(),
             status_order: space.status_order,
+            repos: space.repos.clone(),
         });
         let mut placed = HashSet::new();
         let mut count = 0;
@@ -389,6 +390,7 @@ impl Backend for PoimenBackend {
             env,
             issue: request.issue.cloned(),
             status: request.status.map(str::to_owned),
+            repos: request.repos.to_vec(),
             ..SpaceCreate::with_layout(request.label, request.cwd)
         };
         let sent = self.client.create_space_with(&params);

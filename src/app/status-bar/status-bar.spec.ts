@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Component, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
-import { HxStatusBar, HxStatusItem, HxStatusPopover } from "@gravionlabs/helix-desktop";
+import { HxStatusBar, HxStatusItem, HxStatusPopover } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it } from "vitest";

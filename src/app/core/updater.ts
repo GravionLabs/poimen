@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { HX_UPDATE_BACKEND, type HxUpdateBackend } from "@gravionlabs/helix-desktop/tauri";
+import { HX_UPDATE_BACKEND, type HxUpdateBackend } from "@gravionlabs/helix-app";
 import { QuitGuard } from "./quit-guard";
 import { TauriBridge } from "./tauri";
 

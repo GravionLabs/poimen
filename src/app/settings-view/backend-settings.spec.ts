@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { type HxCustomSettingItem, HxSettingsRegistry } from "@gravionlabs/helix-desktop";
+import { type HxCustomSettingItem, HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { tauri } from "../core/tauri.mock";

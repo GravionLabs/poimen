@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-desktop";
+import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-app";
 import { HxTheme } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { followAppearance } from "../core/appearance-sync";

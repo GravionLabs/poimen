@@ -39,6 +39,8 @@ pub(crate) struct Build {
     pub(crate) issue: Option<poimen_protocol::SpaceIssue>,
     /// The lane a new space starts in (#1374).
     pub(crate) status: Option<String>,
+    /// The repositories of a new multi-repo task space (#1907).
+    pub(crate) repos: Vec<poimen_protocol::SpaceRepo>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,6 +232,7 @@ pub(crate) fn prepare(
         env: Default::default(),
         issue: None,
         status: None,
+        repos: Vec::new(),
     }))
 }
 

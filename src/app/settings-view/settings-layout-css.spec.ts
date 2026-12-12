@@ -27,8 +27,8 @@ describe("settings page styles", () => {
       expect(css(`src/app/settings-view/${file}`)).not.toMatch(/max-width:\s*(800|1200)px/);
     }
     const helix = css(
-      fileURLToPath(import.meta.resolve("@gravionlabs/helix-desktop")).replace(/[^/\\]+$/, "") +
-        "gravionlabs-helix-desktop.mjs",
+      fileURLToPath(import.meta.resolve("@gravionlabs/helix-app")).replace(/[^/\\]+$/, "") +
+        "gravionlabs-helix-app.mjs",
     );
     expect(helix).toMatch(/\.hx-settings-page\{[^}]*max-width:800px/);
     expect(helix).toMatch(/\.hx-settings-page-wide\{[^}]*max-width:1200px/);

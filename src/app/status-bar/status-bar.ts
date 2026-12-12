@@ -11,7 +11,7 @@ import {
   output,
   signal,
 } from "@angular/core";
-import { HxStatusBar, HxStatusItem, HxStatusPopover } from "@gravionlabs/helix-desktop";
+import { HxStatusBar, HxStatusItem, HxStatusPopover } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { SERVER_RESTART_NOTE, errorTitle, type UpdateState } from "../core/updater";
 import type { BarSummary } from "../deliver/deliver-status";

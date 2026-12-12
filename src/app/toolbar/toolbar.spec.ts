@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Component, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxAppToolbar } from "@gravionlabs/helix-desktop";
+import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it } from "vitest";
 import { nextTheme, type ThemeSetting } from "../core/settings";

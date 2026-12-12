@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::project::{OUTPUT_CAP, ProcessRunner, RunResult, setup_of, shell_argv};
+use crate::project::{OUTPUT_CAP, ProcessRunner, RunResult, has_pwsh, setup_of, shell_argv};
 use crate::trust::{Gate, Sources, gate};
 use crate::worktree::{git, git_ok, main_worktree, parse_worktrees};
 
@@ -41,20 +41,8 @@ impl RepoSpec {
     }
 }
 
-/// A repository of a task as the record lists it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TaskRepo {
-    pub owner: String,
-    pub repo: String,
-    /// The worktree, `<folder>/<repo>` (or `<owner>-<repo>` when two repositories share a name).
-    pub path: String,
-    pub branch: String,
-    /// The base the branch started from; for an existing branch, the base that was asked for.
-    /// Optional on read: the space's `repos` field may lack it.
-    #[serde(default)]
-    pub base: String,
-}
+/// A repository of a task as the record lists it, the entry of `Space.repos`.
+pub use poimen_protocol::SpaceRepo as TaskRepo;
 
 /// The task record: written to [`TASK_FILE`] and returned to the caller.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -445,12 +433,10 @@ fn run_setup(
     if !allowed {
         return Ok(report("untrusted", None));
     }
-    let has_pwsh =
-        crate::gui_path::resolve_program("pwsh", &crate::gui_path::child_path()).is_some();
     let argv = shell_argv(
         crate::project::platform(),
         std::env::var("SHELL").ok().as_deref(),
-        has_pwsh,
+        has_pwsh(),
         &command,
     );
     let mut env = crate::project::workspace_env(&root_str, &path_str, task);

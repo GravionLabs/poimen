@@ -41,6 +41,32 @@ fn a_start_lane_goes_into_space_create_and_none_sends_no_status() {
     assert_eq!(params_of(&log, "space.create").get("status"), None);
 }
 
+#[test]
+fn the_repositories_of_a_multi_repo_task_go_into_space_create_and_come_back_in_the_snapshot() {
+    let (backend, log, _dir) = backend_for("space-repos", vec![], false);
+    let wire = json!([
+        {"owner": "acme", "repo": "api", "path": "/t/x/api", "branch": "feat/x", "base": "main"},
+        {"owner": "acme", "repo": "web", "path": "/t/x/web", "branch": "feat/x"}
+    ]);
+    let repos: Vec<poimen_client::protocol::SpaceRepo> =
+        serde_json::from_value(wire.clone()).unwrap();
+    let request = LayoutRequest {
+        repos: &repos,
+        ..layout_request("/t/x", None, None)
+    };
+    backend.create_space_with_layout(request).unwrap().unwrap();
+    assert_eq!(params_of(&log, "space.create")["repos"], wire);
+
+    let layout: SpaceList = serde_json::from_value(json!({"spaces": [
+        {"id": "s1", "name": "x", "cwd": "/t/x", "repos": wire},
+        {"id": "s2", "name": "plain", "cwd": "/work/plain"}
+    ], "tabs": []}))
+    .unwrap();
+    let snapshot = serde_json::to_value(map_snapshot(&layout, &[])).unwrap();
+    assert_eq!(snapshot["spaces"][0]["repos"], wire);
+    assert_eq!(snapshot["spaces"][1].get("repos"), None);
+}
+
 pub(super) fn layout_request<'a>(
     cwd: &'a str,
     decision: Option<&'a trust::Decision>,
@@ -54,6 +80,7 @@ pub(super) fn layout_request<'a>(
         command,
         env: None,
         status: None,
+        repos: &[],
     }
 }
 

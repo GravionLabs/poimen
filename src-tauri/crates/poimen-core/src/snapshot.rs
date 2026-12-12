@@ -86,6 +86,9 @@ pub struct Space {
     /// The rank within the lane on its server, lowest first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status_order: Option<u64>,
+    /// The repositories of a multi-repo task (#1907, ADR 0029); absent for any other space.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<poimen_protocol::SpaceRepo>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

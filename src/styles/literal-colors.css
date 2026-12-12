@@ -1,6 +1,6 @@
 /*
  * The literal colors the app defines because Helix has no token for them (#1367): the status bar tones
- * of helix-desktop 22.6 (22.9 falls back to its muted palette, #1360) and the terminal palette of
+ * of the helix-app frame (its own fallback is a muted palette, #1360) and the terminal palette of
  * xterm.js (light and dark; a terminal color scheme is data, not themed chrome). The only file of
  * the app styles that scripts/lint/helix-allow.json lets use hex colors; `src/styles.css` is linted.
  */

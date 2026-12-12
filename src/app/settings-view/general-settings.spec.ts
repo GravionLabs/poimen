@@ -8,7 +8,7 @@ import {
   hxFilterSettings,
   type HxActionSettingItem,
   type HxCustomSettingItem,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";

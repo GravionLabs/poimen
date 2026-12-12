@@ -27,7 +27,9 @@ pub mod report;
 mod run_command;
 mod schedule;
 mod scripts;
+mod space_create;
 mod space_issue;
+mod space_repo;
 mod space_status;
 mod space_trust;
 pub mod status;
@@ -56,7 +58,9 @@ pub use repo_list::*;
 pub use run_command::*;
 pub use schedule::*;
 pub use scripts::*;
+pub use space_create::SpaceCreate;
 pub use space_issue::SpaceIssue;
+pub use space_repo::SpaceRepo;
 pub use space_status::{LANE_ID_MAX, SpaceSetStatus, is_lane_id};
 pub use space_trust::*;
 pub use status::*;
@@ -392,6 +396,9 @@ pub struct Space {
     /// The rank within the lane on this server, lowest first; set with `status`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_order: Option<u64>,
+    /// The repositories of a multi-repo task (#1907, ADR 0029, additive); absent for any other space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<SpaceRepo>,
 }
 
 /// The ratio a split gets when `tab.split` names none.
@@ -812,61 +819,6 @@ pub struct EventsSubscribe {
     /// an app that can be asked. A machine's link does not set it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confirms: bool,
-}
-
-/// `space.create`. With `layout` (the default) the server resolves the layout of `cwd` (project
-/// file, deprecated layout file, space template, `spaces.layout` of the user config, built-in
-/// default), asks for trust in the project file when it has commands and builds the tabs and
-/// splits itself; `layout: false` creates an empty space (the protocol 4 behavior).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpaceCreate {
-    pub name: String,
-    pub cwd: String,
-    #[serde(default = "yes")]
-    pub layout: bool,
-    /// The user's answer to a `trust_required` result; absent on the first send.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trust: Option<TrustAnswer>,
-    /// Replaces the command of the layout's root pane (a task's command); typed into its shell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-    /// Extra environment, added after the server's own variables (`POIMEN_SOCKET`, `POIMEN_TERMINAL_ID` stay).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-    /// The issue the new space is linked to (#1478, additive); an older server ignores it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<SpaceIssue>,
-    /// The lane the new space starts in (#1374, a lane id); an older server ignores it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
-}
-
-fn yes() -> bool {
-    true
-}
-
-impl SpaceCreate {
-    /// A space without terminals.
-    pub fn empty(name: impl Into<String>, cwd: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            cwd: cwd.into(),
-            layout: false,
-            trust: None,
-            command: None,
-            env: BTreeMap::new(),
-            issue: None,
-            status: None,
-        }
-    }
-
-    /// A space with the resolved layout, without a trust answer yet.
-    pub fn with_layout(name: impl Into<String>, cwd: impl Into<String>) -> Self {
-        Self {
-            layout: true,
-            ..Self::empty(name, cwd)
-        }
-    }
 }
 
 /// A `space.create` that created the space.
