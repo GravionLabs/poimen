@@ -1,5 +1,6 @@
 // The first start (#1443, ADR 0022) on the fake variant: no saved UI state, so setup opens by itself.
 import { expect, test, type Page } from "@playwright/test";
+import { expectAccessible } from "./a11y";
 import { EMPTY_SNAPSHOT, startup } from "./fake-base";
 import { calls, expectNoFailures, openFake } from "./support";
 
@@ -35,6 +36,7 @@ test.describe("first start", () => {
     await expect(dialog.getByText("gh auth login")).toBeVisible();
     // The hooks dialog stays away: the integrations step makes the offer.
     await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expectAccessible(page, "first-run-setup");
 
     const next = dialog.getByRole("button", { name: "Next", exact: true });
     await next.click();
