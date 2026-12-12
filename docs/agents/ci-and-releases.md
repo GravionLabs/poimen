@@ -45,7 +45,14 @@ Read the ADRs that bind your change before you make it.
   `macos-signing.sh sign-binaries <dir>` (#1015) signs and notarizes bare binaries with the same secrets, for the macOS server archive (#1839).
   A stable release without them fails, rc/beta/fork builds are unsigned with a warning.
 - Path rules (#1022): `scripts/changed-paths.json` (`frontend`, `rust`, `rustAll` regexes) is read by the `changes` job (`node scripts/check-changed.mjs --github-output <base sha>`) and by `pnpm check:changed [base]` (default `origin/release/next`; changes since the merge base, uncommitted and untracked files included).
-  It runs ratchets, the frontend steps when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate).
+  It runs ratchets, `pnpm check`, `lint`, `format:check` and the related specs when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate).
+  Related specs (#1922): `vitest related` over the changed frontend files; a changed `.html` or `.css` stands for the `.ts` files beside it that load it.
+  The `testsAll` paths (`package.json`, the lockfile, `tsconfig*.json`, `vitest.*`) run the full suite.
+  `--all` runs every area whatever changed, with the full suite and `pnpm build`.
+  Only CI finds these failures (the build and the full suite run there):
+  a failure of `ng build` that `ngc --noEmit` misses (bundling, budgets);
+  a spec that reads a file instead of importing it (`readFileSync` of a template, stylesheet, JSON or `package.json`: the contrast, lint and usage specs), when only that file changed;
+  a spec that reached a deleted or renamed file in a way `ngc` and `tsc` do not check.
   A pass prints one line (the steps that ran and the skipped ones).
   A failure prints the captured output of the failed step only, under a header with its exit code.
   `--verbose` streams every step as it runs.

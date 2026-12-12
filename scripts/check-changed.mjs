@@ -1,5 +1,6 @@
 // `pnpm check:changed [base]` runs the checks the changed paths need. The path rules are in scripts/changed-paths.json,
 // which the `changes` job of .github/workflows/ci.yml reads too (`--github-output`).
+// The frontend runs only the specs related to the changed files and no build; `--all` runs everything.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +18,7 @@ export function loadRules(file = path.join(root, "scripts", "changed-paths.json"
     rust: compile(json.rust),
     rustAll: compile(json.rustAll),
     compat: compile(json.compat ?? []),
+    testsAll: compile(json.testsAll),
   };
 }
 
@@ -71,13 +73,63 @@ export function select(files, rules, deps) {
   };
 }
 
-/** The steps to run and the ones to skip, as { name, cmd, args } and { name, reason }. */
-export function plan(selection) {
+/** The component sources that load a template or stylesheet: the `.ts` files beside it that name it. */
+function componentsOf(file, base) {
+  const dir = path.posix.dirname(file);
+  const abs = path.join(base, dir);
+  if (!fs.existsSync(abs)) return [];
+  const url = `./${path.posix.basename(file)}`;
+  return fs
+    .readdirSync(abs)
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".spec.ts"))
+    .filter((name) => fs.readFileSync(path.join(abs, name), "utf8").includes(url))
+    .map((name) => `${dir}/${name}`);
+}
+
+/**
+ * The arguments of `vitest related` for the changed files. Templates and stylesheets are not in the import graph
+ * (vitest.config.mts inlines a template), so they stand for the components that load them. Deleted files are left out.
+ */
+export function relatedSources(files, rules, base = root) {
+  const sources = new Set();
+  for (const file of files) {
+    if (!matches(rules.frontend, [file])) continue;
+    if (/\.(html|css)$/.test(file)) {
+      for (const source of componentsOf(file, base)) sources.add(source);
+    } else if (fs.existsSync(path.join(base, file))) sources.add(file);
+  }
+  return [...sources].sort();
+}
+
+function testStep(files, rules, base) {
+  if (matches(rules.testsAll, files)) return { name: "pnpm test", cmd: "pnpm", args: ["test"] };
+  const sources = relatedSources(files, rules, base);
+  if (sources.length === 0) return null;
+  return {
+    name: `vitest related (${sources.length} file(s))`,
+    cmd: "pnpm",
+    args: ["exec", "vitest", "related", "--run", "--passWithNoTests", ...sources],
+  };
+}
+
+/**
+ * The steps to run and the ones to skip, as { name, cmd, args } and { name, reason }.
+ * `files` are the changed files; `all` runs every area with the full suite and the build.
+ */
+export function plan(selection, { files = [], rules, all = false, base = root } = {}) {
   const ran = [{ name: "ratchets", cmd: "pnpm", args: ["ratchets"] }];
   const skipped = [];
-  if (selection.frontend) {
-    for (const s of ["check", "lint", "format:check", "test", "build"]) {
+  if (all || selection.frontend) {
+    for (const s of ["check", "lint", "format:check"]) {
       ran.push({ name: `pnpm ${s}`, cmd: "pnpm", args: [s] });
+    }
+    if (all) {
+      for (const s of ["test", "build"]) ran.push({ name: `pnpm ${s}`, cmd: "pnpm", args: [s] });
+    } else {
+      const tests = testStep(files, rules, base);
+      if (tests) ran.push(tests);
+      else skipped.push({ name: "tests", reason: "no changed file a spec can import" });
+      skipped.push({ name: "pnpm build", reason: "CI builds; --all runs it here" });
     }
   } else {
     skipped.push({
@@ -183,7 +235,13 @@ function main(argv) {
   }
   const base = args[0] ?? "origin/release/next";
   const files = changedFiles(base);
-  const { ran, skipped } = plan(select(files, rules, deps));
+  const all = argv.includes("--all");
+  const selection = select(files, rules, deps);
+  if (all) {
+    selection.crates = [...deps.keys()].sort();
+    selection.rust = true;
+  }
+  const { ran, skipped } = plan(selection, { files, rules, all });
   if (argv.includes("--dry-run")) {
     console.log(`check:changed against ${base}: ${files.length} changed file(s)`);
     for (const s of skipped) console.log(`skip  ${s.name}: ${s.reason}`);
