@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use poimen_client::transport::Conn;
 use poimen_protocol::host::{
@@ -24,13 +24,10 @@ use poimen_protocol::host::{
 
 /// More than the host's client queue (1024 records of at most 16 KiB) and its 1 MiB ring.
 const FLOOD: usize = 24 * 1024 * 1024;
-/// How long the client does not read: the host's queue fills, but its write timeout (5 s) does
-/// not pass.
-const STALL: Duration = Duration::from_secs(2);
 const WAIT: Duration = Duration::from_secs(60);
 
 struct Host {
-    _dir: ServerDir,
+    dir: ServerDir,
     endpoint: PathBuf,
     process: Child,
 }
@@ -77,7 +74,7 @@ fn start(name: &str, script: &str) -> Host {
         "{line:?}"
     );
     Host {
-        _dir: dir,
+        dir,
         endpoint,
         process,
     }
@@ -159,13 +156,44 @@ fn alive(pid: u32) -> bool {
         .success()
 }
 
-/// The child floods the PTY with exactly `FLOOD` bytes (no echo, no output processing) once it
-/// reads a line, then prints the next line it reads and the PTY size.
+/// The child floods the PTY in the background with exactly `FLOOD` bytes (no echo, no output
+/// processing) once it reads a line. Meanwhile it reads the next line and writes it with the PTY
+/// size to the FIFO `reply` (not the PTY, so the test sees it without reading the stream). Then
+/// it waits for the flood, prints `end` and reads one more line.
 fn flood_script() -> String {
     format!(
-        "stty -echo -opost; echo ready; read go; yes 0123456789abcdef | head -c {FLOOD}; \
-         read x; echo; echo \"got-$x\"; stty size; echo end"
+        "stty -echo -opost; mkfifo reply; echo ready; read go; \
+         (yes 0123456789abcdef | head -c {FLOOD}) & \
+         read x; echo \"got-$x $(stty size)\" > reply; wait; echo end; read y"
     )
+}
+
+/// Reads the line the child writes to its FIFO `reply`; on a thread, so a test never hangs.
+fn reply(host: &Host) -> String {
+    let path = host.dir.join("reply");
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let read = std::fs::File::open(path).map(|f| BufReader::new(f).read_line(&mut line));
+        let _ = tx.send(read.map(|_| line));
+    });
+    rx.recv_timeout(WAIT)
+        .expect("no reply in time")
+        .expect("reading the reply")
+}
+
+/// Sends `go`, then a resize and a line, and returns the child's reply to them. The client reads
+/// nothing past `ready` meanwhile, and the flood cannot end before it does: more than the host's
+/// queue, its socket and the PTY hold. So the input and the resize reach the terminal while
+/// the client is behind, and the host does not drop it.
+fn stall_and_reply(host: &Host, client: &Client) -> String {
+    client.input("go\n");
+    client.send(&ClientMessage::Resize {
+        cols: 100,
+        rows: 30,
+    });
+    client.input("later\n");
+    reply(host)
 }
 
 /// #1882: before, a full queue dropped the client and the records past the ring were lost.
@@ -173,14 +201,8 @@ fn flood_script() -> String {
 fn a_client_that_stops_reading_still_gets_every_record_and_input_and_resize_go_on() {
     let host = start("flood", &flood_script());
     let (mut client, before) = Client::attach(&host);
-    client.input("go\n");
-    thread::sleep(STALL);
-    // The host waits for this client now; input and a resize still reach the terminal.
-    client.input("later\n");
-    client.send(&ClientMessage::Resize {
-        cols: 100,
-        rows: 30,
-    });
+    assert_eq!(stall_and_reply(&host, &client), "got-later 30 100\n");
+    client.input("bye\n");
     let after = client.read_while(|r| !r.exit);
 
     assert!(after.exit, "the stream ended without exit");
@@ -194,24 +216,18 @@ fn a_client_that_stops_reading_still_gets_every_record_and_input_and_resize_go_o
     let flood = &bytes[start..start + FLOOD];
     let expected = b"0123456789abcdef\n".iter().copied().cycle().take(FLOOD);
     assert!(flood.iter().copied().eq(expected), "the flood is not whole");
-    assert!(
-        text[start + FLOOD..].ends_with("\ngot-later\n30 100\nend\n"),
-        "{:?}",
-        &text[start + FLOOD..]
-    );
+    assert_eq!(&text[start + FLOOD..], "end\n");
 }
 
 #[test]
 fn kill_ends_the_terminal_while_the_host_waits_for_its_client() {
     let host = start("floodkill", &flood_script());
-    let (client, read) = Client::attach(&host);
+    let (mut client, read) = Client::attach(&host);
     let child = read.child_pid.expect("child pid");
-    client.input("go\n");
-    thread::sleep(STALL);
+    assert_eq!(stall_and_reply(&host, &client), "got-later 30 100\n");
     client.send(&ClientMessage::Kill);
-    let started = Instant::now();
-    while alive(child) && started.elapsed() < Duration::from_secs(10) {
-        thread::sleep(Duration::from_millis(50));
-    }
+    // The child reads one more line after the flood and gets none: only the kill ends it.
+    let after = client.read_while(|r| !r.exit);
+    assert!(after.exit, "the stream ended without exit");
     assert!(!alive(child), "the child outlived the kill");
 }
