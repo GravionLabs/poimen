@@ -215,8 +215,11 @@ The stdio bridge copies bytes unchanged (`docs/protocol.md`, "Remote hosts: `poi
 
 Finding: a flood above 64 MiB in one terminal loses output in the stream, with the four runs of 100 MiB losing 22 to 28 MB and the run at load 9 about 12 MB.
 The records keep a contiguous `seq`, nothing detaches, and the stream announces the loss with `[poimen: earlier output lost, ...]` lines (2 to 3 in the runs that counted them); the server's log shows no entry.
-The likely path is `host.rs` `QUEUE_BYTES` (64 MiB): past it the reader waits, the host drops the connection, and the reattach replays only the host's 1 MiB ring, so the rest is reported as a gap; the trigger (the reader getting more than 64 MiB ahead of the grid) is inferred from the size threshold and not traced.
-A separate bug report is needed; this section does not fix it.
+Cause, traced in #1882: past `QUEUE_BYTES` (64 MiB) in `poimen-server/src/host.rs` the server's reader stops reading, the host's writer blocks on the socket, its queue of `CLIENT_QUEUE` records fills, and `State::send` in `poimen-pty-host/src/lib.rs` dropped the client on a full queue; the reattach replays only the 1 MiB ring, so the rest was a gap.
+The test `poimen-pty-host/tests/backpressure.rs` shows it: against the old host the stalled client's connection is shut down (broken pipe) before it reads again.
+Fix (#1882): a full queue puts records in the client's backlog (`Client::backlog`), the PTY reader waits while the backlog is not empty (`read_output`, the state lock released, so input, resize and kill go on), the writer moves the backlog up (`Shared::refill`), and the exit report waits for a reader that waits for its client (`Shared::wait_drained`).
+A remaining loss (a host before #1882, a host without a server) is logged by `Feed::lost` in `server.log`: `terminal <id>: output lost, records <from> to <to> ...`.
+After the fix, 100 MiB at load 11 to 13: three runs over the Unix socket at 17.6 to 18.3 MiB/s and one through `poimen-server stdio` at 16.3 MiB/s, each 104 857 600 of 104 857 600 bytes, no gap marker.
 
 Share of base64 and JSON in the CPU: estimated, not profiled.
 `perf` cannot sample on this machine (`/proc/sys/kernel/perf_event_paranoid` is 4 and the user has no `CAP_PERFMON`), so the share comes from timing the codec alone with the repository's own functions: `encode_bytes`, `decode_bytes`, `parse_host_line` and the `Event` serde, on 100 MiB in 16 KiB records (the host's read size), four runs.
