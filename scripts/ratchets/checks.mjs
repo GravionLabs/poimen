@@ -1,5 +1,5 @@
-// The ratchets: each measures the repository and returns a Map of key to count. `fixed` ratchets have no baseline:
-// any entry fails.
+// The rules of the ratchets: each measures the repository and returns a Map of key to count. A
+// check-<name>-ratchet.mts script runs one.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -418,65 +418,85 @@ export function sentenceLines(root, files = tracked(root)) {
   return map;
 }
 
-export const RATCHETS = [
-  {
-    name: "max-lines",
-    measure: maxLines,
-    fix: "split the file; do not raise the baseline",
-  },
-  {
-    name: "test-patterns",
-    measure: testPatterns,
-    fix: "wait on a condition, not on time; give a skipped test an issue number (#123)",
-  },
-  {
-    name: "test-temp-dirs",
-    measure: tempDirLeaks,
-    fix: "create the directory with tempfile::TempDir (ServerDir when a server runs in it) and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
-  },
-  {
-    name: "doc-paths",
-    measure: docPaths,
-    fix: "correct the path in AGENTS.md or docs/agents/",
-  },
-  {
-    name: "agents-md-size",
-    measure: agentsMdSize,
-    fixed: true,
-    fix: "move text to docs/agents/<area>.md",
-  },
-  {
-    name: "deny-exceptions",
-    measure: denyExceptions,
-    fixed: true,
-    fix: 'give the exception in src-tauri/deny.toml a reason with "expires YYYY-MM-DD" in the future, or remove it',
-  },
-  {
-    name: "demo-answers",
-    measure: demoAnswers,
-    fix: "answer it in src/demo/poimen/demo.ts",
-  },
-  {
-    name: "tui-join",
-    measure: tuiJoins,
-    fixed: true,
-    fix: "join the TUI thread with common::join_within (poimen-console/tests/common/mod.rs), so a TUI that does not end fails with its screen instead of hanging",
-  },
-  {
-    name: "test-server-start",
-    measure: testServerStarts,
-    fixed: true,
-    fix: "never start or stop the real server in a test: use a fake Runner, or serve your own server in a ServerDir",
-  },
-  {
-    name: "css-class-assertions",
-    measure: cssClassAssertions,
-    fix: "assert what the user sees or can do (role, accessible name, text, a click effect), not a CSS class",
-  },
-  {
-    name: "sentence-lines",
-    measure: sentenceLines,
-    fixed: true,
-    fix: "put each sentence on its own line (the rendered text does not change)",
-  },
-];
+const APP_FILE = /^src\/app\/.*(?<!\.spec)\.(html|ts)$/;
+const APP_TS = /^src\/app\/.*(?<!\.spec)\.ts$/;
+const SIDEBAR_TEMPLATE = /^src\/app\/sidebar\/.*\.html$/;
+
+/** A Map of the files that match `pattern` and have a count above zero. */
+function countFiles(root, files, pattern, count) {
+  const map = new Map();
+  for (const file of files) {
+    if (!pattern.test(file)) continue;
+    const n = count(read(root, file));
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+const matches = (text, pattern) => (text.match(pattern) ?? []).length;
+
+/** `<button>` without hx-button or hx-list-row, also one built with createElement. */
+export const countRawButtons = (text) =>
+  (text.match(/<button\b[^>]*>/g) ?? []).filter((tag) => !/\bhx-(button|list-row)\b/.test(tag))
+    .length + matches(text, /createElement\(["']button["']\)/g);
+
+export function rawButtons(root, files = tracked(root)) {
+  return countFiles(root, files, APP_TS, countRawButtons);
+}
+
+export function nativeSelects(root, files = tracked(root)) {
+  return countFiles(root, files, APP_TS, (text) =>
+    matches(text, /<select[\s>]|createElement\(["']select["']\)/g),
+  );
+}
+
+/** `title=` as an attribute, not as an object key or a property (`title: "x"`, `.title`). */
+export const countTitles = (text) =>
+  matches(text, /(?<![\w.-])(?:\[title\]|\[attr\.title\]|title)=["{]/g);
+
+export function titleAttributes(root, files = tracked(root)) {
+  return countFiles(root, files, APP_FILE, countTitles);
+}
+
+export function handBuiltRows(root, files = tracked(root)) {
+  return countFiles(root, files, SIDEBAR_TEMPLATE, (text) =>
+    matches(text, /role="(treeitem|option)"/g),
+  );
+}
+
+const VENDORED = ["run-ratchets.mts", "baseline.mts"];
+const VENDOR_END = "// end of vendor header\n";
+
+/**
+ * What differs between the vendored files in `dir` and those of the first directory of `installed` that exists,
+ * one line per file. Empty when none exists.
+ */
+export function vendorDifferences(dir, installed) {
+  const skill = installed.find((d) => fs.existsSync(d));
+  if (!skill) return [];
+  const found = [];
+  for (const name of VENDORED) {
+    const source = path.join(skill, name);
+    if (!fs.existsSync(source)) {
+      found.push(`${name}: not in the skill (${source})`);
+      continue;
+    }
+    const text = read(dir, name);
+    const at = text.indexOf(VENDOR_END);
+    if (at < 0) {
+      found.push(`${name}: no vendor header`);
+      continue;
+    }
+    const ours = text.slice(at + VENDOR_END.length).split("\n");
+    const theirs = fs.readFileSync(source, "utf8").split("\n");
+    const length = Math.max(ours.length, theirs.length);
+    for (let i = 0; i < length; i += 1) {
+      if (ours[i] === theirs[i]) continue;
+      found.push(
+        `${name} differs from ${source} at its line ${i + 1}: vendored ${JSON.stringify(ours[i] ?? "")}, skill ${JSON.stringify(theirs[i] ?? "")}`,
+      );
+      break;
+    }
+  }
+  return found;
+}

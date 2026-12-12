@@ -41,7 +41,7 @@
     </hx-field>
   }
   @if (ui.panelTab() === "events" && spaceRuns().length) {
-    <!-- A native select: hx-select has no option groups (ui/select-usage.spec.ts). -->
+    <!-- A native select: hx-select has no option groups (scripts/lint/helix-allow.json). -->
     <hx-field class="picker">
       <select class="run-picker" aria-label="Run" (change)="pickRun($event)">
         @for (g of groups(); track g.key) {
