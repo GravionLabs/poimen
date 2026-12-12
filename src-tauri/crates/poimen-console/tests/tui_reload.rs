@@ -2,6 +2,7 @@
 //! temporary socket and a temporary home (never the user's server or config). Unix-only.
 #![cfg(unix)]
 
+mod common;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -137,7 +138,7 @@ impl Running {
     }
 
     fn outcome(self) -> Outcome {
-        self.handle.join().unwrap().unwrap()
+        common::join_within(self.handle, &self.screen).unwrap()
     }
 }
 

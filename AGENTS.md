@@ -30,7 +30,6 @@ Read the file before you touch the area.
 
 ## Rules
 
-- **Docs: one sentence per line** in `README.md`, `AGENTS.md` and `docs/agents/` (the rendered text does not change), so two changes to one paragraph do not conflict.
 - **The backend owns state** (`poimen-server`).
   poimen never stores pane state of its own; snapshots from the backend are authoritative and events only invalidate them.
 - **Non-destructive.**
@@ -42,7 +41,7 @@ Read the file before you touch the area.
   Live tests (`#[ignore]`) may list and observe, never control, send input or create panes in the user's session.
 - **Protocol drift.**
   The server protocol is versioned (`PROTOCOL_VERSION`).
-  Keep all wire shapes in the `poimen-protocol` crate, each with a parsing test.
+  Keep all wire shapes in the `poimen-protocol` crate.
 
 ## UI style guide
 
