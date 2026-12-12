@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "ngc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
-    "lint": "oxlint --ignore-pattern \"src/testing/lint-probe/**\" && eslint \"**/*.html\" && stylelint \"src/**/*.css\" --ignore-pattern \"src/testing/lint-probe/**\"",
+    "lint": "oxlint --deny-warnings --ignore-pattern \"src/testing/lint-probe/**\" && eslint \"**/*.html\" --max-warnings 0 && stylelint \"src/**/*.css\" --max-warnings 0 --ignore-pattern \"src/testing/lint-probe/**\"",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "check:changed": "node scripts/check-changed.mjs",
