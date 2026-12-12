@@ -9,7 +9,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CRATES_DIR = "src-tauri/crates/";
 const APP_CRATE = "poimen-app";
 
-export function loadRules(file = path.join(root, "scripts", "changed-paths.json")) {
+export function loadRules(
+  file = path.join(root, "scripts", "changed-paths.json"),
+) {
   const json = JSON.parse(fs.readFileSync(file, "utf8"));
   const compile = (list) => list.map((source) => new RegExp(source));
   return {
@@ -20,7 +22,8 @@ export function loadRules(file = path.join(root, "scripts", "changed-paths.json"
   };
 }
 
-const matches = (patterns, files) => files.some((f) => patterns.some((re) => re.test(f)));
+const matches = (patterns, files) =>
+  files.some((f) => patterns.some((re) => re.test(f)));
 
 /** Crate name -> names of the workspace crates it depends on (path dependencies). */
 export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
@@ -31,7 +34,9 @@ export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
     const text = fs.readFileSync(manifest, "utf8");
     deps.set(
       name,
-      [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map((m) => m[1]),
+      [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map(
+        (m) => m[1],
+      ),
     );
   }
   deps.set(APP_CRATE, [...deps.keys()]);
@@ -64,7 +69,11 @@ export function selectCrates(files, rules, deps) {
 
 export function select(files, rules, deps) {
   const crates = selectCrates(files, rules, deps);
-  return { frontend: matches(rules.frontend, files), rust: crates.length > 0, crates };
+  return {
+    frontend: matches(rules.frontend, files),
+    rust: crates.length > 0,
+    crates,
+  };
 }
 
 /** The steps to run and the ones to skip, as { name, cmd, args } and { name, reason }. */
@@ -84,11 +93,24 @@ export function plan(selection) {
   if (selection.rust) {
     const pkgs = selection.crates.flatMap((c) => ["-p", c]);
     const cwd = "src-tauri";
-    ran.push({ name: "cargo fmt --check", cmd: "cargo", args: ["fmt", "--check"], cwd });
+    ran.push({
+      name: "cargo fmt --check",
+      cmd: "cargo",
+      args: ["fmt", "--check"],
+      cwd,
+    });
     ran.push({
       name: `cargo clippy (${selection.crates.join(", ")})`,
       cmd: "cargo",
-      args: ["clippy", ...pkgs, "--all-targets", "--locked", "--", "-D", "warnings"],
+      args: [
+        "clippy",
+        ...pkgs,
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+      ],
       cwd,
     });
     ran.push({
@@ -98,7 +120,10 @@ export function plan(selection) {
       cwd,
     });
   } else {
-    skipped.push({ name: "rust (fmt, clippy, test)", reason: "no rust paths changed" });
+    skipped.push({
+      name: "rust (fmt, clippy, test)",
+      reason: "no rust paths changed",
+    });
   }
   return { ran, skipped };
 }
@@ -117,54 +142,102 @@ export function changedFiles(base) {
   return [...new Set(lines.filter(Boolean))].sort();
 }
 
+/**
+ * Runs one step. Quiet (the default): stdout and stderr are captured and returned, so a passing step prints nothing.
+ * Verbose: the output streams as it is produced and `output` is empty.
+ */
+export function runStep(step, { verbose = false } = {}) {
+  const r = spawnSync(step.cmd, step.args, {
+    cwd: step.cwd ? path.join(root, step.cwd) : root,
+    stdio: verbose ? "inherit" : "pipe",
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  const output = verbose
+    ? ""
+    : `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `${r.error.message}\n` : ""}`;
+  return { status: r.status ?? 1, output };
+}
+
+/**
+ * Runs the steps in order and stops at the first failure.
+ * Returns { done: names of the passed steps, failed: { step, status, output } | null }.
+ */
+export function runSteps(
+  steps,
+  { verbose = false, run = runStep, log = () => {} } = {},
+) {
+  const done = [];
+  for (const step of steps) {
+    if (verbose) log(`\n> ${step.name}`);
+    const { status, output } = run(step, { verbose });
+    if (status !== 0) return { done, failed: { step, status, output } };
+    done.push(step.name);
+  }
+  return { done, failed: null };
+}
+
 function main(argv) {
   const args = argv.filter((a) => !a.startsWith("--"));
   const rules = loadRules();
   const deps = crateDeps();
   if (argv.includes("--github-output")) {
     // CI: `changes` job. Not a pull request or no base: everything runs (decided in the workflow).
-    const files = execFileSync("git", ["diff", "--name-only", args[0], "HEAD"], {
-      cwd: root,
-      encoding: "utf8",
-    })
+    const files = execFileSync(
+      "git",
+      ["diff", "--name-only", args[0], "HEAD"],
+      {
+        cwd: root,
+        encoding: "utf8",
+      },
+    )
       .split("\n")
       .filter(Boolean);
     console.log(files.join("\n"));
     const s = select(files, rules, deps);
     const compat = matches(rules.compat, files);
-    const out = [`frontend=${s.frontend}`, `rust=${s.rust}`, `compat=${compat}`].join("\n") + "\n";
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+    const out =
+      [`frontend=${s.frontend}`, `rust=${s.rust}`, `compat=${compat}`].join(
+        "\n",
+      ) + "\n";
+    if (process.env.GITHUB_OUTPUT)
+      fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
     else process.stdout.write(out);
     return 0;
   }
   const base = args[0] ?? "origin/release/next";
   const files = changedFiles(base);
   const { ran, skipped } = plan(select(files, rules, deps));
-  console.log(`check:changed against ${base}: ${files.length} changed file(s)`);
-  for (const s of skipped) console.log(`skip  ${s.name}: ${s.reason}`);
-  for (const s of ran) console.log(`run   ${s.name}`);
-  if (argv.includes("--dry-run")) return 0;
-  const done = [];
-  for (const step of ran) {
-    console.log(`\n> ${step.name}`);
-    const r = spawnSync(step.cmd, step.args, {
-      cwd: step.cwd ? path.join(root, step.cwd) : root,
-      stdio: "inherit",
-      shell: process.platform === "win32",
-    });
-    if (r.status !== 0) {
-      console.log(`\nFAILED ${step.name}`);
-      console.log(`ran: ${done.join(", ") || "-"}`);
-      console.log(`skipped: ${skipped.map((s) => s.name).join(", ") || "-"}`);
-      return r.status ?? 1;
-    }
-    done.push(step.name);
+  if (argv.includes("--dry-run")) {
+    console.log(
+      `check:changed against ${base}: ${files.length} changed file(s)`,
+    );
+    for (const s of skipped) console.log(`skip  ${s.name}: ${s.reason}`);
+    for (const s of ran) console.log(`run   ${s.name}`);
+    return 0;
   }
-  console.log(`\nran: ${done.join(", ")}`);
-  console.log(`skipped: ${skipped.map((s) => `${s.name} (${s.reason})`).join(", ") || "-"}`);
-  return 0;
+  const verbose = argv.includes("--verbose");
+  const { done, failed } = runSteps(ran, { verbose, log: console.log });
+  const skippedNames = skipped.map((s) => s.name).join(", ") || "-";
+  if (!failed) {
+    // A pass prints one line: the steps that ran and the ones skipped.
+    console.log(
+      `check:changed ok against ${base} (${files.length} changed file(s)); ran: ${done.join(", ") || "-"}; skipped: ${skippedNames}`,
+    );
+    return 0;
+  }
+  const { step, status, output } = failed;
+  console.log(`\nFAILED ${step.name} (exit ${status})`);
+  if (!verbose && output)
+    process.stdout.write(output.endsWith("\n") ? output : `${output}\n`);
+  console.log(`ran: ${done.join(", ") || "-"}`);
+  console.log(`skipped: ${skippedNames}`);
+  return status;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   process.exit(main(process.argv.slice(2)));
 }
