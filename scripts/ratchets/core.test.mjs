@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  agentsMdSize,
   answeredCommands,
   countTestPatterns,
   denyExceptionProblems,
@@ -73,6 +74,17 @@ test("a fixed ratchet ignores a baseline", () => {
     { dir },
   );
   assert.equal(r.ok, false);
+});
+
+test("AGENTS.md of 8000 characters passes, of 8001 fails", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
+  const file = path.join(dir, "AGENTS.md");
+  // A multibyte character: the limit counts characters, not bytes.
+  fs.writeFileSync(file, "→".repeat(8000));
+  assert.deepEqual(agentsMdSize(dir), map({}));
+  fs.writeFileSync(file, "→".repeat(8001));
+  assert.deepEqual(agentsMdSize(dir), map({ "AGENTS.md characters (limit 8000)": 8001 }));
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("test patterns count waits and unnumbered skips", () => {

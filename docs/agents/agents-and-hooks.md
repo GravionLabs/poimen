@@ -4,6 +4,22 @@ Agent status hooks, integrations, harnesses and agent actions.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0005](../adr/0005-github-views-and-agent-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
+- [ADR 0014](../adr/0014-hibernate-idle-agents.md): hibernate idle agents, off by default.
+- [ADR 0022](../adr/0022-first-run-setup-without-network-calls.md): first-run setup: skippable local steps, no network call of its own.
+- [ADR 0026](../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
+- [ADR 0027](../adr/0027-remove-the-worktrees-of-finished-workers.md): remove the worktrees of finished workers, only those `start_agent` created, never forced.
+- [ADR 0029](../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
+- [ADR 0031](../adr/0031-accounts-per-agent-provider.md): accounts per agent provider: a config directory per account, no token.
+- [ADR 0033](../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.
+- [ADR 0034](../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+
+## Notes
+
 - Settings › Backend › Server (#845): a table Agent / CLI / Hooks / MCP / Action (`settings-view/backend-settings.html`, template `hookTable`); states are `hx-tag`s with tone and a glyph (`stateTag`), the action is named by `installAction` (Repair, Install hooks, Add MCP server, Install hooks and MCP; none for `unknown` or an agent whose CLI `get_harnesses` does not report), progress and errors per agent in `HooksOffer.installing`/`errors`; above it the server version, state, socket (`server_socket_path`) and "Restart server…" (`ServerRestart.askRestart`).
 - `src-tauri/src/hooks.rs`: agent hooks of the poimen backend: `hooks_status` / `hooks_install` run the bundled `poimen-server integration status|install claude|copilot` through an `Exec` trait (faked in tests; tests never run the binary or touch real settings).
   Frontend `core/hooks-offer.ts` (offer once the backend runs, "Not now" in `core/ui-state.ts`) and `src/app/hooks-dialog/`.

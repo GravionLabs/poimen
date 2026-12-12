@@ -4,6 +4,16 @@ The Changes tab, line comments, findings and fetch/pull.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0023](../adr/0023-space-panel-on-the-right-beside-the-pane-editor.md): space panel on the right (Files, Changes, Checks) beside the pane editor.
+- [ADR 0024](../adr/0024-edit-files-in-poimen-with-codemirror-6.md): edit files with CodeMirror 6: explicit save, writes only inside space directories.
+- [ADR 0029](../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
+
+## Notes
+
 - `src-tauri/src/changes.rs`: read-only backend of the Changes view: `changes_list(dir, scope)` (`base`: working tree against `git merge-base HEAD <base>`; `uncommitted`: against `HEAD`; files with status, rename source, counts from `--numstat -z`, binary flag, untracked from `ls-files --others`) and `changes_file(dir, scope, path)` (old and new text for the merge view; `binary`; `large` above the soft limit (more than 5 000 changed lines or 256 KiB, constants `LARGE_*`) with only the counts until `force` is passed ("Load diff", #1037); `too_large` over the hard limit (120 000 changed lines or 1 MiB) never offered; both are checked on the numstat numbers and the file size before content is read).
   `git::base_ref(dir)` (`origin/release/next`, else `origin/HEAD`, never fetches) is shared with `worktree.rs`; without a base the comparison is against `HEAD`.
   `dir` is validated like `create_space` (`spaces::resolve_dir`, inside a repository).
