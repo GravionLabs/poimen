@@ -49,7 +49,8 @@ Read the ADRs that bind your change before you make it.
   Backend: `src-tauri/src/setup_checks.rs` (`local_check`: `machine.check` of the local server; `setup_agents`: the detection of `seed_space_defaults` and the seeded `spaces.layout` per agent; `templates::is_seeded_layout` also accepts the reordered layouts the agent step writes).
   Reopen: palette "Open Setup", Settings › General › Setup, native menu Help › Open Setup (#1445; `src-tauri/src/app_menu.rs`, item ids are the palette command ids and reach `App.run` as `menu` events).
   e2e: `e2e/onboarding.spec.ts`.
-- Start page (#1444): `start-page/` (`app-start-page`) fills the editor area when the first snapshot is read (`SpacesStore.loaded`), neither this Mac nor a machine has a space and no tab is open. "Add repository…" picks a directory and opens the space dialog on it, "Start task from issue…" picks one and calls `TaskStarter.start`, "Set up agents" opens Settings, Server (hooks and MCP entry), "Command palette" opens the palette.
+- Start page (#1444): `start-page/` (`app-start-page`) fills the editor area when the first snapshot is read (`SpacesStore.loaded`), neither this Mac nor a machine has a space and no tab is open.
+  "Add repository…" picks a directory and opens the space dialog on it, "Start task from issue…" picks one and calls `TaskStarter.start`, "Set up agents" opens Settings, Server (hooks and MCP entry), "Command palette" opens the palette.
   The sidebar says "No spaces yet" without local spaces and "No matching spaces" only when the filter hides all of them.
 - Tab order in the sidebar: `UiState.tabOrder` (`tab_id`s per `space_id`, `core/ui-state.ts`) is the user's order of the tabs of a space; `orderTabs` (ids of the order first, new tabs by number) is applied in `buildTree`/`buildSpaces` of `core/snapshot.ts`, the only places that list tabs of a space, so pane rows follow it; `SpaceActions.reorderTabs` writes it from a drag in `sidebar`; `spaces-store.ts` prunes closed tabs and spaces on every snapshot read; drag is disabled while a filter is active.
 - `src/`: Angular 22 (standalone components, signals) on helix-ui, built with `@angular/build` (`angular.json`), tested with Vitest.
@@ -127,7 +128,8 @@ The reformat commit of the switch is listed in `.git-blame-ignore-revs` (`git co
   Gear, close, pin, copy path and details are entries of the `…` menu (`sidebar/card-menu.ts`).
   `spaceMenuGroups` (`sidebar/sidebar-menu.ts`) orders the space menu by id in four groups: the actions without a heading (New pane, New space, New worktree space, Resume session), "Repository" (Show changes, Start task, Clean up, Open in editor, Copy path, Change color; "Folder" with only editor and path outside a repository), "Space" (Configure, Rename, Pin, details) and "Close space" alone at the end (#1778).
 - Repository color mark (#1433): a bar (`.repo-mark`) on a card whose space directory has a git `common_dir` (`SpaceNode.repo`; so none outside git and none on a machine's card, whose repos are not read).
-  `core/repo-color.ts` derives it from a hash of the common dir over the six `--origin-<n>` tokens (the same palette as the machine stripe, contrast checked in `sidebar-contrast.spec.ts`); `spaceNodes` puts it in the node, so the card stays pure. "Change color…" of the space menu opens a second menu (`colorGroups`) and writes `repoColors` of the user config (`set_repo_colors`, `src-tauri/src/settings_repo_colors.rs`).
+  `core/repo-color.ts` derives it from a hash of the common dir over the six `--origin-<n>` tokens (the same palette as the machine stripe, contrast checked in `sidebar-contrast.spec.ts`); `spaceNodes` puts it in the node, so the card stays pure.
+  "Change color…" of the space menu opens a second menu (`colorGroups`) and writes `repoColors` of the user config (`set_repo_colors`, `src-tauri/src/settings_repo_colors.rs`).
 - Line 2 (details): chevron, branch (cut in the middle: `middleParts`), directory (only when its last segment differs from the name, cut before the branch), chips right-aligned.
   The chevron and the menu entry hide it per card (`UiState.hiddenDetails`, pruned with closed spaces).
   Hidden, a stub with only the chevron stays so the line can be shown again.
@@ -339,7 +341,8 @@ New and migrated UI builds on these helix primitives (migration: #1354); existin
   The restored-tab notice of the editor area is a toast too.
 - A failed settings write (`SettingsStore.write`, the theme, color scheme and sidebar writers, a rejected value, a settings import or export) sets the inline `writeError` and shows an error toast with the reason; nothing is only logged.
   Export and import results are success toasts.
-- When a toast, an inline state or a notification: [style guide](../STYLEGUIDE.md) (lasting states may also be in the status bar; the notification center is `core/notification-center.ts`). "Fetch all" no longer shows progress lines (a toast per step would pile up), only the summary.
+- When a toast, an inline state or a notification: [style guide](../STYLEGUIDE.md) (lasting states may also be in the status bar; the notification center is `core/notification-center.ts`).
+  "Fetch all" no longer shows progress lines (a toast per step would pile up), only the summary.
 
 ## Loading states (#1041)
 
@@ -402,7 +405,8 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
   `app-pane-editor` (`src/app/pane-editor/`, loaded with `@defer`) exists only while its tab is active; root, expanded folders, file tabs, tree width and scroll per file live in `PaneEditorStates` until the tab closes.
   They are also kept in the UI state (`paneEditors`, `core/pane-editor-layouts.ts`, #1407) and restored once the root is known: a file that no longer exists is dropped, no contents or dirty buffers are stored, the entries of closed panes are pruned on each snapshot (`spaces-store.ts`), and closing the tab forgets the entry.
   The root comes from `fs_pane_root` and is asked again when the pane's `foreground_cwd` or `cwd` change; another answer shows the "The pane now works in X" bar, only "Switch" changes the tree.
-  The active file (`file-view.ts`) is followed through `fs_watch` of its folder, because `preview_watch` has one user per path (the preview tab). "Switch" closes the file tabs, after asking about unsaved ones.
+  The active file (`file-view.ts`) is followed through `fs_watch` of its folder, because `preview_watch` has one user per path (the preview tab).
+  "Switch" closes the file tabs, after asking about unsaved ones.
   The tree is `app-file-tree` (next entry).
   Specs: `pane-editor.spec.ts`, `pane-editor-restore.spec.ts`, `ui-state-pane-editors.spec.ts`, `editor-tabs.spec.ts`, `e2e/pane-editor.spec.ts`.
 - Pane editor files (#1406): file tabs in the generic `tab-bar` (`PaneEditorState.files`; one preview tab per editor, replaced by the next preview unless dirty; double click or an edit pins).
@@ -417,7 +421,8 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
   `UnsavedChanges` releases the writer when its view closes the file; leaving the view for another tab keeps it.
   A clean buffer reloads in place (`SourceView.replacement` keeps cursor and scroll), a dirty one gets the conflict bar in the writer view.
 - File menu (#1426): the context menu belongs to `app-file-tree`, so both trees have it.
-  `app-file-tree-actions` (rendered while the menu or the delete question is open, so the tree alone needs none of its services) holds the entries (`fileMenu`) and the open actions; `tree-editing.ts` takes the name of New File, New Folder and Rename in a row. "Open in pane editor" shows only where the host sets `paneSpace` (the panel): `open-in-pane-editor.ts` takes the active tab's pane first, then any pane of that space whose root holds the file.
+  `app-file-tree-actions` (rendered while the menu or the delete question is open, so the tree alone needs none of its services) holds the entries (`fileMenu`) and the open actions; `tree-editing.ts` takes the name of New File, New Folder and Rename in a row.
+  "Open in pane editor" shows only where the host sets `paneSpace` (the panel): `open-in-pane-editor.ts` takes the active tab's pane first, then any pane of that space whose root holds the file.
   The tree updates from the watch, never by itself.
   Writes: `file_ops.rs` in `changes-and-git.md`.
 - File tree (#1425): `app-file-tree` (`src/app/file-tree/`) is the one tree of ADR 0023, of the Files section and the pane editor; it knows nothing of either.
@@ -443,7 +448,8 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
   A remote space's pins are under `<machine>::<root>` (`pinKey`, #1097).
   Specs: `toolbar.spec.ts`, `scripts-view.spec.ts`, `pinned-scripts-model.spec.ts`, `pinned-scripts.spec.ts` (the service with stubbed entries and runs).
 - Agent board preview (#1371): a click or Enter on a card of `agent-board/` opens `AgentTerminalDialog` (`app-dialog-shell` with `app-terminal-view`, `wanted` = `observe`), never control by itself; "Take control" sets `wanted` to `control` (the view still falls back to its own "Take over" when another client holds it).
-  Closing drops the stream, the terminal keeps running. "Open tab" closes the dialog and emits `paneChosen`.
+  Closing drops the stream, the terminal keeps running.
+  "Open tab" closes the dialog and emits `paneChosen`.
   Opening calls `AgentSeen.acknowledge` (`terminal.mark_seen`).
   The spec replaces `TerminalView` with a stub.
 

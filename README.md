@@ -339,7 +339,8 @@ The Flow tab (live updates without zoom/pan reset, click-to-open, minimap, fit) 
 The GitHub item of the activity bar (or "Open GitHub" in the palette) opens a "Pull requests" tab (ADR 0005, `src-tauri/src/github_pulls.rs`, `src/app/github/`).
 It lists the open pull requests of the GitHub repositories behind the spaces and the explorer roots, read with `gh` (one GraphQL query per repository, answers cached for 30 s): repository, number, title, author, draft, checks (passed / failed / pending), review state, size (+/-) and age.
 Filters: Review requested (me), Mine, All; a repository filter; a text filter over title and number.
-Rows are selected with the checkbox, Shift+click (range) or the keyboard (Up/Down, Space). "Open in browser" opens GitHub links only.
+Rows are selected with the checkbox, Shift+click (range) or the keyboard (Up/Down, Space).
+"Open in browser" opens GitHub links only.
 It refreshes with the Refresh button and when the window regains focus, never faster than every 30 s.
 A repository that cannot be read (for example "Run `gh auth login`") shows its own message; the others are still listed.
 Needs the GitHub CLI.
@@ -484,7 +485,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   Invalid entries warn and are skipped.
   The resolver is `poimen_core::layout::resolve` and `space_layout::inputs`; the server builds every tab (children after their parent) and the app's rebuild reads the same layout.
 - The **Layouts** page of the settings view (#610) edits `layouts[]`: list, new, duplicate, rename and delete (refused, naming the templates, while a template refers to the layout, and refused again by the backend when the config changed meanwhile); the editor takes tabs with nested child tabs (add, move, indent, outdent, delete with its children), per tab one terminal (`command`, `cwd`) or a split tree, and a `place` (`direction`, `of` from the other tabs, `ratio`), with a preview of the spaces tree and of the editor groups.
-  The **Templates** page (the former Spaces page) picks a layout by name. "Save current tab as layout…" in a tab's menu stores the server's tab, its split tree and its child tabs as a new named layout (the server keeps no `place`, so none is written: set it on the Layouts page).
+  The **Templates** page (the former Spaces page) picks a layout by name.
+  "Save current tab as layout…" in a tab's menu stores the server's tab, its split tree and its child tabs as a new named layout (the server keeps no `place`, so none is written: set it on the Layouts page).
   Saves write only `layouts` (comments kept) and a write that changes nothing leaves the file untouched.
 - `machines`: remote machines (ADR 0008), an array of `{ "name", "ssh", "reposDir"?, "serverPath"? }`.
   `name` is required and unique; `ssh` is the target as in `~/.ssh/config` (a `Host` alias or `user@host`, one word, not an option); `reposDir` is where repositories live on the machine, with `{owner}` and `{repo}` (default `~/Source/{owner}/{repo}`).
@@ -618,7 +620,8 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   `false` keeps the flat list.
   Anything else logs a warning and uses `true`.
 - `repoColors`: the color mark of a repository on its space cards, keyed by its git common dir, for example `{ "/home/me/app/.git": "teal" }`; colors are `purple`, `teal`, `pink`, `indigo`, `amber` and `cyan`.
-  Without an entry the color is derived from the path, so a main checkout and its worktrees share it; a space outside git (and a space of a remote machine) has no mark. "Change color…" in the space menu writes this entry, "Automatic" removes it.
+  Without an entry the color is derived from the path, so a main checkout and its worktrees share it; a space outside git (and a space of a remote machine) has no mark.
+  "Change color…" in the space menu writes this entry, "Automatic" removes it.
 - `sidebar.showBaseBranch`: `false` (default) leaves the `branch` token of a space row empty while the space is on the base branch of its repository (`origin/release/next` when it exists, else the default branch of `origin`; detached HEADs and worktrees are always shown); `true` shows it everywhere.
   `dirty`, `sync` and `pr` are unaffected.
   A value that is not a boolean logs a warning and uses `false`.
@@ -629,7 +632,9 @@ It holds preferences only; UI state (sidebar width, open tabs) is kept by the ap
   The filter matches the shown values.
   The default is `workspace`: `[["state_icon","name","state_text"],["branch","dir","dirty","sync","issue","pr","memory","cpu"]]`, `agent` and `terminal`: `[["state_icon","name","state_text"],["agent","title","started_by","branch","dir","memory","cpu"]]`.
   An unknown token, a wrong type or an empty list logs a warning and keeps the default of that row type.
-- Export and import (#581): Settings › General › **Export & import**. "Export settings…" writes `config.json` as a JSON file through a save dialog, without `trustedProjects` and `trustedScripts` (trust is per machine). "Import settings…" reads a JSON file (up to 1 MiB, comments allowed), checks each entry with the settings loader and shows what it would add, change and remove (dotted keys, templates by name) before anything is written; invalid entries are listed and never written, both keys in the file are left out.
+- Export and import (#581): Settings › General › **Export & import**.
+  "Export settings…" writes `config.json` as a JSON file through a save dialog, without `trustedProjects` and `trustedScripts` (trust is per machine).
+  "Import settings…" reads a JSON file (up to 1 MiB, comments allowed), checks each entry with the settings loader and shows what it would add, change and remove (dotted keys, templates by name) before anything is written; invalid entries are listed and never written, both keys in the file are left out.
   *Merge* (default) keeps the keys the file does not set (objects merge key by key, space templates by name); *Replace* removes them, except those two.
   Import writes only the keys of that diff, so comments elsewhere stay.
   On the **Spaces** page each template has "Export…" (the template with its layout as `{ "spaceTemplates": [...] }`) and "Import template…" merges the templates of a file by name.

@@ -243,6 +243,181 @@ export function demoAnswers(root, files = tracked(root)) {
   return map;
 }
 
+// Only the TUI tests: a TUI that does not end must fail with its screen text instead of hanging CI. Joining a
+// writer or server thread elsewhere is fine.
+const CONSOLE_TEST = /^src-tauri\/crates\/poimen-console\/tests\/[^/]+\.rs$/;
+const BARE_JOIN = /\.join\(\)/g;
+
+export function tuiJoins(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!CONSOLE_TEST.test(file)) continue;
+    const text = read(root, file);
+    if (!text.includes("TestBackend")) continue;
+    const n = [...text.matchAll(BARE_JOIN)].length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+// What starts or stops the server of the machine: the app's real runner, the console's and the stdio bridge's
+// start. A server of the test's own (`ServerDir`, `serve()`) is not one of them.
+const SERVER_START = /\b(SystemRunner::new|spawn_server|ensure_for_console)\(/g;
+
+/** Calls in test code that start or stop the real server; a `fn` of that name is not a call. */
+export function countServerStarts(text, file = "") {
+  if (!INTEGRATION_TEST.test(file)) text = testSection(text);
+  return [...text.matchAll(SERVER_START)].filter((m) => !/\bfn\s+$/.test(text.slice(0, m.index)))
+    .length;
+}
+
+export function testServerStarts(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!file.endsWith(".rs")) continue;
+    const text = read(root, file);
+    if (!isTestFile(file, text)) continue;
+    const n = countServerStarts(text, file);
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+/** The index after the `)` that closes the `(` at `open`, skipping strings and comments; -1 without one. */
+function closingParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i += 1; i < text.length && text[i] !== c; i += 1) if (text[i] === "\\") i += 1;
+    } else if (text.startsWith("//", i)) {
+      const end = text.indexOf("\n", i);
+      i = end < 0 ? text.length : end;
+    } else if (c === "(") depth += 1;
+    else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+/** Every `expect(value).matcher(...)` of a spec: the value and the matcher chain. */
+function expectations(text) {
+  const found = [];
+  for (const m of text.matchAll(/\bexpect(?:\.soft)?\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const end = closingParen(text, open);
+    if (end < 0) continue;
+    let at = end;
+    for (;;) {
+      const next = /^\s*\.\s*\w+/.exec(text.slice(at));
+      if (!next) break;
+      at += next[0].length;
+      if (text[at] === "(") at = closingParen(text, at);
+      if (at < 0) break;
+    }
+    found.push({
+      value: text
+        .slice(open + 1, end - 1)
+        .replace(/,\s*$/, "")
+        .trim(),
+      chain: text.slice(end, at < 0 ? undefined : at),
+    });
+  }
+  return found;
+}
+
+const CLASS_VALUE = /\bclassList\b|\.className\b|getAttribute\(\s*["'`]class["'`]\s*\)/;
+const PRESENCE = /\.\s*(toBeNull|toBeTruthy|toBeFalsy|toBeDefined|toBeUndefined|toHaveLength)\s*\(/;
+const QUERY =
+  /(?:querySelector(?:All)?(?:<[^>()]*>)?|By\.css)\(\s*(["'`])((?:(?!\1)[^\\]|\\.)*)\1\s*\)/g;
+
+/** True when `value` ends in a query by class selector (or its `.length`), not in something read from the element. */
+function isClassQuery(value) {
+  const rest = value
+    .replace(/(\s*!==?\s*null|\s*\?\?\s*null|\??\.length|!)+$/, "")
+    .replace(/\)+$/, ")");
+  return [...rest.matchAll(QUERY)].some((m) => {
+    const after = rest.slice(m.index + m[0].length);
+    // A dot inside `[href="a.ts"]` is not a class.
+    return /^\)?$/.test(after) && /\.[A-Za-z_-]/.test(m[2].replace(/\[[^\]]*\]/g, ""));
+  });
+}
+
+/** Assertions on a CSS class: the class list itself, or the presence or number of elements with a class. */
+export function countClassAssertions(text) {
+  return expectations(text).filter(({ value, chain }) => {
+    if (/\.\s*toHaveClass\s*\(/.test(chain) || CLASS_VALUE.test(value)) return true;
+    const counted = /\.length$|!==?\s*null$/.test(value) || PRESENCE.test(chain);
+    return counted && isClassQuery(value);
+  }).length;
+}
+
+const SPEC = /^(src|e2e)\/.*\.spec\.ts$/;
+
+export function cssClassAssertions(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!SPEC.test(file)) continue;
+    const n = countClassAssertions(read(root, file));
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+// The notes keep one sentence per line, so two changes to one paragraph do not conflict.
+const NOTES = /^(README\.md|AGENTS\.md|docs\/agents\/[^/]+\.md)$/;
+const ABBREVIATION = /\b(e\.g|i\.e|etc|vs|cf|incl|approx|resp|St|No)\./g;
+// A sentence end followed by the start of the next one: a capital, a code span, a link, emphasis or `poimen`.
+// An ellipsis ends a menu label, not a sentence.
+const SENTENCE_BREAK = /(?<!\.\.)[.!?]["')*_]*\s+(?=["'*_]*([A-Z[]|poimen\b))/;
+
+/** The line numbers (from 1) of lines with more than one sentence, outside code fences, tables and comments. */
+export function multiSentenceLines(text) {
+  const found = [];
+  let fence = "";
+  let comment = false;
+  text.split("\n").forEach((raw, i) => {
+    const mark = /^\s*(```+|~~~+)/.exec(raw)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence)) fence = "";
+      return;
+    }
+    if (mark) {
+      fence = mark;
+      return;
+    }
+    let line = raw.replace(/`[^`]*`/g, "X").replace(/<!--.*?-->/g, "");
+    if (comment) {
+      if (!line.includes("-->")) return;
+      line = line.slice(line.indexOf("-->") + 3);
+      comment = false;
+    }
+    if (line.includes("<!--")) {
+      comment = true;
+      line = line.slice(0, line.indexOf("<!--"));
+    }
+    if (/^\s*\|/.test(line)) return;
+    line = line
+      .replace(/^[\s>]*(#+\s+)?([-*+]\s+|\d+\.\s+)?/, "")
+      .replace(/\]\([^)]*\)/g, "]")
+      .replace(ABBREVIATION, "$1");
+    if (SENTENCE_BREAK.test(line)) found.push(i + 1);
+  });
+  return found;
+}
+
+export function sentenceLines(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!NOTES.test(file)) continue;
+    const n = multiSentenceLines(read(root, file)).length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
 export const RATCHETS = [
   {
     name: "max-lines",
@@ -280,5 +455,28 @@ export const RATCHETS = [
     name: "demo-answers",
     measure: demoAnswers,
     fix: "answer it in src/demo/poimen/demo.ts",
+  },
+  {
+    name: "tui-join",
+    measure: tuiJoins,
+    fixed: true,
+    fix: "join the TUI thread with common::join_within (poimen-console/tests/common/mod.rs), so a TUI that does not end fails with its screen instead of hanging",
+  },
+  {
+    name: "test-server-start",
+    measure: testServerStarts,
+    fixed: true,
+    fix: "never start or stop the real server in a test: use a fake Runner, or serve your own server in a ServerDir",
+  },
+  {
+    name: "css-class-assertions",
+    measure: cssClassAssertions,
+    fix: "assert what the user sees or can do (role, accessible name, text, a click effect), not a CSS class",
+  },
+  {
+    name: "sentence-lines",
+    measure: sentenceLines,
+    fixed: true,
+    fix: "put each sentence on its own line (the rendered text does not change)",
   },
 ];

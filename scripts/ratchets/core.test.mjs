@@ -7,12 +7,19 @@ import { test } from "node:test";
 import {
   agentsMdSize,
   answeredCommands,
+  countClassAssertions,
+  countServerStarts,
   countTestPatterns,
   denyExceptionProblems,
   invokedCommands,
   isTrackedPath,
   leaksTempDirs,
+  multiSentenceLines,
   pathsIn,
+  sentenceLines,
+  cssClassAssertions,
+  testServerStarts,
+  tuiJoins,
 } from "./checks.mjs";
 import { compare, formatBaseline, parseBaseline, prune } from "./core.mjs";
 import { runRatchet } from "./run.mjs";
@@ -274,4 +281,102 @@ test("answered commands are the keys of the demo tables, not nested keys", () =>
   });
 `;
   assert.deepEqual([...answeredCommands(text)].sort(), ["app_version", "fs_list", "snapshot"]);
+});
+
+/** A temporary directory with the given files, removed after `run`. */
+function withFiles(files, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-probe-"));
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    return run(dir, Object.keys(files));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a bare join in a TUI test fails, join_within and other joins pass", () => {
+  const tui = "src-tauri/crates/poimen-console/tests/tui_x.rs";
+  const other = "src-tauri/crates/poimen-console/tests/mcp.rs";
+  const probe = {
+    [tui]:
+      'use ratatui::backend::TestBackend;\nfn t() { r.handle.join().unwrap(); dir.join("a"); }',
+    [other]: "fn t() { writer.join().unwrap(); }",
+  };
+  assert.deepEqual(withFiles(probe, tuiJoins), map({ [tui]: 1 }));
+});
+
+test("a server start in test code fails, in production code it passes", () => {
+  const file = "src-tauri/src/a.rs";
+  const text = `fn prod() { SystemRunner::new(); }
+#[cfg(test)]
+mod tests {
+    fn spawn_server() {}
+    #[test]
+    fn t() { ensure_running(&SystemRunner::new(), true); }
+}`;
+  assert.deepEqual(withFiles({ [file]: text }, testServerStarts), map({ [file]: 1 }));
+  const tests = "src-tauri/crates/poimen-server/tests/a.rs";
+  assert.equal(countServerStarts("fn t() { stdio::spawn_server(); }", tests), 1);
+  assert.equal(countServerStarts("fn t() { ensure_for_console(); }", tests), 1);
+});
+
+test("assertions on a CSS class fail", () => {
+  const probes = [
+    'expect(el.classList).toContain("card");',
+    'expect(el.classList.contains("card")).toBe(true);',
+    'expect(el.querySelector(".mark")?.className).toContain("s-added");',
+    'await expect(page.locator("x")).toHaveClass(/on/);',
+    'expect(el.getAttribute("class")).toBe("a");',
+    'expect(el.querySelector(".title")).toBeNull();',
+    'expect(\n  root(f).querySelector<HTMLElement>("app-x .bar"),\n).not.toBeNull();',
+    'expect(el.querySelectorAll("li.item").length).toBe(2);',
+    'expect(el.querySelectorAll(".row")).toHaveLength(1);',
+  ];
+  for (const probe of probes) assert.equal(countClassAssertions(probe), 1, probe);
+  const spec = "src/app/a.spec.ts";
+  assert.deepEqual(withFiles({ [spec]: probes[0] }, cssClassAssertions), map({ [spec]: 1 }));
+});
+
+test("assertions on what the user sees pass, also when a class finds the element", () => {
+  const valid = [
+    'expect(el.querySelector(".title")?.textContent).toBe("Ports");',
+    'expect(el.querySelector("[role=alert]")).not.toBeNull();',
+    "expect(el.querySelector('a[href=\"b.ts\"]')).toBeTruthy();",
+    'el.querySelector<HTMLButtonElement>(".save")!.click(); expect(saved).toBe(true);',
+    'document.documentElement.classList.add("app-dark"); expect(colors()).toBe("dark");',
+  ];
+  for (const text of valid) assert.equal(countClassAssertions(text), 0, text);
+});
+
+test("a line with two sentences fails", () => {
+  const probes = [
+    "One thing. Another thing.",
+    "- Start it: `a.ts`. `b.ts` reads it.",
+    "1. It ends. poimen goes on.",
+    "Is it done? [the list](x.md) says so.",
+  ];
+  for (const probe of probes) assert.deepEqual(multiSentenceLines(probe), [1], probe);
+  assert.deepEqual(
+    withFiles({ "docs/agents/a.md": probes[0], "docs/other.md": probes[0] }, sentenceLines),
+    map({ "docs/agents/a.md": 1 }),
+  );
+});
+
+test("one sentence, code, tables, comments and abbreviations pass", () => {
+  const text = [
+    "One sentence, e.g. This one, i.e. `Another`.",
+    "Version 1.2 of `a. B` is in [x](a.md#b. C).",
+    '"Create pull requests..." (`a.ts`) opens a dialog.',
+    "## 2. Heading",
+    "| A. B | C |",
+    "```sh",
+    "echo A. B",
+    "```",
+    "<!-- A. B",
+    "C. D -->",
+  ].join("\n");
+  assert.deepEqual(multiSentenceLines(text), []);
 });

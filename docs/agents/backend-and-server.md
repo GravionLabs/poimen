@@ -29,7 +29,7 @@ Read the ADRs that bind your change before you make it.
   Start: `poimen_server.rs` (ping the socket, else start a detached `poimen-server` and wait), behind the `ensure_backend` command (always allowed).
   `gui_path.rs` is the login-shell `PATH` of a GUI app (used to find `gh`, `node` and the server).
   `poimen_server/systemd_scope.rs` starts it in a `systemd-run --user --scope` unit of its own on Linux with systemd (#1231, fallback: plain child; `launch` takes the starter as a closure for tests).
-  Tests use a fake `Runner`; never start or stop a server in a test.
+  Tests use a fake `Runner`.
 - Tauri commands (#1659): `src-tauri/src/lib.rs` keeps `run()` and the shared helpers (`Shared`, `SharedMachines`, `GithubClient`, `on_backend`, `on_routed`, `home_dir`) and defines no `#[tauri::command]`.
   A command lives in its area module under `src-tauri/src/commands/` (`agents`, `app`, `changes`, `github`, `machines`, `settings`, `spaces`, `tasks`, `terminals`, `transcripts`; the areas of `docs/agents/*.md`) or in the module of its feature (`quit`, `worktree_commands`, `files`, …), as a `pub(crate)` function.
   `commands/mod.rs` holds the one handler list (`commands!`, which gives `handler()` for `invoke_handler` in `run()` and the test list `GROUPS`): one command per line, grouped by area with a comment line per group, alphabetical by command name within a group, groups alphabetical.
