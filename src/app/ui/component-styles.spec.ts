@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Component styles (#1365, `docs/agents/frontend.md`): font sizes are steps of the type scale, no
+ * Component styles (#1365, `docs/agents/frontend/forms-and-rows.md`): font sizes are steps of the type scale, no
  * rule styles a native control by its element, and colors come from the tokens. A component style is
  * a `.css` file under `src/app`, the `styles` of a component and a CodeMirror theme in TypeScript.
  * `src/styles.css` defines the tokens and the shared control rules, so only its sizes are checked.

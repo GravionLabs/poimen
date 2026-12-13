@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /**
- * Rows are `hx-list-row` in an `hx-list` (#1363, `docs/agents/frontend.md`): the palettes and the
+ * Rows are `hx-list-row` in an `hx-list` (#1363, `docs/agents/frontend/forms-and-rows.md`): the palettes and the
  * pickers build no row styles of their own. A sidebar row that Helix cannot express is counted by the
  * `hand-built-rows` ratchet.
  */

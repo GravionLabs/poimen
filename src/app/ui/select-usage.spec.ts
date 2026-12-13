@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * An `hx-select` sits in an `hx-field`, is `size="small"` and has an accessible name (#1361,
- * `docs/agents/frontend.md`), and no component styles a `select`. A native `<select>` is held by
+ * `docs/agents/frontend/forms-and-rows.md`), and no component styles a `select`. A native `<select>` is held by
  * `helix/no-raw-control` and, in TypeScript, by the `native-select` ratchet.
  */
 function sources(dir: string, pattern: RegExp): string[] {
