@@ -1,6 +1,6 @@
 //! `poimen session run` (#1257, ADR 0016): the CLI side of `poimen_client::agent::run_session`.
 //! One JSON object per line on stdout while the session runs, diagnostics on stderr, an exit
-//! code per outcome (the table is in `docs/agents/console.md` and the `poimen` help).
+//! code per outcome (the table is in `docs/agents/console/session-run.md` and the `poimen` help).
 
 use std::io::Write;
 use std::path::PathBuf;
