@@ -5,11 +5,19 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.59.2] — 2026-12-13
+
+### Documentation
+- Split backend-and-server.md by topic and make it an index (#1946) (#1963)
+- Split console.md by topic and make it an index (#1947) (#1965)
+
+
 ## [0.59.1] — 2026-12-13
 
 ### Documentation
 - A note in docs/agents/ only for what code, test or ADR does not show (#1956) (#1960)
 - Split frontend.md by topic (part 1: shell, cards, boards) (#1945) (#1961)
+- Update CHANGELOG.md for v0.59.1 [skip ci]
 
 
 ## [0.59.0] — 2026-12-13
