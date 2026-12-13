@@ -2,7 +2,7 @@
 
 Agent status hooks, integrations, harnesses and agent actions.
 Read before you touch these areas.
-Notes on a change go here, not in `AGENTS.md`.
+Notes follow the rule in `AGENTS.md`, Areas.
 
 ## Decisions
 

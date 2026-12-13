@@ -2,7 +2,7 @@
 
 Creating spaces, layouts, templates, the project file, worktrees and trust.
 Read before you touch these areas.
-Notes on a change go here, not in `AGENTS.md`.
+Notes follow the rule in `AGENTS.md`, Areas.
 
 ## Decisions
 
