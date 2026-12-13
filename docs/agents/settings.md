@@ -4,6 +4,22 @@ User settings, import/export, color schemes and sounds.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0002](../adr/0002-color-schemes.md): color schemes: bundled and imported, a derived chrome, the `colorSchema` setting.
+- [ADR 0015](../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.
+- [ADR 0021](../adr/0021-mcp-2026-07-28-and-its-extensions.md): MCP `2026-07-28`: tasks, events and skills, opt-in.
+- [ADR 0028](../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
+- [ADR 0029](../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
+- [ADR 0030](../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.
+- [ADR 0031](../adr/0031-accounts-per-agent-provider.md): accounts per agent provider: a config directory per account, no token.
+- [ADR 0033](../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.
+- [ADR 0034](../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+
+## Notes
+
 - Sounds (#724): `core/sounds.ts` (`Sounds`, the only file that touches `AudioContext`; tones generated with Web Audio) plays for the `Attention.observe` transitions that `app.ts` hands it (not for a machine that `Machines.blockedReason` blocks); silent for the first snapshot of a backend session (`SpacesStore.onSessionStart`), one sound per 2 s, blocked wins.
   `sounds` in the user config is parsed by `settings.rs` (`Sounds`, `SoundSetting`, warnings); the command `sound_file(kind)` (`settings::read_sound_file`) takes the path from the settings, never from the caller, and returns a regular file up to 1 MiB.
   UI: "Sounds" section of the Appearance page (`settings-view/appearance-settings`).

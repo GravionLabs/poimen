@@ -1,6 +1,7 @@
 // The pane editor (#1402) on the fake backend: open it by shortcut beside the pane, browse the tree,
 // read a file, focus it again, and close it without touching the pane.
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "./a11y";
 import { startup } from "./fake-base";
 import { calls, expectNoFailures, openFake, openPane } from "./support";
 
@@ -51,6 +52,7 @@ test("opens the editor of a pane, browses its files and reads one", async ({ pag
   const source = editor.locator(".cm-content");
   await expect(source).toHaveText("first line");
   await expect(source).toHaveAttribute("contenteditable", "false");
+  await expectAccessible(page, "pane-editor");
   await page.screenshot({
     path: `tmp/e2e/pane-editor-${test.info().project.name}.png`,
   });

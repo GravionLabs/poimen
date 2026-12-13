@@ -1,0 +1,4 @@
+/* Lint probe (#1918): a warning only (defaultSeverity in warning-only.stylelintrc.json). */
+.warning-only {
+  color: red;
+}

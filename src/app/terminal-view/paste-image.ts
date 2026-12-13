@@ -57,7 +57,7 @@ async function sendAndType(
     if (io.controls()) io.paste(quotePaths(sent, false));
     else io.notify(`This terminal is read-only now: ${what} not typed.`);
   } catch (e) {
-    io.notify(`Nothing was typed, ${what} not sent to ${machine}: ${e}`);
+    io.notify(`Nothing was typed, ${what} not sent to ${machine}: ${String(e)}`);
   }
 }
 
@@ -91,7 +91,7 @@ export async function pasteImage(blob: Blob, mime: string, io: PasteIo): Promise
       "x-mime": mime,
     });
   } catch (e) {
-    return io.notify(`The pasted image was not saved: ${e}`);
+    return io.notify(`The pasted image was not saved: ${String(e)}`);
   }
   if (io.remote) return sendAndType([path], io.remote.machine, "the pasted image was", io);
   if (io.controls()) io.paste(quotePaths([path], isWindows()));

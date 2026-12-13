@@ -4,6 +4,15 @@ The CI workflow, Renovate, security features and macOS signing.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0013](../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.
+- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+
+## Notes
+
 - `.github/workflows/ci.yml`: the `changes` job outputs `frontend` (`src/`, Node/Angular config), `rust` (`src-tauri/`, `rust-toolchain.toml`) and `app` (either, because the app crate embeds the built frontend); a change of `ci.yml` sets all.
   Jobs of an untouched area are skipped: `frontend` (check, lint, format, test, build), `rust-server` (fmt of the workspace, clippy and test of `poimen-protocol`, `poimen-client`, `poimen-server`, `poimen-core`, `poimen-console`, `poimen-pty-host`; no Tauri libraries, no frontend build), and on `app` the `rust` job (app crate `poimen-app`: clippy and test with the Tauri Linux libraries and the built frontend) and `windows` (tests of the server crates, clippy of the app crate), all through GravionLabs/ci `@v1`.
   Its always-running `ci` gate job (needs every job; green when the checks passed or were skipped) and `pr-checks / PR checks` (`pr-checks.yml`: readiness, Conventional Commit title) are the checks required on `main` and `release/**`.
@@ -36,7 +45,17 @@ Notes on a change go here, not in `AGENTS.md`.
   `macos-signing.sh sign-binaries <dir>` (#1015) signs and notarizes bare binaries with the same secrets, for the macOS server archive (#1839).
   A stable release without them fails, rc/beta/fork builds are unsigned with a warning.
 - Path rules (#1022): `scripts/changed-paths.json` (`frontend`, `rust`, `rustAll` regexes) is read by the `changes` job (`node scripts/check-changed.mjs --github-output <base sha>`) and by `pnpm check:changed [base]` (default `origin/release/next`; changes since the merge base, uncommitted and untracked files included).
-  It runs ratchets, the frontend steps when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate), and prints what it ran and skipped.
+  It runs ratchets, `pnpm check`, `lint`, `format:check` and the related specs when `frontend` matches, and `cargo fmt --check`, clippy and test of the changed crates plus their dependents (path dependencies in `Cargo.toml`; `rustAll` paths select every crate).
+  Related specs (#1922): `vitest related` over the changed frontend files; a changed `.html` or `.css` stands for the `.ts` files beside it that load it.
+  The `testsAll` paths (`package.json`, the lockfile, `tsconfig*.json`, `vitest.*`) run the full suite.
+  `--all` runs every area whatever changed, with the full suite and `pnpm build`.
+  Only CI finds these failures (the build and the full suite run there):
+  a failure of `ng build` that `ngc --noEmit` misses (bundling, budgets);
+  a spec that reads a file instead of importing it (`readFileSync` of a template, stylesheet, JSON or `package.json`: the contrast, lint and usage specs), when only that file changed;
+  a spec that reached a deleted or renamed file in a way `ngc` and `tsc` do not check.
+  A pass prints one line (the steps that ran and the skipped ones).
+  A failure prints the captured output of the failed step only, under a header with its exit code.
+  `--verbose` streams every step as it runs.
   `--dry-run` prints the plan only.
   Tests: `scripts/check-changed.test.mjs` (in the `ratchets` job).
 - Ratchets (#947): the `ratchets` job of `ci.yml` (always runs, no dependencies) runs `node --test scripts/ratchets/core.test.mjs` and `node scripts/ratchets/run.mjs`; the `ci` gate needs it.
@@ -53,4 +72,7 @@ Notes on a change go here, not in `AGENTS.md`.
   A pre-release can still be built (`release.yml` dispatched on `release/next`: `v<version>-rc<nnn>`, GitHub pre-release, installers without MSI and RPM, no commit, no changelog, no issue closing) as **Poimen RC** (`POIMEN_CHANNEL=rc` and the overlay `src-tauri/tauri.rc.conf.json`: identifier `dev.gravionlabs.poimen.rc`, `mainBinaryName` `poimen-rc`, sidecar `poimen-server-rc` from `scripts/prepare-sidecar.sh`, no updater artifacts or endpoint), installed next to the stable app; `RC` in the window title (`lib.rs::window_title`, `core/backend.ts::windowTitle`) and the status bar (`app_channel`).
   GitVersion (`tag-prefix`) and git-cliff (`tag_pattern`) ignore `-rc` tags; `releases/latest` ignores pre-releases (`docs/updater.md`).
   A dispatch on any other branch builds `-beta<nnn>` installers as workflow artifacts (no tag, release or commit).
-- Homebrew cask (#1025): `brew install --cask gravionlabs/tap/poimen` from the tap `GravionLabs/homebrew-tap` (`Casks/poimen.rb`, `brew audit`/`brew style` in its own CI). The `homebrew` job of `release.yml` runs after `publish` of a stable release: it reads the `.dmg` line of the release's `SHA256SUMS`, renders the cask with `scripts/homebrew-cask.sh` (tested by `homebrew-cask.test.sh`; numeric versions only) and pushes it to the tap's `main` with a token of the GravionLabs CI app limited to the tap (the app must be installed there). A beta dispatch is the dry run (its own `.dmg` artifact, the diff, no push); an rc gets no cask. The cask has `auto_updates true` (Tauri updater) and links the console (`binary`).
+- Homebrew cask (#1025): `brew install --cask gravionlabs/tap/poimen` from the tap `GravionLabs/homebrew-tap` (`Casks/poimen.rb`, `brew audit`/`brew style` in its own CI).
+  The `homebrew` job of `release.yml` runs after `publish` of a stable release: it reads the `.dmg` line of the release's `SHA256SUMS`, renders the cask with `scripts/homebrew-cask.sh` (tested by `homebrew-cask.test.sh`; numeric versions only) and pushes it to the tap's `main` with a token of the GravionLabs CI app limited to the tap (the app must be installed there).
+  A beta dispatch is the dry run (its own `.dmg` artifact, the diff, no push); an rc gets no cask.
+  The cask has `auto_updates true` (Tauri updater) and links the console (`binary`).

@@ -271,7 +271,7 @@ export function createPoimenDemo(): DemoBackend {
       ],
     }),
     repo_clone: (args) => ({
-      path: `${args?.["path"]}/${args?.["name"]}`,
+      path: `${String(args?.["path"])}/${String(args?.["name"])}`,
       cloned: true,
     }),
     repo_info: (args) =>
