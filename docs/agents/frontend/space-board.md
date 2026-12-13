@@ -9,7 +9,7 @@ Read before you touch the space board or the status of a space.
 ## Notes
 
 - The app gets the lanes resolved from the backend; with no valid lane the four default lanes apply.
-  Lane editing: see [`settings.md`](../settings.md).
+  Lane editing: see [`settings/board-lanes.md`](../settings/board-lanes.md).
 - A card with no status, an unknown lane id or on a read-only machine sits in the first lane.
 - A drop ranks the card before the next card of the same server only, because order is stored per server.
 - The lane suggestion from a pull request is a hint, never an automatic move.

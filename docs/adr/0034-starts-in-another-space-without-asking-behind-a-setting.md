@@ -30,7 +30,7 @@ An agent misled by a text it read can open terminals and start agents with a pro
 - Commands that open terminals or agents in other spaces run without a dialog once the user turned the setting on; the default stays as ADR 0012 decided.
 - The server gains a second rule beside ADR 0026 that it reads at every start; the MCP tools `start_shell`, `start_agent` and `create_space` ask the server before they ask the app.
 - `agents.worktreeStartLimit` now limits both rules; its label in the settings view changes, its key stays so existing configs keep working.
-- Settings, Agents gains a switch; `docs/agents/settings.md` and `docs/protocol.md` document the key and the rule.
+- Settings, Agents gains a switch; `docs/agents/settings/settings-view.md` and `docs/protocol.md` document the key and the rule.
 - The code is a follow-up PBI.
 
 ## Alternatives
