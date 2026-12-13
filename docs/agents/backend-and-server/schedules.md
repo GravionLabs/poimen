@@ -1,0 +1,22 @@
+# Schedules
+
+Read before you touch `poimen-server/src/scheduler/`, schedules of commands or scripts, or schedule alerts.
+The wire side is in `docs/protocol.md`, "Schedules".
+
+- Times are local wall-clock times; only `Timing` of `poimen_core::schedules` maps them to instants, so daylight saving is handled in one place.
+  It uses jiff because chrono is unmaintained and `cargo deny` refuses it.
+- State is persisted before a start: no successful write, no start.
+  A registration is persisted before the request answers.
+- A due time that cannot run (script removed, changed, untrusted, invalid) is still recorded as skipped with the reason, so the triggers are stored in the registration.
+- Switching a disabled script on catches nothing up.
+- The server never reads the file of a remote script: the app sends its triggers, the server holds the due time and the app claims it.
+  Remote runs are not ended as lost, because their terminals are on the machine.
+- A run's ended tab does not survive a server restart.
+- Alerts are never a toast.
+- The limits inside a triggered run belong to the script runner (`--triggered`), not the server.
+
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0020](../../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
