@@ -2,7 +2,7 @@
 
 Angular app structure, tab layout, terminal search and sidebar order.
 Read before you touch these areas.
-Notes on a change go here, not in `AGENTS.md`.
+Notes follow the rule in `AGENTS.md`, Areas.
 The UI rules (buttons, tooltips, menus, dialogs, feedback, forms) are in the [UI style guide](../STYLEGUIDE.md); this file says how they are wired and checked.
 
 ## Decisions

@@ -11,6 +11,8 @@ import {
   countServerStarts,
   countTestPatterns,
   denyExceptionProblems,
+  docPaths,
+  docsAgentsSize,
   invokedCommands,
   isTrackedPath,
   leaksTempDirs,
@@ -34,6 +36,43 @@ test("AGENTS.md of 8000 characters passes, of 8001 fails", () => {
   fs.writeFileSync(file, "→".repeat(8001));
   assert.deepEqual(agentsMdSize(dir), map({ "AGENTS.md characters (limit 8000)": 8001 }));
   fs.rmSync(dir, { recursive: true });
+});
+
+test("docs/agents files over 8000 characters fail, in the area and in its subdirectories", () => {
+  withFiles(
+    {
+      "docs/agents/a.md": "→".repeat(8000),
+      "docs/agents/b.md": "→".repeat(8001),
+      "docs/agents/x/c.md": "→".repeat(8001),
+      "docs/other.md": "→".repeat(8001),
+    },
+    (dir) =>
+      assert.deepEqual(
+        docsAgentsSize(dir, [
+          "docs/agents/a.md",
+          "docs/agents/b.md",
+          "docs/agents/x/c.md",
+          "docs/other.md",
+        ]),
+        map({
+          "docs/agents/b.md characters (limit 8000)": 8001,
+          "docs/agents/x/c.md characters (limit 8000)": 8001,
+        }),
+      ),
+  );
+});
+
+test("doc paths and sentence lines check the topic files in subdirectories", () => {
+  withFiles(
+    {
+      "docs/agents/x/y.md": "See `docs/missing.md`. Two sentences.\n",
+      "src/app/a.ts": "\n",
+    },
+    (dir, files) => {
+      assert.deepEqual(docPaths(dir, files), map({ "docs/agents/x/y.md docs/missing.md": 1 }));
+      assert.deepEqual(sentenceLines(dir, files), map({ "docs/agents/x/y.md": 1 }));
+    },
+  );
 });
 
 test("test patterns count waits and unnumbered skips", () => {
@@ -295,6 +334,7 @@ const VIOLATIONS = {
   },
   "doc-paths": { "docs/agents/a.md": "See `docs/missing.md`\n" },
   "agents-md-size": { "AGENTS.md": `${"x".repeat(8001)}\n` },
+  "docs-agents-size": { "docs/agents/big.md": `${"x".repeat(8001)}\n` },
   "deny-exceptions": { "src-tauri/deny.toml": 'ignore = [\n  "RUSTSEC-1",\n]\n' },
   "demo-answers": {
     "src/demo/poimen/demo.ts": "\n",
