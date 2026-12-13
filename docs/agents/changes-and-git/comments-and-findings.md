@@ -1,0 +1,25 @@
+# Line comments and findings
+
+Read before you touch line comments, review findings, sending to an agent or the line number menu.
+
+## Comments
+
+- A comment moves to sent only after a `started` outcome of `agent_prompt`; otherwise it stays pending with the error.
+- The code fence of the prompt is longer than any backtick run in the quoted lines.
+- A prompt over 4 000 characters is written to a file in the worktree's agent state directory instead.
+  That write refuses symlinked directories, never overwrites and adds the directory to the repository's `info/exclude`.
+- "Send to agent" on a selection adds a comment with an empty note and sends at once; with several agents and none picked it stays pending and the panel asks.
+- The preview tab has comments only for a file inside a space or task repository, and none while editing.
+- Stored line numbers are those of the file as last read: a comment made during an edit is mapped back, and a new read moves the stored ones.
+
+## Findings
+
+- The format is `docs/findings.md`.
+- An invalid findings file never fails the diff.
+- Findings are stale when their `sha` is not a prefix of `HEAD`.
+- Finding lines are never rewritten in storage; they follow edits and reads in the editor only.
+
+## Remote links
+
+- "Copy remote URL" points at the pushed commit of `@{upstream}` (a rename is followed) without a fetch.
+- It is disabled when the selected lines differ from the same line numbers in that commit, so a link never shows other code.
