@@ -2,7 +2,7 @@
 //! state to the server, and the installer that registers both in `~/.codex/config.toml` next to
 //! whatever is there.
 //!
-//! Codex has no OSC 7501 status (checked, see `docs/agents/agents-and-hooks.md`). Checked against
+//! Codex has no OSC 7501 status (checked, see `docs/agents/agents-and-hooks/integrations.md`). Checked against
 //! the source of Codex CLI 0.174.0 (tag `rust-v0.174.0`, `codex-rs/hooks`):
 //! - `notify`: one program in `config.toml` that Codex runs after a turn with the event as one
 //!   JSON argument appended to its own arguments (`{"type": "agent-turn-complete", "thread-id":
