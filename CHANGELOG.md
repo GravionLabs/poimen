@@ -5,6 +5,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.59.1] — 2026-12-13
+
+### Documentation
+- A note in docs/agents/ only for what code, test or ADR does not show (#1956) (#1960)
+- Split frontend.md by topic (part 1: shell, cards, boards) (#1945) (#1961)
+
+
 ## [0.59.0] — 2026-12-13
 
 ### Bug Fixes
@@ -15,6 +22,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: GitHub Agentic Workflows in poimen (#1887) (#1928)
 - AGENTS.md fits the 8000-character budget and the ratchet holds it (#1912) (#1935)
 - **adr**: Accept ADR 0038 with per-item approval, a poll interval setting and act after the spike (#1934)
+- Update CHANGELOG.md for v0.59.0 [skip ci]
 
 
 ### Features
