@@ -14,7 +14,6 @@
 //! records up to its `hello` as a replay ([`Chunk::Replay`]). A `gap` becomes a marker line in
 //! the grid ([`gap_marker`]).
 
-use poimen_core::agent_events::DIR_ENV;
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -26,8 +25,8 @@ use std::thread;
 use std::time::Duration;
 
 use poimen_client::transport::{self, Conn, Entry};
-use poimen_protocol::host::{ClientMessage, HostMessage, HostStart, Size, SpawnSpec, to_line};
-use poimen_protocol::{CHANNEL, Channel, ENV_SOCKET, ENV_TERMINAL_ID, decode_bytes};
+use poimen_protocol::host::{ClientMessage, HostMessage, HostStart, Size, to_line};
+use poimen_protocol::{CHANNEL, Channel, decode_bytes};
 
 use crate::outbox::{InputLines, Outbox};
 use crate::pty::{self, Chunk, PtyWriter};
@@ -37,10 +36,11 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// A write or read on the connection of `kill` gives up after this (Unix; pipes have no
 /// timeouts). Longer than the host's wait for a killed child.
 const KILL_IO_TIMEOUT: Duration = Duration::from_secs(10);
-/// Bytes read from a host and not yet fed to the stream. The host never waits for its client (it
-/// drops one that falls behind), so the reader keeps reading into this queue while the emulator
-/// catches up; only past it the reader waits, the host drops the connection, and it is attached
-/// again after the last `seq` read (with a `gap` when the host's ring moved on meanwhile).
+/// Bytes read from a host and not yet fed to the stream. The reader keeps reading into this queue
+/// while the emulator catches up; past it the reader waits, and the host, which waits for its
+/// client (#1882), stops reading the PTY meanwhile. A host before #1882 drops the connection
+/// instead; it is attached again after the last `seq` read, with a `gap` when the host's ring
+/// moved on meanwhile, and the loss goes to the log ([`Feed::lost`]).
 const QUEUE_BYTES: usize = 64 * 1024 * 1024;
 /// How long a host the server adopts may take to answer with `hello`.
 pub(crate) const ADOPT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -102,7 +102,11 @@ pub fn host_beside(exe: &Path, windows: bool, channel: Channel) -> PathBuf {
 }
 
 mod launch;
+mod start_line;
 use launch::{launch, prepare_endpoint};
+#[cfg(test)]
+use start_line::default_lc_ctype;
+pub(crate) use start_line::{locale_set, start_line};
 
 /// What the server starts in a host.
 pub(crate) struct Spec<'a> {
@@ -128,26 +132,6 @@ pub(crate) struct Spec<'a> {
     pub env: &'a std::collections::BTreeMap<String, String>,
 }
 
-/// Whether the server's environment names a locale: one of `LC_ALL`, `LC_CTYPE`, `LANG` with a
-/// non-empty value. `var` reads one variable of the server's environment.
-pub(crate) fn locale_set(var: impl Fn(&str) -> Option<String>) -> bool {
-    ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .any(|name| var(name).is_some_and(|v| !v.is_empty()))
-}
-
-/// The `LC_CTYPE` a child gets when the server has no locale: `UTF-8` on macOS (the only
-/// spelling it knows), `C.UTF-8` on other Unix systems, none on Windows.
-pub(crate) fn default_lc_ctype() -> Option<&'static str> {
-    if cfg!(target_os = "macos") {
-        Some("UTF-8")
-    } else if cfg!(unix) {
-        Some("C.UTF-8")
-    } else {
-        None
-    }
-}
-
 /// The endpoint of the host of `terminal_id`: `hosts/<id>` next to the server's socket (shorter
 /// than the socket's own name for the usual ids, so it fits where the socket fits).
 pub(crate) fn endpoint_for(socket: &Path, terminal_id: &str) -> PathBuf {
@@ -156,41 +140,6 @@ pub(crate) fn endpoint_for(socket: &Path, terminal_id: &str) -> PathBuf {
         .unwrap_or_else(|| Path::new(""))
         .join("hosts")
         .join(terminal_id)
-}
-
-/// The start line of a host: the command, its directory and size, and the environment poimen
-/// adds (`AGENT_EVENTS_DIR`, `POIMEN_SOCKET`, `POIMEN_TERMINAL_ID`, `TERM=xterm-256color` when
-/// the server has none or a dumb one, `LC_CTYPE` when the server has no locale).
-pub(crate) fn start_line(spec: &Spec<'_>, endpoint: PathBuf) -> HostStart {
-    let mut env = spec.env.clone();
-    if spec.term.is_none_or(|t| t.is_empty() || t == "dumb") {
-        env.insert("TERM".to_string(), "xterm-256color".to_string());
-    }
-    if let (false, Some(ctype)) = (spec.locale_set, default_lc_ctype()) {
-        env.insert("LC_CTYPE".to_string(), ctype.to_string());
-    }
-    if let Some(dir) = spec.events_dir {
-        env.entry(DIR_ENV.to_string())
-            .or_insert_with(|| dir.to_string_lossy().into_owned());
-    }
-    env.insert(
-        ENV_SOCKET.to_string(),
-        spec.socket.to_string_lossy().into_owned(),
-    );
-    env.insert(ENV_TERMINAL_ID.to_string(), spec.terminal_id.to_string());
-    HostStart {
-        endpoint,
-        spawn: SpawnSpec {
-            argv: spec.command.to_vec(),
-            cwd: spec.cwd.to_string(),
-            env,
-            cols: spec.cols,
-            rows: spec.rows,
-        },
-        orphan_timeout_ms: poimen_protocol::host::DEFAULT_ORPHAN_TIMEOUT_MS,
-        ring_bytes: poimen_protocol::host::DEFAULT_RING_BYTES,
-        exit_linger_ms: poimen_protocol::host::DEFAULT_EXIT_LINGER_MS,
-    }
 }
 
 /// The connection to a host, shared by the reader (which replaces it on a reconnect) and the
@@ -743,7 +692,9 @@ impl Feed {
                     let read = self.read.load(Ordering::SeqCst);
                     let after_output = read > 0;
                     // What the grid has seen is not lost.
-                    let marker = gap_marker(from.max(read + 1), to, after_output);
+                    let from = from.max(read + 1);
+                    self.lost(from, to);
+                    let marker = gap_marker(from, to, after_output);
                     self.queued.fetch_add(marker.len(), Ordering::SeqCst);
                     self.note(to, marker.len());
                     if self.tx.send(self.chunk(to, marker)).is_err() {
@@ -763,6 +714,22 @@ impl Feed {
                 HostMessage::Hello { .. } | HostMessage::Unknown => {}
             }
         }
+    }
+
+    /// Records `from..=to` left the host's ring before this server read them: the line in the
+    /// log, beside the marker in the grid (#1882).
+    fn lost(&self, from: u64, to: u64) {
+        let terminal = self.endpoint.file_name().map_or_else(
+            || self.endpoint.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        crate::log::line(
+            &self.log,
+            "host",
+            &format!(
+                "terminal {terminal}: output lost, records {from} to {to} left the host's buffer before the server read them"
+            ),
+        );
     }
 
     fn note(&self, seq: u64, len: usize) {

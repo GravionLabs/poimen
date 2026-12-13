@@ -3,6 +3,7 @@
     "prerelease": "gh workflow run release.yml --ref release/next"
   },
   "deliver": {
+    "mergeProtected": true,
     "notifications": false,
     "requireReady": true,
     "protectedPaths": [
