@@ -1,0 +1,17 @@
+# Agent status and notifications
+
+Read before you touch status reports, their mapping onto panes, the attention, silent or warning marks or the `notify` hooks.
+
+- The server stores the hook-reported status per terminal and drops a stale `seq`; clients show the snapshot.
+- Claude Code events that need a newer CLI are installed only when `claude --version` allows them.
+  Copilot has no version gate, unverified for older versions.
+- The tool text of a `PermissionRequest` is only a fallback message: it must not replace the text of a notification.
+- A model switch is a report of its own that touches no status, text or session.
+  An older server answers `unknown_method` and the hook ignores it, never with a stand-in status.
+- The hooks report no end of a failed turn, so an input with Enter sets `error` to `idle` in the server.
+  A program with its own OSC 7501 status is left alone.
+- `tone=warning` counts only with `state=done` and is kept only for `done`, so any later report without it clears it.
+- Silent: terminal output is no sign of life, only a repeated OSC 7501 report or a hook is.
+  A long-running program without a hook-capable agent (a loop that waits for CI) repeats its `working` report within `agents.silentAfter`.
+- The `notify` hooks read the config at each event, and a failed one is only a `server.log` line.
+  The Test button of the settings runs the same code in the app, not in the server.

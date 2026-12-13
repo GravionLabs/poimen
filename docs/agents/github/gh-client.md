@@ -1,0 +1,16 @@
+# The `gh` client
+
+Read before you touch the `gh` client, its cache or errors, or add a `gh` write.
+
+## Decisions
+
+- [ADR 0005](../../adr/0005-github-views-and-agent-harnesses.md): GitHub views native in poimen over the `gh` CLI.
+
+## Notes
+
+- All GitHub access goes through the client in `poimen-core`, so tokens stay with `gh`.
+  Never log tokens or headers.
+- Only a GitHub `origin` remote makes a directory a GitHub repository.
+- Reads are cached for 30 s, REST also with ETag revalidation on disk.
+- A write must go through `Client::mutate` or `mutate_input`: they clear the repository's caches whatever the outcome, and an answer in flight before the write is not cached.
+- Free text such as an issue body goes to `gh` on stdin, never as argv.

@@ -9,9 +9,9 @@ Read before you touch limit readings, their polling or the start gate.
 - Each server polls its own accounts; the local one forwards nothing from a remote machine.
 - The Keychain item of a named config directory is `Claude Code-credentials-<first 8 hex of sha256(dir)>`; this is still to be confirmed on a Mac.
 - The start gate fails open: no reading, one with an error or a stale one allows the start and logs it.
-- MCP `start_agent` and the scheduler gate on the `default` account and only programs `claude` or `copilot`; app starts and `prompt_agent` also gate named accounts (`settings.md`, `console/mcp-writes.md`).
+- MCP `start_agent` and the scheduler gate on the `default` account and only programs `claude` or `copilot`; app starts and `prompt_agent` also gate named accounts (`settings/limits.md`, `console/mcp-writes.md`).
 - Scripts of remote machines, which an app starts, are not gated.
-- The Copilot quota is in `agents-and-hooks.md`.
+- The Copilot quota is in `agents-and-hooks/limits.md`.
 
 ## Decisions
 

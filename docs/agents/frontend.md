@@ -200,7 +200,7 @@ Spec: `terminal-view-ended.spec.ts` (a separate file because `terminal-view.spec
   `app-file-tree-actions` (rendered while the menu or the delete question is open, so the tree alone needs none of its services) holds the entries (`fileMenu`) and the open actions; `tree-editing.ts` takes the name of New File, New Folder and Rename in a row.
   "Open in pane editor" shows only where the host sets `paneSpace` (the panel): `open-in-pane-editor.ts` takes the active tab's pane first, then any pane of that space whose root holds the file.
   The tree updates from the watch, never by itself.
-  Writes: `file_ops.rs` in `changes-and-git.md`.
+  Writes: `changes-and-git/files.md`.
 - File tree (#1425): `app-file-tree` (`src/app/file-tree/`) is the one tree of ADR 0023, of the Files section and the pane editor; it knows nothing of either.
   Inputs `root` (a space directory or pane root, else the backend refuses), `view` and `gitState`; output `opened` (`path` relative to the root, `pinned`); it opens nothing itself.
   `dir-listings.ts` watches a directory (`fs_watch`), then reads it (`watchDir`, `fs_list`, dot files included), for the root and each expanded folder that can be seen; collapsing unwatches.
