@@ -7,7 +7,6 @@
   "docs/agents/changes-and-git.md .agents/state/": 1,
   "docs/agents/changes-and-git.md .claude/worktrees": 1,
   "docs/agents/console.md src/tui/": 1,
-  "docs/agents/frontend.md src-tauri/src/git.rs": 1,
   "docs/agents/spaces-and-layouts.md .agents/herdr-layout.json": 1,
   "docs/agents/spaces-and-layouts.md src-tauri/src/remote.rs": 1,
   "docs/agents/spaces-and-layouts.md src-tauri/src/templates.rs": 1,

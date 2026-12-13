@@ -118,9 +118,9 @@ Read the ADRs that bind your change before you make it.
 - Pinned scripts (#1317): `pinnedScripts` in the user config, `{ "<repo root>": ["<script name>", …] }` in the pinned order, parsed by `settings_pinned_scripts.rs` (a list with a repeated name keeps it once; an entry that is not a list of non-empty names warns and is skipped, so the write of `set_text` refuses it), written whole by `set_pinned_scripts` (`settings_write.rs`) from `SettingsStore.setPinnedScripts`.
   Never in the repository.
   Export/import treat it like any key (roots are paths of this machine).
-  Used by the toolbar and the Scripts tab, see `frontend.md`.
+  See `frontend/agent-scripts.md`.
 - `spaces.board.lanes[]` (#1603, ADR 0028): the lanes of the space board, `{id, name, color?, suggest?, start?}`; resolved by `src-tauri/src/settings_spaces.rs` (with `spaces.layout`), exposed as `boardLanes`.
-  See "Space board" in `frontend.md`.
+  See `frontend/space-board.md`.
   Editor (#1604): page "Board lanes" (`settings-view/board-lanes-editor`, pure edits in `core/board-lanes-edit.ts`): rename, recolor, reorder, `start` and `suggest` write the whole list through `set_board_lanes` (`settings_write.rs`, `settings_spaces::set_lanes_text`, which refuses what the loader would warn about, an empty list included, and writes only `spaces.board.lanes`); add makes a slug id from the name, ids never change on rename.
   Remove opens `board-lane-remove-dialog` (an `app-dialog-shell`; target lane, the first other by default): `SpaceBoardMove.move` writes the target to each space of the lane whose machine is reachable, then the entry goes; a failed move keeps the entry, spaces on a machine that is blocked keep their id (the board shows them in the first lane).
   The last lane cannot be removed.
