@@ -2,8 +2,6 @@
   "docs/agents/agents-and-hooks.md .agents/state/": 1,
   "docs/agents/agents-and-hooks.md src-tauri/src/agent_actions.rs": 1,
   "docs/agents/agents-and-hooks.md src-tauri/src/harness.rs": 1,
-  "docs/agents/backend-and-server.md src/task_start.rs": 1,
-  "docs/agents/backend-and-server.md src/worktree.rs": 1,
   "docs/agents/changes-and-git.md .agents/state/": 1,
   "docs/agents/changes-and-git.md .claude/worktrees": 1,
   "docs/agents/console.md src/tui/": 1,

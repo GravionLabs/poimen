@@ -35,7 +35,7 @@ Read the ADRs that bind your change before you make it.
 - Start gate (#1510, ADR 0033): `limits.startGate` `{ fiveHour, sevenDay }` (percent 1 to 100, defaults 80 and 85; an invalid field warns and keeps its default), parsed by `poimen_core::limit_gate::start_gate_thresholds`.
   `sevenDay` also gates the monthly premium requests of Copilot (#1514).
   The app's `settings.rs` only adds its warnings; the gate reads the file at each start (`thresholds_in`).
-  How it works: "Start gate" in `backend-and-server.md`.
+  How it works: `backend-and-server/limits.md`.
 - Start gate of the app (#1804): `limits_start_gate(program, account?, machine?)` (`src-tauri/src/limits.rs`) answers the reason of `limit_gate::start_gate_now` or nothing, with the readings of the server the agent starts on and the thresholds of this computer.
   `src/app/core/start-gate.ts` (`StartGate.confirm`, one question per user action, a failing call is no reading) and `start-gate-dialog/`.
   Every start path the user asks for awaits it before it creates anything: `PaneActions.confirmNew`/`confirmStartAgent`, `AgentActions.run`, `TaskStarter.run`, `SessionResume.pick`, `changes/conflict-resolve.ts`; a new one has to as well.
