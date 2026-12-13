@@ -105,7 +105,8 @@ export class PaneDialog {
   }
 
   protected async create(form: HTMLFormElement): Promise<void> {
-    const type = String(new FormData(form).get("type") ?? "terminal");
+    const typed = new FormData(form).get("type");
+    const type = typeof typed === "string" ? typed : "terminal";
     const harness = type === "terminal" ? undefined : this.agents().find((h) => h.id === type);
     // A harness without hooks runs its own program and arguments, not its id as the program.
     const [program = type, ...base] = harness?.command ?? [];
@@ -130,7 +131,10 @@ export class PaneDialog {
 
   protected async startAgent(form: HTMLFormElement): Promise<void> {
     const data = new FormData(form);
-    const field = (key: string) => String(data.get(key) ?? "");
+    const field = (key: string): string => {
+      const value = data.get(key);
+      return typeof value === "string" ? value : "";
+    };
     const kind = this.kind();
     const args = field("args");
     // A harness without hooks runs its own program and arguments, not its id as the program.
@@ -145,7 +149,8 @@ export class PaneDialog {
   }
 
   protected async saveLayout(form: HTMLFormElement): Promise<void> {
-    await this.actions.confirmSaveLayout(String(new FormData(form).get("name") ?? ""));
+    const name = new FormData(form).get("name");
+    await this.actions.confirmSaveLayout(typeof name === "string" ? name : "");
   }
 
   protected cancel(): void {

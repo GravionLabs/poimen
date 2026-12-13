@@ -536,7 +536,7 @@ function localCards(root: string, read: DeliverRead): DeliverCard[] {
             version:
               read.schemaVersion === undefined || read.schemaVersion === null
                 ? "none"
-                : String(read.schemaVersion),
+                : JSON.stringify(read.schemaVersion),
           },
         },
       ];

@@ -1,11 +1,11 @@
-// The ratchets: each measures the repository and returns a Map of key to count. `fixed` ratchets have no baseline:
-// any entry fails.
+// The rules of the ratchets: each measures the repository and returns a Map of key to count. A
+// check-<name>-ratchet.mts script runs one.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 export const MAX_LINES = 800;
-export const AGENTS_MD_LIMIT = 12 * 1024;
+export const AGENTS_MD_LIMIT = 8000;
 
 function tracked(root) {
   const out = execFileSync("git", ["ls-files", "-z"], {
@@ -170,8 +170,10 @@ export function docPaths(root, files = tracked(root)) {
 }
 
 export function agentsMdSize(root) {
-  const size = fs.statSync(path.join(root, "AGENTS.md")).size;
-  return new Map(size > AGENTS_MD_LIMIT ? [["AGENTS.md bytes (limit 12288)", size]] : []);
+  // Characters (code points), not bytes: an arrow or a dash counts once.
+  const size = [...read(root, "AGENTS.md")].length;
+  const key = `AGENTS.md characters (limit ${AGENTS_MD_LIMIT})`;
+  return new Map(size > AGENTS_MD_LIMIT ? [[key, size]] : []);
 }
 
 // Every exception in src-tauri/deny.toml (an advisory `ignore` entry or a `[[licenses.exceptions]]` entry) needs a
@@ -241,42 +243,260 @@ export function demoAnswers(root, files = tracked(root)) {
   return map;
 }
 
-export const RATCHETS = [
-  {
-    name: "max-lines",
-    measure: maxLines,
-    fix: "split the file; do not raise the baseline",
-  },
-  {
-    name: "test-patterns",
-    measure: testPatterns,
-    fix: "wait on a condition, not on time; give a skipped test an issue number (#123)",
-  },
-  {
-    name: "test-temp-dirs",
-    measure: tempDirLeaks,
-    fix: "create the directory with tempfile::TempDir (ServerDir when a server runs in it) and keep the guard alive; it removes the directory on drop, also when the test panics (docs/agents/tests.md)",
-  },
-  {
-    name: "doc-paths",
-    measure: docPaths,
-    fix: "correct the path in AGENTS.md or docs/agents/",
-  },
-  {
-    name: "agents-md-size",
-    measure: agentsMdSize,
-    fixed: true,
-    fix: "move text to docs/agents/<area>.md",
-  },
-  {
-    name: "deny-exceptions",
-    measure: denyExceptions,
-    fixed: true,
-    fix: 'give the exception in src-tauri/deny.toml a reason with "expires YYYY-MM-DD" in the future, or remove it',
-  },
-  {
-    name: "demo-answers",
-    measure: demoAnswers,
-    fix: "answer it in src/demo/poimen/demo.ts",
-  },
-];
+// Only the TUI tests: a TUI that does not end must fail with its screen text instead of hanging CI. Joining a
+// writer or server thread elsewhere is fine.
+const CONSOLE_TEST = /^src-tauri\/crates\/poimen-console\/tests\/[^/]+\.rs$/;
+const BARE_JOIN = /\.join\(\)/g;
+
+export function tuiJoins(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!CONSOLE_TEST.test(file)) continue;
+    const text = read(root, file);
+    if (!text.includes("TestBackend")) continue;
+    const n = [...text.matchAll(BARE_JOIN)].length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+// What starts or stops the server of the machine: the app's real runner, the console's and the stdio bridge's
+// start. A server of the test's own (`ServerDir`, `serve()`) is not one of them.
+const SERVER_START = /\b(SystemRunner::new|spawn_server|ensure_for_console)\(/g;
+
+/** Calls in test code that start or stop the real server; a `fn` of that name is not a call. */
+export function countServerStarts(text, file = "") {
+  if (!INTEGRATION_TEST.test(file)) text = testSection(text);
+  return [...text.matchAll(SERVER_START)].filter((m) => !/\bfn\s+$/.test(text.slice(0, m.index)))
+    .length;
+}
+
+export function testServerStarts(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!file.endsWith(".rs")) continue;
+    const text = read(root, file);
+    if (!isTestFile(file, text)) continue;
+    const n = countServerStarts(text, file);
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+/** The index after the `)` that closes the `(` at `open`, skipping strings and comments; -1 without one. */
+function closingParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i += 1; i < text.length && text[i] !== c; i += 1) if (text[i] === "\\") i += 1;
+    } else if (text.startsWith("//", i)) {
+      const end = text.indexOf("\n", i);
+      i = end < 0 ? text.length : end;
+    } else if (c === "(") depth += 1;
+    else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+/** Every `expect(value).matcher(...)` of a spec: the value and the matcher chain. */
+function expectations(text) {
+  const found = [];
+  for (const m of text.matchAll(/\bexpect(?:\.soft)?\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const end = closingParen(text, open);
+    if (end < 0) continue;
+    let at = end;
+    for (;;) {
+      const next = /^\s*\.\s*\w+/.exec(text.slice(at));
+      if (!next) break;
+      at += next[0].length;
+      if (text[at] === "(") at = closingParen(text, at);
+      if (at < 0) break;
+    }
+    found.push({
+      value: text
+        .slice(open + 1, end - 1)
+        .replace(/,\s*$/, "")
+        .trim(),
+      chain: text.slice(end, at < 0 ? undefined : at),
+    });
+  }
+  return found;
+}
+
+const CLASS_VALUE = /\bclassList\b|\.className\b|getAttribute\(\s*["'`]class["'`]\s*\)/;
+const PRESENCE = /\.\s*(toBeNull|toBeTruthy|toBeFalsy|toBeDefined|toBeUndefined|toHaveLength)\s*\(/;
+const QUERY =
+  /(?:querySelector(?:All)?(?:<[^>()]*>)?|By\.css)\(\s*(["'`])((?:(?!\1)[^\\]|\\.)*)\1\s*\)/g;
+
+/** True when `value` ends in a query by class selector (or its `.length`), not in something read from the element. */
+function isClassQuery(value) {
+  const rest = value
+    .replace(/(\s*!==?\s*null|\s*\?\?\s*null|\??\.length|!)+$/, "")
+    .replace(/\)+$/, ")");
+  return [...rest.matchAll(QUERY)].some((m) => {
+    const after = rest.slice(m.index + m[0].length);
+    // A dot inside `[href="a.ts"]` is not a class.
+    return /^\)?$/.test(after) && /\.[A-Za-z_-]/.test(m[2].replace(/\[[^\]]*\]/g, ""));
+  });
+}
+
+/** Assertions on a CSS class: the class list itself, or the presence or number of elements with a class. */
+export function countClassAssertions(text) {
+  return expectations(text).filter(({ value, chain }) => {
+    if (/\.\s*toHaveClass\s*\(/.test(chain) || CLASS_VALUE.test(value)) return true;
+    const counted = /\.length$|!==?\s*null$/.test(value) || PRESENCE.test(chain);
+    return counted && isClassQuery(value);
+  }).length;
+}
+
+const SPEC = /^(src|e2e)\/.*\.spec\.ts$/;
+
+export function cssClassAssertions(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!SPEC.test(file)) continue;
+    const n = countClassAssertions(read(root, file));
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+// The notes keep one sentence per line, so two changes to one paragraph do not conflict.
+const NOTES = /^(README\.md|AGENTS\.md|docs\/agents\/[^/]+\.md)$/;
+const ABBREVIATION = /\b(e\.g|i\.e|etc|vs|cf|incl|approx|resp|St|No)\./g;
+// A sentence end followed by the start of the next one: a capital, a code span, a link, emphasis or `poimen`.
+// An ellipsis ends a menu label, not a sentence.
+const SENTENCE_BREAK = /(?<!\.\.)[.!?]["')*_]*\s+(?=["'*_]*([A-Z[]|poimen\b))/;
+
+/** The line numbers (from 1) of lines with more than one sentence, outside code fences, tables and comments. */
+export function multiSentenceLines(text) {
+  const found = [];
+  let fence = "";
+  let comment = false;
+  text.split("\n").forEach((raw, i) => {
+    const mark = /^\s*(```+|~~~+)/.exec(raw)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence)) fence = "";
+      return;
+    }
+    if (mark) {
+      fence = mark;
+      return;
+    }
+    let line = raw.replace(/`[^`]*`/g, "X").replace(/<!--.*?-->/g, "");
+    if (comment) {
+      if (!line.includes("-->")) return;
+      line = line.slice(line.indexOf("-->") + 3);
+      comment = false;
+    }
+    if (line.includes("<!--")) {
+      comment = true;
+      line = line.slice(0, line.indexOf("<!--"));
+    }
+    if (/^\s*\|/.test(line)) return;
+    line = line
+      .replace(/^[\s>]*(#+\s+)?([-*+]\s+|\d+\.\s+)?/, "")
+      .replace(/\]\([^)]*\)/g, "]")
+      .replace(ABBREVIATION, "$1");
+    if (SENTENCE_BREAK.test(line)) found.push(i + 1);
+  });
+  return found;
+}
+
+export function sentenceLines(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!NOTES.test(file)) continue;
+    const n = multiSentenceLines(read(root, file)).length;
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+const APP_FILE = /^src\/app\/.*(?<!\.spec)\.(html|ts)$/;
+const APP_TS = /^src\/app\/.*(?<!\.spec)\.ts$/;
+const SIDEBAR_TEMPLATE = /^src\/app\/sidebar\/.*\.html$/;
+
+/** A Map of the files that match `pattern` and have a count above zero. */
+function countFiles(root, files, pattern, count) {
+  const map = new Map();
+  for (const file of files) {
+    if (!pattern.test(file)) continue;
+    const n = count(read(root, file));
+    if (n > 0) map.set(file, n);
+  }
+  return map;
+}
+
+const matches = (text, pattern) => (text.match(pattern) ?? []).length;
+
+/** `<button>` without hx-button or hx-list-row, also one built with createElement. */
+export const countRawButtons = (text) =>
+  (text.match(/<button\b[^>]*>/g) ?? []).filter((tag) => !/\bhx-(button|list-row)\b/.test(tag))
+    .length + matches(text, /createElement\(["']button["']\)/g);
+
+export function rawButtons(root, files = tracked(root)) {
+  return countFiles(root, files, APP_TS, countRawButtons);
+}
+
+export function nativeSelects(root, files = tracked(root)) {
+  return countFiles(root, files, APP_TS, (text) =>
+    matches(text, /<select[\s>]|createElement\(["']select["']\)/g),
+  );
+}
+
+/** `title=` as an attribute, not as an object key or a property (`title: "x"`, `.title`). */
+export const countTitles = (text) =>
+  matches(text, /(?<![\w.-])(?:\[title\]|\[attr\.title\]|title)=["{]/g);
+
+export function titleAttributes(root, files = tracked(root)) {
+  return countFiles(root, files, APP_FILE, countTitles);
+}
+
+export function handBuiltRows(root, files = tracked(root)) {
+  return countFiles(root, files, SIDEBAR_TEMPLATE, (text) =>
+    matches(text, /role="(treeitem|option)"/g),
+  );
+}
+
+const VENDORED = ["run-ratchets.mts", "baseline.mts"];
+const VENDOR_END = "// end of vendor header\n";
+
+/**
+ * What differs between the vendored files in `dir` and those of the first directory of `installed` that exists,
+ * one line per file. Empty when none exists.
+ */
+export function vendorDifferences(dir, installed) {
+  const skill = installed.find((d) => fs.existsSync(d));
+  if (!skill) return [];
+  const found = [];
+  for (const name of VENDORED) {
+    const source = path.join(skill, name);
+    if (!fs.existsSync(source)) {
+      found.push(`${name}: not in the skill (${source})`);
+      continue;
+    }
+    const text = read(dir, name);
+    const at = text.indexOf(VENDOR_END);
+    if (at < 0) {
+      found.push(`${name}: no vendor header`);
+      continue;
+    }
+    const ours = text.slice(at + VENDOR_END.length).split("\n");
+    const theirs = fs.readFileSync(source, "utf8").split("\n");
+    const length = Math.max(ours.length, theirs.length);
+    for (let i = 0; i < length; i += 1) {
+      if (ours[i] === theirs[i]) continue;
+      found.push(
+        `${name} differs from ${source} at its line ${i + 1}: vendored ${JSON.stringify(ours[i] ?? "")}, skill ${JSON.stringify(theirs[i] ?? "")}`,
+      );
+      break;
+    }
+  }
+  return found;
+}

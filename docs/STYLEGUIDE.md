@@ -58,7 +58,7 @@ Binding for every UI change. Read the base guide named above first (installed by
 
 ## Enforcement
 
-- Specs check these rules: `button-contrast`, `button-usage`, `component-styles`, `input-usage`, `list-row-usage`, `select-usage` and `title-usage` in `src/app/ui/`. Their allowlists name each exception with a reason or a count that only goes down.
+- Specs check these rules: `button-contrast`, `component-styles`, `input-usage`, `list-row-usage` and `select-usage` in `src/app/ui/`. Plain buttons, native selects, `title` attributes and hand-built sidebar rows are held by `pnpm lint` and `pnpm ratchets` (`docs/agents/tests.md`, "Ratchets"); their allowlists name each exception with a reason or a count that only goes down.
 - `@gravionlabs/helix-lint` (#1367): `pnpm lint` runs its Stylelint preset over `src/**/*.css` (no hex, `rgb()`, `hsl()`, no `button`, `input`, `select`, `textarea` or `progress` type selector in `src/app/**` (#1365); `font-size` only from `var(--h-font-size-*)`, a keyword or `calc()`/`clamp()` over those) and `helix/no-raw-control` over the templates (no native `<button>`, `<input>`, `<select>`, `<textarea>` or `<progress>` without a Helix directive); CI runs `pnpm lint` for frontend paths. An exception goes in `scripts/lint/helix-allow.json` (`stylelint` or `eslint`) as `{ files, rules, reason }`; an entry without a reason fails `pnpm lint`. Prefer fixing the file and deleting the entry. `src/testing/lint-probe/` holds one failing sample of each rule.
 
 ## Deviations

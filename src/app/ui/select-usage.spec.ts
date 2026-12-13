@@ -3,17 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Selects are `hx-select` in an `hx-field`, `size="small"` and with an accessible name (#1361,
- * `docs/agents/frontend.md`), and no component styles a `select`. A native `<select>` needs an entry
- * in `NATIVE` with the reason.
+ * An `hx-select` sits in an `hx-field`, is `size="small"` and has an accessible name (#1361,
+ * `docs/agents/frontend.md`), and no component styles a `select`. A native `<select>` is held by
+ * `helix/no-raw-control` and, in TypeScript, by the `native-select` ratchet.
  */
-const NATIVE: Record<string, { count: number; reason: string }> = {
-  "src/app/bottom-panel/bottom-panel.html": {
-    count: 1,
-    reason: "the run picker groups the runs by subject (optgroup); hx-select has no option groups",
-  },
-};
-
 function sources(dir: string, pattern: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -27,15 +20,6 @@ const templates = sources("src/app", /\.(html|ts)$/).map(
 );
 
 describe("selects", () => {
-  it("are hx-select, or listed with a reason", () => {
-    const native = templates
-      .map(([file, text]) => [file, (text.match(/<select[\s>]/g) ?? []).length] as const)
-      .filter(([, n]) => n > 0);
-    expect(Object.fromEntries(native)).toEqual(
-      Object.fromEntries(Object.entries(NATIVE).map(([file, { count }]) => [file, count])),
-    );
-  });
-
   it("sit in an hx-field, are small and have an accessible name", () => {
     const bad = templates.flatMap(([file, text]) => {
       // The `<hx-select>` elements outside every `<hx-field>`.

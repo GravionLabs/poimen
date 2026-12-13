@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import {
+  agentsMdSize,
+  answeredCommands,
+  countClassAssertions,
+  countServerStarts,
+  countTestPatterns,
+  denyExceptionProblems,
+  invokedCommands,
+  isTrackedPath,
+  leaksTempDirs,
+  multiSentenceLines,
+  pathsIn,
+  sentenceLines,
+  cssClassAssertions,
+  testServerStarts,
+  tuiJoins,
+  vendorDifferences,
+} from "./checks.mjs";
+
+const map = (o) => new Map(Object.entries(o));
+
+test("AGENTS.md of 8000 characters passes, of 8001 fails", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
+  const file = path.join(dir, "AGENTS.md");
+  // A multibyte character: the limit counts characters, not bytes.
+  fs.writeFileSync(file, "→".repeat(8000));
+  assert.deepEqual(agentsMdSize(dir), map({}));
+  fs.writeFileSync(file, "→".repeat(8001));
+  assert.deepEqual(agentsMdSize(dir), map({ "AGENTS.md characters (limit 8000)": 8001 }));
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("test patterns count waits and unnumbered skips", () => {
+  const text = [
+    "std::thread::sleep(d);",
+    "setTimeout(() => {}, 5);",
+    "#[ignore]",
+    '#[ignore = "live"]',
+    "// #12 needs a server",
+    "#[ignore]",
+    "it.skip('x', () => {});",
+    "it.skip('y'); // #99",
+  ].join("\n");
+  assert.deepEqual(countTestPatterns(text), { waits: 2, skips: 3 });
+});
+
+test("doc paths: backticked paths and link targets in repository directories only", () => {
+  const tops = new Set(["src", "docs"]);
+  const text =
+    "`src/app/a.ts` `src/x/{a,b}.ts` `core/b.ts` `src/app/c.ts:12` [adr](../adr/x.md) `docs/p.md`";
+  assert.deepEqual([...pathsIn(text, tops)].sort(), ["docs/p.md", "src/app/a.ts", "src/app/c.ts"]);
+});
+
+test("doc paths: only tracked files and their directories exist, not ignored local ones", () => {
+  const files = ["src/app/a.ts", ".claude/settings.json", "docs/agents/x.md"];
+  assert.equal(isTrackedPath("src/app/a.ts", files), true);
+  assert.equal(isTrackedPath("src/app", files), true);
+  assert.equal(isTrackedPath("src/app/", files), true);
+  assert.equal(isTrackedPath("./src/app", files), true);
+  assert.equal(isTrackedPath("src/ap", files), false);
+  assert.equal(isTrackedPath(".claude/worktrees", files), false);
+});
+
+test("deny exceptions need a reason and a future expiry", () => {
+  const ok = 'ignore = [\n  { id = "RUSTSEC-1", reason = "no fix, expires 2027-01-01" },\n]\n';
+  assert.equal(denyExceptionProblems(ok, "2026-11-21").size, 0);
+  assert.equal(denyExceptionProblems(ok, "2027-01-02").size, 1);
+  const noDate = 'ignore = [\n  { id = "RUSTSEC-1", reason = "no fix" },\n]\n';
+  assert.equal(denyExceptionProblems(noDate, "2026-11-21").size, 1);
+  const noReason = 'ignore = [\n  "RUSTSEC-1",\n]\n';
+  assert.equal(denyExceptionProblems(noReason, "2026-11-21").size, 1);
+  const lic = '[[licenses.exceptions]]\ncrate = "x"\nallow = ["GPL-3.0"]\n';
+  assert.equal(denyExceptionProblems(lic, "2026-11-21").size, 1);
+  assert.equal(denyExceptionProblems('ignore = [\n  # { id = "x" },\n]\n').size, 0);
+});
+
+test("a test directory under temp_dir() that nothing removes is a leak", () => {
+  const leak = `#[cfg(test)]
+mod tests {
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("poimen-x-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+}`;
+  assert.equal(leaksTempDirs(leak), true);
+  assert.equal(leaksTempDirs(leak.replace("create_dir_all(&dir)", 'write(&dir, "")')), true);
+});
+
+test("a TempDir or TestDir guard is not a leak", () => {
+  const guarded = `#[cfg(test)]
+mod tests {
+    fn temp() -> tempfile::TempDir {
+        std::fs::write(a_file_below(std::env::temp_dir()), "").unwrap();
+        tempfile::tempdir().unwrap()
+    }
+}`;
+  assert.equal(leaksTempDirs(guarded), false);
+  assert.equal(leaksTempDirs(guarded.replace("tempfile::TempDir", "TestDir")), false);
+});
+
+test("an integration test may not make a temp path of its own, also with a removal or a guard", () => {
+  const removed = `fn t() {
+    let _guard = tempfile::tempdir().unwrap();
+    let dir = std::env::temp_dir()
+        .join("a");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}`;
+  assert.equal(leaksTempDirs(removed, "src-tauri/crates/poimen-server/tests/a.rs"), true);
+  const tmp = `fn t() { let dir = PathBuf::from("/tmp").join("a"); }`;
+  assert.equal(leaksTempDirs(tmp, "src-tauri/crates/poimen-console/tests/a.rs"), true);
+  const guarded = `fn t() { let dir = ServerDir::new("a-"); let cwd = std::env::temp_dir(); }`;
+  assert.equal(leaksTempDirs(guarded, "src-tauri/crates/poimen-server/tests/a.rs"), false);
+});
+
+test("a unit test may not make a temp path of its own, also with a removal after use", () => {
+  const removed = `fn prod() {}
+#[cfg(test)]
+mod tests {
+    fn t() {
+        let dir = std::env::temp_dir().join("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(dir.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}`;
+  assert.equal(leaksTempDirs(removed, "src-tauri/src/a.rs"), true);
+  // A `*_tests.rs` file has no `#[cfg(test)]` of its own.
+  const own = `fn t() { let d = std::env::temp_dir().join("a"); }`;
+  assert.equal(leaksTempDirs(own, "src-tauri/src/a_tests.rs"), true);
+});
+
+test("a test-only declaration does not turn the production code after it into test code", () => {
+  const prod = `#[cfg(test)]
+mod fake;
+#[cfg(test)]
+use fake::Fake;
+fn cache() -> PathBuf { std::env::temp_dir().join("x") }
+#[cfg(test)]
+#[path = "a_tests.rs"]
+mod tests;`;
+  assert.equal(leaksTempDirs(prod, "src-tauri/src/lib.rs"), false);
+});
+
+test("production code that names temp_dir() and creates files is not a leak", () => {
+  const prod = `fn socket() { let d = std::env::temp_dir().join("x"); std::fs::create_dir_all(&d).unwrap(); }
+#[cfg(test)]
+mod tests { #[test] fn t() { assert!(true); } }`;
+  assert.equal(leaksTempDirs(prod), false);
+  assert.equal(leaksTempDirs("fn t() { let h = std::env::temp_dir(); }"), false);
+});
+
+test("invoked commands come out of a source text, also over several lines", () => {
+  const text = `
+    await this.bridge.invoke("a_cmd", { x: 1 });
+    await invoke<Foo | null>('b_cmd');
+    await this.bridge.invoke<Partial<T> | null>(
+      "c_cmd",
+      {},
+    );
+    await this.bridge.invoke(command, args);
+  `;
+  assert.deepEqual([...invokedCommands(text)].sort(), ["a_cmd", "b_cmd", "c_cmd"]);
+});
+
+test("answered commands are the keys of the demo tables, not nested keys", () => {
+  const text = `
+  backend.fixed({
+    app_version: "1",
+    snapshot: {
+      nested_key: 1,
+    },
+  });
+  backend.answer({
+    fs_list: (args) => [],
+  });
+`;
+  assert.deepEqual([...answeredCommands(text)].sort(), ["app_version", "fs_list", "snapshot"]);
+});
+
+/** A temporary directory with the given files, removed after `run`. */
+function withFiles(files, run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-probe-"));
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    return run(dir, Object.keys(files));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a bare join in a TUI test fails, join_within and other joins pass", () => {
+  const tui = "src-tauri/crates/poimen-console/tests/tui_x.rs";
+  const other = "src-tauri/crates/poimen-console/tests/mcp.rs";
+  const probe = {
+    [tui]:
+      'use ratatui::backend::TestBackend;\nfn t() { r.handle.join().unwrap(); dir.join("a"); }',
+    [other]: "fn t() { writer.join().unwrap(); }",
+  };
+  assert.deepEqual(withFiles(probe, tuiJoins), map({ [tui]: 1 }));
+});
+
+test("a server start in test code fails, in production code it passes", () => {
+  const file = "src-tauri/src/a.rs";
+  const text = `fn prod() { SystemRunner::new(); }
+#[cfg(test)]
+mod tests {
+    fn spawn_server() {}
+    #[test]
+    fn t() { ensure_running(&SystemRunner::new(), true); }
+}`;
+  assert.deepEqual(withFiles({ [file]: text }, testServerStarts), map({ [file]: 1 }));
+  const tests = "src-tauri/crates/poimen-server/tests/a.rs";
+  assert.equal(countServerStarts("fn t() { stdio::spawn_server(); }", tests), 1);
+  assert.equal(countServerStarts("fn t() { ensure_for_console(); }", tests), 1);
+});
+
+test("assertions on a CSS class fail", () => {
+  const probes = [
+    'expect(el.classList).toContain("card");',
+    'expect(el.classList.contains("card")).toBe(true);',
+    'expect(el.querySelector(".mark")?.className).toContain("s-added");',
+    'await expect(page.locator("x")).toHaveClass(/on/);',
+    'expect(el.getAttribute("class")).toBe("a");',
+    'expect(el.querySelector(".title")).toBeNull();',
+    'expect(\n  root(f).querySelector<HTMLElement>("app-x .bar"),\n).not.toBeNull();',
+    'expect(el.querySelectorAll("li.item").length).toBe(2);',
+    'expect(el.querySelectorAll(".row")).toHaveLength(1);',
+  ];
+  for (const probe of probes) assert.equal(countClassAssertions(probe), 1, probe);
+  const spec = "src/app/a.spec.ts";
+  assert.deepEqual(withFiles({ [spec]: probes[0] }, cssClassAssertions), map({ [spec]: 1 }));
+});
+
+test("assertions on what the user sees pass, also when a class finds the element", () => {
+  const valid = [
+    'expect(el.querySelector(".title")?.textContent).toBe("Ports");',
+    'expect(el.querySelector("[role=alert]")).not.toBeNull();',
+    "expect(el.querySelector('a[href=\"b.ts\"]')).toBeTruthy();",
+    'el.querySelector<HTMLButtonElement>(".save")!.click(); expect(saved).toBe(true);',
+    'document.documentElement.classList.add("app-dark"); expect(colors()).toBe("dark");',
+  ];
+  for (const text of valid) assert.equal(countClassAssertions(text), 0, text);
+});
+
+test("a line with two sentences fails", () => {
+  const probes = [
+    "One thing. Another thing.",
+    "- Start it: `a.ts`. `b.ts` reads it.",
+    "1. It ends. poimen goes on.",
+    "Is it done? [the list](x.md) says so.",
+  ];
+  for (const probe of probes) assert.deepEqual(multiSentenceLines(probe), [1], probe);
+  assert.deepEqual(
+    withFiles({ "docs/agents/a.md": probes[0], "docs/other.md": probes[0] }, sentenceLines),
+    map({ "docs/agents/a.md": 1 }),
+  );
+});
+
+test("one sentence, code, tables, comments and abbreviations pass", () => {
+  const text = [
+    "One sentence, e.g. This one, i.e. `Another`.",
+    "Version 1.2 of `a. B` is in [x](a.md#b. C).",
+    '"Create pull requests..." (`a.ts`) opens a dialog.',
+    "## 2. Heading",
+    "| A. B | C |",
+    "```sh",
+    "echo A. B",
+    "```",
+    "<!-- A. B",
+    "C. D -->",
+  ].join("\n");
+  assert.deepEqual(multiSentenceLines(text), []);
+});
+
+const RUNNER = import.meta.dirname;
+
+/** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
+const VIOLATIONS = {
+  "max-lines": { "src/app/long.ts": "x\n".repeat(801) },
+  "test-patterns": { "src/app/a.spec.ts": "setTimeout(done, 5);\n" },
+  "test-temp-dirs": {
+    "src-tauri/crates/poimen-core/tests/leak.rs":
+      'fn t() { let d = std::env::temp_dir().join("a"); }\n',
+  },
+  "doc-paths": { "docs/agents/a.md": "See `docs/missing.md`\n" },
+  "agents-md-size": { "AGENTS.md": `${"x".repeat(8001)}\n` },
+  "deny-exceptions": { "src-tauri/deny.toml": 'ignore = [\n  "RUSTSEC-1",\n]\n' },
+  "demo-answers": {
+    "src/demo/poimen/demo.ts": "\n",
+    "src/app/b.ts": 'invoke("unanswered");\n',
+  },
+  "tui-join": {
+    "src-tauri/crates/poimen-console/tests/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
+  },
+  "test-server-start": {
+    "src-tauri/crates/poimen-server/tests/s.rs": "fn t() { spawn_server(); }\n",
+  },
+  "css-class-assertions": { "e2e/a.spec.ts": "expect(el.classList).toContain('a');\n" },
+  "sentence-lines": { "README.md": "One thing. Another thing.\n" },
+  "raw-button": { "src/app/c.ts": 'document.createElement("button");\n' },
+  "native-select": { "src/app/d.ts": "const t = `<select>`;\n" },
+  "title-attributes": { "src/app/e.html": '<span title="x"></span>\n' },
+  "hand-built-rows": { "src/app/sidebar/f.html": '<div role="treeitem"></div>\n' },
+};
+
+/** A git repository with the ratchets of this one and empty baselines, committed as the branch `base`. */
+function withRepository(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-runner-"));
+  const ratchets = path.join(dir, "scripts/ratchets");
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
+  const write = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    git("add", ".");
+  };
+  // No installed skill in this home, and none of the environment of a CI run.
+  const env = { ...process.env, HOME: dir, GITHUB_BASE_REF: "", GITHUB_HEAD_REF: "", CI: "" };
+  const runner = (...args) =>
+    spawnSync(process.execPath, ["scripts/ratchets/run-ratchets.mts", "--base", "base", ...args], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
+  try {
+    fs.cpSync(RUNNER, ratchets, { recursive: true });
+    for (const file of fs.readdirSync(path.join(ratchets, "baselines")))
+      fs.writeFileSync(path.join(ratchets, "baselines", file), "{}\n");
+    git("init", "-q", "-b", "base");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
+    write({ "AGENTS.md": "clean\n" });
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "change");
+    run({ dir, write, runner });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const failed = (output) => /^Failed: (.*)\. Each block/m.exec(output)?.[1].split(", ") ?? [];
+
+test("the runner passes a clean repository and fails each check on one new violation", () => {
+  withRepository(({ write, runner }) => {
+    const clean = runner();
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    for (const files of Object.values(VIOLATIONS)) write(files);
+    const r = runner();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.deepEqual(failed(r.stdout), Object.keys(VIOLATIONS).sort(), r.stdout);
+  });
+});
+
+test("a baseline raised against the base branch fails, although it matches the files", () => {
+  withRepository(({ write, runner }) => {
+    write(VIOLATIONS["raw-button"]);
+    write({ "scripts/ratchets/baselines/raw-button.json": '{\n  "src/app/c.ts": 1\n}\n' });
+    const r = runner();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /Baseline grew against base/);
+    assert.deepEqual(failed(r.stdout), ["raw-button"]);
+  });
+});
+
+test("the vendored runner is compared with an installed skill and the difference is named", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-vendor-"));
+  try {
+    const skill = path.join(dir, "skill");
+    fs.mkdirSync(skill);
+    for (const name of ["run-ratchets.mts", "baseline.mts"]) {
+      const text = fs.readFileSync(path.join(RUNNER, name), "utf8");
+      fs.writeFileSync(path.join(skill, name), text.split("// end of vendor header\n")[1]);
+    }
+    assert.deepEqual(vendorDifferences(RUNNER, [path.join(dir, "none"), skill]), []);
+    assert.deepEqual(vendorDifferences(RUNNER, [path.join(dir, "none")]), []);
+    fs.writeFileSync(path.join(skill, "baseline.mts"), "// a new rule\n");
+    const [difference, ...rest] = vendorDifferences(RUNNER, [skill]);
+    assert.match(difference, /^baseline\.mts differs from .* at its line 1: /);
+    assert.deepEqual(rest, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

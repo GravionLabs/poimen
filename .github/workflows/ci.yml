@@ -135,12 +135,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # The runner compares each baseline with the one at the merge base with the base branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - run: node --test scripts/ratchets/core.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts
-      - run: node scripts/ratchets/run.mjs
+      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts
+      - run: node scripts/ratchets/run-ratchets.mts
 
   # The server crates and the formatting of the whole workspace: no Tauri libraries, no frontend build.
   rust-server:

@@ -160,16 +160,7 @@ impl Running {
 
     /// The pane's part of the screen (right of the sidebar, above the status line).
     fn pane_text(&self) -> String {
-        let buf = self.screen.lock().unwrap();
-        let a = buf.area;
-        (a.top()..a.bottom().saturating_sub(1))
-            .map(|y| {
-                (32..a.right())
-                    .map(|x| buf[(x, y)].symbol())
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+        common::region_text(&self.screen, 32, 1)
     }
 
     fn wait_for(&self, needle: &str) {
@@ -450,7 +441,10 @@ fn stop_flag_interrupts_and_keeps_the_terminals() {
     let t = start(&f, None);
     t.wait_for("first-shell");
     t.stop.store(true, Ordering::SeqCst);
-    assert_eq!(t.handle.join().unwrap().unwrap(), Outcome::Interrupted);
+    assert_eq!(
+        common::join_within(t.handle, &t.screen).unwrap(),
+        Outcome::Interrupted
+    );
     assert_eq!(f.status(&id), TerminalStatus::Running);
 }
 

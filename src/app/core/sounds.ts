@@ -112,15 +112,15 @@ export class Sounds {
           this._problem.set(null);
           return;
         } catch (e) {
-          this._problem.set(`Cannot play ${setting}: ${e}`);
-          console.warn(`poimen settings: cannot play the ${kind} sound ${setting}: ${e}`);
+          this._problem.set(`Cannot play ${setting}: ${String(e)}`);
+          console.warn(`poimen settings: cannot play the ${kind} sound ${setting}: ${String(e)}`);
         }
       } else {
         this._problem.set(null);
       }
       this.tone(context, TONES[kind]);
     } catch (e) {
-      console.warn(`poimen: cannot play the ${kind} sound: ${e}`);
+      console.warn(`poimen: cannot play the ${kind} sound: ${String(e)}`);
     }
   }
 

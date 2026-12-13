@@ -30,7 +30,10 @@ function oxlint(): OxlintReport["diagnostics"] {
 
 describe("lint probe", () => {
   it("oxlint reports the Angular class violations and the inline template", () => {
-    const codes = oxlint().map((d) => `${d.filename.replace(`${PROBE}/`, "")} ${d.code}`);
+    // warning-only.ts is the #1918 warning probe, covered by its own test below.
+    const codes = oxlint()
+      .filter((d) => !d.filename.endsWith("warning-only.ts"))
+      .map((d) => `${d.filename.replace(`${PROBE}/`, "")} ${d.code}`);
     expect(codes.sort()).toEqual([
       "inline-template.component.ts poimen(no-inline-template)",
       "probe.component.ts @angular-eslint(component-selector)",
@@ -74,5 +77,73 @@ describe("lint probe", () => {
     const bare = { files: ["src/**"], rules: ["helix/no-raw-control"] } as never;
     expect(() => eslintAllow(bare)).toThrow();
     expect(() => stylelintAllow(bare)).toThrow();
+  });
+});
+
+/**
+ * #1918: a warning fails `pnpm lint`. `warning-only.*` holds one warning per tool and no error. The
+ * flags are written out: the first test fails when one leaves the lint script, the second when a
+ * tool stops failing on a warning with its flag.
+ */
+describe("warnings fail the lint gate (#1918)", () => {
+  it("the lint script passes each tool's warning flag", () => {
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts["lint"]).toContain("oxlint --deny-warnings ");
+    expect(scripts["lint"]).toContain('eslint "**/*.html" --max-warnings 0');
+    expect(scripts["lint"]).toContain('stylelint "src/**/*.css" --max-warnings 0');
+  });
+
+  // Exit status of a run: 0 when it passes, the tool's non-zero status when it fails.
+  function status(bin: string, args: string[]): number {
+    try {
+      execFileSync(`node_modules/.bin/${bin}`, args, { stdio: "ignore" });
+      return 0;
+    } catch (error) {
+      return (error as { status: number }).status;
+    }
+  }
+
+  it("oxlint, ESLint and Stylelint pass the warning-only probe without their flag", () => {
+    expect(status("oxlint", [`${PROBE}/warning-only.ts`])).toBe(0);
+    expect(
+      status("eslint", [
+        "--no-config-lookup",
+        "--rule",
+        '{"no-debugger":"warn"}',
+        `${PROBE}/warning-only.js`,
+      ]),
+    ).toBe(0);
+    expect(
+      status("stylelint", [
+        "--config",
+        `${PROBE}/warning-only.stylelintrc.json`,
+        `${PROBE}/warning-only.css`,
+      ]),
+    ).toBe(0);
+  });
+
+  it("oxlint, ESLint and Stylelint fail on a warning with their flag", () => {
+    expect(status("oxlint", ["--deny-warnings", `${PROBE}/warning-only.ts`])).not.toBe(0);
+    expect(
+      status("eslint", [
+        "--no-config-lookup",
+        "--max-warnings",
+        "0",
+        "--rule",
+        '{"no-debugger":"warn"}',
+        `${PROBE}/warning-only.js`,
+      ]),
+    ).not.toBe(0);
+    expect(
+      status("stylelint", [
+        "--max-warnings",
+        "0",
+        "--config",
+        `${PROBE}/warning-only.stylelintrc.json`,
+        `${PROBE}/warning-only.css`,
+      ]),
+    ).not.toBe(0);
   });
 });

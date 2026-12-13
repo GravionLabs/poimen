@@ -78,7 +78,8 @@ export class SpaceDialog {
   }
 
   protected async rename(form: HTMLFormElement): Promise<void> {
-    await this.actions.confirmRename(String(new FormData(form).get("name") ?? ""));
+    const name = new FormData(form).get("name");
+    await this.actions.confirmRename(typeof name === "string" ? name : "");
   }
 
   protected cancel(): void {

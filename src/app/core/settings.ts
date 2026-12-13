@@ -662,7 +662,7 @@ export class SettingsStore {
 
   /** A write that failed: the inline error of the editors and an error toast with the reason. */
   private failed(what: string, reason: unknown): void {
-    const message = `Cannot save ${what}: ${reason}`;
+    const message = `Cannot save ${what}: ${String(reason)}`;
     this._writeError.set(message);
     this.toastError(message);
   }

@@ -4,6 +4,18 @@ The `gh` client, pull requests, issues, milestones and the task picker.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0004](../adr/0004-native-views-for-herdr-plugins.md): herdr plugin integration, removed by ADR 0005.
+- [ADR 0005](../adr/0005-github-views-and-agent-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
+- [ADR 0030](../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.
+- [ADR 0036](../adr/0036-bots-and-polled-github-triggers.md): bots and polled `gh` events.
+- [ADR 0038](../adr/0038-github-agentic-workflows-in-poimen.md): GitHub Agentic Workflows (gh-aw) as agent scripts.
+
+## Notes
+
 - `src-tauri/crates/poimen-core/src/github.rs`: shared GitHub client over the `gh` CLI ([ADR 0005](../adr/0005-github-views-and-agent-harnesses.md)): `repo_of(dir)` (GitHub `origin` only), `Client::rest` (`gh api --include`, ETag revalidation, body cached 30 s per exact path in the app cache dir) and `Client::graphql` (30 s in-memory cache per query and variables); errors serialize as `GhError` (`gh-missing`, `not-logged-in`, `offline`, `rate-limited`, `not-found`, `other`).
   `gh` is resolved through `gui_path.rs`; a `Runner` trait fakes the child process in tests (no network).
   Never logs tokens or headers.
