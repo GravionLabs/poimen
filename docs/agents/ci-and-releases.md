@@ -58,7 +58,8 @@ Read the ADRs that bind your change before you make it.
   `--verbose` streams every step as it runs.
   `--dry-run` prints the plan only.
   Tests: `scripts/check-changed.test.mjs` (in the `ratchets` job).
-- Ratchets (#947): the `ratchets` job of `ci.yml` (always runs, no dependencies) runs `node --test scripts/ratchets/core.test.mjs` and `node scripts/ratchets/run.mjs`; the `ci` gate needs it.
+- Ratchets (#947): the `ratchets` job of `ci.yml` (always runs, no dependencies) runs `node --test scripts/ratchets/checks.test.mjs` and `node scripts/ratchets/run-ratchets.mts`; the `ci` gate needs it.
+  It checks out the full history (`fetch-depth: 0`): the runner compares each baseline with the one at the merge base with the base branch (#1917).
   `GravionLabs/ci` is referenced at `@v1` (owner decision 2026-11-29, GravionLabs/ci#287); third-party actions are pinned to a commit SHA with the version as a comment (`AGENTS.md` has the rule).
 - Issue forms (#1023, #1145): `.github/ISSUE_TEMPLATE/bug_report.yml` is for users (version, OS and package, steps, `poimen doctor`); `bug_internal.yml` is for bugs the team finds itself and renders the body of a PBI (Overview, Repro, Acceptance Criteria, Technical Notes, then the `Tier:` and `Size:` lines and `## Definition of Done` that `planner refine` reads).
   A form cannot set a milestone: `github-milestone assign` after creating the issue.

@@ -51,7 +51,7 @@ On Linux `/tmp` is often a tmpfs with a fixed number of inodes: it ran out at ab
 The `test-temp-dirs` ratchet (`pnpm ratchets`) fails for a path of the test's own (`temp_dir().join(..)`), in integration tests and in unit tests, whatever else the file has.
 It also fails for a Rust test file that creates files under `temp_dir()` and has no `TempDir`, `TestDir`, `ServerDir`, `tempdir(` or `remove_dir_all`.
 In a unit test it reads from the first `#[cfg(test)]` that is not a `use` or a `mod x;`, so production code is not flagged.
-Its baseline (`scripts/ratchets/baselines/test-temp-dirs.txt`) lists the files of `poimen-server`, `poimen-console` and `poimen-client` that are not converted yet (#1594); it only shrinks.
+Its baseline (`scripts/ratchets/baselines/test-temp-dirs.json`) lists the files of `poimen-server`, `poimen-console` and `poimen-client` that are not converted yet (#1594); it only shrinks.
 
 ## Review checklist
 
@@ -71,5 +71,18 @@ A "no" on the first one is blocking.
 The `demo-answers` ratchet lists the commands the app invokes (`bridge.invoke("x"` and `invoke<T>("x"` in `src/app`, specs excluded) that `src/demo/poimen/demo.ts` does not answer (#1670); a new command without an answer fails in the pull request that adds it, because the e2e would fail with `UnansweredCommandError`.
 Answer it in `demo.ts`; answering a baseline command lowers the baseline (`--prune`).
 
-The files in `scripts/ratchets/baselines/` merge with git's union driver (`.gitattributes`), so two branches that add different entries do not conflict.
-They stay sorted (`formatBaseline`); `parseBaseline` keeps the higher count of two lines with one key, and the next `--prune` writes one line.
+## Ratchets
+
+`pnpm ratchets` runs every `scripts/ratchets/check-<name>-ratchet.mts` through the runner of the `ratchet` skill (GravionLabs/skills, #1917).
+The rules are in `scripts/ratchets/checks.mjs`, their tests in `scripts/ratchets/checks.test.mjs` (`pnpm ratchets:test`).
+`run-ratchets.mts` and `baseline.mts` are copies of the skill's files, with the source commit in their header: change them in the skill, then copy them.
+The `vendored-runner` ratchet names the difference to an installed skill (CI has none).
+
+A check with a baseline has one allowlist, `scripts/ratchets/baselines/<name>.json` (key to count).
+It fails on a new entry, a higher count, and a lower count until `pnpm ratchets --prune` lowers it.
+It also fails when the baseline file grew against the base branch; `--base <ref>` names another one.
+The other checks have no baseline: every violation fails.
+On a merge conflict in a baseline, keep the lower counts and run `pnpm ratchets --prune`.
+
+The usage rules of the UI style guide that count exceptions are the `raw-button`, `native-select`, `title-attributes` and `hand-built-rows` ratchets.
+For raw controls in templates ESLint is the check and `scripts/lint/helix-allow.json` the allowlist, so `raw-button` and `native-select` read only TypeScript.

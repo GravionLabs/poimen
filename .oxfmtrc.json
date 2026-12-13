@@ -26,6 +26,8 @@
     ".claude",
     "skills-lock.json",
     "src-tauri",
-    "site"
+    "site",
+    "scripts/ratchets/run-ratchets.mts",
+    "scripts/ratchets/baseline.mts"
   ]
 }

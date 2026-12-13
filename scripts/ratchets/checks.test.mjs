@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,68 +20,10 @@ import {
   cssClassAssertions,
   testServerStarts,
   tuiJoins,
+  vendorDifferences,
 } from "./checks.mjs";
-import { compare, formatBaseline, parseBaseline, prune } from "./core.mjs";
-import { runRatchet } from "./run.mjs";
 
 const map = (o) => new Map(Object.entries(o));
-
-test("baseline round trip, sorted", () => {
-  const text = formatBaseline(map({ "b file.rs": 2, "a.rs": 900 }));
-  assert.equal(text, "a.rs\t900\nb file.rs\t2\n");
-  assert.deepEqual(parseBaseline(text), map({ "a.rs": 900, "b file.rs": 2 }));
-});
-
-test("a new entry fails", () => {
-  const r = compare(map({ "a.rs": 900 }), map({ "a.rs": 900, "b.rs": 801 }));
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.added, [{ key: "b.rs", count: 801 }]);
-});
-
-test("a higher count fails", () => {
-  const r = compare(map({ "a.rs": 900 }), map({ "a.rs": 901 }));
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.higher, [{ key: "a.rs", count: 901, was: 900 }]);
-});
-
-test("a stale entry fails", () => {
-  const r = compare(map({ "a.rs": 900 }), map({}));
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.stale, [{ key: "a.rs", was: 900 }]);
-});
-
-test("equal and lower counts pass", () => {
-  assert.equal(compare(map({ "a.rs": 900 }), map({ "a.rs": 900 })).ok, true);
-  const r = compare(map({ "a.rs": 900 }), map({ "a.rs": 850 }));
-  assert.equal(r.ok, true);
-  assert.equal(r.lower.length, 1);
-});
-
-test("prune removes and lowers, never adds or raises", () => {
-  const baseline = map({ gone: 5, lower: 9, same: 3, higher: 4 });
-  const current = map({ lower: 7, same: 3, higher: 6, fresh: 2 });
-  assert.deepEqual(prune(baseline, current), map({ lower: 7, same: 3, higher: 4 }));
-});
-
-test("prune on disk leaves a new entry failing", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
-  fs.writeFileSync(path.join(dir, "demo.txt"), "gone\t5\nkept\t3\n");
-  const ratchet = { name: "demo", measure: () => map({ kept: 2, fresh: 1 }) };
-  const r = runRatchet(ratchet, { prune: true, dir });
-  assert.equal(fs.readFileSync(path.join(dir, "demo.txt"), "utf8"), "kept\t2\n");
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.added, [{ key: "fresh", count: 1 }]);
-});
-
-test("a fixed ratchet ignores a baseline", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
-  fs.writeFileSync(path.join(dir, "size.txt"), "AGENTS.md\t99999\n");
-  const r = runRatchet(
-    { name: "size", fixed: true, measure: () => map({ "AGENTS.md": 99999 }) },
-    { dir },
-  );
-  assert.equal(r.ok, false);
-});
 
 test("AGENTS.md of 8000 characters passes, of 8001 fails", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchets-"));
@@ -215,46 +157,6 @@ mod tests { #[test] fn t() { assert!(true); } }`;
   assert.equal(leaksTempDirs("fn t() { let h = std::env::temp_dir(); }"), false);
 });
 
-test("parseBaseline keeps the higher count of a duplicate key and formatBaseline writes one line", () => {
-  const parsed = parseBaseline("a.rs\t900\nb.rs\t2\na.rs\t950\na.rs\t910\n");
-  assert.equal(parsed.get("a.rs"), 950);
-  assert.equal(formatBaseline(parsed), "a.rs\t950\nb.rs\t2\n");
-});
-
-test("baselines merge by union without a conflict in a temporary git repository", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-union-"));
-  try {
-    const git = (...args) =>
-      execFileSync("git", ["-C", dir, ...args], {
-        encoding: "utf8",
-        stdio: "pipe",
-      });
-    const root = path.resolve(import.meta.dirname, "../..");
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "t@example.com");
-    git("config", "user.name", "t");
-    git("config", "commit.gpgsign", "false");
-    fs.copyFileSync(path.join(root, ".gitattributes"), path.join(dir, ".gitattributes"));
-    const file = path.join(dir, "scripts/ratchets/baselines/max-lines.txt");
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "a.rs\t900\nd.rs\t900\n");
-    git("add", ".");
-    git("commit", "-q", "-m", "base");
-    git("checkout", "-q", "-b", "one");
-    fs.writeFileSync(file, "a.rs\t900\nb.rs\t850\nd.rs\t900\n");
-    git("commit", "-qam", "one");
-    git("checkout", "-q", "main");
-    git("checkout", "-q", "-b", "two");
-    fs.writeFileSync(file, "a.rs\t900\nc.rs\t820\nd.rs\t900\n");
-    git("commit", "-qam", "two");
-    git("merge", "-q", "--no-edit", "one");
-    const merged = parseBaseline(fs.readFileSync(file, "utf8"));
-    assert.deepEqual([...merged.keys()].sort(), ["a.rs", "b.rs", "c.rs", "d.rs"]);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("invoked commands come out of a source text, also over several lines", () => {
   const text = `
     await this.bridge.invoke("a_cmd", { x: 1 });
@@ -379,4 +281,116 @@ test("one sentence, code, tables, comments and abbreviations pass", () => {
     "C. D -->",
   ].join("\n");
   assert.deepEqual(multiSentenceLines(text), []);
+});
+
+const RUNNER = import.meta.dirname;
+
+/** One new violation per check: the files that make each ratchet of an otherwise clean repository fail. */
+const VIOLATIONS = {
+  "max-lines": { "src/app/long.ts": "x\n".repeat(801) },
+  "test-patterns": { "src/app/a.spec.ts": "setTimeout(done, 5);\n" },
+  "test-temp-dirs": {
+    "src-tauri/crates/poimen-core/tests/leak.rs":
+      'fn t() { let d = std::env::temp_dir().join("a"); }\n',
+  },
+  "doc-paths": { "docs/agents/a.md": "See `docs/missing.md`\n" },
+  "agents-md-size": { "AGENTS.md": `${"x".repeat(8001)}\n` },
+  "deny-exceptions": { "src-tauri/deny.toml": 'ignore = [\n  "RUSTSEC-1",\n]\n' },
+  "demo-answers": {
+    "src/demo/poimen/demo.ts": "\n",
+    "src/app/b.ts": 'invoke("unanswered");\n',
+  },
+  "tui-join": {
+    "src-tauri/crates/poimen-console/tests/tui.rs": "use TestBackend;\nfn t() { h.join(); }\n",
+  },
+  "test-server-start": {
+    "src-tauri/crates/poimen-server/tests/s.rs": "fn t() { spawn_server(); }\n",
+  },
+  "css-class-assertions": { "e2e/a.spec.ts": "expect(el.classList).toContain('a');\n" },
+  "sentence-lines": { "README.md": "One thing. Another thing.\n" },
+  "raw-button": { "src/app/c.ts": 'document.createElement("button");\n' },
+  "native-select": { "src/app/d.ts": "const t = `<select>`;\n" },
+  "title-attributes": { "src/app/e.html": '<span title="x"></span>\n' },
+  "hand-built-rows": { "src/app/sidebar/f.html": '<div role="treeitem"></div>\n' },
+};
+
+/** A git repository with the ratchets of this one and empty baselines, committed as the branch `base`. */
+function withRepository(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-runner-"));
+  const ratchets = path.join(dir, "scripts/ratchets");
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
+  const write = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    git("add", ".");
+  };
+  // No installed skill in this home, and none of the environment of a CI run.
+  const env = { ...process.env, HOME: dir, GITHUB_BASE_REF: "", GITHUB_HEAD_REF: "", CI: "" };
+  const runner = (...args) =>
+    spawnSync(process.execPath, ["scripts/ratchets/run-ratchets.mts", "--base", "base", ...args], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
+  try {
+    fs.cpSync(RUNNER, ratchets, { recursive: true });
+    for (const file of fs.readdirSync(path.join(ratchets, "baselines")))
+      fs.writeFileSync(path.join(ratchets, "baselines", file), "{}\n");
+    git("init", "-q", "-b", "base");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
+    write({ "AGENTS.md": "clean\n" });
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "change");
+    run({ dir, write, runner });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const failed = (output) => /^Failed: (.*)\. Each block/m.exec(output)?.[1].split(", ") ?? [];
+
+test("the runner passes a clean repository and fails each check on one new violation", () => {
+  withRepository(({ write, runner }) => {
+    const clean = runner();
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    for (const files of Object.values(VIOLATIONS)) write(files);
+    const r = runner();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.deepEqual(failed(r.stdout), Object.keys(VIOLATIONS).sort(), r.stdout);
+  });
+});
+
+test("a baseline raised against the base branch fails, although it matches the files", () => {
+  withRepository(({ write, runner }) => {
+    write(VIOLATIONS["raw-button"]);
+    write({ "scripts/ratchets/baselines/raw-button.json": '{\n  "src/app/c.ts": 1\n}\n' });
+    const r = runner();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /Baseline grew against base/);
+    assert.deepEqual(failed(r.stdout), ["raw-button"]);
+  });
+});
+
+test("the vendored runner is compared with an installed skill and the difference is named", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-vendor-"));
+  try {
+    const skill = path.join(dir, "skill");
+    fs.mkdirSync(skill);
+    for (const name of ["run-ratchets.mts", "baseline.mts"]) {
+      const text = fs.readFileSync(path.join(RUNNER, name), "utf8");
+      fs.writeFileSync(path.join(skill, name), text.split("// end of vendor header\n")[1]);
+    }
+    assert.deepEqual(vendorDifferences(RUNNER, [path.join(dir, "none"), skill]), []);
+    assert.deepEqual(vendorDifferences(RUNNER, [path.join(dir, "none")]), []);
+    fs.writeFileSync(path.join(skill, "baseline.mts"), "// a new rule\n");
+    const [difference, ...rest] = vendorDifferences(RUNNER, [skill]);
+    assert.match(difference, /^baseline\.mts differs from .* at its line 1: /);
+    assert.deepEqual(rest, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

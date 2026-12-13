@@ -192,7 +192,7 @@ Use it after you change the markup or CSS of a component that has fixtures, and 
 - Tooltips (#1039): `hx-tooltip` (helix-ui 22.6) replaces `title` on icon-only controls: sidebar header, terminal search, tab labels (`hxTooltipWhenTruncated` when the tab has no own `title`), the awake item.
   `shortcutKeys` (`core/shortcuts.ts`) splits an accelerator into keys and `Keymap.keys(action)` feeds `[hxTooltipShortcut]`, so a config.json override shows.
   Labeled controls (Output, theme button) lost their `title`.
-  `ui/title-usage.spec.ts` holds the per-file count of `title` attributes (it includes dialog `title` inputs); lower it when you convert.
+  The `title-attributes` ratchet (`scripts/ratchets/`) holds the per-file count of `title` attributes (it includes dialog `title` inputs); after you convert, run `pnpm ratchets --prune`.
 
 ## Space board (#1603, [ADR 0028](../adr/0028-user-defined-status-of-a-space-and-a-space-board.md))
 
@@ -271,7 +271,7 @@ CI runs it on pull requests (job `e2e`, Chromium only, advisory; the HTML report
 - **Variant per test, one build**: `src/demo/tauri.demo.ts` reads `?backend=fake` and then builds the fake from `window.__demoFake`, which `openFake` sets with `addInitScript` before the app starts; without the parameter it is the demo.
   Every `DemoBackend` keeps `calls[]` (`window.__demoCalls`) and `window.__demo`.
 - **A new command needs a demo answer**: a command the app invokes in a view the e2e opens must be answered in `src/demo/poimen/demo.ts` (`backend.fixed` or `backend.answer`), or the demo run fails with `UnansweredCommandError`.
-  The `demo-answers` ratchet fails for a new unanswered command (baseline: `scripts/ratchets/baselines/demo-answers.txt`, only shrinks).
+  The `demo-answers` ratchet fails for a new unanswered command (baseline: `scripts/ratchets/baselines/demo-answers.json`, only shrinks).
 - **Add a test**: put it in `e2e/<area>.spec.ts`, open with `openDemo` or `openFake`, use the step helpers of `scripts/screenshots/views.mjs` (`ready`, `openPane`, `terminalShows`, `button`; re-exported by `e2e/support.ts`, shared with the screenshots, never copied), wait on conditions (`expect(...).toBeVisible()`, `expect.poll`, `page.waitForFunction`), never on time (`pnpm ratchets` forbids `waitForTimeout`).
   A dialog test follows `ui/dialog-shell/dialog-contract.ts`: focus inside on open, Escape closes, the focus returns to the opener.
   A command the fake lacks fails with its name: add its answer to the test.
@@ -286,7 +286,8 @@ CI runs it on pull requests (job `e2e`, Chromium only, advisory; the HTML report
 
 Rules: [style guide](../STYLEGUIDE.md).
 `src/styles.css` maps helix's button tokens onto the derived chrome (`--app-action*`, `--app-danger-text` from `deriveTokens`); `src/app/ui/button-contrast.spec.ts` checks every variant and state in every bundled scheme.
-`src/app/ui/button-usage.spec.ts` fails on a new `<button>` without `hx-button`; an `hx-list-row` button is a row and not counted; every other plain button (also one built with `createElement`) is in its `ALLOWED` list with the count per file and the reason (backdrops, tabs, menu items, the notification row, the tab strip, CodeMirror widgets), and the count only goes down.
+A new `<button>` without `hx-button` fails: in a template `helix/no-raw-control` (`pnpm lint`), in TypeScript (also one built with `createElement`) the `raw-button` ratchet; an `hx-list-row` button is a row and passes.
+The exceptions are in `scripts/lint/helix-allow.json` (backdrops, menu items, the notification row, the tab strip; per file, with the reason) and in `scripts/ratchets/baselines/raw-button.json` (CodeMirror widgets, a test helper; reasons in `check-raw-button-ratchet.mts`).
 Buttons on special surfaces (toolbar, terminal search bar, explorer tree row) are `hx-button` with the surface's colors and height set in the component CSS.
 A progress bar is `hx-progress-bar` with `[showValue]="false"` and an `[ariaLabel]`; its height is `--h-progressbar-height`.
 Reference surfaces: settings Appearance and the hooks dialog.
@@ -312,7 +313,8 @@ New and migrated UI builds on these helix primitives (migration: #1354); existin
   An action picker (the bulk bar of Issues) has a `placeholder` and resets itself with `#pick` and `pick.value.set(null)`.
   `styles.css` gives `.hx-select-sm` the `--control-height`; components have no `select` CSS.
   Inside a dialog the list opens in the dialog (`DialogShell` provides `usePopover: "inline"`, the page behind a modal dialog is inert) and the shell leaves the keys of an open list alone.
-  `ui/select-usage.spec.ts` checks all of this and holds the allowlist of native selects (the run picker of the bottom panel: option groups).
+  `ui/select-usage.spec.ts` checks the `hx-select` rules.
+  A native select fails `helix/no-raw-control` (the exception, the run picker of the bottom panel with its option groups, is in `scripts/lint/helix-allow.json`) and, in TypeScript, the `native-select` ratchet.
   Specs drive a select with `src/testing/select.ts` (`choose`, `optionLabels`, `shown`).
 - Inputs (#1362): every text input and textarea is `hx-input size="small"` in an `hx-field`; a path picker with a button is an `hx-input-group` in that field.
   Checkboxes are `input[hx-checkbox]`, on/off settings `input[hx-switch]`; radios stay native.
@@ -325,7 +327,7 @@ New and migrated UI builds on these helix primitives (migration: #1354); existin
   The command and jump palette, the agent picker and the chip picker are built on it (#1363): in a palette the focus stays in the field, `[selected]` is the highlighted row (a `listbox`; headings are `role="presentation"` divs) and the jump palette swallows Tab, so the list's tab stop is never entered; density comes from the `--h-list-row-*` tokens on `.rows`.
   A disabled palette row is `aria-disabled` and stays hoverable (its `title` says why).
   `styles.css` gives selected rows the text color (`ui/list-row-contrast.spec.ts` checks every scheme).
-  The sidebar's space cards stay hand-built (treeitems with nested buttons, drag and ArrowLeft/Right); `ui/list-row-usage.spec.ts` holds that allowlist with the reason.
+  The sidebar's space cards stay hand-built (treeitems with nested buttons, drag and ArrowLeft/Right); the `hand-built-rows` ratchet holds that allowlist (reason in `scripts/ratchets/check-hand-built-rows-ratchet.mts`).
 - Text sizes and spacing (#1365): every font size in a component style (a `.css` file, `styles`, a CodeMirror theme) and in `src/styles.css` is `var(--h-font-size-xs|sm|md|lg|xl|2xl|3xl)` (0.75 to 2rem) or `inherit`.
   Spacing (`gap`, `padding`, `margin`) is `var(--h-space-1)` to `var(--h-space-8)` (0.25rem steps; 7 is 1.75rem, 8 is 2rem), and `calc(var(--h-space-1) * n)` for a value between or beyond the steps.
   Shadows and backdrops are `--h-overlay-popover-shadow`, `--h-overlay-modal-shadow` and `--h-mask-background`; no hex, `rgb()` or `hsl()`.
