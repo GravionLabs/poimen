@@ -110,7 +110,7 @@ commands! {
         remote_source::remote_source,
         changes::repo_info,
     }
-    // Files: tree, preview, editing, file links (frontend.md).
+    // Files: tree, preview, editing, file links (frontend/terminal-view.md).
     files {
         file_ops::fs_create,
         files::fs_list,
