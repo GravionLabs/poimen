@@ -158,7 +158,7 @@ export function docPaths(root, files = tracked(root)) {
   const tops = new Set(files.filter((f) => f.includes("/")).map((f) => f.split("/")[0]));
   const map = new Map();
   for (const file of files) {
-    if (file !== "AGENTS.md" && !/^docs\/agents\/[^/]+\.md$/.test(file)) continue;
+    if (file !== "AGENTS.md" && !/^docs\/agents\/.+\.md$/.test(file)) continue;
     const text = read(root, file);
     for (const p of pathsIn(text, tops)) {
       // A link target is relative to its file (`../adr/x.md` in docs/agents/).
@@ -174,6 +174,19 @@ export function agentsMdSize(root) {
   const size = [...read(root, "AGENTS.md")].length;
   const key = `AGENTS.md characters (limit ${AGENTS_MD_LIMIT})`;
   return new Map(size > AGENTS_MD_LIMIT ? [[key, size]] : []);
+}
+
+// The area files and their topic files (`docs/agents/<area>/<topic>.md`) keep to the same limit as AGENTS.md.
+const DOCS_AGENTS = /^docs\/agents\/.+\.md$/;
+
+export function docsAgentsSize(root, files = tracked(root)) {
+  const map = new Map();
+  for (const file of files) {
+    if (!DOCS_AGENTS.test(file)) continue;
+    const size = [...read(root, file)].length;
+    if (size > AGENTS_MD_LIMIT) map.set(`${file} characters (limit ${AGENTS_MD_LIMIT})`, size);
+  }
+  return map;
 }
 
 // Every exception in src-tauri/deny.toml (an advisory `ignore` entry or a `[[licenses.exceptions]]` entry) needs a
@@ -367,7 +380,7 @@ export function cssClassAssertions(root, files = tracked(root)) {
 }
 
 // The notes keep one sentence per line, so two changes to one paragraph do not conflict.
-const NOTES = /^(README\.md|AGENTS\.md|docs\/agents\/[^/]+\.md)$/;
+const NOTES = /^(README\.md|AGENTS\.md|docs\/agents\/.+\.md)$/;
 const ABBREVIATION = /\b(e\.g|i\.e|etc|vs|cf|incl|approx|resp|St|No)\./g;
 // A sentence end followed by the start of the next one: a capital, a code span, a link, emphasis or `poimen`.
 // An ellipsis ends a menu label, not a sentence.

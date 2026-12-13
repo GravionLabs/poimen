@@ -12,6 +12,7 @@ Crates: `src-tauri/crates/`; site: `site/`; decisions: `docs/adr/`.
 
 How each area works and which ADRs bind it is in `docs/agents/`.
 Read the file before you touch the area.
+An area file is an index: one line per topic with its reading condition, and the topics live in `docs/agents/<area>/<topic>.md`.
 **Notes on a change go to the area file, not to this one**: this file stays at most 8000 characters (a ratchet checks).
 
 - `backend-and-server.md`: before you touch `poimen-server`, `poimen-client`, `poimen-protocol`, `poimen-pty-host`, `poimen-core` or the `Backend` trait.
