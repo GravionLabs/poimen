@@ -13,7 +13,10 @@ Crates: `src-tauri/crates/`; site: `site/`; decisions: `docs/adr/`.
 How each area works and which ADRs bind it is in `docs/agents/`.
 Read the file before you touch the area.
 An area file is an index: one line per topic with its reading condition, and the topics live in `docs/agents/<area>/<topic>.md`.
-**Notes on a change go to the area file, not to this one**: this file stays at most 8000 characters (a ratchet checks).
+**A note goes to the topic file of its area only for what the code, a test or an ADR does not show**: a reason, a pitfall, a measurement, a decision without an ADR.
+No change log, no "added X", no issue or PR numbers (they belong in the PR); a note that restates a type, a file name, a call path or a rule that a check enforces is not written.
+When a change makes a note wrong, fix or delete it.
+This file stays at most 8000 characters (a ratchet checks).
 
 - `backend-and-server.md`: before you touch `poimen-server`, `poimen-client`, `poimen-protocol`, `poimen-pty-host`, `poimen-core` or the `Backend` trait.
 - `console.md`: the TUI, the CLI, `poimen attach`, `poimen mcp`.

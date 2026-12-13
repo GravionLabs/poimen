@@ -2,7 +2,7 @@
 
 The CI workflow, Renovate, security features and macOS signing.
 Read before you touch these areas.
-Notes on a change go here, not in `AGENTS.md`.
+Notes follow the rule in `AGENTS.md`, Areas.
 
 ## Decisions
 

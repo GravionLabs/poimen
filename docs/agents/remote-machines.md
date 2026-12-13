@@ -2,7 +2,7 @@
 
 Machines over SSH and actions on remote spaces.
 Read before you touch these areas.
-Notes on a change go here, not in `AGENTS.md`.
+Notes follow the rule in `AGENTS.md`, Areas.
 
 ## Decisions
 
