@@ -1,0 +1,19 @@
+# Crates
+
+Read before you move code between the crates or add a path that two installations could share.
+
+- `default-members` cover all crates, so a plain `cargo test` in `src-tauri` runs everything.
+- `poimen-core` is free of Tauri, so the app, the server and the console can share it.
+  What needs a `Backend` stays in thin modules of the app crate that re-export core; Tauri commands stay there too.
+- The build-time channel (`POIMEN_CHANNEL`: `stable`, or `rc` for pre-releases) names every path that two installations could share (`Channel::named`).
+  A new such path goes through it.
+  `socket_path` ignores a `POIMEN_SOCKET` that is the other channel's default.
+- The wire protocol, including the host protocol, is documented in `docs/protocol.md`.
+- The Windows pipe transport of `poimen-client` has no I/O timeouts and no `shutdown`.
+- The server has no Windows API crate and reaches Windows functions through system tools (`icacls`, PowerShell).
+
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs are one `poimen-client` operation, interactive, with JSON-line records.

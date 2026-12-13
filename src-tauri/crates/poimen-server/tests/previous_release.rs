@@ -256,8 +256,7 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     assert_eq!(
         ping.protocol, PROTOCOL_VERSION,
         "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: a step \
-         needs its expectation here (docs/agents/backend-and-server.md, \"Compatibility with the \
-         last release\")",
+         needs its expectation here (docs/agents/backend-and-server/compatibility.md)",
         ping.protocol, ping.version
     );
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The PTY flood measurement of #1615 (docs/agents/backend-and-server.md, "PTY byte path: measurement").
+# The PTY flood measurement of #1615 (docs/agents/backend-and-server/pty-byte-path.md).
 # Starts a separate poimen-server with its own socket, state and home directories (never the installed server),
 # floods one terminal with a file through `cat`, and runs scripts/pty-flood-bench.mjs over the Unix socket RUNS
 # times and once through `poimen-server stdio`. With PROFILE_BIN set, a second server runs that (unstripped) build

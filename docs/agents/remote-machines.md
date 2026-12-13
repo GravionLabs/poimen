@@ -53,7 +53,7 @@ Read the ADRs that bind your change before you make it.
   Frontend: `ScriptSpace.machine`, `scriptsListCall`, `ScriptRuns.blockOf` (`Machines.blockedReason`, then `runBlock(row, context, remote)`) for the palette, the Scripts tab and the toolbar; pins of a machine's repository are under `<machine>::<root>` (`pinKey`); the end notification of a remote run names the machine (`terminal.exited` of `machine:event`).
   The Scripts tab of a remote space is read-only (#1315), says why a machine that is not connected is not read, and offers "Update server…" for an incompatible server (ADR 0013).
   The run's events reach the Runs view as `run.events` of the machine (#692, #1410), with its name.
-  Scheduled runs: the local server holds the schedule and hands due times to the app (#1359, `docs/agents/backend-and-server.md` "Remote script schedules"); the app side is below.
+  Scheduled runs: the local server holds the schedule and hands due times to the app (#1359, `docs/agents/backend-and-server/schedules.md`); the app side is below.
   Not done: user scripts of the machine, a `{selection}` (the remote file write it needs is `file.write`, #1013).
 - Scheduled remote scripts (#1599, ADR 0020 "Remote machines"): `src-tauri/src/schedules_remote.rs` (`schedules::remote`).
   The local server holds the schedule (#1359); the machine's `poimen-server` stores no schedule and has no timer for scripts (`tests/schedule/remote.rs`, `the_machines_server_keeps_no_schedule_of_a_triggered_run_it_hosts`).
