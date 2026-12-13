@@ -2,7 +2,7 @@
 
 Read before you touch a write tool, a start or prompt of an agent or `report_done`.
 
-- A harness without hooks (opencode today) is started without a wait and stays `unknown`, while a user's own harness command is still waited for.
+- A harness without hooks is started without a wait and stays `unknown`, while a user's own harness command is still waited for.
   The grant's agent limit counts reporting agents only, so such a start asks per call even when a grant would cover it.
 - The `report_done` preamble is one line: a typed newline could submit the prompt early.
   A `/` command gets none.
