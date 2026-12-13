@@ -1,6 +1,6 @@
 // UI end-to-end tests (#1156): the Angular app in headless Chromium against the demo build (`ng run
 // poimen:serve:demo`, #1109), in the light and the dark theme, with a fixed clock (`e2e/support.ts`) and reduced motion.
-// `pnpm e2e` runs them; the variants of the backend are explained in `docs/agents/frontend.md`.
+// `pnpm e2e` runs them; the variants of the backend are explained in `docs/agents/frontend/ui-e2e.md`.
 import { defineConfig } from "@playwright/test";
 
 // `POIMEN_DEMO_PORT` moves it when another app's demo server holds 1422 (as `pnpm screenshots`).

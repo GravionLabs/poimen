@@ -9,3 +9,5 @@ Read before you touch the agent board or the seen state of agents.
   Seen is sent once per finished turn and only while the user is present.
 - The filter chips are UI state per window; the search query is not kept.
 - "No update for N min" comes from the server's `agent_silent_since`; there is no client setting.
+- A card opens the terminal in a dialog that only observes; "Take control" is explicit and closing drops the stream, never the terminal.
+  Opening marks the turn seen.

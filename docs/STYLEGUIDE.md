@@ -2,7 +2,7 @@ Extends: node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md
 
 # UI style guide
 
-Binding for every UI change. Read the base guide named above first (installed by `pnpm install`), then this file. This file holds only poimen's own rules and deviations; where it says nothing, the base applies. A deviation not listed here needs a reason in the PR. How the parts are wired, and which spec checks them, is in [agents/frontend.md](agents/frontend.md).
+Binding for every UI change. Read the base guide named above first (installed by `pnpm install`), then this file. This file holds only poimen's own rules and deviations; where it says nothing, the base applies. A deviation not listed here needs a reason in the PR. How the parts are wired, and which spec checks them, is in the topic files of [agents/frontend.md](agents/frontend.md).
 
 ## Color
 

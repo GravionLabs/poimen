@@ -24,3 +24,8 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - A run passes the hash of the trusted read to the runner and never goes through a shell.
   A missing runner fails with a toast and starts no pane.
   The end of a run adds a notification, no toast.
+- Pinned scripts are toolbar buttons with a fixed inline count, not a measured one, so every width shows the same; the rest go into a "+N" menu.
+  A pinned name without a valid script stays listed as "pinned, missing" so it can be unpinned, and a remote space keys its pins by machine.
+- The source editor of the script editor reports only the user's edits.
+  Outside text is applied as a remote transaction and only when it differs after CRLF normalization, so the cursor stays.
+  Tab indents and Escape leaves the editor, after closing the search panel.
