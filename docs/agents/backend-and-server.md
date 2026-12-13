@@ -4,6 +4,22 @@ poimen-server, its protocol, the client and the PTY host.
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0003](../adr/0003-own-terminal-backend-without-herdr.md): own backend `poimen-server`, the only one; agent status from hooks.
+- [ADR 0006](../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0009](../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): a stable `poimen-pty-host` per terminal; an update or crash of the server keeps terminals.
+- [ADR 0014](../adr/0014-hibernate-idle-agents.md): hibernate idle agents, off by default.
+- [ADR 0015](../adr/0015-terminal-history-log-on-disk.md): terminal history log on disk.
+- [ADR 0016](../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0018](../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0033](../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.
+
+## Notes
+
 - Backend: `poimen-server` only.
   The herdr backend was removed (#174): no `backend` setting (an old `backend`, `herdr` or `colorSchema: "herdr"` in `config.json` is ignored with a log line by `settings::ignored_herdr_keys`), no `herdr.autoStart`, no `herdr.rs`, `stream.rs` or `watch.rs`.
   Users who leave herdr remove its agent hooks with `herdr integration uninstall` (README "Requirements", site installation page).
@@ -13,7 +29,7 @@ Notes on a change go here, not in `AGENTS.md`.
   Start: `poimen_server.rs` (ping the socket, else start a detached `poimen-server` and wait), behind the `ensure_backend` command (always allowed).
   `gui_path.rs` is the login-shell `PATH` of a GUI app (used to find `gh`, `node` and the server).
   `poimen_server/systemd_scope.rs` starts it in a `systemd-run --user --scope` unit of its own on Linux with systemd (#1231, fallback: plain child; `launch` takes the starter as a closure for tests).
-  Tests use a fake `Runner`; never start or stop a server in a test.
+  Tests use a fake `Runner`.
 - Tauri commands (#1659): `src-tauri/src/lib.rs` keeps `run()` and the shared helpers (`Shared`, `SharedMachines`, `GithubClient`, `on_backend`, `on_routed`, `home_dir`) and defines no `#[tauri::command]`.
   A command lives in its area module under `src-tauri/src/commands/` (`agents`, `app`, `changes`, `github`, `machines`, `settings`, `spaces`, `tasks`, `terminals`, `transcripts`; the areas of `docs/agents/*.md`) or in the module of its feature (`quit`, `worktree_commands`, `files`, …), as a `pub(crate)` function.
   `commands/mod.rs` holds the one handler list (`commands!`, which gives `handler()` for `invoke_handler` in `run()` and the test list `GROUPS`): one command per line, grouped by area with a comment line per group, alphabetical by command name within a group, groups alphabetical.
@@ -215,8 +231,11 @@ The stdio bridge copies bytes unchanged (`docs/protocol.md`, "Remote hosts: `poi
 
 Finding: a flood above 64 MiB in one terminal loses output in the stream, with the four runs of 100 MiB losing 22 to 28 MB and the run at load 9 about 12 MB.
 The records keep a contiguous `seq`, nothing detaches, and the stream announces the loss with `[poimen: earlier output lost, ...]` lines (2 to 3 in the runs that counted them); the server's log shows no entry.
-The likely path is `host.rs` `QUEUE_BYTES` (64 MiB): past it the reader waits, the host drops the connection, and the reattach replays only the host's 1 MiB ring, so the rest is reported as a gap; the trigger (the reader getting more than 64 MiB ahead of the grid) is inferred from the size threshold and not traced.
-A separate bug report is needed; this section does not fix it.
+Cause, traced in #1882: past `QUEUE_BYTES` (64 MiB) in `poimen-server/src/host.rs` the server's reader stops reading, the host's writer blocks on the socket, its queue of `CLIENT_QUEUE` records fills, and `State::send` in `poimen-pty-host/src/lib.rs` dropped the client on a full queue; the reattach replays only the 1 MiB ring, so the rest was a gap.
+The test `poimen-pty-host/tests/backpressure.rs` shows it: against the old host the stalled client's connection is shut down (broken pipe) before it reads again.
+Fix (#1882): a full queue puts records in the client's backlog (`Client::backlog`), the PTY reader waits while the backlog is not empty (`read_output`, the state lock released, so input, resize and kill go on), the writer moves the backlog up (`Shared::refill`), and the exit report waits for a reader that waits for its client (`Shared::wait_drained`).
+A remaining loss (a host before #1882, a host without a server) is logged by `Feed::lost` in `server.log`: `terminal <id>: output lost, records <from> to <to> ...`.
+After the fix, 100 MiB at load 11 to 13: three runs over the Unix socket at 17.6 to 18.3 MiB/s and one through `poimen-server stdio` at 16.3 MiB/s, each 104 857 600 of 104 857 600 bytes, no gap marker.
 
 Share of base64 and JSON in the CPU: estimated, not profiled.
 `perf` cannot sample on this machine (`/proc/sys/kernel/perf_event_paranoid` is 4 and the user has no `CAP_PERFMON`), so the share comes from timing the codec alone with the repository's own functions: `encode_bytes`, `decode_bytes`, `parse_host_line` and the `Event` serde, on 100 MiB in 16 KiB records (the host's read size), four runs.

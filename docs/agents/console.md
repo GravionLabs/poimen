@@ -4,6 +4,23 @@
 Read before you touch these areas.
 Notes on a change go here, not in `AGENTS.md`.
 
+## Decisions
+
+Read the ADRs that bind your change before you make it.
+
+- [ADR 0006](../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0008](../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
+- [ADR 0012](../adr/0012-mcp-server-for-agent-sessions.md): MCP server `poimen mcp`; writes outside the caller's space need a confirmation.
+- [ADR 0016](../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0018](../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0021](../adr/0021-mcp-2026-07-28-and-its-extensions.md): MCP `2026-07-28`: tasks, events and skills, opt-in.
+- [ADR 0025](../adr/0025-worktree-workers-open-in-the-calling-space.md): worktree workers open in the calling space.
+- [ADR 0026](../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
+- [ADR 0033](../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.
+- [ADR 0034](../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+
+## Notes
+
 - `poimen integration install|uninstall|status claude|copilot|gemini [--settings <path>]` (#1173): `cli.rs` parses, `main.rs::integration` finds the hook binary (`POIMEN_HOOK_EXE`, else `poimen-server` next to the console, else `PATH`; the hooks keep calling `poimen-server hook`) and calls `poimen_server::integration::run`, which is also the deprecated `poimen-server integration` (note on stderr).
   The logic stays in the `poimen-server` lib (the console depends on it) instead of moving to `poimen-core`: the hook mappers share `claude.rs` with the hook runner.
   `poimen doctor` runs `poimen integration status` of its own binary (`Env.console`); the app still runs the bundled `poimen-server integration`.

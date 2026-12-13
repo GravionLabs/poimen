@@ -305,3 +305,45 @@ fn exit_replaced_and_noise_end_or_pass_as_documented() {
     let replaced = String::from_utf8(to_line(&HostMessage::Replaced)).unwrap();
     assert_eq!(reader.pump(&mut replaced.as_bytes()), Ended::Replaced);
 }
+
+#[test]
+fn a_gap_is_written_to_the_server_log_with_the_terminal_and_the_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut reader, _rx) = reader(5);
+    reader.endpoint = dir.path().join("hosts").join("t42");
+    reader.log = dir.path().join("server.log");
+    reader.pump(&mut [gap(3, 9), gap(1, 4)].concat().as_bytes());
+    let log = std::fs::read_to_string(&reader.log).unwrap();
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(lines.len(), 1, "{log}");
+    assert!(
+        lines[0].ends_with(
+            "host terminal t42: output lost, records 6 to 9 left the host's buffer before the server read them"
+        ),
+        "{log}"
+    );
+}
+
+/// #1882: a reader more than `QUEUE_BYTES` ahead of the grid waits and then reads every record.
+#[test]
+fn a_reader_past_the_queue_limit_waits_and_then_gets_every_record() {
+    let (reader, rx) = reader(0);
+    let queued = Arc::clone(&reader.queued);
+    queued.store(QUEUE_BYTES, Ordering::SeqCst);
+    let lines = [output(1, "a"), output(2, "b"), output(3, "c")].concat();
+    let (done_tx, done_rx) = mpsc::channel();
+    let pumping = thread::spawn(move || {
+        let ended = reader.pump(&mut lines.as_bytes());
+        let _ = done_tx.send(());
+        (ended, reader.read.load(Ordering::SeqCst))
+    });
+    // Held at the limit: nothing goes on and nothing is dropped.
+    assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
+    assert!(rx.try_recv().is_err());
+    // The grid catches up.
+    queued.fetch_sub(QUEUE_BYTES, Ordering::SeqCst);
+    let (ended, read) = pumping.join().unwrap();
+    assert_eq!(ended, Ended::Lost);
+    assert_eq!(data(&rx), ["a", "b", "c"]);
+    assert_eq!(read, 3);
+}

@@ -20,14 +20,14 @@ Every change ships with tests, and every test earns its place with three rules.
    Test a behavior where it lives, once.
    A parsing rule is tested in the parser's unit test, not again through the server, the Tauri command and the component.
    Higher layers get one test that the pieces are wired together (an integration or component test), not a copy of the lower cases.
-   Wire shapes belong to `poimen-protocol` (a parsing test per shape, see `AGENTS.md`).
+   Wire shapes belong to `poimen-protocol`.
 
 ## What is not tested
 
 | Not tested | Rust example | Angular example |
 | --- | --- | --- |
 | Constants and static data | `assert_eq!(DEFAULT_TIMEOUT_MS, 5000)` repeats the declaration. Test the behavior that uses the timeout (a request that exceeds it fails). | `expect(ACTIVITY_ENTRIES.length).toBe(6)`. Test that a view is reachable from the activity bar, not how many entries exist. |
-| CSS classes and markup | A snapshot of the full rendered text of a `--help` page. Assert the one line a script depends on. | `expect(el.classList).toContain("card")` or a `querySelector(".title")` check. Assert what the user sees or can do (role, accessible name, text, a click effect). Contrast and token rules already have `*-contrast.spec.ts`. |
+| Markup | A snapshot of the full rendered text of a `--help` page. Assert the one line a script depends on. | A snapshot of a component's rendered HTML. Assert what the user sees or can do (role, accessible name, text, a click effect). Contrast and token rules already have `*-contrast.spec.ts`. |
 | Third-party code | A test that `serde_json` round-trips a `HashMap`, or that `tokio::time::timeout` times out. Test that your type serializes to the documented shape. | A test that xterm.js renders a character, or that `hx-button` emits `click`. Test your handler. |
 | Private state and internals | Reaching into a private field with `#[cfg(test)]` accessors to check a cache. Observe it through the public function: the second call returns the cached value without a second request. | `component["internal"]`, or reading a private signal. Drive the input or event and assert the output or the rendered result. |
 | Timing | `thread::sleep(100ms)` and then asserting. Wait on a condition (a channel message, the event) with a timeout as the safety net. `pnpm ratchets` counts waits. | `setTimeout`/real timers in a spec. Use fake timers and advance them, or `await` the condition. |
@@ -53,10 +53,6 @@ It also fails for a Rust test file that creates files under `temp_dir()` and has
 In a unit test it reads from the first `#[cfg(test)]` that is not a `use` or a `mod x;`, so production code is not flagged.
 Its baseline (`scripts/ratchets/baselines/test-temp-dirs.txt`) lists the files of `poimen-server`, `poimen-console` and `poimen-client` that are not converted yet (#1594); it only shrinks.
 
-## TUI tests
-
-A TUI test joins the TUI thread with `join_within` (`src-tauri/crates/poimen-console/tests/common/mod.rs`), never `handle.join()` alone in a detach helper: a TUI that does not end fails with its screen text instead of hanging CI.
-
 ## Review checklist
 
 Ask these of every diff, in this order.
@@ -67,7 +63,7 @@ A "no" on the first one is blocking.
   (Run the revert when it is not obvious.)
 - [ ] Are the expected values literals, not computed by the code under test?
 - [ ] Is each behavior tested at the one layer that owns it, without repeating lower cases higher up?
-- [ ] Does any test only check a constant, a CSS class, third-party code, private state or timing?
+- [ ] Does any test only check a constant, markup, third-party code, private state or timing?
 - [ ] Is a bug fix covered by a test that failed before the fix?
 - [ ] Do tests stay read-only against the user's session (`AGENTS.md` rules)?
 - [ ] Does a test directory remove itself (a `TempDir` guard), also when the test fails?

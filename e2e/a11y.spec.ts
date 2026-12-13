@@ -1,0 +1,36 @@
+// The accessibility scan itself (#1920), on a fixture page with one violation: a button without a name.
+import { expect, test } from "@playwright/test";
+import { compare, SCREENS, violations, type Baseline } from "./a11y";
+import baseline from "./a11y-baseline.json" with { type: "json" };
+
+const PAGE = `<!doctype html><html lang="en"><head><title>Fixture</title></head>
+<body><main><h1>Fixture</h1><button></button></main></body></html>`;
+
+const KEY = "fixture:button-name";
+
+test("finds a control without an accessible name and compares it with the baseline", async ({
+  page,
+}) => {
+  await page.setContent(PAGE);
+  const found = await violations(page);
+  expect(found.map((v) => [v.id, v.targets])).toEqual([["button-name", ["button"]]]);
+  const problems = (known: Baseline) => compare("fixture", "light", found, known);
+
+  expect(problems({})).toEqual([expect.stringContaining(`new: ${KEY} (light): 1 elements`)]);
+  expect(problems({ [KEY]: { light: 1 } })).toEqual([]);
+  // Another theme's or screen's entry allows nothing here.
+  expect(problems({ [KEY]: { dark: 1 }, "other:button-name": { light: 1 } })).toEqual([
+    expect.stringContaining(`new: ${KEY}`),
+  ]);
+  expect(problems({ [KEY]: { light: 2 } })).toEqual([
+    expect.stringContaining(`stale: ${KEY} (light): 1 elements, baseline 2`),
+  ]);
+  expect(compare("fixture", "light", [], { [KEY]: { light: 1 } })).toEqual([
+    expect.stringContaining(`stale: ${KEY} (light): 0 elements, baseline 1`),
+  ]);
+});
+
+test("every baseline entry belongs to a scanned screen", () => {
+  const screens: readonly string[] = SCREENS;
+  expect(Object.keys(baseline).filter((key) => !screens.includes(key.split(":")[0]))).toEqual([]);
+});

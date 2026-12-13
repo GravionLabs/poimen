@@ -72,6 +72,7 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@axe-core/playwright": "^4.14.1",
     "@gravionlabs/helix-lint": "23.1.1",
     "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.12.4",

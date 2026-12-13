@@ -8,11 +8,16 @@ use ratatui::buffer::Buffer;
 
 /// The mirrored screen as lines of text.
 pub fn screen_text(screen: &Arc<Mutex<Buffer>>) -> String {
+    region_text(screen, 0, 0)
+}
+
+/// The screen from column `left`, without its lowest `below` lines.
+pub fn region_text(screen: &Arc<Mutex<Buffer>>, left: u16, below: u16) -> String {
     let buf = screen.lock().unwrap();
     let a = buf.area;
-    (a.top()..a.bottom())
+    (a.top()..a.bottom().saturating_sub(below))
         .map(|y| {
-            (a.left()..a.right())
+            (a.left().max(left)..a.right())
                 .map(|x| buf[(x, y)].symbol())
                 .collect::<String>()
         })
