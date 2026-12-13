@@ -5,11 +5,36 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.59.0] — 2026-12-13
+
+### Bug Fixes
+- **server**: A flood above 64 MiB loses terminal output (#1882) (#1933)
+
+
+### Documentation
+- **adr**: GitHub Agentic Workflows in poimen (#1887) (#1928)
+- AGENTS.md fits the 8000-character budget and the ratchet holds it (#1912) (#1935)
+- **adr**: Accept ADR 0038 with per-item approval, a poll interval setting and act after the spike (#1934)
+
+
+### Features
+- Pnpm check:changed prints failures only and one line on a pass (#1921) (#1938)
+- Check:changed runs the tests of the change before a push, the full suite and the build stay in CI (#1922) (#1939)
+
+
+### Refactoring
+- The ratchets run on the shared runner of the ratchet skill, and the usage specs join it (#1917) (#1940)
+
+
 ## [0.58.2] — 2026-12-12
 
 ### Bug Fixes
 - **worktree**: Run the cleanup command with PowerShell 7 when installed (#1876) (#1925)
 - Multi-repo task spaces never show their repositories, the server sends no Space.repos (#1907) (#1926)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.58.2 [skip ci]
 
 
 ## [0.58.1] — 2026-12-10
