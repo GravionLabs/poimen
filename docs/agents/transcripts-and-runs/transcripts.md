@@ -1,0 +1,16 @@
+# Agent transcripts
+
+Read before you touch transcript reading, the Output tab, main agent messages or the text of the agent board cards.
+
+- Transcripts are only read, and the format belongs to the agent's CLI: unknown entry types and fields are skipped, and missing or malformed usage is `None`, never an error.
+- GitHub Copilot CLI is mapped onto the same wire types as Claude Code, so the frontend has no Copilot-specific code.
+- For a pane on a machine, an offline machine is an error, never the local files (`docs/protocol.md` "Agent transcripts").
+- Messages of the main agent are off by default.
+  They are an update of their own because `UsageSum::apply` counts `Update::Entries` as a subagent's.
+  Only with them on does the `Tailer` notice a replaced transcript file.
+  A remote follow with them has its own reader name (`<key>:main`), so switching the option cannot make two pollers restart each other's reader.
+- Claude Code also reports its status through OSC 7501 after the first hook report, so the server's `info.agent` is then the program's record.
+  `sync_hook_session` gives it the session id and model of the hook record behind it (also a new session after `/clear`).
+  Read the agent kind from the hooks (`hook_agent_kind()`, `hook_agent`, `pane.hook_agent`), not from `info.agent`.
+- An agent board card follows the transcript of its session only while the board exists.
+  A remote card has no pull request, since the lookup covers local directories only.
