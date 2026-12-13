@@ -5,11 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.59.3] — 2026-12-13
+
+### Documentation
+- Split agents-and-hooks.md by topic and make it an index (#1948) (#1967)
+- Split spaces-and-layouts.md by topic and make it an index (#1949) (#1969)
+- Split transcripts-and-runs.md by topic and make it an index (#1950) (#1970)
+- Split settings.md by topic and make it an index (#1951) (#1971)
+- Split changes-and-git.md by topic and make it an index (#1952) (#1972)
+- Split github.md, remote-machines.md and ci-and-releases.md by topic and make each an index (#1953) (#1973)
+- Split frontend.md by topic (part 2: tests, controls, dialogs) and make it an index (#1954) (#1974)
+
+
 ## [0.59.2] — 2026-12-13
 
 ### Documentation
 - Split backend-and-server.md by topic and make it an index (#1946) (#1963)
 - Split console.md by topic and make it an index (#1947) (#1965)
+- Update CHANGELOG.md for v0.59.2 [skip ci]
 
 
 ## [0.59.1] — 2026-12-13
