@@ -10,7 +10,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 
 - The app never parses a script itself: it uses the runner's library (`agent-scripts`), a git dependency pinned to a tag and the only `allow-git` source in `src-tauri/deny.toml`.
 - The Scripts tab follows the space of the last active pane, so it keeps its space while the tab itself is active.
-  A remote space lists its project scripts read-only; from there only the user directory can be written (see [`remote-machines.md`](../remote-machines.md)).
+  A remote space lists its project scripts read-only; from there only the user directory can be written (see [`scripts-and-schedules.md`](../remote-machines/scripts-and-schedules.md)).
 - There is no reload button, the directories are watched.
   The watch follows a script directory that does not exist yet through its ancestors, and ignores access events, because reading would reload forever.
 - Editor: the text is the only state, and the form edits it with the `yaml` document API, which keeps comments, unknown keys and the prompt.
