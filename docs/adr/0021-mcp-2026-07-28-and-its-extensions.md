@@ -100,7 +100,7 @@ Nothing is removed while hosts lack the extensions.
 - An agent can be woken by poimen through a standard every MCP host may implement, instead of a poimen-only mechanism.
 - The orchestration skill and the tools ship together; the setting keeps it off until a host loads it.
 - Each extension is a separate PBI of #1298 (#1300 revisions, #1301 Tasks, #1302 Events, #1303 Skills) and goes live only when a host supports it. Until then the work is tested against the spec with a test client, not with a harness.
-- The tool tables of `site/guide/mcp.md` and `docs/agents/console.md` gain a column for the extension per tool.
+- The tool tables of `site/guide/mcp.md` and `docs/agents/console/mcp-protocol.md` gain a column for the extension per tool.
 
 ## Alternatives
 
