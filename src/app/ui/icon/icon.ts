@@ -28,6 +28,12 @@ function circle(cx: number, cy: number, r: number): string {
 const TOP_NODE = circle(6, 6, 3);
 const BOTTOM_NODE = circle(18, 18, 3);
 
+/** Lucide "eye": a read-only view (Lucide, license below), and the rendered view of a file preview. */
+const EYE = [
+  "M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0z",
+  "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+];
+
 /**
  * Outline icons from Lucide (ISC license, https://lucide.dev), 24×24 with a 2px round stroke, for
  * the tab kinds (#1033) and the states of pull requests, issues and activity (#1430). Each icon is
@@ -114,9 +120,18 @@ const STROKES = {
     "M17 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
     "M7 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   ],
-  readOnly: [
-    "M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0z",
-    "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  readOnly: EYE,
+  // Lucide "eye", "code", "pencil" and "external-link": the header actions of a file preview (#1955).
+  eye: EYE,
+  code: ["M16 18l6-6-6-6", "M8 6l-6 6 6 6"],
+  pencil: [
+    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+    "M15 5l4 4",
+  ],
+  externalLink: [
+    "M15 3h6v6",
+    "M10 14L21 3",
+    "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
   ],
   // A shell (#1314): a prompt in the frame of the agent badges (`icon.html`).
   terminal: [
