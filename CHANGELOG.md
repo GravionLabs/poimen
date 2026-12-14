@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.60.0] — 2026-12-14
+
+### Features
+- **site**: Build the docs site with Astro Starlight and helix-starlight (#1932) (#1978)
+
+
 ## [0.59.3] — 2026-12-13
 
 ### Documentation
@@ -15,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Split changes-and-git.md by topic and make it an index (#1952) (#1972)
 - Split github.md, remote-machines.md and ci-and-releases.md by topic and make each an index (#1953) (#1973)
 - Split frontend.md by topic (part 2: tests, controls, dialogs) and make it an index (#1954) (#1974)
+- Update CHANGELOG.md for v0.59.3 [skip ci]
 
 
 ## [0.59.2] — 2026-12-13
