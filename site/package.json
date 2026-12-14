@@ -2,22 +2,21 @@
   "name": "poimen-site",
   "private": true,
   "version": "0.0.0",
-  "description": "The public site of poimen (GitHub Pages), built with VitePress. Self-contained: not part of the app's pnpm setup.",
+  "description": "The public site of poimen (GitHub Pages), built with Astro Starlight. A member of the pnpm workspace.",
   "type": "module",
   "scripts": {
-    "dev": "vitepress dev",
-    "build": "vitepress build",
-    "preview": "vitepress preview",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
     "test": "vitest run"
   },
   "devDependencies": {
-    "vitepress": "1.6.4",
-    "vitest": "5.1.0",
-    "vue": "3.5.45"
-  },
-  "overrides": {
-    "vitepress": {
-      "vite": "6.4.6"
-    }
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/starlight": "~0.43.2",
+    "@gravionlabs/helix-starlight": "23.6.2",
+    "astro": "^7.4.0",
+    "starlight-links-validator": "^0.27.1",
+    "unist-util-visit": "^5.0.0",
+    "vitest": "^5.1.0"
   }
 }
