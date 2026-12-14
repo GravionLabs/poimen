@@ -1,0 +1,21 @@
+---
+// Starlight's content wrapper, with the components of the pages rendered in place of their
+// placeholders (`src/lib/components.mts`).
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { partsOf } from "../lib/components.mts";
+import Downloads from "./Downloads.astro";
+import Screenshot from "./Screenshot.astro";
+
+const parts = partsOf(await Astro.slots.render("default"));
+---
+
+<Default>
+  {
+    parts.map((part) => {
+      if ("html" in part) return <Fragment set:html={part.html} />;
+      if (part.component === "Downloads") return <Downloads />;
+      const { src = "", alt = "", light, caption } = part.props;
+      return <Screenshot src={src} alt={alt} light={light} caption={caption} />;
+    })
+  }
+</Default>

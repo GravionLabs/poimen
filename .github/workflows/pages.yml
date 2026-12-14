@@ -1,7 +1,7 @@
 name: Pages
 
-# The public site on GitHub Pages (https://gravionlabs.github.io/poimen/): site/ (VitePress, self-contained with its
-# own package.json and npm lockfile). The decision records of docs/ stay in the repository and are not published.
+# The public site on GitHub Pages (https://gravionlabs.github.io/poimen/): site/ (Astro Starlight, a member of the pnpm
+# workspace, lockfile at the root). The decision records of docs/ stay in the repository and are not published.
 # Pull requests to main or release/** that touch the site build it as a dry run, so a dead link fails before
 # the merge; a push to main deploys it (Settings -> Pages -> Source must be "GitHub Actions"). A manual run is a
 # dry run too. Build, deploy and concurrency live in GravionLabs/ci; its input `deploy` (default true) is the switch.
@@ -12,6 +12,8 @@ on:
     branches: [main, "release/**"]
     paths:
       - "site/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -22,6 +24,7 @@ permissions:
 
 jobs:
   pages:
-    uses: GravionLabs/ci/.github/workflows/vitepress-pages.yml@v1
+    uses: GravionLabs/ci/.github/workflows/pages.yml@v1
     with:
       site-path: site
+      package-manager: pnpm

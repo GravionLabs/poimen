@@ -6,10 +6,14 @@ Notes follow the rule in `AGENTS.md`, Areas.
 
 - `src-tauri/src/updater.rs`: self-update through `tauri-plugin-updater` (`update_check`, `update_install`; a failed install keeps the update pending; `enabled(CHANNEL)`: an rc build registers no plugin and hides the update item).
   Only on a user click, no other network call; frontend `core/updater.ts` (`Updater` state over poimen's `HxUpdateBackend`, provided as `HX_UPDATE_BACKEND`; `HxUpdateService` and `HxStatusUpdate` are not used: the service drops the update after a failed install and reads version and channel synchronously; `angular.json` marks the plugin imports of helix's default backend external, no npm plugin is added) and the status bar (`hx-status-item` with `hxStatusPopover`); `main.ts` provides `provideHxAppInfo` from `app_version`/`app_channel` (`core/app-info.ts`); signing and flow in `docs/updater.md`.
-- `site/`: the public site on GitHub Pages (`https://gravionlabs.github.io/poimen/`), VitePress, self-contained (own npm lockfile, excluded from the app's oxlint, ESLint and oxfmt).
-  The ADRs of `docs/adr/` are not published there; a dead link fails `npm run build`.
+- `site/`: the public site on GitHub Pages (`https://gravionlabs.github.io/poimen/`), Astro Starlight with `@gravionlabs/helix-starlight`, a pnpm workspace member (excluded from the app's oxlint, ESLint and oxfmt).
+  The ADRs of `docs/adr/` are not published there.
   Download links are resolved client-side from the latest release (`site/downloads.ts`, tested).
-  Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching `site/`, deploy on push to `main`; one job calling `GravionLabs/ci` `vitepress-pages.yml@v1` (`site-path: site`, its input `deploy` defaults to `true`).
+  Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching the site or the lockfile, deploy on push to `main`, through `GravionLabs/ci` `pages.yml@v1`.
+  The pages stay plain Markdown outside Starlight's docs folder and name `<Screenshot />` and `<Downloads />` as tags (`site/src/lib/components.mts`).
+  Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
+  Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
+  The theme's home hero has no image, and a change of the look goes to GravionLabs/helix, not into local CSS.
 - **Guide (#1898).**
   The guide follows the Nixe site: `site/guide/index.md` is a tour of the window, `site/guide-sidebar.ts` groups the pages (Start, Spaces and terminals, Agents, GitHub and runs, Elsewhere, Reference).
   `site/tests/guide.test.ts` fails when a page in `site/guide/` is missing from the sidebar or shows no `<Screenshot>`; `site/tests/screenshots.test.ts` fails when a picture is missing or has no light variant or alt text.

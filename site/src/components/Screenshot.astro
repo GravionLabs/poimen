@@ -1,0 +1,44 @@
+---
+// `src` is a file in site/public/screenshots. `light` is an optional light-theme variant: shown
+// instead of `src` when the site is in light mode.
+interface Props {
+  src: string;
+  alt: string;
+  caption?: string;
+  light?: string;
+}
+const { src, alt, caption, light } = Astro.props;
+const folder = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/screenshots`;
+---
+
+<figure class="shot not-content">
+  <img class:list={{ "shot-dark": light }} src={`${folder}/${src}`} alt={alt} loading="lazy" />
+  {light && <img class="shot-light" src={`${folder}/${light}`} alt={alt} loading="lazy" />}
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .shot {
+    margin: 24px 0;
+  }
+  img {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 8px;
+  }
+  figcaption {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--vp-c-text-2);
+  }
+  .shot-light {
+    display: none;
+  }
+  :global([data-theme="light"]) .shot-light {
+    display: block;
+  }
+  :global([data-theme="light"]) .shot-dark {
+    display: none;
+  }
+</style>
