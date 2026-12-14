@@ -24,7 +24,11 @@ const docs: Loader = {
           ...props,
           data: {
             ...props.data,
-            title: props.data["title"] ?? titleOf(readFileSync(props.filePath!, "utf8")),
+            // The example script has no heading, but a `name`.
+            title:
+              props.data["title"] ??
+              titleOf(readFileSync(props.filePath!, "utf8")) ??
+              props.data["name"],
           },
         }),
     }),

@@ -43,6 +43,7 @@ const BUILT = [
   "guide/spaces.html",
   "guide/terminals.html",
   "index.html",
+  "public/examples/scripts/cleanup-merged-branches.html",
 ];
 
 describe("pages", () => {

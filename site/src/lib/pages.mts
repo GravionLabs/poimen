@@ -1,5 +1,6 @@
 /** Which Markdown files of the site folder are pages, and at which address each one is. */
-export const PAGE_PATTERN = ["index.md", "download.md", "guide/**/*.md"];
+// The example script of `public/` is a page too: VitePress rendered it, so its address is published.
+export const PAGE_PATTERN = ["index.md", "download.md", "guide/**/*.md", "public/examples/**/*.md"];
 
 /** The id of the page of a file: `guide/spaces.md` gives `guide/spaces`. */
 export function pageId(entry: string): string {
