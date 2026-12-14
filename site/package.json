@@ -12,12 +12,12 @@
   },
   "devDependencies": {
     "vitepress": "1.6.4",
-    "vitest": "5.1.0",
-    "vue": "3.5.45"
+    "vitest": "5.1.2",
+    "vue": "3.5.47"
   },
   "overrides": {
     "vitepress": {
-      "vite": "6.4.6"
+      "vite": "8.4.1"
     }
   }
 }

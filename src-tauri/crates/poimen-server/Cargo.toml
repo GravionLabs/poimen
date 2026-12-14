@@ -18,22 +18,22 @@ path = "src/main.rs"
 
 [dependencies]
 alacritty_terminal = "0.26.0"
-base64 = "0.23"
+base64 = "0.23.1"
 poimen-client = { path = "../poimen-client" }
 poimen-core = { path = "../poimen-core" }
 poimen-protocol = { path = "../poimen-protocol" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
 # Edits `~/.codex/config.toml` for the Codex `notify` entry, keeping other keys and comments (#1380);
 # the version `toml` of the app already resolves.
-toml_edit = "0.25"
+toml_edit = "0.25.21"
 # The format and the listing of agent scripts (ADR 0019), read for `schedule.list` (#1096) and
 # `scripts.list` (#1097); the same tag as the app's.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 
 [dev-dependencies]
 # Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
-tempfile = "3"
+tempfile = "3.27.0"
 # The in-process host of the tests (`PtyHost::Launch`): the real host, same protocol.
 poimen-pty-host = { path = "../poimen-pty-host" }
 
