@@ -8,21 +8,18 @@ const pages = readdirSync(join(site, "guide"), { recursive: true, encoding: "utf
   .map((f) => f.replaceAll("\\", "/"))
   .filter((f) => f.endsWith(".md"));
 
-type Item = { link?: string; items?: Item[] };
-const links = (items: Item[]): string[] =>
-  items.flatMap((i) => [...(i.link ? [i.link] : []), ...links(i.items ?? [])]);
+const links = guideSidebar.flatMap((group) => group.items.map((item) => item.link));
 
 describe("the guide", () => {
   it("has every page in the sidebar, and no other", () => {
     const expected = pages.map(
       (f) => `/guide/${f.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "")}`,
     );
-    expect(links(guideSidebar).sort()).toEqual(expected.sort());
+    expect([...links].sort()).toEqual(expected.sort());
   });
 
   it("lists no page twice", () => {
-    const all = links(guideSidebar);
-    expect(new Set(all).size).toBe(all.length);
+    expect(new Set(links).size).toBe(links.length);
   });
 
   it.each(pages)("%s shows a screenshot", (file) => {

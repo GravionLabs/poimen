@@ -714,19 +714,19 @@ A pre-release (RC) installs the CLI as `poimen-cli-rc` beside the "Poimen RC" ap
 - **Release flow:** release review of `release/next` -> release PR open at once -> manual test beside it with `pnpm tauri dev` on `release/next` ([`docs/manual-acceptance.md`](docs/manual-acceptance.md), #432; no pre-release is built for it, the test is no gate) -> bugs in the milestone while the release PR is open are fixed on `release/next`, otherwise they go to the next milestone -> human merge of the release PR (the stable release).
 - The installers also carry signed update packages and `latest.json` (secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `src-tauri/tauri.bundle.conf.json`); the status bar offers **Check for updates**, see [docs/updater.md](docs/updater.md).
 - Tags are `v<major>.<minor>.<patch>`, as in the other GravionLabs repositories; milestones are named `M<n>` while open and get the version when the release is tagged (`M<n> (x.y.z)`); the milestones up to `v0.7.1` were renumbered in release order (`M1 (0.2.0)` to `M7 (0.7.1)`).
-- The public site (`site/`, VitePress, published to GitHub Pages by `.github/workflows/pages.yml`) is described in "Site" below.
+- The public site (`site/`, Astro Starlight, published to GitHub Pages by `.github/workflows/pages.yml`) is described in "Site" below.
 - The rulesets `main` and `release` are created by `scripts/setup-rulesets.sh`.
 
 ## Site
 
 <https://gravionlabs.github.io/poimen/>: landing page, download links of the latest release (resolved from the GitHub API when the page opens, falling back to the release page), installation guide and feature overview; the decision records of `docs/adr/` stay in the repository and are not published.
-It lives in `site/` (VitePress, own `package.json` and `package-lock.json`, npm; not part of the app's pnpm setup, and excluded from its lint and format checks).
+It lives in `site/` (Astro Starlight with `@gravionlabs/helix-starlight`; a member of the pnpm workspace, and excluded from the app's lint and format checks).
 
 ```sh
-cd site && npm ci && npm run dev    # local preview; `npm run build` (dead links fail it), `npm test`
+pnpm install && cd site && pnpm dev    # local preview; `pnpm build` (dead links fail it), `pnpm test`
 ```
 
-`.github/workflows/pages.yml` builds it on pull requests that touch `site/` (dry run) and deploys on a push to `main` through the `GravionLabs/ci` VitePress workflow, whose input `deploy` (default `true`) is the switch (Settings > Pages > Source: GitHub Actions).
+`.github/workflows/pages.yml` builds it on pull requests that touch `site/` (dry run) and deploys on a push to `main` through the `GravionLabs/ci` Pages workflow, whose input `deploy` (default `true`) is the switch (Settings > Pages > Source: GitHub Actions).
 The screenshots in `site/public/screenshots/` are real captures with demo data.
 
 ## License

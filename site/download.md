@@ -1,3 +1,7 @@
+---
+tableOfContents: false
+---
+
 # Download
 
 The latest release of poimen, for 64-bit systems. The buttons resolve the installers of the newest release when the page opens; if that does not work, they lead to the page of the latest release.

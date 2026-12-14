@@ -1,22 +1,24 @@
 ---
-layout: home
+title: poimen
+template: splash
+head:
+  - tag: title
+    content: poimen
 hero:
+  actions:
+    - text: Download
+      link: /download
+      variant: primary
+    - text: Read the guide
+      link: /guide/
+      variant: secondary
+    - text: Source on GitHub
+      link: https://github.com/GravionLabs/poimen
+      variant: secondary
+vpHero:
   name: poimen
   text: A desktop window for your terminal agents
   tagline: Watch and steer your AI coding agent sessions with editor tabs, menus and a status sidebar. poimen-server keeps the herd, poimen is the window you watch it through.
-  image:
-    src: /logo.png
-    alt: poimen
-  actions:
-    - theme: brand
-      text: Download
-      link: /download
-    - theme: alt
-      text: Read the guide
-      link: /guide/
-    - theme: alt
-      text: Source on GitHub
-      link: https://github.com/GravionLabs/poimen
 features:
   - title: Spaces sidebar
     details: Every space with its terminals, agent status, branch and worktree, filterable by name, agent or branch.

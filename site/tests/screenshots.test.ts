@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const site = join(import.meta.dirname, "..");
 const pages = readdirSync(site, { recursive: true, encoding: "utf8" })
   .map((f) => f.replaceAll("\\", "/"))
-  .filter((f) => f.endsWith(".md") && !f.includes("node_modules") && !f.startsWith("public/"));
+  .filter((f) => f.endsWith(".md") && !f.includes("node_modules") && !f.startsWith("public/") && !f.startsWith("dist/"));
 
 /** The `src` and `light` files of every `<Screenshot>` of a page. */
 function pictures(page: string): string[] {
@@ -15,7 +15,7 @@ function pictures(page: string): string[] {
   );
 }
 
-// VitePress checks links, not the pictures of a component: a missing file would show as a broken image.
+// The build checks links, not the pictures of a component: a missing file would show as a broken image.
 describe("screenshots of the pages", () => {
   it("the home page shows screenshots", () => {
     expect(pictures("index.md").length).toBeGreaterThan(0);
