@@ -31,29 +31,29 @@ name = "poimen_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-toml = "1"
-tauri-plugin-dialog = "2"
-notify = "8"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-opener = "2.7.3"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+tauri-plugin-dialog = "2.9.0"
+notify = "8.2.2"
 # The ignore rules of git for the file list and search (`files.rs`).
-ignore = "0.4"
-base64 = "0.23"
-sha2 = "0.11"
+ignore = "0.4.35"
+base64 = "0.23.1"
+sha2 = "0.11.3"
 poimen-client = { path = "crates/poimen-client" }
 poimen-core = { path = "crates/poimen-core" }
 poimen-protocol = { path = "crates/poimen-protocol" }
 # The format and the listing of agent scripts (ADR 0019 "In the apps"); a git dependency pinned to a tag.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 # The atomic file write of the preview editor (`file_write.rs`) and the test directories.
-tempfile = "3"
+tempfile = "3.27.0"
 # The trash of the system for "Delete" in the file tree (`file_ops.rs`).
-trash = "5"
+trash = "5.4.0"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -70,7 +70,7 @@ panic = "abort"
 strip = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14.1"
 
 # portable-pty 0.9 creates the ConPTY without PSEUDOCONSOLE_PASSTHROUGH_MODE (#455); see
 # vendor/portable-pty/POIMEN.md for the only differences.
