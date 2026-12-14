@@ -5,6 +5,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 ## Decisions
 
 - [ADR 0019](../../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
+- [ADR 0038](../../adr/0038-github-agentic-workflows-in-poimen.md): gh-aw workflows of `.github/workflows/` run locally as agent scripts.
 
 ## Notes
 
@@ -29,3 +30,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - The source editor of the script editor reports only the user's edits.
   Outside text is applied as a remote transaction and only when it differs after CRLF normalization, so the cursor stays.
   Tab indents and Escape leaves the editor, after closing the search panel.
+- gh-aw workflows (#1888): the library's `dir::list_root` lists `.github/workflows/*.md` with gh-aw frontmatter beside the project scripts; a plain `.md` there is skipped.
+  A row has `ghAw`, its `notices` (the library's warnings, then poimen's own from `poimen-core/src/gh_aw.rs`) and `needsEvent`.
+  It runs with the place `workflows` (`ScriptRuns.start` picks it from `ghAw`), is trusted per hash under `.github/workflows/<file>`, and is never written: the backend refuses save, create, duplicate and delete, and its title opens no editor.
+  A workflow that reads `${{ github.* }}` does not run from the Scripts tab or the palette (#1976 runs it on an issue or pull request); until #1889 a run gets no safe-output tools.

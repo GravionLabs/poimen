@@ -16,12 +16,25 @@ use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Which of the two directories a script lives in.
+/// Which directory a script lives in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
     Project,
     User,
+    /// The gh-aw workflows of the repository's `.github/workflows/` (ADR 0038): listed and run,
+    /// never written by poimen.
+    Workflows,
+}
+
+/// A write to `place`; the gh-aw workflows are refused.
+fn writable(place: Place) -> Result<(), String> {
+    match place {
+        Place::Workflows => {
+            Err("poimen does not write gh-aw workflows; edit them in the repository".into())
+        }
+        Place::Project | Place::User => Ok(()),
+    }
 }
 
 /// The directories a write may touch.
@@ -98,16 +111,21 @@ pub(super) fn target(places: &Places, place: Place, file: &str) -> Result<Target
         return Err(format!("{file:?} is not the file name of a script"));
     }
     let (directory, trust) = match place {
-        Place::Project => {
+        Place::Project | Place::Workflows => {
             let root = places.root.as_ref().ok_or("no space directory")?;
-            let directory = root.join(dir::PROJECT_SCRIPTS);
+            let sub = if place == Place::Project {
+                dir::PROJECT_SCRIPTS
+            } else {
+                dir::GH_AW_WORKFLOWS
+            };
+            let directory = root.join(sub);
             if !super::resolved(&directory).starts_with(super::resolved(root)) {
                 return Err(format!(
                     "{} leads out of the repository",
                     directory.display()
                 ));
             }
-            let relative = format!("{}/{file}", dir::PROJECT_SCRIPTS);
+            let relative = format!("{sub}/{file}");
             (directory, Some((text(root), relative)))
         }
         Place::User => {
@@ -193,6 +211,7 @@ pub fn save_script(
     content: &str,
     base: Option<&str>,
 ) -> Result<Saved, String> {
+    writable(place)?;
     let target = target(places, place, file)?;
     let disk = read_optional(&target.path)?;
     // A file that already holds `content` loses nothing.
@@ -256,6 +275,7 @@ pub fn create_script(
     place: Place,
     name: &str,
 ) -> Result<Created, String> {
+    writable(place)?;
     let name = name.trim();
     let stem = name.strip_suffix(".md").unwrap_or(name);
     let refused = |reason: String| Ok(Created::Refused { reason });
@@ -344,6 +364,7 @@ pub fn duplicate_script(
     place: Place,
     file: &str,
 ) -> Result<Created, String> {
+    writable(place)?;
     let source = target(places, place, file)?;
     let content =
         read_optional(&source.path)?.ok_or_else(|| format!("{file} does not exist any more"))?;
@@ -389,6 +410,7 @@ pub fn duplicate_script(
 
 /// Removes the file and its `trustedScripts` entry.
 pub fn delete_script(places: &Places, home: &Path, place: Place, file: &str) -> Result<(), String> {
+    writable(place)?;
     let target = target(places, place, file)?;
     match std::fs::remove_file(&target.path) {
         Ok(()) => {}

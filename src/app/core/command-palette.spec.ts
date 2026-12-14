@@ -508,6 +508,21 @@ describe("CommandPalette", () => {
       expect(items[0].disabled).toBeUndefined();
     });
 
+    it("marks a gh-aw workflow, runs it from its place and disables one that needs an issue", async () => {
+      await load({
+        project: [
+          script("summary", { ghAw: true }),
+          script("triage", { ghAw: true, needsEvent: true }),
+        ],
+      });
+      palette.selectTab("scripts");
+      const items = palette.items().filter((i) => i.agentScript);
+      expect(items.map((i) => [i.title, i.agentScript?.place, i.disabled ?? null])).toEqual([
+        ["Script: summary (gh-aw)", "workflows", null],
+        ["Script: triage (gh-aw)", "workflows", "runs only on an issue or pull request"],
+      ]);
+    });
+
     it("disables a script that needs a file or a selection while no file preview is active", async () => {
       await load({
         user: [

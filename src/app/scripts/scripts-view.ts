@@ -279,8 +279,13 @@ export class ScriptsView {
     this.machine() === null ? null : "Scripts of a remote space are read-only",
   );
 
+  /** Why the title of `row` opens no editor: read-only, or a gh-aw workflow (ADR 0038). */
+  protected editBlock(row: ScriptRow): string | null {
+    return this.readOnly() ?? (row.ghAw ? "gh-aw workflows are edited in the repository" : null);
+  }
+
   protected open(place: ScriptPlace, row: ScriptRow): void {
-    if (this.readOnly()) return;
+    if (this.editBlock(row)) return;
     void this.state.open({ dir: this.dir(), place, file: row.fileName, path: row.path });
   }
 
