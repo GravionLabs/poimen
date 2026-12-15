@@ -1,6 +1,6 @@
 # ADR 0037: A phone app and a self-hosted relay
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-15)
 - Date: 2026-12-07
 - Issues: #1846, Feature #965
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md)
