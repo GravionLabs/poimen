@@ -1,8 +1,30 @@
 # poimen
 
-A desktop app and console client to coordinate AI coding agent sessions.
-Watch and steer your terminals and agents with editor tabs, menus and a status sidebar, or from the console with `poimen`.
+**The control room for many coding agents: agents lead agents across repositories and machines, with the app and the terminal on one server.**
+
+Other tools give you one agent per worktree; poimen also coordinates them.
+Watch and steer your terminals and agents in a desktop app with editor tabs, menus and a status sidebar, or from the console with `poimen`.
 poimen ships its own terminal server (`poimen-server`), so no other tool is needed.
+
+<!-- demo video: TODO -->
+
+## Why poimen
+
+- **Agents lead agents.**
+  Over MCP an agent starts, prompts and waits for other agents (`start_agent`, `prompt_agent`, `wait_any`).
+  Its lead run shows in the Runs view.
+- **One task, several repositories.**
+  A task space holds a worktree per repository, for GitHub and Azure DevOps.
+- **Terminals that keep running.**
+  `poimen-server` owns every terminal; closing the app only closes the view.
+  The app and the `poimen` TUI show the same server.
+- **Your machines, your limits.**
+  Spaces on remote machines over ssh, usage limits and accounts per provider, agents that pause at a limit.
+- **Agents on a schedule.**
+  Agent scripts and bots run headless on a cron schedule.
+  Local runs of gh-aw workflows ship with the next release.
+
+How poimen compares with Orca, Conductor, herdr and Superset: [poimen compared](https://gravionlabs.github.io/poimen/compare).
 
 *Poimen* (ποιμήν) is Greek for shepherd.
 `poimen-server` keeps the herd; poimen is the window you watch it through.

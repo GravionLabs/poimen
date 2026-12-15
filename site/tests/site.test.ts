@@ -18,6 +18,7 @@ const astro = join(
 /** The pages of the public site: links from outside lead to them, so none may move or vanish. */
 const BUILT = [
   "404.html",
+  "compare.html",
   "download.html",
   "guide/accounts-and-limits.html",
   "guide/agent-board.html",
