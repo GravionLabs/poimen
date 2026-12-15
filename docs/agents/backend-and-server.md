@@ -5,7 +5,7 @@ Notes follow the rule in `AGENTS.md`, Areas.
 Read the topic file before you touch its topic.
 
 - `backend-and-server/app-backend.md`: before you touch the `Backend` trait, `poimen_backend.rs`, a Tauri command or the start and restart of the server.
-- `backend-and-server/crates.md`: before you move code between the crates or add a path that two installations could share.
+- `backend-and-server/crates.md`: before you move code between the crates, add a path that two installations could share or touch `poimen-relay`.
 - `backend-and-server/pty-host.md`: before you touch `poimen-pty-host`, the host connection or how the host is shipped.
 - `backend-and-server/terminal-streams.md`: before you touch `terminal.attach`, the emulator, snapshots, coalescing or prompt drafts.
 - `backend-and-server/persistence-and-logs.md`: before you touch `server.json` or the server and host logs.
