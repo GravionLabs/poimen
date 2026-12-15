@@ -59,39 +59,20 @@
           />
         </hx-field>
       }
-      <hx-field class="choice" label="Harness">
-        <hx-select
-          size="small"
-          ariaLabel="Harness"
-          data-testid="harness"
-          [options]="harnessOptions"
-          [value]="harness()"
-          (valueChange)="harness.set($event ?? '')"
-        />
-      </hx-field>
-      <hx-field class="choice" label="Model (optional)">
+      <label class="watch">
         <input
-          hx-input
-          size="small"
-          type="text"
-          data-testid="model"
-          placeholder="loop default"
-          [value]="model()"
-          (input)="model.set(value($event))"
+          hx-switch
+          type="checkbox"
+          data-testid="watch"
+          aria-describedby="deliver-watch-hint"
+          [checked]="watch()"
+          (change)="watch.set(checked($event))"
         />
-      </hx-field>
-      <hx-field class="choice" label="Max (optional)">
-        <input
-          hx-input
-          size="small"
-          type="text"
-          inputmode="numeric"
-          data-testid="max"
-          placeholder="loop default"
-          [value]="max()"
-          (input)="max.set(value($event))"
-        />
-      </hx-field>
+        Keep watching
+      </label>
+      <p class="hint" id="deliver-watch-hint" data-testid="watch-hint">
+        The loop then waits for blockers and new ready issues until you stop it.
+      </p>
       <p class="hint" data-testid="base">Base branch: {{ plan()?.base ?? "loop default" }}</p>
       @if (invalid(); as why) {
         <hx-message class="error" data-testid="invalid" severity="error" size="small">{{
