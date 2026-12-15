@@ -33,4 +33,6 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - gh-aw workflows (#1888): the library's `dir::list_root` lists `.github/workflows/*.md` with gh-aw frontmatter beside the project scripts; a plain `.md` there is skipped.
   A row has `ghAw`, its `notices` (the library's warnings, then poimen's own from `poimen-core/src/gh_aw.rs`) and `needsEvent`.
   It runs with the place `workflows` (`ScriptRuns.start` picks it from `ghAw`), is trusted per hash under `.github/workflows/<file>`, and is never written: the backend refuses save, create, duplicate and delete, and its title opens no editor.
-  A workflow that reads `${{ github.* }}` does not run from the Scripts tab or the palette (#1976 runs it on an issue or pull request); until #1889 a run gets no safe-output tools.
+  A workflow that reads `${{ github.* }}` does not run from the Scripts tab or the palette, only from the agent action menu of an issue or pull request; a run gets no safe-output tools yet.
+- A run on an issue or pull request starts `poimen-server script-run`, not the `agent-scripts` binary: the runner's CLI takes no event context, only its library does.
+  The text of the item reaches it in a private file, never in the argv, and is read with `gh` by the Tauri command, so the frontend cannot choose what the expressions say.
