@@ -68,8 +68,11 @@ const text = (data: string): FilePreviewData => ({
   size: data.length,
   hash: `hash of ${data}`,
 });
+/** A button by its accessible name: the `aria-label` of an icon-only button, else its text. */
 const button = (f: { nativeElement: HTMLElement }, label: string) =>
-  [...root(f).querySelectorAll("button")].find((b) => b.textContent!.trim() === label);
+  [...root(f).querySelectorAll("button")].find(
+    (b) => (b.getAttribute("aria-label") ?? b.textContent!.trim()) === label,
+  );
 
 describe("FilePreview", () => {
   it("renders Markdown through the sanitizing renderer", async () => {
@@ -239,6 +242,16 @@ describe("FilePreview", () => {
     f.destroy();
     expect(tauri.calls("preview_unwatch")).toContainEqual({ path: "/r/PLAN.md" });
     expect(tauri.unlisten).toHaveBeenCalledWith("file-preview");
+  });
+
+  it("shows the header actions as icons named by their label (#1955)", async () => {
+    const f = await render("/r/PLAN.md", text("x"));
+    for (const label of ["Rendered", "Source", "Edit", "Open in editor"]) {
+      const b = button(f, label);
+      expect(b, label).toBeDefined();
+      expect(b!.textContent!.trim(), label).toBe("");
+      expect(b!.querySelector("svg"), label).not.toBeNull();
+    }
   });
 
   it("has Open in editor", async () => {
