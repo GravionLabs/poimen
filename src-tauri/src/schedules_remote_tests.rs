@@ -124,6 +124,9 @@ fn script_read(sha256: &str, triggers: &str) -> ScriptReadResult {
             inputs: Vec::new(),
             uses_file: false,
             uses_selection: false,
+            gh_aw: false,
+            notices: Vec::new(),
+            needs_event: false,
         },
         runner: Some("/home/u/.local/bin/agent-scripts".into()),
     }

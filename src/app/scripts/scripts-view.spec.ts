@@ -195,6 +195,33 @@ describe("ScriptsView", () => {
     expect(text(good.querySelector("[data-testid=title]"))).toBe("good");
   });
 
+  it("marks a gh-aw workflow, shows its notices, opens no editor and blocks a run that needs an issue", async () => {
+    const { el } = await render(
+      listOf({
+        project: [
+          row("review"),
+          row("triage", {
+            ghAw: true,
+            needsEvent: true,
+            notices: ["network: the local run has no firewall"],
+          }),
+        ],
+      }),
+    );
+    const [review, triage] = rows(el);
+    expect(review.querySelector("[data-testid=gh-aw]")).toBeNull();
+    expect(text(triage.querySelector("[data-testid=gh-aw]"))).toBe("gh-aw");
+    expect([...triage.querySelectorAll("[data-testid=notice]")].map(text)).toEqual([
+      "network: the local run has no firewall",
+    ]);
+    const title = triage.querySelector<HTMLButtonElement>("[data-testid=title]")!;
+    expect(title.disabled).toBe(true);
+    expect(review.querySelector<HTMLButtonElement>("[data-testid=title]")!.disabled).toBe(false);
+    expect(triage.querySelector("[data-testid=run]")!.getAttribute("data-reason")).toBe(
+      "runs only on an issue or pull request",
+    );
+  });
+
   it("tags an untrusted and a changed project script, not a trusted or a user script", async () => {
     const { el } = await render(
       listOf({
@@ -534,6 +561,7 @@ describe("ScriptsView", () => {
           spaceId: "box::far",
           dir: "/work/box::far",
           file: "a.md",
+          place: "project",
           inputs: {},
           activeFile: null,
           trustedHash: null,

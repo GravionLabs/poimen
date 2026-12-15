@@ -43,6 +43,12 @@ export interface ScriptRow {
   usesFile: boolean;
   /** The prompt uses `{selection}`. */
   usesSelection: boolean;
+  /** A gh-aw workflow of `.github/workflows/` (ADR 0038): runs with the place `workflows`, not edited here. */
+  ghAw?: boolean;
+  /** What a local run of the workflow does not do: the library's warnings, then poimen's own. */
+  notices?: readonly string[];
+  /** The prompt reads `${{ github.* }}`: a run needs an issue or pull request. */
+  needsEvent?: boolean;
 }
 
 /** One declared input of a script (#1094). */
@@ -109,6 +115,9 @@ export type ScriptTrustOutcome =
 /** The answer of the trust dialog of a script. */
 export type TrustAnswer = "cancel" | "manual" | "schedule";
 
+/** Why a gh-aw workflow that reads `${{ github.* }}` does not run from the Scripts tab (ADR 0038). */
+export const NEEDS_EVENT = "runs only on an issue or pull request";
+
 /** Why a script that uses `{selection}` does not run in a space of a machine (#1097). */
 export const REMOTE_SELECTION = "a selection cannot be passed to a remote run yet";
 
@@ -119,6 +128,7 @@ export const REMOTE_SELECTION = "a selection cannot be passed to a remote run ye
  */
 export function runBlock(row: ScriptRow, context: RunContext, remote = false): string | null {
   if (row.errors.length > 0) return "the script is invalid";
+  if (row.needsEvent) return NEEDS_EVENT;
   if (remote && row.usesSelection) return REMOTE_SELECTION;
   if (row.usesFile && !context.file) return "needs an open file";
   if (row.usesSelection && !context.selection) return "needs a selection";
@@ -166,8 +176,8 @@ export function missingInputs(
     .map((i) => i.name);
 }
 
-/** The directory a script lives in. */
-export type ScriptPlace = "project" | "user";
+/** The directory a script lives in; `workflows` is `.github/workflows/` (gh-aw, ADR 0038). */
+export type ScriptPlace = "project" | "user" | "workflows";
 
 /** The answer of `scripts_read` (`src-tauri/src/scripts_edit.rs`); no text: no such file. */
 export interface ScriptFile {

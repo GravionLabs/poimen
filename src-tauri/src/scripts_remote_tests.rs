@@ -18,6 +18,9 @@ fn info(name: &str) -> ScriptInfo {
         inputs: Vec::new(),
         uses_file: false,
         uses_selection: false,
+        gh_aw: false,
+        notices: Vec::new(),
+        needs_event: false,
     }
 }
 
@@ -173,6 +176,25 @@ fn a_run_that_cannot_start_is_refused_before_anything_is_created() {
         refused(input, Some(RUNNER), &Request::default()),
         "the input topic is required"
     );
+    let mut event = info("triage");
+    event.needs_event = true;
+    assert_eq!(
+        refused(event, Some(RUNNER), &Request::default()),
+        "triage reads ${{ github.* }} and runs only on an issue or pull request"
+    );
+}
+
+#[test]
+fn a_workflow_of_the_machine_is_read_below_github_workflows_and_a_user_place_is_refused() {
+    assert_eq!(
+        relative_path(Place::Workflows, "triage.md").unwrap(),
+        ".github/workflows/triage.md"
+    );
+    assert_eq!(
+        relative_path(Place::Project, "a.md").unwrap(),
+        ".agents/scripts/a.md"
+    );
+    assert!(relative_path(Place::User, "a.md").is_err());
 }
 
 #[test]

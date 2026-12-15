@@ -19,6 +19,7 @@ pub mod copilot;
 pub mod copilot_quota;
 pub mod detect;
 pub mod finished_worktree;
+pub mod gh_aw;
 pub mod git;
 pub mod github;
 pub mod github_triggers;

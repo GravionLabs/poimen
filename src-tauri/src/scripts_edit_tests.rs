@@ -379,3 +379,38 @@ fn delete_removes_the_file_and_its_trust_entry_only() {
     // Already gone: nothing to do.
     delete_script(&f.places(), &f.home, Place::Project, "a.md").unwrap();
 }
+
+#[test]
+fn a_gh_aw_workflow_is_read_but_never_written() {
+    let f = fixture("workflows");
+    let places = f.places();
+    let workflow = f.repo.join(".github/workflows/triage.md");
+    f.put(
+        &workflow,
+        "---\non:\n  workflow_dispatch:\nengine: claude\n---\nHi.\n",
+    );
+    let read = read_script(&places, Place::Workflows, "triage.md").unwrap();
+    assert_eq!(
+        read.text.as_deref(),
+        Some("---\non:\n  workflow_dispatch:\nengine: claude\n---\nHi.\n")
+    );
+    let refused = "poimen does not write gh-aw workflows; edit them in the repository";
+    let home = f.repo.join("home");
+    assert_eq!(
+        save_script(&places, &home, Place::Workflows, "triage.md", "x", None).unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        create_script(&places, &home, Place::Workflows, "new").unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        duplicate_script(&places, &home, Place::Workflows, "triage.md").unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        delete_script(&places, &home, Place::Workflows, "triage.md").unwrap_err(),
+        refused
+    );
+    assert!(workflow.is_file());
+}

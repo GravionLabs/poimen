@@ -13,7 +13,13 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxSelectButton, HxMessage } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxMessage,
+  HxSelectButton,
+  HxSelectButtonOption,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { CommentsPanel } from "../changes/comments-panel";
 import { DiffEditor } from "../changes/diff-editor";
 import { LineComments, type NewComment } from "../changes/line-comments";
@@ -23,6 +29,7 @@ import { ExternalEditor, joinPath } from "../core/external-editor";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UnsavedChanges } from "../core/unsaved-changes";
+import { Icon, type IconName } from "../ui/icon/icon";
 import { renderMarkdown } from "../github/markdown";
 import { renderDiagrams } from "../github/markdown-diagrams";
 import { MAX_TABLE_CELLS, MAX_TABLE_ROWS, parseTable, tableDelimiter } from "./csv";
@@ -53,6 +60,9 @@ const count = (value: number) => value.toLocaleString("en-US");
   imports: [
     HxButton,
     HxSelectButton,
+    HxSelectButtonOption,
+    HxTooltip,
+    Icon,
     ImageView,
     SourceView,
     WriterBar,
@@ -102,6 +112,10 @@ const count = (value: number) => value.toLocaleString("en-US");
     }
     .limit {
       color: var(--h-text-muted-color);
+    }
+    /* Icon-only options as wide as the small icon buttons beside them (#1955). */
+    .view {
+      --h-togglebutton-content-sm-padding: var(--h-space-1);
     }
     .body {
       flex: 1;
@@ -167,10 +181,22 @@ export class FilePreview {
   }
 
   protected readonly view = signal<ViewMode>("rendered");
-  protected readonly viewOptions = computed(() => [
-    { label: tableDelimiter(this.filePath()) ? "Table" : "Rendered", value: "rendered" },
-    { label: "Source", value: "source" },
-  ]);
+  /** The view switch: icon-only options, the label is the accessible name and the tooltip (#1955). */
+  protected readonly viewOptions = computed(
+    (): { label: string; value: ViewMode; icon: IconName }[] =>
+      tableDelimiter(this.filePath())
+        ? [
+            { label: "Table", value: "rendered", icon: "table" },
+            { label: "Source", value: "source", icon: "code" },
+          ]
+        : [
+            { label: "Rendered", value: "rendered", icon: "eye" },
+            { label: "Source", value: "source", icon: "code" },
+          ],
+  );
+  protected iconOf(option: unknown): IconName {
+    return (option as { icon: IconName }).icon;
+  }
 
   /** The space directory (or repository of a task) the file lies in; `null` outside every one. */
   protected readonly worktree = computed(() => {

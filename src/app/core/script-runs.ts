@@ -131,7 +131,9 @@ export class ScriptRuns {
    * Starts `row` in the space `spaceId` at `dir`. A script with inputs opens the dialog first;
    * nothing starts while the script cannot (`runBlock`).
    */
-  start(row: ScriptRow, place: ScriptPlace, spaceId: string, dir: string): void {
+  start(row: ScriptRow, listed: ScriptPlace, spaceId: string, dir: string): void {
+    // A gh-aw workflow is listed with the project scripts but lives in `.github/workflows/`.
+    const place: ScriptPlace = row.ghAw ? "workflows" : listed;
     const context = this.context();
     const blocked = this.blockOf(row, spaceId);
     if (blocked) {
@@ -281,6 +283,7 @@ export class ScriptRuns {
               spaceId,
               dir,
               file: row.fileName,
+              place,
               inputs,
               activeFile,
               trustedHash,

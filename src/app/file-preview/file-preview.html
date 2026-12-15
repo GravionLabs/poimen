@@ -17,21 +17,29 @@
       optionValue="value"
       [allowEmpty]="false"
       [value]="view()"
+      optionTooltip
       (valueChange)="view.set($any($event))"
-    />
+    >
+      <ng-template hxSelectButtonOption let-option>
+        <app-icon [name]="iconOf(option)" [size]="14" />
+      </ng-template>
+    </hx-select-button>
   }
   @if (session.text() !== null && !session.elsewhere()) {
     <button
       type="button"
       hx-button
-      variant="outlined"
+      variant="text"
       severity="secondary"
       size="small"
+      iconOnly
       class="edit"
+      aria-label="Edit"
+      hx-tooltip="Edit"
       [attr.aria-pressed]="session.editing() && !rendered()"
       (click)="toggleEdit()"
     >
-      Edit
+      <app-icon class="hx-button-icon" name="pencil" [size]="14" />
     </button>
     @if (session.editing() || session.dirty()) {
       <button
@@ -49,13 +57,16 @@
   <button
     type="button"
     hx-button
-    variant="outlined"
+    variant="text"
     severity="secondary"
     size="small"
+    iconOnly
     class="open-editor"
+    aria-label="Open in editor"
+    hx-tooltip="Open in editor"
     (click)="openInEditor()"
   >
-    Open in editor
+    <app-icon class="hx-button-icon" name="externalLink" [size]="14" />
   </button>
 </header>
 @if (session.elsewhere()) {

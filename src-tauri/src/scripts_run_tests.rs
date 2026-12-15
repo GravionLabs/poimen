@@ -395,3 +395,56 @@ fn an_invalid_script_and_a_foreign_file_name_start_nothing() {
         "{outside}"
     );
 }
+
+/// SHA-256 of [`WORKFLOW`] (`sha256sum`).
+const WORKFLOW_SHA: &str = "3879e1ed563ef39be7aa0dd228d0fc7f614a7c11326f2bd843632f25d53e33c2";
+const WORKFLOW: &str =
+    "---\non:\n  workflow_dispatch:\nengine: claude\n---\nSummarize the README.\n";
+const EVENT_WORKFLOW: &str =
+    "---\non:\n  issues:\nengine: claude\n---\nTriage #${{ github.event.issue.number }}.\n";
+
+impl Fixture {
+    fn workflow(&self, file: &str, text: &str) {
+        let dir = self.repo.join(".github/workflows");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+    }
+}
+
+#[test]
+fn a_gh_aw_workflow_asks_for_trust_by_its_hash_and_then_runs_from_its_directory() {
+    let f = fixture("workflow");
+    f.workflow("summary.md", WORKFLOW);
+    let Ok(Prepared::Ask(ask)) = f.prepare(Place::Workflows, request("summary.md")) else {
+        panic!("an untrusted workflow asks");
+    };
+    assert_eq!(ask.hash, WORKFLOW_SHA);
+    let argv = argv_of(f.prepare(
+        Place::Workflows,
+        Request {
+            trusted_hash: Some(WORKFLOW_SHA.into()),
+            ..request("summary.md")
+        },
+    ));
+    assert_eq!(argv[2], text(&f.repo.join(".github/workflows/summary.md")));
+    assert_eq!(argv[3], format!("--expect-sha256={WORKFLOW_SHA}"));
+    let stored = trusted_scripts(&f.home);
+    assert_eq!(
+        stored[&text(&f.repo)][".github/workflows/summary.md"].sha256,
+        WORKFLOW_SHA
+    );
+}
+
+#[test]
+fn a_workflow_that_reads_the_issue_is_refused_before_trust_and_run() {
+    let f = fixture("event");
+    f.workflow("triage.md", EVENT_WORKFLOW);
+    let refused = f
+        .prepare(Place::Workflows, request("triage.md"))
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        "triage reads ${{ github.* }} and runs only on an issue or pull request"
+    );
+    assert!(trusted_scripts(&f.home).is_empty());
+}

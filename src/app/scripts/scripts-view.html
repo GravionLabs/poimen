@@ -201,7 +201,7 @@
 
 <ng-template #script let-row let-place="place">
   <div class="title">
-    <span [hx-tooltip]="readOnly() ?? ''">
+    <span [hx-tooltip]="editBlock(row) ?? ''">
       <button
         type="button"
         hx-button
@@ -209,12 +209,15 @@
         size="small"
         [severity]="row.hidden ? 'secondary' : 'primary'"
         data-testid="title"
-        [disabled]="readOnly() !== null"
+        [disabled]="editBlock(row) !== null"
         (click)="open(place, row)"
       >
         {{ title(row) }}
       </button>
     </span>
+    @if (row.ghAw) {
+      <hx-tag severity="secondary" data-testid="gh-aw">gh-aw</hx-tag>
+    }
     @if (state.unsaved(row.path)) {
       <hx-tag severity="warn" data-testid="unsaved">Unsaved</hx-tag>
     }
@@ -294,6 +297,9 @@
   }
   @if (row.hidden) {
     <p class="hint" data-testid="hidden-reason">{{ row.hidden }}</p>
+  }
+  @for (notice of row.notices ?? []; track $index) {
+    <p class="hint" data-testid="notice">{{ notice }}</p>
   }
   @if (row.errors.length > 0) {
     @for (reason of row.errors; track $index) {

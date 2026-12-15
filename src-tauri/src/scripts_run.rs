@@ -206,13 +206,23 @@ pub fn prepare(
             ));
         }
     };
+    let used = agent_scripts::expand::placeholders(&script.prompt);
+    if used
+        .iter()
+        .any(|p| agent_scripts::expand::EVENT_EXPRESSIONS.contains(p))
+    {
+        return Err(format!(
+            "{} {}",
+            script.name,
+            poimen_core::gh_aw::NEEDS_EVENT
+        ));
+    }
     for (name, input) in &script.inputs {
         let given = request.inputs.get(name).is_some_and(|v| !v.is_empty());
         if input.required && !given && input.default.is_none() {
             return Err(format!("the input {name} is required"));
         }
     }
-    let used = agent_scripts::expand::placeholders(&script.prompt);
     if used.contains(&"file") && request.active_file.is_none() {
         return Err("needs an open file".into());
     }

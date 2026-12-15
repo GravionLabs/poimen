@@ -25,7 +25,6 @@ const UNTESTED: &[&str] = &[
     "ScheduleAlert",
     "ScheduleResult",
     "ScheduleRun",
-    "ScriptInfo",
     "ScriptInputInfo",
     "ServerShutdown",
     "SpaceClose",

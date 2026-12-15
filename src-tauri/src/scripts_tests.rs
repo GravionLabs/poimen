@@ -356,3 +356,41 @@ fn the_tools_a_triggered_run_drops_are_named_for_a_script_with_triggers() {
         ])
     );
 }
+
+#[test]
+fn the_project_list_has_the_gh_aw_workflows_with_their_trust_and_notices() {
+    let f = fixture("workflows");
+    f.project("review.md", "---\ndescription: Review\n---\nReview it.\n");
+    let dir = f.repo.join(".github/workflows");
+    std::fs::create_dir_all(&dir).unwrap();
+    let triage = "---\non:\n  issues:\nengine: claude\nsafe-outputs:\n  add-comment:\n---\nTriage #${{ github.event.issue.number }}.\n";
+    std::fs::write(dir.join("triage.md"), triage).unwrap();
+    std::fs::write(dir.join("README.md"), "# Workflows\n").unwrap();
+    // Trusted by its path below the root and the hash of its content (`sha256sum`).
+    let mut store = TrustedScripts::new();
+    store.entry(text(&f.repo)).or_default().insert(
+        ".github/workflows/triage.md".into(),
+        poimen_core::script_trust::TrustedScript {
+            sha256: "60a911285faa6ec602c350d6f2e7110593d92c411194940c74e0c6aae99b249a".into(),
+            schedule: false,
+        },
+    );
+    let list = f.list(&store);
+    let names: Vec<(&str, bool)> = list
+        .project
+        .iter()
+        .map(|r| (r.file_name.as_str(), r.gh_aw))
+        .collect();
+    assert_eq!(names, [("review.md", false), ("triage.md", true)]);
+    let row = &list.project[1];
+    assert!(row.needs_event && row.errors.is_empty(), "{row:?}");
+    assert_eq!(row.trust, Some(ScriptTrust::Trusted));
+    assert_eq!(
+        row.notices,
+        [
+            "Runs locally: no network firewall and no threat detection of GitHub Agentic Workflows",
+            "safe-outputs: not collected yet; the run gets no safe-output tools and writes nothing to GitHub",
+        ]
+    );
+    assert!(list.project[0].notices.is_empty());
+}

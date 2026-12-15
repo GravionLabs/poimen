@@ -10,8 +10,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agent-scripts"
-version = "0.1.1"
-source = "git+https://github.com/GravionLabs/agent-scripts?tag=v0.1.1#ac8daa356cdfb09de72c581f61135fd88485d237"
+version = "0.2.0"
+source = "git+https://github.com/GravionLabs/agent-scripts?tag=v0.2.0#f5eb50e7a0192e2380bf51ec2989c5ac781d7aa0"
 dependencies = [
  "clap",
  "ctrlc",

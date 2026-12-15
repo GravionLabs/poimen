@@ -142,6 +142,18 @@ describe("ScriptRuns", () => {
     expect(runs.inputs()).toBeNull();
   });
 
+  it("runs a gh-aw workflow listed with the project scripts from its own place", async () => {
+    const workflow = row({
+      path: "/r/.github/workflows/summary.md",
+      fileName: "summary.md",
+      name: "summary",
+      ghAw: true,
+    });
+    runs.start(workflow, "project", "s1", "/r");
+    await flush();
+    expect(calls()).toEqual([expect.objectContaining({ place: "workflows", file: "summary.md" })]);
+  });
+
   it("asks for the inputs first and starts nothing on Cancel", async () => {
     runs.start(row({ inputs: [input("topic")] }), "user", "s1", "/r");
     expect(runs.inputs()?.row.name).toBe("review");
@@ -369,6 +381,7 @@ describe("ScriptRuns", () => {
           spaceId: "box::s1",
           dir: "/srv/app",
           file: "review.md",
+          place: "project",
           inputs: {},
           activeFile: null,
           trustedHash: null,

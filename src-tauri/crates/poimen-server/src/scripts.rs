@@ -1,15 +1,18 @@
 //! `scripts.list` and `scripts.read` (#1097, ADR 0019 "poimen as a host"): the project scripts of
 //! the repositories of this server's spaces, read with the `agent-scripts` library (no parser of
 //! our own), so the app can list and run the scripts of a space on this machine. Only a root of a
-//! space's directory is read, and only files directly in its `.agents/scripts/`. A listed root is
-//! watched: a change of a file there publishes `scripts.changed`.
+//! space's directory is read, and only files directly in its `.agents/scripts/` and the gh-aw
+//! workflows of its `.github/workflows/` (ADR 0038). A listed root is watched: a change of a file
+//! there publishes `scripts.changed`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use agent_scripts::dir::{self, Loaded, PROJECT_SCRIPTS};
-use agent_scripts::{expand, format};
+use agent_scripts::dir::{self, GH_AW_WORKFLOWS, Loaded, PROJECT_SCRIPTS};
+use agent_scripts::format::Kind;
+use agent_scripts::{expand, format, gh_aw};
+use poimen_core::gh_aw as host_gh_aw;
 use poimen_core::github_triggers;
 use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
@@ -82,16 +85,23 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// The file `path` (`.agents/scripts/<file>.md`) of `root`; anything else, and a file whose link
-/// leads out of that directory, is refused.
+/// The file `path` (`.agents/scripts/<file>.md` or `.github/workflows/<file>.md`) of `root`;
+/// anything else, and a file whose link leads out of that directory, is refused.
 fn script_file(root: &Path, path: &str) -> Result<PathBuf, (ErrorCode, String)> {
-    let refused = || invalid(format!("{path} is not a file of {PROJECT_SCRIPTS}/"));
-    let name = path
-        .strip_prefix(PROJECT_SCRIPTS)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .filter(|n| n.ends_with(".md") && !n.contains(['/', '\\', '\0']) && *n != ".md")
+    let refused = || {
+        invalid(format!(
+            "{path} is not a file of {PROJECT_SCRIPTS}/ or {GH_AW_WORKFLOWS}/"
+        ))
+    };
+    let (directory, name) = [PROJECT_SCRIPTS, GH_AW_WORKFLOWS]
+        .into_iter()
+        .find_map(|d| {
+            let name = path.strip_prefix(d)?.strip_prefix('/')?;
+            Some((d, name))
+        })
+        .filter(|(_, n)| n.ends_with(".md") && !n.contains(['/', '\\', '\0']) && *n != ".md")
         .ok_or_else(refused)?;
-    let scripts = root.join(PROJECT_SCRIPTS);
+    let scripts = root.join(directory);
     let file = scripts.join(name);
     let missing = |e: std::io::Error| invalid(format!("{path}: {e}"));
     let real_root = root.canonicalize().map_err(missing)?;
@@ -108,6 +118,23 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
     let name = match &loaded {
         Ok(s) => s.name.clone(),
         Err(i) => i.name.clone(),
+    };
+    let gh_aw = match &loaded {
+        Ok(s) => s.kind == Kind::GhAw,
+        Err(i) => gh_aw::is_workflow_path(&i.file),
+    };
+    let notices = match (&loaded, gh_aw) {
+        (Ok(s), true) => host_gh_aw::notices(
+            s.warnings.iter().map(ToString::to_string),
+            s.extra.contains_key("safe-outputs"),
+        ),
+        _ => Vec::new(),
+    };
+    let needs_event = match &loaded {
+        Ok(s) => expand::placeholders(&s.prompt)
+            .iter()
+            .any(|p| expand::EVENT_EXPRESSIONS.contains(p)),
+        Err(_) => false,
     };
     let (mut inputs, mut uses_file, mut uses_selection) = (Vec::new(), false, false);
     let (file, description, harness, triggers, errors) = match loaded {
@@ -153,8 +180,13 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let directory = if gh_aw {
+        GH_AW_WORKFLOWS
+    } else {
+        PROJECT_SCRIPTS
+    };
     ScriptInfo {
-        path: format!("{PROJECT_SCRIPTS}/{file_name}"),
+        path: format!("{directory}/{file_name}"),
         file_name,
         name,
         description,
@@ -165,10 +197,14 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
         inputs,
         uses_file,
         uses_selection,
+        gh_aw,
+        notices,
+        needs_event,
     }
 }
 
-/// The scripts of `.agents/scripts/` of `root`, sorted by file name.
+/// The scripts of `.agents/scripts/` and the gh-aw workflows of `.github/workflows/` of `root`,
+/// the scripts first, each sorted by file name.
 pub(crate) fn listing(root: &Path) -> ScriptListing {
     let scripts_dir = root.join(PROJECT_SCRIPTS);
     let mut out = ScriptListing {
@@ -176,22 +212,25 @@ pub(crate) fn listing(root: &Path) -> ScriptListing {
         dir_exists: scripts_dir.is_dir(),
         ..ScriptListing::default()
     };
-    match dir::scan(&scripts_dir) {
-        Ok(loaded) => {
-            out.scripts = loaded
+    // `list_root` marks a name that a script and a workflow share as invalid in both.
+    match dir::list_root(Some(root), None) {
+        Ok(entries) => {
+            let mut scripts: Vec<ScriptInfo> = entries
                 .into_iter()
-                .map(|l| {
-                    let file = match &l {
+                .map(|e| {
+                    let file = match &e.script {
                         Ok(s) => s.file.clone(),
                         Err(i) => i.file.clone(),
                     };
                     // A file that cannot be read matches no stored hash.
                     let sha = std::fs::read(&file).map(sha256_hex).unwrap_or_default();
-                    info(l, sha)
+                    info(e.script, sha)
                 })
                 .collect();
+            scripts.sort_by(|a, b| (a.gh_aw, &a.file_name).cmp(&(b.gh_aw, &b.file_name)));
+            out.scripts = scripts;
         }
-        Err(e) => out.errors.push(format!("{}: {e}", scripts_dir.display())),
+        Err(e) => out.errors.push(e.to_string()),
     }
     out
 }
@@ -207,7 +246,8 @@ fn list(shared: &Arc<Shared>, params: ScriptsList) -> ApiResult {
         if !watches.contains_key(&root) {
             let weak = Arc::downgrade(shared);
             let name = text(&root);
-            let handle = script_watch::watch(&[root.join(PROJECT_SCRIPTS)], move || {
+            let dirs = [root.join(PROJECT_SCRIPTS), root.join(GH_AW_WORKFLOWS)];
+            let handle = script_watch::watch(&dirs, move || {
                 if let Some(shared) = weak.upgrade() {
                     // Under the lock, as every publish.
                     let _inner = lock(&shared.inner);
