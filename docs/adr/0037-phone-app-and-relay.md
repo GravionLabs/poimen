@@ -1,10 +1,10 @@
 # ADR 0037: A phone app and a self-hosted relay
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-15)
 - Date: 2026-12-07
 - Issues: #1846, Feature #965
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0012](0012-mcp-server-for-agent-sessions.md)
-- Would amend: ADR 0008, only if this is accepted and the relay is built
+- Amends: [ADR 0008](0008-remote-machines-over-ssh.md), for a paired phone only
 
 ## Context
 
@@ -12,11 +12,25 @@ Feature #965 asks for a phone app that shows spaces and agents, notifies and let
 ADR 0008 allows no open port and stores no secret, and a relay conflicts with the second.
 Feature #959 reaches a phone without a cloud service: a webhook or command on `blocked` and `done`, and the `poimen` console over ssh.
 
-This record decides nothing by itself and changes no code.
-It states what a relay would have to satisfy and what only the owner can decide, so that #965 can be accepted, changed or dropped.
-The owner parked the question of a hosted relay until #959 ships; this record does not lift that.
+This record states what a relay has to satisfy and what only the owner can decide.
+It was written as Proposed; the owner accepted it on 2026-12-15 with the answers under `## Decision`.
 
-## Recommendation
+## Decision
+
+The owner's answers of 2026-12-15 (Feature #965, `## Decisions`):
+
+- **Feature #965 is reopened**, and its PBIs are created under it.
+- **App stack:** the phone app is built with Tauri 2 mobile, Angular and helix-ui, and shares the Rust crate `poimen-link`.
+- **Secure channel:** the end-to-end channel is the Noise protocol through the `snow` crate: `XXpsk` for pairing, `IK` for sessions.
+- **Push:** no native push in the first version. The phone shows local notifications while the app holds its connection; the existing notify hook (#959) stays the way to reach a phone otherwise.
+- **Permission approval:** a phone may answer agent questions. Approving a permission request of an agent is a per-device setting, off by default.
+- **Who hosts a relay:** self-host only; the project runs no reference relay.
+- **Distribution:** the app is published in both public stores, Apple App Store and Google Play.
+- **Relay admission:** a machine is admitted to a relay by proof of its key plus an access token set on the relay.
+
+## Recommendation (before the decision)
+
+The record proposed this before the owner decided; the decision above replaces it.
 
 **Stay with #959 until it has been used.**
 It was completed on 2026-12-07, so nobody knows yet what it lacks.
@@ -90,7 +104,7 @@ A phone cannot pair or revoke devices.
 | List spaces and terminals | Terminal input, attach or control |
 | Agent status and its message | Starting agents or shells |
 | Notifications | Settings |
-| Answer a question of an agent | Anything else, such as confirmations and grants (ADR 0012), stopping terminals or files |
+| Answer a question of an agent | Anything else, such as confirmations and grants (ADR 0012), stopping terminals or files; approving a permission request only where the device's setting allows it (off by default) |
 | Prompt an agent | |
 
 - **Answering** needs a new request: the server sends the question with its choices and accepts one of them for that question, and types it itself. A `blocked` agent takes no prompt today. Where a harness reports no choices, the phone only shows that the agent waits.
@@ -99,18 +113,17 @@ A phone cannot pair or revoke devices.
 
 ## What only the owner can do or decide
 
-- Accept, change or drop #965, after using #959.
-- **Who hosts and pays:** a reference relay, its domain, and the push gateway.
-- **APNs and FCM keys.** They belong to the publisher of the app, so a self-hoster of the relay cannot send native push alone: either the project runs a push gateway, which sees push tokens and times, or the user builds the app with keys of their own.
+Still open after the decision:
+
 - **Store accounts:** Apple Developer and Google Play, their fees and reviews.
-- **Device tests** on real iOS and Android phones: pairing, mobile data, network changes, half-open connections, push while the app is closed.
-- Whether a phone may approve a permission request of an agent, or only answer other questions.
+- **Device tests** on real iOS and Android phones: pairing, mobile data, network changes, half-open connections, notifications while the app runs in the background.
+- **Native push, if a later version adds it:** APNs and FCM keys belong to the publisher of the app, so a self-hoster of the relay cannot send native push alone: either the project runs a push gateway, which sees push tokens and times, or the user builds the app with keys of their own.
 
 ## Consequences
 
-- While this is Proposed, ADR 0008 holds unchanged and nothing is built.
-- If it is accepted, ADR 0008 gets "Amended by" this record, and the protocol, the app, the relay and its operation each need their own PBIs.
-- If #965 is dropped, this record is the reason on file for what a later attempt has to satisfy.
+- ADR 0008 is amended by this record for a paired phone, as stated above; for the app and its ssh connections it holds unchanged.
+- The protocol, the app, the relay and its operation each get their own PBIs under Feature #965.
+- A relay holds one more secret: its access token, set by whoever hosts it and kept by each machine admitted to it.
 
 ## Alternatives
 

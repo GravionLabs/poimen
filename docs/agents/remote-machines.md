@@ -13,4 +13,4 @@ Read the topic file before you touch its topic; the topic files name the ADRs of
 
 - [ADR 0008](../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
 - [ADR 0035](../adr/0035-windows-as-a-remote-machine.md): Windows is not a remote machine.
-- [ADR 0037](../adr/0037-phone-app-and-relay.md): phone app: terms of a relay.
+- [ADR 0037](../adr/0037-phone-app-and-relay.md): phone app (Tauri 2 mobile, Angular) over a self-hosted relay only, end to end with Noise (`snow`); no native push in v1; permission approval per device, off by default; relay admission by key proof plus access token.
