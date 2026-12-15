@@ -160,3 +160,4 @@ pnpm install && cd site && pnpm dev    # local preview; `pnpm build` (dead links
 
 `.github/workflows/pages.yml` builds it on pull requests that touch `site/` (dry run) and deploys on a push to `main` through the `GravionLabs/ci` Pages workflow, whose input `deploy` (default `true`) is the switch (Settings > Pages > Source: GitHub Actions).
 The screenshots in `site/public/screenshots/` are real captures with demo data; `pnpm screenshots` makes them (see `docs/agents/release-and-site.md`).
+The videos in `site/public/videos/` are rendered, never committed: `pnpm videos:console` records the console from `site/tapes/console.tape` (needs vhs, ttyd, ffmpeg and the release binaries on `PATH`; `scripts/videos/ci-setup.sh` installs them).
