@@ -1,0 +1,43 @@
+[package]
+name = "poimen-relay"
+version.workspace = true
+description = "Self-hostable relay that joins a machine's and a phone's outbound connections and sees only ciphertext (ADR 0037)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "poimen_relay"
+
+[[bin]]
+name = "poimen-relay"
+path = "src/main.rs"
+
+# No dependency on poimen-server or its protocol: the relay only joins connections (#1992).
+[dependencies]
+# The machine's proof of its key: an Ed25519 signature over the relay's challenge.
+ed25519-dalek = "2"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# The challenge nonce.
+getrandom = "0.3"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The machine id (hash of the public key) and the comparison of the access token.
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync", "io-util"] }
+# `ring` instead of the default aws-lc-rs: it builds for Linux musl without cmake.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
