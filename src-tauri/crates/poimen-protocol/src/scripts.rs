@@ -1,7 +1,8 @@
 //! `scripts.list` and `scripts.read` (#1097, ADR 0019 "poimen as a host"): the project scripts of
 //! a repository of the server's spaces, read on the server's machine with the `agent-scripts`
 //! library, and the event `scripts.changed`. Only a root of one of the server's spaces is read,
-//! and only files in its `.agents/scripts/`.
+//! and only files in its `.agents/scripts/` and its gh-aw workflows of `.github/workflows/`
+//! (ADR 0038).
 
 use serde::{Deserialize, Serialize};
 
@@ -25,10 +26,11 @@ pub struct ScriptInputInfo {
     pub required: bool,
 }
 
-/// One script file of `.agents/scripts/`, valid or not.
+/// One script file of `.agents/scripts/` or gh-aw workflow of `.github/workflows/`, valid or not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScriptInfo {
-    /// Relative to the root, `/` separated: `.agents/scripts/<file>.md`.
+    /// Relative to the root, `/` separated: `.agents/scripts/<file>.md` or
+    /// `.github/workflows/<file>.md`.
     pub path: String,
     pub file_name: String,
     /// Of an invalid file the name the library counts it under.
@@ -53,6 +55,15 @@ pub struct ScriptInfo {
     /// The prompt uses `{selection}`.
     #[serde(default)]
     pub uses_selection: bool,
+    /// A gh-aw workflow of `.github/workflows/` (ADR 0038); absent from an older server.
+    #[serde(default)]
+    pub gh_aw: bool,
+    /// What the run of a gh-aw workflow does not do locally (`key: reason`, then poimen's own).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
+    /// The prompt reads `${{ github.* }}`: a run needs an issue or pull request.
+    #[serde(default)]
+    pub needs_event: bool,
 }
 
 /// Result of `scripts.list`.
@@ -76,7 +87,8 @@ pub struct ScriptListing {
 pub struct ScriptsRead {
     /// As in [`ScriptsList`].
     pub root: String,
-    /// Relative to the root: `.agents/scripts/<file>.md`; anything else is refused.
+    /// Relative to the root: `.agents/scripts/<file>.md` or `.github/workflows/<file>.md`;
+    /// anything else is refused.
     pub path: String,
 }
 
@@ -152,5 +164,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(without.runner, None);
+    }
+
+    #[test]
+    fn a_gh_aw_workflow_parses_and_an_older_server_means_an_agent_script() {
+        let text = r#"{"path":".github/workflows/triage.md","file_name":"triage.md",
+            "name":"triage","sha256":"ab","gh_aw":true,"needs_event":true,
+            "notices":["network: the local run has no firewall"]}"#;
+        let info: ScriptInfo = serde_json::from_str(text).unwrap();
+        assert!(info.gh_aw && info.needs_event);
+        assert_eq!(info.notices, vec!["network: the local run has no firewall"]);
+        let back: ScriptInfo =
+            serde_json::from_str(&serde_json::to_string(&info).unwrap()).unwrap();
+        assert_eq!(back, info);
+        let older: ScriptInfo = serde_json::from_str(
+            r#"{"path":".agents/scripts/a.md","file_name":"a.md","name":"a","sha256":""}"#,
+        )
+        .unwrap();
+        assert!(!older.gh_aw && !older.needs_event && older.notices.is_empty());
     }
 }

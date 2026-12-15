@@ -7,14 +7,16 @@
 //! cannot be passed yet. The schedule consent of a machine's script (#1599) is stored under the
 //! same key and registers its schedule with the local server (`crate::schedules::remote`).
 
+use super::edit::Place;
 use super::run::{Ask, Outcome, run_argv};
 use super::schedule::TrustOutcome;
 use super::{ScriptInput, ScriptList, ScriptRow};
 use crate::SharedMachines;
 use crate::backend::Backend;
-use agent_scripts::dir::PROJECT_SCRIPTS;
+use agent_scripts::dir::{GH_AW_WORKFLOWS, PROJECT_SCRIPTS};
 use poimen_client::ClientError;
 use poimen_client::protocol::{ErrorCode, ScriptInfo, ScriptListing, ScriptReadResult};
+use poimen_core::gh_aw;
 use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, machine_root, script_trust_hash, trust_script_hash,
@@ -81,6 +83,18 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> Scr
             .collect(),
         uses_file: info.uses_file,
         uses_selection: info.uses_selection,
+        gh_aw: info.gh_aw,
+        notices: info.notices,
+        needs_event: info.needs_event,
+    }
+}
+
+/// The path below the root of the file `file` of `place` (a user script has none on a machine).
+fn relative_path(place: Place, file: &str) -> Result<String, String> {
+    match place {
+        Place::Project => Ok(format!("{PROJECT_SCRIPTS}/{file}")),
+        Place::Workflows => Ok(format!("{GH_AW_WORKFLOWS}/{file}")),
+        Place::User => Err("a machine has no user scripts".into()),
     }
 }
 
@@ -152,6 +166,9 @@ pub fn prepare(
     }
     if script.uses_selection {
         return Err(SELECTION_REFUSED.into());
+    }
+    if script.needs_event {
+        return Err(format!("{} {}", script.name, gh_aw::NEEDS_EVENT));
     }
     let runner = read
         .runner
@@ -262,7 +279,8 @@ pub async fn scripts_remote_list(
     .map_err(|e| e.to_string())?
 }
 
-/// Runs the project script `file` (a file name in `.agents/scripts/`) of the space `space_id`
+/// Runs the project script `file` (a file name in `.agents/scripts/`, or in `.github/workflows/`
+/// with the place `workflows`) of the space `space_id`
 /// (qualified `<machine>::<id>`) whose directory on the machine is `dir`, as a new terminal there.
 /// An untrusted or changed script answers `ask` with what was read; asking again with
 /// `trusted_hash` set to its hash stores the trust and runs it.
@@ -273,11 +291,13 @@ pub async fn scripts_remote_run(
     space_id: String,
     dir: String,
     file: String,
+    place: Option<Place>,
     inputs: Option<BTreeMap<String, String>>,
     active_file: Option<String>,
     trusted_hash: Option<String>,
     schedule: Option<bool>,
 ) -> Result<Outcome, String> {
+    let path = relative_path(place.unwrap_or(Place::Project), &file)?;
     let (Some(machine), own_space) = crate::machines::split_id(&space_id) else {
         return Err(format!("{space_id} is not a space of a machine"));
     };
@@ -285,7 +305,6 @@ pub async fn scripts_remote_run(
     let backend = machines.connected_backend(&machine)?;
     tauri::async_runtime::spawn_blocking(move || {
         let client = backend.agent_client().ok_or("no client for the machine")?;
-        let path = format!("{PROJECT_SCRIPTS}/{file}");
         let read = client
             .scripts_read(&dir, &path)
             .map_err(|e| error_text(&machine, e))?;

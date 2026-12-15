@@ -54,7 +54,9 @@ export class ScriptEntries {
     if (!list) return [];
     const counts = (row: ScriptRow) => row.errors.length === 0 && row.hidden === null;
     return [
-      ...list.project.filter(counts).map((row): ScriptEntry => ({ row, place: "project" })),
+      ...list.project
+        .filter(counts)
+        .map((row): ScriptEntry => ({ row, place: row.ghAw ? "workflows" : "project" })),
       ...list.user.filter(counts).map((row): ScriptEntry => ({ row, place: "user" })),
     ].sort((a, b) => a.row.name.localeCompare(b.row.name));
   });

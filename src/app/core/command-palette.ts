@@ -384,7 +384,7 @@ export class CommandPalette {
       const disabled = this.scriptRuns.blockOf(entry.row, spaceId);
       return {
         key: `agentScript:${entry.place}:${entry.row.path}`,
-        title: `Script: ${entry.row.name}`,
+        title: `Script: ${entry.row.name}${entry.row.ghAw ? " (gh-aw)" : ""}`,
         shortcut: "",
         command: "agentScript",
         source: "scripts",

@@ -127,6 +127,14 @@ describe("runBlock", () => {
   it("never runs an invalid script", () => {
     expect(runBlock(script({ errors: ["body: empty"] }), none)).toBe("the script is invalid");
   });
+
+  it("runs no gh-aw workflow that reads the issue or pull request (ADR 0038)", () => {
+    const event = script({ ghAw: true, needsEvent: true });
+    expect(runBlock(event, { file: "/a.rs", selection: "x" })).toBe(
+      "runs only on an issue or pull request",
+    );
+    expect(runBlock(script({ ghAw: true }), none)).toBeNull();
+  });
 });
 
 describe("runEnd", () => {

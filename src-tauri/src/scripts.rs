@@ -1,10 +1,12 @@
-//! The agent scripts of a space (ADR 0019): the project's `.agents/scripts/*.md` and the user's
-//! scripts, listed through the runner's library (`agent-scripts`, never a parser of poimen's own),
+//! The agent scripts of a space (ADR 0019): the project's `.agents/scripts/*.md`, its gh-aw
+//! workflows of `.github/workflows/*.md` (ADR 0038) and the user's scripts, listed through the runner's library (`agent-scripts`, never a parser of poimen's own),
 //! and a watch that says when a file of either directory changed. The writes are in
 //! `scripts_edit.rs`; nothing here runs a script.
 
 use agent_scripts::dir::{self, Entry, Source};
 use agent_scripts::expand;
+use agent_scripts::format::Kind;
+use poimen_core::gh_aw;
 use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
@@ -50,6 +52,13 @@ pub struct ScriptRow {
     pub uses_file: bool,
     /// The prompt uses `{selection}`: a run needs selected text.
     pub uses_selection: bool,
+    /// A gh-aw workflow of `.github/workflows/` (ADR 0038): run with the place `workflows`, never
+    /// edited here.
+    pub gh_aw: bool,
+    /// What a local run of the workflow does not do: the library's warnings, then poimen's own.
+    pub notices: Vec<String>,
+    /// The prompt reads `${{ github.* }}`: a run needs an issue or pull request.
+    pub needs_event: bool,
 }
 
 /// One declared input of a script.
@@ -106,6 +115,8 @@ fn dropped_tools_of(harness: &str, tools: &[String]) -> Vec<String> {
 
 fn row(entry: Entry) -> ScriptRow {
     let name = entry.name().to_owned();
+    let is_gh_aw = entry.kind == Kind::GhAw;
+    let (mut notices, mut needs_event) = (Vec::new(), false);
     let mut inputs = Vec::new();
     let (mut uses_file, mut uses_selection) = (false, false);
     let mut dropped_tools = Vec::new();
@@ -144,6 +155,13 @@ fn row(entry: Entry) -> ScriptRow {
             let used = expand::placeholders(&s.prompt);
             uses_file = used.contains(&"file");
             uses_selection = used.contains(&"selection");
+            needs_event = used.iter().any(|p| expand::EVENT_EXPRESSIONS.contains(p));
+            if is_gh_aw {
+                notices = gh_aw::notices(
+                    s.warnings.iter().map(ToString::to_string),
+                    s.extra.contains_key("safe-outputs"),
+                );
+            }
             (s.file, s.description, Some(s.harness), triggers, Vec::new())
         }
         Err(i) => {
@@ -170,6 +188,9 @@ fn row(entry: Entry) -> ScriptRow {
         inputs,
         uses_file,
         uses_selection,
+        gh_aw: is_gh_aw,
+        notices,
+        needs_event,
     }
 }
 
@@ -187,17 +208,18 @@ pub fn list_scripts(
         user_dir: user_dir.map(text),
         ..ScriptList::default()
     };
-    let mut read = |project: Option<&Path>, user: Option<&Path>| {
-        dir::list(project, user).unwrap_or_else(|e| {
+    let mut read = |root: Option<&Path>, user: Option<&Path>| {
+        dir::list_root(root, user).unwrap_or_else(|e| {
             list.errors.push(e.to_string());
             Vec::new()
         })
     };
-    let project = read(project_dir.as_deref(), None);
+    // With its gh-aw workflows (ADR 0038); a name a script and a workflow share is invalid in both.
+    let project = read(root.as_deref(), None);
     let user = read(None, user_dir);
     // The library's precedence: what the merged list drops is hidden. A directory that cannot be
     // read is already reported above.
-    let merged = dir::list(project_dir.as_deref(), user_dir).ok();
+    let merged = dir::list_root(root.as_deref(), user_dir).ok();
     let hidden_by = |entry: &Entry| -> Option<String> {
         let merged = merged.as_ref()?;
         let winner = merged.iter().find(|m| m.name() == entry.name())?;
@@ -223,7 +245,12 @@ pub fn list_scripts(
         .map(|entry| {
             let mut script = row(entry);
             if let Some(root) = &root {
-                let relative = format!("{}/{}", dir::PROJECT_SCRIPTS, script.file_name);
+                let directory = if script.gh_aw {
+                    dir::GH_AW_WORKFLOWS
+                } else {
+                    dir::PROJECT_SCRIPTS
+                };
+                let relative = format!("{directory}/{}", script.file_name);
                 // A file that cannot be read matches no stored hash.
                 let content = std::fs::read(&script.path).unwrap_or_default();
                 let trust = script_trust(trusted, &text(root), &relative, &content);
@@ -259,8 +286,11 @@ pub async fn scripts_list(dir: Option<String>) -> Result<ScriptList, String> {
 
 /// The script directories of `space_dir` and the user.
 fn watched_dirs(space_dir: Option<&Path>) -> Vec<PathBuf> {
-    let project = space_dir.map(|d| dir::project_root(d).join(dir::PROJECT_SCRIPTS));
-    project.into_iter().chain(dir::user_scripts_dir()).collect()
+    let root = space_dir.map(dir::project_root);
+    let project = root
+        .iter()
+        .flat_map(|r| [r.join(dir::PROJECT_SCRIPTS), r.join(dir::GH_AW_WORKFLOWS)]);
+    project.chain(dir::user_scripts_dir()).collect()
 }
 
 /// The running watches by space directory (empty without one).
