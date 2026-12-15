@@ -12,7 +12,7 @@ Read the topic file before you touch its topic.
 - `frontend/sidebar-cards.md`: before you touch the sidebar, its space cards or their menus.
 - `frontend/tab-marks-and-icons.md`: before you touch attention marks, pane icons, the jump palette or tooltips.
 - `frontend/templates-and-lint.md`: before you touch component templates or the lint and format setup.
-- `frontend/fixtures.md`: before you change the markup or CSS of a component with fixtures, or a screenshot script.
+- `frontend/fixtures.md`: before you change the markup or CSS of a component with fixtures, a screenshot script or the app tour video.
 - `frontend/space-board.md`: before you touch the space board or the status of a space.
 - `frontend/agent-board.md`: before you touch the agent board or the seen state of agents.
 - `frontend/agent-scripts.md`: before you touch the Scripts tab, pinned scripts, the script editor or a script run.

@@ -25,6 +25,7 @@
     "fixtures:list": "node scripts/fixtures.mjs list",
     "fixtures:shot": "node scripts/fixtures.mjs shot",
     "screenshots": "node scripts/screenshots.mjs",
+    "videos:app": "node scripts/videos.mjs app",
     "videos:console": "bash scripts/videos/console.sh",
     "e2e": "playwright test"
   },

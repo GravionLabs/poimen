@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Installs what the videos need on a Linux x86_64 CI runner (the `pre-build` of the Pages build, #2014):
-#   - ffmpeg (apt, when missing), ttyd and vhs (release binaries, pinned by version and sha256),
+# Installs what the videos need on a Linux x86_64 CI runner (the `pre-build` of the Pages build, #2014),
+# run at the repository root after `pnpm install`:
+#   - ffmpeg (apt, when missing),
+#   - Playwright's Chromium with its system libraries for `pnpm videos:app`,
+#   - ttyd and vhs for `pnpm videos:console` (release binaries, pinned by version and sha256),
 #   - poimen-server, poimen-pty-host and poimen from the latest poimen release (checked against its
 #     SHA256SUMS), so no cargo build is needed.
 # Everything goes into <bin dir> (default ~/.local/bin), which is added to $GITHUB_PATH when set.
 # vhs also needs a Chrome or Chromium; GitHub's Ubuntu runners have one.
+# The `pre-build` input of pages.yml stays one call of this script.
 set -euo pipefail
 
 bin=${1:-$HOME/.local/bin}
@@ -31,6 +35,8 @@ if ! command -v ffmpeg > /dev/null; then
   sudo apt-get update -q
   sudo apt-get install -y -q --no-install-recommends ffmpeg
 fi
+
+pnpm exec playwright install --with-deps chromium
 
 fetch "https://github.com/tsl0922/ttyd/releases/download/$ttyd_version/ttyd.x86_64" "$work/ttyd"
 verify "$ttyd_sha256" "$work/ttyd"
