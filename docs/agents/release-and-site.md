@@ -31,3 +31,9 @@ Notes follow the rule in `AGENTS.md`, Areas.
   Redo the images after every UI change: `pnpm screenshots`, check `git diff --stat site/public/screenshots`, commit.
   `flow-subagents-*.png` is not produced by the script (a transcript of subagents is not in the demo data yet) and keeps its capture of 4 November.
   Single components come from `pnpm fixtures:shot` (#1020); use it where a page shows one component.
+- **Console video.**
+  `pnpm videos:console` (`scripts/videos/console.sh`) renders `site/tapes/console.tape` with vhs against a throwaway server that `scripts/videos/console-env.sh` starts in a temporary directory.
+  The tape reaches that server only through `POIMEN_SOCKET` inherited by vhs's shell, so it runs `console-env.sh tui` (which refuses without it), never a bare `poimen`.
+  The server and the TUI get a `HOME` of their own: the server reads layouts, trusted projects and harnesses from `~/.config/poimen`, and `--trust` would write the user's file.
+  `demo-agent.sh` reports idle until the `tui` step creates the go file, so the schedule starts with the recording and not with vhs's slower browser start.
+  A `server.shutdown` right after the space was created can leave a PTY host waiting for its orphan timeout; `stop` ends such a host by the pid in its log, and SIGTERM leaves its endpoint file behind, so count hosts by process, not by endpoint.
