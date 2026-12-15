@@ -32,7 +32,7 @@ export async function terminalShows(page, ...ids) {
 }
 
 /** Opens the command palette from an open pane: a focused terminal keeps the keys for itself. */
-async function openPalette(page) {
+export async function openPalette(page) {
   await page.getByText("Spaces", { exact: true }).first().click();
   await page.keyboard.press("ControlOrMeta+Shift+P");
 }

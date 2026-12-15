@@ -70,7 +70,8 @@ export async function ensureServer(target) {
  * Runs `fn({ open, url })` with a headless Chromium and the dev server of `target`. `open(path, theme,
  * viewport, options)` returns a page in that theme (`prefers-color-scheme` and the `app-dark` class of
  * HxTheme). `options.time` fixes `Date.now()` (the timers stay real), `options.storage` is put into
- * `localStorage` before the page runs, and `options.reducedMotion` turns animations off.
+ * `localStorage` before the page runs, `options.reducedMotion` turns animations off and
+ * `options.recordVideo` (Playwright's `{ dir, size }`) records the page until its context closes.
  */
 export async function withBrowser(target, fn) {
   await ensureBrowser();
@@ -81,6 +82,7 @@ export async function withBrowser(target, fn) {
       colorScheme: theme,
       viewport,
       reducedMotion: options.reducedMotion ? "reduce" : "no-preference",
+      ...(options.recordVideo ? { recordVideo: options.recordVideo } : {}),
     });
     const page = await context.newPage();
     if (options.time !== undefined) await page.clock.setFixedTime(options.time);
