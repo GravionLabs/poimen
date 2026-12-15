@@ -1,0 +1,68 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { partsOf, toPlaceholders } from "../src/lib/components.mts";
+import { videoSources } from "../src/lib/videos.mts";
+
+const site = join(import.meta.dirname, "..");
+const pages = readdirSync(site, { recursive: true, encoding: "utf8" })
+  .map((f) => f.replaceAll("\\", "/"))
+  .filter((f) => f.endsWith(".md") && !f.includes("node_modules") && !f.startsWith("public/") && !f.startsWith("dist/"));
+
+const videoTags = (page: string) => readFileSync(join(site, page), "utf8").match(/<Video\b[^>]*>/g) ?? [];
+
+// The videos are rendered in the Pages build and never committed: only the posters must exist.
+describe("videos of the pages", () => {
+  it("the home page shows the app tour", () => {
+    expect(videoTags("index.md").some((tag) => /\bname="app-tour"/.test(tag))).toBe(true);
+  });
+
+  it.each(pages)("%s gives every video a name, an alt text and a dark and a light poster that exist", (page) => {
+    for (const tag of videoTags(page)) {
+      expect(tag).toMatch(/\bname="[\w-]+"/);
+      expect(tag).toMatch(/\balt="[^"]+"/);
+      const poster = /\bposter="([^"]+-dark\.png)"/.exec(tag)?.[1];
+      const light = /\blight="([^"]+-light\.png)"/.exec(tag)?.[1];
+      expect(poster, tag).toBeDefined();
+      expect(light, tag).toBeDefined();
+      expect(existsSync(join(site, "public/screenshots", poster!)), poster).toBe(true);
+      expect(existsSync(join(site, "public/screenshots", light!)), light).toBe(true);
+    }
+  });
+
+  it("a Video tag becomes a component part with its props", () => {
+    const parts = partsOf(toPlaceholders('<p>a</p><Video name="app-tour" poster="p-dark.png" alt="x" />'));
+    expect(parts[1]).toEqual({ component: "Video", props: { name: "app-tour", poster: "p-dark.png", alt: "x" } });
+  });
+});
+
+describe("videoSources", () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+  const publicDir = (files: string[]) => {
+    dir = mkdtempSync(join(tmpdir(), "site-public-"));
+    if (files.length > 0) mkdirSync(join(dir, "videos"));
+    for (const f of files) writeFileSync(join(dir, "videos", f), "");
+    return pathToFileURL(`${dir}/`);
+  };
+
+  it("is empty without public/videos (a local build shows the poster)", () => {
+    expect(videoSources(publicDir([]), "app-tour")).toEqual([]);
+  });
+
+  it("lists the rendered files of the video, webm before mp4", () => {
+    expect(videoSources(publicDir(["app-tour.mp4", "app-tour.webm", "other.webm"]), "app-tour")).toEqual([
+      { file: "app-tour.webm", type: "video/webm" },
+      { file: "app-tour.mp4", type: "video/mp4" },
+    ]);
+  });
+
+  it("leaves out a format that was not rendered", () => {
+    expect(videoSources(publicDir(["app-tour.mp4"]), "app-tour")).toEqual([{ file: "app-tour.mp4", type: "video/mp4" }]);
+  });
+});

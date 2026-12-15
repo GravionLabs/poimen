@@ -4,22 +4,25 @@
 
 The sidebar lists **spaces**, one per project directory, with their terminals. Each card and row shows what you configure it to show: the agent and its status, the git branch (`wt` for a linked worktree), the directory, a pull request badge with its checks, and counts such as changed files or commits ahead and behind. A filter field matches name, agent, branch, tab and directory. The arrow keys, Home and End, and type-ahead move through the rows; Enter opens one.
 
-- **Cards.** Each space is a collapsible card; `sidebar.rows` defines what its lines show. An old `sidebar.layout` or `sidebar.agents` entry in the config is ignored.
+- **Cards.** Each space is a collapsible card with its panes (the tab is secondary text); `sidebar.rows` defines what its lines show. A badge tells agents by kind (`cl` for Claude Code) from plain terminals (`>_`). The card header shows the status dot, name and state, the details line the branch, directory, changed files and pull request, and each pane row its status message, state or the tokens of a script. An old `sidebar.layout` or `sidebar.agents` entry in the config is ignored.
+- **Git state.** Branch and worktree come from a read-only `git rev-parse` in the pane's directory; changed files and ahead/behind from one `git status` (limited to 2 seconds), refreshed when the window gets the focus, when an agent finishes and every 60 seconds while the window has the focus.
 - **Repository color.** A card of a space in a git repository carries a color mark; a checkout and its worktrees share it. *Change color...* in the space menu picks another one.
 - **Linked issue.** A space started from an issue shows it as a chip on its card.
 - **Order.** Drag spaces and tabs to arrange them, or sort by name, attention or most recently used (`sidebar.sort`). Pin a space from its menu to keep it on top. Spaces in linked git worktrees sit below the space of their main checkout.
 - **Explorer.** The second item of the activity bar browses directories. Double-click a folder or pick *Create space here* to open it as a space.
-- **Notifications.** The bell lists the last 100 status changes (blocked, done) with time and tab. A click opens the tab.
+- **Notifications.** The bell lists the last 100 status changes (blocked, done) of all spaces, newest first, with time, tab and message. A click opens the tab and marks the entry read; *Mark all read* clears the marks. The list lives in memory for the session only.
+- **Width.** Drag the sidebar's edge (or use the arrow keys on it) to resize it; `Cmd/Ctrl+B` hides it. Its width, the open tabs, the active tab, the editor groups and the split sizes are kept by the app, so poimen reopens as you left it; tabs whose terminal no longer exists are dropped with a notice. The window works from 720 pixels wide.
 
 <Screenshot src="sidebar-dark.png" light="sidebar-light.png" alt="The Spaces sidebar as cards: each space is a card with its panes, the agent and its status, and remote machines sit below" caption="Space cards: one collapsible card per space with its panes, agent status and directory (demo data)." />
 
 ## Creating, splitting and closing
 
-- **New space:** the **+** in the Spaces header, a folder in the Explorer, or the command palette.
+- **New space:** the **+** in the Spaces header, a folder in the Explorer, or the command palette. The dialog has a directory field that completes as you type, **Browse** for a folder picker, and a label (default: the directory name). A space that already has a pane inside the directory, else one labelled with the directory name, is focused instead and nothing is created. A label another space uses falls back to the path relative to your home. A missing directory or a failing server call shows the error in the dialog.
+- **Close space:** *Close space* in the space's menu, the x left of the chevron on its row (shown on hover, on keyboard focus and for the active space; `Tab` reaches it and `Enter` or `Space` triggers it), or **Close Space** in the command palette for the space of the active tab. It ends every pane in the space, so a space with panes asks first, naming the number of panes and agents; an empty one closes at once. The neighboring space gets the focus. If the server refuses, the error shows and the space stays.
 - **New pane:** `CmdOrCtrl+T` or right-click a space. A dialog asks for the type: Terminal (the default) or an installed agent; the pane starts in the space's directory.
 - **Split:** right-click a pane or its tab, *Split right* or *Split down*. The new shell starts in the pane's directory.
-- **Start agent:** right-click a shell pane, *Start agent...* (kind, optional name and arguments).
-- **Rename and close:** from the same menu. To rename a terminal in place in the sidebar, double-click its name, press F2 on the focused row or pick *Rename*. Enter or leaving the field saves, Escape cancels, and an error shows next to the text, which is kept. Closing a pane always asks first and warns while an agent works. It ends the terminal and the processes of its session. Closing a **tab** only closes the view.
+- **Start agent:** right-click a shell pane, *Start agent...* (the agent kind, an optional name that defaults to the kind, and optional arguments split on spaces). The pane has to be at its shell prompt.
+- **Rename and close:** from the same menu. To rename a terminal in place in the sidebar, double-click its name, press F2 on the focused row or pick *Rename*. Enter or leaving the field saves, Escape cancels, and an error shows next to the text, which is kept. Closing a pane always asks first and warns while an agent works or waits. It ends the terminal: the shell and every process of its session (background jobs, dev servers) get SIGHUP and, after 5 seconds, SIGKILL (on Windows the terminal's job object is ended); a process that left the session (`setsid`, a daemon) stays, as in any terminal. Closing a **tab** only closes the view. An empty name clears the terminal's name.
 
 A space that lost its terminals, for example after a restart that could not adopt them, offers a **Rebuild** button that builds its layout again in its directory.
 

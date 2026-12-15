@@ -3,6 +3,7 @@
 The workflows, Renovate, security features, packaged builds, macOS signing and the release flow.
 Notes follow the rule in `AGENTS.md`, Areas.
 Read the topic file before you touch its topic.
+The contributor rules (branches, merge methods, versioning, what `release.yml` does) are in `CONTRIBUTING.md`, "Releases"; change them there.
 
 - `ci-and-releases/ci-workflow.md`: before you touch `ci.yml`, its required checks, `check:changed`, the ratchets job or the issue forms.
 - `ci-and-releases/dependencies-and-security.md`: before you touch Renovate, action pins, cargo-deny or a security feature.

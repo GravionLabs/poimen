@@ -132,7 +132,7 @@ Closing a tab or a pane ends its terminals; this is the one place in the TUI whe
 
 ### Command palette
 
-Prefix `:` opens a list of the actions that have no key of their own. Type to filter (every word must appear in the entry), move with `Up`/`Down` or `Ctrl+P`/`Ctrl+N`, `Enter` runs the entry, `Esc` closes the palette, `Ctrl+U` clears the input.
+Prefix `:` opens a list of the actions that have no key of their own. Type to filter: the characters of the query must occur in this order in the entry, and a prefix of a word ranks above word starts (`dl` finds `deliver-log`), which rank above scattered characters. Without a query the five entries you ran last come first (kept in `~/.local/state/poimen/console.json`). Move with `Up`/`Down` or `Ctrl+P`/`Ctrl+N`, `Enter` runs the entry, `Esc` closes the palette, `Ctrl+U` clears the input.
 
 | Entry | What it does |
 | :-- | :-- |

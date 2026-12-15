@@ -65,7 +65,7 @@ features:
 
 poimen does not keep any pane state of its own. `poimen-server`, bundled with the installers, is the backend and the only source of truth: poimen reads its snapshots and events and attaches to its terminals. Closing poimen only closes the view; the terminals and their agents keep running.
 
-<Screenshot src="sidebar-dark.png" light="sidebar-light.png" alt="The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below" caption="The poimen window: space cards on the left with working, waiting and done agents, and remote machines below (demo data, follows the site theme)." />
+<Video name="app-tour" poster="sidebar-dark.png" light="sidebar-light.png" alt="The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below" caption="The poimen window: space cards on the left with working, waiting and done agents, and remote machines below (demo data, follows the site theme)." />
 
 ## Download
 
@@ -125,6 +125,7 @@ Light, dark or follow the system. Choose a bundled scheme, or drop WezTerm color
 
 - [Guide](/guide/): a tour of the window, then step by step from the first space to agents that lead other agents
 - [Download](/download) per platform, and [installation](/guide/installation)
+- [poimen compared](/guide/compare) with Orca, Conductor, herdr and other agent managers
 - [Questions and answers](/guide/faq)
 - [Changelog](https://github.com/GravionLabs/poimen/blob/main/CHANGELOG.md)
 - [Source and issues on GitHub](https://github.com/GravionLabs/poimen)

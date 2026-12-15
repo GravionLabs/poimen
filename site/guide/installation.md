@@ -54,7 +54,7 @@ The cask installs the app of the latest stable release into `Applications` and l
    Alternatively, try to open the app once, then use System Settings > Privacy & Security > "Open Anyway".
 3. Start poimen. It connects to `poimen-server` (started if needed) and lists your spaces.
 
-There is no Intel build; on an Intel Mac, build from source (see the README).
+There is no Intel build; on an Intel Mac, build from source (see [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development)).
 
 ## Windows (x64)
 
@@ -82,6 +82,7 @@ Pick one:
 - **AppImage:** `chmod +x poimen_*_amd64.AppImage && ./poimen_*_amd64.AppImage`. The AppImage's mount moves on every run, so poimen starts a copy of the terminal server from `~/.local/share/poimen-server/bin/<version>/` (`$XDG_DATA_HOME` when set), and the agent hooks call the link `~/.local/share/poimen-server/bin/poimen-server`, which stays valid across restarts and updates.
 - **Debian, Ubuntu:** `sudo apt install ./poimen_*_amd64.deb`
 - **Fedora, openSUSE:** `sudo rpm -i poimen-*.x86_64.rpm` (or `sudo dnf install ./poimen-*.x86_64.rpm`)
+- **Arch Linux:** `yay -S poimen-bin` (or another AUR helper). The AUR package `poimen-bin` installs the `.deb` of the latest stable release after checking its SHA-256; `openssh` is optional, for [remote machines](/guide/remote-machines).
 
 ## Console
 
@@ -90,7 +91,9 @@ The `poimen` binary (TUI and CLI, see [Console](/guide/console)) ships with ever
 - **macOS:** inside the app at `/Applications/poimen.app/Contents/MacOS/poimen`; the Homebrew cask links it onto the PATH. Without Homebrew, link it onto the PATH with `sudo ln -sf /Applications/poimen.app/Contents/MacOS/poimen /usr/local/bin/poimen`.
 - **Windows:** the `-setup.exe` and the `.msi` install `poimen.exe` next to the app and add that directory to your user PATH (open a new terminal afterwards).
 - **Linux:** the `.deb` and `.rpm` of the app install `/usr/bin/poimen`. For a host without the app, install the `poimen-cli` package (`.deb` or `.rpm` of the release; it conflicts with the app package). It holds the console and the server: `/usr/bin/poimen`, `/usr/bin/poimen-server` and `/usr/bin/poimen-pty-host`. The package starts no server, see [Console setup](/guide/console#the-server-must-run).
-- **Without the app:** the release assets `poimen-<version>-<target>.tar.gz` (Linux, macOS) and `.zip` (Windows) hold only the binary.
+- **AppImage:** the binary is at `squashfs-root/usr/bin/poimen` after `./poimen_<version>_amd64.AppImage --appimage-extract`.
+- **Without the app:** the release assets `poimen-<version>-<target>.tar.gz` (Linux musl, macOS) and `.zip` (Windows) hold only the binary.
+- **Pre-release (RC):** the console is installed as `poimen-cli-rc` beside the *Poimen RC* app, and there is no `.rpm`.
 
 Run `poimen doctor` to check the setup.
 
@@ -115,11 +118,12 @@ The tokens are in `config.json` in plain text (the file is yours alone; do not e
 
 ## Build from source
 
-Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in the [README](https://github.com/GravionLabs/poimen#development).
+Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development), which also builds a portable app without an installer.
 
 ## First start
 
 <Screenshot src="setup-dark.png" light="setup-light.png" alt="The dialog Set up poimen at its first step, Tools: the steps 1. Tools to 6. Space at the top, a row per tool with its state (git ok, the GitHub CLI missing with the command gh auth login), the button Check again, and Set up later and Next at the bottom" caption="The first start opens Set up poimen; the Tools step shows what this computer has and the command that closes a gap (demo data, follows the site theme)." />
 
 - The status bar shows "poimen connected" and the sidebar your spaces. If it shows "unreachable", press **Retry**; the message names the reason (for example the server did not answer in 10 s, or it speaks another protocol).
+- **How the server starts.** At start (and on **Retry**) poimen asks the `poimen-server` socket. When nothing answers, it starts the `poimen-server` next to the app, else the one on the `PATH` of your login shell, in the background (its own process group, no terminal), and waits up to 10 seconds. A server that answers is never restarted or stopped without your confirmation. A failure shows in the sidebar as one message with the reason and **Retry**, which is there in every disconnected state (start failed, unreachable, reconnecting); poimen does not retry by itself.
 - Settings are optional: `~/.config/poimen/config.json`, applied without a restart. See [Settings](/guide/settings).

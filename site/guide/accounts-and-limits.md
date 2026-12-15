@@ -38,7 +38,7 @@ The status bar shows how much of your limits is used, for example `5h 38 % · 7d
 | `premium` | The monthly premium requests of your Copilot plan |
 | `day budget`, `month budget` | A budget you set for opencode with `limits.budgets`, see [Settings](/guide/settings#agents) |
 
-- **Claude**: the server of this computer and of each connected machine asks for the limits of its accounts every 5 minutes, all of them while poimen is open and otherwise those with a running agent. A failed request keeps the last reading.
+- **Claude**: the server of this computer and of each connected machine asks for the limits of its accounts every 5 minutes, all of them while poimen is open and otherwise those with a running agent. A failed request keeps the last reading. It uses your Claude Code login (`<config directory>/.credentials.json`, else the Keychain on macOS) and asks `https://api.anthropic.com/api/oauth/usage`, the endpoint the Claude CLI uses; the token goes to that endpoint only and is never stored or logged. The endpoint is not a documented public API, so an account whose use it does not report is not shown.
 - **Copilot**: poimen reads the premium requests from GitHub with the token of `gh auth token`, only on a computer that has the Copilot CLI.
 - `usage.claude: false` hides the item. The limits are still read for the start gate and the pause.
 
@@ -60,7 +60,7 @@ The thresholds are `limits.startGate`: `fiveHour` (default 80) for the 5-hour wi
 "limits": { "startGate": { "fiveHour": 80, "sevenDay": 85 } }
 ```
 
-Without a current reading (none, a failed one, or one older than 30 minutes) the start is allowed. Templates, layouts and the resume of a hibernated agent are not checked.
+`sevenDay` also holds for the 7-day windows per model. Without a current reading (none, a failed one, or one older than 30 minutes) the start is allowed. Templates, layouts and the resume of a hibernated agent are not checked.
 
 ## Pause at a limit
 
@@ -72,7 +72,7 @@ Running Claude agents can wait for a limit instead of failing at it. The pause i
 
 From 90 % of the 5-hour window (`fiveHour`) or 95 % of a 7-day window (`sevenDay`), a Claude agent waits before its next tool call or prompt and goes on by itself after the reset. Its tab, sidebar row and space header show a pause mark with the reset time, for example `paused until 09:50 (Claude 5h 92 %)`, and a note above its terminal says the same.
 
-**Continue** in that note lets the agent go on now. It is not held again until that limit resets, unless the server restarts. To release all waiting agents, raise the percentages or turn the pause off.
+**Continue** in that note lets the agent go on now. It is not held again until that limit resets, unless the server restarts. To release all waiting agents, raise the percentages or turn the pause off; they go on within about 30 seconds. Without a current reading no agent waits.
 
 ## Stop before a limit
 
@@ -86,7 +86,7 @@ An agent that is done still holds memory. With `agents.hibernateAfter` set, the 
 2. Leave the agent. After the time, its row says **hibernated** and the terminal is back at its shell prompt.
 3. Open its tab for input. The first client that controls the terminal makes the server type the resume command, and the session goes on. Watching it read-only does not resume it.
 
-The terminal and its shell are never closed. An agent is hibernated only when all of this holds:
+The server types the harness's `exitInput` (`/exit` for the built-in harnesses) into the terminal and remembers the agent and its session. The terminal and its shell are never closed. A hibernated row does not count as waiting or unread, and any later report of the agent ends the hibernation. One resume happens per hibernation; when the resumed agent does not report within 30 seconds, the hibernation ends, the shell stays at its prompt and one notification says **Resume failed**. An agent is hibernated only when all of this holds:
 
 - Its harness defines how to exit and how to resume (`exitInput` and `resumeArgs`). Claude Code, GitHub Copilot CLI and opencode do by default.
 - It reported its session and has been **done** for the set time. An agent that works, is blocked or has an error is not touched.

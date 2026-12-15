@@ -28,7 +28,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
 
 ## Keys
 
-- `layout`: the pane layout of a new space, `panes[]` as in the README (`spaces.layout`): `name`,
+- `layout`: the pane layout of a new space, `panes[]` as `spaces.layout` of the user settings (settings guide): `name`,
   optional `command`, and from the second pane on `split.from`, `split.direction` (`right` or
   `down`), `split.ratio` (0 to 1, default 0.5). Instead of `panes[]` it may hold `tabs[]` (tabs with
   a `command` or a `root` split tree, nested `children[]` and an app-only `place`, as in a named
@@ -63,7 +63,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
 - `tasks`: task modes of this repository, same schema as `tasks` in the user `config.json`
   (`modes[]`, `worktreeDir`). They merge by `name` over the user's modes (a project mode replaces
   the user's mode of the same name, new ones are added) and `worktreeDir` (default `.worktrees`,
-  see "Worktree folder" in the README; a tool that scans from the repository root without ignore
+  see "Worktree folder" in the spaces guide; a tool that scans from the repository root without ignore
   rules sees the worktrees there, and one without its own `node_modules` resolves the one of the
   main checkout) overrides. They count as
   commands for the trust question; for an untrusted repository only the user's modes are offered,

@@ -88,5 +88,5 @@ Run it alone and first (it takes seconds, no build): after a change near a limit
   A gap does not block the release PR; it becomes a bug.
 - Work is integrated on `release/next`: every PBI branch is cut from it and its PR targets it (squash); `main` only receives the release PR (merge commit).
   `release.yml` versions with GitVersion, writes `CHANGELOG.md` with git-cliff and tags `v<version>`.
-  README "Releases" has the rules.
+  `CONTRIBUTING.md` "Releases" has the rules.
 - Release flow (the manual test, the release PR): `docs/agents/ci-and-releases/release-flow.md`.
