@@ -6,7 +6,7 @@ Every shell and every agent in poimen runs in a terminal that belongs to `poimen
 
 ## Terminals and tabs
 
-A space starts with the layout you configured, by default an agent pane per installed agent CLI and a shell. Shells and agents both open as editor tabs above the terminal area. A click on a row in the sidebar opens a preview tab, a double click pins it.
+A space starts with the layout you configured, by default an agent pane per installed agent CLI and a shell. Shells and agents both open as editor tabs above the terminal area. A click on a row in the sidebar opens a preview tab (in italics, replaced by the next preview), a double click pins it, and a click on a pane that is already open activates its tab. Tabs close with the x or a middle click and reorder by drag.
 
 - **New pane:** `Cmd/Ctrl+T` asks for the type, Terminal or an installed agent, and starts it in the directory of the space.
 - **Background tabs keep running.** Only the active tab of each editor group streams. A tab you switch away from keeps its screen for a short while, so coming back is instant; after that the view lets go, and the terminal keeps running on the server.
@@ -20,6 +20,8 @@ There are two kinds of split, and both are in the context menu of a tab:
 |---|---|---|
 | Two tabs side by side | **Split right** (`Cmd/Ctrl+\`) or **Split down** (`Cmd/Ctrl+Shift+\`) | The tab moves into a second editor group. The group needs at least two tabs. |
 | A new shell next to a terminal in the same tab | **New pane to the right** or **New pane below** | The server adds a pane to the tab's split tree. The new shell starts in the pane's directory. |
+
+Drag a tab onto another group's tab bar to move it there. The dividers between groups resize by drag or with the arrow keys, and closing the last tab of a group removes the group. A pane is open in one group at a time.
 
 Inside a split tab:
 
@@ -63,7 +65,16 @@ The server looks at the processes of each terminal about every ten seconds, so a
 - **File paths** in the output, such as `src/app.ts:12`, become links when the file exists. `Cmd`/`Ctrl`+click offers **Open in editor**, **Open in pane editor** and **Preview**, plus **Show in Changes** for a file with changes against the base branch. Panes on a remote machine get no file links.
 - **Drop files** on a terminal to type their quoted paths. On a remote machine poimen sends the files there first.
 - **Paste an image** (PNG, JPEG, GIF or WebP) to save it and type its path, so an agent can read it.
-- **Inline images.** Programs that draw images with sixel or the iTerm image protocol show them in the terminal. They are shown live only: a tab you open later shows the text, not the earlier images.
+- **Inline images.** Programs that draw images with sixel or the iTerm image protocol show them in the terminal, up to 16 megapixels per image and 32 MB in all. The Kitty graphics protocol is not supported. They are shown live only: the server keeps no graphics, so a tab you open later, or after a restart, shows blank cells where an image was. The `poimen` TUI shows no images.
+
+Details:
+
+- **Selecting.** In an input tab a plain drag goes to a program that asks for the mouse (Claude Code dialogs, for example, highlight the dragged cells), otherwise it selects; `Shift`+drag always selects. A read-only tab selects with a plain drag. The wheel scrolls the pane.
+- **Links** found in plain text lose trailing `. , ; : ' "` and an unbalanced closing `)` or `]`; `Foo_(bar)` stays whole. Links open in your default browser.
+- **Paste** sends a bracketed paste when the program asked for it.
+- **Dropped files** are typed shell-quoted (single quotes; PowerShell quoting on Windows) and separated by spaces, as a paste; the terminal is highlighted while you drag over it.
+- **A pasted image** (a paste with an image and no text) is saved as `paste/<unix ms>.<png|jpg|gif|webp>` in poimen's app cache directory and its quoted path typed. Files over 20 MiB and other types are refused, and files older than 24 hours are removed on each paste.
+- **On a remote machine** a pasted image and dropped files (PNG, JPEG, GIF or WebP, at most 20 MiB each, no directories) go to the machine through its `poimen-server`, which keeps them for 24 hours, and the paths there are typed; the status bar shows the progress.
 
 A read-only terminal types nothing: a drop or a pasted image is refused with a message.
 
@@ -71,7 +82,10 @@ A read-only terminal types nothing: a drop or a pasted image is refused with a m
 
 One client at a time controls a terminal: its keys go in and its window size counts. Everyone else watches read-only. A tab opens **for input** when no other client controls the terminal.
 
-- The mode button in the status bar shows **Input** or **Read-only**. Click it to switch the active tab.
+- The tab that controls a terminal sets its size, so the output width follows the window. A read-only tab shows the terminal at the size of the client that controls it, clipped to the tab.
+- The mode button in the status bar shows **Input** or **Read-only** (the tab shows `IN` or `RO`). Click it to switch the active tab. It is dimmed and disabled while another client controls the terminal.
+- When another client takes the terminal later, the tab turns read-only with a banner; going back to input stays your action.
+- `terminal.autoControl: false` in the [settings](/guide/settings#terminals-and-keys) opens every tab read-only.
 - When another client, for example the `poimen` console, holds the terminal, the tab says *Read-only: another client controls this terminal* and offers **Take over**. poimen never takes over by itself.
 - A read-only agent tab has a prompt bar above the terminal, so you can send a prompt without taking over. See [Agents](/guide/agents#prompts-and-starting-agents).
 
@@ -90,6 +104,10 @@ One client at a time controls a terminal: its keys go in and its window size cou
 When the program in a terminal exits, the tab keeps its last screen and scrollback with a bar such as *Stream closed: the process exited with code 0*. You can still scroll, select and copy: right-click for **Copy**, or use `Cmd+C` or `Ctrl+Shift+C`.
 
 A terminal whose process ended while the server was down comes back from its history after the restart: the bar says *the terminal ended; this is its history, read-only*. If an agent ran there and its harness can resume sessions, the sidebar row says **ended, can resume**, and the next time you open it for input poimen starts the agent again with its session.
+
+## Claude Code's classic renderer
+
+Terminals measure characters with Unicode 11 widths (emoji such as `✅` and `🚀` take two cells), like the server and Claude Code, so Claude's frames line up. Changing `/tui` while Claude runs, or narrowing a pane under the classic renderer, can still stack frames on top of each other in any terminal, because Claude moves up by the rows it counted before the reflow. Restart Claude or press `Ctrl+L` to redraw. `agents.claude.classicRenderer` in the [settings](/guide/settings#agents) turns the classic renderer on for every new terminal.
 
 ## When something goes wrong
 

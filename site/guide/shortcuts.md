@@ -12,7 +12,7 @@ You do not need to learn the list below.
 
 - `Cmd/Ctrl+Shift+P` opens the **command palette**: type a few letters of a command and press `Enter`. Each entry shows its shortcut.
 - `Cmd/Ctrl+/` opens **Keyboard shortcuts**, the list of your current keys inside the app. The **?** button at the right end of the status bar opens it too.
-- On macOS the menus (**File**, **View**, **Go**) carry the same keys.
+- The menus hold the main commands: **File** (new terminal, close tab), **Edit**, **View** (sidebar, output panel, split, zoom, refresh), **Go** (command palette, next waiting agent, tab switching), **Window** and **Help**. On macOS they carry the same keys. The default keys follow VS Code.
 
 ## Keys and a focused terminal
 
@@ -86,6 +86,8 @@ The three commands without a key are in the command palette; you can give them o
 4. A command poimen found in the repository has **Hide**; `Shift+Delete` hides the selected one.
 
 An entry that cannot run right now stays in the list, dimmed, with the reason as tooltip.
+
+The palette is a compact popup (no dimming; a click outside closes it), centered on the editor area, or on the window when no tab is open. It follows a resize of the window or a panel while open, stays inside the window, and its top edge stays put while the list filters. Each row shows the title, with the letters your query matched highlighted, and the shortcut as a key cap. With an empty query the list is grouped under **Recent** (the last five entries you ran, kept with the window layout) and **Poimen**; with a query it is one ranked list, and in **All** each entry carries its source as a tag. The arrow keys skip the headings. The tab you used last is remembered until the app closes (**All** when that tab has no entries for the focused space).
 
 ## Jump palette
 

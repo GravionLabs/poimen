@@ -628,7 +628,7 @@ checks A-7 to A-9 verify that staging.
 ### A-13 CLI path in the AppImage
 
 - **Steps:** run `./poimen_<version>_amd64.AppImage --appimage-extract`, then `squashfs-root/usr/bin/poimen --version`.
-- **Expected:** the extracted `squashfs-root/usr/bin/poimen` prints the app version. README "Console" names this path.
+- **Expected:** the extracted `squashfs-root/usr/bin/poimen` prints the app version. The installation guide ("Console") names this path.
 - **Source:** #519.
 
 ### A-14 Update keeps running agents (PTY host)

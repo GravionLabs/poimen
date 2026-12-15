@@ -15,7 +15,9 @@ When poimen installs an agent's hooks (the offer on the first start, **Settings 
 
 An agent reads its MCP config when it starts, so restart one that was already running. `poimen doctor` shows per agent whether the entry is there.
 
-poimen only touches its own entry: an entry named `poimen` with another command or arguments is yours and stays as it is. The RC channel uses `poimen-rc`.
+poimen only touches its own entry: an entry named `poimen` with another command or arguments is yours and stays as it is. The RC channel uses `poimen-rc`, so a pre-release runs next to the stable one without touching its entries.
+
+The entry needs the `poimen` binary next to `poimen-server` or on the `PATH`; without it only the hooks are installed and the status says `mcp: unavailable`. **Settings > Backend > Server** shows the state per agent. `poimen-server integration uninstall claude|copilot` removes the entry together with the hooks; any other entry under `mcpServers` stays untouched.
 
 ### By hand
 

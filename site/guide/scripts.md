@@ -70,6 +70,22 @@ agent-scripts run <name>
 
 The command line does not check trust: read a project script before you run it.
 
+## Tokens in the sidebar
+
+Any tool inside a poimen terminal, a script, a loop or your own command, can show its state in the sidebar rows with **tokens**:
+
+```sh
+poimen-server report tokens [--terminal <id>] [--ttl <s>] [--source <s>] name=value ...
+poimen-server report clear --source <s>
+```
+
+- A name has 1 to 32 ASCII letters, digits, `_` or `-`, and one call sets at most 16. `name=` with an empty value removes the token.
+- `--ttl` makes the tokens of that call expire after that many seconds. `--source` (default `cli`) names who set them, and `report clear --source <s>` removes everything that source set.
+- Without `--terminal` the command uses `POIMEN_TERMINAL_ID`, which every poimen terminal sets. Outside one, or with no server running, it does nothing and exits 0; only a usage error exits 2.
+- A token shows as `$<name>` in `sidebar.rows`, for example `$deliver_step`, see [Settings](/guide/settings#explorer-and-sidebar).
+
+For an agent without hooks, `poimen-server report agent --state working|blocked|idle --source <s> --agent <name>` sets its status.
+
 ## Example: clean up merged branches
 
 A complete script that works on many repositories with a narrow tool list: <a href="/examples/scripts/cleanup-merged-branches.md" download>`cleanup-merged-branches.md`</a> (to `~/.config/agent-scripts/scripts/`) and the bash helper it runs, <a href="/examples/git-cleanup-merged" download>`git-cleanup-merged`</a>.
