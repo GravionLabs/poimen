@@ -10,7 +10,9 @@ Notes follow the rule in `AGENTS.md`, Areas.
   The ADRs of `docs/adr/` are not published there.
   Download links are resolved client-side from the latest release (`site/downloads.ts`, tested).
   Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching the site or the lockfile, deploy on push to `main`, through `GravionLabs/ci` `pages.yml@v1`.
-  The pages stay plain Markdown outside Starlight's docs folder and name `<Screenshot />` and `<Downloads />` as tags (`site/src/lib/components.mts`).
+  The pages stay plain Markdown outside Starlight's docs folder and name `<Screenshot />`, `<Video />` and `<Downloads />` as tags (`site/src/lib/components.mts`).
+  The videos of `<Video />` are rendered in the Pages build into a gitignored `videos` folder of `site/public/`, never committed; without them it shows its poster screenshot.
+  It starts by script, not by `autoplay`, because that attribute ignores `prefers-reduced-motion`.
   Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
   Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
   The theme's home hero has no image, and a change of the look goes to GravionLabs/helix, not into local CSS.

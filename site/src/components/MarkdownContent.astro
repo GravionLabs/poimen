@@ -5,6 +5,7 @@ import Default from "@astrojs/starlight/components/MarkdownContent.astro";
 import { partsOf } from "../lib/components.mts";
 import Downloads from "./Downloads.astro";
 import Screenshot from "./Screenshot.astro";
+import Video from "./Video.astro";
 
 const parts = partsOf(await Astro.slots.render("default"));
 ---
@@ -14,6 +15,10 @@ const parts = partsOf(await Astro.slots.render("default"));
     parts.map((part) => {
       if ("html" in part) return <Fragment set:html={part.html} />;
       if (part.component === "Downloads") return <Downloads />;
+      if (part.component === "Video") {
+        const { name = "", alt = "", poster = "", light, caption } = part.props;
+        return <Video name={name} alt={alt} poster={poster} light={light} caption={caption} />;
+      }
       const { src = "", alt = "", light, caption } = part.props;
       return <Screenshot src={src} alt={alt} light={light} caption={caption} />;
     })
