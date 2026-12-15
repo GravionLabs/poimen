@@ -14,6 +14,29 @@ A tour of the window: what each part is called, what it does and where to read m
 | Space panel | Right | The files, the changes and the checks of the active space. See [Files and editor](./files) and [Changes and review](./changes) |
 | Status bar | Bottom | The connection to `poimen-server`, the current milestone, the usage limits, the number of waiting agents and the terminal of the active tab |
 
+## How it works
+
+```
+┌──────────────── poimen (app) ──────────────────┐
+│ sidebar: spaces / terminals / agent status     │ ◄── events
+│ tabs: a live terminal for the active tab       │ ──► requests, attach
+└───────────────┬────────────────────────────────┘
+                │ one socket (a named pipe on Windows)
+                ▼
+          poimen-server  (owns the terminals, one per user,
+                          started by poimen, outlives the app;
+                          agent status from the agents' hooks)
+```
+
+- **The server keeps the terminals.** The installers bundle `poimen-server`. poimen starts it in the background when nothing answers, and stops it only after you confirm, for example to restart an outdated server or with *Quit poimen and stop server*. Closing poimen, or a tab, only closes the view: the terminal and its agent keep running. The `poimen` [console](./console) is a second client of the same server.
+- **Agent status needs hooks.** Claude Code, Copilot CLI and others report working, blocked, error and done through hooks, see [Agents](./agents#status-from-hooks).
+- **Your settings** are in `~/.config/poimen/config.json`, see [Settings](./settings). What the window looks like (open tabs, sizes) is kept by the app itself.
+
+## Top bar and status bar
+
+- The thin bar at the top has the **theme** button on the right (auto, sun or moon for system, light and dark; a click cycles them) and the **Output** button for the bottom panel.
+- The **status bar** at the bottom shows the server connection (*connected*, *reconnecting* when the app lost the server, *unreachable* when a read failed, each with the reason), the versions of the app and the server, the number of waiting agents (a click opens the next one), the usage limits, `awake` while the computer is [kept awake](./agents#keeping-agents-running), the running [runs](./runs) and, for the active tab, the pane id, the [input mode](./terminals#input-and-read-only) and the terminal size.
+
 ## The views of the activity bar
 
 | View | What you find there |

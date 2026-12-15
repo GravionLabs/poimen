@@ -6,7 +6,7 @@ The GitHub item of the activity bar opens a tab with pull requests, issues and m
 
 ## Pull requests
 
-The list shows checks, review state, size and age, with filters (review requested, mine, all; by repository; by title or number). A pull request opens a detail pane with its checks, reviews, linked issues and actions: approve, request changes, comment, ready or draft, close or reopen, merge (only when GitHub says it can be merged, with the allowed methods), re-run failed checks and edit reviewers, labels and assignees. A failing check that ran on GitHub Actions has *Show log*: it expands to the last 200 lines of the failed log (colors removed), fetched on the first expand and kept for the head commit. *Open on GitHub* stays. *Open space* or *Check out* creates a worktree for the pull request.
+The list shows the repository, number, title, author, draft, checks (passed, failed, pending), review state, size (+/-) and age, with filters (review requested, mine, all; by repository; by title or number). Select rows with the checkbox, `Shift`+click for a range, or the keyboard (`Up`, `Down`, `Space`). It refreshes with **Refresh** and when the window gets the focus, never faster than every 30 seconds; *Open in browser* opens GitHub links only. A pull request opens a detail pane with its checks, reviews, linked issues and actions: approve, request changes, comment, ready or draft, close or reopen, merge (only when GitHub says it can be merged, with the allowed methods), re-run failed checks and edit reviewers, labels and assignees. A failing check that ran on GitHub Actions has *Show log*: it expands to the last 200 lines of the failed log (colors removed), fetched on the first expand and kept for the head commit. *Open on GitHub* stays. *Open space* or *Check out* creates a worktree for the pull request.
 
 ## Azure DevOps pull requests
 
@@ -18,7 +18,7 @@ For the open pull request of each branch that is checked out in a space, poimen 
 
 ## Issues
 
-The Issues page shows the open issues of each repository as a tree over GitHub's native sub-issues, with level (epic, feature, PBI, bug) from the label or the title prefix, `[needs-refinement]` and `[needs-decision]` markers, assignees and linked pull requests with their checks. Filter by state, level, label, assignee or text. You can edit title, body, labels, assignees and milestone, close and reopen, create issues and sub-issues, change a parent, and apply edits to several selected issues at once. poimen writes a body only when it is unchanged on GitHub since you loaded it.
+The Issues page shows the open issues of each repository (up to 300, the most recently updated first) as a tree over GitHub's native sub-issues, with level (epic, feature, PBI, bug) from the label or the title prefix, `[needs-refinement]` and `[needs-decision]` markers, assignees and linked pull requests with their checks. An issue whose parent is closed, not read or in another repository is a root, and parent cycles are ignored. Linked pull requests are the closing references plus the open pull requests on a branch `<type>/<nr>-...`. Filter by state (closed reads again), level, label, assignee or text; a match keeps its ancestors visible. Collapsed nodes are remembered per repository. You can edit title, body, labels, assignees and milestone, close and reopen, create issues and sub-issues, change a parent, and apply edits to several selected issues at once. poimen writes a body only when it is unchanged on GitHub since you loaded it.
 
 ## Azure DevOps work items
 
@@ -26,7 +26,7 @@ Below the issues, the page lists for each Azure DevOps project of your repositor
 
 ## Milestones
 
-The Milestones page lists the open milestones per repository, ordered by version, marks the current one and shows due date, counts and progress. Selecting one filters the issues to it.
+The Milestones page lists the open milestones per repository, ordered by version: `x.y.z` titles (with an optional leading `v`) first, then `M<n>` and `M<n> (x.y.z)` by `n`, each numerically (1.10.0 follows 1.2.0, M10 follows M2); other names come last. The current milestone is the lowest one that still has open issues. Each row shows due date, open and closed counts and progress. Selecting one filters the issues to it; selecting it again clears the filter.
 
 ## Agent actions
 

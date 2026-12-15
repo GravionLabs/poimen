@@ -8,6 +8,7 @@ Notes follow the rule in `AGENTS.md`, Areas.
   Only on a user click, no other network call; frontend `core/updater.ts` (`Updater` state over poimen's `HxUpdateBackend`, provided as `HX_UPDATE_BACKEND`; `HxUpdateService` and `HxStatusUpdate` are not used: the service drops the update after a failed install and reads version and channel synchronously; `angular.json` marks the plugin imports of helix's default backend external, no npm plugin is added) and the status bar (`hx-status-item` with `hxStatusPopover`); `main.ts` provides `provideHxAppInfo` from `app_version`/`app_channel` (`core/app-info.ts`); signing and flow in `docs/updater.md`.
 - `site/`: the public site on GitHub Pages (`https://gravionlabs.github.io/poimen/`), Astro Starlight with `@gravionlabs/helix-starlight`, a pnpm workspace member (excluded from the app's oxlint, ESLint and oxfmt).
   The ADRs of `docs/adr/` are not published there.
+  How to preview and build it locally is in `CONTRIBUTING.md`, "Site"; the user-facing reference (settings, shortcuts, every view) lives in the guide, not in the README.
   Download links are resolved client-side from the latest release (`site/downloads.ts`, tested).
   Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching the site or the lockfile, deploy on push to `main`, through `GravionLabs/ci` `pages.yml@v1`.
   The pages stay plain Markdown outside Starlight's docs folder and name `<Screenshot />`, `<Video />` and `<Downloads />` as tags (`site/src/lib/components.mts`).

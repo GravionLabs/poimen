@@ -6,7 +6,7 @@ The Runs item of the activity bar shows the agent runs of the repositories behin
 
 ## Where runs come from
 
-A run is a file `<run>.jsonl` in the format of [agent-events](https://github.com/GravionLabs/agent-events) in the **event directory** of your user: `AGENT_EVENTS_DIR` when set, else `%LOCALAPPDATA%\agent-events` on Windows and `$XDG_STATE_HOME/agent-events` or `~/.local/state/agent-events` elsewhere. Every terminal poimen starts gets `AGENT_EVENTS_DIR`. A run shows with the repository its `origin` names (the one it was started in); the older `<repository>/.agents/events` is still read for now. poimen follows these files without polling. Runs of a remote machine arrive through its server.
+A run is a file `<run>.jsonl` in the format of [agent-events](https://github.com/GravionLabs/agent-events) in the **event directory** of your user: `AGENT_EVENTS_DIR` when set, else `%LOCALAPPDATA%\agent-events` on Windows and `$XDG_STATE_HOME/agent-events` or `~/.local/state/agent-events` elsewhere. Every terminal poimen starts gets `AGENT_EVENTS_DIR`. A run shows with the repository its `origin` names (the one it was started in); the older `<repository>/.agents/events` is still read for now. poimen follows these files without polling, so a change shows within a second, and never writes them. Runs of a remote machine arrive through its server. A repository without events still shows the legacy `.agents/deliver-loop/status.json` of a deliver loop (`schemaVersion: 1` of the [GravionLabs/skills schema](https://raw.githubusercontent.com/GravionLabs/skills/main/skills/delivery/deliver/schema/deliver-loop-status.schema.json)); a file with another `schemaVersion` shows a hint to update poimen, and an invalid one its error.
 
 To drive several repositories at once, see [Objective runs](/guide/objective-runs).
 
@@ -16,6 +16,13 @@ To drive several repositories at once, see [Objective runs](/guide/objective-run
 - **Running now** lists runs that are working: the subject, the current task with its step, how long ago the last event was and *Focus terminal*.
 - **Needs you** lists the gates a run waits on for a human.
 - **History** groups finished runs by subject, newest first. Expanding a group shows a timeline: outcome, pull requests, what was skipped or left open, tokens per run and the events.
+
+Runs are grouped by subject (repository, kind and id), because a deliver loop starts a new run after every stop; a run without a subject is a group of its own. A group head shows the state of its newest run (*running, updated 2 min ago*, *finished 12 min ago*, *failed …* with the text). Each run of the timeline is one line: start and end, the outcome with its text, the pull requests, how many tasks were skipped, left open or wait for their merge, and what its success and info notes said (*PR opened*). A line expands to the run's tasks (open while it runs, *left open* once it ended, *waiting for merge* with the pull request), its warnings and needs-you notes, the finished tasks per outcome, its links and its events; a task a later run took up shows only there.
+
+- Colors follow the tone the writer set, never the outcome or the text: a failed run with a neutral tone is no error.
+- A run that is `running` but not updated for over an hour, and an abandoned run, is stale.
+- `Up` and `Down` move over groups and lines, `Enter` expands, `Escape` collapses; what you expanded is remembered.
+- Links open in the browser (GitHub links only).
 
 *Deliver milestone* on a milestone group opens a dialog that starts a deliver loop for the milestone. The same dialog opens from the command palette (*Deliver milestone…*, a picker of the open milestones of the active repository) and from *Deliver…* in the row menu of the issues tree (for the marked issues, else the row's issue).
 
@@ -27,6 +34,10 @@ The dialog shows the target (`--milestone M<nnn>` or `--issues 12,15`), the harn
 - While a loop runs for the repository (or one you just started has not written its run yet) a second start is refused with *Show run*.
 - Only spaces on this Mac: a space on a machine has no such action.
 
+## Scheduled runs
+
+**Scheduled runs** lists the runs `poimen-server` started for your `schedules` ([Settings](/guide/settings#tasks-and-schedules)), marked *schedule*, newest first, with their outcome, exit code and *Show terminal* while the terminal exists. Failed and skipped scheduled runs also go to the notification center, including those from while the app was closed: one entry per failed run, and one per schedule and reason for skips, with a count. There is no toast.
+
 ## Status bar and notifications
 
-The status bar shows `▶ M5 7/19` per running loop and turns into a warning when a run needs you or failed. Attentions of runs also appear in the notification center. A run linked to a terminal keeps its pane `working` between turns, so the sidebar does not say `done` while the loop still works.
+The status bar shows `▶ M5 7/19` per running loop (`▶ 2 runs` for several; a click opens the tab) and turns into a warning (`⚠`) when an item is blocked, paused or needs you, or a run failed. Attentions of runs also appear in the notification center. A run linked to a terminal keeps its pane `working` between turns, so the sidebar does not say `done` while the loop still works.

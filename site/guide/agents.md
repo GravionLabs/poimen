@@ -8,12 +8,14 @@ Claude Code, GitHub Copilot CLI and Gemini CLI report what they do through hooks
 - A permission request reports **blocked** with the tool. A failed turn reports **error** and counts as waiting like blocked until the next working report.
 - An agent that stays `working` without any hook report for `agents.silentAfter` minutes (default 10) is marked **silent**, because a hanging call looks like work in the terminal.
 
-On the first start the setup dialog offers to install the hooks. Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen-server integration install|uninstall|status claude|copilot|gemini|opencode`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`.
+The hook events behind these states: `Stop` (Claude Code) and `agentStop` (Copilot CLI) report done; `SessionStart` reports idle; `PermissionRequest` and `permissionRequest` report blocked with the tool; `StopFailure` and `errorOccurred` report error; `PostToolUseFailure` and `PostToolBatch` report working again. Claude Code gets the newer events only when its installed version knows them (`claude --version`); after a Claude Code update, *Repair* in **Settings > Backend > Server** adds the missing ones.
+
+On the first start the setup dialog offers to install the hooks; later starts offer them for the agents that lack them (*Install hooks*, or *Not now*, which is remembered). Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen-server integration install|uninstall|status claude|copilot|gemini|opencode`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`, see [Agent scripts](/guide/scripts#tokens-in-the-sidebar). A hook that cannot report writes the reason to `hooks.log`, see [Where are the logs?](/guide/faq#where-are-the-logs).
 
 ## Attention
 
 - A pane that turns **blocked** while you are not looking rings on its tab and sidebar row. One that turns **done** counts as unread. Space rows sum their panes. Viewing the tab clears both.
-- The dock badge counts the waiting agents. `CmdOrCtrl+Shift+A` jumps to the next one, and the status bar shows how many wait.
+- The dock badge counts the waiting (blocked) agents and clears at 0; systems without dock badges ignore it. `CmdOrCtrl+Shift+A` jumps to the next one, and the status bar shows how many wait.
 - The notification center keeps the last status changes. poimen sends no system notifications.
 - A program can end with a **warning**: *done* with `tone=warning` in its [OSC 7501](https://github.com/GravionLabs/poimen/blob/main/docs/protocol.md) report means it ended without success and without an error, and you should look. Its dot has its own shape and color, the tooltip shows the message, and it counts as waiting like blocked and error.
 - **Toasts and the notification center.** A short message (a toast) tells the result of something you did not watch, such as copied, pushed, exported or a failed settings write, and why it failed. A state that lasts, such as disconnected or read-only, stays inline where it applies. Agent events (waiting, done, failed) go to the notification center only, never to a toast.
@@ -25,7 +27,7 @@ On the first start the setup dialog offers to install the hooks. Later, **Settin
 
 - **Start agent...** in a pane's menu starts one of your `harnesses` in a shell pane.
 - **Resume session...** in the menu of a space, of a shell pane and in the command palette lists the earlier Claude Code and Copilot CLI sessions of the directory (start, last activity, first prompt). Picking one starts the harness with its `resumeArgs` in a new tab, or in the pane at its prompt. A harness without `resumeArgs` is not offered, and a space on a remote machine shows the entry disabled with the reason.
-- A read-only agent tab has a prompt bar above the terminal that sends a prompt without taking the controller. It waits for the agent and refuses while it works or waits at an approval.
+- A read-only agent tab has a prompt bar above the terminal that sends a prompt without taking the controller. It is hidden while the tab controls the terminal (you type into the terminal then), and the text you typed is kept. It waits until the agent starts working (or blocks), and it tells you about an agent that stalls or waits at an approval, where nothing is sent; the text stays after a block.
 - From a shell, `poimen prompt <terminal> <text>` does the same, see [Console](/guide/console#poimen-prompt).
 - Agents can start and prompt other agents themselves through the [MCP server](/guide/mcp). The sidebar then shows which agent started which, and the Flow shows the agents an agent started.
 
@@ -35,7 +37,27 @@ On the first start the setup dialog offers to install the hooks. Later, **Settin
 
 ## Subagents and the Flow tab
 
-The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and shows what its subagents do, read from the session transcripts of Claude Code and GitHub Copilot CLI, read-only. The **Flow** tab draws the run as a graph: the main agent, every skill call and every subagent, nested under the one that called them, with status, duration, tool calls and tokens per node. Agents started through the MCP tools appear as their own nodes; a click focuses their terminal. A Flow can also open as an editor tab.
+The **Output panel** (`CmdOrCtrl+J`, **View > Toggle Output Panel** or the Output button in the top bar) follows the agent of the active tab and shows what its subagents do, read from the session transcripts of Claude Code and GitHub Copilot CLI, read-only. The **Flow** tab draws the run as a graph: the main agent, every skill call and every subagent, nested under the one that called them, with status, duration, tool calls and tokens per node. Agents started through the MCP tools appear as their own nodes; a click focuses their terminal. A Flow can also open as an editor tab.
+
+### Output
+
+Subagents do not write to the terminal, so poimen reads the agent's session transcripts, read-only, and watches the files without polling (only while the panel is open).
+
+- **Claude Code:** the session id and directory come from the server's hooks; the files are `~/.claude/projects/<directory with every non-alphanumeric character as "-">/<session>.jsonl` and `<session>/subagents/agent-<id>.jsonl` with its `.meta.json` (type, description, tool use id). A subagent is done when its meta says `finished` or the main transcript holds a final result for its call (the acknowledgement of a background launch does not count).
+- **Copilot CLI:** the only file is `~/.copilot/session-state/<session>/events.jsonl`, with the subagents in the same file. A `skill` call shows as a skill, a `task` call as a subagent, and a subagent is done at `subagent.completed` or `subagent.failed` (the immediate result of a background `task` does not count).
+
+The panel's dropdown lists the subagents (description, type, running or done, duration); the selected one streams its prompt, messages, collapsible tool calls with their results and the final report. It scrolls along until you scroll up; *Resume auto-scroll* jumps back. Unknown entries in a transcript are skipped. Other agents (`codex`, `gemini` and others), Copilot sessions in VS Code and remote machines show an empty panel. Its visibility, height and tab survive a restart.
+
+### Flow
+
+The graph is laid out automatically, left to right or top to bottom (no manual placement). Edges run in call order from caller to callee; subagents that overlap in time sit side by side, and the skills and agents a subagent calls nest under it (a subagent whose call is not known is placed by its depth). The main node is labeled with the agent.
+
+- Each node shows its status (running highlighted, done, failed), its duration (live while it runs) and, for agents, how many plain tool calls (Bash, Edit and others) it made; those calls are counted, not drawn.
+- Claude Code nodes also show their tokens: total input (input + cache read + cache creation) and output, compact (`12.3k`), live while the node runs. The main node adds the context fill at its latest message, a skill or subagent node the context fill when it started. The tooltip lists the four counts and the model. A skill's tokens are the calling agent's messages between its call and its result; a subagent's come from its own transcript and are not counted again in the parent. Without usage data (Copilot CLI logs none) the row is hidden, never zeros. There is no cost in currency.
+- A click on a subagent node opens its transcript in the Output tab.
+- The canvas zooms (buttons, `Ctrl`+wheel), pans (drag), fits, has a minimap and a direction toggle (kept), and keeps its view while new nodes appear.
+
+Known limits: a skill node shows no tool count (the transcript cannot attribute tool calls to a skill); a skill counts as done once its call has a result, so its duration is the call, not the work that follows, and skills are rarely shown running; the main node has no duration; *failed* comes from an error result of a skill or agent call.
 
 <Screenshot src="flow-dark.png" light="flow-light.png" alt="The Flow tab: the main agent connected to two skill nodes and a started agent node" caption="The Flow of an agent that started another agent (node Started agent) and called two skills (demo data)." />
 
@@ -43,7 +65,7 @@ The **Output panel** (`CmdOrCtrl+J`) follows the agent of the active tab and sho
 
 ## Tokens and Claude limits
 
-An agent row shows the tokens its session used (hover for input, output, cache read and cache write); the space row shows the sum. The status bar shows how close you are to your Claude limits, for example `5h 62 %`, and the premium requests of your Copilot plan (`usage.claude` hides it).
+An agent row shows the tokens its session used (hover for input, output, cache read and cache write, compact as `12.3k`); the space row shows the sum (`1.2M`). poimen follows each Claude Code and Copilot CLI session file with one file watch, without polling (for Claude the main transcript and the subagent files, each message counted once); a pane on a remote machine is read through its server and shows no total while the machine is not connected. A pane without a transcript (a shell, `gemini`, `codex`) shows none, and there is no cost in currency. The status bar shows how close you are to your Claude limits, for example `5h 62 %`, and the premium requests of your Copilot plan (`usage.claude` hides it).
 
 Near a limit, poimen asks before you start an agent and refuses starts by agents and schedules (`limits.startGate`). Optionally, running Claude agents wait at a limit and go on after the reset (`limits.pause`), or are stopped just before it (`limits.signal`). [Accounts and limits](/guide/accounts-and-limits) has the details, and how to run Claude Code with more than one login.
 

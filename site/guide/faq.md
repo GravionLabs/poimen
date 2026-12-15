@@ -110,7 +110,7 @@ The full list is under [Windows](/guide/installation#windows-x64).
 
 ### Is there a build for Intel Macs?
 
-No. On an Intel Mac, build poimen from source, see the [README](https://github.com/GravionLabs/poimen#development).
+No. On an Intel Mac, build poimen from source, see the [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development).
 
 ## Remote machines
 
