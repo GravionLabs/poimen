@@ -24,6 +24,7 @@ const BUILT = [
   "guide/agents.html",
   "guide/board.html",
   "guide/changes.html",
+  "guide/compare.html",
   "guide/console.html",
   "guide/faq.html",
   "guide/files.html",

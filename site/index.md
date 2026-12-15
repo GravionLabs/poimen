@@ -125,6 +125,7 @@ Light, dark or follow the system. Choose a bundled scheme, or drop WezTerm color
 
 - [Guide](/guide/): a tour of the window, then step by step from the first space to agents that lead other agents
 - [Download](/download) per platform, and [installation](/guide/installation)
+- [poimen compared](/guide/compare) with Orca, Conductor, herdr and other agent managers
 - [Questions and answers](/guide/faq)
 - [Changelog](https://github.com/GravionLabs/poimen/blob/main/CHANGELOG.md)
 - [Source and issues on GitHub](https://github.com/GravionLabs/poimen)
