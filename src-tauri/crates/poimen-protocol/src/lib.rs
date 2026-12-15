@@ -15,6 +15,7 @@ mod channel;
 mod codec;
 mod confirm;
 mod device;
+mod error_code;
 mod event;
 pub mod files;
 mod grant;
@@ -48,6 +49,7 @@ pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::*;
 pub use device::*;
+pub use error_code::ErrorCode;
 pub use event::Event;
 pub use files::{windows_dir_from, write::*};
 pub use grant::{
@@ -312,32 +314,6 @@ impl Response {
 pub struct ErrorBody {
     pub code: ErrorCode,
     pub message: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ErrorCode {
-    /// The line is not JSON.
-    ParseError,
-    /// JSON, but not a request (no `id` or `method`).
-    InvalidRequest,
-    UnknownMethod,
-    /// The `params` do not fit the method.
-    InvalidParams,
-    /// A space or terminal id that does not exist.
-    NotFound,
-    /// The terminal exists but its process has exited.
-    Exited,
-    /// The shell or command could not be started.
-    SpawnFailed,
-    /// The request needs the controller of the terminal and this connection is not it (an
-    /// observer's input or resize, a resize while another connection controls).
-    NotController,
-    /// The terminal already has a controller and the attach did not ask to take over.
-    Conflict,
-    /// The connection may not call the method (a paired device's connection, ADR 0037).
-    NotAllowed,
-    Internal,
 }
 
 /// A line sent by the server: a response, or an event on a subscribed connection.

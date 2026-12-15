@@ -12,9 +12,13 @@ Read before you move code between the crates or add a path that two installation
 - `poimen-link` is shared with the phone app, so it depends on no other poimen crate; `snow` keeps only the x25519, ChaChaPoly and BLAKE2s primitives of the two Noise patterns (fewer crates in a phone build).
 - The Windows pipe transport of `poimen-client` has no I/O timeouts and no `shutdown`.
 - The server has no Windows API crate and reaches Windows functions through system tools (`icacls`, PowerShell).
+- `poimen-relay` (ADR 0037) depends on no other poimen crate, so it can be built and hosted alone.
+  It uses rustls with `ring`, not aws-lc-rs, so a static Linux musl build needs only a C compiler for musl (`musl-tools`, or `CC_x86_64_unknown_linux_musl=gcc`), no cmake.
+- Behind a reverse proxy the relay sees the proxy's address, so its limit of connections per IP counts the proxy, not the clients.
 
 ## Decisions
 
 Read the ADRs that bind your change before you make it.
 
 - [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs are one `poimen-client` operation, interactive, with JSON-line records.
+- [ADR 0037](../../adr/0037-phone-app-and-relay.md): the relay joins outbound connections of machine and phone, holds no key that decrypts and keeps nothing on disk.

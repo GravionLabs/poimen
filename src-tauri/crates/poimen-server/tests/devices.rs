@@ -6,6 +6,7 @@ mod server_dir;
 use server_dir::ServerDir;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use poimen_client::transport::{Conn, Listener};
@@ -47,7 +48,9 @@ fn start(name: &str) -> Running {
 /// A connection pair: the server's end goes to [`DeviceLink::serve`], the test keeps the other,
 /// as a fake device session would.
 fn device_connection(running: &Running, device_id: &str) -> Conn {
-    let socket = running.dir.join(format!("{device_id}.sock"));
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let socket = running.dir.join(format!("device-{n}.sock"));
     let listener = Listener::bind(&socket).unwrap();
     let device_end = Conn::connect(&socket).unwrap();
     let server_end = listener.accept().unwrap();
@@ -73,6 +76,14 @@ fn ask(conn: &Conn, method: &str, params: Value) -> Option<Value> {
         Ok(n) if n > 0 => Some(serde_json::from_str(&answer).unwrap()),
         _ => None,
     }
+}
+
+/// The next line the server sends on the device's connection.
+fn next_line(conn: &Conn) -> Value {
+    let mut line = String::new();
+    let read = BufReader::new(conn).read_line(&mut line).unwrap();
+    assert!(read > 0, "the connection ended");
+    serde_json::from_str(&line).unwrap()
 }
 
 fn error_code(answer: &Value) -> &str {
@@ -222,4 +233,41 @@ fn the_private_key_is_in_no_answer_and_no_log() {
     let log = std::fs::read_to_string(running.state_file.with_file_name("server.log")).unwrap();
     assert!(log.contains("revoked"), "{log}");
     assert!(!log.contains(private));
+}
+
+#[test]
+fn a_revoke_ends_the_event_subscription_of_the_device_on_every_transport() {
+    let running = start("subscribed");
+    let phone = running
+        .devices
+        .pair("phone", StaticKey::generate().unwrap().public())
+        .unwrap();
+    let conn = device_connection(&running, &phone.id);
+    let subscribed = ask(&conn, "events.subscribe", json!({})).expect("an answer");
+    assert_eq!(
+        subscribed["result"],
+        json!({ "subscribed": true }),
+        "{subscribed}"
+    );
+    let work = running.dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let cwd = work.display().to_string();
+    running.client.create_space("before", &cwd).unwrap();
+    assert_eq!(next_line(&conn)["event"], json!("space.created"));
+
+    running
+        .client
+        .request("device.revoke", json!({ "id": phone.id }))
+        .unwrap();
+    running.client.create_space("after", &cwd).unwrap();
+
+    // The revoke ended the subscription before it answered, so the space created after it never
+    // reaches the device: the connection ends (a shutdown, Unix), or its last line says why
+    // (named pipes, which have no shutdown).
+    let mut line = String::new();
+    if BufReader::new(&conn).read_line(&mut line).unwrap() > 0 {
+        let last: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(error_code(&last), "not_allowed", "{last}");
+        assert_eq!(last["id"], Value::Null, "{last}");
+    }
 }

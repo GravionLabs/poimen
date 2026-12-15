@@ -12,9 +12,14 @@ pub mod check;
 pub mod claude;
 pub mod claude_hold;
 pub mod codex;
+// The tests include `test-support/server_dir.rs`, which names this crate.
+extern crate self as poimen_server;
 mod confirm;
+mod connection;
+use connection::{Attachment, ConnectionContext};
 pub mod copilot;
 mod create;
+mod device_allow;
 mod devices;
 mod emulator;
 mod file_write;
@@ -83,7 +88,6 @@ use std::time::{Duration, Instant};
 use typing::{Kind, Typing, type_commands};
 
 pub use devices::DeviceLink;
-use devices::Role;
 use emulator::Colors;
 use poimen_core::agent_events::{self, RepoCache};
 use poimen_core::repos;
@@ -859,227 +863,13 @@ impl Server {
             match stream {
                 Ok(stream) => {
                     let shared = Arc::clone(&self.shared);
-                    thread::spawn(move || handle_connection(&shared, stream, &Role::Local));
+                    let local = ConnectionContext::LOCAL;
+                    thread::spawn(move || connection::handle_connection(&shared, stream, &local));
                 }
                 Err(e) => self.shared.log("server", &format!("accept failed: {e}")),
             }
         }
     }
-}
-
-/// Where a connection's responses go: straight to the socket, or, once it attached, through the
-/// bounded queue of its writer thread (the stream records share that queue).
-enum Out {
-    Direct(Conn),
-    Queue(SyncSender<Line>),
-}
-
-impl Out {
-    fn send<T: serde::Serialize>(&mut self, value: &T) -> io::Result<()> {
-        match self {
-            Out::Direct(stream) => send(stream, value),
-            Out::Queue(tx) => tx
-                .send(Line {
-                    text: line_of(value),
-                    last: false,
-                })
-                .map_err(|_| io::ErrorKind::BrokenPipe.into()),
-        }
-    }
-}
-
-/// What a connection that attached to a terminal knows about it.
-pub(crate) struct Attachment {
-    stream: Arc<TermStream>,
-    terminal_id: String,
-    client_id: u64,
-    mode: AttachMode,
-}
-
-fn handle_connection(shared: &Arc<Shared>, stream: Conn, role: &Role) {
-    let mut attachment = None;
-    serve_requests(shared, stream, &mut attachment, role);
-    if let Some(a) = attachment {
-        a.stream.detach(a.client_id);
-    }
-}
-
-fn serve_requests(
-    shared: &Arc<Shared>,
-    stream: Conn,
-    attachment: &mut Option<Attachment>,
-    role: &Role,
-) {
-    let mut out = Out::Direct(stream.clone());
-    for line in BufReader::new(stream.clone()).lines() {
-        let Ok(line) = line else { return };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let request = match proto::parse_request(&line) {
-            Ok(r) => r,
-            Err(response) => {
-                if out.send(&response).is_err() {
-                    return;
-                }
-                continue;
-            }
-        };
-        if let Err(refusal) = devices::admit(shared, role, &request.method) {
-            let response = Response::err(Some(&request.id), refusal.code, refusal.message);
-            if out.send(&response).is_err() || refusal.close {
-                return;
-            }
-            continue;
-        }
-        if request.method == "events.subscribe" && attachment.is_none() {
-            // The subscription is registered before the response is sent, so an event caused by
-            // the next request on another connection is never missed.
-            let info: EventsSubscribe = match parsed(&request) {
-                Ok(p) => p,
-                Err((code, message)) => {
-                    let response = Response::err(Some(&request.id), code, message);
-                    if out.send(&response).is_err() {
-                        return;
-                    }
-                    continue;
-                }
-            };
-            let declared = info.client.is_some();
-            let kind = info.client.map_or(ClientKind::Unknown, |c| c.kind);
-            let (tx, rx) = mpsc::channel();
-            let id = shared.add_subscriber(kind, declared, info.run_events, info.confirms, tx);
-            // The client sends nothing more; the end of its side of the connection removes
-            // the subscription, which also ends the loop below.
-            let reader = stream.clone();
-            let watcher = Arc::clone(shared);
-            thread::spawn(move || {
-                let mut sink = [0u8; 256];
-                let mut reader = reader;
-                while matches!(std::io::Read::read(&mut reader, &mut sink), Ok(n) if n > 0) {}
-                watcher.remove_subscriber(id);
-            });
-            let ok = Response::ok(&request.id, json!({ "subscribed": true }));
-            if out.send(&ok).is_err() {
-                return;
-            }
-            // From here the connection only carries events.
-            let mut writer = stream;
-            for event in rx {
-                if send(&mut writer, &event).is_err() {
-                    break;
-                }
-            }
-            shared.remove_subscriber(id);
-            return;
-        }
-        if request.method == "terminal.attach" {
-            // On success the response (with the snapshot) is already queued for the client.
-            match attach(shared, &request, &stream, attachment) {
-                Ok(tx) => out = Out::Queue(tx),
-                Err((code, message)) => {
-                    let response = Response::err(Some(&request.id), code, message);
-                    if out.send(&response).is_err() {
-                        return;
-                    }
-                }
-            }
-            continue;
-        }
-        if request.method == "terminal.detach" {
-            let response = match detach(&request, attachment.as_ref()) {
-                Ok(()) => Response::ok(&request.id, json!({ "detached": true })),
-                Err((code, message)) => Response::err(Some(&request.id), code, message),
-            };
-            let detached = response.error.is_none();
-            // After the answer every handle of the connection is dropped, which closes it; the
-            // caller then detaches (named pipes have no shutdown to wake the client's reader).
-            if out.send(&response).is_err() || detached {
-                return;
-            }
-            continue;
-        }
-        let response = match dispatch(shared, &request, attachment.as_ref()) {
-            Ok(result) => Response::ok(&request.id, result),
-            Err((code, message)) => Response::err(Some(&request.id), code, message),
-        };
-        if out.send(&response).is_err() {
-            return;
-        }
-    }
-}
-
-/// `terminal.detach`: allowed on a connection attached to that terminal.
-fn detach(request: &Request, attachment: Option<&Attachment>) -> Result<(), (ErrorCode, String)> {
-    let p: TerminalDetach = parsed(request)?;
-    match attachment {
-        Some(a) if a.terminal_id == p.terminal_id => Ok(()),
-        _ => Err((
-            ErrorCode::InvalidRequest,
-            format!("this connection is not attached to {}", p.terminal_id),
-        )),
-    }
-}
-
-/// `terminal.attach`: registers the connection with the terminal's stream and starts the writer
-/// thread that owns the socket's write side from now on.
-fn attach(
-    shared: &Arc<Shared>,
-    request: &Request,
-    stream: &Conn,
-    attachment: &mut Option<Attachment>,
-) -> Result<SyncSender<Line>, (ErrorCode, String)> {
-    let p: TerminalAttach = parsed(request)?;
-    if attachment.is_some() {
-        return Err((
-            ErrorCode::InvalidRequest,
-            "this connection is already attached".into(),
-        ));
-    }
-    shared.revive_ended(&p.terminal_id, p.mode);
-    let term = {
-        let inner = lock(&shared.inner);
-        let entry = inner
-            .terminals
-            .iter()
-            .find(|t| t.info.id == p.terminal_id)
-            .ok_or_else(|| not_found("terminal", &p.terminal_id))?;
-        Arc::clone(&entry.stream)
-    };
-    let writer_stream = stream.clone();
-    let (tx, rx) = sync_channel(CLIENT_QUEUE);
-    let link = Arc::new(Link::new());
-    let attached = term.attach(
-        &request.id,
-        p.mode,
-        p.take_over,
-        tx.clone(),
-        Arc::clone(&link),
-    )?;
-    let terminal_id = p.terminal_id.clone();
-    let resyncing = Arc::clone(&term);
-    let client_id = attached.client_id;
-    thread::spawn(move || {
-        write_stream(
-            writer_stream,
-            &rx,
-            &link,
-            &terminal_id,
-            &resyncing,
-            client_id,
-        );
-    });
-    // Only a controller wakes a hibernated agent (ADR 0014); an observer triggers nothing.
-    if attached.mode == AttachMode::Control {
-        shared.controller_attached(&term, &p.terminal_id);
-    }
-    *attachment = Some(Attachment {
-        stream: term,
-        terminal_id: p.terminal_id,
-        client_id: attached.client_id,
-        mode: attached.mode,
-    });
-    Ok(tx)
 }
 
 fn write_line(writer: &mut Conn, text: &str) -> io::Result<()> {
@@ -1100,7 +890,13 @@ fn parsed<T: for<'de> serde::Deserialize<'de>>(
     })
 }
 
-fn dispatch(shared: &Arc<Shared>, request: &Request, ctx: Option<&Attachment>) -> ApiResult {
+fn dispatch(
+    shared: &Arc<Shared>,
+    request: &Request,
+    ctx: Option<&Attachment>,
+    conn: &ConnectionContext,
+) -> ApiResult {
+    conn.check(&request.method)?;
     match request.method.as_str() {
         "ping" => Ok(json!(PingResult {
             version: env!("CARGO_PKG_VERSION").to_string(),

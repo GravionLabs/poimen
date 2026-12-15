@@ -19,53 +19,21 @@ use serde_json::json;
 
 use poimen_client::transport::Conn;
 
+use crate::connection::{ConnectionContext, handle_connection};
+use crate::device_allow::Role;
 use crate::store::{create_private_dir, sync_dir, write_private};
-use crate::{ApiResult, Server, Shared, handle_connection, lock, not_found, now_millis, parsed};
+use crate::{ApiResult, Server, Shared, lock, not_found, now_millis, parsed};
 
 /// The version of `devices.json`; a newer one is not read (and so not overwritten by a pairing).
 const VERSION: u32 = 1;
 
-/// Who sent a request: a connection of the local socket, or one a paired device opened (ADR 0037).
-/// Set when the connection is made and never changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Role {
-    Local,
-    Device { device_id: String },
+/// Whether `role` is a device that is no longer paired: its connection gets nothing more, also
+/// one opened before the revoke.
+pub(crate) fn revoked(shared: &Shared, role: &Role) -> bool {
+    matches!(role, Role::Device { device_id } if !shared.devices.is_paired(device_id))
 }
 
-/// Why a request of a device connection is not dispatched.
-pub(crate) struct Refusal {
-    pub(crate) code: ErrorCode,
-    pub(crate) message: String,
-    /// The device was revoked: the connection ends after the answer.
-    pub(crate) close: bool,
-}
-
-/// What a device connection may not do before its request is dispatched: a revoked device is
-/// refused and its connection closed, and `device.*` is local-only (ADR 0037, "A phone cannot pair
-/// or revoke devices").
-pub(crate) fn admit(shared: &Shared, role: &Role, method: &str) -> Result<(), Refusal> {
-    let Role::Device { device_id } = role else {
-        return Ok(());
-    };
-    if !shared.devices.is_paired(device_id) {
-        return Err(Refusal {
-            code: ErrorCode::NotAllowed,
-            message: format!("device {device_id} is not paired"),
-            close: true,
-        });
-    }
-    if method.starts_with("device.") {
-        return Err(Refusal {
-            code: ErrorCode::NotAllowed,
-            message: format!("{method} is local-only"),
-            close: false,
-        });
-    }
-    Ok(())
-}
-
-/// `device.list`, `device.revoke` and `device.set`; [`admit`] has kept device connections out.
+/// `device.list`, `device.revoke` and `device.set`; `device_allow` keeps device connections out.
 pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
     let devices = &shared.devices;
     match method {
@@ -149,18 +117,41 @@ impl DeviceLink {
     /// Refused when the device is not paired; a revoke shuts the connection down at once.
     pub fn serve(&self, device_id: &str, conn: Conn) -> Result<(), (ErrorCode, String)> {
         let closer = conn.clone();
-        let guard = self.shared.devices.open_session(
+        self.serve_with(
             device_id,
+            conn,
             Box::new(move || {
                 let _ = closer.shutdown();
             }),
-        )?;
+        )
+    }
+
+    /// As [`DeviceLink::serve`], with a connection that a revoke cannot shut down, like a named
+    /// pipe: what then ends its events is the server's own check.
+    #[cfg(test)]
+    pub(crate) fn serve_without_shutdown(
+        &self,
+        device_id: &str,
+        conn: Conn,
+    ) -> Result<(), (ErrorCode, String)> {
+        self.serve_with(device_id, conn, Box::new(|| {}))
+    }
+
+    fn serve_with(
+        &self,
+        device_id: &str,
+        conn: Conn,
+        close: Box<dyn Fn() + Send + Sync>,
+    ) -> Result<(), (ErrorCode, String)> {
+        let guard = self.shared.devices.open_session(device_id, close)?;
         let shared = Arc::clone(&self.shared);
-        let role = Role::Device {
-            device_id: device_id.to_string(),
+        let context = ConnectionContext {
+            role: Role::Device {
+                device_id: device_id.to_string(),
+            },
         };
         std::thread::spawn(move || {
-            handle_connection(&shared, conn, &role);
+            handle_connection(&shared, conn, &context);
             drop(guard);
         });
         Ok(())

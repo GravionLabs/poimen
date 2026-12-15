@@ -12,8 +12,8 @@ edition = "2024"
 default-run = "poimen-app"
 
 [workspace]
-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-link"]
-default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-link"]
+members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
+default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
 
 [workspace.package]
 # The one version of the app and the poimen-* crates; release.yml rewrites this line.
