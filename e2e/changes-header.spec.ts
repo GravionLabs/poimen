@@ -1,4 +1,4 @@
-// The header of the Changes tab: its controls line up (#2042).
+// The header of the Changes tab: its controls line up (#2042), label and branch keep a gap (#2043).
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { startup } from "./fake-base";
 import { expectNoFailures, openFake, openPane } from "./support";
@@ -47,5 +47,15 @@ test("the select buttons of the Changes header are as high as its buttons", asyn
   );
   expect(Math.abs(scope - button)).toBeLessThanOrEqual(1);
   expect(Math.abs(layout - button)).toBeLessThanOrEqual(1);
+  await expectNoFailures(page);
+});
+
+test("the Changes header keeps a gap between Base and the branch", async ({ page }) => {
+  await openFake(page, answers());
+  const header = await openChanges(page);
+
+  const label = (await header.locator(".base .label").boundingBox())!;
+  const ref = (await header.locator(".base .ref").boundingBox())!;
+  expect(ref.x - (label.x + label.width)).toBeGreaterThanOrEqual(2);
   await expectNoFailures(page);
 });
