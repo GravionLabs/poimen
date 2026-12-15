@@ -1,6 +1,6 @@
 # Release flow
 
-Read before you touch the release steps, pre-releases, the Homebrew cask or the changelog.
+Read before you touch the release steps, pre-releases, the Homebrew cask, the AUR package or the changelog.
 
 ## Steps
 
@@ -21,6 +21,11 @@ Read before you touch the release steps, pre-releases, the Homebrew cask or the 
 
 - The cask lives in the tap `GravionLabs/homebrew-tap`; the GravionLabs CI app must be installed there.
 - Only a stable release pushes it; a beta dispatch is the dry run (diff, no push) and an rc gets none.
+
+## AUR package
+
+- `poimen-bin` repackages the `.deb`; only a stable version gets one, because `pkgver` cannot hold a `-`.
+- `.SRCINFO` is written by the script, not by `makepkg --printsrcinfo` (no `makepkg` on the runner); its output was byte-identical to `makepkg --printsrcinfo` in an Arch container (0.60.0), so keep the field order when you add a field.
 
 ## Changelog
 

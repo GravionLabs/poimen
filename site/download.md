@@ -8,7 +8,7 @@ The latest release of poimen, for 64-bit systems. The buttons resolve the instal
 
 <Downloads />
 
-- Linux x64: `.AppImage` (runs anywhere), `.deb` (Debian, Ubuntu) and `.rpm` (Fedora, openSUSE).
+- Linux x64: `.AppImage` (runs anywhere), `.deb` (Debian, Ubuntu) and `.rpm` (Fedora, openSUSE). On Arch Linux: `yay -S poimen-bin` from the AUR.
 - macOS: Apple Silicon (arm64) `.dmg`. There is no Intel build.
 - Windows x64: `.exe` setup and `.msi`. The terminal server runs natively (named pipe, ConPTY); Windows support is new, see the [known limitations](/guide/installation#windows-x64).
 

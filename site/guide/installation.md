@@ -82,6 +82,7 @@ Pick one:
 - **AppImage:** `chmod +x poimen_*_amd64.AppImage && ./poimen_*_amd64.AppImage`. The AppImage's mount moves on every run, so poimen starts a copy of the terminal server from `~/.local/share/poimen-server/bin/<version>/` (`$XDG_DATA_HOME` when set), and the agent hooks call the link `~/.local/share/poimen-server/bin/poimen-server`, which stays valid across restarts and updates.
 - **Debian, Ubuntu:** `sudo apt install ./poimen_*_amd64.deb`
 - **Fedora, openSUSE:** `sudo rpm -i poimen-*.x86_64.rpm` (or `sudo dnf install ./poimen-*.x86_64.rpm`)
+- **Arch Linux:** `yay -S poimen-bin` (or another AUR helper). The AUR package `poimen-bin` installs the `.deb` of the latest stable release after checking its SHA-256; `openssh` is optional, for [remote machines](/guide/remote-machines).
 
 ## Console
 
