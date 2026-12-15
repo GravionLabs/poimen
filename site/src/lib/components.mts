@@ -1,9 +1,9 @@
 /**
- * The pages are plain Markdown and name components as tags (`<Screenshot … />`). Markdown cannot
+ * The pages are plain Markdown and name components as tags (`<Screenshot … />`, `<Video … />`). Markdown cannot
  * render an Astro component, so a tag becomes a placeholder element, and the `MarkdownContent`
  * override renders the component where the placeholder is.
  */
-export const COMPONENTS = ["Screenshot", "Downloads"] as const;
+export const COMPONENTS = ["Screenshot", "Video", "Downloads"] as const;
 export type ComponentName = (typeof COMPONENTS)[number];
 
 export type Part =
