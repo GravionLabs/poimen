@@ -1,11 +1,17 @@
-//! The small tab requests: `tab.rename`, `tab.move`, `tab.resize_split`, `tab.focus` and `tab.close`, and two helpers that
+//! The small tab requests: `tab.create`, `tab.rename`, `tab.move`, `tab.resize_split`, `tab.focus` and `tab.close`, and two helpers that
 //! publish events and drop a terminal that has no leaf.
 
 use serde_json::json;
 
-use poimen_protocol::{TabClose, TabFocus, TabMove, TabRename, TabResizeSplit, TerminalRename};
+use poimen_protocol::{
+    TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TerminalCreate,
+    TerminalRename,
+};
 
-use crate::{ApiResult, Inner, Shared, close_entry, lock, require_name, tab_json, terminal_mut};
+use crate::{
+    ApiResult, Inner, Shared, close_entry, invalid, lock, require_name, running_terminal,
+    spawn_terminal, tab_json, terminal_mut,
+};
 use poimen_protocol::Event;
 
 pub(super) fn tab_rename(shared: &Shared, p: TabRename) -> ApiResult {
@@ -92,4 +98,44 @@ pub(super) fn tab_close(shared: &Shared, p: TabClose) -> ApiResult {
     let (_, events) = inner.layout.remove_tab(&p.tab_id)?;
     shared.apply(&inner, events);
     Ok(json!({}))
+}
+
+/// `tab.create`: a new tab at the end of the space, with the given terminal (moved out of its
+/// tab) or a new one.
+pub(super) fn tab_create(shared: &std::sync::Arc<Shared>, p: TabCreate) -> ApiResult {
+    let name = p.name.as_deref().map(require_name).transpose()?;
+    let mut inner = lock(&shared.inner);
+    inner.layout.space(&p.space_id)?;
+    let mut events = Vec::new();
+    let terminal = match &p.terminal_id {
+        Some(id) => {
+            let terminal = running_terminal(&inner, id)?.clone();
+            if terminal.space_id != p.space_id {
+                return Err(invalid(format!(
+                    "terminal {id} belongs to space {}",
+                    terminal.space_id
+                )));
+            }
+            events.extend(inner.layout.remove_terminal(id));
+            terminal
+        }
+        None => spawn_terminal(
+            shared,
+            &mut inner,
+            TerminalCreate {
+                space_id: p.space_id.clone(),
+                env: p.env.clone(),
+                ..Default::default()
+            },
+        )?,
+    };
+    let tab_id = shared.new_id("tab");
+    let name = name.unwrap_or_else(|| terminal.name.clone());
+    events.extend(
+        inner
+            .layout
+            .add_tab(&p.space_id, tab_id.clone(), name, &terminal.id)?,
+    );
+    shared.apply(&inner, events);
+    Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
 }

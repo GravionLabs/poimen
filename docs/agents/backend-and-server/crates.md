@@ -9,6 +9,7 @@ Read before you move code between the crates or add a path that two installation
   A new such path goes through it.
   `socket_path` ignores a `POIMEN_SOCKET` that is the other channel's default.
 - The wire protocol, including the host protocol, is documented in `docs/protocol.md`.
+- `poimen-link` is shared with the phone app, so it depends on no other poimen crate; `snow` keeps only the x25519, ChaChaPoly and BLAKE2s primitives of the two Noise patterns (fewer crates in a phone build).
 - The Windows pipe transport of `poimen-client` has no I/O timeouts and no `shutdown`.
 - The server has no Windows API crate and reaches Windows functions through system tools (`icacls`, PowerShell).
 

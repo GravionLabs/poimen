@@ -14,6 +14,7 @@ mod attach;
 mod channel;
 mod codec;
 mod confirm;
+mod device;
 mod event;
 pub mod files;
 mod grant;
@@ -40,10 +41,13 @@ mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
 pub use agent_transcript::*;
-pub use attach::{AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalSetDraft};
+pub use attach::{
+    AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalDetach, TerminalSetDraft,
+};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::*;
+pub use device::*;
 pub use event::Event;
 pub use files::{windows_dir_from, write::*};
 pub use grant::{
@@ -331,6 +335,8 @@ pub enum ErrorCode {
     NotController,
     /// The terminal already has a controller and the attach did not ask to take over.
     Conflict,
+    /// The connection may not call the method (a paired device's connection, ADR 0037).
+    NotAllowed,
     Internal,
 }
 
@@ -871,14 +877,6 @@ pub struct TerminalRename {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalClose {
-    pub terminal_id: String,
-}
-
-/// `terminal.detach`: ends the attachment of this connection to `terminal_id`; the server
-/// answers `{"detached": true}` and then closes the connection. For clients that cannot shut
-/// a connection down themselves (named pipes on Windows).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalDetach {
     pub terminal_id: String,
 }
 

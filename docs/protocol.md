@@ -21,7 +21,7 @@ Response: `{"id": "1", "result": {...}}` or `{"id": "1", "error": {"code": "not_
 
 Event: `{"event": "terminal.exited", "data": {...}}`. Lines with an `event` field are events; all others are responses.
 
-Error codes: `parse_error`, `invalid_request`, `unknown_method`, `invalid_params`, `not_found`, `exited` (the terminal's process has exited), `spawn_failed`, `not_controller`, `conflict`, `internal`.
+Error codes: `parse_error`, `invalid_request`, `unknown_method`, `invalid_params`, `not_found`, `exited` (the terminal's process has exited), `spawn_failed`, `not_controller`, `conflict`, `not_allowed` (the connection may not call the method: a paired device's connection, see Paired devices), `internal`.
 
 ## Objects
 
@@ -293,6 +293,18 @@ A run id is one run: it is sent under one `root`, and each `(run, seq)` once als
 - The server keeps a reader per `(terminal_id, follower)`. The first request of a `follower`, one with `restart: true`, one whose `main_entries` differs from the reader's, one after the terminal's session id changed and one after the server lost the reader (it keeps at most 64; a restart loses all) create it: `fresh` is `true` and `updates` start at the beginning of the transcript. Every later request returns only what the files gained since. A client that sees `fresh` where it expected a continuation has already shown the early updates and should start its view over. Readers of terminals that are gone are dropped.
 - `state`: `ok` (followed; `session` names the session of `updates`), `no_agent` (no agent with a readable transcript reported in the terminal, or an unusable session id, or Claude Code without a `cwd`), `missing` (a session is reported but its file is not there yet, or the server has no home; ask again later) or `unreadable` (the file is there but cannot be opened; `reason` says why). Only `ok` has `updates`.
 - Each update is an object with a `kind`: `list` (`agents`: the subagents with `agent_id`, `agent_type`, `description`, `tool_use_id`, `spawn_depth`, `worktree_branch`, `status` `running` or `done`, `started`, `last`), `entries` (`agent_id` and the new messages `entries` of that subagent) or `main` (`calls`: the Skill and Agent calls of the main agent with their results, `tools`: the count of other tool calls, `usage`: one token sample per assistant message, `last_message`: the text of the main agent's last assistant message that has any, cut at 8000 characters, absent while there is none; additive, #979; `last_prompt`: the text of the user's last prompt, absent while there is none; additive, #1370). A request with `main_entries: true` (additive, #1844; absent means off, an older server ignores it) also gets `main_entries`: `entries`, the new messages of the main agent in file order and in the shape of a subagent's (text, thinking, tool use, tool result), without lines that are no conversation (meta lines, sidechains, local command output) and without events of subagents; `fresh`: the list starts over with these entries (the first read, or the file was replaced or truncated; `entries` may be empty then); `truncated`: the first read held more than 500 entries, and only the newest 500 are sent. These are the shapes of the app's `subagents` event; Copilot's log is mapped onto them. Clients treat unknown fields and kinds as absent.
+
+## Paired devices
+
+ADR 0037, #1990. The trust anchors of a paired phone, beside `server.json`: `server-key`, the server's long-term x25519 key pair of the Noise protocol (made by `snow` in the crate `poimen-link`), created on first need; and `devices.json`, `{"version": 1, "devices": [Device]}` with `Device` = `{id, name, public_key, paired_at, last_seen?, allow_approvals}` (`public_key` the device's x25519 key in standard base64, times in epoch ms, `allow_approvals` false unless `device.set` turns it on). Both are written whole (a 0600 temp file in the 0700 directory, then a rename). A `server-key` that cannot be read is an error and is never replaced; a `devices.json` that cannot be read, or has a newer `version`, pairs no device and is not written over (a line in `server.log`). The private key is never in an answer or a log line.
+
+| Method | Params | Result | Notes |
+| --- | --- | --- | --- |
+| `device.list` | none | `{server_public_key, devices: [Device]}` | `server_public_key` in standard base64; creates the key pair when there is none. |
+| `device.revoke` | `id` | `{revoked: true, closed}` | Removes the device and shuts down its open connections at once (`closed` of them); a later connection of it is refused. `not_found` for an id that is not paired. |
+| `device.set` | `id`, `allow_approvals` | `{device}` | Whether the device may approve permission requests of agents. `not_found` for an id that is not paired. |
+
+`device.*` is local-only: a device connection gets `not_allowed` for it. A device connection is opened only by the server's own code (the relay client), never on the socket; each of its requests is checked against the list first, and one of a revoked device gets `not_allowed` and ends the connection. Additive: the protocol version stays 16.
 
 ## Agent scripts
 
