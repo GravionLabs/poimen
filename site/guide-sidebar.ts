@@ -6,6 +6,7 @@ export const guideSidebar = [
       { label: "The poimen window", link: "/guide/" },
       { label: "Installation", link: "/guide/installation" },
       { label: "Getting started", link: "/guide/getting-started" },
+      { label: "poimen compared", link: "/guide/compare" },
     ],
   },
   {
