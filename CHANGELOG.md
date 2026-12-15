@@ -5,10 +5,28 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.62.0] — 2026-12-15
+
+### Documentation
+- Accept ADR 0037 and amend ADR 0008 for paired phones (#1986) (#2026)
+- **launch**: Blog post on terminals that survive restarts (#2022) (#2028)
+- **site**: Comparison page of poimen and other agent managers (#2018) (#2030)
+- Move the README reference into the guide and CONTRIBUTING.md (#2015) (#2031)
+
+
+### Features
+- **site**: Video component and a home page video slot (#2011) (#2027)
+- **scripts**: Generate the PKGBUILD and .SRCINFO of poimen-bin (#2019) (#2029)
+
+
 ## [0.61.0] — 2026-12-15
 
 ### Bug Fixes
 - **preview**: The header actions of a file preview are small icon buttons (#1955) (#1957)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.61.0 [skip ci]
 
 
 ### Features
