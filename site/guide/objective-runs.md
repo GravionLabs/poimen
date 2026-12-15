@@ -2,6 +2,8 @@
 
 An **Objective** is an outcome that spans several repositories. The [GravionLabs skills](https://gravionlabs.github.io/skills/overview) define it and deliver the work with `deliver-loop`, one loop per repository ([delivery](https://gravionlabs.github.io/skills/delivery)). poimen is the **host** of such a run: it gives each loop a pane, collects what the loops report and shows what waits for you. It contains no delivery logic, and the loops also run without it.
 
+An Objective is delivered by one loop per repository: each `deliver-loop` works on the milestone or issues of its own repository, for example `deliver-loop M005` or `deliver-loop 12 15`, and `--watch` keeps it waiting for blockers and new ready issues until you stop it.
+
 Today you (or a lead agent) keep the order between the repositories: start the loop of a repository once what it requires is released. A single command for a whole Objective is planned in the skills and does not exist yet.
 
 ## Before you start
@@ -12,7 +14,7 @@ Today you (or a lead agent) keep the order between the repositories: start the l
 - A loop that writes the `origin` of its run. poimen sets `AGENT_EVENTS_DIR` in its terminals, and it can place a run of that directory in a repository only through `origin`. A loop that follows the variable but writes no `origin` does not show in the Runs view; this is so for the `deliver-loop` of skills 5.16.0. Until your version writes it, start the loop without the variable, so it writes into the repository (macOS and Linux):
 
   ```sh
-  env -u AGENT_EVENTS_DIR deliver-loop --milestone M005
+  env -u AGENT_EVENTS_DIR deliver-loop M005
   ```
 
 ## Several loops: a GitHub App for the sessions
@@ -40,7 +42,7 @@ A loop reads these variables from its environment, so a loop started from poimen
 
 ```sh
 set -a; . ~/.config/gravionlabs/deliver-app.env; set +a
-deliver-loop --milestone M005
+deliver-loop M005
 ```
 
 The wizard can add the first line to `~/.zshrc` instead, so every new shell loads them; a running loop keeps the environment it started with.

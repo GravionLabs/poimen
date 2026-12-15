@@ -10,9 +10,8 @@ export type DeliverTarget =
 /** The values of the dialog (the wire shape of `Request` in `deliver_start.rs`). */
 export interface DeliverRequest {
   target: DeliverTarget;
-  harness?: string;
-  model?: string;
-  max?: number;
+  /** `--watch`: the loop waits for blockers and new ready issues until it is stopped. */
+  watch?: boolean;
 }
 
 /** What `deliver_plan` answers. */
@@ -30,9 +29,6 @@ export type DeliverOutcome =
   | { kind: "ask"; request: TrustRequest }
   | { kind: "declined" }
   | { kind: "missing" };
-
-/** The harnesses the loop knows; an empty choice leaves the loop's default. */
-export const HARNESSES = ["claude", "copilot"] as const;
 
 /** The text the dialog shows when `deliver-loop` is not installed. */
 export const MISSING_TEXT =
@@ -56,34 +52,15 @@ export function targetError(target: DeliverTarget): string | null {
   return ok ? null : "Issue numbers are positive whole numbers.";
 }
 
-/** The `--max` text as a number: empty leaves the default (`undefined`), else a positive integer. */
-export function parseMax(text: string): { ok: true; value?: number } | { ok: false } {
-  const t = text.trim();
-  if (t === "") return { ok: true };
-  if (!/^\d{1,6}$/.test(t) || Number(t) < 1) return { ok: false };
-  return { ok: true, value: Number(t) };
-}
-
 /** "M016" or "#12, #15". */
 export function targetText(target: DeliverTarget): string {
   return target.kind === "milestone" ? target.name : target.numbers.map((n) => `#${n}`).join(", ");
 }
 
-/** The request of the dialog: empty harness, model and max stay out. */
-export function requestOf(
-  target: DeliverTarget,
-  form: { harness: string; model: string; max: string },
-): DeliverRequest | null {
-  const max = parseMax(form.max);
-  if (!max.ok || targetError(target)) return null;
-  const harness = (HARNESSES as readonly string[]).includes(form.harness) ? form.harness : "";
-  const model = form.model.trim();
-  return {
-    target,
-    ...(harness ? { harness } : {}),
-    ...(model ? { model } : {}),
-    ...(max.value === undefined ? {} : { max: max.value }),
-  };
+/** The request of the dialog, else null while the target cannot start; `watch` only when on. */
+export function requestOf(target: DeliverTarget, form: { watch: boolean }): DeliverRequest | null {
+  if (targetError(target)) return null;
+  return { target, ...(form.watch ? { watch: true } : {}) };
 }
 
 /** A start by this action whose terminal may not have written its run file yet. */
