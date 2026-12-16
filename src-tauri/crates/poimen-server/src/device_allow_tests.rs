@@ -146,6 +146,76 @@ fn a_device_may_prompt_an_agent() {
     assert_eq!(answer, json!({ "sent": false, "refused": "no_agent" }));
 }
 
+/// A terminal of the local client whose agent is blocked on a question of `kind`; its id and
+/// the question's.
+fn blocked_on(env: &Env, kind: &str, choices: &[&str]) -> (String, String) {
+    let space = env.local.create_space("s", &env.work()).unwrap();
+    let terminal = env
+        .local
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec![if cfg!(windows) { "cmd.exe" } else { "sh" }.into()]),
+            ..Default::default()
+        })
+        .unwrap();
+    let question = json!({"kind": kind, "text": "Q?", "choices": choices});
+    env.local
+        .request(
+            "terminal.report_agent",
+            json!({"terminal_id": terminal.id, "seq": 1, "status": "blocked",
+                   "agent": "claude", "question": question}),
+        )
+        .unwrap();
+    let listed = env.device.list_terminals(None).unwrap();
+    let id = listed[0]
+        .agent
+        .as_ref()
+        .unwrap()
+        .question
+        .as_ref()
+        .unwrap()
+        .id
+        .clone();
+    (terminal.id, id)
+}
+
+fn answer(env: &Env, terminal: &str, question: &str, choice: &str) -> Result<Value, ClientError> {
+    env.device.request(
+        "agent.answer",
+        json!({"terminal_id": terminal, "question_id": question, "choice": choice}),
+    )
+}
+
+#[test]
+fn a_device_may_answer_a_question_of_the_agent() {
+    let env = Env::start("answer");
+    let (terminal, question) = blocked_on(&env, "question", &["Red", "Green"]);
+    assert_eq!(
+        answer(&env, &terminal, &question, "Green").unwrap(),
+        json!({ "answered": true })
+    );
+}
+
+#[test]
+fn a_permission_request_needs_allow_approvals_on_the_device() {
+    let env = Env::start("approve");
+    let (terminal, question) = blocked_on(&env, "permission", &["allow once", "deny"]);
+    for choice in ["allow once", "deny"] {
+        assert!(
+            refused(answer(&env, &terminal, &question, choice)),
+            "{choice}"
+        );
+    }
+    let device = &env.local.request("device.list", json!({})).unwrap()["devices"][0]["id"];
+    env.local
+        .request("device.set", json!({"id": device, "allow_approvals": true}))
+        .unwrap();
+    assert_eq!(
+        answer(&env, &terminal, &question, "deny").unwrap(),
+        json!({ "answered": true })
+    );
+}
+
 #[test]
 fn a_local_connection_keeps_every_method() {
     let env = Env::start("local");

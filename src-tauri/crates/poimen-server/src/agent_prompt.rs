@@ -65,11 +65,11 @@ fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
 }
 
 /// Whether the terminal may hold unsent input for its agent: a client's draft, or any input
-/// after `since` (the agent's last status change). Any input, not only typed text: a key like
+/// after `since` (the agent's last status change), also in its millisecond, which may be after it. Any input, not only typed text: a key like
 /// up-arrow recalls history into the input box. Also the hibernation's test, whose exit input
 /// would land in it.
 pub(crate) fn unsent_input(entry: &TerminalEntry, since: u64) -> bool {
-    entry.stream.has_draft() || entry.last_input_ms.is_some_and(|input| input > since)
+    entry.stream.has_draft() || entry.last_input_ms.is_some_and(|input| input >= since)
 }
 
 /// Why `text` is no prompt: empty or only whitespace, a control character (ESC, CR, LF, tab, DEL,
@@ -93,7 +93,7 @@ fn check_text(text: &str) -> Result<(), &'static str> {
 }
 
 /// Whether `c` is of Unicode category Cf (format), as of Unicode 15.1.
-fn is_format(c: char) -> bool {
+pub(crate) fn is_format(c: char) -> bool {
     matches!(
         c,
         '\u{ad}'

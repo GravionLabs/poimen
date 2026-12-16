@@ -16,8 +16,7 @@ pub(crate) enum Role {
     Device { device_id: String },
 }
 
-/// Whether a device connection may call `method`. A match, so the list is one place in the code;
-/// add `agent.answer` here once the server has it.
+/// Whether a device connection may call `method`. A match, so the list is one place in the code.
 pub(crate) fn allows(method: &str) -> bool {
     match method {
         // The server's version, for the connection check.
@@ -29,7 +28,10 @@ pub(crate) fn allows(method: &str) -> bool {
         // Status and space events only, see `shows`.
         | "events.subscribe"
         // A prompt for an idle agent, never a command or control characters (`agent_prompt.rs`).
-        | "agent.prompt" => true,
+        | "agent.prompt"
+        // One choice of an agent's open question, typed as one key, never as text; a permission
+        // request only with the device's `allow_approvals` (`agent_answer.rs`).
+        | "agent.answer" => true,
         _ => false,
     }
 }

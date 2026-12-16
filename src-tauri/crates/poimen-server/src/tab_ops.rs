@@ -9,10 +9,10 @@ use poimen_protocol::{
 };
 
 use crate::{
-    ApiResult, Inner, Shared, close_entry, invalid, lock, require_name, running_terminal,
-    spawn_terminal, tab_json, terminal_mut,
+    ApiResult, Inner, Shared, close_entry, invalid, lock, not_found, require_name, spawn_terminal,
+    tab_json, terminal_mut,
 };
-use poimen_protocol::Event;
+use poimen_protocol::{ErrorCode, Event, Terminal, TerminalStatus};
 
 pub(super) fn tab_rename(shared: &Shared, p: TabRename) -> ApiResult {
     let name = require_name(&p.name)?;
@@ -138,4 +138,23 @@ pub(super) fn tab_create(shared: &std::sync::Arc<Shared>, p: TabCreate) -> ApiRe
     );
     shared.apply(&inner, events);
     Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
+}
+
+/// The running terminal `terminal_id`: `not_found`, or `exited` (an exited terminal cannot move or split).
+pub(crate) fn running_terminal<'a>(
+    inner: &'a Inner,
+    terminal_id: &str,
+) -> Result<&'a Terminal, (ErrorCode, String)> {
+    let entry = inner
+        .terminals
+        .iter()
+        .find(|t| t.info.id == terminal_id)
+        .ok_or_else(|| not_found("terminal", terminal_id))?;
+    if entry.info.status == TerminalStatus::Exited {
+        return Err((
+            ErrorCode::Exited,
+            format!("terminal {terminal_id} has exited"),
+        ));
+    }
+    Ok(&entry.info)
 }

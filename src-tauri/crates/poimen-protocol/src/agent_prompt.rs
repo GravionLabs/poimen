@@ -1,6 +1,7 @@
 //! `agent.prompt` (#1988, ADR 0037): the server types a prompt to the agent of a terminal, the one
 //! write a paired phone may make. Text the harness would read as terminal input or a command is
 //! refused with `invalid_params`; the agent's state refuses with [`PromptRefusal`].
+//! `agent.answer` (#1989) answers the open question of an agent with one of its choices.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +35,36 @@ pub enum PromptRefusal {
     NoAgent,
 }
 
+/// `agent.answer`: selects `choice` of the open question `question_id` of the terminal's agent.
+/// Answers [`AgentAnswerResult`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAnswer {
+    pub terminal_id: String,
+    pub question_id: String,
+    pub choice: String,
+}
+
+/// Whether the choice was selected; `refused` says why not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAnswerResult {
+    pub answered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<AnswerRefusal>,
+}
+
+/// Why no answer was typed; nothing was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerRefusal {
+    /// No open question has that id: answered, replaced, or the agent left `blocked`.
+    Stale,
+    /// Input reached the terminal after the question was asked: the screen may show another
+    /// dialog than the question.
+    Draft,
+    /// No agent runs in the terminal (none reported, `gone`, or hibernated).
+    NoAgent,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +88,22 @@ mod tests {
         let params: AgentPrompt =
             serde_json::from_value(json!({"terminal_id": "t1", "text": "hi"})).unwrap();
         assert_eq!(params.text, "hi");
+    }
+
+    #[test]
+    fn the_answer_has_the_documented_shape() {
+        let refused = AgentAnswerResult {
+            answered: false,
+            refused: Some(AnswerRefusal::Stale),
+        };
+        assert_eq!(
+            serde_json::to_value(&refused).unwrap(),
+            json!({"answered": false, "refused": "stale"})
+        );
+        let params: AgentAnswer = serde_json::from_value(
+            json!({"terminal_id": "t1", "question_id": "q1", "choice": "deny"}),
+        )
+        .unwrap();
+        assert_eq!(params.choice, "deny");
     }
 }
