@@ -5,6 +5,33 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.63.0] — 2026-12-16
+
+### Bug Fixes
+- Small buttons of the Changes header have one height and Base keeps its gap (#2042, #2043) (#2048)
+- **mcp**: Prompt_agent submits its prompt to a done Claude Code agent (#2041) (#2058)
+- **build**: Cargo.lock carries the workspace version for poimen-link and poimen-relay
+
+
+### Documentation
+- README as a short landing page (#2016) (#2034)
+
+
+### Features
+- **deliver**: The Deliver dialog starts the new loop (#2033) (#2035)
+- **scripts**: VHS tape of the poimen console with demo agents (#2013) (#2040)
+- **scripts**: Record the app tour on the demo backend with Playwright (#2012) (#2039)
+- **server**: Device connections that may call only a closed list of methods (#1987) (#2045)
+- **relay**: Self-hostable poimen-relay that joins two outbound connections (#1992) (#2044)
+- **github**: Run a gh-aw workflow on the chosen issue or pull request (#1976) (#2047)
+- **server**: Server key, paired device list and revoke (#1990) (#2046)
+- **server**: QR pairing offer with a check code (#1991) (#2051)
+- **server**: Agent.prompt request that refuses commands and control characters (#1988) (#2052)
+- **console**: Poimen devices pair, list and revoke (#1996) (#2054)
+- **app**: Paired devices in the settings: relay, QR pairing, revoke (#1995) (#2055)
+- **server**: Agent questions with choices and agent.answer (#1989) (#2056)
+
+
 ## [0.62.0] — 2026-12-15
 
 ### Documentation
@@ -12,6 +39,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **launch**: Blog post on terminals that survive restarts (#2022) (#2028)
 - **site**: Comparison page of poimen and other agent managers (#2018) (#2030)
 - Move the README reference into the guide and CONTRIBUTING.md (#2015) (#2031)
+- Update CHANGELOG.md for v0.62.0 [skip ci]
 
 
 ### Features
