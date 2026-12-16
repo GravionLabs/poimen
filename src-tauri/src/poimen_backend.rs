@@ -2117,7 +2117,13 @@ mod tests {
         let _ = backend
             .client
             .prompt_agent("t1", "hi", Duration::from_millis(100));
-        assert_eq!(params_of(&log, "terminal.input")["data"], "hi\r");
+        // The Enter is a write of its own, so Claude Code does not take it into a paste (#2041).
+        let typed: Vec<String> = lock(&log)
+            .iter()
+            .filter_map(|l| l.strip_prefix("terminal.input "))
+            .map(|p| serde_json::from_str::<Value>(p).unwrap()["data"].to_string())
+            .collect();
+        assert_eq!(typed, [r#""hi""#, r#""\r""#]);
     }
 
     #[test]
