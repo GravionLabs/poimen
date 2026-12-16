@@ -78,6 +78,23 @@ impl Env {
         Ok(serde_json::from_value(value).unwrap())
     }
 
+    /// Returns once the clock is past the agent's last status change, so input sent next counts
+    /// as after it (both are in milliseconds).
+    fn after_status_change(&self) {
+        let since = self
+            .client
+            .list_terminals(None)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.id == self.terminal)
+            .and_then(|t| t.agent)
+            .and_then(|a| a.status_since)
+            .unwrap();
+        while now_ms() <= since {
+            std::thread::yield_now();
+        }
+    }
+
     /// An observer that has seen `ready`: every later byte of the terminal is the program's echo.
     fn observe(&self) -> Attachment {
         let mut att = self
@@ -92,6 +109,13 @@ impl Env {
         }
         att
     }
+}
+
+fn now_ms() -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    u64::try_from(now.as_millis()).unwrap()
 }
 
 /// The next output of the terminal; other records are skipped.
@@ -198,11 +222,19 @@ fn a_draft_in_the_input_box_refuses_the_prompt_until_the_agent_moves_on() {
     ctl.resize(80, 24).unwrap();
 
     // Typed after `idle`: the prompt and CR would submit `!ls` as a shell command.
+    env.after_status_change();
     ctl.input("!ls").unwrap();
     assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
 
     env.report(2, "working");
     env.report(3, "idle");
+    // A key that is no text (up-arrow) can recall `!ls` from the history into the input box.
+    env.after_status_change();
+    ctl.input("\x1b[A").unwrap();
+    assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
+
+    env.report(4, "working");
+    env.report(5, "idle");
     assert_eq!(
         env.prompt("go").unwrap(),
         AgentPromptResult {
@@ -214,5 +246,5 @@ fn a_draft_in_the_input_box_refuses_the_prompt_until_the_agent_moves_on() {
     while !echoed.contains('\r') {
         echoed.push_str(&output(&mut att));
     }
-    assert_eq!(echoed, "!lsgo\r");
+    assert_eq!(echoed, "!ls\x1b[Ago\r");
 }

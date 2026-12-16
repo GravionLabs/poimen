@@ -52,9 +52,8 @@ fn refusal(entry: &TerminalEntry) -> Option<PromptRefusal> {
     }
 }
 
-/// The terminal's input box holds unsent text: a client's draft, or input typed after the agent's
-/// last status change. The prompt and CR would be appended to it and submit it, and a draft that
-/// starts with `!` or `/` would make the prompt a command.
+/// The terminal's input box holds unsent text: the prompt and CR would be appended to it and
+/// submit it, and a draft that starts with `!` or `/` would make the prompt a command.
 fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
     let since = entry
         .info
@@ -62,8 +61,15 @@ fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
         .as_ref()
         .and_then(|a| a.status_since)
         .unwrap_or(0);
-    let typed = entry.last_typed_ms.is_some_and(|typed| typed > since);
-    (typed || entry.stream.has_draft()).then_some(PromptRefusal::Draft)
+    unsent_input(entry, since).then_some(PromptRefusal::Draft)
+}
+
+/// Whether the terminal may hold unsent input for its agent: a client's draft, or any input
+/// after `since` (the agent's last status change). Any input, not only typed text: a key like
+/// up-arrow recalls history into the input box. Also the hibernation's test, whose exit input
+/// would land in it.
+pub(crate) fn unsent_input(entry: &TerminalEntry, since: u64) -> bool {
+    entry.stream.has_draft() || entry.last_input_ms.is_some_and(|input| input > since)
 }
 
 /// Why `text` is no prompt: empty or only whitespace, a control character (ESC, CR, LF, tab, DEL,
