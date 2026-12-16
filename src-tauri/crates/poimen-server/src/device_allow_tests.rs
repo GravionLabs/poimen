@@ -190,10 +190,17 @@ fn answer(env: &Env, terminal: &str, question: &str, choice: &str) -> Result<Val
 fn a_device_may_answer_a_question_of_the_agent() {
     let env = Env::start("answer");
     let (terminal, question) = blocked_on(&env, "question", &["Red", "Green"]);
+    // Past the device's rights; the shell does not show the dialog, so the answer goes no
+    // further (`tests/agent_answer.rs` draws one).
     assert_eq!(
         answer(&env, &terminal, &question, "Green").unwrap(),
-        json!({ "answered": true })
+        not_on_screen()
     );
+}
+
+/// The result of an answer whose dialog the screen does not show.
+fn not_on_screen() -> Value {
+    json!({ "answered": false, "refused": "stale" })
 }
 
 #[test]
@@ -212,7 +219,7 @@ fn a_permission_request_needs_allow_approvals_on_the_device() {
         .unwrap();
     assert_eq!(
         answer(&env, &terminal, &question, "deny").unwrap(),
-        json!({ "answered": true })
+        not_on_screen()
     );
 }
 

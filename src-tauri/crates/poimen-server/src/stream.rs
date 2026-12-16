@@ -290,6 +290,11 @@ impl TermStream {
         self.lock().emulator.alt_screen()
     }
 
+    /// The rows of the visible screen and its width (`Emulator::screen_text`).
+    pub fn screen_text(&self) -> (Vec<crate::emulator::ScreenRow>, usize) {
+        self.lock().emulator.screen_text()
+    }
+
     /// Whether an attached client holds an unsent prompt draft for this terminal.
     pub fn has_draft(&self) -> bool {
         !self.lock().drafts.is_empty()
