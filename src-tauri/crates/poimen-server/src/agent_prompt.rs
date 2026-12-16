@@ -17,7 +17,7 @@ pub(super) fn agent_prompt(shared: &Shared, p: AgentPrompt) -> ApiResult {
     let writer = {
         let mut inner = lock(&shared.inner);
         let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-        if let Some(refused) = refusal(entry) {
+        if let Some(refused) = refusal(entry).or_else(|| draft(entry)) {
             return Ok(json!(AgentPromptResult {
                 sent: false,
                 refused: Some(refused),
@@ -52,11 +52,33 @@ fn refusal(entry: &TerminalEntry) -> Option<PromptRefusal> {
     }
 }
 
-/// Why `text` is no prompt: a control character (ESC, CR, LF, tab, DEL, C1) would act as keys,
-/// and a leading `!` (shell mode) or `/` (a command) after whitespace is not a prompt.
+/// The terminal's input box holds unsent text: a client's draft, or input typed after the agent's
+/// last status change. The prompt and CR would be appended to it and submit it, and a draft that
+/// starts with `!` or `/` would make the prompt a command.
+fn draft(entry: &TerminalEntry) -> Option<PromptRefusal> {
+    let since = entry
+        .info
+        .agent
+        .as_ref()
+        .and_then(|a| a.status_since)
+        .unwrap_or(0);
+    let typed = entry.last_typed_ms.is_some_and(|typed| typed > since);
+    (typed || entry.stream.has_draft()).then_some(PromptRefusal::Draft)
+}
+
+/// Why `text` is no prompt: empty or only whitespace, a control character (ESC, CR, LF, tab, DEL,
+/// C1) would act as keys, an invisible format character (Unicode category Cf: zero-width, bidi
+/// controls, U+FEFF) can hide a command from a reader or from a harness that trims it, and a
+/// leading `!` (shell mode) or `/` (a command) after whitespace is not a prompt.
 fn check_text(text: &str) -> Result<(), &'static str> {
+    if text.trim().is_empty() {
+        return Err("the prompt must not be empty");
+    }
     if text.chars().any(char::is_control) {
         return Err("the prompt must not contain control characters");
+    }
+    if text.chars().any(is_format) {
+        return Err("the prompt must not contain invisible format characters");
     }
     if text.trim_start().starts_with(['!', '/']) {
         return Err("the prompt must not start with `!` or `/`");
@@ -64,9 +86,58 @@ fn check_text(text: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Whether `c` is of Unicode category Cf (format), as of Unicode 15.1.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::check_text;
+
+    #[test]
+    fn empty_or_whitespace_only_text_is_refused() {
+        for text in ["", " ", "\u{a0}\u{3000}"] {
+            assert!(check_text(text).is_err(), "{text:?} must be refused");
+        }
+    }
+
+    #[test]
+    fn invisible_format_characters_are_refused() {
+        for text in [
+            "\u{feff}/clear",
+            "a\u{200b}b",
+            "a\u{200f}b",
+            "a\u{202e}b",
+            "a\u{2066}b",
+            "a\u{e0041}",
+        ] {
+            assert!(check_text(text).is_err(), "{text:?} must be refused");
+        }
+    }
 
     #[test]
     fn control_characters_are_refused() {
@@ -86,7 +157,7 @@ mod tests {
 
     #[test]
     fn plain_text_with_a_bang_or_slash_inside_is_a_prompt() {
-        for text in ["fix the bug in src/a.rs!", "", "héllo, wörld 🙂"] {
+        for text in ["fix the bug in src/a.rs!", "héllo, wörld 🙂"] {
             assert_eq!(check_text(text), Ok(()), "{text:?}");
         }
     }

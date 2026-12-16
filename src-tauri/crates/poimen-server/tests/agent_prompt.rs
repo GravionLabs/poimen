@@ -178,3 +178,41 @@ fn a_prompt_for_an_unknown_terminal_is_not_found() {
         })
     ));
 }
+
+#[test]
+fn a_draft_in_the_input_box_refuses_the_prompt_until_the_agent_moves_on() {
+    let env = Env::new("draft");
+    env.report(1, "idle");
+    let mut att = env.observe();
+    let mut ctl = env
+        .client
+        .attach(&env.terminal, AttachMode::Control, false)
+        .unwrap();
+    let mut writer = ctl.writer().unwrap();
+
+    writer.set_draft(true).unwrap();
+    // A request awaited on the same connection: the draft before it is set.
+    ctl.resize(80, 24).unwrap();
+    assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
+    writer.set_draft(false).unwrap();
+    ctl.resize(80, 24).unwrap();
+
+    // Typed after `idle`: the prompt and CR would submit `!ls` as a shell command.
+    ctl.input("!ls").unwrap();
+    assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
+
+    env.report(2, "working");
+    env.report(3, "idle");
+    assert_eq!(
+        env.prompt("go").unwrap(),
+        AgentPromptResult {
+            sent: true,
+            refused: None,
+        }
+    );
+    let mut echoed = String::new();
+    while !echoed.contains('\r') {
+        echoed.push_str(&output(&mut att));
+    }
+    assert_eq!(echoed, "!lsgo\r");
+}

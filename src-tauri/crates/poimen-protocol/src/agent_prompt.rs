@@ -28,6 +28,8 @@ pub enum PromptRefusal {
     Working,
     /// The agent waits at a dialog.
     Blocked,
+    /// The input box holds unsent text (a client's draft or typed input) the prompt would submit.
+    Draft,
     /// No agent runs in the terminal (none reported, `gone`, or hibernated).
     NoAgent,
 }
