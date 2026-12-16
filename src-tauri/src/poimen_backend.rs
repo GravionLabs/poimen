@@ -2113,11 +2113,11 @@ mod tests {
     #[test]
     fn a_prompt_to_an_idle_agent_is_typed_with_enter() {
         let (backend, log, _dir) = agent_backend("prompt-idle", Some("idle"));
-        // The fake never reports work, so the wait ends; the text was typed all the same.
+        // The wait ends without work; the text was typed, its Enter as a write of its own (#2041).
         let _ = backend
             .client
             .prompt_agent("t1", "hi", Duration::from_millis(100));
-        assert_eq!(params_of(&log, "terminal.input")["data"], "hi\r");
+        assert_eq!(params_of(&log, "terminal.input")["data"], "hi");
     }
 
     #[test]

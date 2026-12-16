@@ -82,6 +82,29 @@ impl Env {
         path.display().to_string()
     }
 
+    /// A fake agent that reads its terminal unbuffered, like Claude Code, and records each read
+    /// followed by `|`: an Enter read together with the text is a paste to it, not a submit.
+    fn raw_agent(&self) -> String {
+        let hook = env!("CARGO_BIN_EXE_poimen-server");
+        let state = self.dir.join("state");
+        let reads = self.dir.join("reads.log");
+        let script = format!(
+            "#!/bin/sh\nexport POIMEN_STATE_DIR='{}'\nstty -icanon -icrnl -echo min 1 time 0\nprintf '{{\"hook_event_name\":\"SessionStart\",\"session_id\":\"fake-1\"}}' | '{hook}' hook claude\nwhile :; do dd bs=4096 count=1 2>/dev/null >> '{}'; printf '|' >> '{}'; done\n",
+            state.display(),
+            reads.display(),
+            reads.display(),
+        );
+        let path = self.dir.join("raw-agent");
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        path.display().to_string()
+    }
+
+    fn reads(&self) -> String {
+        std::fs::read_to_string(self.dir.join("reads.log")).unwrap_or_default()
+    }
+
     fn prompts(&self) -> String {
         std::fs::read_to_string(self.dir.join("prompts.log")).unwrap_or_default()
     }
@@ -148,6 +171,32 @@ fn start_resolves_with_the_session_start_report_then_a_prompt_reaches_the_agent(
     wait_until(&env, "done after the turn", || {
         status(&client, &id) == Some(AgentStatus::Done)
     });
+}
+
+#[test]
+fn the_enter_of_a_prompt_is_read_apart_from_its_text() {
+    let env = Env::new("submit");
+    let client = env.client();
+    let id = env.terminal(&client);
+    client
+        .start_agent(&id, &env.raw_agent(), &[], LONG)
+        .unwrap();
+
+    // The raw agent never reports a turn, so the prompt stalls; what counts is how it was read.
+    let text = "fix the bug\nin two lines";
+    client
+        .prompt_agent(&id, text, Duration::from_millis(500))
+        .unwrap();
+    wait_until(&env, "the Enter", || env.reads().contains('\r'));
+    let reads = env.reads();
+    assert!(
+        reads
+            .split('|')
+            .filter(|r| r.contains('\r'))
+            .all(|r| r == "\r"),
+        "the Enter came with the text: {reads:?}"
+    );
+    assert_eq!(reads.replace('|', ""), format!("{text}\r"));
 }
 
 #[test]
