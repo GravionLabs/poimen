@@ -59,7 +59,8 @@ pub struct DevicePairOffer {
     pub expires_at: u64,
 }
 
-/// Params of `device.pair.confirm`: add the pending device of the offer, or drop it.
+/// Params of `device.pair.confirm`: add the pending device of the offer, or drop it; a reject
+/// before any device used the offer withdraws the offer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DevicePairConfirm {
     pub offer_id: String,
