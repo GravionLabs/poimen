@@ -20,6 +20,7 @@ use connection::{Attachment, ConnectionContext};
 pub mod copilot;
 mod create;
 mod device_allow;
+mod devices;
 mod emulator;
 mod file_write;
 mod finished;
@@ -86,6 +87,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use typing::{Kind, Typing, type_commands};
 
+pub use devices::DeviceLink;
 use emulator::Colors;
 use poimen_core::agent_events::{self, RepoCache};
 use poimen_core::repos;
@@ -93,7 +95,7 @@ use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceApplyLayout,
     SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList,
-    TabCreate, TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
     TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
@@ -481,6 +483,8 @@ pub(crate) struct Shared {
     server_lock: Mutex<Option<std::fs::File>>,
     /// The `.agents/scripts/` watches of `scripts.list`, by repository root (#1097).
     script_watches: scripts::Watches,
+    /// The server key, the paired devices and their sessions (ADR 0037).
+    devices: Arc<devices::Devices>,
 }
 
 impl Shared {
@@ -753,6 +757,9 @@ impl Server {
             events_dir: Mutex::new(agent_events::shared_dir_here()),
             transcripts: Mutex::default(),
             finished: finished::Finished::load(&config.state_file),
+            devices: Arc::new(devices::Devices::load(&config.state_file, |m| {
+                log::line(&log_file, "devices", m);
+            })),
             limits: limits::Limits::load(&config.state_file),
             confirms: confirm::Confirms::default(),
             next_id: AtomicU64::new(next_id),
@@ -906,6 +913,7 @@ fn dispatch(
         "run.command" => runs::run_command(shared, parsed(request)?),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
+        m if m.starts_with("device.") => devices::dispatch(m, shared, request),
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
         "worktree.create" => worktree_create(shared, parsed(request)?),
         "worktree.cleanup" => worktree_cleanup(shared, parsed(request)?),
@@ -932,7 +940,7 @@ fn dispatch(
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
         "terminal.close" => terminal_close(shared, parsed(request)?),
-        "tab.create" => tab_create(shared, parsed(request)?),
+        "tab.create" => tab_ops::tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
         "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
         "tab.move" => tab_ops::tab_move(shared, parsed(request)?),
@@ -1668,46 +1676,6 @@ fn running_terminal<'a>(
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {
     json!(inner.layout.tab(tab_id).ok())
-}
-
-/// `tab.create`: a new tab at the end of the space, with the given terminal (moved out of its
-/// tab) or a new one.
-fn tab_create(shared: &Arc<Shared>, p: TabCreate) -> ApiResult {
-    let name = p.name.as_deref().map(require_name).transpose()?;
-    let mut inner = lock(&shared.inner);
-    inner.layout.space(&p.space_id)?;
-    let mut events = Vec::new();
-    let terminal = match &p.terminal_id {
-        Some(id) => {
-            let terminal = running_terminal(&inner, id)?.clone();
-            if terminal.space_id != p.space_id {
-                return Err(invalid(format!(
-                    "terminal {id} belongs to space {}",
-                    terminal.space_id
-                )));
-            }
-            events.extend(inner.layout.remove_terminal(id));
-            terminal
-        }
-        None => spawn_terminal(
-            shared,
-            &mut inner,
-            TerminalCreate {
-                space_id: p.space_id.clone(),
-                env: p.env.clone(),
-                ..Default::default()
-            },
-        )?,
-    };
-    let tab_id = shared.new_id("tab");
-    let name = name.unwrap_or_else(|| terminal.name.clone());
-    events.extend(
-        inner
-            .layout
-            .add_tab(&p.space_id, tab_id.clone(), name, &terminal.id)?,
-    );
-    shared.apply(&inner, events);
-    Ok(json!({ "tab": tab_json(&inner, &tab_id), "terminal": terminal }))
 }
 
 fn now_millis() -> u64 {

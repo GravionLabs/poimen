@@ -41,6 +41,16 @@ test("the relay selects only itself: no crate depends on it", () => {
   assert.deepEqual(sel("src-tauri/crates/poimen-relay/src/lib.rs").crates, ["poimen-relay"]);
 });
 
+test("the link selects itself and the server with its dependents", () => {
+  assert.deepEqual(sel("src-tauri/crates/poimen-link/src/lib.rs").crates, [
+    "poimen-app",
+    "poimen-console",
+    "poimen-link",
+    "poimen-pty-host",
+    "poimen-server",
+  ]);
+});
+
 test("the app crate selects only itself", () => {
   assert.deepEqual(sel("src-tauri/src/lib.rs").crates, ["poimen-app"]);
 });
@@ -54,6 +64,7 @@ test("Cargo.lock, the toolchain and the workflow select every crate", () => {
         "poimen-client",
         "poimen-console",
         "poimen-core",
+        "poimen-link",
         "poimen-protocol",
         "poimen-pty-host",
         "poimen-relay",

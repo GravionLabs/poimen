@@ -4,14 +4,16 @@
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use poimen_client::transport::{Conn, Listener};
 use poimen_client::{Client, ClientError};
 use poimen_protocol::{ClientInfo, ClientKind, ErrorCode, Event, EventsSubscribe, TerminalCreate};
-use serde_json::json;
+use serde_json::{Value, json};
 use server_dir::ServerDir;
 
 use super::{allows, shows};
@@ -222,4 +224,59 @@ fn the_list_holds_only_reads_and_no_terminal_output() {
         data: String::new(),
     };
     assert!(!shows(&output));
+}
+
+/// The next line on a raw device connection.
+fn line(conn: &Conn) -> Value {
+    let mut text = String::new();
+    let read = BufReader::new(conn).read_line(&mut text).unwrap();
+    assert!(read > 0, "the connection ended");
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn a_revoke_ends_the_events_of_a_device_connection_without_a_shutdown() {
+    // Served without a shutdown, like a named pipe: what ends its events is the server's check.
+    let dir = ServerDir::new("poimen-revoke-");
+    let config = Config {
+        socket: dir.join("run").join("server.sock"),
+        state_file: dir.join("state").join("server.json"),
+        history_dir: dir.join("state").join("history"),
+        scrollback: 1000,
+        home: None,
+        pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+    };
+    let server = Server::bind(config.clone()).unwrap();
+    let link = server.devices();
+    dir.serve(server);
+    let local = Client::new(&config.socket);
+    let key = poimen_link::StaticKey::generate().unwrap();
+    let phone = link.pair("phone", key.public()).unwrap();
+    let socket = dir.join("run").join("device.sock");
+    let listener = Listener::bind(&socket).unwrap();
+    let conn = Conn::connect(&socket).unwrap();
+    // The safety net of the reads below (Unix; named pipes have no timeouts).
+    conn.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    link.serve_without_shutdown(&phone.id, listener.accept().unwrap())
+        .unwrap_or_else(|(_, m)| panic!("{m}"));
+    (&conn)
+        .write_all(b"{\"id\":\"1\",\"method\":\"events.subscribe\",\"params\":{}}\n")
+        .unwrap();
+    assert_eq!(line(&conn)["result"], json!({ "subscribed": true }));
+    let work = dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let cwd = work.display().to_string();
+    local.create_space("before", &cwd).unwrap();
+    assert_eq!(line(&conn)["event"], json!("space.created"));
+
+    local
+        .request("device.revoke", json!({ "id": phone.id }))
+        .unwrap();
+    local.create_space("after", &cwd).unwrap();
+
+    // The space created after the revoke never comes: the last line says why the events end.
+    let last = line(&conn);
+    assert_eq!(last["error"]["code"], json!("not_allowed"), "{last}");
+    assert_eq!(last["id"], Value::Null, "{last}");
 }

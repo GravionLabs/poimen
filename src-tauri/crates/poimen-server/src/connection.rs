@@ -84,6 +84,15 @@ fn serve_requests(
                 continue;
             }
         };
+        // A revoked device gets nothing more, also on a connection opened before the revoke.
+        if devices::revoked(shared, &conn.role) {
+            let _ = out.send(&Response::err(
+                Some(&request.id),
+                ErrorCode::NotAllowed,
+                "this device is not paired",
+            ));
+            return;
+        }
         // Before every other branch: a device connection never reaches a method outside its list.
         if let Err((code, message)) = conn.check(&request.method) {
             if let Role::Device { device_id } = &conn.role {
@@ -139,6 +148,23 @@ fn serve_requests(
                 while matches!(std::io::Read::read(&mut reader, &mut sink), Ok(n) if n > 0) {}
                 watcher.remove_subscriber(id);
             });
+            // A revoke ends the subscription at once, also where the transport has no shutdown
+            // (named pipes); a device revoked meanwhile is refused here.
+            let _revoke = match &conn.role {
+                Role::Device { device_id } => {
+                    let remover = Arc::clone(shared);
+                    let ends = Box::new(move || remover.remove_subscriber(id));
+                    match shared.devices.open_session(device_id, ends) {
+                        Ok(guard) => Some(guard),
+                        Err((code, message)) => {
+                            shared.remove_subscriber(id);
+                            let _ = out.send(&Response::err(Some(&request.id), code, message));
+                            return;
+                        }
+                    }
+                }
+                Role::Local => None,
+            };
             let ok = Response::ok(&request.id, json!({ "subscribed": true }));
             if out.send(&ok).is_err() {
                 return;
@@ -146,7 +172,8 @@ fn serve_requests(
             // From here the connection only carries events.
             let mut writer = stream;
             for event in rx {
-                if device && !device_allow::shows(&event) {
+                if device && (devices::revoked(shared, &conn.role) || !device_allow::shows(&event))
+                {
                     continue;
                 }
                 if send(&mut writer, &event).is_err() {
@@ -154,6 +181,13 @@ fn serve_requests(
                 }
             }
             shared.remove_subscriber(id);
+            if devices::revoked(shared, &conn.role) {
+                // The last line: why the events end (a response without an id).
+                let _ = send(
+                    &mut writer,
+                    &Response::err(None, ErrorCode::NotAllowed, "this device is not paired"),
+                );
+            }
             return;
         }
         if request.method == "terminal.attach" {
@@ -269,23 +303,21 @@ fn attach(
 }
 
 impl Server {
-    /// Serves the connections of a second socket at `socket` as the device `device_id`'s
-    /// (`device_allow.rs`), beside the local socket. Only tests open a device connection.
+    /// Pairs a device named `name` and serves the connections of a second socket at `socket` as
+    /// its own (`device_allow.rs`), beside the local socket; returns its id. Only tests open a
+    /// device connection on a socket.
     #[cfg(test)]
-    pub(crate) fn serve_devices_at(&self, socket: &Path, device_id: &str) -> io::Result<()> {
+    pub(crate) fn serve_devices_at(&self, socket: &Path, name: &str) -> io::Result<String> {
         let listener = Listener::bind(socket)?;
-        let shared = Arc::clone(&self.shared);
-        let conn = ConnectionContext {
-            role: device_allow::Role::Device {
-                device_id: device_id.to_owned(),
-            },
-        };
+        let link = self.devices();
+        let key = poimen_link::StaticKey::generate().map_err(io::Error::other)?;
+        let device_id = link.pair(name, key.public())?.id;
+        let id = device_id.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (shared, conn) = (Arc::clone(&shared), conn.clone());
-                thread::spawn(move || connection::handle_connection(&shared, stream, &conn));
+                let _ = link.serve(&id, stream);
             }
         });
-        Ok(())
+        Ok(device_id)
     }
 }

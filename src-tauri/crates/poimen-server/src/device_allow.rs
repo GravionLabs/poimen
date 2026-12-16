@@ -13,13 +13,6 @@ pub(crate) enum Role {
     /// The local socket: the app, the console, hooks and `poimen mcp`.
     Local,
     /// A paired device: only the methods of [`allows`].
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the relay client opens device connections (ADR 0037)"
-        )
-    )]
     Device { device_id: String },
 }
 
