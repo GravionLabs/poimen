@@ -1,0 +1,23 @@
+[package]
+name = "poimen-link"
+version.workspace = true
+description = "Keys and the end-to-end channel between poimen-server and a paired phone (ADR 0037)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The Noise protocol of ADR 0037 (`XXpsk` for pairing, `IK` for sessions) and its x25519 keys.
+# Only the primitives of the two patterns below (`lib.rs`): x25519, ChaChaPoly, BLAKE2s.
+snow = { version = "0.10", default-features = false, features = ["std", "use-curve25519", "use-chacha20poly1305", "use-blake2", "use-getrandom"] }
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

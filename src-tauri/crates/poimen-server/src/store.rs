@@ -439,7 +439,7 @@ pub(crate) fn save(
 }
 
 /// Syncs the directory so the renames survive a power loss (Unix; Windows has no such call).
-fn sync_dir(dir: Option<&Path>) {
+pub(crate) fn sync_dir(dir: Option<&Path>) {
     #[cfg(unix)]
     if let Some(dir) = dir.map(|d| {
         if d.as_os_str().is_empty() {

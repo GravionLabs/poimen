@@ -1,4 +1,4 @@
-//! The attach types of `terminal.attach`.
+//! The attach types of `terminal.attach` and `terminal.detach`.
 
 use serde::{Deserialize, Serialize};
 
@@ -60,4 +60,12 @@ pub enum DetachReason {
 pub struct TerminalSetDraft {
     pub terminal_id: String,
     pub draft: bool,
+}
+
+/// `terminal.detach`: ends the attachment of this connection to `terminal_id`; the server
+/// answers `{"detached": true}` and then closes the connection. For clients that cannot shut
+/// a connection down themselves (named pipes on Windows).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalDetach {
+    pub terminal_id: String,
 }

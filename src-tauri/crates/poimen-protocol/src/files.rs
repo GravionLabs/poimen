@@ -1,7 +1,7 @@
 //! Files of `poimen-server`: where its state directory is (`server.json`, the logs) and the time
 //! stamps of the log lines.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{Channel, windows_dir_name};
@@ -72,6 +72,16 @@ pub fn state_file_path() -> PathBuf {
             channel,
         )
     }
+}
+
+/// The server's static key of ADR 0037, next to `state_file` (`server.json`).
+pub fn server_key_file(state_file: &Path) -> PathBuf {
+    state_file.with_file_name("server-key")
+}
+
+/// The paired devices of ADR 0037, next to `state_file` (`server.json`).
+pub fn devices_file(state_file: &Path) -> PathBuf {
+    state_file.with_file_name("devices.json")
 }
 
 /// The Windows [`state_file_path`] with the environment passed in; empty values count as unset.

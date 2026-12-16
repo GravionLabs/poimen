@@ -14,6 +14,7 @@ mod attach;
 mod channel;
 mod codec;
 mod confirm;
+mod device;
 mod error_code;
 mod event;
 pub mod files;
@@ -41,10 +42,13 @@ mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
 pub use agent_transcript::*;
-pub use attach::{AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalSetDraft};
+pub use attach::{
+    AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalDetach, TerminalSetDraft,
+};
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
 pub use confirm::*;
+pub use device::*;
 pub use error_code::ErrorCode;
 pub use event::Event;
 pub use files::{windows_dir_from, write::*};
@@ -849,14 +853,6 @@ pub struct TerminalRename {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalClose {
-    pub terminal_id: String,
-}
-
-/// `terminal.detach`: ends the attachment of this connection to `terminal_id`; the server
-/// answers `{"detached": true}` and then closes the connection. For clients that cannot shut
-/// a connection down themselves (named pipes on Windows).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalDetach {
     pub terminal_id: String,
 }
 

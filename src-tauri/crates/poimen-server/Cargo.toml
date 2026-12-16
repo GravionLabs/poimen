@@ -21,6 +21,8 @@ alacritty_terminal = "0.26.0"
 base64 = "0.23"
 poimen-client = { path = "../poimen-client" }
 poimen-core = { path = "../poimen-core" }
+# The server key and the device keys of ADR 0037.
+poimen-link = { path = "../poimen-link" }
 poimen-protocol = { path = "../poimen-protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
