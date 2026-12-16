@@ -11,7 +11,8 @@ use poimen_protocol::{
 };
 use serde_json::{Value, json};
 
-use crate::{ApiResult, Shared, lock, repos, space_close};
+use crate::space_ops::space_close;
+use crate::{ApiResult, Shared, lock, repos};
 
 /// `worktree.create` (#282): `task_worktree` of #190 through `poimen_core::worktree`, with the
 /// task modes of the user config and the trusted project file.

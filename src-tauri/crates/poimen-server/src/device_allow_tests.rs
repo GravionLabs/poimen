@@ -124,6 +124,29 @@ fn a_device_gets_the_listed_reads() {
 }
 
 #[test]
+fn a_device_may_prompt_an_agent() {
+    let env = Env::start("prompt");
+    let space = env.local.create_space("s", &env.work()).unwrap();
+    let terminal = env
+        .local
+        .create_terminal(&TerminalCreate {
+            space_id: space.id,
+            command: Some(vec![if cfg!(windows) { "cmd.exe" } else { "sh" }.into()]),
+            ..Default::default()
+        })
+        .unwrap();
+    // It reaches the request: the terminal has no agent, so nothing is typed.
+    let answer = env
+        .device
+        .request(
+            "agent.prompt",
+            json!({ "terminal_id": terminal.id, "text": "hello" }),
+        )
+        .unwrap();
+    assert_eq!(answer, json!({ "sent": false, "refused": "no_agent" }));
+}
+
+#[test]
 fn a_local_connection_keeps_every_method() {
     let env = Env::start("local");
     // An unknown method stays unknown_method on the local socket.

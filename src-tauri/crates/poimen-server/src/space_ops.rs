@@ -1,13 +1,35 @@
-//! The small space requests: `space.rename` and `space.set_status` (#1374, ADR 0028), and the
-//! rank of a space within its board lane.
+//! The small space requests: `space.rename`, `space.set_status` (#1374, ADR 0028) and
+//! `space.close`, and the rank of a space within its board lane.
 
 use serde_json::json;
 
 use poimen_protocol::{
-    ErrorCode, Event, Space, SpaceCreate, SpaceRename, SpaceRepo, SpaceSetStatus, is_lane_id,
+    ErrorCode, Event, Space, SpaceClose, SpaceCreate, SpaceRename, SpaceRepo, SpaceSetStatus,
+    is_lane_id,
 };
 
-use crate::{ApiResult, Inner, Shared, lock, not_found, require_name};
+use crate::{ApiResult, Inner, Shared, close_entry, lock, not_found, require_name};
+
+/// `space.close`: ends the space's terminals and removes it with its tabs.
+pub(crate) fn space_close(shared: &Shared, p: SpaceClose) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    inner.layout.space(&p.space_id)?;
+    let (closing, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.terminals)
+        .into_iter()
+        .partition(|t| t.info.space_id == p.space_id);
+    inner.terminals = keep;
+    for entry in closing {
+        close_entry(shared, entry);
+    }
+    for event in inner.layout.remove_space(&p.space_id)? {
+        shared.publish(event);
+    }
+    shared.persist(&inner);
+    shared.publish(Event::SpaceClosed {
+        space_id: p.space_id,
+    });
+    Ok(json!({}))
+}
 
 /// The distance between two neighbors of a lane after a renumbering.
 const GAP: u64 = 1024;

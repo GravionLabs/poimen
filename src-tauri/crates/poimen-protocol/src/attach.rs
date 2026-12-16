@@ -1,4 +1,4 @@
-//! The attach types of `terminal.attach` and `terminal.detach`.
+//! The attach types of `terminal.attach` and `terminal.detach`, and the input and size of a terminal.
 
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,21 @@ pub enum DetachReason {
 pub struct TerminalSetDraft {
     pub terminal_id: String,
     pub draft: bool,
+}
+
+/// `terminal.input`: bytes for the terminal of a controller or an unattached connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalInput {
+    pub terminal_id: String,
+    /// Written to the terminal as is (UTF-8).
+    pub data: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalResize {
+    pub terminal_id: String,
+    pub cols: u16,
+    pub rows: u16,
 }
 
 /// `terminal.detach`: ends the attachment of this connection to `terminal_id`; the server
