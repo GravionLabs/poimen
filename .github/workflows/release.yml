@@ -327,7 +327,9 @@ jobs:
   # poimen-server (with the poimen-pty-host it starts its terminals in, the agent-scripts runner a script pane runs,
   # ADR 0019, and the poimen console, #1018) for Linux hosts reached over SSH
   # (`poimen-server stdio`, #278): static musl binaries, so no glibc version matters, attached as
-  # poimen-server-<version>-<target>.tar.gz. A beta has no release: workflow artifacts.
+  # poimen-server-<version>-<target>.tar.gz. The self-hosted poimen-relay is attached next to it as
+  # poimen-relay-<version>-<target>.tar.gz; the app never installs it, so it carries no channel suffix.
+  # A beta has no release: workflow artifacts.
   server-linux:
     name: Server ${{ matrix.target }}
     needs: [test, release, prerelease]
@@ -355,7 +357,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y musl-tools
           rustup target add "${{ matrix.target }}"
           cd src-tauri
-          cargo build --release --locked -p poimen-server -p poimen-pty-host -p poimen-console --target "${{ matrix.target }}"
+          cargo build --release --locked -p poimen-server -p poimen-pty-host -p poimen-console -p poimen-relay --target "${{ matrix.target }}"
           # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
           cargo build --release --locked -p agent-scripts --bin agent-scripts --target "${{ matrix.target }}"
 
@@ -376,13 +378,19 @@ jobs:
             files+=("$bin$suffix")
           done
           tar -C "$stage" -czf "dist/$name.tar.gz" "${files[@]}"
+          relay="poimen-relay-${VERSION:-$GITHUB_SHA}-${{ matrix.target }}"
+          tar -C "$release" -czf "dist/$relay.tar.gz" poimen-relay
           # The binaries must be static (no glibc) and report their versions and protocols.
-          file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts" "$release/poimen"
+          file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts" "$release/poimen" "$release/poimen-relay"
           "$release/poimen-server" --version
           "$release/poimen-pty-host" --version
           "$release/agent-scripts" --version
           "$release/poimen" --version
+          # The relay has no --version: --help prints its usage and exits with 2, which shows that the binary starts.
+          code=0; "$release/poimen-relay" --help || code=$?
+          [ "$code" -eq 2 ]
           tar -tzf "dist/$name.tar.gz"
+          tar -tzf "dist/$relay.tar.gz"
 
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
