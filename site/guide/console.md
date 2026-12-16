@@ -223,6 +223,21 @@ poimen limits --json | jq -e '.accounts[] | select(.account == "default") | .gat
 
 `gated` is `"unknown"` without a reading from the last 30 minutes. The server reads an account while one of its agents runs or the app or the TUI is open. It reads this machine only (no `--machine`).
 
+### `poimen devices`
+
+```sh
+poimen devices pair [--relay <url>]
+poimen devices list [--json]
+poimen devices revoke <id|name>
+poimen devices approvals <id|name> on|off
+```
+
+The phones paired with the server of this machine, for a machine without the app. `pair` prints a QR code and the offer as a URI, waits up to 5 minutes for the phone, then shows its name and a check code and asks `[y/N]`: compare the code with the one on the phone and type `y`; any other answer rejects the phone. The offer holds a one-time secret, so do not share it. The relay is `relay.url` in `config.json`, or `--relay`.
+
+`revoke` unpairs a phone and ends its connections. `approvals` sets whether a phone may approve permission requests of an agent; it is off for a new phone. A name that several phones share is refused, use the id from `list`.
+
+These commands work on the local server only and refuse `--machine`; on a remote machine run them over ssh (`ssh -t host poimen devices pair`).
+
 ### `poimen status`
 
 ```sh

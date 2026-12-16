@@ -161,6 +161,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Ok(Command::Devices(c)) => devices(&c, &target),
         Ok(Command::Request(r)) => {
             let client = target.client();
             match commands::run(&client, &r, commands::PROMPT_WAIT, &mut std::io::stdout()) {
@@ -174,6 +175,25 @@ fn main() -> ExitCode {
         Err(e) => {
             poimen_console::note!("poimen: {e}\n{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// `poimen devices`: the answer to the question of `pair` comes from stdin.
+fn devices(command: &cli::DevicesCommand, target: &Target) -> ExitCode {
+    let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
+    let result = poimen_console::devices::run(
+        &target.client(),
+        home.as_deref(),
+        command,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+    );
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(commands::Failure(m)) => {
+            poimen_console::note!("poimen: {m}");
+            ExitCode::FAILURE
         }
     }
 }
