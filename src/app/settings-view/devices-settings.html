@@ -1,0 +1,294 @@
+<section aria-label="Phones">
+  <p class="hint">
+    A phone with the poimen app reaches this computer's server through a relay you host. The relay
+    sees only encrypted traffic. Pairing and the list below are for this computer only.
+  </p>
+  <div class="fields">
+    <hx-field class="field grow relay" label="Relay URL" [error]="relayError()">
+      <input
+        hx-input
+        size="small"
+        type="text"
+        class="relay-url"
+        placeholder="wss://relay.example.com"
+        spellcheck="false"
+        autocomplete="off"
+        [value]="store.relayUrl() ?? ''"
+        (change)="saveRelay($event)"
+      />
+    </hx-field>
+  </div>
+
+  <h2>Pair a phone</h2>
+  @if (store.request(); as request) {
+    <div class="pairing request" role="group" aria-label="Pairing request">
+      <p>
+        <strong>{{ request.name }}</strong> wants to pair. Confirm only if the phone shows this
+        code:
+      </p>
+      <p class="check-code" aria-label="Check code">
+        {{ groupedCode(request.checkCode) }}
+      </p>
+      <div class="actions">
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          class="reject"
+          [disabled]="answering()"
+          (click)="answer(false)"
+        >
+          Reject
+        </button>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          class="confirm"
+          [disabled]="answering()"
+          [loading]="answering()"
+          (click)="answer(true)"
+        >
+          Confirm
+        </button>
+      </div>
+    </div>
+  } @else if (store.offer(); as offer) {
+    <div class="pairing offer" role="group" aria-label="Pairing offer">
+      @if (expired()) {
+        <p class="expired">The code expired before a phone used it.</p>
+        <div class="actions">
+          <button
+            type="button"
+            hx-button
+            size="small"
+            variant="text"
+            severity="secondary"
+            class="cancel-pairing"
+            (click)="store.cancelPairing()"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            hx-button
+            size="small"
+            class="new-code"
+            [disabled]="starting()"
+            [loading]="starting()"
+            (click)="pair()"
+          >
+            New code
+          </button>
+        </div>
+      } @else {
+        @if (qr(); as code) {
+          <svg
+            class="qr"
+            role="img"
+            aria-label="QR code of the pairing offer"
+            [attr.viewBox]="'-4 -4 ' + (code.size + 8) + ' ' + (code.size + 8)"
+            shape-rendering="crispEdges"
+          >
+            <rect
+              x="-4"
+              y="-4"
+              [attr.width]="code.size + 8"
+              [attr.height]="code.size + 8"
+              fill="white"
+            />
+            <path [attr.d]="code.path" fill="black" />
+          </svg>
+        }
+        <p class="hint">
+          Scan the code with the poimen app on the phone. It works once and expires in
+          <span class="countdown">{{ countdown() }}</span
+          >.
+        </p>
+        <p class="hint waiting" role="status">Waiting for the phone…</p>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="text"
+          severity="secondary"
+          class="cancel-pairing"
+          (click)="store.cancelPairing()"
+        >
+          Cancel
+        </button>
+      }
+    </div>
+  } @else {
+    <div class="toolbar-row">
+      <button
+        type="button"
+        hx-button
+        size="small"
+        class="pair"
+        [disabled]="!store.relayUrl() || starting()"
+        [loading]="starting()"
+        (click)="pair()"
+      >
+        Pair a phone
+      </button>
+      @if (!store.relayUrl()) {
+        <span class="hint">Set the relay URL first.</span>
+      }
+    </div>
+  }
+  @if (pairError(); as e) {
+    <hx-message class="error pair-error" severity="error" size="small">{{ e }}</hx-message>
+  }
+  @if (paired(); as text) {
+    <p class="hint paired" role="status">{{ text }}</p>
+  }
+
+  <h2>Paired phones</h2>
+  @if (store.loadError(); as e) {
+    <hx-message class="error load-error" severity="error" size="small"
+      >The paired phones could not be read: {{ e }}</hx-message
+    >
+    <button
+      type="button"
+      hx-button
+      size="small"
+      variant="outlined"
+      severity="secondary"
+      class="retry"
+      (click)="store.refresh()"
+    >
+      Retry
+    </button>
+  } @else if (store.loading() && store.devices().length === 0) {
+    <p class="hint loading" role="status">Reading the paired phones…</p>
+  } @else if (store.devices().length === 0) {
+    <p class="hint empty">No phone is paired. Set the relay URL, then pair a phone.</p>
+  } @else {
+    <ul class="rows" aria-label="Paired phones">
+      @for (d of store.devices(); track d.id) {
+        <li class="row-item device" [attr.data-id]="d.id">
+          <div class="grow">
+            <strong class="name">{{ d.name }}</strong>
+            <div class="hint meta">
+              Paired {{ date(d.pairedAt) }} · Last seen {{ date(d.lastSeen) }}
+            </div>
+          </div>
+          <label class="check approvals">
+            <input
+              hx-switch
+              type="checkbox"
+              class="approvals-switch"
+              [checked]="d.allowApprovals"
+              (click)="askApprovals(d, $event)"
+            />
+            May approve permission requests
+          </label>
+          <button
+            type="button"
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="danger"
+            class="revoke"
+            [attr.aria-label]="'Revoke ' + d.name"
+            (click)="askRevoke(d)"
+          >
+            Revoke
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  @if (revoking(); as d) {
+    <app-dialog-shell
+      size="sm"
+      heading="Revoke phone?"
+      [alert]="true"
+      [cancelDefault]="true"
+      (cancelled)="revoking.set(null)"
+    >
+      <p class="hint">
+        Revoke <strong>{{ d.name }}</strong
+        >? It loses access at once and its open connection ends. To use it again, pair it with a new
+        code.
+      </p>
+      @if (revokeError(); as e) {
+        <hx-message class="error" severity="error" size="small">{{ e }}</hx-message>
+      }
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          class="cancel"
+          (click)="revoking.set(null)"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          hx-button
+          severity="danger"
+          class="confirm-revoke"
+          [disabled]="busy()"
+          [loading]="busy()"
+          (click)="confirmRevoke(d)"
+        >
+          Revoke
+        </button>
+      </div>
+    </app-dialog-shell>
+  }
+  @if (approvalChange(); as change) {
+    <app-dialog-shell
+      size="sm"
+      [heading]="change.on ? 'Allow approvals from this phone?' : 'Stop approvals from this phone?'"
+      [alert]="true"
+      [cancelDefault]="change.on"
+      (cancelled)="approvalChange.set(null)"
+      (confirmed)="confirmApprovals(change)"
+    >
+      @if (change.on) {
+        <p class="hint">
+          <strong>{{ change.device.name }}</strong> could then allow an agent's permission request,
+          such as running a command or writing a file, wherever the phone is. Agent questions are
+          answered either way.
+        </p>
+      } @else {
+        <p class="hint">
+          <strong>{{ change.device.name }}</strong> can then no longer allow an agent's permission
+          request. It can still answer agent questions.
+        </p>
+      }
+      @if (approvalError(); as e) {
+        <hx-message class="error" severity="error" size="small">{{ e }}</hx-message>
+      }
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          severity="secondary"
+          class="cancel"
+          (click)="approvalChange.set(null)"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          hx-button
+          class="confirm-approvals"
+          [disabled]="busy()"
+          [loading]="busy()"
+          (click)="confirmApprovals(change)"
+        >
+          {{ change.on ? "Allow approvals" : "Stop approvals" }}
+        </button>
+      </div>
+    </app-dialog-shell>
+  }
+</section>

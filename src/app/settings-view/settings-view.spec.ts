@@ -268,6 +268,7 @@ describe("SettingsView categories", () => {
       "Server",
       "Notifications",
       "Machines",
+      "Phones",
       "Agents",
       "Accounts",
       "General",
@@ -533,7 +534,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(23);
+    expect(titles(host)).toHaveLength(24);
   });
 
   it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {

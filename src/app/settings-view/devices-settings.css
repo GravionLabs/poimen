@@ -1,0 +1,46 @@
+/* The pairing block and the rows of paired phones of the "Phones" page. */
+
+.relay {
+  max-width: 60ch;
+}
+
+.pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-2);
+  padding: var(--h-space-3);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+  max-width: 60ch;
+}
+
+.pairing p {
+  margin: 0;
+}
+
+/* A QR code needs its quiet zone and a fixed light background in every scheme to be scanned. */
+.qr {
+  width: calc(var(--h-space-1) * 50);
+  height: calc(var(--h-space-1) * 50);
+}
+
+.check-code {
+  font-family: var(--h-font-family-mono);
+  font-size: var(--h-font-size-lg);
+  letter-spacing: 0.1em;
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.device .approvals {
+  flex: none;
+  font-size: var(--h-font-size-xs);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
