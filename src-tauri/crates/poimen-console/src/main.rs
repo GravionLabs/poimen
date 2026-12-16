@@ -182,10 +182,13 @@ fn main() -> ExitCode {
 /// `poimen devices`: the answer to the question of `pair` comes from stdin.
 fn devices(command: &cli::DevicesCommand, target: &Target) -> ExitCode {
     let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
+    use std::io::IsTerminal;
+    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let result = poimen_console::devices::run(
         &target.client(),
         home.as_deref(),
         command,
+        terminal,
         &mut std::io::stdin().lock(),
         &mut std::io::stdout(),
     );

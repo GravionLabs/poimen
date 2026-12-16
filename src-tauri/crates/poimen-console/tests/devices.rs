@@ -102,6 +102,7 @@ impl Fixture {
             &self.client,
             None,
             &command,
+            true,
             &mut BufReader::new(typed.as_bytes()),
             &mut screen,
         );
@@ -114,6 +115,7 @@ impl Fixture {
             &self.client,
             Some(self.dir.join("home").as_path()),
             &command,
+            true,
             &mut io::empty(),
             &mut out,
         )
@@ -146,6 +148,26 @@ fn any_other_answer_rejects_the_device() {
         assert!(message.contains("rejected"), "{typed:?}: {message}");
         assert!(f.list().contains("no paired devices"), "{typed:?}");
     }
+}
+
+#[test]
+fn pairing_without_a_terminal_is_refused_before_an_offer_exists() {
+    let f = fixture("no-terminal");
+    let command = DevicesCommand::Pair {
+        relay: Some("wss://relay.example".into()),
+    };
+    let mut screen = Screen {
+        text: Vec::new(),
+        link: f.link.clone(),
+        scanned: false,
+    };
+    let mut input = BufReader::new(&b"y\n"[..]);
+    let result = devices::run(&f.client, None, &command, false, &mut input, &mut screen);
+    let Failure(message) = result.unwrap_err();
+    assert!(message.contains("needs a terminal"), "{message}");
+    assert!(message.contains("ssh -t"), "{message}");
+    assert!(screen.text.is_empty() && !screen.scanned);
+    assert!(f.list().contains("no paired devices"));
 }
 
 #[test]

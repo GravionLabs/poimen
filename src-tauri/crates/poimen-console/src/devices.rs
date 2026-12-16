@@ -18,16 +18,21 @@ use crate::cli::DevicesCommand;
 use crate::commands::Failure;
 
 /// Runs `command` against the server. `home` has the config with `relay.url`; `input` answers
-/// the question of `pair`.
+/// the question of `pair`. `terminal` says that stdin and stdout both are terminals: `pair`
+/// refuses without one, as the offer holds a secret and the answer must come from a person.
 pub fn run(
     client: &Client,
     home: Option<&Path>,
     command: &DevicesCommand,
+    terminal: bool,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> Result<(), Failure> {
     match command {
         DevicesCommand::Pair { relay } => {
+            if !terminal {
+                return Err(Failure(NO_TERMINAL.into()));
+            }
             let relay = match relay {
                 Some(url) => url.clone(),
                 None => configured_relay(home)?,
@@ -247,7 +252,7 @@ fn pair(
         Err(ClientError::Server {
             code: ErrorCode::NotFound,
             ..
-        }) => return Err(Failure(ANSWERED_ELSEWHERE.into())),
+        }) => return Err(Failure(gone(now_millis(), offer.expires_at).into())),
         Err(e) => return Err(e.into()),
     };
     match result.device {
@@ -262,6 +267,18 @@ fn pair(
 const ANSWERED_ELSEWHERE: &str =
     "another client already answered this pairing (see `poimen devices list`)";
 
+const NO_TERMINAL: &str = "`poimen devices pair` needs a terminal: it prints a one-time secret \
+     and asks you to compare a check code (over ssh, use `ssh -t`)";
+
+/// Why the server no longer knows the offer.
+fn gone(now: u64, expires_at: u64) -> &'static str {
+    if now >= expires_at {
+        "the offer expired before you answered; run `poimen devices pair` again"
+    } else {
+        ANSWERED_ELSEWHERE
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +289,12 @@ mod tests {
         assert!(drawn.lines().count() > 10, "{drawn}");
         assert!(drawn.chars().all(|c| " ▀▄█\n".contains(c)), "{drawn}");
         assert!(drawn.contains('▀') || drawn.contains('▄'), "{drawn}");
+    }
+
+    #[test]
+    fn an_offer_gone_after_its_end_has_expired() {
+        assert_eq!(gone(999, 1000), ANSWERED_ELSEWHERE);
+        assert!(gone(1000, 1000).contains("offer expired"));
     }
 
     #[test]
