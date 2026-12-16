@@ -29,6 +29,11 @@ pub const PROMPT_WAIT: Duration = Duration::from_secs(10);
 
 const POLL: Duration = Duration::from_millis(50);
 
+/// The pause between a prompt and its Enter. Claude Code takes a fast burst of input as a paste
+/// and keeps an Enter that arrives with it as part of the paste, so the prompt stayed unsent in
+/// its input box (#2041). How long it collects a paste cannot be observed, hence a fixed pause.
+const SUBMIT_GAP: Duration = Duration::from_millis(300);
+
 #[derive(Debug)]
 pub enum AgentError {
     Client(ClientError),
@@ -387,16 +392,25 @@ impl Client {
             Some(AgentStatus::Blocked) => return Ok(PromptResult::Blocked),
             Some(AgentStatus::Idle | AgentStatus::Done | AgentStatus::Error) => {}
         }
-        self.input(terminal_id, &format!("{}\r", text()?))?;
-        let deadline = Instant::now() + wait;
+        // The text and its Enter are two writes, SUBMIT_GAP apart; the wait starts with the Enter.
+        self.input(terminal_id, &text()?)?;
+        let submit_at = Instant::now() + SUBMIT_GAP;
+        let mut deadline = None;
         loop {
-            match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
-                Some(status @ (AgentStatus::Working | AgentStatus::Blocked)) => {
-                    return Ok(PromptResult::Started(status));
-                }
-                _ if Instant::now() >= deadline => return Ok(PromptResult::Stalled),
-                _ => std::thread::sleep(POLL),
+            if deadline.is_none() && Instant::now() >= submit_at {
+                self.input(terminal_id, "\r")?;
+                deadline = Some(Instant::now() + wait);
             }
+            if let Some(deadline) = deadline {
+                match self.find_terminal(terminal_id)?.agent.map(|a| a.status) {
+                    Some(status @ (AgentStatus::Working | AgentStatus::Blocked)) => {
+                        return Ok(PromptResult::Started(status));
+                    }
+                    _ if Instant::now() >= deadline => return Ok(PromptResult::Stalled),
+                    _ => {}
+                }
+            }
+            std::thread::sleep(POLL);
         }
     }
 }

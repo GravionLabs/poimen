@@ -13,6 +13,10 @@ use super::{
     limit_gate, owns, report, server_error, text_arg,
 };
 
+/// Why `wait_agent` or `wait_any` right after a stalled prompt may still see the previous turn.
+const STALLED: &str = "the prompt was typed, but the agent started no turn in time: its status is \
+     still that of the previous turn; check with read_terminal whether the text waits in its input";
+
 /// `prompt_agent {terminal, text}`: types the prompt into the agent of the terminal, refused while
 /// that agent is working or blocked (the rules of `agent.prompt`).
 pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
@@ -65,7 +69,9 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
                 text,
                 confirmed,
             );
-            Ok(json!({"terminal": terminal, "sent": true, "status": status, "dispatch": dispatch}))
+            Ok(
+                json!({"terminal": terminal, "sent": true, "started": true, "status": status, "dispatch": dispatch}),
+            )
         }
         PromptResult::Stalled => {
             announce(
@@ -77,7 +83,14 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
                 text,
                 confirmed,
             );
-            Ok(json!({"terminal": terminal, "sent": true, "status": null, "dispatch": dispatch}))
+            Ok(json!({
+                "terminal": terminal,
+                "sent": true,
+                "started": false,
+                "status": null,
+                "dispatch": dispatch,
+                "note": STALLED,
+            }))
         }
         PromptResult::Working => Err(Fail::Tool(
             "refused: the agent is working; prompt it when it is idle".into(),
