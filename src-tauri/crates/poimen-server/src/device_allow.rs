@@ -72,7 +72,9 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::TerminalResumeFailed { .. }
         | Event::ScriptsChanged { .. }
         | Event::ScheduleDue { .. }
-        | Event::TerminalPortsChanged { .. } => false,
+        | Event::TerminalPortsChanged { .. }
+        | Event::DevicePairRequested { .. }
+        | Event::DevicePairResolved { .. } => false,
     }
 }
 

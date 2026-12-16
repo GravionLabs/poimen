@@ -231,4 +231,19 @@ pub enum Event {
         terminal_id: String,
         listening_ports: Vec<u16>,
     },
+    /// A device ran the pairing handshake of an offer (ADR 0037) and waits for
+    /// `device.pair.confirm`; the user compares `check_code` with the one the device shows.
+    #[serde(rename = "device.pair_requested")]
+    DevicePairRequested {
+        offer_id: String,
+        name: String,
+        check_code: String,
+    },
+    /// The pending device of the offer was added (`device_id`) or dropped.
+    #[serde(rename = "device.pair_resolved")]
+    DevicePairResolved {
+        offer_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device_id: Option<String>,
+    },
 }
