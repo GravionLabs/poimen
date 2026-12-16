@@ -2,9 +2,11 @@
 
 use poimen_protocol::{AttachMode, Placement, SplitDirection};
 
+mod devices;
 mod integration;
 mod layout;
 mod skills;
+pub use devices::DevicesCommand;
 pub use integration::Integration;
 pub use layout::TrustFlag;
 pub use skills::SkillsCommand;
@@ -49,6 +51,11 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       4 error or gone, 5 connection lost, 6 permission refused,
                                       130 SIGINT, 143 SIGTERM
   machines [--json]                   the machines of config.json and whether their server answers
+  devices pair [--relay <url>]        pairs a phone: prints a QR code, waits for the phone and asks
+                                      y/N with its check code. --relay defaults to `relay.url`
+  devices list [--json]               the paired phones
+  devices revoke <id|name>            unpairs a phone and ends its connections
+  devices approvals <id|name> on|off  whether a phone may approve permission requests
   limits [--json]                     the usage of the agent accounts and whether starts are gated;
                                       exit 0 also when gated
   mcp                                 a stdio MCP server for agents: read tools, start_agent,
@@ -70,7 +77,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor and limits stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits and devices stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -172,6 +179,8 @@ pub enum Command {
     Machines {
         json: bool,
     },
+    /// `poimen devices pair|list|revoke|approvals`.
+    Devices(DevicesCommand),
     /// `poimen limits [--json]` (#1513).
     Limits {
         json: bool,
@@ -227,6 +236,12 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             Command::Limits { .. } => {
                 return Err("`poimen limits` reads this machine only".into());
             }
+            Command::Devices(_) => {
+                return Err(
+                    "`poimen devices` manages the phones of this machine; it takes no --machine"
+                        .into(),
+                );
+            }
             Command::Skills(_) => {
                 return Err(
                     "`poimen skills` prints guides of this binary; it takes no --machine".into(),
@@ -264,6 +279,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             no_more(&pos, 0)?;
             Ok(Command::Machines { json })
         }
+        "devices" => devices::parse(rest),
         "integration" => integration::parse(rest),
         "limits" => {
             let (json, pos) = switch(rest, "--json")?;

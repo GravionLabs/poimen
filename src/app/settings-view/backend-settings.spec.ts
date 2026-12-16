@@ -71,6 +71,7 @@ describe("registered Backend pages", () => {
       ["Server", false],
       ["Notifications", false],
       ["Machines", true],
+      ["Phones", false],
       ["Agents", false],
       ["Accounts", false],
     ]);
@@ -137,6 +138,7 @@ describe("registered Backend pages", () => {
       notifications: read("settings-view/notifications-page.html"),
       machines: read("machines-page/machines-page.html", "machines-page/machines-page.ts"),
       accounts: read("settings-view/accounts-editor.html"),
+      phones: read("settings-view/devices-settings.html"),
     };
     const pages = backendPages(() => ({}) as BackendTemplates, {
       writeError: () => null,
