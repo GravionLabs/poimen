@@ -1,5 +1,6 @@
 //! The trust anchors of ADR 0037: the server's static key (`server-key`), the paired devices
-//! (`devices.json`), the live sessions of those devices and the local-only `device.*` requests.
+//! (`devices.json`), the live sessions of those devices and the local-only `device.*` requests;
+//! pairing a new device is in `devices/pairing.rs`.
 //!
 //! Both files are written with mode 0600 in a 0700 directory, atomically (temp file and rename).
 //! The private key never goes to a log or an answer: only [`StaticKey::to_file_text`] writes it.
@@ -24,6 +25,8 @@ use crate::device_allow::Role;
 use crate::store::{create_private_dir, sync_dir, write_private};
 use crate::{ApiResult, Server, Shared, lock, not_found, now_millis, parsed};
 
+mod pairing;
+
 /// The version of `devices.json`; a newer one is not read (and so not overwritten by a pairing).
 const VERSION: u32 = 1;
 
@@ -33,10 +36,12 @@ pub(crate) fn revoked(shared: &Shared, role: &Role) -> bool {
     matches!(role, Role::Device { device_id } if !shared.devices.is_paired(device_id))
 }
 
-/// `device.list`, `device.revoke` and `device.set`; `device_allow` keeps device connections out.
+/// `device.list`, `device.revoke`, `device.set` and `device.pair.*`; `device_allow` keeps device
+/// connections out.
 pub(crate) fn dispatch(method: &str, shared: &Shared, request: &Request) -> ApiResult {
     let devices = &shared.devices;
     match method {
+        m if m.starts_with("device.pair.") => pairing::dispatch(m, shared, request),
         "device.list" => {
             let key = devices.server_key().map_err(|e| {
                 shared.log("devices", &format!("server key unavailable: {e}"));
@@ -181,6 +186,8 @@ pub(crate) struct Devices {
     list: Mutex<Option<Vec<Device>>>,
     sessions: Mutex<HashMap<u64, Session>>,
     next_session: AtomicU64,
+    /// Open offers and devices waiting for `device.pair.confirm`.
+    pairing: pairing::Pairing,
 }
 
 impl Devices {
@@ -220,6 +227,7 @@ impl Devices {
             list: Mutex::new(list),
             sessions: Mutex::default(),
             next_session: AtomicU64::new(1),
+            pairing: pairing::Pairing::default(),
         }
     }
 
