@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod account;
+mod agent_prompt;
 mod agent_transcript;
 mod attach;
 mod channel;
@@ -41,9 +42,11 @@ mod terminal_processes;
 mod terminal_resources;
 mod worktree_cleanup;
 mod worktree_rule;
+pub use agent_prompt::*;
 pub use agent_transcript::*;
 pub use attach::{
-    AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalDetach, TerminalSetDraft,
+    AttachMode, AttachResult, DetachReason, TerminalAttach, TerminalDetach, TerminalInput,
+    TerminalResize, TerminalSetDraft,
 };
 pub use channel::Channel;
 pub use codec::{decode_bytes, encode_bytes};
@@ -78,7 +81,7 @@ pub use worktree_cleanup::*;
 pub use worktree_rule::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
-pub const PROTOCOL_VERSION: u32 = 16;
+pub const PROTOCOL_VERSION: u32 = 17;
 
 /// Environment variable that overrides the socket path (and is set in every terminal).
 pub const ENV_SOCKET: &str = "POIMEN_SOCKET";
@@ -854,20 +857,6 @@ pub struct TerminalRename {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalClose {
     pub terminal_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalInput {
-    pub terminal_id: String,
-    /// Written to the terminal as is (UTF-8).
-    pub data: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TerminalResize {
-    pub terminal_id: String,
-    pub cols: u16,
-    pub rows: u16,
 }
 
 #[cfg(test)]

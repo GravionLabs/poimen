@@ -183,8 +183,6 @@ impl Shared {
                 if entry.info.hibernated.is_some()
                     || entry.osc.is_some()
                     || entry.stream.has_controller()
-                    // Text in the app's prompt bar is not input to the terminal (#1163).
-                    || entry.stream.has_draft()
                 {
                     continue;
                 }
@@ -204,8 +202,9 @@ impl Shared {
                 if now_ms.saturating_sub(since) < after_ms {
                     continue;
                 }
-                // Typed after `done` (a draft in the input box): the exit input would land in it.
-                if entry.last_input_ms.is_some_and(|input| input > since) {
+                // A draft in the app's prompt bar (#1163) or input after `done`: the exit input
+                // would land in it.
+                if crate::agent_prompt::unsent_input(entry, since) {
                     continue;
                 }
                 let Some(h) = harnesses.iter().find(|h| h.id == kind) else {

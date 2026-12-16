@@ -17,7 +17,7 @@ pub(crate) enum Role {
 }
 
 /// Whether a device connection may call `method`. A match, so the list is one place in the code;
-/// add `agent.prompt` and `agent.answer` here once the server has them.
+/// add `agent.answer` here once the server has it.
 pub(crate) fn allows(method: &str) -> bool {
     match method {
         // The server's version, for the connection check.
@@ -27,7 +27,9 @@ pub(crate) fn allows(method: &str) -> bool {
         // The terminals with their agent status and its message.
         | "terminal.list"
         // Status and space events only, see `shows`.
-        | "events.subscribe" => true,
+        | "events.subscribe"
+        // A prompt for an idle agent, never a command or control characters (`agent_prompt.rs`).
+        | "agent.prompt" => true,
         _ => false,
     }
 }

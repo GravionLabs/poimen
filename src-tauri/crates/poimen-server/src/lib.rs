@@ -6,6 +6,7 @@
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
 mod adopt;
+mod agent_prompt;
 mod agent_state;
 mod awake;
 pub mod check;
@@ -94,9 +95,9 @@ use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceApplyLayout,
-    SpaceApplyLayoutResult, SpaceClose, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList,
-    TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    SpaceApplyLayoutResult, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabPlace,
+    Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
+    TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -912,6 +913,7 @@ fn dispatch(
         ))),
         "run.command" => runs::run_command(shared, parsed(request)?),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
+        "agent.prompt" => agent_prompt::agent_prompt(shared, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
         m if m.starts_with("device.") => devices::dispatch(m, shared, request),
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
@@ -931,7 +933,7 @@ fn dispatch(
         "space.apply_layout" => space_apply_layout(shared, parsed(request)?),
         "space.rename" => space_ops::space_rename(shared, parsed(request)?),
         "space.set_status" => space_ops::space_set_status(shared, parsed(request)?),
-        "space.close" => space_close(shared, parsed(request)?),
+        "space.close" => space_ops::space_close(shared, parsed(request)?),
         "terminal.list" => memory::terminal_list(shared, parsed(request)?),
         "terminal.processes" => processes::terminal_processes(shared, parsed(request)?),
         m if m.starts_with("limits.") => limits::dispatch(shared, request),
@@ -1348,26 +1350,6 @@ fn build_tabs(
         setup_started,
         typing,
     })
-}
-
-fn space_close(shared: &Shared, p: SpaceClose) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    inner.layout.space(&p.space_id)?;
-    let (closing, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut inner.terminals)
-        .into_iter()
-        .partition(|t| t.info.space_id == p.space_id);
-    inner.terminals = keep;
-    for entry in closing {
-        close_entry(shared, entry);
-    }
-    for event in inner.layout.remove_space(&p.space_id)? {
-        shared.publish(event);
-    }
-    shared.persist(&inner);
-    shared.publish(Event::SpaceClosed {
-        space_id: p.space_id,
-    });
-    Ok(json!({}))
 }
 
 /// `terminal.create`: the terminal gets a tab of its own at the end of its space (named like
