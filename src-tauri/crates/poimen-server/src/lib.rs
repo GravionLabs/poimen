@@ -213,6 +213,8 @@ struct TerminalEntry {
     last_input_ms: Option<u64>,
     /// When input a person or an agent typed last reached it ([`finished::is_typed`]).
     last_typed_ms: Option<u64>,
+    /// When the blocked agent last reported a question (#1989), kept also when none is open.
+    question_reported_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
 }
@@ -1482,6 +1484,7 @@ fn spawn_terminal(
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
+        question_reported_ms: None,
         last_agent: None,
     });
     shared.publish(Event::TerminalCreated {
@@ -1534,25 +1537,6 @@ fn close_entry(shared: &Shared, entry: TerminalEntry) {
         terminal_id: entry.info.id,
         space_id: entry.info.space_id,
     });
-}
-
-/// The running terminal `terminal_id`: `not_found`, or `exited` (an exited terminal cannot move or split).
-fn running_terminal<'a>(
-    inner: &'a Inner,
-    terminal_id: &str,
-) -> Result<&'a Terminal, (ErrorCode, String)> {
-    let entry = inner
-        .terminals
-        .iter()
-        .find(|t| t.info.id == terminal_id)
-        .ok_or_else(|| not_found("terminal", terminal_id))?;
-    if entry.info.status == TerminalStatus::Exited {
-        return Err((
-            ErrorCode::Exited,
-            format!("terminal {terminal_id} has exited"),
-        ));
-    }
-    Ok(&entry.info)
 }
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {

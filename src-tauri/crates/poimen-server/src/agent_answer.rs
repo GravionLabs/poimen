@@ -7,7 +7,7 @@
 
 use poimen_protocol::{
     ALLOW_ONCE, AgentAnswer, AgentAnswerResult, AgentInfo, AgentQuestion, AnswerRefusal, DENY,
-    QuestionKind, TerminalReportAgent,
+    QuestionKind, ReportedQuestion, TerminalReportAgent,
 };
 
 use super::*;
@@ -15,29 +15,66 @@ use crate::agent_prompt::unsent_input;
 use crate::device_allow::Role;
 
 /// The question of a report's next agent state: none unless `blocked`. A reported question keeps
-/// the id of the open one when it asks the same, else it is a new question with a new id; a
-/// `blocked` report without one (a notification) keeps the open question.
+/// the id of the open one when it asks the same; a `blocked` report without one (a notification)
+/// keeps the open question. A different question while the agent stays `blocked` is open only
+/// when input came after the last reported one, which then was answered at the terminal. Without
+/// such input the harness may queue its dialogs (Claude Code reports each queued permission
+/// request at once) and the screen may still show the earlier one: no question is open then, so
+/// a key cannot answer a dialog the user never saw. A question that fails [`valid_question`] is
+/// never open either. `reported` is when the blocked agent last reported a question.
 pub(crate) fn next_question(
     shared: &Shared,
     previous: Option<&AgentInfo>,
     p: &TerminalReportAgent,
+    reported: &mut Option<u64>,
+    last_input_ms: Option<u64>,
     now_ms: u64,
 ) -> Option<AgentQuestion> {
+    let open = previous
+        .filter(|a| a.status == AgentStatus::Blocked)
+        .map(|a| a.question.as_ref());
+    if p.status != AgentStatus::Blocked || open.is_none() {
+        *reported = None;
+    }
     if p.status != AgentStatus::Blocked {
         return None;
     }
-    let open = previous
-        .filter(|a| a.status == AgentStatus::Blocked)
-        .and_then(|a| a.question.as_ref());
-    match &p.question {
-        None => open.cloned(),
-        Some(asked) if open.is_some_and(|q| q.asked == *asked) => open.cloned(),
-        Some(asked) => Some(AgentQuestion {
-            id: shared.secret_id("q"),
-            asked: asked.clone(),
-            asked_at: now_ms,
-        }),
+    let open = open.flatten();
+    let Some(asked) = &p.question else {
+        return open.cloned();
+    };
+    if open.is_some_and(|q| q.asked == *asked) {
+        return open.cloned();
     }
+    // After a restart only the open question tells when the last one came.
+    let earlier = reported.replace(now_ms).or(open.map(|q| q.asked_at));
+    // Strictly after: input in the same millisecond may have come before the question.
+    let answered_at_terminal =
+        earlier.is_none_or(|at| last_input_ms.is_some_and(|input| input > at));
+    (answered_at_terminal && valid_question(asked)).then(|| AgentQuestion {
+        id: shared.secret_id("q"),
+        asked: asked.clone(),
+        asked_at: now_ms,
+    })
+}
+
+/// Whether the server may offer a reported question: its text and labels are clean (no control
+/// or format characters, no runs of whitespace, not longer than a message), a question offers
+/// 2 to 4 distinct choices and a permission request exactly [`ALLOW_ONCE`] and [`DENY`]. The
+/// hook checks the same; a report over the socket need not come from it.
+pub(crate) fn valid_question(q: &ReportedQuestion) -> bool {
+    let clean = |s: &str| {
+        !s.chars().any(crate::agent_prompt::is_format)
+            && poimen_protocol::clean_message(s).as_deref() == Some(s)
+    };
+    let choices_fit = match q.kind {
+        QuestionKind::Question => {
+            let distinct = q.choices.iter().collect::<std::collections::HashSet<_>>();
+            (2..=4).contains(&q.choices.len()) && distinct.len() == q.choices.len()
+        }
+        QuestionKind::Permission => q.choices == [ALLOW_ONCE, DENY],
+    };
+    choices_fit && clean(&q.text) && q.choices.iter().all(|c| clean(c))
 }
 
 /// `agent.answer`: `invalid_params` for a choice with control or format characters, `not_allowed`

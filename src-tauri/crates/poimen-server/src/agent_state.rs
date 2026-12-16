@@ -340,6 +340,14 @@ pub(crate) fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> 
         None => previous.map_or((None, None), |a| (a.message.clone(), a.message_at)),
     };
     let now_ms = now_millis();
+    let question = crate::agent_answer::next_question(
+        shared,
+        previous,
+        &p,
+        &mut entry.question_reported_ms,
+        entry.last_input_ms,
+        now_ms,
+    );
     // The time the status last changed stays while the same status is reported again.
     let status_since = match previous {
         Some(a) if a.status == p.status => a.status_since.or(Some(now_ms)),
@@ -356,7 +364,7 @@ pub(crate) fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> 
         status_since,
         // Kept: it counts only while it is after `status_since`.
         seen_at: previous.and_then(|a| a.seen_at),
-        question: crate::agent_answer::next_question(shared, previous, &p, now_ms),
+        question,
         ..Default::default()
     });
     // Everything but `reported_at` decides whether something changed.

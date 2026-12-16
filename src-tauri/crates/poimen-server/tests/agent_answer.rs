@@ -110,6 +110,17 @@ impl Env {
         }
     }
 
+    /// A control attachment that types `data` once the clock is past the last question, so the
+    /// input counts as after it.
+    fn type_after(&self, data: &str) {
+        tick();
+        let mut ctl = self
+            .client
+            .attach(&self.terminal, AttachMode::Control, false)
+            .unwrap();
+        ctl.input(data).unwrap();
+    }
+
     /// An observer that has seen `ready`: every later byte of the terminal is the program's echo.
     fn observe(&self) -> Attachment {
         let mut att = self
@@ -131,6 +142,14 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
     u64::try_from(now.as_millis()).unwrap()
+}
+
+/// Returns once the clock (milliseconds) has moved on: what comes next is in a later one.
+fn tick() {
+    let start = now_ms();
+    while now_ms() <= start {
+        std::thread::yield_now();
+    }
 }
 
 /// The next output of the terminal; other records are skipped.
@@ -213,8 +232,10 @@ fn refused_answers_write_nothing_and_an_answer_is_the_key_of_its_choice() {
     // Writes are in order: had a refused answer been written, it would come first.
     assert_eq!(echoed(&mut att, 1), "2");
 
-    // A permission request: `deny` is Esc.
+    // A permission request: `deny` is Esc. Asked after the clock moved on from the answer, so
+    // the answer is input before it.
     env.report(2, "working");
+    tick();
     let permission = json!({"kind": "permission", "text": "Bash: ls",
                             "choices": ["allow once", "deny"]});
     env.report_question(3, Some(permission));
@@ -233,7 +254,8 @@ fn a_question_stays_while_blocked_and_clears_when_the_agent_moves_on() {
     env.report_question(2, None);
     env.report_question(3, Some(colors()));
     assert_eq!(env.question().unwrap(), first);
-    // Another question is a new one: the old id is stale.
+    // Another question after input at the terminal is a new one: the old id is stale.
+    env.type_after("1");
     let other = json!({"kind": "question", "text": "Pick a size?", "choices": ["S", "M"]});
     env.report_question(4, Some(other));
     let second = env.question().unwrap();
@@ -249,6 +271,58 @@ fn a_question_stays_while_blocked_and_clears_when_the_agent_moves_on() {
         env.answer(&second.id, "S").unwrap(),
         refused(AnswerRefusal::Stale)
     );
+}
+
+#[test]
+fn a_second_question_without_input_between_opens_none() {
+    let env = Env::new("queued");
+    let mut att = env.observe();
+    // Two queued dialogs: the harness reports both, the screen shows the first.
+    env.report_question(1, Some(colors()));
+    let first = env.question().unwrap();
+    let permission = json!({"kind": "permission", "text": "Bash: rm -rf build",
+                            "choices": ["allow once", "deny"]});
+    env.report_question(2, Some(permission.clone()));
+    assert_eq!(env.question(), None, "the dialog on screen is unknown");
+    assert_eq!(
+        env.answer(&first.id, "Red").unwrap(),
+        refused(AnswerRefusal::Stale)
+    );
+    // Reported again, it stays unknown; a notification keeps it so.
+    env.report_question(3, Some(permission.clone()));
+    env.report_question(4, None);
+    assert_eq!(env.question(), None);
+
+    // The user answered at the terminal: the next report is the dialog on screen.
+    env.type_after("1");
+    assert_eq!(echoed(&mut att, 1), "1");
+    tick();
+    env.report_question(5, Some(permission));
+    let id = env.question().unwrap().id;
+    env.after_question();
+    assert_eq!(env.answer(&id, "deny").unwrap(), ANSWERED);
+    assert_eq!(echoed(&mut att, 1), "\x1b");
+}
+
+#[test]
+fn an_invalid_reported_question_is_not_offered() {
+    let env = Env::new("invalid");
+    let invalid = [
+        json!({"kind": "question", "text": "Pick?", "choices": ["Only"]}),
+        json!({"kind": "question", "text": "Pick?", "choices": ["A", "B", "C", "D", "E"]}),
+        json!({"kind": "question", "text": "Pick?", "choices": ["A", "A"]}),
+        json!({"kind": "question", "text": "Pick?", "choices": ["A", "B\r"]}),
+        json!({"kind": "question", "text": "Pick?", "choices": ["A", "\u{200b}B"]}),
+        json!({"kind": "question", "text": "Pick\u{1b}[2J?", "choices": ["A", "B"]}),
+        json!({"kind": "question", "text": "x".repeat(5000), "choices": ["A", "B"]}),
+        json!({"kind": "permission", "text": "Bash: ls", "choices": ["allow always", "deny"]}),
+        json!({"kind": "permission", "text": "Bash: ls", "choices": ["deny", "allow once"]}),
+    ];
+    for (seq, question) in (1..).zip(invalid) {
+        env.report(seq * 2, "working");
+        env.report_question(seq * 2 + 1, Some(question.clone()));
+        assert_eq!(env.question(), None, "{question}");
+    }
 }
 
 #[test]
