@@ -90,7 +90,6 @@ export function createPoimenDemo(): DemoBackend {
     get_relay_url: "wss://relay.example.com",
     set_relay_url: "wss://relay.example.com",
     device_list: { server_public_key: "c2VydmVyLWtleQ==", devices: DEVICES },
-    device_pair_start: () => ({ ...PAIR_OFFER, expires_at: Date.now() + 5 * 60_000 }),
     device_pair_confirm: { device: null },
     device_revoke: { revoked: true, closed: 0 },
     device_set: { device: DEVICES[0] },
@@ -146,6 +145,8 @@ export function createPoimenDemo(): DemoBackend {
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    // The offer expires five minutes after it was asked for, as the server's does.
+    device_pair_start: () => ({ ...PAIR_OFFER, expires_at: Date.now() + 5 * 60_000 }),
     limits_get: (args) => ({
       accounts: args?.["machine"]
         ? []
