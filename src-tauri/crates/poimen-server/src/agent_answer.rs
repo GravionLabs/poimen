@@ -21,7 +21,8 @@ use crate::device_allow::Role;
 /// such input the harness may queue its dialogs (Claude Code reports each queued permission
 /// request at once) and the screen may still show the earlier one: no question is open then, so
 /// a key cannot answer a dialog the user never saw. A question that fails [`valid_question`] is
-/// never open either. `reported` is when the blocked agent last reported a question.
+/// never open either. `reported` is when the blocked agent last reported a dialog: a question
+/// or a permission request without one (`message_fallback`).
 pub(crate) fn next_question(
     shared: &Shared,
     previous: Option<&AgentInfo>,
@@ -41,6 +42,11 @@ pub(crate) fn next_question(
     }
     let open = open.flatten();
     let Some(asked) = &p.question else {
+        // A permission request without a question (ExitPlanMode, a multi-part question) is a
+        // dialog too: a question after it needs input first.
+        if p.message_fallback {
+            *reported = Some(now_ms);
+        }
         return open.cloned();
     };
     if open.is_some_and(|q| q.asked == *asked) {

@@ -305,6 +305,32 @@ fn a_second_question_without_input_between_opens_none() {
 }
 
 #[test]
+fn a_question_after_a_dialog_without_one_opens_none() {
+    let env = Env::new("unanswerable");
+    // A permission request poimen cannot answer (ExitPlanMode): blocked, no question.
+    env.client
+        .request(
+            "terminal.report_agent",
+            json!({"terminal_id": env.terminal, "seq": 1, "status": "blocked",
+                   "agent": "claude", "message": "ExitPlanMode", "message_fallback": true}),
+        )
+        .unwrap();
+    // The queued dialog behind it: the screen still shows the first one.
+    tick();
+    env.report_question(2, Some(colors()));
+    assert_eq!(env.question(), None, "the dialog on screen is unknown");
+    assert_eq!(
+        env.answer("q-guess", "Red").unwrap(),
+        refused(AnswerRefusal::Stale)
+    );
+    // Answered at the terminal: the question reported again is the one on screen.
+    env.type_after("1");
+    tick();
+    env.report_question(3, Some(colors()));
+    assert!(env.question().is_some());
+}
+
+#[test]
 fn an_invalid_reported_question_is_not_offered() {
     let env = Env::new("invalid");
     let invalid = [

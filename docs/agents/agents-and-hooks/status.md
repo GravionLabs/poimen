@@ -18,3 +18,4 @@ Read before you touch status reports, their mapping onto panes, the attention, s
 - Agent questions are answered with typed keys, not with hook output: the status hook must not wait (2 s budget, fails open), and a held `PermissionRequest` hook would hold every permission dialog, also those the user answers at the desk.
   The keys were checked by driving Claude Code 2.1.348 in a PTY: a digit selects an `AskUserQuestion` choice and submits it, `1` allows a permission once, Esc denies it; the number of "No" varies, so it is not used.
 - Any input after a question was asked refuses its answer: a local key may have answered it, and the screen may then show a later dialog whose hook has not reported yet.
+  Any input counts as answering at the terminal, also an arrow key that only moves the selection: poimen cannot read the screen, so a question is offered only while the screen is known to show it, and after unknown input it is not.

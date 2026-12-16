@@ -213,7 +213,7 @@ struct TerminalEntry {
     last_input_ms: Option<u64>,
     /// When input a person or an agent typed last reached it ([`finished::is_typed`]).
     last_typed_ms: Option<u64>,
-    /// When the blocked agent last reported a question (#1989), kept also when none is open.
+    /// When the blocked agent last reported a dialog (#1989), kept also when no question is open.
     question_reported_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
