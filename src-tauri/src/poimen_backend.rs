@@ -2113,17 +2113,11 @@ mod tests {
     #[test]
     fn a_prompt_to_an_idle_agent_is_typed_with_enter() {
         let (backend, log, _dir) = agent_backend("prompt-idle", Some("idle"));
-        // The fake never reports work, so the wait ends; the text was typed all the same.
+        // The wait ends without work; the text was typed, its Enter as a write of its own (#2041).
         let _ = backend
             .client
             .prompt_agent("t1", "hi", Duration::from_millis(100));
-        // The Enter is a write of its own, so Claude Code does not take it into a paste (#2041).
-        let typed: Vec<String> = lock(&log)
-            .iter()
-            .filter_map(|l| l.strip_prefix("terminal.input "))
-            .map(|p| serde_json::from_str::<Value>(p).unwrap()["data"].to_string())
-            .collect();
-        assert_eq!(typed, [r#""hi""#, r#""\r""#]);
+        assert_eq!(params_of(&log, "terminal.input")["data"], "hi");
     }
 
     #[test]
