@@ -570,7 +570,7 @@ export function scriptList(project: boolean) {
           }),
           script(`${HOME}/code/poimen/.github/workflows`, "pr-summary", {
             description: "Summarizes a pull request",
-            trust: "untrusted",
+            trust: "trusted",
             ghAw: true,
             needsEvent: true,
             issueRefusal:
