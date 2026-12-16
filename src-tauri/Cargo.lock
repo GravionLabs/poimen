@@ -3905,7 +3905,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-link"
-version = "0.58.0"
+version = "0.62.0"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3939,7 +3939,7 @@ dependencies = [
 
 [[package]]
 name = "poimen-relay"
-version = "0.58.0"
+version = "0.62.0"
 dependencies = [
  "ed25519-dalek",
  "futures-util",
