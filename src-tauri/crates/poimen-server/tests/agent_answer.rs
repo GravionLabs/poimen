@@ -274,6 +274,26 @@ fn a_question_stays_while_blocked_and_clears_when_the_agent_moves_on() {
 }
 
 #[test]
+fn a_dialog_reported_out_of_order_closes_the_open_question() {
+    let env = Env::new("reordered");
+    // Two queued dialogs whose hooks raced: the later one (seq 2) arrives first and opens, then
+    // the one on screen (seq 1) arrives stale. The open question may name the wrong dialog.
+    env.report_question(2, Some(colors()));
+    let later = env.question().unwrap();
+    let permission = json!({"kind": "permission", "text": "Bash: rm -rf build",
+                            "choices": ["allow once", "deny"]});
+    env.report_question(1, Some(permission.clone()));
+    assert_eq!(env.question(), None, "the dialog on screen is unknown");
+    assert_eq!(
+        env.answer(&later.id, "Red").unwrap(),
+        refused(AnswerRefusal::Stale)
+    );
+    // Without input between, the next report opens nothing either.
+    env.report_question(3, Some(permission));
+    assert_eq!(env.question(), None);
+}
+
+#[test]
 fn a_second_question_without_input_between_opens_none() {
     let env = Env::new("queued");
     let mut att = env.observe();

@@ -64,6 +64,45 @@ pub(crate) fn next_question(
     })
 }
 
+/// A stale `blocked` report of a dialog (a question or a permission request without one) still
+/// counts: hooks of queued dialogs run at once and may arrive out of `seq` order, so the open
+/// question may name a later dialog than the one on screen. It closes the open question and
+/// marks a dialog as reported, so the next question needs input first. True when the agent
+/// changed.
+pub(crate) fn close_on_stale_dialog(
+    shared: &Shared,
+    entry: &mut TerminalEntry,
+    p: &TerminalReportAgent,
+    now_ms: u64,
+) -> bool {
+    if p.status != AgentStatus::Blocked || (p.question.is_none() && !p.message_fallback) {
+        return false;
+    }
+    let hook = entry.osc.is_some();
+    let current = if hook {
+        entry.hook_agent.as_ref()
+    } else {
+        entry.info.agent.as_ref()
+    };
+    let Some(mut next) = current
+        .filter(|a| a.status == AgentStatus::Blocked)
+        .cloned()
+    else {
+        return false;
+    };
+    entry.question_reported_ms = Some(now_ms);
+    if next.question.take().is_none() {
+        return false;
+    }
+    if hook {
+        shared.keep_hook_agent(entry, Some(next));
+    } else {
+        entry.info.agent = Some(next);
+        shared.publish(agent_event(&p.terminal_id, entry.info.agent.as_ref()));
+    }
+    true
+}
+
 /// Whether the server may offer a reported question: its text and labels are clean (no control
 /// or format characters, no runs of whitespace, not longer than a message), a question offers
 /// 2 to 4 distinct choices and a permission request exactly [`ALLOW_ONCE`] and [`DENY`]. The

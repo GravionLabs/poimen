@@ -277,10 +277,32 @@ pub(crate) fn question_of(tool: Option<&str>, input: Option<&Value>) -> Option<R
         "ExitPlanMode" => None,
         tool => Some(ReportedQuestion {
             kind: QuestionKind::Permission,
-            text: permission_message(Some(tool), input)?,
+            text: permission_question_text(tool, input?)?,
             choices: vec![ALLOW_ONCE.into(), DENY.into()],
         }),
     }
+}
+
+/// The tools whose permission request a device may answer, each with the one input field that
+/// says what the call does; every other field only describes or tunes it.
+const ANSWERABLE_TOOLS: [(&str, &str); 6] = [
+    ("Bash", "command"),
+    ("WebFetch", "url"),
+    ("WebSearch", "query"),
+    ("Read", "file_path"),
+    ("Glob", "pattern"),
+    ("Grep", "pattern"),
+];
+
+/// The text of a permission question, only when it shows the whole call: a tool of
+/// [`ANSWERABLE_TOOLS`] and a field that a message carries unchanged (not cut, no newline or
+/// other control character flattened). Otherwise a device would approve what it was not shown,
+/// e.g. a command whose tail was cut or the content of a `Write`, so no question is offered.
+fn permission_question_text(tool: &str, input: &Value) -> Option<String> {
+    let (_, field) = ANSWERABLE_TOOLS.iter().find(|(name, _)| *name == tool)?;
+    let shown = input.get(*field)?.as_str()?;
+    let text = format!("{tool}: {shown}");
+    (poimen_protocol::clean_message(&text).as_deref() == Some(text.as_str())).then_some(text)
 }
 
 /// The text of the first question of an `AskUserQuestion` input.

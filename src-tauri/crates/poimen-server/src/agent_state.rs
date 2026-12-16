@@ -302,6 +302,10 @@ pub(crate) fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> 
     let mut inner = lock(&shared.inner);
     let entry = terminal_mut(&mut inner, &p.terminal_id)?;
     if entry.agent_seq.is_some_and(|last| p.seq <= last) {
+        if crate::agent_answer::close_on_stale_dialog(shared, entry, &p, now_millis()) {
+            entry.agent_persisted = Some(Instant::now());
+            shared.persist(&inner);
+        }
         return Ok(json!({ "accepted": false }));
     }
     entry.agent_seq = Some(p.seq);
