@@ -216,6 +216,18 @@ body {
   width: var(--control-height);
 }
 
+/* Select buttons (#2042): `size="small"` is as high as the buttons of a row, with their text size. */
+.hx-select-button-sm .hx-select-button-option {
+  min-height: var(--control-height);
+  align-items: center;
+  padding-block: 0;
+  font-size: var(--h-font-size-xs);
+}
+
+.hx-select-button-sm .hx-select-button-content {
+  padding-block: 0;
+}
+
 /* helix-ui's hover rule of a toggle button wins over its checked rule: a set one stays set (#1831). */
 .hx-button.app-filter-set:not(:disabled):hover,
 .hx-toggle-button-checked .hx-toggle-button-control:not(:disabled):hover {
