@@ -121,6 +121,11 @@ fn device_requests_are_local_only() {
             "device.set",
             json!({ "id": phone.id, "allow_approvals": true }),
         ),
+        ("device.pair.start", json!({ "relay_url": "wss://relay" })),
+        (
+            "device.pair.confirm",
+            json!({ "offer_id": "pair-1", "accept": true }),
+        ),
     ] {
         let answer = ask(&conn, method, params).expect("an answer");
         assert_eq!(error_code(&answer), "not_allowed", "{method}: {answer}");
