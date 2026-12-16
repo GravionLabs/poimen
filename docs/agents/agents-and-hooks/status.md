@@ -15,3 +15,6 @@ Read before you touch status reports, their mapping onto panes, the attention, s
   A long-running program without a hook-capable agent (a loop that waits for CI) repeats its `working` report within `agents.silentAfter`.
 - The `notify` hooks read the config at each event, and a failed one is only a `server.log` line.
   The Test button of the settings runs the same code in the app, not in the server.
+- Agent questions are answered with typed keys, not with hook output: the status hook must not wait (2 s budget, fails open), and a held `PermissionRequest` hook would hold every permission dialog, also those the user answers at the desk.
+  The keys were checked by driving Claude Code 2.1.348 in a PTY: a digit selects an `AskUserQuestion` choice and submits it, `1` allows a permission once, Esc denies it; the number of "No" varies, so it is not used.
+- Any input after a question was asked refuses its answer: a local key may have answered it, and the screen may then show a later dialog whose hook has not reported yet.

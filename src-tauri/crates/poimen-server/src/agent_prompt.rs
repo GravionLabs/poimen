@@ -93,7 +93,7 @@ fn check_text(text: &str) -> Result<(), &'static str> {
 }
 
 /// Whether `c` is of Unicode category Cf (format), as of Unicode 15.1.
-fn is_format(c: char) -> bool {
+pub(crate) fn is_format(c: char) -> bool {
     matches!(
         c,
         '\u{ad}'

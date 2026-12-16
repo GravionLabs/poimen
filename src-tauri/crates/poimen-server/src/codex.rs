@@ -70,6 +70,7 @@ fn report(status: AgentStatus, session_id: Option<&str>, message: Option<String>
         model: None,
         model_only: false,
         fallback_message: message.is_some(),
+        question: None,
         message,
     }
 }
@@ -125,6 +126,7 @@ pub fn request_for(
         model: None,
         message: report.message,
         message_fallback: report.fallback_message,
+        question: None,
     })
 }
 

@@ -1,7 +1,7 @@
 //! Agent status events and the reset of a failed turn (#1110).
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use poimen_protocol::status::TerminalMarkSeen as MarkSeen;
 use poimen_protocol::{
@@ -290,4 +290,108 @@ impl Shared {
         self.persist(&inner);
         Ok(json!({ "accepted": true }))
     }
+}
+
+/// The least time between two writes of the terminal list for reports that change nothing but
+/// `reported_at` (#897).
+pub(crate) const REPORT_PERSIST_EVERY: Duration = Duration::from_secs(10);
+
+/// Applies an agent report unless it is stale (`seq` not above the last accepted one). The event
+/// is published only when the agent state actually changed.
+pub(crate) fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
+    if entry.agent_seq.is_some_and(|last| p.seq <= last) {
+        return Ok(json!({ "accepted": false }));
+    }
+    entry.agent_seq = Some(p.seq);
+    if entry.info.status == TerminalStatus::Exited {
+        return Ok(json!({ "accepted": true }));
+    }
+    entry.note_session(&p);
+    // Ends the hibernation on a report but `gone`, forgets the account of an ended agent (#1351).
+    let came_back = entry.note_status_for_resume(p.status);
+    if came_back {
+        // The resume (#904) worked or the user came back: the next hibernation may resume again.
+        entry.resuming = false;
+        shared.publish(Event::TerminalHibernatedChanged {
+            terminal_id: p.terminal_id.clone(),
+            hibernated: None,
+        });
+    }
+    // The latest notification text: a new one replaces it, `working` clears it, else it stays.
+    // A stand-in text (the tool of a permission request) does not replace the text of a
+    // notification of the same question: the agent is `blocked` already and has one.
+    let previous = if entry.osc.is_some() {
+        entry.hook_agent.as_ref()
+    } else {
+        entry.info.agent.as_ref()
+    };
+    let keep_text = p.message_fallback
+        && previous.is_some_and(|a| a.status == AgentStatus::Blocked && a.message.is_some());
+    let (message, message_at) = match p
+        .message
+        .as_deref()
+        .and_then(poimen_protocol::clean_message)
+        .filter(|_| !keep_text)
+    {
+        Some(text) => (Some(text), Some(now_millis())),
+        None if p.status == AgentStatus::Working => (None, None),
+        None => previous.map_or((None, None), |a| (a.message.clone(), a.message_at)),
+    };
+    let now_ms = now_millis();
+    // The time the status last changed stays while the same status is reported again.
+    let status_since = match previous {
+        Some(a) if a.status == p.status => a.status_since.or(Some(now_ms)),
+        _ => Some(now_ms),
+    };
+    let next = (p.status != AgentStatus::Gone).then(|| AgentInfo {
+        status: p.status,
+        agent: p.agent.clone(),
+        session_id: p.session_id.clone(),
+        model: reported_model(previous, &p),
+        message: message.clone(),
+        message_at,
+        reported_at: Some(now_ms),
+        status_since,
+        // Kept: it counts only while it is after `status_since`.
+        seen_at: previous.and_then(|a| a.seen_at),
+        question: crate::agent_answer::next_question(shared, previous, &p, now_ms),
+        ..Default::default()
+    });
+    // Everything but `reported_at` decides whether something changed.
+    let same_but_time = |a: &Option<AgentInfo>, b: &Option<AgentInfo>| {
+        let strip = |x: &Option<AgentInfo>| {
+            x.clone().map(|mut i| {
+                i.reported_at = None;
+                i
+            })
+        };
+        strip(a) == strip(b)
+    };
+    let unchanged = same_but_time(&previous.cloned(), &next);
+    if entry.osc.is_some() {
+        // The program reports its own status (OSC 7501): the hook's is kept for when that ends.
+        shared.keep_hook_agent(entry, next);
+    } else if !unchanged {
+        entry.info.agent = next;
+        entry.track_status(now_ms);
+        shared.publish(agent_event(&p.terminal_id, entry.info.agent.as_ref()));
+    } else {
+        // Only `reported_at` moves: no event, and the list is written at most every 10 s.
+        entry.info.agent = next;
+        let now = Instant::now();
+        if !came_back
+            && entry
+                .agent_persisted
+                .is_some_and(|at| now.duration_since(at) < REPORT_PERSIST_EVERY)
+        {
+            return Ok(json!({ "accepted": true }));
+        }
+    }
+    entry.agent_persisted = Some(Instant::now());
+    // The status and its `seq` go into the terminal list, so a stale report stays dropped and
+    // the status comes back after a restart.
+    shared.persist(&inner);
+    Ok(json!({ "accepted": true }))
 }

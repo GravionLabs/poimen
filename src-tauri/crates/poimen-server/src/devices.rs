@@ -262,6 +262,14 @@ impl Devices {
             .is_some_and(|l| l.iter().any(|d| d.id == device_id))
     }
 
+    /// Whether the paired device may answer permission requests (`allow_approvals`, #1989); read
+    /// at each answer, so a change or a revoke counts at once.
+    pub(crate) fn allows_approvals(&self, device_id: &str) -> bool {
+        lock(&self.list)
+            .as_ref()
+            .is_some_and(|l| l.iter().any(|d| d.id == device_id && d.allow_approvals))
+    }
+
     /// Adds a device with a new random id; the end of a pairing (ADR 0037).
     pub(crate) fn add(&self, name: &str, public_key: PublicKey) -> io::Result<Device> {
         let bytes = poimen_link::random_bytes::<8>().map_err(io::Error::other)?;

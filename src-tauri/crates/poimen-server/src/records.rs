@@ -249,6 +249,7 @@ mod tests {
             kind: None,
             tone: None,
             title: None,
+            question: None,
         };
         let apps: Vec<_> = r
             .view(Some(&root))

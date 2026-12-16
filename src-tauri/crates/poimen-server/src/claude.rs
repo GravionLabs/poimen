@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use poimen_protocol::{
-    AgentStatus, Channel, ENV_TERMINAL_ID, TerminalReportAgent, TerminalReportModel,
+    ALLOW_ONCE, AgentStatus, Channel, DENY, ENV_TERMINAL_ID, QuestionKind, ReportedQuestion,
+    TerminalReportAgent, TerminalReportModel,
 };
 use serde_json::{Map, Value, json};
 
@@ -158,6 +159,8 @@ pub struct Report {
     /// The message is a stand-in (the tool of a `PermissionRequest`): the server keeps the text
     /// of a `Notification` that is already there.
     pub fallback_message: bool,
+    /// The question of a `PermissionRequest` with the choices its menu takes ([`question_of`]).
+    pub question: Option<ReportedQuestion>,
 }
 
 /// Maps a hook payload to a report: `SessionStart` idle, `Stop` done (the turn finished),
@@ -202,11 +205,14 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
     .and_then(Value::as_str)
     .and_then(poimen_protocol::clean_message);
     let permission = event == "PermissionRequest";
-    let message = if permission {
-        permission_message(
-            payload.get("tool_name").and_then(Value::as_str),
-            payload.get("tool_input"),
-        )
+    let tool = payload.get("tool_name").and_then(Value::as_str);
+    let question = permission
+        .then(|| question_of(tool, payload.get("tool_input")))
+        .flatten();
+    let message = if permission && tool == Some(ASK_TOOL) {
+        ask_text(payload.get("tool_input")).or_else(|| permission_message(tool, None))
+    } else if permission {
+        permission_message(tool, payload.get("tool_input"))
     } else {
         (status == AgentStatus::Blocked)
             .then(|| {
@@ -224,7 +230,67 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
         model_only,
         message,
         fallback_message: permission,
+        question,
     })
+}
+
+/// The tool whose permission dialog is a question with the agent's own choices.
+const ASK_TOOL: &str = "AskUserQuestion";
+
+/// The question of a `PermissionRequest` whose menu poimen can answer with one key
+/// (`agent_answer.rs`): `AskUserQuestion` with one single-choice question of 2 to 4 distinct
+/// labels (a digit selects and submits it), or any other tool's dialog, whose choice 1 allows the
+/// call once and Esc denies it. `ExitPlanMode` gets none: its choice 1 accepts more than one call.
+/// A question with more than one part, several selections or labels that clean to the same text
+/// gets none either, so the phone shows only that the agent waits.
+pub(crate) fn question_of(tool: Option<&str>, input: Option<&Value>) -> Option<ReportedQuestion> {
+    match tool? {
+        ASK_TOOL => {
+            let [one] = input?.get("questions")?.as_array()?.as_slice() else {
+                return None;
+            };
+            if one.get("multiSelect").and_then(Value::as_bool) == Some(true) {
+                return None;
+            }
+            let choices: Vec<String> = one
+                .get("options")?
+                .as_array()?
+                .iter()
+                .map(|o| {
+                    o.get("label")
+                        .and_then(Value::as_str)
+                        .and_then(poimen_protocol::clean_message)
+                })
+                .collect::<Option<_>>()?;
+            let distinct = choices
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len();
+            let fits = (2..=4).contains(&choices.len()) && distinct == choices.len();
+            fits.then_some(())?;
+            Some(ReportedQuestion {
+                kind: QuestionKind::Question,
+                text: ask_text(input)?,
+                choices,
+            })
+        }
+        "ExitPlanMode" => None,
+        tool => Some(ReportedQuestion {
+            kind: QuestionKind::Permission,
+            text: permission_message(Some(tool), input)?,
+            choices: vec![ALLOW_ONCE.into(), DENY.into()],
+        }),
+    }
+}
+
+/// The text of the first question of an `AskUserQuestion` input.
+fn ask_text(input: Option<&Value>) -> Option<String> {
+    input?
+        .get("questions")?
+        .get(0)?
+        .get("question")?
+        .as_str()
+        .and_then(poimen_protocol::clean_message)
 }
 
 /// The text of a permission request: the tool and a short form of its input, e.g.
@@ -274,6 +340,7 @@ pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookR
         model: report.model,
         message: report.message,
         message_fallback: report.fallback_message,
+        question: report.question,
     }))
 }
 
@@ -663,6 +730,10 @@ fn status_marked(
 #[cfg(test)]
 #[path = "claude_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "claude_question_tests.rs"]
+mod question_tests;
 
 #[cfg(test)]
 #[path = "claude_hold_tests.rs"]
