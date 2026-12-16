@@ -91,8 +91,8 @@ export function createPoimenDemo(): DemoBackend {
     set_relay_url: "wss://relay.example.com",
     device_list: { server_public_key: "c2VydmVyLWtleQ==", devices: DEVICES },
     device_pair_confirm: { device: null },
-    device_revoke: { revoked: true, closed: 0 },
-    device_set: { device: DEVICES[0] },
+    // `device_revoke` answers nothing, as the command does.
+    device_revoke: null,
     machine_snapshot: MACHINE_SNAPSHOT,
     ssh_config_hosts: [{ host: "build-box", configured: true }],
     subagents_unwatch: null,
@@ -147,6 +147,11 @@ export function createPoimenDemo(): DemoBackend {
   backend.answer({
     // The offer expires five minutes after it was asked for, as the server's does.
     device_pair_start: () => ({ ...PAIR_OFFER, expires_at: Date.now() + 5 * 60_000 }),
+    // The changed device itself, as the command answers it.
+    device_set: (args) => ({
+      ...(DEVICES.find((d) => d.id === args?.["id"]) ?? DEVICES[0]),
+      allow_approvals: args?.["allowApprovals"] === true,
+    }),
     limits_get: (args) => ({
       accounts: args?.["machine"]
         ? []

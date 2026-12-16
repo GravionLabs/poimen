@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage, HxSwitch } from "@gravionlabs/helix-ui";
 import {
@@ -18,6 +19,7 @@ import {
   type PairedDevice,
 } from "../core/devices";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { LoadingRows } from "../ui/loading/loading-rows";
 
 /** A change of the approval switch that waits for the user's confirmation. */
 interface ApprovalChange {
@@ -36,7 +38,7 @@ const DATE = new Intl.DateTimeFormat(undefined, {
  */
 @Component({
   selector: "app-devices-settings",
-  imports: [DialogShell, HxButton, HxField, HxInput, HxMessage, HxSwitch],
+  imports: [DialogShell, HxButton, HxField, HxInput, HxMessage, HxSwitch, LoadingRows],
   templateUrl: "./devices-settings.html",
   styleUrls: ["./editor-base.css", "./devices-settings.css"],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,10 +69,17 @@ export class DevicesSettings {
     return offer ? secondsLeft(offer.expiresAt, this.now()) : 0;
   });
   protected readonly countdown = computed(() => countdown(this.secondsLeft()));
-  /** The offer's time ran out before a phone used it. */
-  protected readonly expired = computed(
-    () => this.store.offer() !== null && this.store.request() === null && this.secondsLeft() === 0,
-  );
+  /**
+   * What the polite live region says: the arrival of the check code and the expiry, never the
+   * countdown, and never the offer's URI.
+   */
+  protected readonly announcement = computed(() => {
+    const request = this.store.request();
+    if (request) {
+      return `${request.name} wants to pair. Check code ${groupedCode(request.checkCode)}.`;
+    }
+    return this.store.expired() ? "The code expired before a phone used it." : "";
+  });
 
   constructor() {
     void this.store.load();
@@ -88,7 +97,17 @@ export class DevicesSettings {
         stop();
       }
     });
-    inject(DestroyRef).onDestroy(stop);
+    // An offer whose time ran out is dropped with its URI; the page shows that it expired.
+    effect(() => {
+      if (this.store.offer() !== null && this.secondsLeft() === 0) {
+        untracked(() => this.store.expireOffer());
+      }
+    });
+    // Leaving the page forgets the offer: the QR code is not drawn again on return.
+    inject(DestroyRef).onDestroy(() => {
+      stop();
+      this.store.cancelPairing();
+    });
   }
 
   protected date(ms: number | null): string {

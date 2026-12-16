@@ -11,7 +11,7 @@
   gap: var(--h-space-2);
   padding: var(--h-space-3);
   border: 1px solid var(--h-content-border-color);
-  border-radius: 6px;
+  border-radius: var(--h-border-radius-md);
   max-width: 60ch;
 }
 
@@ -37,7 +37,7 @@
 
 .device .approvals {
   flex: none;
-  font-size: var(--h-font-size-xs);
+  font-size: var(--h-font-size-sm);
 }
 
 .grow {

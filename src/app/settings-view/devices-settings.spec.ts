@@ -2,9 +2,22 @@
 import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../core/tauri.mock";
-import { countdown, groupedCode, parseDeviceList, parseOffer, qrDrawing } from "../core/devices";
+import {
+  Devices,
+  countdown,
+  groupedCode,
+  parseDeviceList,
+  parseOffer,
+  qrDrawing,
+} from "../core/devices";
+import {
+  dialogOf,
+  expectFocusInside,
+  focusOpener,
+  press,
+} from "../ui/dialog-shell/dialog-contract";
 import { DevicesSettings } from "./devices-settings";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -17,6 +30,7 @@ vi.mock("@tauri-apps/api/event", async () => ({
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
+beforeEach(() => document.body.replaceChildren());
 afterEach(() => {
   TestBed.resetTestingModule();
   vi.useRealTimers();
@@ -33,7 +47,10 @@ function create() {
       template: readFileSync("src/app/settings-view/devices-settings.html", "utf8"),
     },
   });
-  return TestBed.createComponent(DevicesSettings);
+  const fixture = TestBed.createComponent(DevicesSettings);
+  // In the document, so the dialogs can take and give back the focus.
+  document.body.append(fixture.nativeElement);
+  return fixture;
 }
 
 const NOW = 1_800_000_000_000;
@@ -84,6 +101,9 @@ const qrOf = (el: ParentNode) =>
 const pairingOf = (el: ParentNode) => el.querySelector('[role="group"]');
 const switchOf = (el: ParentNode) =>
   el.querySelector<HTMLInputElement>('ul[aria-label="Paired phones"] input[type="checkbox"]')!;
+/** The text of the polite live region. */
+const announced = (el: ParentNode) =>
+  el.querySelector('p[aria-live="polite"]')!.textContent!.trim();
 const requested = (code = "123456", offerId = "pair-1") =>
   tauri.emit("backend", {
     kind: "device.pair_requested",
@@ -157,10 +177,16 @@ describe("DevicesSettings", () => {
     expect(tauri.calls("device_pair_start")).toEqual([{ relayUrl: "wss://r" }]);
     const qr = qrOf(el)!;
     expect(qr.getAttribute("aria-label")).toBe("QR code of the pairing offer");
-    expect(qr.querySelector("path")!.getAttribute("d")).toBe(qrDrawing(OFFER.uri).path);
+    // Version 5 at level M: 37 modules a side with a quiet zone of 4, 702 of them dark.
+    expect(qr.getAttribute("viewBox")).toBe("-4 -4 45 45");
+    const d = qr.querySelector("path")!.getAttribute("d")!;
+    expect(d.startsWith("M0 0h1v1h-1z")).toBe(true);
+    expect(d.match(/M/g)!.length).toBe(702);
     expect(el.textContent).toMatch(/expires in\s+5:00\./);
     // The offer's secret is only in the QR code, never as text.
     expect(el.textContent).not.toContain("secret=");
+    // The countdown is not announced.
+    expect(announced(el)).toBe("");
 
     vi.advanceTimersByTime(61_000);
     await settle();
@@ -170,6 +196,9 @@ describe("DevicesSettings", () => {
     await settle();
     expect(qrOf(el)).toBeNull();
     expect(el.textContent).toContain("The code expired");
+    expect(announced(el)).toBe("The code expired before a phone used it.");
+    // The expired offer and its URI with the secret are gone.
+    expect(TestBed.inject(Devices).offer()).toBeNull();
     button(el, ".new-code").click();
     await settle();
     expect(tauri.calls("device_pair_start").length).toBe(2);
@@ -192,6 +221,7 @@ describe("DevicesSettings", () => {
     expect(qrOf(el)).toBeNull();
     expect(el.textContent).toContain("Pixel 9");
     expect(el.textContent).toContain("123 456");
+    expect(announced(el)).toBe("Pixel 9 wants to pair. Check code 123 456.");
     const added = { ...PHONE, id: "dev-2", name: "Pixel 9" };
     tauri.answer("device_pair_confirm", () => ({ device: added }));
     button(el, ".confirm").click();
@@ -295,6 +325,73 @@ describe("DevicesSettings", () => {
     switchOf(el).click();
     await settle();
     expect(el.querySelector("dialog")!.textContent).toContain("Stop approvals from this phone?");
+  });
+
+  it("forgets the offer when the page is left, so the QR code is not drawn on return", async () => {
+    const { fixture, el, settle } = await setup();
+    button(el, ".pair").click();
+    await settle();
+    expect(qrOf(el)).not.toBeNull();
+    fixture.destroy();
+    expect(TestBed.inject(Devices).offer()).toBeNull();
+
+    const again = TestBed.createComponent(DevicesSettings);
+    await again.whenStable();
+    again.detectChanges();
+    expect(qrOf(again.nativeElement as HTMLElement)).toBeNull();
+    expect(button(again.nativeElement as HTMLElement, ".pair")).not.toBeNull();
+  });
+
+  it("puts the focus on Cancel of Revoke, closes on Escape and gives the focus back", async () => {
+    const { el, settle } = await setup();
+    const opener = focusOpener();
+    button(el, ".revoke").click();
+    await settle();
+    expectFocusInside(el);
+    expect(document.activeElement).toBe(dialogOf(el).querySelector(".cancel"));
+    press("Escape");
+    await settle();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(tauri.calls("device_revoke")).toEqual([]);
+  });
+
+  it("puts the focus into the approval dialog, closes on Escape and gives the focus back", async () => {
+    const { el, settle } = await setup();
+    const opener = focusOpener();
+    switchOf(el).click();
+    await settle();
+    expectFocusInside(el);
+    expect(document.activeElement).toBe(dialogOf(el).querySelector(".cancel"));
+    press("Escape");
+    await settle();
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(switchOf(el).checked).toBe(false);
+    expect(tauri.calls("device_set")).toEqual([]);
+  });
+
+  it("shows skeleton rows while the list is read", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    tauri.reset();
+    let answer: (value: unknown) => void = () => undefined;
+    tauri.answer("device_list", () => new Promise((resolve) => (answer = resolve)));
+    const fixture = create();
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(tauri.calls("device_list").length).toBe(1));
+    fixture.detectChanges();
+    vi.advanceTimersByTime(200);
+    fixture.detectChanges();
+    const loading = el.querySelector('[role="status"]')!;
+    expect(loading.textContent).toContain("Reading the paired phones");
+    expect(loading.querySelectorAll("hx-skeleton").length).toBe(2);
+    expect(el.textContent).not.toContain("Reading the paired phones…");
+
+    answer({ devices: [PHONE] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    expect(phones(el)).toEqual(["Pixel"]);
   });
 
   it("names the failed read and retries it", async () => {

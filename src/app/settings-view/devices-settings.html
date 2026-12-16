@@ -26,9 +26,7 @@
         <strong>{{ request.name }}</strong> wants to pair. Confirm only if the phone shows this
         code:
       </p>
-      <p class="check-code">
-        {{ groupedCode(request.checkCode) }}
-      </p>
+      <p class="check-code">{{ groupedCode(request.checkCode) }}</p>
       <div class="actions">
         <button
           type="button"
@@ -55,59 +53,10 @@
         </button>
       </div>
     </div>
-  } @else if (store.offer(); as offer) {
+  } @else if (store.expired()) {
     <div class="pairing offer" role="group" aria-label="Pairing offer">
-      @if (expired()) {
-        <p class="expired">The code expired before a phone used it.</p>
-        <div class="actions">
-          <button
-            type="button"
-            hx-button
-            size="small"
-            variant="text"
-            severity="secondary"
-            class="cancel-pairing"
-            (click)="store.cancelPairing()"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            hx-button
-            size="small"
-            class="new-code"
-            [disabled]="starting()"
-            [loading]="starting()"
-            (click)="pair()"
-          >
-            New code
-          </button>
-        </div>
-      } @else {
-        @if (qr(); as code) {
-          <svg
-            class="qr"
-            role="img"
-            aria-label="QR code of the pairing offer"
-            [attr.viewBox]="'-4 -4 ' + (code.size + 8) + ' ' + (code.size + 8)"
-            shape-rendering="crispEdges"
-          >
-            <rect
-              x="-4"
-              y="-4"
-              [attr.width]="code.size + 8"
-              [attr.height]="code.size + 8"
-              fill="white"
-            />
-            <path [attr.d]="code.path" fill="black" />
-          </svg>
-        }
-        <p class="hint">
-          Scan the code with the poimen app on the phone. It works once and expires in
-          <span class="countdown">{{ countdown() }}</span
-          >.
-        </p>
-        <p class="hint waiting" role="status">Waiting for the phone…</p>
+      <p class="expired">The code expired before a phone used it.</p>
+      <div class="actions">
         <button
           type="button"
           hx-button
@@ -119,7 +68,56 @@
         >
           Cancel
         </button>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          class="new-code"
+          [disabled]="starting()"
+          [loading]="starting()"
+          (click)="pair()"
+        >
+          New code
+        </button>
+      </div>
+    </div>
+  } @else if (store.offer()) {
+    <div class="pairing offer" role="group" aria-label="Pairing offer">
+      @if (qr(); as code) {
+        <svg
+          class="qr"
+          role="img"
+          aria-label="QR code of the pairing offer"
+          [attr.viewBox]="'-4 -4 ' + (code.size + 8) + ' ' + (code.size + 8)"
+          shape-rendering="crispEdges"
+        >
+          <rect
+            x="-4"
+            y="-4"
+            [attr.width]="code.size + 8"
+            [attr.height]="code.size + 8"
+            fill="white"
+          />
+          <path [attr.d]="code.path" fill="black" />
+        </svg>
       }
+      <p class="hint">
+        Scan the code with the poimen app on the phone. It works once and expires in
+        <span class="countdown">{{ countdown() }}</span
+        >.
+      </p>
+      <p class="hint waiting">Waiting for the phone…</p>
+      <button
+        type="button"
+        hx-button
+        size="small"
+        variant="text"
+        severity="secondary"
+        class="cancel-pairing"
+        (click)="store.cancelPairing()"
+      >
+        Cancel
+      </button>
     </div>
   } @else {
     <div class="toolbar-row">
@@ -139,6 +137,7 @@
       }
     </div>
   }
+  <p class="sr-only announcement" aria-live="polite">{{ announcement() }}</p>
   @if (pairError(); as e) {
     <hx-message class="error pair-error" severity="error" size="small">{{ e }}</hx-message>
   }
@@ -163,7 +162,12 @@
       Retry
     </button>
   } @else if (store.loading() && store.devices().length === 0) {
-    <p class="hint loading" role="status">Reading the paired phones…</p>
+    <app-loading-rows
+      [active]="true"
+      label="Reading the paired phones"
+      testId="devices-loading"
+      [rows]="2"
+    />
   } @else if (store.devices().length === 0) {
     <p class="hint empty">No phone is paired. Set the relay URL, then pair a phone.</p>
   } @else {

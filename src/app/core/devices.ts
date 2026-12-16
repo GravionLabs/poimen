@@ -128,6 +128,8 @@ export class Devices {
   readonly relayUrl = signal<string | null>(null);
   readonly offer = signal<PairingOffer | null>(null);
   readonly request = signal<PairingRequest | null>(null);
+  /** The last offer ran out before a phone used it; the offer itself, with its URI, is gone. */
+  readonly expired = signal(false);
   private listening = false;
 
   /** Reads the relay and the devices, and from the first call on applies the pairing events. */
@@ -173,6 +175,7 @@ export class Devices {
     );
     if (!offer) throw new Error("The server sent no pairing offer.");
     this.request.set(null);
+    this.expired.set(false);
     this.offer.set(offer);
   }
 
@@ -180,6 +183,14 @@ export class Devices {
   cancelPairing(): void {
     this.offer.set(null);
     this.request.set(null);
+    this.expired.set(false);
+  }
+
+  /** Drops the offer whose time ran out, so its one-time secret leaves memory, and marks it expired. */
+  expireOffer(): void {
+    if (!this.offer() || this.request()) return;
+    this.offer.set(null);
+    this.expired.set(true);
   }
 
   /** Adds (`accept`) or drops the phone that waits; returns the added device. */
