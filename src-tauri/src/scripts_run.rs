@@ -8,8 +8,10 @@ use super::edit::{Place, Places, target};
 use super::schedule::{ScheduleAsk, schedule_of};
 use super::text;
 use agent_scripts::dir;
+use poimen_core::github::SystemRunner;
 use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trust_script};
 use poimen_core::trust::sha256_hex;
+use poimen_protocol::ScriptEvent;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -17,6 +19,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 use tauri::State;
+
+#[path = "scripts_event.rs"]
+pub mod event;
 
 /// What the user gave a run.
 #[derive(Debug, Clone, Default)]
@@ -33,6 +38,9 @@ pub struct Request {
     /// The user gave the schedule consent with that trust (#1357); counts for a script with
     /// `triggers` only.
     pub schedule: bool,
+    /// The issue or pull request the workflow runs on (ADR 0038). With one, the runner of
+    /// [`prepare`] is `poimen-server`, whose `script-run` takes the event.
+    pub event: Option<ScriptEvent>,
 }
 
 /// What the trust dialog shows: the content of the read whose hash a trust would store.
@@ -72,6 +80,27 @@ pub enum Outcome {
         schedule_error: Option<String>,
     },
     Ask(Ask),
+}
+
+/// The arguments of `poimen-server script-run`, for a workflow with the event in `event_file`.
+fn event_argv(
+    server: &Path,
+    path: &str,
+    hash: &str,
+    dir: &str,
+    inputs: &BTreeMap<String, String>,
+    event_file: &Path,
+) -> Vec<String> {
+    let mut argv = vec![
+        text(server),
+        "script-run".to_owned(),
+        path.to_owned(),
+        format!("--expect-sha256={hash}"),
+        format!("--dir={dir}"),
+    ];
+    argv.extend(inputs.iter().map(|(k, v)| format!("--input={k}={v}")));
+    argv.push(format!("--event-file={}", text(event_file)));
+    argv
 }
 
 /// The arguments of `agent-scripts run` for the script at `path` whose content has `hash`.
@@ -207,15 +236,21 @@ pub fn prepare(
         }
     };
     let used = agent_scripts::expand::placeholders(&script.prompt);
-    if used
-        .iter()
-        .any(|p| agent_scripts::expand::EVENT_EXPRESSIONS.contains(p))
-    {
-        return Err(format!(
-            "{} {}",
-            script.name,
-            poimen_core::gh_aw::NEEDS_EVENT
-        ));
+    match &request.event {
+        // Before trust and the run: a pull request field on an issue never starts.
+        Some(event) => {
+            if let Some(reason) = event::refusal(&script.prompt, event.kind) {
+                return Err(format!("{}: {reason}", script.name));
+            }
+        }
+        None if event::needed(&script.prompt) => {
+            return Err(format!(
+                "{} {}",
+                script.name,
+                poimen_core::gh_aw::NEEDS_EVENT
+            ));
+        }
+        None => {}
     }
     for (name, input) in &script.inputs {
         let given = request.inputs.get(name).is_some_and(|v| !v.is_empty());
@@ -261,18 +296,25 @@ pub fn prepare(
         .filter(|(k, v)| script.inputs.contains_key(*k) && !v.is_empty())
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let argv = run_argv(
-        runner,
-        &text(&found.path),
-        &hash,
-        dir,
-        &inputs,
-        request
-            .active_file
-            .as_deref()
-            .filter(|_| used.contains(&"file")),
-        selection_file.as_deref(),
-    );
+    let argv = match &request.event {
+        Some(event) => {
+            let json = serde_json::to_string(event).map_err(|e| e.to_string())?;
+            let file = write_selection(selections, &json)?;
+            event_argv(runner, &text(&found.path), &hash, dir, &inputs, &file)
+        }
+        None => run_argv(
+            runner,
+            &text(&found.path),
+            &hash,
+            dir,
+            &inputs,
+            request
+                .active_file
+                .as_deref()
+                .filter(|_| used.contains(&"file")),
+            selection_file.as_deref(),
+        ),
+    };
     Ok(Prepared::Ready {
         name: script.name,
         argv,
@@ -295,9 +337,22 @@ pub async fn scripts_run(
     selection: Option<String>,
     trusted_hash: Option<String>,
     schedule: Option<bool>,
+    event: Option<event::Item>,
 ) -> Result<Outcome, String> {
     crate::on_backend(backend.inner(), move |b| {
-        let runner = crate::agent_scripts_bin::locate().map_err(|e| e.to_string())?;
+        if event.is_some() && place != Place::Workflows {
+            return Err("only a gh-aw workflow runs on an issue or pull request".into());
+        }
+        let (runner, event) = match event {
+            Some(item) => {
+                let server = event::server()?;
+                (server, Some(event::fetch(&SystemRunner, &item)?))
+            }
+            None => {
+                let runner = crate::agent_scripts_bin::locate().map_err(|e| e.to_string())?;
+                (runner, None)
+            }
+        };
         let home = crate::home_dir();
         let trusted = home
             .as_deref()
@@ -313,6 +368,7 @@ pub async fn scripts_run(
             selection,
             trusted_hash,
             schedule: schedule.unwrap_or(false),
+            event,
         };
         let selections = selections_dir(home.as_deref())?;
         match prepare(

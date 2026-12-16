@@ -560,6 +560,22 @@ export function scriptList(project: boolean) {
             errors: ['timeout: "3h" is longer than 2h'],
             trust: "changed",
           }),
+          script(`${HOME}/code/poimen/.github/workflows`, "issue-triage", {
+            description: "Suggests labels for an issue",
+            trust: "trusted",
+            ghAw: true,
+            needsEvent: true,
+            pullRefusal:
+              "${{ github.event.issue.number }} has no value: the run is for a pull request",
+          }),
+          script(`${HOME}/code/poimen/.github/workflows`, "pr-summary", {
+            description: "Summarizes a pull request",
+            trust: "trusted",
+            ghAw: true,
+            needsEvent: true,
+            issueRefusal:
+              "${{ github.event.pull_request.number }} has no value: the run is for an issue",
+          }),
         ]
       : [],
     user: [
