@@ -102,6 +102,7 @@ pub fn map_hook(payload: &Value) -> Option<Report> {
         model_only: false,
         message,
         fallback_message: false,
+        question: None,
     })
 }
 
@@ -135,6 +136,7 @@ pub fn request_for(terminal_id: &str, seq: u64, payload: &Value) -> Option<HookR
         model: None,
         message: report.message,
         message_fallback: false,
+        question: None,
     }))
 }
 

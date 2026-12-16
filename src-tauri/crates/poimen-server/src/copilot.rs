@@ -111,6 +111,7 @@ pub fn map_hook(event_hint: Option<&str>, payload: &Value) -> Option<Report> {
         model_only: false,
         message,
         fallback_message: permission,
+        question: None,
     })
 }
 
@@ -131,6 +132,7 @@ pub fn request_for(
         model: None,
         message: report.message,
         message_fallback: report.fallback_message,
+        question: None,
     })
 }
 
@@ -564,6 +566,10 @@ mod tests {
         assert_eq!(r.status, AgentStatus::Blocked);
         assert_eq!(r.message.as_deref(), Some("bash: ls -la"));
         assert!(r.fallback_message);
+        // Copilot CLI's dialog is not one poimen answers (#1989): the phone shows only the wait.
+        assert_eq!(r.question, None);
+        let request = request_for(Some("permissionRequest"), "t1", 1, &camel).unwrap();
+        assert_eq!(request.question, None);
         // `toolArgs` as the JSON string Copilot CLI sends.
         let args =
             json!({"sessionId": "s", "toolName": "bash", "toolArgs": "{\"command\":\"pwd\"}"});

@@ -5,7 +5,8 @@ use std::sync::Arc;
 use poimen_protocol::{ErrorCode, TabSplit, TerminalCreate};
 use serde_json::json;
 
-use crate::{ApiResult, Shared, invalid, lock, running_terminal, spawn_terminal, tab_json};
+use crate::tab_ops::running_terminal;
+use crate::{ApiResult, Shared, invalid, lock, spawn_terminal, tab_json};
 
 /// `tab.split`: a new terminal (cwd of the split one by default) as the second child of a split
 /// that takes the place of the leaf. `started_by` and `worker_worktree` act as in `terminal.create`

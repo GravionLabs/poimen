@@ -1,0 +1,30 @@
+{
+  "session_id": "effebab4-a988-496d-a9d8-7b0898ca883a",
+  "transcript_path": "/home/user/.claude/projects/-work/effebab4-a988-496d-a9d8-7b0898ca883a.jsonl",
+  "cwd": "/work",
+  "prompt_id": "0c67e188-5382-4b15-9d58-0fc2c51991f7",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Pick a color?",
+        "header": "Color",
+        "options": [
+          { "label": "Red", "description": "Red" },
+          { "label": "Green", "description": "Green" },
+          { "label": "Blue", "description": "Blue" }
+        ],
+        "multiSelect": false
+      }
+    ]
+  }
+}

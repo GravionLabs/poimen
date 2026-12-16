@@ -105,7 +105,48 @@ pub struct AgentInfo {
     /// then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at: Option<u64>,
+    /// The question the `blocked` agent waits on, with the choices `agent.answer` accepts
+    /// (#1989); only while `blocked`, and only when the harness reported its choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<AgentQuestion>,
 }
+
+/// An open question of an agent (#1989, ADR 0037): `agent.answer` takes one of `choices` for
+/// this `id` while it is open, once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentQuestion {
+    /// Given by the server, unguessable; a new question gets a new one.
+    pub id: String,
+    #[serde(flatten)]
+    pub asked: ReportedQuestion,
+    /// When the server took the question, milliseconds since the epoch.
+    pub asked_at: u64,
+}
+
+/// A question as a hook reports it (`question` of `terminal.report_agent`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportedQuestion {
+    pub kind: QuestionKind,
+    pub text: String,
+    /// The labels in the harness's order; the first is choice 1 of its menu.
+    pub choices: Vec<String>,
+}
+
+/// What a question asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionKind {
+    /// The agent asks the user to choose (Claude Code `AskUserQuestion`).
+    Question,
+    /// A permission request: the choices are [`ALLOW_ONCE`] and [`DENY`], and a device needs
+    /// `allow_approvals` to answer it.
+    Permission,
+}
+
+/// The choice of a permission request that allows the call once.
+pub const ALLOW_ONCE: &str = "allow once";
+/// The choice of a permission request that denies the call.
+pub const DENY: &str = "deny";
 
 /// `terminal.mark_seen` (#1369): a client acknowledges the status of the agent of a terminal, so
 /// a `done` agent leaves the Done lane of the agent board (`AgentInfo.seen_at`).
@@ -148,6 +189,9 @@ pub struct TerminalReportAgent {
     /// `message` is a stand-in (a permission request's tool): a `blocked` agent keeps its text.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub message_fallback: bool,
+    /// The question of a `blocked` agent with its choices (#1989); optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<ReportedQuestion>,
 }
 
 impl crate::Terminal {
@@ -214,5 +258,31 @@ mod tests {
         let old = terminal(json!({"agent": {"status":"idle","agent":"claude"}}));
         assert_eq!(old.hook_agent_kind(), Some("claude"));
         assert_eq!(terminal(json!({})).hook_agent_kind(), None);
+    }
+
+    #[test]
+    fn a_question_has_the_documented_shape_and_is_additive() {
+        use crate::{AgentInfo, AgentQuestion, QuestionKind, ReportedQuestion};
+        let info = AgentInfo {
+            question: Some(AgentQuestion {
+                id: "q1".into(),
+                asked: ReportedQuestion {
+                    kind: QuestionKind::Permission,
+                    text: "Bash: ls".into(),
+                    choices: vec![crate::ALLOW_ONCE.into(), crate::DENY.into()],
+                },
+                asked_at: 5,
+            }),
+            ..Default::default()
+        };
+        let v = serde_json::to_value(&info).unwrap();
+        assert_eq!(
+            v["question"],
+            json!({"id":"q1","kind":"permission","text":"Bash: ls",
+                   "choices":["allow once","deny"],"asked_at":5})
+        );
+        assert_eq!(serde_json::from_value::<AgentInfo>(v).unwrap(), info);
+        let old: AgentInfo = serde_json::from_value(json!({"status":"blocked"})).unwrap();
+        assert_eq!(old.question, None);
     }
 }

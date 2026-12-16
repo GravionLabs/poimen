@@ -55,6 +55,7 @@ fn agent(status: AgentStatus) -> Option<AgentInfo> {
         kind: None,
         tone: None,
         title: None,
+        question: None,
     })
 }
 
@@ -486,6 +487,7 @@ fn a_silent_working_agent_shows_the_mark_after_its_status() {
             kind: None,
             tone: None,
             title: None,
+            question: None,
         })
     };
     let line = |m: &Model| {
@@ -521,6 +523,7 @@ fn error_progress_and_the_kind_of_a_block_show_in_the_rows() {
             kind: kind.map(str::to_owned),
             tone: None,
             title: None,
+            question: None,
         })
     };
     m.terminals[1].agent = info(AgentStatus::Blocked, None, Some("permission"));
@@ -573,6 +576,7 @@ fn reported_text_is_plain_text() {
         kind: Some("evil\u{202E}".into()),
         tone: None,
         title: Some("\u{202E}".into()),
+        question: None,
     });
     plain_agent_text(&mut t);
     let a = t.agent.unwrap();
@@ -762,6 +766,7 @@ fn a_done_agent_with_a_warning_has_its_own_icon_and_text() {
             kind: None,
             tone: tone.map(str::to_owned),
             title: None,
+            question: None,
         })
     };
     let row = |m: &Model| {

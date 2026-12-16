@@ -37,6 +37,7 @@ fn error_progress_kind_and_title_reach_the_pane_and_its_event() {
         kind: Some("auth".into()),
         tone: None,
         title: Some("build".into()),
+        question: None,
     });
     let snapshot = snap(&[space("s1", "api")], &[t, terminal("t2", "s1", "b")]);
     let pane = &snapshot["terminals"][0];
@@ -186,6 +187,7 @@ fn the_reported_model_reaches_the_snapshot_terminal() {
         kind: None,
         tone: None,
         title: None,
+        question: None,
     });
     t.args = vec!["--model".into(), "sonnet".into()];
     let snapshot = snap(&[space("s1", "api")], &[t, terminal("t2", "s1", "b")]);

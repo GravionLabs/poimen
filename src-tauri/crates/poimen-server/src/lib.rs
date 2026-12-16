@@ -6,6 +6,7 @@
 //! Spaces, tabs and the running terminals persist in `server.json` (`store.rs`); a new server
 //! adopts the hosts of that list (#604) and drops the leaves whose terminal did not come back.
 mod adopt;
+mod agent_answer;
 mod agent_prompt;
 mod agent_state;
 mod awake;
@@ -101,7 +102,7 @@ use poimen_protocol::{
 };
 use serde_json::{Value, json};
 
-use agent_state::{agent_event, reset_error_on_input};
+use agent_state::{REPORT_PERSIST_EVERY, agent_event, reset_error_on_input};
 pub use emulator::DEFAULT_SCROLLBACK;
 pub use host::{Launch, PtyHost, host_beside};
 pub use store::state_file_path;
@@ -212,6 +213,8 @@ struct TerminalEntry {
     last_input_ms: Option<u64>,
     /// When input a person or an agent typed last reached it ([`finished::is_typed`]).
     last_typed_ms: Option<u64>,
+    /// When the blocked agent last reported a dialog (#1989), kept also when no question is open.
+    question_reported_ms: Option<u64>,
     /// The latest agent session of this terminal (#1232), kept after `/clear` and `gone`.
     last_agent: Option<store::LastAgent>,
 }
@@ -914,6 +917,7 @@ fn dispatch(
         "run.command" => runs::run_command(shared, parsed(request)?),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         "agent.prompt" => agent_prompt::agent_prompt(shared, parsed(request)?),
+        "agent.answer" => agent_answer::agent_answer(shared, &conn.role, parsed(request)?),
         m if confirm::handles(m) => confirm::dispatch(shared, request),
         m if m.starts_with("device.") => devices::dispatch(m, shared, request),
         m if m.starts_with("repo.") => repo_requests::dispatch(m, shared, request),
@@ -1480,6 +1484,7 @@ fn spawn_terminal(
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
+        question_reported_ms: None,
         last_agent: None,
     });
     shared.publish(Event::TerminalCreated {
@@ -1498,109 +1503,6 @@ fn terminal_mut<'a>(
         .iter_mut()
         .find(|t| t.info.id == id)
         .ok_or_else(|| not_found("terminal", id))
-}
-
-/// Applies an agent report unless it is stale (`seq` not above the last accepted one). The event
-/// is published only when the agent state actually changed.
-/// The least time between two writes of the terminal list for reports that change nothing but
-/// `reported_at` (#897).
-const REPORT_PERSIST_EVERY: Duration = Duration::from_secs(10);
-
-fn terminal_report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-    if entry.agent_seq.is_some_and(|last| p.seq <= last) {
-        return Ok(json!({ "accepted": false }));
-    }
-    entry.agent_seq = Some(p.seq);
-    if entry.info.status == TerminalStatus::Exited {
-        return Ok(json!({ "accepted": true }));
-    }
-    entry.note_session(&p);
-    // Ends the hibernation on a report but `gone`, forgets the account of an ended agent (#1351).
-    let came_back = entry.note_status_for_resume(p.status);
-    if came_back {
-        // The resume (#904) worked or the user came back: the next hibernation may resume again.
-        entry.resuming = false;
-        shared.publish(Event::TerminalHibernatedChanged {
-            terminal_id: p.terminal_id.clone(),
-            hibernated: None,
-        });
-    }
-    // The latest notification text: a new one replaces it, `working` clears it, else it stays.
-    // A stand-in text (the tool of a permission request) does not replace the text of a
-    // notification of the same question: the agent is `blocked` already and has one.
-    let previous = if entry.osc.is_some() {
-        entry.hook_agent.as_ref()
-    } else {
-        entry.info.agent.as_ref()
-    };
-    let keep_text = p.message_fallback
-        && previous.is_some_and(|a| a.status == AgentStatus::Blocked && a.message.is_some());
-    let (message, message_at) = match p
-        .message
-        .as_deref()
-        .and_then(poimen_protocol::clean_message)
-        .filter(|_| !keep_text)
-    {
-        Some(text) => (Some(text), Some(now_millis())),
-        None if p.status == AgentStatus::Working => (None, None),
-        None => previous.map_or((None, None), |a| (a.message.clone(), a.message_at)),
-    };
-    let now_ms = now_millis();
-    // The time the status last changed stays while the same status is reported again.
-    let status_since = match previous {
-        Some(a) if a.status == p.status => a.status_since.or(Some(now_ms)),
-        _ => Some(now_ms),
-    };
-    let next = (p.status != AgentStatus::Gone).then(|| AgentInfo {
-        status: p.status,
-        agent: p.agent.clone(),
-        session_id: p.session_id.clone(),
-        model: agent_state::reported_model(previous, &p),
-        message: message.clone(),
-        message_at,
-        reported_at: Some(now_ms),
-        status_since,
-        // Kept: it counts only while it is after `status_since`.
-        seen_at: previous.and_then(|a| a.seen_at),
-        ..Default::default()
-    });
-    // Everything but `reported_at` decides whether something changed.
-    let same_but_time = |a: &Option<AgentInfo>, b: &Option<AgentInfo>| {
-        let strip = |x: &Option<AgentInfo>| {
-            x.clone().map(|mut i| {
-                i.reported_at = None;
-                i
-            })
-        };
-        strip(a) == strip(b)
-    };
-    let unchanged = same_but_time(&previous.cloned(), &next);
-    if entry.osc.is_some() {
-        // The program reports its own status (OSC 7501): the hook's is kept for when that ends.
-        shared.keep_hook_agent(entry, next);
-    } else if !unchanged {
-        entry.info.agent = next;
-        entry.track_status(now_ms);
-        shared.publish(agent_event(&p.terminal_id, entry.info.agent.as_ref()));
-    } else {
-        // Only `reported_at` moves: no event, and the list is written at most every 10 s.
-        entry.info.agent = next;
-        let now = Instant::now();
-        if !came_back
-            && entry
-                .agent_persisted
-                .is_some_and(|at| now.duration_since(at) < REPORT_PERSIST_EVERY)
-        {
-            return Ok(json!({ "accepted": true }));
-        }
-    }
-    entry.agent_persisted = Some(Instant::now());
-    // The status and its `seq` go into the terminal list, so a stale report stays dropped and
-    // the status comes back after a restart.
-    shared.persist(&inner);
-    Ok(json!({ "accepted": true }))
 }
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {
@@ -1635,25 +1537,6 @@ fn close_entry(shared: &Shared, entry: TerminalEntry) {
         terminal_id: entry.info.id,
         space_id: entry.info.space_id,
     });
-}
-
-/// The running terminal `terminal_id`: `not_found`, or `exited` (an exited terminal cannot move or split).
-fn running_terminal<'a>(
-    inner: &'a Inner,
-    terminal_id: &str,
-) -> Result<&'a Terminal, (ErrorCode, String)> {
-    let entry = inner
-        .terminals
-        .iter()
-        .find(|t| t.info.id == terminal_id)
-        .ok_or_else(|| not_found("terminal", terminal_id))?;
-    if entry.info.status == TerminalStatus::Exited {
-        return Err((
-            ErrorCode::Exited,
-            format!("terminal {terminal_id} has exited"),
-        ));
-    }
-    Ok(&entry.info)
 }
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {

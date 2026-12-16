@@ -288,6 +288,7 @@ mod tests {
             model: None,
             message: None,
             message_fallback: false,
+            question: None,
         })
     }
 

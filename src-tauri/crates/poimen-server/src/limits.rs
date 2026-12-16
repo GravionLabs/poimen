@@ -299,7 +299,7 @@ pub(crate) fn report_agent(shared: &Shared, p: TerminalReportAgent) -> ApiResult
     if ends && p.agent.as_deref() == Some(OPENCODE_AGENT) {
         lock(&shared.limits.providers).remove(&p.terminal_id);
     }
-    crate::terminal_report_agent(shared, p)
+    crate::agent_state::terminal_report_agent(shared, p)
 }
 
 /// Which of `logins` are in use: all with a client connected, else the ones with a running agent.

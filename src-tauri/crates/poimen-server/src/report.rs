@@ -198,6 +198,7 @@ pub fn plan(
                     model: None,
                     message: None,
                     message_fallback: false,
+                    question: None,
                 })
             })
         }

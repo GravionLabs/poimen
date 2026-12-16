@@ -152,6 +152,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
+        question_reported_ms: None,
         last_agent: t.last_agent.clone(),
     })
 }
@@ -278,6 +279,7 @@ fn adopted(
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
+        question_reported_ms: None,
         last_agent: t.last_agent,
     }
 }

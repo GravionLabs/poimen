@@ -1434,8 +1434,8 @@ mod tests {
             message_at: Some(1700),
             progress: None,
             kind: None,
-            tone: None,
             title: None,
+            ..Default::default()
         });
         let snapshot = snap(&[space("s1", "api")], &[t, terminal("t2", "s1", "b")]);
         assert_eq!(snapshot["terminals"][0]["agent_message"], "Allow Bash?");
@@ -2036,7 +2036,7 @@ mod tests {
         let info = backend.info().unwrap();
         assert_eq!(
             (info.version.as_str(), info.protocol, info.supported),
-            ("0.9.0", Some(17), 17)
+            ("0.9.0", Some(18), 18)
         );
     }
 

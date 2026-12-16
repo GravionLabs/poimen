@@ -387,6 +387,7 @@ fn error_state_progress_kind_and_title_are_additive() {
         kind: Some("permission".into()),
         tone: None,
         title: Some("build".into()),
+        question: None,
     };
     let value = serde_json::to_value(&info).unwrap();
     assert_eq!(
