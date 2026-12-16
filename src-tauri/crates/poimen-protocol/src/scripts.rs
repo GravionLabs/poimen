@@ -108,6 +108,28 @@ pub struct ScriptReadResult {
     pub runner: Option<String>,
 }
 
+/// The issue or pull request of a local gh-aw run (ADR 0038): the app writes it to a private file,
+/// `poimen-server script-run --event-file` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScriptEvent {
+    pub kind: ScriptEventKind,
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub url: String,
+    /// `owner/name`.
+    pub repository: String,
+    /// The login of the user the run acts for.
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScriptEventKind {
+    Issue,
+    PullRequest,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,6 +186,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(without.runner, None);
+    }
+
+    #[test]
+    fn the_event_of_a_run_parses_for_an_issue_and_a_pull_request() {
+        for (word, kind) in [
+            ("issue", ScriptEventKind::Issue),
+            ("pull_request", ScriptEventKind::PullRequest),
+        ] {
+            let text = format!(
+                r#"{{"kind":"{word}","number":7,"title":"T","body":"B","url":"u","repository":"o/r","actor":"me"}}"#
+            );
+            let event: ScriptEvent = serde_json::from_str(&text).unwrap();
+            assert_eq!(event.kind, kind);
+            assert_eq!((event.number, event.repository.as_str()), (7, "o/r"));
+            assert_eq!(serde_json::to_string(&event).unwrap(), text);
+        }
     }
 
     #[test]

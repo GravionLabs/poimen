@@ -34,7 +34,7 @@ beforeAll(() => {
 const PLAN: DeliverPlan = {
   available: true,
   base: null,
-  command: "deliver-loop --milestone M016",
+  command: "deliver-loop M016",
   error: null,
   tab: "deliver M016",
 };
@@ -84,14 +84,12 @@ async function setup(plan: (args?: Record<string, unknown>) => DeliverPlan = () 
   };
   const field = async (testId: string, value: string) => {
     const el = root.querySelector<HTMLElement>(`[data-testid=${testId}]`)!;
-    if (el instanceof HTMLInputElement) {
-      el.value = value;
-      el.dispatchEvent(new Event("input"));
-      await settle();
-    } else {
-      await choose(el, value, settle);
-      expect(shown(el)).toBe(value);
-    }
+    await choose(el, value, settle);
+    expect(shown(el)).toBe(value);
+  };
+  const toggle = async (testId: string) => {
+    root.querySelector<HTMLInputElement>(`[data-testid=${testId}]`)!.click();
+    await settle();
   };
   const click = async (testId: string) => {
     root.querySelector<HTMLButtonElement>(`[data-testid=${testId}]`)!.click();
@@ -99,7 +97,7 @@ async function setup(plan: (args?: Record<string, unknown>) => DeliverPlan = () 
   };
   const text = (testId: string) =>
     root.querySelector(`[data-testid=${testId}]`)?.textContent?.trim() ?? null;
-  return { launcher, root, settle, field, click, text };
+  return { launcher, root, settle, field, toggle, click, text };
 }
 
 describe("the Deliver dialog (#746)", () => {
@@ -117,51 +115,59 @@ describe("the Deliver dialog (#746)", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("shows the target, the loop's defaults, the base and the exact command", async () => {
+  it("shows the target, Keep watching off, the base and the exact command", async () => {
     const { launcher, root, settle, text } = await setup();
     await launcher.openMilestone("/work/app", "M016");
     await settle();
     const milestone = root.querySelector("[data-testid=milestone]")!;
     expect(await optionLabels(milestone, settle)).toEqual(["M016", "M017"]);
     expect(shown(milestone)).toBe("M016");
+    for (const gone of ["harness", "model", "max"]) {
+      expect(root.querySelector(`[data-testid=${gone}]`), gone).toBeNull();
+    }
+    const watch = root.querySelector<HTMLInputElement>("[data-testid=watch]")!;
+    expect(watch.checked).toBe(false);
+    expect(watch.getAttribute("aria-describedby")).toBe("deliver-watch-hint");
+    expect(text("watch-hint")).toContain(
+      "waits for blockers and new ready issues until you stop it",
+    );
     expect(text("base")).toBe("Base branch: loop default");
-    expect(text("command")).toBe("deliver-loop --milestone M016");
+    expect(text("command")).toBe("deliver-loop M016");
     const labels = [...root.querySelectorAll("button")].map((b) => b.textContent!.trim());
     // Cancel first, the one primary last.
     expect(labels).toContain("Cancel");
     expect(labels.at(-1)).toBe("Start loop");
   });
 
-  it("shows deliver.base when the repository sets it", async () => {
+  it("shows the base branch the loop uses", async () => {
     const { launcher, settle, text } = await setup(() => ({ ...PLAN, base: "release/next" }));
     await launcher.openMilestone("/work/app", "M016");
     await settle();
     expect(text("base")).toBe("Base branch: release/next");
   });
 
-  it("sends the validated values of the form to the plan and to the start", async () => {
-    const { launcher, field, click, settle } = await setup();
+  it("sends Keep watching to the plan and to the start, and shows the planned command", async () => {
+    const { launcher, field, toggle, click, settle, text } = await setup((args) => {
+      const request = args?.["request"] as { target: { name: string }; watch?: boolean };
+      const line = `deliver-loop ${request.target.name}${request.watch ? " --watch" : ""}`;
+      return { ...PLAN, command: line };
+    });
     await launcher.openMilestone("/work/app", "M016");
     await settle();
-    await field("harness", "copilot");
-    await field("model", "my model");
-    await field("max", "2");
+    await field("milestone", "M017");
+    await toggle("watch");
     expect(tauri.calls("deliver_plan").at(-1)).toMatchObject({
       dir: "/work/app",
-      request: {
-        target: { kind: "milestone", name: "M016" },
-        harness: "copilot",
-        model: "my model",
-        max: 2,
-      },
+      request: { target: { kind: "milestone", name: "M017" }, watch: true },
     });
+    expect(text("command")).toBe("deliver-loop M017 --watch");
     await click("start");
     await vi.waitFor(() => expect(tauri.calls("deliver_start")).toHaveLength(1));
     expect(tauri.calls("deliver_start")[0]).toMatchObject({
       spaceId: "s1",
       dir: "/work/app",
       decision: null,
-      request: { harness: "copilot", model: "my model", max: 2 },
+      request: { target: { kind: "milestone", name: "M017" }, watch: true },
     });
     expect(launcher.opened()).toBeNull();
     expect(TestBed.inject(Deliver).activeLoop("/work/app")).toEqual({
@@ -170,20 +176,26 @@ describe("the Deliver dialog (#746)", () => {
     });
   });
 
-  it("does not start with a bad --max", async () => {
-    const { launcher, field, root, settle, text } = await setup();
+  it("starts nothing while the shown command is not the one of the values", async () => {
+    let answer: (plan: DeliverPlan) => void = () => undefined;
+    const { launcher, root, settle } = await setup();
     await launcher.openMilestone("/work/app", "M016");
     await settle();
-    await field("max", "0");
-    expect(text("invalid")).toContain("--max");
-    expect(root.querySelector<HTMLButtonElement>("[data-testid=start]")!.disabled).toBe(true);
-    expect(tauri.calls("deliver_start")).toHaveLength(0);
+    tauri.answer("deliver_plan", () => new Promise<DeliverPlan>((r) => (answer = r)));
+    const watch = root.querySelector<HTMLInputElement>("[data-testid=watch]")!;
+    watch.click();
+    await settle();
+    const start = root.querySelector<HTMLButtonElement>("[data-testid=start]")!;
+    expect(start.disabled).toBe(true);
+    answer({ ...PLAN, command: "deliver-loop M016 --watch" });
+    await settle();
+    expect(start.disabled).toBe(false);
   });
 
   it("starts for the marked issues", async () => {
     const { launcher, click, settle, root } = await setup(() => ({
       ...PLAN,
-      command: "deliver-loop --issues 12,15",
+      command: "deliver-loop 12 15",
     }));
     launcher.openIssues("/work/app", [12, 15]);
     await settle();

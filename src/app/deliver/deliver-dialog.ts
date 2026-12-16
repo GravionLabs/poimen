@@ -7,31 +7,30 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxButton, HxField, HxSelect, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxSwitch } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { DeliverLauncher } from "./deliver-launcher";
 import { Deliver } from "./deliver";
 import {
-  HARNESSES,
   MISSING_TEXT,
   activeText,
-  parseMax,
   requestOf,
   targetError,
   targetText,
   type DeliverPlan,
+  type DeliverRequest,
   type DeliverTarget,
 } from "./deliver-start";
 import { selectOptions } from "../ui/select/select-options";
 
 /**
- * The dialog that shows before a deliver loop starts (#746): the target, the harness, the model,
- * `--max`, the base branch and the exact command line. Without `deliver-loop` on the `PATH`, or
+ * The dialog that shows before a deliver loop starts (#746): the target, "Keep watching"
+ * (`--watch`), the base branch the loop uses and the exact command line it types. Without `deliver-loop` on the `PATH`, or
  * with a loop already running for the repository, it says so and offers no start.
  */
 @Component({
   selector: "app-deliver-dialog",
-  imports: [DialogShell, HxButton, HxField, HxSelect, HxInput, HxMessage],
+  imports: [DialogShell, HxButton, HxField, HxSelect, HxInput, HxMessage, HxSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./deliver-dialog.html",
   styleUrl: "./deliver-dialog.css",
@@ -39,10 +38,6 @@ import { selectOptions } from "../ui/select/select-options";
 export class DeliverDialog {
   protected readonly launcher = inject(DeliverLauncher);
   private readonly deliver = inject(Deliver);
-  protected readonly harnessOptions = [
-    { label: "loop default", value: "" },
-    ...selectOptions(HARNESSES),
-  ];
   protected readonly milestoneOptions = computed(() =>
     selectOptions(this.launcher.opened()?.milestones ?? []),
   );
@@ -50,10 +45,10 @@ export class DeliverDialog {
   protected readonly targetText = targetText;
 
   protected readonly milestone = signal<string | null>(null);
-  protected readonly harness = signal("");
-  protected readonly model = signal("");
-  protected readonly max = signal("");
+  protected readonly watch = signal(false);
   protected readonly plan = signal<DeliverPlan | null>(null);
+  /** The request `plan` was asked for: a start sends only the request whose command is shown. */
+  private readonly planned = signal<DeliverRequest | null>(null);
   private seq = 0;
 
   /** The target with the milestone the picker has chosen. */
@@ -68,13 +63,7 @@ export class DeliverDialog {
 
   protected readonly request = computed(() => {
     const target = this.target();
-    return target
-      ? requestOf(target, {
-          harness: this.harness(),
-          model: this.model(),
-          max: this.max(),
-        })
-      : null;
+    return target ? requestOf(target, { watch: this.watch() }) : null;
   });
 
   /** The refusal of a second start, else `null`. */
@@ -87,30 +76,27 @@ export class DeliverDialog {
   /** Why the values cannot start, else `null`. */
   protected readonly invalid = computed(() => {
     const target = this.target();
-    if (!target) return null;
-    const error = targetError(target);
-    if (error) return error;
-    return parseMax(this.max()).ok ? null : "--max is a positive whole number.";
+    return target ? targetError(target) : null;
   });
 
   protected readonly canStart = computed(
     () =>
       this.request() !== null &&
+      this.planned() === this.request() &&
       this.plan()?.available === true &&
       this.plan()?.error === null &&
       this.refusal() === null,
   );
 
   constructor() {
-    // A new dialog starts from its own target and empty options.
+    // A new dialog starts from its own target, without watching.
     effect(() => {
       const open = this.launcher.opened();
       untracked(() => {
         this.milestone.set(open?.target.kind === "milestone" ? open.target.name : null);
-        this.harness.set("");
-        this.model.set("");
-        this.max.set("");
+        this.watch.set(false);
         this.plan.set(null);
+        this.planned.set(null);
       });
     });
     // The plan (command line, base, whether the command exists) follows the values.
@@ -124,13 +110,17 @@ export class DeliverDialog {
       const asked = request ?? { target };
       void this.launcher
         .plan(open.root, asked)
-        .then((plan) => seq === this.seq && this.plan.set(plan))
+        .then((plan) => {
+          if (seq !== this.seq) return;
+          this.plan.set(plan);
+          this.planned.set(request);
+        })
         .catch(() => seq === this.seq && this.plan.set(null));
     });
   }
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement).value;
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
   }
 
   protected start(): void {

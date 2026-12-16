@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_dir::TestDir;
 use poimen_core::script_trust::trusted_scripts;
+use poimen_protocol::{ScriptEvent, ScriptEventKind};
 
 /// SHA-256 of [`PLAIN`], computed outside the code under test (`sha256sum`).
 const PLAIN_SHA: &str = "0351d2555d09c4b5ee814cec42c151625ee3c988683a6512b8928ee5443d5f87";
@@ -447,4 +448,180 @@ fn a_workflow_that_reads_the_issue_is_refused_before_trust_and_run() {
         "triage reads ${{ github.* }} and runs only on an issue or pull request"
     );
     assert!(trusted_scripts(&f.home).is_empty());
+}
+
+/// Answers `gh` with one view and a login, and records what it was asked.
+struct FakeGh {
+    view: &'static str,
+    asked: std::cell::RefCell<Vec<String>>,
+}
+
+impl poimen_core::github::Runner for FakeGh {
+    fn gh(&self, args: &[String]) -> std::io::Result<poimen_core::github::Output> {
+        self.asked.borrow_mut().push(args.join(" "));
+        let stdout = if args[0] == "api" {
+            "octocat\n"
+        } else {
+            self.view
+        };
+        Ok(poimen_core::github::Output {
+            code: Some(0),
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+        })
+    }
+
+    fn now(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+
+fn fetched(kind: event::ItemKind, view: &'static str) -> (ScriptEvent, Vec<String>) {
+    let gh = FakeGh {
+        view,
+        asked: std::cell::RefCell::default(),
+    };
+    let item = event::Item {
+        kind,
+        repo: "acme/app".into(),
+        number: 12,
+    };
+    let context = event::fetch(&gh, &item).unwrap();
+    (context, gh.asked.into_inner())
+}
+
+#[test]
+fn the_event_context_of_an_issue_is_read_from_the_issue() {
+    let (context, asked) = fetched(
+        event::ItemKind::Issue,
+        r#"{"number":12,"title":"Crash","body":"It breaks","url":"https://github.com/acme/app/issues/12"}"#,
+    );
+    assert_eq!(
+        context,
+        ScriptEvent {
+            kind: ScriptEventKind::Issue,
+            number: 12,
+            title: "Crash".into(),
+            body: "It breaks".into(),
+            url: "https://github.com/acme/app/issues/12".into(),
+            repository: "acme/app".into(),
+            actor: "octocat".into(),
+        }
+    );
+    assert_eq!(
+        asked,
+        [
+            "issue view 12 --repo acme/app --json number,title,body,url",
+            "api user --jq .login",
+        ]
+    );
+}
+
+#[test]
+fn the_event_context_of_a_pull_request_is_read_from_the_pull_request() {
+    let (context, asked) = fetched(
+        event::ItemKind::Pr,
+        r#"{"number":12,"title":"Fix crash","body":null,"url":"https://github.com/acme/app/pull/12"}"#,
+    );
+    assert_eq!(
+        context,
+        ScriptEvent {
+            kind: ScriptEventKind::PullRequest,
+            number: 12,
+            title: "Fix crash".into(),
+            body: String::new(),
+            url: "https://github.com/acme/app/pull/12".into(),
+            repository: "acme/app".into(),
+            actor: "octocat".into(),
+        }
+    );
+    assert_eq!(
+        asked[0],
+        "pr view 12 --repo acme/app --json number,title,body,url"
+    );
+}
+
+#[test]
+fn a_repository_name_that_is_an_option_never_reaches_gh() {
+    let gh = FakeGh {
+        view: "",
+        asked: std::cell::RefCell::default(),
+    };
+    let item = event::Item {
+        kind: event::ItemKind::Issue,
+        repo: "--web/x".into(),
+        number: 1,
+    };
+    assert!(event::fetch(&gh, &item).is_err());
+    assert!(gh.asked.borrow().is_empty());
+}
+
+fn issue_event() -> ScriptEvent {
+    ScriptEvent {
+        kind: ScriptEventKind::Issue,
+        number: 12,
+        title: "Crash".into(),
+        body: "It breaks".into(),
+        url: "u".into(),
+        repository: "acme/app".into(),
+        actor: "octocat".into(),
+    }
+}
+
+#[test]
+fn a_workflow_on_an_issue_asks_for_trust_and_then_runs_with_the_event_in_a_private_file() {
+    let f = fixture("event-run");
+    f.workflow("triage.md", EVENT_WORKFLOW);
+    let on_issue = |trusted_hash: Option<String>| {
+        f.prepare(
+            Place::Workflows,
+            Request {
+                event: Some(issue_event()),
+                trusted_hash,
+                ..request("triage.md")
+            },
+        )
+    };
+    let Ok(Prepared::Ask(ask)) = on_issue(None) else {
+        panic!("an untrusted workflow asks");
+    };
+    assert!(!f.selections.exists(), "nothing is written before trust");
+    let argv = argv_of(on_issue(Some(ask.hash.clone())));
+    assert_eq!(
+        argv[1..5],
+        [
+            "script-run".to_owned(),
+            text(&f.repo.join(".github/workflows/triage.md")),
+            format!("--expect-sha256={}", ask.hash),
+            format!("--dir={}", text(&f.repo)),
+        ]
+    );
+    let file = argv[5].strip_prefix("--event-file=").unwrap();
+    assert!(Path::new(file).starts_with(&f.selections));
+    let written: ScriptEvent = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(written, issue_event());
+}
+
+#[test]
+fn a_workflow_that_reads_the_pull_request_is_refused_on_an_issue_before_trust() {
+    let f = fixture("event-kind");
+    f.workflow(
+        "review.md",
+        "---\non:\n  pull_request:\nengine: claude\n---\nReview #${{ github.event.pull_request.number }}.\n",
+    );
+    let refused = f
+        .prepare(
+            Place::Workflows,
+            Request {
+                event: Some(issue_event()),
+                ..request("review.md")
+            },
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        "review: ${{ github.event.pull_request.number }} has no value: the run is for an issue"
+    );
+    assert!(trusted_scripts(&f.home).is_empty());
+    assert!(!f.selections.exists());
 }

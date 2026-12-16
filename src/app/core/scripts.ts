@@ -49,6 +49,18 @@ export interface ScriptRow {
   notices?: readonly string[];
   /** The prompt reads `${{ github.* }}`: a run needs an issue or pull request. */
   needsEvent?: boolean;
+  /** Why the workflow does not run on an issue; absent when it can. */
+  issueRefusal?: string;
+  /** Why the workflow does not run on a pull request; absent when it can. */
+  pullRefusal?: string;
+}
+
+/** The issue or pull request a gh-aw workflow runs on; `scripts_run` reads its text itself. */
+export interface ScriptItem {
+  kind: "issue" | "pr";
+  /** `owner/name`. */
+  repo: string;
+  number: number;
 }
 
 /** One declared input of a script (#1094). */

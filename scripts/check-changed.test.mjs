@@ -37,13 +37,30 @@ test("a leaf crate selects itself and its dependents", () => {
   ]);
 });
 
+test("the relay selects only itself: no crate depends on it", () => {
+  assert.deepEqual(sel("src-tauri/crates/poimen-relay/src/lib.rs").crates, ["poimen-relay"]);
+});
+
 test("the app crate selects only itself", () => {
   assert.deepEqual(sel("src-tauri/src/lib.rs").crates, ["poimen-app"]);
 });
 
 test("Cargo.lock, the toolchain and the workflow select every crate", () => {
   for (const f of ["src-tauri/Cargo.lock", "rust-toolchain.toml", ".github/workflows/ci.yml"]) {
-    assert.equal(sel(f).crates.length, 7, f);
+    assert.deepEqual(
+      sel(f).crates,
+      [
+        "poimen-app",
+        "poimen-client",
+        "poimen-console",
+        "poimen-core",
+        "poimen-protocol",
+        "poimen-pty-host",
+        "poimen-relay",
+        "poimen-server",
+      ],
+      f,
+    );
   }
   assert.equal(sel(".github/workflows/ci.yml").frontend, true);
 });

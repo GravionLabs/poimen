@@ -164,7 +164,7 @@ jobs:
         with:
           working-directory: src-tauri
           cache-save: ${{ github.event_name != 'pull_request' }}
-          packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host"
+          packages: "poimen-protocol poimen-client poimen-server poimen-core poimen-console poimen-pty-host poimen-relay"
 
   # Advisories, licenses and sources of the Rust crates (src-tauri/deny.toml, #1021).
   cargo-deny:

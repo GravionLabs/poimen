@@ -2,6 +2,11 @@
   margin-bottom: 10px;
 }
 
+.watch {
+  flex-direction: row;
+  align-items: center;
+}
+
 .command {
   margin: 0;
   padding: 6px 8px;

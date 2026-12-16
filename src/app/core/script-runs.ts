@@ -13,6 +13,7 @@ import {
   runEnd,
   type RunContext,
   type ScriptAsk,
+  type ScriptItem,
   type ScriptPlace,
   type ScriptRow,
   type ScriptRunOutcome,
@@ -32,6 +33,8 @@ interface Pending {
   dir: string;
   inputs: Record<string, string>;
   context: RunContext;
+  /** The issue or pull request the workflow runs on (ADR 0038). */
+  event?: ScriptItem;
 }
 
 /** The inputs dialog: one field per declared input. */
@@ -129,19 +132,34 @@ export class ScriptRuns {
 
   /**
    * Starts `row` in the space `spaceId` at `dir`. A script with inputs opens the dialog first;
-   * nothing starts while the script cannot (`runBlock`).
+   * nothing starts while the script cannot (`runBlock`). With `event` it is a workflow run on that
+   * issue or pull request, which gives the `${{ github.* }}` expressions their values.
    */
-  start(row: ScriptRow, listed: ScriptPlace, spaceId: string, dir: string): void {
+  start(
+    row: ScriptRow,
+    listed: ScriptPlace,
+    spaceId: string,
+    dir: string,
+    event?: ScriptItem,
+  ): void {
     // A gh-aw workflow is listed with the project scripts but lives in `.github/workflows/`.
     const place: ScriptPlace = row.ghAw ? "workflows" : listed;
     const context = this.context();
-    const blocked = this.blockOf(row, spaceId);
+    const blocked = this.blockOf(event ? { ...row, needsEvent: false } : row, spaceId);
     if (blocked) {
       this.spaces.notify(`Script: ${row.name}: ${blocked}`);
       return;
     }
     const inputs = Object.fromEntries(row.inputs.map((i) => [i.name, inputStart(i)]));
-    const pending: Pending = { row, place, spaceId, dir, inputs, context };
+    const pending: Pending = {
+      row,
+      place,
+      spaceId,
+      dir,
+      inputs,
+      context,
+      ...(event ? { event } : {}),
+    };
     if (row.inputs.length > 0) this._inputs.set({ ...pending, missing: [], busy: false });
     else void this.submit(pending, null);
   }
@@ -258,7 +276,7 @@ export class ScriptRuns {
     trustedHash: string | null,
     schedule = false,
   ): Promise<void> {
-    const { row, place, spaceId, dir, inputs, context } = pending;
+    const { row, place, spaceId, dir, inputs, context, event } = pending;
     let outcome: ScriptRunOutcome;
     this.starting++;
     // Before the first start, so a run that ends at once is still reported.
@@ -278,6 +296,7 @@ export class ScriptRuns {
               selection: row.usesSelection ? context.selection : null,
               trustedHash,
               schedule,
+              ...(event ? { event } : {}),
             })
           : await this.bridge.invoke<ScriptRunOutcome>("scripts_remote_run", {
               spaceId,

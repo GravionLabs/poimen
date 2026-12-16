@@ -114,6 +114,11 @@ const SCOPE_LABEL: Record<ChangesScope, string> = {
       padding: var(--h-space-2) var(--h-space-3);
       border-bottom: 1px solid var(--h-content-border-color);
     }
+    .base {
+      display: flex;
+      align-items: baseline;
+      gap: var(--h-space-1);
+    }
     .label,
     .count {
       color: var(--h-text-muted-color);

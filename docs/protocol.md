@@ -21,7 +21,9 @@ Response: `{"id": "1", "result": {...}}` or `{"id": "1", "error": {"code": "not_
 
 Event: `{"event": "terminal.exited", "data": {...}}`. Lines with an `event` field are events; all others are responses.
 
-Error codes: `parse_error`, `invalid_request`, `unknown_method`, `invalid_params`, `not_found`, `exited` (the terminal's process has exited), `spawn_failed`, `not_controller`, `conflict`, `internal`.
+Error codes: `parse_error`, `invalid_request`, `unknown_method`, `invalid_params`, `not_found`, `exited` (the terminal's process has exited), `spawn_failed`, `not_controller`, `conflict`, `not_allowed`, `internal`.
+
+`not_allowed` answers a request of a device connection (a paired phone, ADR 0037) for a method outside its closed list (`poimen-server/src/device_allow.rs`): `ping`, `space.list`, `terminal.list` and `events.subscribe`. Every other method, an unknown one too, is refused before it runs; terminal input, attach and control, starting terminals or agents, settings, grants, confirmations, files and `device.*` are never on the list. A device's `events.subscribe` gets only the space, tab, terminal list and `agent.status_changed` events, never terminal output, confirmations, grants or runs, and the device is neither counted in `clients` nor asked a confirmation. Connections on the local socket are unchanged and never get `not_allowed`, so the protocol version stays 16.
 
 ## Objects
 

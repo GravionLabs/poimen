@@ -15,16 +15,13 @@ use crate::trust::{self, Decision, Gate, Sources, TrustRequest};
 /// The installed command (the shim of skills-manage).
 pub const COMMAND: &str = "deliver-loop";
 
-/// The harnesses the loop knows.
-const HARNESSES: [&str; 2] = ["claude", "copilot"];
-
 /// What the loop runs on.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Target {
-    /// `--milestone M<nnn>`.
+    /// `M<nnn>`.
     Milestone { name: String },
-    /// `--issues 12,15`.
+    /// `12 15`.
     Issues { numbers: Vec<u64> },
 }
 
@@ -33,15 +30,9 @@ pub enum Target {
 #[serde(rename_all = "camelCase")]
 pub struct Request {
     pub target: Target,
-    /// `claude` or `copilot`; absent leaves the loop's default.
+    /// `--watch`: the loop waits for blockers and new ready issues until it is stopped.
     #[serde(default)]
-    pub harness: Option<String>,
-    /// Free text; absent or empty leaves the loop's default.
-    #[serde(default)]
-    pub model: Option<String>,
-    /// `--max`, a positive number.
-    #[serde(default)]
-    pub max: Option<u64>,
+    pub watch: bool,
 }
 
 /// The arguments of `deliver-loop` for `request`, or why a value is rejected.
@@ -54,38 +45,17 @@ pub fn args(request: &Request) -> Result<Vec<String>, String> {
             {
                 return Err(format!("\"{name}\" is not a milestone name (M<nnn>)"));
             }
-            out.extend(["--milestone".to_owned(), name.clone()]);
+            out.push(name.clone());
         }
         Target::Issues { numbers } => {
             if numbers.is_empty() || numbers.contains(&0) {
                 return Err("an issue number must be a positive number".into());
             }
-            let list: Vec<String> = numbers.iter().map(u64::to_string).collect();
-            out.extend(["--issues".to_owned(), list.join(",")]);
+            out.extend(numbers.iter().map(u64::to_string));
         }
     }
-    if let Some(harness) = request.harness.as_deref().filter(|h| !h.is_empty()) {
-        if !HARNESSES.contains(&harness) {
-            return Err(format!("\"{harness}\" is not a harness of the loop"));
-        }
-        out.extend(["--harness".to_owned(), harness.to_owned()]);
-    }
-    if let Some(model) = request
-        .model
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-    {
-        if model.chars().any(char::is_control) {
-            return Err("the model has a control character".into());
-        }
-        out.extend(["--model".to_owned(), model.to_owned()]);
-    }
-    if let Some(max) = request.max {
-        if max == 0 {
-            return Err("--max must be a positive number".into());
-        }
-        out.extend(["--max".to_owned(), max.to_string()]);
+    if request.watch {
+        out.push("--watch".to_owned());
     }
     Ok(out)
 }
@@ -130,12 +100,22 @@ pub fn configured_base(root: &str) -> Option<String> {
     (!base.is_empty()).then(|| base.to_owned())
 }
 
+/// The base branch the loop uses in the repository at `root`: `deliver.base`, else
+/// `release/next` when `origin` has it, else the default branch of `origin`; `None` when git
+/// knows neither.
+pub fn loop_base(root: &str) -> Option<String> {
+    configured_base(root).or_else(|| {
+        let base = poimen_core::git::base_ref(root)?;
+        Some(base.strip_prefix("origin/").unwrap_or(&base).to_owned())
+    })
+}
+
 /// What the dialog shows before anything starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Plan {
     /// `deliver-loop` is on the `PATH`.
     pub available: bool,
-    /// `deliver.base` of the repository's `.agents/config.json`; `None`: the loop's default.
+    /// The base branch the loop uses (`loop_base`); `None` when it cannot be told.
     pub base: Option<String>,
     /// The exact command line, empty while a value is rejected.
     pub command: String,
@@ -153,7 +133,7 @@ pub fn plan(dir: &str, request: &Request, path: &str, kind: ShellKind) -> Plan {
     };
     Plan {
         available: available_in(path),
-        base: configured_base(&root),
+        base: loop_base(&root),
         command,
         error,
         tab: tab_name(request),
@@ -269,9 +249,7 @@ mod tests {
     fn milestone(name: &str) -> Request {
         Request {
             target: Target::Milestone { name: name.into() },
-            harness: None,
-            model: None,
-            max: None,
+            watch: false,
         }
     }
 
@@ -320,19 +298,13 @@ mod tests {
     }
 
     #[test]
-    fn a_milestone_target_is_two_arguments() {
-        assert_eq!(
-            words(args(&milestone("M016")).unwrap()),
-            ["--milestone", "M016"]
-        );
+    fn a_milestone_target_is_one_argument() {
+        assert_eq!(words(args(&milestone("M016")).unwrap()), ["M016"]);
     }
 
     #[test]
-    fn issue_targets_are_one_comma_list() {
-        assert_eq!(
-            words(args(&issues(&[12, 15])).unwrap()),
-            ["--issues", "12,15"]
-        );
+    fn issue_targets_are_one_argument_each() {
+        assert_eq!(words(args(&issues(&[12, 15])).unwrap()), ["12", "15"]);
     }
 
     #[test]
@@ -358,70 +330,35 @@ mod tests {
     }
 
     #[test]
-    fn harness_model_and_max_follow_the_target() {
+    fn watch_follows_the_target() {
         let request = Request {
-            harness: Some("copilot".into()),
-            model: Some(" gpt 5 ".into()),
-            max: Some(3),
-            ..milestone("M2")
+            watch: true,
+            ..issues(&[12, 15])
         };
-        assert_eq!(
-            words(args(&request).unwrap()),
-            [
-                "--milestone",
-                "M2",
-                "--harness",
-                "copilot",
-                "--model",
-                "gpt 5",
-                "--max",
-                "3"
-            ]
-        );
+        assert_eq!(words(args(&request).unwrap()), ["12", "15", "--watch"]);
     }
 
     #[test]
-    fn an_empty_harness_model_or_max_leaves_the_default() {
+    fn the_command_line_is_the_loop_and_its_arguments() {
         let request = Request {
-            harness: Some(String::new()),
-            model: Some("  ".into()),
-            ..milestone("M2")
+            watch: true,
+            ..milestone("M016")
         };
-        assert_eq!(words(args(&request).unwrap()), ["--milestone", "M2"]);
-    }
-
-    #[test]
-    fn an_unknown_harness_a_zero_max_and_a_control_character_are_rejected() {
-        let bad = |r: Request| args(&r).is_err();
-        assert!(bad(Request {
-            harness: Some("claude; rm -rf ~".into()),
-            ..milestone("M2")
-        }));
-        assert!(bad(Request {
-            max: Some(0),
-            ..milestone("M2")
-        }));
-        assert!(bad(Request {
-            model: Some("a\nb".into()),
-            ..milestone("M2")
-        }));
-    }
-
-    #[test]
-    fn the_model_is_quoted_for_the_shell() {
-        let request = Request {
-            model: Some("my model's \"x\"".into()),
-            ..milestone("M2")
-        };
-        assert_eq!(
-            line(&request, ShellKind::Posix).unwrap(),
-            r#"deliver-loop --milestone M2 --model 'my model'\''s "x"'"#
-        );
-        assert_eq!(
-            line(&request, ShellKind::PowerShell).unwrap(),
-            r#"deliver-loop --milestone M2 --model 'my model''s "x"'"#
-        );
+        for kind in [ShellKind::Posix, ShellKind::PowerShell] {
+            assert_eq!(
+                line(&request, kind).unwrap(),
+                "deliver-loop M016 --watch",
+                "{kind:?}"
+            );
+        }
         assert!(line(&request, ShellKind::Cmd).is_err());
+    }
+
+    #[test]
+    fn a_request_without_watch_parses_as_off() {
+        let request: Request =
+            serde_json::from_str(r#"{"target": {"kind": "milestone", "name": "M2"}}"#).unwrap();
+        assert!(!request.watch);
     }
 
     #[test]
@@ -454,6 +391,54 @@ mod tests {
         assert_eq!(configured_base(&root), None);
     }
 
+    /// A repository whose `origin` has `main` as its default branch, and `release/next` if asked.
+    fn repo(release_next: bool) -> TestDir {
+        let dir = TestDir::new("poimen-deliver-repo-");
+        let git = |args: &[&str]| {
+            let out = crate::gui_path::command("git")
+                .arg("-C")
+                .arg(&*dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "work"]);
+        git(&["config", "user.name", "t"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "init"]);
+        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        if release_next {
+            git(&["update-ref", "refs/remotes/origin/release/next", "HEAD"]);
+        }
+        dir
+    }
+
+    #[test]
+    fn the_base_is_deliver_base_else_release_next_else_the_default_branch() {
+        let plain = repo(false);
+        let root = plain.to_string_lossy().into_owned();
+        assert_eq!(loop_base(&root).as_deref(), Some("main"));
+        let next = repo(true);
+        let root = next.to_string_lossy().into_owned();
+        assert_eq!(loop_base(&root).as_deref(), Some("release/next"));
+        std::fs::create_dir_all(next.join(".agents")).unwrap();
+        std::fs::write(
+            next.join(".agents/config.json"),
+            r#"{"deliver": {"base": "develop"}}"#,
+        )
+        .unwrap();
+        assert_eq!(loop_base(&root).as_deref(), Some("develop"));
+        let shown = plan(&root, &milestone("M2"), NOTHING, ShellKind::Posix);
+        assert_eq!(shown.base.as_deref(), Some("develop"));
+    }
+
     #[test]
     fn a_start_opens_a_named_tab_and_types_the_command() {
         let fake = FakeBackend::default();
@@ -477,10 +462,7 @@ mod tests {
             "{calls:?}"
         );
         assert!(calls[1].contains("deliver M016"), "{calls:?}");
-        assert!(
-            calls[2].contains("deliver-loop --milestone M016"),
-            "{calls:?}"
-        );
+        assert!(calls[2].contains("deliver-loop M016"), "{calls:?}");
     }
 
     #[test]
@@ -601,7 +583,7 @@ mod tests {
         );
         assert!(!plan.available);
         assert_eq!(plan.base, None);
-        assert_eq!(plan.command, "deliver-loop --milestone M2");
+        assert_eq!(plan.command, "deliver-loop M2");
         let bad = super::plan(
             "/nonexistent-dir",
             &milestone("x"),
