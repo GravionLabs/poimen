@@ -11,6 +11,7 @@ use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
 };
+use poimen_protocol::ScriptEventKind;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -59,6 +60,12 @@ pub struct ScriptRow {
     pub notices: Vec<String>,
     /// The prompt reads `${{ github.* }}`: a run needs an issue or pull request.
     pub needs_event: bool,
+    /// Why the workflow does not run on an issue; `None` when it can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue_refusal: Option<String>,
+    /// Why the workflow does not run on a pull request; `None` when it can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_refusal: Option<String>,
 }
 
 /// One declared input of a script.
@@ -117,6 +124,7 @@ fn row(entry: Entry) -> ScriptRow {
     let name = entry.name().to_owned();
     let is_gh_aw = entry.kind == Kind::GhAw;
     let (mut notices, mut needs_event) = (Vec::new(), false);
+    let (mut issue_refusal, mut pull_refusal) = (None, None);
     let mut inputs = Vec::new();
     let (mut uses_file, mut uses_selection) = (false, false);
     let mut dropped_tools = Vec::new();
@@ -157,6 +165,8 @@ fn row(entry: Entry) -> ScriptRow {
             uses_selection = used.contains(&"selection");
             needs_event = used.iter().any(|p| expand::EVENT_EXPRESSIONS.contains(p));
             if is_gh_aw {
+                issue_refusal = run::event::refusal(&s.prompt, ScriptEventKind::Issue);
+                pull_refusal = run::event::refusal(&s.prompt, ScriptEventKind::PullRequest);
                 notices = gh_aw::notices(
                     s.warnings.iter().map(ToString::to_string),
                     s.extra.contains_key("safe-outputs"),
@@ -191,6 +201,8 @@ fn row(entry: Entry) -> ScriptRow {
         gh_aw: is_gh_aw,
         notices,
         needs_event,
+        issue_refusal,
+        pull_refusal,
     }
 }
 

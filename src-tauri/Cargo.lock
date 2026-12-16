@@ -3959,6 +3959,7 @@ dependencies = [
  "agent-scripts",
  "alacritty_terminal",
  "base64 0.23.1",
+ "ctrlc",
  "poimen-client",
  "poimen-core",
  "poimen-link",
@@ -3966,6 +3967,7 @@ dependencies = [
  "poimen-pty-host",
  "serde",
  "serde_json",
+ "signal-hook 0.4.6",
  "tempfile",
  "toml_edit 0.25.19+spec-1.1.0",
 ]

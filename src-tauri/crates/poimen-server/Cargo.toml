@@ -33,6 +33,14 @@ toml_edit = "0.25"
 # `scripts.list` (#1097); the same tag as the app's.
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.2.0" }
 
+# `script-run` cancels its harness on a signal, as the `agent-scripts` runner does; the versions
+# the runner already resolves.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+ctrlc = "3.5"
+
 [dev-dependencies]
 # Test directories that remove themselves, also when the test panics (docs/agents/tests.md).
 tempfile = "3"

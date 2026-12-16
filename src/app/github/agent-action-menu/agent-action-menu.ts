@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  Injector,
+  inject,
+  signal,
+} from "@angular/core";
+import { ScriptRuns } from "../../core/script-runs";
+import { SpacesStore } from "../../core/spaces-store";
+import { TauriBridge } from "../../core/tauri";
+import type { ScriptList, ScriptRow } from "../../core/scripts";
 import { AgentActions, type ActionTarget } from "../agent-actions";
 import { IssueTasks } from "../issue-task";
 import { DeliverLauncher } from "../../deliver/deliver-launcher";
@@ -7,6 +19,21 @@ import type { MenuGroup, MenuPick } from "../../ui/context-menu/menu-model";
 
 const START_TASK = "start-task";
 const DELIVER = "deliver";
+/** Ids of the gh-aw entries: the prefix and the file name, so no action id can collide. */
+const WORKFLOW = "gh-aw:";
+
+/** The gh-aw workflows of the repository of the menu's row, with the space they run in. */
+interface Workflows {
+  target: ActionTarget;
+  spaceId: string;
+  rows: readonly ScriptRow[];
+}
+
+/** Why `row` does not run on `target`; `null` when it can. */
+function workflowRefusal(row: ScriptRow, target: ActionTarget): string | null {
+  if (row.errors.length > 0) return "the workflow is invalid";
+  return (target.kind === "pr" ? row.pullRefusal : row.issueRefusal) ?? null;
+}
 
 /**
  * The popup of the agent actions of a row (the `⋯` button or the context menu). Shift+click on an
@@ -22,6 +49,36 @@ export class AgentActionMenu {
   protected readonly actions = inject(AgentActions);
   protected readonly issueTasks = inject(IssueTasks);
   private readonly deliver = inject(DeliverLauncher);
+  private readonly bridge = inject(TauriBridge);
+  private readonly spaces = inject(SpacesStore);
+  /** `ScriptRuns` is asked for on a pick: creating it opens the editor tabs and persists UI state. */
+  private readonly injector = inject(Injector);
+  private readonly workflows = signal<Workflows | null>(null);
+
+  constructor() {
+    effect((onCleanup) => {
+      const targets = this.actions.menu()?.targets ?? [];
+      this.workflows.set(null);
+      // A workflow runs on one item, in the space of its repository on this machine.
+      const [target] = targets;
+      if (targets.length !== 1 || !target) return;
+      const space = this.spaces
+        .snapshot()
+        .spaces.find((s) => s.machine === undefined && s.cwd === target.root);
+      if (!space) return;
+      let stale = false;
+      onCleanup(() => (stale = true));
+      void this.bridge
+        .invoke<ScriptList>("scripts_list", { dir: target.root })
+        .then((list) => {
+          if (stale) return;
+          const rows = list.project.filter((r) => r.ghAw);
+          this.workflows.set({ target, spaceId: space.space_id, rows });
+        })
+        // No entries then; the agent actions of the menu do not depend on them.
+        .catch(() => undefined);
+    });
+  }
   /** The open issue of the menu: it gets "Start task…" or "Open space" above the agent actions. */
   protected readonly openIssue = computed<ActionTarget | null>(() => {
     const t = this.actions.menu()?.targets ?? [];
@@ -69,12 +126,44 @@ export class AgentActionMenu {
           })),
         ],
       },
+      ...this.workflowGroups(),
     ];
   });
+
+  private workflowGroups(): MenuGroup[] {
+    const w = this.workflows();
+    if (!w || w.rows.length === 0) return [];
+    return [
+      {
+        id: "workflows",
+        label: "Agentic workflows",
+        items: w.rows.map((row) => ({
+          id: `${WORKFLOW}${row.fileName}`,
+          label: row.name,
+          shortcut: row.trust ?? undefined,
+          disabled: workflowRefusal(row, w.target) ?? false,
+          testId: "menu-workflow",
+        })),
+      },
+    ];
+  }
+
+  private runWorkflow(id: string): void {
+    const w = this.workflows();
+    const row = w?.rows.find((r) => `${WORKFLOW}${r.fileName}` === id);
+    this.actions.closeMenu();
+    if (!w || !row || workflowRefusal(row, w.target)) return;
+    const { kind, repo, number, root } = w.target;
+    this.injector.get(ScriptRuns).start(row, "workflows", w.spaceId, root, { kind, repo, number });
+  }
 
   protected choose(pick: MenuPick): void {
     const m = this.actions.menu();
     if (!m) return;
+    if (pick.id.startsWith(WORKFLOW)) {
+      this.runWorkflow(pick.id);
+      return;
+    }
     if (pick.id === START_TASK) {
       const issue = this.openIssue();
       this.actions.closeMenu();
