@@ -34,6 +34,7 @@ import { UiState } from "../core/ui-state";
 import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
 import { MachinesPage } from "../machines-page/machines-page";
 import { AccountsEditor } from "./accounts-editor";
+import { DevicesSettings } from "./devices-settings";
 import { NotificationsPage } from "./notifications-page";
 
 export const BACKEND_GROUP: HxSettingsGroup = {
@@ -54,6 +55,7 @@ export interface BackendTemplates {
   readonly agentKinds: TemplateRef<unknown>;
   readonly notifications: TemplateRef<unknown>;
   readonly machines: TemplateRef<unknown>;
+  readonly devices: TemplateRef<unknown>;
   readonly accounts: TemplateRef<unknown>;
 }
 
@@ -253,6 +255,15 @@ export function backendPages(
   const machines = [
     block("machines", undefined, "machines", ["Remote machines", "Check machine", "Add machine"]),
   ];
+  const phones = [
+    block("devices", undefined, "devices", [
+      "Relay URL",
+      "Pair a phone",
+      "Paired phones",
+      "Revoke",
+      "May approve permission requests",
+    ]),
+  ];
   const accounts = [
     block("accounts", undefined, "accounts", [
       "Add account",
@@ -270,6 +281,7 @@ export function backendPages(
     ["server", "Server", false, server],
     ["notifications", "Notifications", false, notifications],
     ["machines", "Machines", true, machines],
+    ["phones", "Phones", false, phones],
     ["agents", "Agents", false, agents],
     ["accounts", "Accounts", false, accounts],
   ];
@@ -291,6 +303,7 @@ export function backendPages(
   selector: "app-backend-settings",
   imports: [
     AccountsEditor,
+    DevicesSettings,
     HxButton,
     HxField,
     HxInput,
@@ -340,6 +353,8 @@ export class BackendSettings {
   private notificationsTemplate!: TemplateRef<unknown>;
   @ViewChild("machinesPage", { static: true })
   private machinesTemplate!: TemplateRef<unknown>;
+  @ViewChild("devicesPage", { static: true })
+  private devicesTemplate!: TemplateRef<unknown>;
   @ViewChild("accountsPage", { static: true })
   private accountsTemplate!: TemplateRef<unknown>;
 
@@ -447,6 +462,7 @@ export class BackendSettings {
       agentKinds: this.agentKindsTemplate,
       notifications: this.notificationsTemplate,
       machines: this.machinesTemplate,
+      devices: this.devicesTemplate,
       accounts: this.accountsTemplate,
     };
   }

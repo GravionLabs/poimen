@@ -21,7 +21,9 @@ import {
   OPEN_ISSUES,
   TOKENS,
   HOME,
+  DEVICES,
   MACHINES,
+  PAIR_OFFER,
   MACHINE_CHECK,
   MACHINE_SNAPSHOT,
   RUN,
@@ -85,6 +87,12 @@ export function createPoimenDemo(): DemoBackend {
     account_remove: null,
     get_color_schemes: { schemes: [], warnings: [] },
     list_machines: MACHINES,
+    get_relay_url: "wss://relay.example.com",
+    set_relay_url: "wss://relay.example.com",
+    device_list: { server_public_key: "c2VydmVyLWtleQ==", devices: DEVICES },
+    device_pair_confirm: { device: null },
+    // `device_revoke` answers nothing, as the command does.
+    device_revoke: null,
     machine_snapshot: MACHINE_SNAPSHOT,
     ssh_config_hosts: [{ host: "build-box", configured: true }],
     subagents_unwatch: null,
@@ -137,6 +145,13 @@ export function createPoimenDemo(): DemoBackend {
   });
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
+    // The offer expires five minutes after it was asked for, as the server's does.
+    device_pair_start: () => ({ ...PAIR_OFFER, expires_at: Date.now() + 5 * 60_000 }),
+    // The changed device itself, as the command answers it.
+    device_set: (args) => ({
+      ...(DEVICES.find((d) => d.id === args?.["id"]) ?? DEVICES[0]),
+      allow_approvals: args?.["allowApprovals"] === true,
+    }),
     limits_get: (args) => ({
       accounts: args?.["machine"]
         ? []

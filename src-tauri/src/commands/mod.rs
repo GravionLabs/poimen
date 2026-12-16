@@ -19,11 +19,11 @@ pub(crate) mod transcripts;
 use crate::{
     accounts, agent_grants, agent_scripts_bin, agent_session, agent_settings, bots,
     changes_content, changes_files, changes_git, commit_message, deliver_command, deliver_start,
-    editor, file_ops, file_preview, file_write, files, hooks, layout_file, limits, notify_settings,
-    pane_commands, paste, project, pull_request, quit, remote_files, remote_source, repo_groups,
-    schedules, scripts, server_auto_restart, server_paths, settings_write, setup_checks,
-    skill_stubs, snippets, source_roots, space_create, space_status, stream_commands, task_start,
-    terminal_colors, terminal_resources, updater, worktree_commands,
+    devices, editor, file_ops, file_preview, file_write, files, hooks, layout_file, limits,
+    notify_settings, pane_commands, paste, project, pull_request, quit, remote_files,
+    remote_source, repo_groups, schedules, scripts, server_auto_restart, server_paths,
+    settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create, space_status,
+    stream_commands, task_start, terminal_colors, terminal_resources, updater, worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -159,6 +159,12 @@ commands! {
     }
     // Remote machines (remote-machines.md).
     machines {
+        devices::device_list,
+        devices::device_pair_confirm,
+        devices::device_pair_start,
+        devices::device_revoke,
+        devices::device_set,
+        devices::get_relay_url,
         machines::list_machines,
         setup_checks::machine_check,
         space_create::machine_create_space,
@@ -173,6 +179,7 @@ commands! {
         machines::machine_task_tab,
         machines::machine_worktree_create,
         machines::reconnect_machine,
+        devices::set_relay_url,
         machines::ssh_config_hosts,
     }
     // Agent scripts and their schedules (agents-and-hooks.md).

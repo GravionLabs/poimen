@@ -258,6 +258,26 @@ export const SCREENS: Record<string, string[]> = {
   ],
 };
 
+/** Paired phones of the settings page "Phones" (ADR 0037). */
+export const DEVICES = [
+  {
+    id: "dev-1",
+    name: "Pixel 9",
+    public_key: "ZGV2aWNlLWtleS0x",
+    paired_at: 1_765_000_000_000,
+    last_seen: 1_765_800_000_000,
+    allow_approvals: false,
+  },
+];
+
+/** A pairing offer; its expiry is set when the demo answers. */
+export const PAIR_OFFER = {
+  offer_id: "pair-1",
+  uri: "poimen-pair:v1?relay=wss%3A%2F%2Frelay.example.com&key=c2VydmVyLWtleQ&id=pair-1&secret=ZGVtbw&expires=0",
+  relay_url: "wss://relay.example.com",
+  server_public_key: "c2VydmVyLWtleQ==",
+};
+
 export const MACHINES = [
   {
     name: "build-box",

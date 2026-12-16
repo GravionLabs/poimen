@@ -24,6 +24,7 @@ mod commit_message;
 mod deliver;
 mod deliver_command;
 mod deliver_start;
+mod devices;
 mod editor;
 mod file_ops;
 mod file_preview;
