@@ -1,0 +1,74 @@
+@if (cloud.shown().length > 0) {
+  <section data-testid="cloud-runs" aria-labelledby="runs-cloud">
+    <h2 id="runs-cloud">Cloud runs <hx-tag severity="secondary">experimental</hx-tag></h2>
+    @if (cloud.extensionMissing()) {
+      <p class="hint" data-testid="cloud-extension">
+        Install the gh aw extension to see tokens, cost and safe outputs:
+        <code>gh extension install github/gh-aw</code>
+      </p>
+    }
+    @for (repo of cloud.shown(); track repo.key) {
+      <h3>{{ repo.name }}</h3>
+      @if (repo.error; as e) {
+        <p class="hint" role="status" data-testid="cloud-error">{{ failureText(e) }}</p>
+      }
+      <ul>
+        @for (run of repo.runs; track run.id) {
+          <li data-testid="cloud-run" [attr.data-state]="run.state">
+            <div class="row">
+              <hx-tag severity="secondary">cloud</hx-tag>
+              <strong>{{ run.workflow }}</strong>
+              <hx-tag [severity]="severity[run.state]">{{ run.state }}</hx-tag>
+              <span class="hint" data-testid="cloud-meta">
+                {{ run.event }} · {{ run.actor }}
+                @if (run.engine) {
+                  · {{ run.engine }}
+                }
+                · <span [hx-tooltip]="localTime(run.startedAt)">{{ started(run) }}</span>
+                @if (duration(run); as d) {
+                  · {{ d }}
+                }
+              </span>
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                size="small"
+                data-testid="cloud-open"
+                (click)="deliver.openUrl(run.url)"
+              >
+                Open run
+              </button>
+            </div>
+            @if (run.detail; as detail) {
+              <div class="row">
+                @if (cost(detail); as text) {
+                  <span class="hint" data-testid="cloud-cost">{{ text }}</span>
+                }
+                @if (detail.staged) {
+                  <hx-tag severity="secondary">staged</hx-tag>
+                } @else {
+                  @for (item of detail.created; track item.url) {
+                    <button
+                      type="button"
+                      hx-button
+                      variant="text"
+                      size="small"
+                      data-testid="cloud-output"
+                      (click)="deliver.openUrl(item.url)"
+                    >
+                      {{ createdLabel(item) }}
+                    </button>
+                  }
+                }
+              </div>
+              @if (detail.staged && detail.preview) {
+                <pre data-testid="cloud-preview">{{ detail.preview }}</pre>
+              }
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}

@@ -156,6 +156,8 @@ export interface Settings {
   fileLinksOpen: "external" | "pane-editor";
   /** `runs.needsYouLabels`: issue labels the Runs view shows as "needs you". */
   needsYouLabels: string[];
+  /** `runs.cloudPollSeconds`: how often the gh-aw cloud runs are read. */
+  cloudPollSeconds: number;
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   notify: NotifySettings;
@@ -279,6 +281,7 @@ export const DEFAULT_SETTINGS: Settings = {
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
   needsYouLabels: ["needs-decision", "interactive", "release-test"],
+  cloudPollSeconds: 60,
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
@@ -289,6 +292,14 @@ function parseRoots(raw: unknown): string[] {
     ? raw.filter((p): p is string => typeof p === "string" && p !== "")
     : [];
   return roots.length ? roots : DEFAULT_SETTINGS.explorerRoots;
+}
+
+export const MIN_CLOUD_POLL_SECONDS = 30;
+
+function parseCloudPoll(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw)
+    ? Math.max(raw, MIN_CLOUD_POLL_SECONDS)
+    : DEFAULT_SETTINGS.cloudPollSeconds;
 }
 
 function parseLabels(raw: unknown): string[] {
@@ -372,6 +383,7 @@ export function parseSettings(raw: unknown): Settings {
     paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",
     needsYouLabels: parseLabels(r["needsYouLabels"]),
+    cloudPollSeconds: parseCloudPoll(r["cloudPollSeconds"]),
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])
@@ -475,6 +487,14 @@ export class SettingsStore {
   async setDeliverEnabled(deliverEnabled: boolean): Promise<void> {
     await this.write({ deliverEnabled }, "the Deliver option", "set_deliver_enabled", {
       on: deliverEnabled,
+    });
+  }
+
+  /** Writes `runs.cloudPollSeconds` of config.json, raised to the minimum. */
+  async setCloudPollSeconds(seconds: number): Promise<void> {
+    const cloudPollSeconds = parseCloudPoll(Math.round(seconds));
+    await this.write({ cloudPollSeconds }, "the cloud run interval", "set_cloud_poll_seconds", {
+      seconds: cloudPollSeconds,
     });
   }
 

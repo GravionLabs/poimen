@@ -173,3 +173,97 @@ fn a_changed_file_of_a_listed_root_publishes_scripts_changed() {
     std::fs::write(env.repo.join(".agents/scripts/new.md"), VALID).unwrap();
     changed(&rx, &env.root());
 }
+
+/// Waits for `scripts.safe_output_added`, skipping other events.
+fn added(rx: &Receiver<Event>) -> (String, poimen_client::protocol::SafeOutputItem) {
+    let deadline = std::time::Instant::now() + LONG;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(Event::SafeOutputAdded { run, item }) => return (run, item),
+            Ok(_) => {}
+            Err(e) => panic!("no scripts.safe_output_added: {e}"),
+        }
+    }
+}
+
+#[test]
+fn a_call_of_the_safe_output_server_becomes_an_item_of_the_run_with_an_event() {
+    let env = Env::new();
+    let rx = events(&env.client);
+    let socket = env.client.socket().to_owned();
+    let start = serde_json::json!({"run": "r1", "workflow": "/r/.github/workflows/triage.md",
+        "repository": "acme/app", "number": 12,
+        "declared": [{"kind": "add_comment", "max": 1}], "unsupported": ["update-issue"]});
+    env.client
+        .request("scripts.safe_outputs_start", start.clone())
+        .unwrap();
+    let again = env.client.request("scripts.safe_outputs_start", start);
+    assert!(
+        matches!(
+            again,
+            Err(ClientError::Server {
+                code: ErrorCode::Conflict,
+                ..
+            })
+        ),
+        "{again:?}"
+    );
+
+    let sink = poimen_server::safe_outputs::connect("r1".into(), env.repo.clone(), socket);
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_comment","arguments":{"body":"Looks like a crash"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_comment","arguments":{"body":"Again"}}}"#,
+        "\n",
+    );
+    let mut out = Vec::new();
+    poimen_server::safe_outputs::serve(&sink, input.as_bytes(), &mut out).unwrap();
+    let answers: Vec<serde_json::Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(answers[0]["result"]["tools"][0]["name"], "add_comment");
+    assert_eq!(answers[0]["result"]["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(answers[1]["result"]["isError"], false);
+    assert_eq!(answers[2]["result"]["isError"], true);
+    assert_eq!(
+        answers[2]["result"]["content"][0]["text"],
+        "add_comment: the workflow allows at most 1 per run"
+    );
+
+    let (run, item) = added(&rx);
+    assert_eq!(run, "r1");
+    assert_eq!(item.number, Some(12));
+    assert_eq!(item.body.as_deref(), Some("Looks like a crash"));
+    let listed = env
+        .client
+        .request(
+            "scripts.safe_outputs_list",
+            serde_json::json!({"run": "r1"}),
+        )
+        .unwrap();
+    assert_eq!(listed[0]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["items"][0]["repository"], "acme/app");
+    assert_eq!(
+        listed[0]["unsupported"],
+        serde_json::json!(["update-issue"])
+    );
+    let unknown = env.client.request(
+        "scripts.safe_output_add",
+        serde_json::json!({"run": "nope", "tool": "add_comment", "arguments": {}}),
+    );
+    assert!(
+        matches!(
+            unknown,
+            Err(ClientError::Server {
+                code: ErrorCode::NotFound,
+                ..
+            })
+        ),
+        "{unknown:?}"
+    );
+}

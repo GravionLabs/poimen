@@ -7,6 +7,7 @@ use poimen_protocol::{ScriptEvent, ScriptEventKind};
 const PLAIN_SHA: &str = "0351d2555d09c4b5ee814cec42c151625ee3c988683a6512b8928ee5443d5f87";
 const PLAIN: &str = "---\ndescription: Does it\n---\nPrompt.\n";
 const RUNNER: &str = "/opt/poimen/agent-scripts";
+const SERVER: &str = "/opt/poimen/poimen-server";
 
 struct Fixture {
     _dir: TestDir,
@@ -53,7 +54,12 @@ impl Fixture {
             &Places::new(Some(&self.repo), Some(self.user.clone())),
             Some(&self.home),
             &trusted_scripts(&self.home),
-            Path::new(RUNNER),
+            &|runner| {
+                Ok(PathBuf::from(match runner {
+                    Runner::Scripts => RUNNER,
+                    Runner::Server => SERVER,
+                }))
+            },
             &text(&self.repo),
             &request,
             &self.selections,
@@ -427,6 +433,7 @@ fn a_gh_aw_workflow_asks_for_trust_by_its_hash_and_then_runs_from_its_directory(
             ..request("summary.md")
         },
     ));
+    assert_eq!(argv[..2], [RUNNER, "run"]);
     assert_eq!(argv[2], text(&f.repo.join(".github/workflows/summary.md")));
     assert_eq!(argv[3], format!("--expect-sha256={WORKFLOW_SHA}"));
     let stored = trusted_scripts(&f.home);
@@ -624,4 +631,72 @@ fn a_workflow_that_reads_the_pull_request_is_refused_on_an_issue_before_trust() 
     );
     assert!(trusted_scripts(&f.home).is_empty());
     assert!(!f.selections.exists());
+}
+
+const SAFE_WORKFLOW: &str = "---\non:\n  workflow_dispatch:\nengine: claude\nsafe-outputs:\n  create-issue:\n---\nFile an issue about the README.\n";
+
+/// The argv and run id of a trusted run of `file`.
+fn ready(f: &Fixture, place: Place, request: Request) -> (Vec<String>, Option<String>) {
+    let ask = match f.prepare(place, request.clone()) {
+        Ok(Prepared::Ask(ask)) => ask,
+        other => panic!("an untrusted file asks: {other:?}"),
+    };
+    let trusted = Request {
+        trusted_hash: Some(ask.hash),
+        ..request
+    };
+    match f.prepare(place, trusted) {
+        Ok(Prepared::Ready { argv, run, .. }) => (argv, run),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_workflow_with_safe_outputs_runs_through_the_server_with_a_run_id_also_without_an_event() {
+    let f = fixture("safe-outputs");
+    f.workflow("file.md", SAFE_WORKFLOW);
+    let (argv, run) = ready(&f, Place::Workflows, request("file.md"));
+    let run = run.expect("a run id");
+    assert_eq!(argv.len(), 6, "{argv:?}");
+    assert_eq!(argv[..2], [SERVER, "script-run"]);
+    assert_eq!(argv[2], text(&f.repo.join(".github/workflows/file.md")));
+    assert_eq!(argv[4], format!("--dir={}", text(&f.repo)));
+    assert_eq!(argv[5], format!("--run={run}"));
+    assert!(run.contains("-file-"), "{run}");
+    assert!(
+        run.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')),
+        "{run}"
+    );
+    assert!(!f.selections.exists(), "no event file without an event");
+}
+
+#[test]
+fn a_workflow_with_safe_outputs_on_an_issue_gets_the_event_and_the_run_id() {
+    let f = fixture("safe-outputs-event");
+    let text_of = "---\non:\n  issues:\nengine: claude\nsafe-outputs:\n  add-comment:\n---\nTriage #${{ github.event.issue.number }}.\n";
+    f.workflow("triage.md", text_of);
+    let on_issue = Request {
+        event: Some(issue_event()),
+        ..request("triage.md")
+    };
+    let (argv, run) = ready(&f, Place::Workflows, on_issue);
+    assert_eq!(argv[0], SERVER);
+    assert!(argv[5].starts_with("--event-file="), "{argv:?}");
+    assert_eq!(argv[6], format!("--run={}", run.unwrap()));
+}
+
+#[test]
+fn a_workflow_without_safe_outputs_and_an_agent_script_run_as_before() {
+    let f = fixture("no-safe-outputs");
+    f.workflow("summary.md", WORKFLOW);
+    let (argv, run) = ready(&f, Place::Workflows, request("summary.md"));
+    assert_eq!((argv[0].as_str(), run), (RUNNER, None));
+    // `safe-outputs` means nothing to an agent script: the library warns of an unknown key.
+    f.project(
+        "plain.md",
+        "---\ndescription: D\nsafe-outputs:\n  create-issue:\n---\nPrompt.\n",
+    );
+    let (argv, run) = ready(&f, Place::Project, request("plain.md"));
+    assert_eq!((argv[0].as_str(), run), (RUNNER, None));
 }

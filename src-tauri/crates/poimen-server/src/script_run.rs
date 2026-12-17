@@ -1,30 +1,36 @@
-//! `poimen-server script-run`: a gh-aw workflow run on an issue or a pull request (ADR 0038). The
-//! `agent-scripts` binary has no way to take the event of a run, its library has; the app starts
-//! this in a pane where it starts the runner otherwise. Output and exit codes are the runner's
-//! (ADR 0019).
+//! `poimen-server script-run`: a gh-aw workflow run on an issue or a pull request, or of a
+//! workflow with `safe-outputs` (ADR 0038). The `agent-scripts` binary has no way to take the
+//! event of a run or an MCP server, its library has; the app starts this in a pane where it starts
+//! the runner otherwise. Output and exit codes are the runner's (ADR 0019). The safe outputs of
+//! the run go to the MCP server `poimen-server safe-outputs` (#1889).
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use agent_scripts::expand::{Event, EventKind};
+use agent_scripts::format::{Kind, Script};
+use agent_scripts::harness::{self, Harness};
 use agent_scripts::run::{Host, Outcome, Request, Status};
-use poimen_protocol::{ScriptEvent, ScriptEventKind};
+use poimen_protocol::{SafeOutputDeclared, SafeOutputRun, ScriptEvent, ScriptEventKind};
+use poimen_server::safe_outputs;
 
 const INVALID: u8 = 2;
 const FAILED: u8 = 3;
 
 struct Args {
     request: Request,
-    event_file: PathBuf,
+    event_file: Option<PathBuf>,
+    /// The run id the app chose; needed for a workflow with `safe-outputs`.
+    run: Option<String>,
 }
 
 /// The arguments the app builds (`scripts_run.rs`): the file, then only the joined `--x=` forms.
 fn parse(args: &[String]) -> Result<Args, String> {
     let (script, rest) = args.split_first().ok_or("the script file is missing")?;
-    let (mut hash, mut dir, mut event_file) = (None, None, None);
+    let (mut hash, mut dir, mut event_file, mut run) = (None, None, None, None);
     let mut inputs = BTreeMap::new();
     for arg in rest {
         if let Some(value) = arg.strip_prefix("--expect-sha256=") {
@@ -33,6 +39,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             dir = Some(PathBuf::from(value));
         } else if let Some(value) = arg.strip_prefix("--event-file=") {
             event_file = Some(PathBuf::from(value));
+        } else if let Some(value) = arg.strip_prefix("--run=") {
+            run = Some(value.to_owned());
         } else if let Some((key, value)) =
             arg.strip_prefix("--input=").and_then(|v| v.split_once('='))
         {
@@ -49,7 +57,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             expect_sha256: Some(hash.ok_or("--expect-sha256 is missing")?),
             ..Request::default()
         },
-        event_file: event_file.ok_or("--event-file is missing")?,
+        event_file,
+        run,
     })
 }
 
@@ -68,18 +77,106 @@ fn event(file: ScriptEvent) -> Event {
     }
 }
 
-/// The request of the run; the event file is read once and removed, it holds the text of the item.
-fn request(args: &[String]) -> Result<Request, String> {
+/// The request of the run and its run id; the event file is read once and removed, it holds the
+/// text of the item.
+fn request(args: &[String]) -> Result<(Request, Option<String>), String> {
     let Args {
         mut request,
         event_file,
+        run,
     } = parse(args)?;
-    let shown = event_file.display();
-    let bytes = std::fs::read(&event_file).map_err(|e| format!("{shown}: {e}"))?;
-    let _ = std::fs::remove_file(&event_file);
-    let file: ScriptEvent = serde_json::from_slice(&bytes).map_err(|e| format!("{shown}: {e}"))?;
-    request.event = Some(event(file));
-    Ok(request)
+    if let Some(event_file) = event_file {
+        let shown = event_file.display();
+        let bytes = std::fs::read(&event_file).map_err(|e| format!("{shown}: {e}"))?;
+        let _ = std::fs::remove_file(&event_file);
+        let file: ScriptEvent =
+            serde_json::from_slice(&bytes).map_err(|e| format!("{shown}: {e}"))?;
+        request.event = Some(event(file));
+    }
+    Ok((request, run))
+}
+
+/// The workflow of the request, when it is the trusted content and a gh-aw workflow with
+/// `safe-outputs`. Another content is refused by the runner, which reads the file again.
+fn with_safe_outputs(request: &Request) -> Option<(Script, serde_json::Value)> {
+    let path = Path::new(&request.script);
+    let bytes = std::fs::read(path).ok()?;
+    let expected = request.expect_sha256.as_deref()?;
+    if !poimen_core::trust::sha256_hex(&bytes).eq_ignore_ascii_case(expected) {
+        return None;
+    }
+    let script = agent_scripts::dir::load_bytes(path, bytes).ok()?.ok()?;
+    if script.kind != Kind::GhAw {
+        return None;
+    }
+    let value = serde_json::to_value(script.extra.get("safe-outputs")?).ok()?;
+    Some((script, value))
+}
+
+/// The `--mcp-config` of the run: the one server `safeoutputs`.
+fn mcp_config(exe: &Path, run: &str, dir: &Path, socket: &Path) -> String {
+    serde_json::json!({"mcpServers": {(safe_outputs::SERVER_NAME): {
+        "type": "stdio",
+        "command": exe.to_string_lossy(),
+        "args": safe_outputs::args(run, dir, socket),
+    }}})
+    .to_string()
+}
+
+/// `claude` with the safe-output server and its declared tools allowed. The runner adds
+/// `isolate_args` as they are, so the JSON reaches `claude` unexpanded. A definition without
+/// `isolate_args` stays without, so the runner still refuses it.
+fn with_tools(mut claude: Harness, mcp_config: &str, declared: &[SafeOutputDeclared]) -> Harness {
+    if claude.isolate_args.is_empty() {
+        return claude;
+    }
+    claude
+        .isolate_args
+        .extend(["--mcp-config".to_owned(), mcp_config.to_owned()]);
+    for output in declared {
+        claude.isolate_args.extend([
+            "--allowedTools".to_owned(),
+            format!("mcp__{}__{}", safe_outputs::SERVER_NAME, output.kind.tool()),
+        ]);
+    }
+    claude
+}
+
+/// Registers the run with the server and returns the harness that gets its safe-output tools;
+/// `None` for a workflow without `safe-outputs` or with another harness than `claude`.
+fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harness>, String> {
+    let Some((script, value)) = with_safe_outputs(request) else {
+        return Ok(None);
+    };
+    if script.harness != "claude" {
+        return Ok(None);
+    }
+    let run = run.ok_or("--run is missing for a workflow with safe-outputs")?;
+    let config = agent_scripts::dir::user_config_dir().map(|d| d.join("config.json"));
+    let claude = harness::find("claude", &[], config.as_deref())?;
+    let found = poimen_core::gh_aw::safe_outputs(&value);
+    let socket = poimen_protocol::terminal_socket_path();
+    let dir = std::path::absolute(&request.dir).map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let repository = match &request.event {
+        Some(event) => Some(event.repository.clone()),
+        None => poimen_core::github::repo_of(&dir).map(|r| format!("{}/{}", r.owner, r.name)),
+    };
+    let registered = SafeOutputRun {
+        run: run.to_owned(),
+        terminal_id: std::env::var(poimen_protocol::ENV_TERMINAL_ID).ok(),
+        workflow: request.script.clone(),
+        repository,
+        number: request.event.as_ref().map(|e| e.number),
+        declared: found.declared.clone(),
+        unsupported: found.unsupported,
+        items: Vec::new(),
+    };
+    poimen_client::Client::new(&socket)
+        .request("scripts.safe_outputs_start", serde_json::json!(registered))
+        .map_err(|e| format!("the safe outputs cannot be collected: {e}"))?;
+    let config = mcp_config(&exe, run, &dir, &socket);
+    Ok(Some(with_tools(claude, &config, &found.declared)))
 }
 
 /// The number of the signal that cancelled the run, 0 for none.
@@ -179,13 +276,26 @@ fn print(outcome: &Outcome) {
 
 /// Runs the subcommand with the arguments after `script-run`; the exit code of the process.
 pub fn run(args: &[String]) -> u8 {
-    let request = match request(args) {
+    let (request, run) = match request(args) {
         Ok(request) => request,
         Err(e) => {
             eprintln!("error: {}", clean(&e));
             return INVALID;
         }
     };
+    let mut host = Host::user();
+    match safe_output_host(&request, run.as_deref()) {
+        Ok(Some(claude)) => host.harnesses.push(claude),
+        Ok(None) => {}
+        Err(e) => {
+            eprintln!("error: {}", clean(&e));
+            return FAILED;
+        }
+    }
+    // The agent-events run of the run is the run of its safe outputs.
+    if run.is_some() {
+        host.events_run = run;
+    }
     let cancel = match on_signals() {
         Ok(cancel) => cancel,
         Err(e) => {
@@ -193,7 +303,7 @@ pub fn run(args: &[String]) -> u8 {
             return FAILED;
         }
     };
-    let outcome = agent_scripts::run::run(&request, &Host::user(), &cancel.flag);
+    let outcome = agent_scripts::run::run(&request, &host, &cancel.flag);
     print(&outcome);
     exit_code(&outcome, cancel.signal.load(Ordering::SeqCst))
 }
@@ -215,7 +325,7 @@ mod tests {
             r#"{"kind":"pull_request","number":7,"title":"T","body":"B","url":"u","repository":"o/r","actor":"me"}"#,
         )
         .unwrap();
-        let request = request(&args(&[
+        let (request, run) = request(&args(&[
             "/r/.github/workflows/a.md",
             "--expect-sha256=ab",
             "--dir=/r",
@@ -223,6 +333,7 @@ mod tests {
             &format!("--event-file={}", file.display()),
         ]))
         .unwrap();
+        assert_eq!(run, None);
         assert_eq!(request.script, "/r/.github/workflows/a.md");
         assert_eq!(request.expect_sha256.as_deref(), Some("ab"));
         assert_eq!(request.inputs["focus"], "a=b");
@@ -250,8 +361,137 @@ mod tests {
             Some("--expect-sha256 is missing")
         );
         assert_eq!(
+            parsed(&["a.md", "--expect-sha256=ab"]).as_deref(),
+            Some("--dir is missing")
+        );
+        assert_eq!(
             parsed(&["a.md", "--triggered"]).as_deref(),
             Some("unknown argument --triggered")
         );
+    }
+
+    #[test]
+    fn a_workflow_with_safe_outputs_runs_without_an_event_under_the_run_id_of_the_app() {
+        let (request, run) = request(&args(&[
+            "/r/.github/workflows/a.md",
+            "--expect-sha256=ab",
+            "--dir=/r",
+            "--run=20261217-a-1",
+        ]))
+        .unwrap();
+        assert_eq!(request.event, None);
+        assert_eq!(run.as_deref(), Some("20261217-a-1"));
+    }
+
+    fn declared(kind: poimen_protocol::SafeOutputKind) -> SafeOutputDeclared {
+        SafeOutputDeclared {
+            kind,
+            max: 1,
+            title_prefix: None,
+            labels: Vec::new(),
+            allowed: Vec::new(),
+            target: None,
+        }
+    }
+
+    fn claude() -> Harness {
+        harness::builtins().remove(0)
+    }
+
+    fn argv_of(harness: &Harness) -> Vec<String> {
+        harness
+            .argv(harness::Call {
+                model: None,
+                max_turns: None,
+                tools: &["Read".to_owned()],
+                prompt: "{dir} p",
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn claude_gets_the_safe_output_server_and_only_the_declared_tools() {
+        use poimen_protocol::SafeOutputKind::{AddComment, CreateIssue};
+        let config = mcp_config(
+            Path::new("/opt/poimen/poimen-server"),
+            "run-1",
+            Path::new("/r"),
+            Path::new("/run/user/1/poimen/server.sock"),
+        );
+        assert_eq!(
+            config,
+            r#"{"mcpServers":{"safeoutputs":{"args":["safe-outputs","--run=run-1","--dir=/r","--socket=/run/user/1/poimen/server.sock"],"command":"/opt/poimen/poimen-server","type":"stdio"}}}"#
+        );
+        let with = with_tools(
+            claude(),
+            "{\"mcpServers\":{}}",
+            &[declared(CreateIssue), declared(AddComment)],
+        );
+        assert_eq!(
+            argv_of(&with),
+            [
+                "claude",
+                "--setting-sources",
+                "user",
+                "--strict-mcp-config",
+                "--mcp-config",
+                "{\"mcpServers\":{}}",
+                "--allowedTools",
+                "mcp__safeoutputs__create_issue",
+                "--allowedTools",
+                "mcp__safeoutputs__add_comment",
+                "--tools",
+                "Read",
+                "--allowedTools",
+                "Read",
+                "-p",
+                "{dir} p",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_claude_definition_without_isolation_gets_no_tools_and_stays_refused() {
+        let bare = Harness {
+            isolate_args: Vec::new(),
+            ..claude()
+        };
+        let with = with_tools(
+            bare,
+            "{}",
+            &[declared(poimen_protocol::SafeOutputKind::CreateIssue)],
+        );
+        assert!(with.isolate_args.is_empty());
+        assert!(
+            with.argv(harness::Call {
+                model: None,
+                max_turns: None,
+                tools: &[],
+                prompt: "p",
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn only_the_trusted_content_of_a_gh_aw_workflow_counts_for_safe_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let workflows = dir.path().join(".github/workflows");
+        std::fs::create_dir_all(&workflows).unwrap();
+        let file = workflows.join("a.md");
+        let text = "---\non:\n  workflow_dispatch:\nengine: claude\nsafe-outputs:\n  create-issue:\n    max: 2\n---\nFile it.\n";
+        std::fs::write(&file, text).unwrap();
+        let request = |sha: &str| Request {
+            script: file.display().to_string(),
+            dir: dir.path().to_owned(),
+            expect_sha256: Some(sha.to_owned()),
+            ..Request::default()
+        };
+        // `sha256sum` of the text above.
+        let sha = "900b4f8dea3ed18ca780cd660ea7895ba16bbe441a4619996fac61522c7728e1";
+        let (script, value) = with_safe_outputs(&request(sha)).unwrap();
+        assert_eq!(script.harness, "claude");
+        assert_eq!(value, serde_json::json!({"create-issue": {"max": 2}}));
+        assert!(with_safe_outputs(&request(&"0".repeat(64))).is_none());
     }
 }

@@ -20,6 +20,7 @@ pub mod copilot_quota;
 pub mod detect;
 pub mod finished_worktree;
 pub mod gh_aw;
+pub mod gh_aw_runs;
 pub mod git;
 pub mod github;
 #[cfg(test)]

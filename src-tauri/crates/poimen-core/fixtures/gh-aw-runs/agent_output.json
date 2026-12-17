@@ -1,0 +1,6 @@
+{
+  "items": [
+    { "type": "create_issue", "title": "Flaky test", "body": "It fails on Windows." },
+    { "type": "add_comment", "body": "Looks like a timeout." }
+  ]
+}

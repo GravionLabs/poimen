@@ -389,7 +389,7 @@ fn the_project_list_has_the_gh_aw_workflows_with_their_trust_and_notices() {
         row.notices,
         [
             "Runs locally: no network firewall and no threat detection of GitHub Agentic Workflows",
-            "safe-outputs: not collected yet; the run gets no safe-output tools and writes nothing to GitHub",
+            "safe-outputs: collected as items of the run for review; nothing is written to GitHub",
         ]
     );
     assert!(list.project[0].notices.is_empty());

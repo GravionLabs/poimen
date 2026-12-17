@@ -4,13 +4,14 @@ use std::collections::HashMap;
 
 use tauri::State;
 
+use poimen_core::gh_aw_runs::CloudRuns;
 use poimen_core::github;
 use poimen_core::label_icons::{self, IconUse, LabelIcon};
 use poimen_core::leading_labels::{self, LeadingLabel};
 
 use crate::{
-    AzureClient, GithubClient, azure_pull_list, azure_work_items, github_branches, github_issues,
-    github_milestones, github_pulls, home_dir,
+    AzureClient, GithubClient, azure_pull_list, azure_work_items, github_aw_runs, github_branches,
+    github_issues, github_milestones, github_pulls, home_dir,
 };
 
 /// Open pull requests of the GitHub repositories among `dirs` (space and explorer directories),
@@ -199,6 +200,25 @@ pub(crate) async fn github_pr_ci_log(
     .map_err(|e| github::GhError::Other {
         message: e.to_string(),
     })?
+}
+
+/// The gh-aw runs on GitHub Actions of the repositories among `dirs` (ADR 0038). Read-only.
+#[tauri::command]
+pub(crate) async fn github_aw_runs(
+    client: State<'_, GithubClient>,
+    details: State<'_, crate::AwDetails>,
+    dirs: Vec<String>,
+) -> Result<CloudRuns, String> {
+    let client = client.inner().clone();
+    let details = details.inner().clone();
+    let home = home_dir();
+    let dirs: Vec<String> = dirs
+        .iter()
+        .map(|d| github_pulls::expand_home(d, home.as_deref()))
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || github_aw_runs::load(&client, &details, &dirs))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The label names of the repository of `root`. Read-only.

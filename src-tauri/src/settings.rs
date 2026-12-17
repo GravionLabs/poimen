@@ -243,8 +243,8 @@ pub struct Settings {
     pub pane_editor_placement: pane_editor::Placement,
     /// `fileLinks.open`: what opens a file link of a terminal (#1404).
     pub file_links_open: FileLinksOpen,
-    /// `runs.needsYouLabels`: issue labels the Runs view shows as "needs you".
-    pub needs_you_labels: Vec<String>,
+    #[serde(flatten)]
+    pub runs: runs_setting::RunsSettings,
     /// `agents.silentAfter`: minutes of `working` without an agent report before the server marks
     /// the agent silent; `0` is off (default 10, #898).
     pub silent_after: u64,
@@ -310,7 +310,7 @@ impl Default for Settings {
             terminal_history: Default::default(),
             pane_editor_placement: Default::default(),
             file_links_open: Default::default(),
-            needs_you_labels: runs_setting::default_labels(),
+            runs: Default::default(),
             notify: Default::default(),
             silent_after: poimen_core::settings::DEFAULT_SILENT_AFTER_MIN,
             home: None,
@@ -412,7 +412,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
 
     s.pane_editor_placement = pane_editor::from_root(&root, &mut s.warnings);
     s.file_links_open = file_links::from_root(&root, &mut s.warnings);
-    s.needs_you_labels = runs_setting::from_root(&root, &mut s.warnings);
+    s.runs = runs_setting::from_root(&root, &mut s.warnings);
 
     if let Some(value) = root.get("trustedProjects") {
         s.trusted_projects = parse_trusted_projects(value, &mut s.warnings);

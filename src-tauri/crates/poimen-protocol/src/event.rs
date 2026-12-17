@@ -213,6 +213,12 @@ pub enum Event {
     /// A file of `.agents/scripts/` of the repository `root` changed (#1097), after a `scripts.list`.
     #[serde(rename = "scripts.changed")]
     ScriptsChanged { root: String },
+    /// A local gh-aw run collected a safe output (#1889, protocol 19); nothing went to GitHub.
+    #[serde(rename = "scripts.safe_output_added")]
+    SafeOutputAdded {
+        run: String,
+        item: crate::SafeOutputItem,
+    },
     /// A due time of the script schedule of a remote machine (#1359, protocol 15), sent to the
     /// apps: one of them takes it with `schedule.claim` and starts the run on the machine.
     /// Sent again while it stays pending, to an app that subscribed since and every minute.

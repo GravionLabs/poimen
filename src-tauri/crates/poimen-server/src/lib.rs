@@ -53,6 +53,7 @@ mod reports;
 mod resources;
 mod revive;
 mod runs;
+pub mod safe_outputs;
 mod scheduler;
 mod scripts;
 mod settings_reread;
@@ -484,8 +485,8 @@ pub(crate) struct Shared {
     /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
     /// only one to judge the socket entry stale.
     server_lock: Mutex<Option<std::fs::File>>,
-    /// The `.agents/scripts/` watches of `scripts.list`, by repository root (#1097).
-    script_watches: scripts::Watches,
+    /// The watches of `scripts.list` (#1097) and the safe outputs of local gh-aw runs (#1889).
+    scripts: scripts::State,
     /// The server key, the paired devices and their sessions (ADR 0037).
     devices: Arc<devices::Devices>,
 }
@@ -790,7 +791,7 @@ impl Server {
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             server_lock: Mutex::new(lock_file),
-            script_watches: scripts::Watches::default(),
+            scripts: scripts::State::default(),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
         shared.refresh_history(Instant::now());

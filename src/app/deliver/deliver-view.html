@@ -3,7 +3,7 @@
     <h1>Runs</h1>
     <span class="hint">Agent runs (deliver loops and sessions) of the open repositories.</span>
   </header>
-  @if (deliver.cards().length === 0) {
+  @if (deliver.cards().length === 0 && cloud.shown().length === 0) {
     <p class="hint" data-testid="empty">
       No run yet. A run starts when an agent reports agent-events to
       <code>.agents/events/&lt;run&gt;.jsonl</code> in the git directory of its repository,
@@ -29,6 +29,7 @@
       }
     </section>
   }
+  <app-cloud-runs-list />
   @if (overview.loading() && overview.repos().length === 0 && !overview.failure()) {
     <app-loading-rows [active]="true" label="Loading milestones" testId="runs-loading" [rows]="5" />
   }
@@ -115,9 +116,7 @@
               }
               @if (row.run; as run) {
                 @if (row.milestone === null && run.status.progress; as p) {
-                  <p class="progress" data-testid="milestone-run-progress">
-                    {{ progressText(p) }}
-                  </p>
+                  <p class="progress" data-testid="milestone-run-progress">{{ progressText(p) }}</p>
                 }
                 <p class="hint" data-testid="milestone-run">
                   {{ runLabel(run) }}
