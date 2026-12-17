@@ -5,6 +5,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.63.1] — 2026-12-17
+
+### Bug Fixes
+- **app**: A failed Confirm of a pairing request no longer leaves the devices page stuck (#2066)
+- **server**: Answer a question only while the screen shows its dialog (#2067)
+
+
 ## [0.63.0] — 2026-12-16
 
 ### Bug Fixes
@@ -15,6 +22,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - README as a short landing page (#2016) (#2034)
+- Update CHANGELOG.md for v0.63.0 [skip ci]
 
 
 ### Features
