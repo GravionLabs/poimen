@@ -20,6 +20,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "agent_worktree_rule_answer",
     "app_channel",
     "app_quit",
+    "app_updates",
     "app_version",
     "auto_restart_server",
     "backend_info",

@@ -165,8 +165,9 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
-    // An rc build never updates itself (no updater artifacts, no endpoint in tauri.rc.conf.json).
-    let builder = if updater::enabled(poimen_client::protocol::CHANNEL) {
+    // An rc build never updates itself (no updater artifacts, no endpoint in tauri.rc.conf.json),
+    // nor does a build with `POIMEN_UPDATES=off`.
+    let builder = if updater::enabled_here() {
         builder.plugin(tauri_plugin_updater::Builder::new().build())
     } else {
         builder
