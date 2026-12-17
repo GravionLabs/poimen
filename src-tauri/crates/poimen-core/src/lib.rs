@@ -63,6 +63,7 @@ pub mod snapshot;
 pub mod source_roots;
 pub mod space_layout;
 pub mod ssh_config;
+pub mod systemd_scope;
 pub mod task_reach;
 pub mod task_start;
 pub mod tasks;

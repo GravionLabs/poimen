@@ -4,6 +4,9 @@ User settings, import and export, color schemes, sounds and accounts.
 Notes follow the rule in `AGENTS.md`, Areas.
 Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
+A release whose `config.json` shape changed adds a full fixture, named by its version, in `src-tauri/tests/fixtures/settings/` (ADR 0039).
+A failing fixture test means a migration is missing: never edit a fixture.
+
 - `settings/user-config.md`: before you touch the loading or writing of `config.json`, or its export and import.
 - `settings/settings-view.md`: before you touch the settings tab, add a setting or change a settings page.
 - `settings/appearance.md`: before you touch the Appearance page, light and dark, the fonts, color schemes or sounds.

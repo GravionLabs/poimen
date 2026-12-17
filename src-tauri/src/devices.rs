@@ -99,7 +99,7 @@ pub async fn device_set(
 }
 
 /// `relay.url` of the config `text`; `None` when it is missing, empty or not a text.
-fn relay_url_of(text: &str) -> Option<String> {
+pub(crate) fn relay_url_of(text: &str) -> Option<String> {
     use poimen_core::settings::{find_value, root_open};
     let (start, _) = find_value(text, root_open(text).ok()?, RELAY_URL[0])?;
     let relay: Value = serde_json::Deserializer::from_str(&text[start..])
