@@ -101,6 +101,21 @@
             }
           }
         },
+        "labelIcons": {
+          "type": "array",
+          "description": "Icon and tone of any label; entries replace those of the user's list with the same label. Icon names are poimen's own icon set; an unknown one shows no icon.",
+          "items": {
+            "type": "object",
+            "required": ["label"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1 },
+              "icon": { "type": "string", "minLength": 1 },
+              "tone": {
+                "enum": ["primary", "success", "warning", "danger", "accent", "neutral"]
+              }
+            }
+          }
+        },
         "leadingLabels": {
           "type": "array",
           "description": "Labels that lead an issue row as a colored badge, in order; replaces the user's list (default: objective, epic, feature, pbi, task, bug, issue). The first label of an issue in the list is its badge, the entry after it the label suggested for a sub-issue.",
@@ -112,7 +127,8 @@
               "tone": {
                 "enum": ["primary", "success", "warning", "danger", "accent", "neutral"],
                 "default": "neutral"
-              }
+              },
+              "icon": { "type": "string", "minLength": 1 }
             }
           }
         }

@@ -23,6 +23,7 @@ import { agentName, hookKey, HooksOffer, installAction, stateTag } from "../core
 import { ServerRestart } from "../core/server-restart";
 import { type HarnessInfo, parseHarnesses, SettingsStore } from "../core/settings";
 import { type AgentAction, parseAgentActions } from "../core/agent-actions-model";
+import { paneDir } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
@@ -30,6 +31,7 @@ import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
 import { MachinesPage } from "../machines-page/machines-page";
 import { AccountsEditor } from "./accounts-editor";
 import { DevicesSettings } from "./devices-settings";
+import { type IconUse, labelIconWarnings } from "./label-icon-warnings";
 import { NotificationsPage } from "./notifications-page";
 
 export const BACKEND_GROUP: HxSettingsGroup = {
@@ -49,6 +51,7 @@ export interface BackendTemplates {
   readonly models: TemplateRef<unknown>;
   readonly agentActions: TemplateRef<unknown>;
   readonly githubHosts: TemplateRef<unknown>;
+  readonly labelIcons: TemplateRef<unknown>;
   readonly agentKinds: TemplateRef<unknown>;
   readonly notifications: TemplateRef<unknown>;
   readonly machines: TemplateRef<unknown>;
@@ -256,6 +259,7 @@ export function backendPages(
     },
     block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
     block("github-hosts", "GitHub Enterprise Server", "githubHosts", ["GitHub hosts"]),
+    block("label-icons", "Label icons", "labelIcons", ["Label icons"]),
     block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
   ];
   const notifications = [
@@ -352,6 +356,8 @@ export class BackendSettings {
   private needsYouLabelsTemplate!: TemplateRef<unknown>;
   @ViewChild("githubHostsField", { static: true })
   private githubHostsTemplate!: TemplateRef<unknown>;
+  @ViewChild("labelIconsNote", { static: true })
+  private labelIconsTemplate!: TemplateRef<unknown>;
   @ViewChild("hookTable", { static: true })
   private hooksTemplate!: TemplateRef<unknown>;
   @ViewChild("harnessTable", { static: true })
@@ -376,6 +382,10 @@ export class BackendSettings {
   protected readonly settings = this.store.settings;
   protected readonly harnesses = signal<HarnessInfo[]>([]);
   protected readonly agentActions = signal<AgentAction[]>([]);
+  private readonly iconUses = signal<IconUse[]>([]);
+  protected readonly labelIconWarnings = computed(() =>
+    labelIconWarnings(this.settings().warnings, this.iconUses()),
+  );
   private readonly socketPath = signal("");
   private readonly logPath = signal("");
 
@@ -440,6 +450,18 @@ export class BackendSettings {
       // The hook state of each account directory comes with the same read.
       if (id === "accounts") untracked(() => void this.hooks.refresh());
     });
+    // The icon names of config.json and of the project files of the open repositories.
+    effect(() => {
+      const roots = this.settings().explorerRoots;
+      if (currentId() !== "agents") return;
+      untracked(() => {
+        const open = spaces.snapshot().terminals.flatMap((t) => paneDir(t) ?? []);
+        void this.bridge
+          .invoke<IconUse[]>("github_configured_icons", { dirs: [...new Set([...roots, ...open])] })
+          .then((used) => this.iconUses.set(used ?? []))
+          .catch(() => this.iconUses.set([]));
+      });
+    });
     // The harnesses come from config.json, so they are read again when the settings change.
     effect(() => {
       this.settings();
@@ -477,6 +499,7 @@ export class BackendSettings {
       harnesses: this.harnessesTemplate,
       models: this.modelsTemplate,
       githubHosts: this.githubHostsTemplate,
+      labelIcons: this.labelIconsTemplate,
       agentActions: this.agentActionsTemplate,
       agentKinds: this.agentKindsTemplate,
       notifications: this.notificationsTemplate,

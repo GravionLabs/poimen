@@ -178,7 +178,7 @@ describe("issue detail pane", () => {
     await settle(fixture);
     expect(tauri.calls("github_issue_detail")).toEqual([{ root: "/src/n", number: 1 }]);
     expect(q(el, "[data-testid=detail-number]")!.textContent).toBe("#1");
-    expect(q(el, "[data-testid=detail-level]")!.textContent).toBe("pbi");
+    expect(q(el, "[data-testid=detail-level]")!.textContent!.trim()).toBe("pbi");
   });
 
   it("leads with the badge of the repository's list, none without a listed label", async () => {
@@ -187,13 +187,35 @@ describe("issue detail pane", () => {
     const el = fixture.nativeElement as HTMLElement;
     q(el, '.row[data-number="1"]')!.click();
     await settle(fixture);
-    expect(q(el, "[data-testid=detail-level]")!.textContent).toBe("frontend");
+    expect(q(el, "[data-testid=detail-level]")!.textContent!.trim()).toBe("frontend");
 
     tauri.answer("github_issue_detail", () => ({ ...DETAIL, number: 2, labels: ["docs"] }));
     q(el, '.row[data-number="2"]')!.click();
     await settle(fixture);
     expect(q(el, "[data-testid=detail-number]")!.textContent).toBe("#2");
     expect(q(el, "[data-testid=detail-level]")).toBeNull();
+  });
+
+  it("shows the icons of the level and labels", async () => {
+    tauri.answer("github_leading_labels", () => [
+      { name: "frontend", tone: "accent", icon: "bug" },
+    ]);
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, '.row[data-number="1"]')!.click();
+    await settle(fixture);
+    const level = q(el, "[data-testid=detail-level]")!;
+    expect(level.querySelector("app-icon")).not.toBeNull();
+    expect(level.textContent!.trim()).toBe("frontend");
+
+    tauri.answer("github_issue_detail", () => ({ ...DETAIL, number: 2, labels: ["hmm", "bug"] }));
+    q(el, '.row[data-number="2"]')!.click();
+    await settle(fixture);
+    const chips = [...el.querySelectorAll("[data-testid=detail-labels] .chip")];
+    expect(chips.map((c) => [c.textContent!.trim(), !!c.querySelector("app-icon")])).toEqual([
+      ["hmm", false],
+      ["bug", true],
+    ]);
   });
 
   it("opens on a row click and closes with Escape and the close button", async () => {

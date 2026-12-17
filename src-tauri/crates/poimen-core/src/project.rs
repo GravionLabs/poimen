@@ -57,6 +57,8 @@ pub struct ProjectConfig {
     pub agent_actions: Vec<crate::agent_actions::Spec>,
     /// `github.leadingLabels`: replaces the user's list for this repository.
     pub leading_labels: Option<Vec<crate::leading_labels::LeadingLabel>>,
+    /// `github.labelIcons`: entries that override the user's by label.
+    pub label_icons: Vec<crate::label_icons::LabelIcon>,
     /// `worktree.copy`: ignored files copied into a new task worktree (`worktree_copy`, #1379).
     pub worktree_copy: Vec<String>,
 }
@@ -351,14 +353,8 @@ pub fn parse(file: &str, text: &str, platform: &str) -> Loaded {
         out.warnings
             .extend(warnings.into_iter().map(|w| format!("{file}: {w}")));
     }
-    if !data["github"]["leadingLabels"].is_null() {
-        let mut warnings = Vec::new();
-        let at = "github.leadingLabels";
-        out.config.leading_labels =
-            crate::leading_labels::parse(&data["github"]["leadingLabels"], at, &mut warnings);
-        out.warnings
-            .extend(warnings.into_iter().map(|w| format!("{file}: {w}")));
-    }
+    let labels = crate::label_icons::parse_project(&data["github"], file, &mut out.warnings);
+    (out.config.leading_labels, out.config.label_icons) = labels;
 
     match &data["worktree"]["copy"] {
         Value::Null => {}

@@ -10,7 +10,7 @@ import {
   issueKey,
   type ClosingPr,
 } from "../issues";
-import { leadingLabel } from "../leading-labels";
+import { leadingLabel, type LabelMark } from "../leading-labels";
 import { renderMarkdown } from "../markdown";
 import { GithubPulls, errorText, isGithubUrl } from "../pulls";
 import { IssueTasks } from "../issue-task";
@@ -79,6 +79,10 @@ export class IssueDetailPane {
   }
 
   /** What the header shows: the list row while the detail loads, then the detail. */
+  protected markOf(label: string): LabelMark {
+    return this.issues.leading.mark(this.root() ?? "", label);
+  }
+
   protected readonly head = computed(() => {
     const key = this.issues.detailKey();
     if (key === null) return null;

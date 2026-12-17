@@ -3,7 +3,7 @@ import { Component } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { Icon, type IconName } from "./icon";
+import { Icon, isIconName, type IconName } from "./icon";
 
 beforeAll(() => {
   try {
@@ -36,6 +36,14 @@ const KINDS: IconName[] = [
   "agentCopilot",
   "agentOpencode",
   "agentCodex",
+  "target",
+  "layers",
+  "puzzle",
+  "bookmark",
+  "squareCheck",
+  "bug",
+  "hand",
+  "circleHelp",
 ];
 
 function render(template: string): HTMLElement {
@@ -77,6 +85,13 @@ describe("Icon", () => {
     const paths = render(`<app-icon name="terminal" />`).querySelectorAll("svg path");
     expect(paths[0].getAttribute("d")).toMatch(/^M7 2h10a5 5/);
     expect(paths.length).toBe(3);
+  });
+
+  it("knows its closed set of names", () => {
+    expect(isIconName("hand")).toBe(true);
+    expect(isIconName("close")).toBe(true);
+    expect(isIconName("rocket")).toBe(false);
+    expect(isIconName("toString")).toBe(false);
   });
 
   it("draws the lock", () => {

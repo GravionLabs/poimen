@@ -231,7 +231,13 @@
                 <span class="twisty"></span>
               }
               @if (row.node.lead; as lead) {
-                <span class="badge badge-{{ lead.tone }}" data-testid="level">{{ lead.name }}</span>
+                @let leadMark = issues.leading.mark(tree.root, lead.name);
+                <span class="badge badge-{{ lead.tone }}" data-testid="level">
+                  @if (leadMark.icon; as icon) {
+                    <app-icon [name]="icon" [size]="12" />
+                  }
+                  {{ lead.name }}</span
+                >
               }
               <span class="nr">#{{ i.number }}</span>
               <span class="title" [title]="i.title">{{ i.title }}</span>
@@ -251,7 +257,13 @@
                 </button>
               }
               @for (l of labelChips(i, row.node.lead); track l) {
-                <span class="chip" data-testid="chip">{{ l }}</span>
+                @let mark = issues.leading.mark(tree.root, l);
+                <span [class]="mark.tone ? 'chip badge-' + mark.tone : 'chip'" data-testid="chip">
+                  @if (mark.icon; as icon) {
+                    <app-icon [name]="icon" [size]="12" />
+                  }
+                  {{ l }}</span
+                >
               }
               @for (a of i.assignees; track a) {
                 <span class="assignee" data-testid="assignee">&#64;{{ a }}</span>

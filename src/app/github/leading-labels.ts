@@ -5,6 +5,7 @@
  */
 import { Injectable, inject, signal } from "@angular/core";
 import { TauriBridge } from "../core/tauri";
+import { isIconName, type IconName } from "../ui/icon/icon";
 
 /** The badge colors of leading labels (`badge-<tone>` classes of `github-badges.css`). */
 export const TONES = ["primary", "success", "warning", "danger", "accent", "neutral"] as const;
@@ -13,6 +14,50 @@ export type Tone = (typeof TONES)[number];
 export interface LeadingLabel {
   name: string;
   tone: Tone;
+  icon?: string;
+}
+
+/** An icon and tone for any label (`github.labelIcons`, `label_icons.rs`). */
+export interface LabelIcon {
+  label: string;
+  icon?: string;
+  tone?: Tone;
+}
+
+/** The icons of the GravionLabs levels and hold labels, for a label without a configured one. */
+export const DEFAULT_LABEL_ICONS: Readonly<Record<string, IconName>> = {
+  objective: "target",
+  epic: "layers",
+  feature: "puzzle",
+  pbi: "bookmark",
+  task: "squareCheck",
+  bug: "bug",
+  issue: "issue",
+  interactive: "hand",
+  "needs-decision": "circleHelp",
+};
+
+/** How a label is marked: its icon (null: none, or an unknown name) and its configured tone. */
+export interface LabelMark {
+  icon: IconName | null;
+  tone: Tone | null;
+}
+
+/** The mark of a label: from its leading entry, else its `labelIcons` entry, else the default. */
+export function labelMark(
+  label: string,
+  leading: readonly LeadingLabel[],
+  icons: readonly LabelIcon[],
+): LabelMark {
+  const key = label.toLowerCase();
+  const lead = leading.find((l) => l.name.toLowerCase() === key);
+  const own = icons.find((l) => l.label.toLowerCase() === key);
+  const fallback = Object.hasOwn(DEFAULT_LABEL_ICONS, key) ? DEFAULT_LABEL_ICONS[key] : null;
+  const name = lead?.icon ?? own?.icon ?? fallback;
+  return {
+    icon: name && isIconName(name) ? name : null,
+    tone: lead?.tone ?? own?.tone ?? null,
+  };
 }
 
 /** The default list; `leading-labels.json` of `poimen-core` holds the same (a test compares). */
@@ -48,6 +93,13 @@ export class LeadingLabels {
   private readonly bridge = inject(TauriBridge);
   private readonly byDir = signal<ReadonlyMap<string, readonly LeadingLabel[]>>(new Map());
 
+  private readonly icons = signal<ReadonlyMap<string, readonly LabelIcon[]>>(new Map());
+
+  /** The mark of a label in the repository at `dir`. */
+  mark(dir: string, label: string): LabelMark {
+    return labelMark(label, this.of(dir), this.icons().get(dir) ?? []);
+  }
+
   /** The list of the repository at `dir`. */
   of(dir: string): readonly LeadingLabel[] {
     return this.byDir().get(dir) ?? DEFAULT_LEADING_LABELS;
@@ -55,6 +107,10 @@ export class LeadingLabels {
 
   /** Reads the list of `dir` again (the project file may have changed); the defaults on failure. */
   async load(dir: string): Promise<readonly LeadingLabel[]> {
+    void this.bridge
+      .invoke<LabelIcon[]>("github_label_icons", { dir })
+      .catch(() => [])
+      .then((l) => this.icons.update((m) => new Map(m).set(dir, l ?? [])));
     const list = await this.bridge
       .invoke<LeadingLabel[]>("github_leading_labels", { dir })
       .then((l) => l ?? DEFAULT_LEADING_LABELS)

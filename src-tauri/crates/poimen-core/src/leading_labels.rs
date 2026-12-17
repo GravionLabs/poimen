@@ -18,6 +18,9 @@ pub const TONES: [&str; 6] = [
 pub struct LeadingLabel {
     pub name: String,
     pub tone: String,
+    /// Name of an icon of the app; the app gives the default levels one without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 const DEFAULTS: &str = include_str!("leading-labels.json");
@@ -65,6 +68,7 @@ pub fn parse(value: &Value, at: &str, warnings: &mut Vec<String>) -> Option<Vec<
         out.push(LeadingLabel {
             name: name.to_owned(),
             tone: tone.to_owned(),
+            icon: crate::label_icons::parse_icon(&entry["icon"], &format!("{at}[{i}]"), warnings),
         });
     }
     Some(out)
@@ -124,6 +128,7 @@ mod tests {
         LeadingLabel {
             name: name.into(),
             tone: tone.into(),
+            icon: None,
         }
     }
 
