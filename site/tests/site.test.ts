@@ -21,6 +21,7 @@ const BUILT = [
   "download.html",
   "guide/accounts-and-limits.html",
   "guide/agent-board.html",
+  "guide/agentic-workflows.html",
   "guide/agents.html",
   "guide/board.html",
   "guide/changes.html",

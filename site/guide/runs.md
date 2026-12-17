@@ -36,7 +36,7 @@ The dialog shows the target (`deliver-loop M016` for a milestone, `deliver-loop 
 
 ## Cloud runs (experimental)
 
-For each repository that has a space on this computer, the Runs view also lists the runs of its [GitHub Agentic Workflows](https://github.github.com/gh-aw/) on GitHub Actions, marked *cloud*, whoever or whatever started them. This is experimental in 1.0: it may change in a later version.
+For each repository that has a space on this computer, the Runs view also lists the runs of its [GitHub Agentic Workflows](https://github.github.com/gh-aw/) on GitHub Actions, marked *cloud*, whoever or whatever started them. This is experimental in 1.0: it may change in a later version. See [GitHub Agentic Workflows](/guide/agentic-workflows) for the workflows and how to cancel one.
 
 A workflow counts when `.github/workflows/<name>.md` has a compiled `<name>.lock.yml` next to it; other Actions workflows are not read. Each run shows its workflow, trigger (event), actor, engine, state, start and duration, and *Open run* opens it on GitHub. A finished run also shows its tokens and cost (AI credits) when gh-aw reports them and links to the issues, comments and pull requests it created; a staged run (`staged: true`) shows what it would have written instead.
 
