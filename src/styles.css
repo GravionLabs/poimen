@@ -559,3 +559,56 @@ app-schedule-runs .hint {
   outline: 2px solid color-mix(in srgb, var(--h-text-color) 22%, transparent);
   outline-offset: 2px;
 }
+
+/* Cloud runs of the Runs view (ADR 0038); global for the same reason as the lead runs. */
+app-cloud-runs-list {
+  display: block;
+}
+app-cloud-runs-list section {
+  margin-top: var(--h-space-5);
+}
+app-cloud-runs-list h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--h-space-2);
+  margin: 0;
+  font-size: var(--h-font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--h-text-muted-color);
+}
+app-cloud-runs-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+app-cloud-runs-list li {
+  padding: var(--h-space-1) 0;
+  border-bottom: 1px solid var(--h-content-border-color);
+}
+app-cloud-runs-list .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--h-space-2);
+  font-size: var(--h-font-size-sm);
+}
+app-cloud-runs-list .hint {
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+app-cloud-runs-list h3,
+app-cloud-runs-list pre {
+  font-family: monospace;
+  font-size: var(--h-font-size-xs);
+}
+app-cloud-runs-list h3 {
+  margin: var(--h-space-3) 0 var(--h-space-1);
+}
+app-cloud-runs-list pre {
+  margin: var(--h-space-1) 0;
+  padding: var(--h-space-2);
+  white-space: pre-wrap;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 6px;
+}

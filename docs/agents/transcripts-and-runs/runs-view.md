@@ -1,6 +1,6 @@
 # Runs view, lead runs and pane status
 
-Read before you touch the Runs view, the Events tab, the milestone overview, lead runs, "Show terminal", run notifications or the pane status from runs.
+Read before you touch the Runs view, the cloud runs, the Events tab, the milestone overview, lead runs, "Show terminal", run notifications or the pane status from runs.
 
 ## Views
 
@@ -26,9 +26,17 @@ Read before you touch the Runs view, the Events tab, the milestone overview, lea
 - "Show terminal" of a task matches only `Terminal.run` and `Terminal.task`, which the server sets, never output, tab names or event fields.
   The newest is picked by the counter in the terminal id, since the snapshot has no creation time.
 
+## Cloud runs
+
+- The `gh aw audit --json` shape and its downloaded files were taken from the gh-aw source, not from a recorded run; check them against a real run when you have the extension.
+- The audit has no staged flag: it is read from the downloaded `aw_info.json`, the preview from `agent_output.json`.
+- One audit downloads the artifacts of its run, so a poll makes only a few new ones; a long history fills in over several polls.
+- A cloud run is not a `Deliver` card: keep it out of the run state, the run notifications and the pane status.
+
 ## Decisions
 
 Read the ADRs that bind your change before you make it.
 
 - [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
 - [ADR 0018](../../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0038](../../adr/0038-github-agentic-workflows-in-poimen.md) "Cloud runs": read with `gh`, polled while the app runs, finished runs cached.

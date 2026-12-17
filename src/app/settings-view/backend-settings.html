@@ -37,6 +37,24 @@
   </hx-field>
 </ng-template>
 
+<ng-template #cloudPollField>
+  <hx-field
+    label="Cloud run interval (seconds)"
+    hint="How often the Runs view reads the gh-aw runs on GitHub Actions of the repositories with a space; at least 30."
+  >
+    <input
+      hx-input
+      size="small"
+      type="number"
+      min="30"
+      step="1"
+      class="history-limit cloud-poll"
+      [value]="settings().cloudPollSeconds"
+      (change)="setCloudPollSeconds($event)"
+    />
+  </hx-field>
+</ng-template>
+
 <ng-template #worktreeLimitField>
   <hx-field label="Agents started without asking, at once per starting agent">
     <input

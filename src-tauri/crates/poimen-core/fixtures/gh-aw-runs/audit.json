@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "overview": {
+    "run_id": 49755051788,
+    "workflow_name": "Triage",
+    "status": "completed",
+    "conclusion": "failure",
+    "event": "schedule",
+    "url": "https://github.com/o/r/actions/runs/49755051788",
+    "logs_path": "__LOGS__"
+  },
+  "metrics": { "token_usage": 182344, "aic": 4.25, "error_count": 1, "warning_count": 0 },
+  "downloaded_files": [],
+  "continuation_requests": [],
+  "created_items": [
+    {
+      "type": "create_issue",
+      "url": "https://github.com/o/r/issues/7",
+      "number": 7,
+      "repo": "o/r",
+      "timestamp": "2026-12-16T08:52:00Z"
+    },
+    { "type": "add_labels", "number": 7, "timestamp": "2026-12-16T08:52:01Z" }
+  ]
+}

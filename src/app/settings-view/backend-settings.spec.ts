@@ -115,6 +115,7 @@ describe("registered Backend pages", () => {
           "toggle:cross-space-starts",
           "custom:worktree-limit",
           "custom:needs-you-labels",
+          "custom:cloud-poll",
           "toggle:remove-worktrees",
           "toggle:deliver",
         ],
@@ -212,6 +213,20 @@ describe("registered Backend pages", () => {
     input().value = "ask, review,";
     input().dispatchEvent(new Event("change"));
     await until(() => expect(calls).toEqual([{ labels: ["ask", "review"] }]));
+  });
+
+  it("writes the cloud run interval, raised to the minimum of 30 s", async () => {
+    const { host, until } = setup("agents");
+    const input = () => host.querySelector<HTMLInputElement>("input.cloud-poll")!;
+    expect(input().value).toBe("60");
+    const calls: unknown[] = [];
+    tauri.answer("set_cloud_poll_seconds", (args) => {
+      calls.push(args);
+      return null;
+    });
+    input().value = "5";
+    input().dispatchEvent(new Event("change"));
+    await until(() => expect(calls).toEqual([{ seconds: 30 }]));
   });
 
   it("shows a write error above the page and takes it away after a successful write", async () => {
