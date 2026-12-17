@@ -1,5 +1,6 @@
 import { DEFAULT_NOTIFY, parseNotify, type NotifySettings } from "./notify-settings";
 import { Injectable, inject, signal } from "@angular/core";
+import { setGithubHosts } from "./github-hosts";
 import { injectMessages, TOAST_ERROR_MS } from "./toast";
 import { DEFAULT_SHORTCUTS, parseShortcuts, type Shortcuts } from "./shortcuts";
 import { parseSpaceLayout, type SpaceLayout } from "./space-layout";
@@ -21,6 +22,7 @@ import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
 import { parseSourceRoots, type SourceRoot } from "./source-roots-model";
 import { parseAccounts, type Account } from "./accounts";
+import { DEFAULT_TASKS, parseTaskModes, type TaskModes } from "./task-modes";
 export { parseHarnesses, type HarnessInfo } from "./harnesses";
 import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
@@ -55,20 +57,6 @@ export interface GhosttyColors {
   palette: (string | null)[];
 }
 
-/** A task mode (`tasks.modes[]`, wire shape of `tasks.rs`). */
-export interface TaskMode {
-  name: string;
-  worktree: boolean;
-  /** Agent mode: the harness (`null`: the first of the registry), model and prompt template. */
-  harness: string | null;
-  model: string | null;
-  prompt: string | null;
-  /** An argv list, or a deprecated shell string; `null` for an agent mode. */
-  command: string[] | string | null;
-  branch: string;
-  cleanup: string[] | string | null;
-}
-
 /** A remote machine (`machines[]`, wire shape of `machines.rs`). */
 export interface Machine {
   name: string;
@@ -87,127 +75,6 @@ export function parseMachine(raw: unknown): Machine | null {
   if (typeof name !== "string" || name === "" || typeof ssh !== "string" || ssh === "") return null;
   const reposDir = typeof r["reposDir"] === "string" ? r["reposDir"] : "~/Source/{owner}/{repo}";
   return { name, ssh, reposDir };
-}
-
-export interface TaskModes {
-  modes: TaskMode[];
-  worktreeDir: string;
-}
-
-export const DEFAULT_TASKS: TaskModes = {
-  modes: [
-    {
-      name: "agent",
-      worktree: true,
-      harness: null,
-      model: null,
-      prompt: null,
-      command: null,
-      branch: "{type}/{nr}-{slug}",
-      cleanup: null,
-    },
-  ],
-  worktreeDir: ".worktrees",
-};
-
-/** When an agent action is offered (`When` of `agent_actions.rs`); every given condition must hold. */
-export interface AgentActionWhen {
-  level: string[];
-  label: string[];
-  noChildren: boolean;
-  checks: string | null;
-  conflicting: boolean;
-  state: string[];
-  review: string | null;
-}
-
-/** A resolved agent action (`get_agent_actions`, wire shape of `agent_actions.rs`). */
-export interface AgentAction {
-  id: string;
-  label: string;
-  on: "issue" | "pr" | "milestone";
-  prompt: string;
-  run: string;
-  harness: string | null;
-  model: string | null;
-  when: AgentActionWhen;
-  batch: string;
-  /** Where the entry comes from. */
-  source: "default" | "user" | "project";
-}
-
-function parseWhen(raw: unknown): AgentActionWhen {
-  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const list = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  return {
-    level: list(r["level"]),
-    label: list(r["label"]),
-    noChildren: r["noChildren"] === true,
-    checks: typeof r["checks"] === "string" ? r["checks"] : null,
-    conflicting: r["conflicting"] === true,
-    state: list(r["state"]),
-    review: typeof r["review"] === "string" ? r["review"] : null,
-  };
-}
-
-/** The actions of a `get_agent_actions` answer; malformed entries are skipped. */
-export function parseAgentActions(raw: unknown): AgentAction[] {
-  const list = (raw as { actions?: unknown } | null)?.actions;
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((item): AgentAction[] => {
-    if (typeof item !== "object" || item === null) return [];
-    const r = item as Record<string, unknown>;
-    const on = r["on"];
-    const source = r["source"];
-    if (typeof r["id"] !== "string" || typeof r["prompt"] !== "string") return [];
-    if (on !== "issue" && on !== "pr" && on !== "milestone") return [];
-    if (source !== "default" && source !== "user" && source !== "project") return [];
-    return [
-      {
-        id: r["id"],
-        label: typeof r["label"] === "string" ? r["label"] : r["id"],
-        on,
-        prompt: r["prompt"],
-        run: typeof r["run"] === "string" ? r["run"] : "repoRoot",
-        harness: typeof r["harness"] === "string" ? r["harness"] : null,
-        model: typeof r["model"] === "string" ? r["model"] : null,
-        when: parseWhen(r["when"]),
-        batch: typeof r["batch"] === "string" ? r["batch"] : "each",
-        source,
-      },
-    ];
-  });
-}
-
-function commandSpec(v: unknown): string[] | string | null {
-  if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v as string[];
-  return null;
-}
-
-/** The resolved task modes; the default when the shape is wrong. */
-export function parseTaskModes(raw: unknown): TaskModes {
-  if (typeof raw !== "object" || raw === null) return DEFAULT_TASKS;
-  const r = raw as Record<string, unknown>;
-  if (!Array.isArray(r["modes"]) || typeof r["worktreeDir"] !== "string") return DEFAULT_TASKS;
-  const modes: TaskMode[] = [];
-  for (const m of r["modes"]) {
-    if (typeof m !== "object" || m === null) continue;
-    const o = m as Record<string, unknown>;
-    if (typeof o["name"] !== "string") continue;
-    modes.push({
-      name: o["name"],
-      worktree: o["worktree"] !== false,
-      harness: typeof o["harness"] === "string" ? o["harness"] : null,
-      model: typeof o["model"] === "string" ? o["model"] : null,
-      prompt: typeof o["prompt"] === "string" ? o["prompt"] : null,
-      command: commandSpec(o["command"]),
-      branch: typeof o["branch"] === "string" ? o["branch"] : DEFAULT_TASKS.modes[0].branch,
-      cleanup: commandSpec(o["cleanup"]),
-    });
-  }
-  return modes.length > 0 ? { modes, worktreeDir: r["worktreeDir"] } : DEFAULT_TASKS;
 }
 
 /** The resolved user settings from `~/.config/poimen/config.json` (wire shape of `settings.rs`). */
@@ -285,6 +152,8 @@ export interface Settings {
   paneEditorPlacement: "beside" | "same-group";
   /** `fileLinks.open`: what a click on a file link of a terminal opens (#1404). */
   fileLinksOpen: "external" | "pane-editor";
+  /** `runs.needsYouLabels`: issue labels the Runs view shows as "needs you". */
+  needsYouLabels: string[];
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   notify: NotifySettings;
@@ -406,6 +275,7 @@ export const DEFAULT_SETTINGS: Settings = {
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
+  needsYouLabels: ["needs-decision", "interactive", "release-test"],
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
@@ -416,6 +286,12 @@ function parseRoots(raw: unknown): string[] {
     ? raw.filter((p): p is string => typeof p === "string" && p !== "")
     : [];
   return roots.length ? roots : DEFAULT_SETTINGS.explorerRoots;
+}
+
+function parseLabels(raw: unknown): string[] {
+  return Array.isArray(raw) && raw.every((l) => typeof l === "string")
+    ? raw
+    : DEFAULT_SETTINGS.needsYouLabels;
 }
 
 /** Accepts a payload from the backend; anything malformed falls back to the defaults. */
@@ -491,6 +367,7 @@ export function parseSettings(raw: unknown): Settings {
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
     paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",
+    needsYouLabels: parseLabels(r["needsYouLabels"]),
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])
@@ -506,6 +383,13 @@ export class SettingsStore {
   private readonly messages = injectMessages();
   private readonly _settings = signal<Settings>(DEFAULT_SETTINGS);
   readonly settings = this._settings.asReadonly();
+
+  /** Every change of the settings goes through here: the URL guards read the GitHub hosts. */
+  private put(next: Settings): void {
+    setGithubHosts(next.githubHosts);
+    this._settings.set(next);
+  }
+
   private readonly _writeError = signal<string | null>(null);
   /** Why the last write of a setting from the UI failed; cleared by the next successful write. */
   readonly writeError = this._writeError.asReadonly();
@@ -534,12 +418,12 @@ export class SettingsStore {
   /** Writes `sidebar.sort` of config.json and applies it at once; the watcher confirms. */
   async setSidebarSort(sidebarSort: SidebarSort): Promise<void> {
     const previous = this._settings();
-    this._settings.set({ ...previous, sidebarSort });
+    this.put({ ...previous, sidebarSort });
     try {
       await this.bridge.invoke("set_sidebar_sort", { sort: sidebarSort });
       this._writeError.set(null);
     } catch (e) {
-      this._settings.set(previous);
+      this.put(previous);
       this.failed("the sidebar sort", e);
     }
   }
@@ -575,6 +459,14 @@ export class SettingsStore {
     const change = { removeFinishedWorktrees: on };
     await this.write(change, "the worktree cleanup option", "set_remove_finished_worktrees", {
       on,
+    });
+  }
+
+  /** Writes `runs.needsYouLabels` of config.json; blanks and duplicates are dropped. */
+  async setNeedsYouLabels(labels: readonly string[]): Promise<void> {
+    const needsYouLabels = [...new Set(labels.map((l) => l.trim()).filter((l) => l !== ""))];
+    await this.write({ needsYouLabels }, "the needs-you labels", "set_needs_you_labels", {
+      labels: needsYouLabels,
     });
   }
 
@@ -750,7 +642,7 @@ export class SettingsStore {
 
   /** Shows a change a command has written already; the file watcher confirms it. */
   patch(patch: Partial<Settings>): void {
-    this._settings.update((s) => ({ ...s, ...patch }));
+    this.put({ ...this._settings(), ...patch });
   }
 
   /** Optimistic write: applies `patch`, calls `command`, goes back and reports a failure. */
@@ -761,13 +653,13 @@ export class SettingsStore {
     args: Record<string, unknown>,
   ): Promise<boolean> {
     const previous = this._settings();
-    this._settings.set({ ...previous, ...patch });
+    this.put({ ...previous, ...patch });
     try {
       await this.bridge.invoke(command, args);
       this._writeError.set(null);
       return true;
     } catch (e) {
-      this._settings.set(previous);
+      this.put(previous);
       this.failed(what, e);
       return false;
     }
@@ -776,6 +668,6 @@ export class SettingsStore {
   private apply(raw: unknown): void {
     const next = parseSettings(raw);
     for (const w of next.warnings) console.warn(`poimen settings: ${w}`);
-    this._settings.set(next);
+    this.put(next);
   }
 }

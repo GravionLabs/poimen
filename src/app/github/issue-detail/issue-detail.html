@@ -79,9 +79,9 @@
         </button>
       </div>
       <div class="meta">
-        @if (h.level) {
-          <span class="badge badge-level-{{ h.level }}" data-testid="detail-level">{{
-            levelBadge(h.level).label
+        @if (h.lead; as lead) {
+          <span class="badge badge-{{ lead.tone }}" data-testid="detail-level">{{
+            lead.name
           }}</span>
         }
         <span class="mono" data-testid="detail-number">#{{ h.number }}</span>

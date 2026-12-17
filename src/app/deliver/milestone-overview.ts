@@ -1,4 +1,5 @@
-import { issueLevel, type Issue, type RepoIssues } from "../github/issues";
+import type { Issue, RepoIssues } from "../github/issues";
+import { buildTree, type IssueNode } from "../github/issue-tree";
 import type { Milestone, RepoMilestones } from "../github/milestones";
 import type { GhError } from "../github/pulls";
 import {
@@ -13,7 +14,7 @@ import {
 /** The state of an issue in the overview (#585). */
 export type IssueState = "in-progress" | "needs-you" | "blocked" | "next" | "done";
 
-/** Labels that ask for the user: the issue is not for an unattended run. */
+/** Labels that ask for the user: the issue is not for an unattended run (the setting's default). */
 export const NEEDS_YOU_LABELS: readonly string[] = [
   "needs-decision",
   "interactive",
@@ -46,10 +47,17 @@ export function subjectIssue(subject: Pick<Subject, "id" | "title" | "url">): nu
  * that asks for the user is `needs-you`; an issue a run works on, an open pull request for it or
  * an assignee is `in-progress`; open blockers make it `blocked`; the rest is `next`.
  */
-export function issueState(issue: Issue, runs: RunContext): IssueState {
+export function issueState(
+  issue: Issue,
+  runs: RunContext,
+  needsYouLabels: readonly string[] = NEEDS_YOU_LABELS,
+): IssueState {
   if (issue.state === "CLOSED") return "done";
   const labels = issue.labels.map((l) => l.toLowerCase());
-  if (NEEDS_YOU_LABELS.some((l) => labels.includes(l)) || runs.needsYou.has(issue.number))
+  if (
+    needsYouLabels.some((l) => labels.includes(l.toLowerCase())) ||
+    runs.needsYou.has(issue.number)
+  )
     return "needs-you";
   if (runs.working.has(issue.number)) return "in-progress";
   if ((issue.blockedBy?.length ?? 0) > 0) return "blocked";
@@ -86,55 +94,80 @@ export interface OverviewIssue {
   blockedBy: number[];
   /** The pull request to show: an open one, else the merged one of a done issue. */
   pr: { number: number; url: string } | null;
-  /** Sub-issues of a Feature, in the order of {@link order}. */
+  /** Sub-issues, lowest number first, at any depth. */
   children: OverviewIssue[];
+  /** A parent outside the milestone, shown to keep its children grouped; never counted. */
+  context: boolean;
 }
 
-/** Sort key of the order `deliver` picks issues in: lowest number first. */
-const byNumber = (a: Issue, b: Issue): number => a.number - b.number;
-
-function entry(issue: Issue, runs: RunContext): OverviewIssue {
+function entry(
+  issue: Issue,
+  runs: RunContext,
+  needsYouLabels: readonly string[],
+  context: boolean,
+  children: OverviewIssue[],
+): OverviewIssue {
   const open = issue.prs.find((p) => p.state === "OPEN");
   const merged = issue.prs.find((p) => p.state === "MERGED");
   const pr = open ?? (issue.state === "CLOSED" ? merged : undefined);
   return {
     issue,
-    state: issueState(issue, runs),
+    state: issueState(issue, runs, needsYouLabels),
     blockedBy: issue.blockedBy ?? [],
     pr: pr ? { number: pr.number, url: pr.url } : null,
-    children: [],
+    children,
+    context,
   };
 }
 
+/** `owner/name` of an issue, from its URL. */
+const repoOfIssue = (issue: Pick<Issue, "url">): string =>
+  /github\.com\/([^/]+\/[^/]+)\/issues\//.exec(issue.url)?.[1] ?? "";
+
+/** What {@link milestoneIssues} reads besides the issues. */
+export interface MilestoneIssueOptions {
+  /** `owner/name` the parent links must point into; read from the issue URLs without it. */
+  repo?: string;
+  /** Labels that make an issue `needs-you`; {@link NEEDS_YOU_LABELS} without it. */
+  needsYouLabels?: readonly string[];
+}
+
 /**
- * The PBIs and Bugs of a milestone, Features with their sub-issues as a group. `issues` are the
- * open and closed issues of the repository; only those of `milestone` count. A sub-issue of a
- * Feature in the milestone sits under it; Epics and other levels are left out.
+ * The issues of a milestone as a tree of any depth from the `parent` links, lowest number first at
+ * each level. `issues` are the open and closed issues of the repository; those of `milestone` are
+ * shown, and a parent outside it appears as a context row (not counted) above its children.
  */
 export function milestoneIssues(
   issues: readonly Issue[],
   milestone: string,
   runs: RunContext,
+  options: MilestoneIssueOptions = {},
 ): OverviewIssue[] {
-  const inside = issues.filter((i) => i.milestone === milestone).sort(byNumber);
-  const features = new Map<number, OverviewIssue>();
-  for (const i of inside) if (issueLevel(i) === "feature") features.set(i.number, entry(i, runs));
-  const top: OverviewIssue[] = [];
+  const inside = issues.filter((i) => i.milestone === milestone);
+  if (inside.length === 0) return [];
+  const labels = options.needsYouLabels ?? NEEDS_YOU_LABELS;
+  const repo = options.repo ?? repoOfIssue(inside[0]!);
+  const known = new Map(issues.map((i) => [i.number, i]));
+  const shown = new Map(inside.map((i) => [i.number, i]));
   for (const i of inside) {
-    const level = issueLevel(i);
-    if (level === "feature") continue;
-    if (level !== "pbi" && level !== "bug") continue;
-    const parent = i.parent ? features.get(i.parent.number) : undefined;
-    (parent ? parent.children : top).push(entry(i, runs));
+    for (let p = i.parent; p && p.repo.toLowerCase() === repo.toLowerCase();) {
+      const above = known.get(p.number);
+      if (!above || shown.has(above.number)) break;
+      shown.set(above.number, above);
+      p = above.parent;
+    }
   }
-  return [...top, ...features.values()].sort((a, b) => a.issue.number - b.issue.number);
+  const members = new Set(inside.map((i) => i.number));
+  const convert = (node: IssueNode): OverviewIssue =>
+    entry(node.issue, runs, labels, !members.has(node.issue.number), node.children.map(convert));
+  return buildTree(repo, [...shown.values()]).map(convert);
 }
 
 /** All entries of a list, Features' sub-issues included. */
 export const flatten = (list: readonly OverviewIssue[]): OverviewIssue[] =>
   list.flatMap((e) => [e, ...flatten(e.children)]);
 
-/** How many issues are in each state, Features counted by their sub-issues (not themselves). */
+/** How many issues are in each state, parents counted by their sub-issues, context rows not at all. */
 export function stateCounts(list: readonly OverviewIssue[]): Record<IssueState, number> {
   const counts: Record<IssueState, number> = {
     "in-progress": 0,
@@ -146,7 +179,7 @@ export function stateCounts(list: readonly OverviewIssue[]): Record<IssueState, 
   for (const e of list) {
     if (e.children.length > 0) {
       for (const [k, n] of Object.entries(stateCounts(e.children))) counts[k as IssueState] += n;
-    } else counts[e.state] += 1;
+    } else if (!e.context) counts[e.state] += 1;
   }
   return counts;
 }
@@ -154,7 +187,7 @@ export function stateCounts(list: readonly OverviewIssue[]): Record<IssueState, 
 /** The words of the order a milestone is delivered in: the next issues, lowest number first. */
 export const nextIssues = (list: readonly OverviewIssue[]): number[] =>
   flatten(list)
-    .filter((e) => e.state === "next" && e.children.length === 0)
+    .filter((e) => e.state === "next" && e.children.length === 0 && !e.context)
     .map((e) => e.issue.number);
 
 /** `M014.1` for `M014.1 Runs view` and `M014.1`; the whole lower-cased title otherwise. */
@@ -250,8 +283,10 @@ export function buildOverview(input: {
   closed: readonly RepoIssues[];
   groups: readonly RunGroup[];
   now: number;
+  /** Labels that make an issue `needs-you`; {@link NEEDS_YOU_LABELS} without it. */
+  needsYouLabels?: readonly string[];
 }): RepoOverview[] {
-  const { milestones, issues, closed, groups, now } = input;
+  const { milestones, issues, closed, groups, now, needsYouLabels } = input;
   const out: RepoOverview[] = [];
   const seen = new Set<string>();
   for (const repo of milestones) {
@@ -284,6 +319,7 @@ export function buildOverview(input: {
           mine.flatMap((g) => g.runs),
           now,
         ),
+        { repo: repo.repo, ...(needsYouLabels ? { needsYouLabels } : {}) },
       );
       return {
         key: `${repo.repo}#${m.title}`,

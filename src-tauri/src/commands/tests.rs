@@ -180,6 +180,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "set_github_hosts",
     "set_keep_awake",
     "set_layouts",
+    "set_needs_you_labels",
     "set_palette",
     "set_pinned_scripts",
     "set_remove_finished_worktrees",

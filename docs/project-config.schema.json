@@ -100,6 +100,21 @@
               "batch": { "enum": ["each", "once"] }
             }
           }
+        },
+        "leadingLabels": {
+          "type": "array",
+          "description": "Labels that lead an issue row as a colored badge, in order; replaces the user's list (default: objective, epic, feature, pbi, task, bug, issue). The first label of an issue in the list is its badge, the entry after it the label suggested for a sub-issue.",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "tone": {
+                "enum": ["primary", "success", "warning", "danger", "accent", "neutral"],
+                "default": "neutral"
+              }
+            }
+          }
         }
       }
     },

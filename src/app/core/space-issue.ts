@@ -17,11 +17,14 @@ export async function spaceIssue(
 ): Promise<SpaceIssue | undefined> {
   if (/^https?:\/\//.test(issue.url)) return { number: issue.nr, url: issue.url };
   try {
-    const repo = await bridge.invoke<{ owner: string; name: string } | null>("github_repo", {
-      dir,
-    });
+    const repo = await bridge.invoke<{ host?: string; owner: string; name: string } | null>(
+      "github_repo",
+      {
+        dir,
+      },
+    );
     if (!repo) return undefined;
-    const url = `https://github.com/${repo.owner}/${repo.name}/issues/${issue.nr}`;
+    const url = `https://${repo.host ?? "github.com"}/${repo.owner}/${repo.name}/issues/${issue.nr}`;
     return { number: issue.nr, url };
   } catch {
     return undefined;

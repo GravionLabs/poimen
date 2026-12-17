@@ -1,3 +1,4 @@
+import { isGithubHostUrl } from "../core/github-hosts";
 import type { DetailCheck } from "./pulls";
 
 /** The failed log of one check: loading, its last lines (colors stripped) or why it failed. */
@@ -30,9 +31,10 @@ export function tailLines(text: string, max: number): string {
 
 /** Only a failing check of a GitHub Actions run has a log to show (`gh run view --log-failed`). */
 export function hasCheckLog(c: DetailCheck): boolean {
-  return (
-    c.state === "failing" &&
-    !!c.url &&
-    /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+/.test(c.url)
-  );
+  if (c.state !== "failing" || !c.url || !isGithubHostUrl(c.url)) return false;
+  try {
+    return /^\/[^/]+\/[^/]+\/actions\/runs\/\d+/.test(new URL(c.url).pathname);
+  } catch {
+    return false;
+  }
 }

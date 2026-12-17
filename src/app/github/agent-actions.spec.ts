@@ -3,7 +3,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { lastToast } from "../../testing/toasts";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseAgentActions, type AgentAction } from "../core/settings";
+import { parseAgentActions, type AgentAction } from "../core/agent-actions-model";
 import { tauri } from "../core/tauri.mock";
 import { StartGate } from "../core/start-gate";
 import { UI_STORAGE } from "../core/ui-state";

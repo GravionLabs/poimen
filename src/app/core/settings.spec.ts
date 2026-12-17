@@ -10,9 +10,9 @@ import {
   defaultTerminalFontSize,
   parseHarnesses,
   parseSettings,
-  parseTaskModes,
   windowsPtyOption,
 } from "./settings";
+import { parseTaskModes } from "./task-modes";
 import { TauriBridge } from "./tauri";
 import { tauri } from "./tauri.mock";
 
@@ -201,6 +201,7 @@ describe("parseSettings", () => {
       pinnedScripts: {},
       paneEditorPlacement: "beside",
       fileLinksOpen: "external",
+      needsYouLabels: ["needs-decision", "interactive", "release-test"],
       home: "/Users/x",
       warnings: ["w"],
     });
@@ -234,6 +235,18 @@ describe("parseSettings", () => {
     expect(parseSettings({ removeFinishedWorktrees: false }).removeFinishedWorktrees).toBe(false);
     expect(parseSettings({ keepAwake: true }).keepAwake).toBe(true);
     expect(parseSettings({ keepAwake: "yes" }).keepAwake).toBe(false);
+  });
+
+  it("reads the needs-you labels and defaults to the three of the Runs view (#2081)", () => {
+    const defaults = ["needs-decision", "interactive", "release-test"];
+    expect(parseSettings({}).needsYouLabels).toEqual(defaults);
+    expect(parseSettings({ needsYouLabels: ["ask", "review"] }).needsYouLabels).toEqual([
+      "ask",
+      "review",
+    ]);
+    expect(parseSettings({ needsYouLabels: [] }).needsYouLabels).toEqual([]);
+    expect(parseSettings({ needsYouLabels: ["ask", 3] }).needsYouLabels).toEqual(defaults);
+    expect(parseSettings({ needsYouLabels: "ask" }).needsYouLabels).toEqual(defaults);
   });
 
   it("reads the GitHub Enterprise hosts and defaults to none", () => {
@@ -417,6 +430,17 @@ describe("theme cycle and persistence", () => {
     expect(lastToast(injector)).toContain("UI font size");
     await store.setExplorerRoots(["~/src"]);
     expect(lastToast(injector)).toBe("Cannot save the explorer folders: read-only file system");
+  });
+
+  it("writes the needs-you labels trimmed and without blanks or duplicates", async () => {
+    let sent: unknown;
+    tauri.answer("set_needs_you_labels", (args) => {
+      sent = args;
+    });
+    const store = create();
+    await store.setNeedsYouLabels([" ask ", "", "ask", "review"]);
+    expect(sent).toEqual({ labels: ["ask", "review"] });
+    expect(store.settings().needsYouLabels).toEqual(["ask", "review"]);
   });
 
   it("follows an external edit of the file", async () => {

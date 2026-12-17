@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { SpacesStore } from "../core/spaces-store";
 import { paneDir } from "../core/snapshot";
 import { SettingsStore } from "../core/settings";
+import { isGithubHostUrl } from "../core/github-hosts";
 import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
@@ -24,7 +25,9 @@ import { CHECK_LOG_LINES, checkLogKey, stripAnsi, tailLines, type CheckLog } fro
 
 /** What a failed `gh` call came to (`GhError` of `github.rs`). */
 export type GhError =
-  | { kind: "gh-missing" | "not-logged-in" | "offline" | "not-found" }
+  | { kind: "gh-missing" | "offline" | "not-found" }
+  /** `host` is set for a GitHub Enterprise Server host. */
+  | { kind: "not-logged-in"; host?: string }
   | { kind: "rate-limited"; reset: number | null }
   | { kind: "other"; message: string };
 
@@ -227,9 +230,9 @@ export const SCOPES: readonly { id: Scope; label: string }[] = [
 /** Never ask GitHub more often than this; the backend caches its answers for as long. */
 export const REFRESH_MIN_MS = 30_000;
 
-/** Only GitHub web links are opened in the browser. */
+/** Only GitHub web links (github.com or a configured GitHub Enterprise Server host) are opened. */
 export function isGithubUrl(url: string): boolean {
-  return /^https:\/\/github\.com\//.test(url);
+  return isGithubHostUrl(url);
 }
 
 /** A pull request URL the app opens: GitHub or Azure DevOps (`https://dev.azure.com/`, #1001). */
@@ -243,7 +246,9 @@ export function errorText(error: GhError): string {
     case "gh-missing":
       return "The GitHub CLI (gh) is not installed. Install it from https://cli.github.com.";
     case "not-logged-in":
-      return "Not signed in to GitHub. Run `gh auth login` in a terminal.";
+      return error.host
+        ? `Not signed in to ${error.host}. Run \`gh auth login --hostname ${error.host}\` in a terminal.`
+        : "Not signed in to GitHub. Run `gh auth login` in a terminal.";
     case "offline":
       return "GitHub is not reachable. Check the network connection.";
     case "rate-limited":

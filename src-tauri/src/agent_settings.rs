@@ -51,8 +51,8 @@ pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
     }
 }
 
-/// `github.hosts` and `github.agentActions`: invalid entries and unknown harnesses warn and are
-/// skipped.
+/// `github.hosts`, `github.agentActions` and `github.leadingLabels`: invalid entries and unknown
+/// harnesses warn and are skipped.
 pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
     let Some(obj) = value.as_object() else {
         s.warnings.push("github must be an object".into());
@@ -66,6 +66,11 @@ pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
         let parsed = crate::agent_actions::parse(actions, at, &mut s.warnings);
         s.agent_actions =
             crate::agent_actions::check_harnesses(parsed, &s.harnesses, at, &mut s.warnings);
+    }
+    // Only checked here: `github_leading_labels` reads the list per repository.
+    if let Some(list) = obj.get("leadingLabels") {
+        let at = "github.leadingLabels";
+        poimen_core::leading_labels::parse(list, at, &mut s.warnings);
     }
 }
 
@@ -230,6 +235,21 @@ mod tests {
         let back = rows(&out);
         assert_eq!(back.github_hosts, ["ghe.example.com"]);
         assert_eq!(back.theme, "dark");
+    }
+
+    #[test]
+    fn invalid_leading_labels_of_the_user_are_settings_warnings() {
+        let ok = rows(r#"{"github":{"leadingLabels":[{"name":"story","tone":"primary"}]}}"#);
+        assert!(ok.warnings.is_empty(), "{:?}", ok.warnings);
+        let bad = rows(r#"{"github":{"leadingLabels":[{"tone":"primary"},{"name":"a"}]}}"#);
+        assert_eq!(bad.warnings.len(), 1, "{:?}", bad.warnings);
+        assert!(bad.warnings[0].starts_with("github.leadingLabels[0]"));
+        assert_eq!(
+            rows(r#"{"github":{"leadingLabels":"epic"}}"#)
+                .warnings
+                .len(),
+            1
+        );
     }
 
     #[test]

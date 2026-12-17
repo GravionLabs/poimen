@@ -57,6 +57,7 @@ export class Overview {
       closed: this.closed(),
       groups: this.deliver.groups(),
       now: this.deliver.now(),
+      needsYouLabels: this.settings.settings().needsYouLabels,
     }),
   );
 

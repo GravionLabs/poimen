@@ -5,11 +5,8 @@ import {
   GithubIssues,
   issueKey,
   type Issue,
-  LEVELS,
   issueProgress,
   labelChips,
-  levelBadge,
-  type Level,
   type StateFilter,
 } from "./issues";
 import { IssueFormPane } from "./issue-form/issue-form";
@@ -54,7 +51,16 @@ export class IssuesSection {
     { label: "Open", value: "open" },
     { label: "Closed", value: "closed" },
   ];
-  protected readonly levelOptions = [{ label: "All levels", value: "" }, ...selectOptions(LEVELS)];
+  /** The leading labels of the shown repositories, in list order, once each (any case). */
+  protected readonly levelOptions = computed(() => {
+    const names = new Map<string, string>();
+    for (const r of this.issues.result() ?? []) {
+      for (const l of this.issues.leading.of(r.root)) {
+        if (!names.has(l.name.toLowerCase())) names.set(l.name.toLowerCase(), l.name);
+      }
+    }
+    return [{ label: "All levels", value: "" }, ...selectOptions([...names.values()])];
+  });
   protected readonly labelOptions = computed(() => [
     { label: "All labels", value: "" },
     ...selectOptions(this.issues.labelNames()),
@@ -70,7 +76,6 @@ export class IssuesSection {
     { label: "Close as not planned", value: "not_planned" },
   ];
   protected readonly labelChips = labelChips;
-  protected readonly levelBadge = levelBadge;
   protected readonly progress = issueProgress;
   protected readonly checkBadges = checkBadges;
   protected readonly errorText = errorText;
@@ -83,8 +88,8 @@ export class IssuesSection {
     const marked = this.issues.markedIssues();
     const targets =
       marked.length > 1 && marked.some((m) => m.repo === repo && m.issue.number === issue.number)
-        ? marked.map((m) => issueTarget(m.repo, m.root, m.issue))
-        : [issueTarget(repo, root, issue)];
+        ? marked.map((m) => issueTarget(m.repo, m.root, m.issue, this.issues.leading.of(m.root)))
+        : [issueTarget(repo, root, issue, this.issues.leading.of(root))];
     this.agentActions.openMenu(targets, event.clientX, event.clientY);
   }
 
@@ -158,7 +163,7 @@ export class IssuesSection {
   }
 
   protected setLevel(value: string | null): void {
-    this.issues.level.set((value || null) as Level | null);
+    this.issues.level.set(value || null);
   }
 
   protected setState(value: string | null): void {

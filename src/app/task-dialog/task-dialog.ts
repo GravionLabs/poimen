@@ -6,7 +6,7 @@ import {
   effect,
   inject,
 } from "@angular/core";
-import { LEVEL_FILTERS, TaskPicker, errorText, markers } from "./task-picker";
+import { TaskPicker, errorText, markers } from "./task-picker";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { HxButton, HxField, HxSelect, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { MultiTaskDialog } from "./multi-task-dialog";
@@ -37,7 +37,6 @@ import { selectOptions } from "../ui/select/select-options";
 export class TaskDialog {
   protected readonly picker = inject(TaskPicker);
   protected readonly starter = inject(TaskStarter);
-  protected readonly levels = LEVEL_FILTERS;
   protected readonly markers = markers;
   protected readonly errorText = errorText;
   protected readonly machineOptions = computed(() => [

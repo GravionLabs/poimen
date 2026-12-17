@@ -3,10 +3,14 @@
 use crate::github::{Client, GhError, LOG_LIMIT_PER_RUN, Repo, Runner, run_log_argv, trim_log};
 
 /// The run and job ids of a check's details URL
-/// `https://github.com/<owner>/<name>/actions/runs/<run>[/job/<job>]` of `repo`; `None` for any
+/// `https://<host>/<owner>/<name>/actions/runs/<run>[/job/<job>]` of `repo`; `None` for any
 /// other URL (an external status, another repository).
 pub fn check_ids(repo: &Repo, url: &str) -> Option<(u64, Option<u64>)> {
-    let rest = url.strip_prefix("https://github.com/")?;
+    let rest = url.strip_prefix("https://")?;
+    let (host, rest) = rest.split_once('/')?;
+    if !host.eq_ignore_ascii_case(&repo.host) {
+        return None;
+    }
     let rest = rest.split(['?', '#']).next()?;
     let mut parts = rest.split('/');
     if parts.next()? != repo.owner || parts.next()? != repo.name {
@@ -48,7 +52,7 @@ pub fn check_log<R: Runner>(client: &Client<R>, repo: &Repo, url: &str) -> Resul
     let (run, job) = check_ids(repo, url).ok_or(GhError::Other {
         message: "this check has no GitHub Actions log".into(),
     })?;
-    let log = client.read(&check_log_argv(repo, run, job))?;
+    let log = client.read(&repo.host, &check_log_argv(repo, run, job))?;
     Ok(trim_log(&log, LOG_LIMIT_PER_RUN))
 }
 
@@ -108,6 +112,26 @@ mod tests {
         ] {
             assert_eq!(check_ids(&r, bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn check_urls_of_a_ghes_repository_point_at_its_host() {
+        let r = Repo {
+            host: "ghe.example.com".into(),
+            ..repo()
+        };
+        assert_eq!(
+            check_ids(&r, "https://ghe.example.com/o/n/actions/runs/12/job/34"),
+            Some((12, Some(34)))
+        );
+        assert_eq!(
+            check_ids(&r, "https://github.com/o/n/actions/runs/12"),
+            None
+        );
+        assert_eq!(
+            check_ids(&repo(), "https://ghe.example.com/o/n/actions/runs/12"),
+            None
+        );
     }
 
     #[test]

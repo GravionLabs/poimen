@@ -46,7 +46,9 @@ pub(super) fn resolve_explorer(value: &Value, s: &mut Settings) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tilde_path;
     use crate::settings::resolve;
+    use std::path::Path;
 
     fn rows(json: &str) -> crate::settings::Settings {
         resolve(Some(json), || None)
@@ -65,5 +67,27 @@ mod tests {
             assert_eq!(s.warnings.len(), 1, "{json}");
         }
         assert_eq!(rows(r#"{"explorer":{"showHidden":1}}"#).warnings.len(), 1);
+    }
+
+    #[test]
+    fn tilde_path_shortens_paths_under_home() {
+        let home = Path::new("/Users/me");
+        assert_eq!(tilde_path("/Users/me", home), "~");
+        assert_eq!(tilde_path("/Users/me/", home), "~");
+        assert_eq!(tilde_path("/Users/me/Source/", home), "~/Source");
+        assert_eq!(tilde_path("/Users/meow", home), "/Users/meow");
+        assert_eq!(tilde_path("/srv/x", home), "/srv/x");
+        assert_eq!(tilde_path("~/x", home), "~/x");
+    }
+
+    #[test]
+    fn tilde_path_shortens_windows_paths_under_home() {
+        let home = Path::new(r"C:\Users\me");
+        assert_eq!(tilde_path(r"C:\Users\me", home), "~");
+        assert_eq!(tilde_path(r"c:\users\ME\", home), "~");
+        assert_eq!(tilde_path(r"C:\Users\me\Source\x", home), "~/Source/x");
+        assert_eq!(tilde_path("C:/Users/me/Source", home), "~/Source");
+        assert_eq!(tilde_path(r"C:\Users\meow", home), r"C:\Users\meow");
+        assert_eq!(tilde_path(r"D:\src", home), r"D:\src");
     }
 }

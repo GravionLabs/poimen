@@ -1,15 +1,17 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import type { GhError } from "../github/pulls";
+import { DEFAULT_LEADING_LABELS, LeadingLabels } from "../github/leading-labels";
 import { Machines } from "../core/machines";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
-import type { TaskMode, TaskModes } from "../core/settings";
+import type { TaskMode, TaskModes } from "../core/task-modes";
 
 /** An open issue as `task_issues` returns it (`OpenIssue` of `github.rs`). */
 export interface PickIssue {
   number: number;
   title: string;
-  level: "epic" | "feature" | "pbi" | "bug" | null;
+  /** The leading label (`github.leadingLabels`), null without one. */
+  level: string | null;
   labels: string[];
   assignees: string[];
   url: string;
@@ -23,8 +25,6 @@ export interface TaskChoice {
   url: string | null;
   mode: string;
 }
-
-export const LEVEL_FILTERS = ["epic", "feature", "pbi", "bug"] as const;
 
 /** Markers shown next to an issue; they never hide it. */
 export function markers(issue: Pick<PickIssue, "labels" | "assignees">): string[] {
@@ -43,7 +43,7 @@ export function filterIssues(
   const q = text.trim().toLowerCase().replace(/^#/, "");
   return issues.filter(
     (i) =>
-      (!level || i.level === level) &&
+      (!level || i.level?.toLowerCase() === level.toLowerCase()) &&
       (!q ||
         String(i.number).includes(q) ||
         i.title.toLowerCase().includes(q) ||
@@ -57,6 +57,7 @@ export class TaskPicker {
   private readonly bridge = inject(TauriBridge);
   private readonly machineList = inject(Machines);
   private readonly ui = inject(UiState);
+  private readonly leading = inject(LeadingLabels);
   private resolve: ((choice: TaskChoice | null) => void) | null = null;
   private dir = "";
 
@@ -68,6 +69,8 @@ export class TaskPicker {
   readonly mode = signal(0);
   readonly query = signal("");
   readonly level = signal<PickIssue["level"]>(null);
+  /** The level filters: the leading labels of the repository, in list order. */
+  readonly levels = signal<readonly string[]>(DEFAULT_LEADING_LABELS.map((l) => l.name));
   readonly index = signal(0);
 
   /** The machine to run on: a connected machine's name, `null` for this Mac. */
@@ -109,11 +112,13 @@ export class TaskPicker {
   }
 
   private async load(dir: string, preselect?: number): Promise<void> {
-    const [issues, modes] = await Promise.allSettled([
+    const [issues, modes, leading] = await Promise.allSettled([
       this.bridge.invoke<PickIssue[]>("task_issues", { dir }),
       this.bridge.invoke<TaskModes>("get_task_modes", { dir }),
+      this.leading.load(dir),
     ]);
     if (!this.isOpen()) return;
+    if (leading.status === "fulfilled") this.levels.set(leading.value.map((l) => l.name));
     if (issues.status === "fulfilled") this.issues.set(issues.value ?? []);
     else this.error.set(toGhError(issues.reason));
     this.modes.set(modes.status === "fulfilled" ? (modes.value?.modes ?? []) : []);
@@ -192,7 +197,9 @@ export function errorText(error: GhError): string {
     case "gh-missing":
       return "The GitHub CLI (gh) is not installed.";
     case "not-logged-in":
-      return "Not logged in to GitHub. Run `gh auth login`.";
+      return error.host
+        ? `Not logged in to ${error.host}. Run \`gh auth login --hostname ${error.host}\`.`
+        : "Not logged in to GitHub. Run `gh auth login`.";
     case "offline":
       return "GitHub is not reachable (offline?).";
     case "rate-limited":

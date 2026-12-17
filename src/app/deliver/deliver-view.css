@@ -286,6 +286,10 @@ footer {
   flex-basis: 100%;
   margin: 0;
 }
+.issues li.context > .link {
+  color: var(--h-text-muted-color);
+  font-style: italic;
+}
 .issue-state {
   font-size: var(--h-font-size-xs);
   min-width: 72px;

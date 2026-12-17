@@ -150,19 +150,42 @@ describe("TaskDialog", () => {
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toContain("Crash on start");
     await type("");
-    root.querySelectorAll<HTMLButtonElement>(".level")[1].click(); // feature: none
+    const levels = () => [...root.querySelectorAll<HTMLButtonElement>(".level")];
+    const level = (name: string) => levels().find((b) => b.textContent!.trim() === name)!;
+    expect(levels().map((b) => b.textContent!.trim())).toEqual([
+      "objective",
+      "epic",
+      "feature",
+      "pbi",
+      "task",
+      "bug",
+      "issue",
+    ]);
+    level("feature").click(); // none
     await settle();
     expect(rows()).toEqual([]);
-    root.querySelectorAll<HTMLButtonElement>(".level")[0].click(); // epic
+    level("epic").click();
     await settle();
     expect(picker.level()).toBe("epic");
     expect(rows()).toHaveLength(1);
     const marked = () =>
       [...root.querySelectorAll(".level.app-filter-set")].map((b) => b.textContent!.trim());
     expect(marked()).toEqual(["epic"]);
-    root.querySelectorAll<HTMLButtonElement>(".level")[0].click(); // off again
+    level("epic").click(); // off again
     await settle();
     expect(marked()).toEqual([]);
+  });
+
+  it("offers the leading labels of the repository as level filters", async () => {
+    const { root } = await setup(undefined, async () =>
+      tauri.answer("github_leading_labels", () => [
+        { name: "goal", tone: "success" },
+        { name: "story", tone: "primary" },
+      ]),
+    );
+    expect(tauri.calls("github_leading_labels")).toEqual([{ dir: "/work/app" }]);
+    const names = [...root.querySelectorAll(".level")].map((b) => b.textContent!.trim());
+    expect(names).toEqual(["goal", "story"]);
   });
 
   it("moves with Up/Down (wrapping) and Enter returns issue and mode", async () => {

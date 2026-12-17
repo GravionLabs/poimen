@@ -83,7 +83,7 @@ fn the_wire_shape_is_camel_case_with_a_status_tag() {
         root: "/r".into(),
         repo: "o/n".into(),
         outcome: Outcome::Error {
-            error: GhError::NotLoggedIn,
+            error: GhError::NotLoggedIn { host: None },
         },
     };
     assert_eq!(
