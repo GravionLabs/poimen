@@ -1,4 +1,8 @@
-@if (paneBlock() || !subagents.supported()) {
+@if (flowRun(); as flowRun) {
+  @defer {
+    <app-flow-view [now]="now()" [run]="flowRun" />
+  }
+} @else if (paneBlock() || !subagents.supported()) {
   <p class="empty">{{ emptyText() }}</p>
 } @else {
   @defer {

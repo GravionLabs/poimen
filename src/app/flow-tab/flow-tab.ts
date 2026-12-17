@@ -11,14 +11,17 @@ import {
   untracked,
 } from "@angular/core";
 import { FlowView } from "../bottom-panel/flow-view";
-import { flowSession, transcriptEmptyText } from "../core/snapshot";
+import { ownRunFlow, runFlowInput, runsOfSpace } from "../bottom-panel/run-events";
+import { flowSession, paneDir, transcriptEmptyText } from "../core/snapshot";
+import { Deliver } from "../deliver/deliver";
 import { SpacesStore } from "../core/spaces-store";
 import { Machines } from "../core/machines";
 import { Subagents } from "../core/transcripts";
 
 /**
- * A flow editor tab: the agent run of one pane as a graph, bound to that pane whichever tab is
- * active. It has its own {@link Subagents} (its own backend watch), which stops with the tab.
+ * A flow editor tab: the agent run of one pane as a graph, or the pane's own script run
+ * ({@link ownRunFlow}), bound to that pane whichever tab is active. It has its own
+ * {@link Subagents} (its own backend watch), which stops with the tab.
  */
 @Component({
   selector: "app-flow-tab",
@@ -62,6 +65,16 @@ export class FlowTab {
 
   /** Clock for the durations of running nodes. */
   protected readonly now = signal(Date.now());
+
+  private readonly deliver = inject(Deliver);
+  /** The pane's own run, when it is drawn instead of the agent's flow. */
+  protected readonly flowRun = computed(() => {
+    const pane = this.store.panes().get(this.paneId());
+    if (!pane) return null;
+    const cards = this.deliver.cards();
+    const run = ownRunFlow(pane, runsOfSpace(cards, paneDir(pane), pane.machine), this.now());
+    return run ? runFlowInput(run, cards, this.deliver.tokensOf()) : null;
+  });
 
   private readonly session = computed(() => {
     const pane = this.store.panes().get(this.paneId());
