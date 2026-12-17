@@ -75,6 +75,32 @@ fn a_terminal_runs_in_a_host_process_and_ends_with_its_child() {
     assert!(out.contains(&format!("id={id}")), "{out:?}");
 }
 
+/// Checks the real `systemd-run`, so it has nothing to check where the server would not use it:
+/// without systemd or outside the user manager (most containers).
+#[cfg(target_os = "linux")]
+#[test]
+fn under_the_user_manager_a_terminal_has_a_scope_of_its_own() {
+    let own = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+    if !std::path::Path::new("/run/systemd/system").is_dir() || !own.contains("/user@") {
+        return;
+    }
+    let (_env, client, space) = server("scope");
+    let id = client
+        .create_terminal(&sh(&space, "cat /proc/self/cgroup; sleep 60"))
+        .unwrap()
+        .id;
+    let wanted = format!("/poimen-terminal-{id}-");
+    let mut a = client.attach(&id, AttachMode::Observe, false).unwrap();
+    let mut out = String::from_utf8_lossy(&decode_bytes(&a.info.snapshot).unwrap()).into_owned();
+    while !out.contains(".scope") {
+        if let Event::TerminalOutput { data, .. } = a.next_record().unwrap() {
+            out.push_str(&String::from_utf8_lossy(&decode_bytes(&data).unwrap()));
+        }
+    }
+    assert!(out.contains(&wanted), "{out:?}");
+    client.close_terminal(&id).unwrap();
+}
+
 #[test]
 fn closing_a_terminal_kills_its_host() {
     let (env, client, space) = server("close");

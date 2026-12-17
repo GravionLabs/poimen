@@ -4,6 +4,10 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
 
 - The host only holds the PTY and the child; it never interprets output.
   Keep it small on purpose: it is not updated with the server.
+- With systemd each new host gets a transient scope of its own: `systemd-oomd` kills a whole cgroup, and hosts that shared the server's scope all died with one terminal's build, the server too.
+  `systemd-run` rather than D-Bus `StartTransientUnit`: it execs into the host, so pipes and pid stay, it needs no D-Bus client, and the host is never in the server's scope.
+  Only a server below `user@<uid>.service` does this: in an SSH session scope the hosts stay with the server, because without lingering the user manager stops with the last session and would end them.
+  A host that is already running is never moved.
 - A missing host binary fails `terminal.create` with `spawn_failed`; there is never an in-process PTY.
 - On `kill`, the orphan timeout and the child's exit the host ends the whole process tree (Unix: the child's session; Windows: a job object).
   That Unix code is the crate's only `unsafe`.
