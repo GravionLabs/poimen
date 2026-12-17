@@ -37,8 +37,14 @@ test("a leaf crate selects itself and its dependents", () => {
   ]);
 });
 
-test("the relay selects only itself: no crate depends on it", () => {
-  assert.deepEqual(sel("src-tauri/crates/poimen-relay/src/lib.rs").crates, ["poimen-relay"]);
+test("the relay selects itself and the server with its dependents: the relay client links it", () => {
+  assert.deepEqual(sel("src-tauri/crates/poimen-relay/src/lib.rs").crates, [
+    "poimen-app",
+    "poimen-console",
+    "poimen-pty-host",
+    "poimen-relay",
+    "poimen-server",
+  ]);
 });
 
 test("the link selects itself and the server with its dependents", () => {

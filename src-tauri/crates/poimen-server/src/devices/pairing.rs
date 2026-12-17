@@ -24,7 +24,7 @@ use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed};
 /// The open offers and the devices that ran a handshake and wait for the user.
 #[derive(Default)]
 pub(crate) struct Pairing {
-    offers: Mutex<OfferBook>,
+    pub(super) offers: Mutex<OfferBook>,
     pending: Mutex<Pending<PairingRequest>>,
 }
 

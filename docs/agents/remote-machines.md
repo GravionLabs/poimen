@@ -5,7 +5,7 @@ Notes follow the rule in `AGENTS.md`, Areas.
 Read the topic file before you touch its topic; the topic files name the ADRs of their topic.
 
 - `remote-machines/targets-and-install.md`: before you touch which systems are a target, or install and update of the server from the app.
-- `remote-machines/connections.md`: before you touch machine settings, the ssh connection, reconnect, connection sharing or failure hints.
+- `remote-machines/connections.md`: before you touch machine settings, the ssh connection, reconnect, connection sharing, failure hints or the relay client.
 - `remote-machines/remote-spaces.md`: before you touch actions on remote spaces, their ids, events, runs, or pasted and dropped files.
 - `remote-machines/scripts-and-schedules.md`: before you touch agent scripts or scheduled runs of a remote space.
 
