@@ -14,10 +14,7 @@
 
 <p align="center">
   <a href="https://gravionlabs.github.io/poimen/">
-    <picture>
-      <source media="(prefers-color-scheme: light)" srcset="site/public/screenshots/window-light.png">
-      <img alt="The poimen window: spaces in the sidebar, agents in tabs, their status at a glance" src="site/public/screenshots/window-dark.png" width="900">
-    </picture>
+    <img alt="The poimen app: spaces in the sidebar, agents in tabs, their status at a glance" src="https://gravionlabs.github.io/poimen/videos/app-tour.gif" width="900">
   </a>
 </p>
 
