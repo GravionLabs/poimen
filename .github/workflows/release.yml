@@ -87,6 +87,12 @@ jobs:
           sed -i -E '/^\[workspace\.package\]/,/^\[/{s/^version = "[^"]*"/version = "'"$VERSION"'"/;}' src-tauri/Cargo.toml
           sed -i -E '/^name = "poimen(-[a-z]+)*"$/{n;s/^version = "[^"]*"/version = "'"$VERSION"'"/;}' src-tauri/Cargo.lock
           sed -i -E '0,/"version": "[^"]*"/s//"version": "'"$VERSION"'"/' package.json src-tauri/tauri.conf.json
+          # The protocol of this release, for the previous-release test (poimen-server/tests/previous_release.rs).
+          protocol="$(sed -n -E 's/^pub const PROTOCOL_VERSION: u32 = ([0-9]+);$/\1/p' src-tauri/crates/poimen-protocol/src/lib.rs)"
+          [[ "$protocol" =~ ^[0-9]+$ ]] || { echo "no PROTOCOL_VERSION found" >&2; exit 1; }
+          table=src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json
+          jq --arg tag "v$VERSION" --argjson protocol "$protocol" '.[$tag] = $protocol' "$table" > "$RUNNER_TEMP/release-protocols.json"
+          cp "$RUNNER_TEMP/release-protocols.json" "$table"
           git diff --quiet || {
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
