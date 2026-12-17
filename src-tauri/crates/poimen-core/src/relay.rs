@@ -136,6 +136,7 @@ fn valid_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::test_dir::TestDir;
     use serde_json::json;
 
