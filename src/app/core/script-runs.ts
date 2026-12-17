@@ -5,6 +5,7 @@ import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { PreviewSelections } from "./preview-selection";
+import { SafeOutputs } from "../safe-outputs-dialog/safe-outputs";
 import type { MachineEvent } from "./remote-spaces";
 import {
   inputStart,
@@ -76,6 +77,7 @@ export class ScriptRuns {
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly entries = inject(ScriptEntries);
   private readonly machines = inject(Machines);
+  private readonly safeOutputs = inject(SafeOutputs);
 
   private readonly _inputs = signal<InputsRequest | null>(null);
   /** The inputs dialog; `null` when closed. */
@@ -87,6 +89,8 @@ export class ScriptRuns {
   private readonly running = new Map<string, string>();
   /** Exits seen for a terminal not yet known as a run: the end can come before the start resolves. */
   private readonly early = new Map<string, number | null | undefined>();
+  /** The safe-output run id and directory of a local gh-aw run, by terminal id (#2111). */
+  private readonly safeRuns = new Map<string, { run: string; dir: string }>();
 
   /**
    * The file of the active file preview tab and the text selected in it. The Scripts tab is an
@@ -354,9 +358,12 @@ export class ScriptRuns {
     this.reportSchedule(outcome.name, outcome.scheduleError);
     // The end notification names the machine of a remote run.
     const name = machine === undefined ? outcome.name : `${outcome.name} on ${machine}`;
+    // Its preview opens when it ends; a run of a machine collects no safe outputs.
+    if (machine === undefined && outcome.run) {
+      this.safeRuns.set(outcome.terminalId, { run: outcome.run, dir });
+    }
     if (this.early.has(outcome.terminalId)) {
-      const end = runEnd(this.early.get(outcome.terminalId));
-      this.notifications.recordScriptRun(outcome.terminalId, name, end, Date.now());
+      this.ended(outcome.terminalId, name, this.early.get(outcome.terminalId));
     } else this.running.set(outcome.terminalId, name);
     if (this.starting === 0) this.early.clear();
     await this.store.refresh();
@@ -375,7 +382,16 @@ export class ScriptRuns {
       return;
     }
     this.running.delete(id);
-    this.notifications.recordScriptRun(id, name, runEnd(exitCode(event)), Date.now());
+    this.ended(id, name, exitCode(event));
+  }
+
+  /** A run ended: its notification, and the preview of its safe outputs when it has any. */
+  private ended(id: string, name: string, code: number | null | undefined): void {
+    this.notifications.recordScriptRun(id, name, runEnd(code), Date.now());
+    const safe = this.safeRuns.get(id);
+    if (safe === undefined) return;
+    this.safeRuns.delete(id);
+    void this.safeOutputs.show(safe.run, safe.dir);
   }
 }
 

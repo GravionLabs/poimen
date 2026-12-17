@@ -1,0 +1,126 @@
+@if (outputs.open(); as open) {
+  <app-dialog-shell
+    size="lg"
+    [heading]="'Safe outputs of ' + name(open.preview.workflow)"
+    [cancelDefault]="true"
+    (cancelled)="outputs.close()"
+  >
+    <hx-message severity="warn" size="small" class="notice" data-testid="local-run">
+      {{ open.preview.notice }}. Check each item before you approve it: only an approved item is
+      written to GitHub, under your login.
+    </hx-message>
+    <ul class="items">
+      @for (item of open.preview.items; track item.id) {
+        @let state = open.states[item.id];
+        <li class="item" [attr.data-testid]="'item-' + item.id">
+          <div class="head">
+            <strong>{{ kind(item) }}</strong>
+            <code class="target">{{ target(item) }}</code>
+            @switch (state.state) {
+              @case ("applied") {
+                <hx-tag severity="success">applied</hx-tag>
+              }
+              @case ("dropped") {
+                <hx-tag severity="secondary">dropped</hx-tag>
+              }
+              @case ("applying") {
+                <hx-tag severity="info">applying</hx-tag>
+              }
+              @case ("failed") {
+                <hx-tag severity="danger">failed</hx-tag>
+              }
+            }
+          </div>
+          @if (item.title) {
+            <div class="title">{{ item.title }}</div>
+          }
+          @if (item.labels?.length) {
+            <div class="labels">
+              @for (label of item.labels; track label) {
+                <hx-tag severity="secondary">{{ label }}</hx-tag>
+              }
+            </div>
+          }
+          @if (item.body) {
+            <pre class="text">{{ item.body }}</pre>
+          }
+          @if (item.diff) {
+            <pre class="text diff" data-testid="diff">{{ item.diff }}</pre>
+          }
+          @if (item.refused) {
+            <hx-message severity="error" size="small" class="refused">{{
+              item.refused
+            }}</hx-message>
+          }
+          @if (state.state === "applied") {
+            <div class="result" data-testid="result">
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                size="small"
+                (click)="outputs.openUrl(state.url)"
+              >
+                {{ state.url }}
+              </button>
+              @if (state.note) {
+                <span class="note">{{ state.note }}</span>
+              }
+            </div>
+          } @else if (state.state === "failed") {
+            <hx-message severity="error" size="small" data-testid="result">{{
+              state.error
+            }}</hx-message>
+          }
+          @if (state.state === "open" || state.state === "failed") {
+            <div class="actions">
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                class="drop"
+                (click)="outputs.drop(item.id)"
+              >
+                Drop
+              </button>
+              <button
+                type="button"
+                hx-button
+                variant="outlined"
+                size="small"
+                class="approve"
+                [disabled]="item.refused !== null"
+                (click)="outputs.approve(item.id)"
+              >
+                {{ state.state === "failed" ? "Try again" : "Approve and apply" }}
+              </button>
+            </div>
+          }
+        </li>
+      }
+      @for (key of open.preview.unsupported; track key) {
+        <li class="item unsupported" data-testid="unsupported">
+          <div class="head">
+            <strong>{{ key }}</strong>
+            <hx-tag severity="secondary">unsupported</hx-tag>
+          </div>
+          <span class="hint">poimen does not apply this output; the run got no tool for it.</span>
+        </li>
+      }
+    </ul>
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="outputs.close()"
+      >
+        Close
+      </button>
+    </div>
+  </app-dialog-shell>
+}

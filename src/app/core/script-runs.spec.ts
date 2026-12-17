@@ -4,6 +4,7 @@ import { EditorTabs } from "./editor-tabs";
 import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { PreviewSelections } from "./preview-selection";
+import { SafeOutputs } from "../safe-outputs-dialog/safe-outputs";
 import { ScriptEntries } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
 import type { ScriptInput, ScriptRow } from "./scripts";
@@ -67,6 +68,7 @@ const space = (id: string, more: Partial<Space> = {}): Space => ({
 });
 
 let runs: ScriptRuns;
+let outputs: SafeOutputs;
 let machines: Machines;
 let notifications: NotificationCenter;
 let selections: PreviewSelections;
@@ -96,6 +98,7 @@ beforeEach(() => {
       PreviewSelections,
       NotificationCenter,
       ScriptRuns,
+      SafeOutputs,
       ScriptEntries,
       Machines,
       { provide: SpaceActions, useValue: notices },
@@ -111,6 +114,7 @@ beforeEach(() => {
     ],
   });
   runs = injector.get(ScriptRuns);
+  outputs = injector.get(SafeOutputs);
   machines = injector.get(Machines);
   notifications = injector.get(NotificationCenter);
   selections = injector.get(PreviewSelections);
@@ -326,6 +330,56 @@ describe("ScriptRuns", () => {
       data: { terminal_id: "s1:t2", exit_code: 0 },
     });
     expect(notifications.entries()).toHaveLength(1);
+  });
+
+  describe("safe outputs (#2111)", () => {
+    const preview = (items: unknown[]) => ({
+      run: "r1",
+      workflow: "/r/.github/workflows/triage.md",
+      repository: "acme/app",
+      number: null,
+      notice: "Runs locally",
+      unsupported: [],
+      items,
+    });
+    const issue = { id: 1, kind: "create_issue", title: "T", refused: null };
+
+    it("opens the preview of a workflow run with items when it ends, for its directory", async () => {
+      tauri.answer("scripts_run", () => ({ ...started, run: "r1" }));
+      tauri.answer("scripts_safe_outputs_preview", () => preview([issue]));
+      runs.start(row({ ghAw: true }), "project", "s1", "/r");
+      await flush();
+      expect(outputs.open()).toBeNull();
+      tauri.emit("backend", {
+        kind: "terminal.exited",
+        data: { terminal_id: "s1:t2", exit_code: 0 },
+      });
+      await flush();
+      expect(tauri.calls("scripts_safe_outputs_preview")).toEqual([{ run: "r1" }]);
+      expect(outputs.open()).toMatchObject({ dir: "/r", preview: { run: "r1" } });
+    });
+
+    it("opens no preview for a run without items or without a run id", async () => {
+      tauri.answer("scripts_safe_outputs_preview", () => preview([]));
+      runs.start(row(), "user", "s1", "/r");
+      await flush();
+      tauri.emit("backend", {
+        kind: "terminal.exited",
+        data: { terminal_id: "s1:t2", exit_code: 0 },
+      });
+      await flush();
+      expect(tauri.calls("scripts_safe_outputs_preview")).toEqual([]);
+      tauri.answer("scripts_run", () => ({ ...started, terminalId: "s1:t3", run: "r2" }));
+      runs.start(row({ ghAw: true }), "project", "s1", "/r");
+      await flush();
+      tauri.emit("backend", {
+        kind: "terminal.exited",
+        data: { terminal_id: "s1:t3", exit_code: 0 },
+      });
+      await flush();
+      expect(tauri.calls("scripts_safe_outputs_preview")).toEqual([{ run: "r2" }]);
+      expect(outputs.open()).toBeNull();
+    });
   });
 
   describe("from the palette", () => {

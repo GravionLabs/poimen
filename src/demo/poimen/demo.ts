@@ -29,6 +29,7 @@ import {
   MACHINE_SNAPSHOT,
   RUN,
   REPOS,
+  SAFE_OUTPUTS,
   SCREENS,
   SNAPSHOT,
 } from "./data";
@@ -183,6 +184,11 @@ export function createPoimenDemo(): DemoBackend {
     limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
+    scripts_safe_outputs_preview: () => SAFE_OUTPUTS,
+    scripts_safe_output_apply: (args) => ({
+      url: `https://github.com/GravionLabs/poimen/issues/2111#item-${String(args?.["item"])}`,
+      note: null,
+    }),
     changes_abort_operation: () => "",
     changes_continue_operation: () => "",
     changes_list: (args) => ({ ...CHANGES, scope: text(args, "scope") }),
