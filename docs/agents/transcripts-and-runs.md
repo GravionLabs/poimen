@@ -17,5 +17,5 @@ Read the topic file before you touch its topic.
 
 Read the ADRs that bind your change before you make it; the topic files name those of one topic.
 
-- [ADR 0016](../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md): scripted runs, agent scripts, triggered runs and gh-aw, and which source Flow and Events show.
 - [ADR 0018](../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.

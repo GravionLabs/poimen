@@ -11,10 +11,10 @@ Read before you touch "Deliver milestone…", "Deliver…", the deliver dialog o
 - The backend validates the request again before it builds the command line.
 - The trust gate runs over the project file because the `deliver-loop` shim can run a project-local copy of the skill, which is project code.
 - A second start is refused while the repository has a running, not stale run, or a start by this action whose terminal exists and whose run file has not appeared yet.
-- Hosting the loop's sessions in poimen (ADR 0016) is not built: the loop has no session seam yet.
+- Hosting the loop's sessions in poimen (ADR 0040) is not built: the loop has no session seam yet.
 
 ## Decisions
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": sessions of scripted runs, one `poimen-client` operation, interactive, JSON-line records.

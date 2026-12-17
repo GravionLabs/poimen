@@ -1,6 +1,6 @@
 # ADR 0017: Script environment for runs
 
-- Status: Accepted (owner decision 2026-12-17); partly superseded by [ADR 0019](0019-agent-scripts-format-and-runner.md) ("no registry") and by [ADR 0020](0020-triggered-runs-of-agent-scripts.md) ("No triggers, no schedules")
+- Status: Superseded by [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md)
 - Not built: the typed SDK (@poimen/sdk); Feature #2149.
 - Date: 2026-11-23
 - Issues: #748, Feature #742

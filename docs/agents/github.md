@@ -15,5 +15,4 @@ Read the topic file before you touch its topic; the topic files name the ADRs of
 
 - [ADR 0004](../adr/0004-native-views-for-herdr-plugins.md): herdr plugin integration, removed by ADR 0005.
 - [ADR 0005](../adr/0005-github-views-and-agent-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
-- [ADR 0036](../adr/0036-bots-and-polled-github-triggers.md): bots and polled `gh` events.
-- [ADR 0038](../adr/0038-github-agentic-workflows-in-poimen.md): GitHub Agentic Workflows (gh-aw) as agent scripts.
+- [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Bots" and "GitHub Agentic Workflows": bots and polled `gh` events; gh-aw files as agent scripts.

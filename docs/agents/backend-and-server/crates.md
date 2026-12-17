@@ -20,5 +20,5 @@ Read before you move code between the crates or add a path that two installation
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs are one `poimen-client` operation, interactive, with JSON-line records.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": sessions of scripted runs are one `poimen-client` operation, interactive, with JSON-line records.
 - [ADR 0037](../../adr/0037-phone-app-and-relay.md): the relay joins outbound connections of machine and phone, holds no key that decrypts and keeps nothing on disk.
