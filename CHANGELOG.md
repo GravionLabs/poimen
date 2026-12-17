@@ -5,11 +5,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.64.0] — 2026-12-17
+
+### Documentation
+- **runs**: Document run.events as a public, versioned format (#2079) (#2085)
+
+
+### Features
+- **updater**: Build switch POIMEN_UPDATES=off (#2074) (#2087)
+- **github**: Parse remotes of configured GitHub Enterprise Server hosts (#2077) (#2091)
+
+
 ## [0.63.1] — 2026-12-17
 
 ### Bug Fixes
 - **app**: A failed Confirm of a pairing request no longer leaves the devices page stuck (#2066)
 - **server**: Answer a question only while the screen shows its dialog (#2067)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.63.1 [skip ci]
 
 
 ## [0.63.0] — 2026-12-16
