@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  cloudCards,
+  cloudLane,
   NO_FILTER,
   agentSeen,
   boardLanes,
@@ -13,7 +15,8 @@ import {
   staleLabel,
   type BoardCard,
 } from "./agent-board";
-import type { AgentStatus, Snapshot, Terminal } from "./snapshot";
+import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "./snapshot";
+import type { CloudState } from "../deliver/cloud-runs";
 
 function pane(id: string, status: AgentStatus, extra: Partial<Terminal> = {}): Terminal {
   return {
@@ -45,7 +48,10 @@ describe("laneOf", () => {
   });
 
   it("counts an acknowledgement of an earlier turn as unseen", () => {
-    const next = pane("t1", "done", { agent_status_since: 3000, agent_seen_at: 1500 });
+    const next = pane("t1", "done", {
+      agent_status_since: 3000,
+      agent_seen_at: 1500,
+    });
     expect(agentSeen(next)).toBe(false);
     expect(laneOf(next)).toBe("done");
   });
@@ -87,14 +93,31 @@ describe("boardLanes", () => {
   const snapshot: Snapshot = {
     spaces: [
       { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
-      { space_id: "m::s2", label: "web", number: 2, agent_status: "idle", machine: "m" },
+      {
+        space_id: "m::s2",
+        label: "web",
+        number: 2,
+        agent_status: "idle",
+        machine: "m",
+      },
     ],
-    tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
+    tabs: [
+      {
+        tab_id: "tab1",
+        space_id: "s1",
+        label: "tab",
+        number: 1,
+        agent_status: "idle",
+      },
+    ],
     terminals: [
       pane("t1", "working", { agent_status_since: 100, label: "old" }),
       pane("t2", "working", { agent_status_since: 300, label: "new" }),
       pane("t3", "working", { agent_status_since: 200, label: "mid" }),
-      pane("t4", "blocked", { agent_status_since: 50, agent_message: "Allow Bash?" }),
+      pane("t4", "blocked", {
+        agent_status_since: 50,
+        agent_message: "Allow Bash?",
+      }),
       pane("t5", "idle", { hook_agent: undefined, agent: undefined }),
       pane("m::t6", "done", {
         space_id: "m::s2",
@@ -258,7 +281,12 @@ describe("stale cards (#1372)", () => {
     const lanes = boardLanes({
       spaces: [],
       tabs: [],
-      terminals: [pane("t1", "working", { agent_silent_since: 1000, agent_reported_at: 400 })],
+      terminals: [
+        pane("t1", "working", {
+          agent_silent_since: 1000,
+          agent_reported_at: 400,
+        }),
+      ],
     });
     expect(lanes.working[0]?.reportedAt).toBe(400);
   });
@@ -319,7 +347,13 @@ describe("the filter of the board (#1372)", () => {
     expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web", "api"] })).toBe(true);
     expect(matchesFilter(c, { ...NO_FILTER, spaces: ["web"] })).toBe(false);
     expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["box"] })).toBe(true);
-    expect(matchesFilter(c, { ...NO_FILTER, repos: ["poimen"], machines: ["other"] })).toBe(false);
+    expect(
+      matchesFilter(c, {
+        ...NO_FILTER,
+        repos: ["poimen"],
+        machines: ["other"],
+      }),
+    ).toBe(false);
   });
 
   it("filters the lanes and offers the chip values of every card", () => {
@@ -334,5 +368,68 @@ describe("the filter of the board (#1372)", () => {
     expect(filterLanes(lanes, NO_FILTER)).toBe(lanes);
     expect(chipValues(lanes, "spaceName", ["gone"])).toEqual(["api", "gone", "web"]);
     expect(chipValues(lanes, "machine", [])).toEqual(["box", "local"]);
+  });
+});
+
+describe("cloud runs on the board", () => {
+  const now = Date.parse("2026-12-17T12:00:00Z");
+  const run = (state: CloudState, startedAt: string, durationSecs: number | null = null) => ({
+    id: 4,
+    attempt: 1,
+    workflow: "triage",
+    engine: null,
+    event: "schedule",
+    actor: "octocat",
+    state,
+    startedAt,
+    durationSecs,
+    url: "https://github.com/o/r/actions/runs/4",
+    detail: null,
+  });
+
+  it.each([
+    ["running", "working"],
+    ["failure", "needs"],
+    ["success", "done"],
+    ["cancelled", "done"],
+    ["queued", undefined],
+  ] as const)("puts a %s run in the lane %s", (state, lane) => {
+    expect(cloudLane(run(state, "2026-12-17T11:00:00Z", 60), now)).toBe(lane);
+  });
+
+  it("keeps a finished run in Done for 24 h after its end, a failed one in Needs you", () => {
+    // Ended exactly 24 h ago, and one second earlier.
+    expect(cloudLane(run("success", "2026-12-16T11:00:00Z", 3600), now)).toBe("done");
+    expect(cloudLane(run("success", "2026-12-16T11:00:00Z", 3599), now)).toBeUndefined();
+    expect(cloudLane(run("failure", "2026-12-01T11:00:00Z", 60), now)).toBe("needs");
+  });
+
+  it("keys a card by repository and run id and names the repository like the pane cards", () => {
+    const repo = {
+      key: "github.com/o/r",
+      name: "o/r",
+      root: "/src/clone",
+      error: null,
+      runs: [run("success", "2026-12-17T11:00:00Z", 60)],
+    };
+    const node = {
+      workspace: {
+        space_id: "s",
+        label: "s",
+        number: 1,
+        agent_status: "idle",
+        cwd: "/src/clone",
+      },
+      repo: { branch: "main", worktree: false, common_dir: "/src/clone/.git" },
+      rows: [],
+    } as unknown as SpaceNode;
+    expect(cloudCards([repo], [], now)).toMatchObject([
+      {
+        key: "cloud:github.com/o/r#4",
+        repository: "r",
+        enteredAt: Date.parse("2026-12-17T11:01:00Z"),
+      },
+    ]);
+    expect(cloudCards([repo], [node], now)[0]!.repository).toBe("clone");
   });
 });

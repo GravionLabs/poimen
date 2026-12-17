@@ -26,6 +26,20 @@ export interface NotificationEntry {
   link?: { url: string; label: string };
   /** Set for the result of the checks of a pull request (#995); a failed one offers `fix-checks`. */
   checks?: CheckResult;
+  /** Set for news of a cloud run: what a click opens in the browser. */
+  url?: string;
+}
+
+/** A gh-aw run on GitHub Actions failed or created a pull request. */
+export interface CloudNews {
+  failed: boolean;
+  workflow: string;
+  /** `owner/name`. */
+  repository: string;
+  /** The run for a failure, else the pull request. */
+  url: string;
+  /** The number of the pull request. */
+  number: number | null;
 }
 
 /** The checks of the pull request of a space finished (#995). */
@@ -150,6 +164,25 @@ export class NotificationCenter {
       read: false,
       checks: r,
     }));
+    this.entries.update((list) => prependCapped(list, added));
+  }
+
+  /** Records the news of cloud runs, one entry each; a click opens the run or the pull request. */
+  recordCloudRuns(news: readonly CloudNews[], now: number): void {
+    if (news.length === 0) return;
+    const added = news.map((n): NotificationEntry => {
+      const pull = n.number === null ? "a pull request" : `pull request #${n.number}`;
+      return {
+        id: this.nextId++,
+        paneId: "",
+        label: n.repository,
+        status: n.failed ? "error" : "done",
+        message: `Cloud run ${n.workflow} ${n.failed ? "failed" : `created ${pull}`}`,
+        time: now,
+        read: false,
+        url: n.url,
+      };
+    });
     this.entries.update((list) => prependCapped(list, added));
   }
 
