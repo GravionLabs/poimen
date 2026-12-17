@@ -235,6 +235,7 @@ commands! {
         settings_write::set_file_links_open,
         agent_settings::set_keep_awake,
         settings_write::set_layouts,
+        settings_write::set_needs_you_labels,
         settings_write::set_palette,
         settings_write::set_pinned_scripts,
         agent_settings::set_remove_finished_worktrees,

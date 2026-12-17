@@ -9,4 +9,4 @@ Read before you touch listing, editing, creating or bulk changing issues and mil
 - A bulk selection is limited to one repository; a failed issue does not stop the rest, and one notification lists done and failed numbers.
 - The sub-issue API takes the REST id of the child, not its number.
   Creation and linking are two calls, so a failed link names the issue that was created.
-- The current milestone is the lowest versioned one with open issues: legacy `x.y.z` titles come before `M<n>` ones.
+- The current milestone is the first with open issues: legacy `x.y.z` titles come before `M<n>` ones, other titles follow by due date (none last), then by title.

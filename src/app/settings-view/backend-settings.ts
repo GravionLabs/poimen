@@ -48,6 +48,7 @@ export interface BackendTemplates {
   readonly writeError: TemplateRef<unknown>;
   readonly historyLimit: TemplateRef<unknown>;
   readonly worktreeLimit: TemplateRef<unknown>;
+  readonly needsYouLabels: TemplateRef<unknown>;
   readonly hooks: TemplateRef<unknown>;
   readonly harnesses: TemplateRef<unknown>;
   readonly models: TemplateRef<unknown>;
@@ -234,6 +235,7 @@ export function backendPages(
           ["Agents started without asking"],
           () => templates().worktreeLimit,
         ),
+        custom("needs-you-labels", ["Needs-you labels"], () => templates().needsYouLabels),
         {
           id: "remove-worktrees",
           kind: "toggle",
@@ -339,6 +341,8 @@ export class BackendSettings {
   private historyLimitTemplate!: TemplateRef<unknown>;
   @ViewChild("worktreeLimitField", { static: true })
   private worktreeLimitTemplate!: TemplateRef<unknown>;
+  @ViewChild("needsYouLabelsField", { static: true })
+  private needsYouLabelsTemplate!: TemplateRef<unknown>;
   @ViewChild("hookTable", { static: true })
   private hooksTemplate!: TemplateRef<unknown>;
   @ViewChild("harnessTable", { static: true })
@@ -455,6 +459,7 @@ export class BackendSettings {
       writeError: this.writeErrorTemplate,
       historyLimit: this.historyLimitTemplate,
       worktreeLimit: this.worktreeLimitTemplate,
+      needsYouLabels: this.needsYouLabelsTemplate,
       hooks: this.hooksTemplate,
       harnesses: this.harnessesTemplate,
       models: this.modelsTemplate,
@@ -473,6 +478,16 @@ export class BackendSettings {
     void this.worktreeRule.setLimit(Number(input.value)).then((ok) => {
       if (!ok) input.value = String(this.worktreeRule.rule().limit);
     });
+  }
+
+  protected needsYouLabelsText(): string {
+    return this.settings().needsYouLabels.join(", ");
+  }
+
+  /** Writes the labels of a comma-separated list. */
+  protected setNeedsYouLabels(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    void this.store.setNeedsYouLabels(input.value.split(","));
   }
 
   protected limitValue(id: HistoryLimit): number {

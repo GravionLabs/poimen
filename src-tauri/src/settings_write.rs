@@ -82,6 +82,15 @@ pub fn set_file_links_open(open: crate::settings::FileLinksOpen) -> Result<(), S
     })
 }
 
+/// Writes only `runs.needsYouLabels`; the settings watcher emits the change.
+#[tauri::command]
+pub fn set_needs_you_labels(labels: Vec<String>) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::runs_setting::set_text(text, &labels)
+    })
+}
+
 /// Writes only `repoColors` (the color mark per repository, #1433) after validating it.
 #[tauri::command]
 pub fn set_repo_colors(colors: serde_json::Value) -> Result<(), String> {

@@ -6,6 +6,7 @@ import { cardsOf, groupRuns } from "./deliver-status";
 import {
   buildOverview,
   githubProgress,
+  flatten,
   groupsOf,
   issueState,
   milestoneIssues,
@@ -16,6 +17,7 @@ import {
   subjectMatches,
   taskTitle,
   titleKey,
+  type OverviewIssue,
   type RunContext,
 } from "./milestone-overview";
 
@@ -94,7 +96,7 @@ describe("milestone issues", () => {
     feature,
     issue(12, { labels: ["bug"], state: "CLOSED", prs: [pr("MERGED", 55)] }),
     issue(14, { milestone: "M015" }),
-    issue(15, { labels: ["epic"] }),
+    issue(15, { labels: ["epic"], milestone: "M015" }),
     issue(9, { labels: ["pbi", "needs-decision"] }),
   ];
 
@@ -115,6 +117,84 @@ describe("milestone issues", () => {
       done: 1,
     });
     expect(nextIssues(rows)).toEqual([11, 13]);
+  });
+});
+
+describe("milestone tree of any depth (#2081)", () => {
+  /** No level labels: only the native sub-issue links say what belongs where. */
+  const plain = (number: number, parent: number | null, extra: Partial<Issue> = {}): Issue =>
+    issue(number, {
+      title: `Task ${number}`,
+      labels: [],
+      parent: parent === null ? null : { number: parent, repo: "GravionLabs/demo" },
+      ...extra,
+    });
+  const shape = (list: readonly OverviewIssue[]): unknown[] =>
+    list.map((e) => (e.children.length ? [e.issue.number, shape(e.children)] : e.issue.number));
+
+  it("shows three levels of native sub-issues without level labels as a tree", () => {
+    const rows = milestoneIssues(
+      [plain(4, 2), plain(1, null), plain(3, 2), plain(2, 1), plain(5, 4), plain(6, null)],
+      "M014.1 Runs view",
+      none,
+    );
+    expect(shape(rows)).toEqual([[1, [[2, [3, [4, [5]]]]]], 6]);
+    expect(rows.every((r) => !r.context)).toBe(true);
+  });
+
+  it("shows a parent outside the milestone as a context row that is not counted", () => {
+    const rows = milestoneIssues(
+      [
+        plain(1, null, { milestone: "M013" }),
+        plain(2, 1, { milestone: "M013" }),
+        plain(3, 2),
+        plain(4, 2, { state: "CLOSED" }),
+        plain(5, null),
+      ],
+      "M014.1 Runs view",
+      none,
+    );
+    expect(shape(rows)).toEqual([[1, [[2, [3, 4]]]], 5]);
+    expect(flatten(rows).map((e) => [e.issue.number, e.context])).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
+      [4, false],
+      [5, false],
+    ]);
+    expect(stateCounts(rows)).toEqual({
+      "in-progress": 0,
+      "needs-you": 0,
+      blocked: 0,
+      next: 2,
+      done: 1,
+    });
+    expect(nextIssues(rows)).toEqual([3, 5]);
+  });
+
+  it("does not follow a parent into another repository or one that was not read", () => {
+    const rows = milestoneIssues(
+      [
+        plain(1, null),
+        plain(2, 99),
+        issue(3, { parent: { number: 1, repo: "Other/repo" }, labels: [] }),
+      ],
+      "M014.1 Runs view",
+      none,
+    );
+    expect(shape(rows)).toEqual([1, 2, 3]);
+  });
+
+  it("uses the labels given for needs-you, the default list without them", () => {
+    const list = [plain(1, null, { labels: ["ask"] }), plain(2, null, { labels: ["interactive"] })];
+    const state = (labels?: string[]) =>
+      milestoneIssues(list, "M014.1 Runs view", none, labels ? { needsYouLabels: labels } : {}).map(
+        (e) => e.state,
+      );
+    expect(state()).toEqual(["next", "needs-you"]);
+    expect(state(["Ask"])).toEqual(["needs-you", "next"]);
+    expect(state([])).toEqual(["next", "next"]);
+    expect(issueState(list[0]!, none, ["ask"])).toBe("needs-you");
   });
 });
 

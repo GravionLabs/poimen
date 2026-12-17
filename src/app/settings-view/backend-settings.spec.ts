@@ -114,6 +114,7 @@ describe("registered Backend pages", () => {
           "toggle:worktree-starts",
           "toggle:cross-space-starts",
           "custom:worktree-limit",
+          "custom:needs-you-labels",
           "toggle:remove-worktrees",
         ],
       ],

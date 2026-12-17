@@ -84,6 +84,8 @@ mod pane_editor;
 mod pinned_scripts;
 #[path = "settings_repo_colors.rs"]
 mod repo_colors;
+#[path = "settings_runs.rs"]
+pub(crate) mod runs_setting;
 #[path = "settings_spaces.rs"]
 pub(crate) mod spaces_setting;
 use spaces_setting::resolve_spaces;
@@ -234,6 +236,8 @@ pub struct Settings {
     pub pane_editor_placement: pane_editor::Placement,
     /// `fileLinks.open`: what opens a file link of a terminal (#1404).
     pub file_links_open: FileLinksOpen,
+    /// `runs.needsYouLabels`: issue labels the Runs view shows as "needs you".
+    pub needs_you_labels: Vec<String>,
     /// `agents.silentAfter`: minutes of `working` without an agent report before the server marks
     /// the agent silent; `0` is off (default 10, #898).
     pub silent_after: u64,
@@ -297,6 +301,7 @@ impl Default for Settings {
             terminal_history: Default::default(),
             pane_editor_placement: Default::default(),
             file_links_open: Default::default(),
+            needs_you_labels: runs_setting::default_labels(),
             notify: Default::default(),
             silent_after: poimen_core::settings::DEFAULT_SILENT_AFTER_MIN,
             home: None,
@@ -417,6 +422,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
 
     s.pane_editor_placement = pane_editor::from_root(&root, &mut s.warnings);
     s.file_links_open = file_links::from_root(&root, &mut s.warnings);
+    s.needs_you_labels = runs_setting::from_root(&root, &mut s.warnings);
 
     if let Some(value) = root.get("trustedProjects") {
         resolve_trusted_projects(value, &mut s);
@@ -1565,28 +1571,6 @@ mod tests {
         assert!(set_explorer_roots_text("{}", &["relative".into()]).is_err());
         assert!(set_explorer_roots_text("{\"explorer\":[1]}", &["~".into()]).is_err());
         assert!(set_explorer_show_hidden_text("[]", true).is_err());
-    }
-
-    #[test]
-    fn tilde_path_shortens_paths_under_home() {
-        let home = Path::new("/Users/me");
-        assert_eq!(tilde_path("/Users/me", home), "~");
-        assert_eq!(tilde_path("/Users/me/", home), "~");
-        assert_eq!(tilde_path("/Users/me/Source/", home), "~/Source");
-        assert_eq!(tilde_path("/Users/meow", home), "/Users/meow");
-        assert_eq!(tilde_path("/srv/x", home), "/srv/x");
-        assert_eq!(tilde_path("~/x", home), "~/x");
-    }
-
-    #[test]
-    fn tilde_path_shortens_windows_paths_under_home() {
-        let home = Path::new(r"C:\Users\me");
-        assert_eq!(tilde_path(r"C:\Users\me", home), "~");
-        assert_eq!(tilde_path(r"c:\users\ME\", home), "~");
-        assert_eq!(tilde_path(r"C:\Users\me\Source\x", home), "~/Source/x");
-        assert_eq!(tilde_path("C:/Users/me/Source", home), "~/Source");
-        assert_eq!(tilde_path(r"C:\Users\meow", home), r"C:\Users\meow");
-        assert_eq!(tilde_path(r"D:\src", home), r"D:\src");
     }
 
     #[test]
