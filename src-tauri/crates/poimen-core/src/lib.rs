@@ -46,6 +46,7 @@ pub mod project;
 pub mod project_env;
 pub mod project_runner;
 pub mod rate_limit_event;
+pub mod relay;
 pub mod remote;
 pub mod repo_list;
 pub mod repos;

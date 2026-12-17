@@ -225,6 +225,11 @@ impl OfferBook {
         self.open.get(offer_id).map(|(_, expires)| *expires)
     }
 
+    /// Whether an offer is open at `now_ms`: the relay connection is kept for it (ADR 0037).
+    pub fn has_open(&self, now_ms: u64) -> bool {
+        self.open.values().any(|(_, expires)| now_ms < *expires)
+    }
+
     /// Removes the open offer, so no handshake can use it; `false` for an unknown or used offer.
     pub fn withdraw(&mut self, offer_id: &str) -> bool {
         self.open.remove(offer_id).is_some()
@@ -326,6 +331,17 @@ mod tests {
         assert!(!book.withdraw(&offer.offer_id));
         assert_eq!(book.expires_at(&offer.offer_id), None);
         assert_eq!(book.take(&offer.offer_id, 1001), None);
+    }
+
+    #[test]
+    fn an_offer_is_open_until_it_is_taken_or_ends() {
+        let mut book = OfferBook::default();
+        assert!(!book.has_open(0));
+        let offer = book.issue("wss://r", offer().server_key, 1000).unwrap();
+        assert!(book.has_open(1000 + OFFER_TTL_MS - 1));
+        assert!(!book.has_open(1000 + OFFER_TTL_MS));
+        book.take(&offer.offer_id, 1001);
+        assert!(!book.has_open(1001));
     }
 
     #[test]

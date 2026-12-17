@@ -33,13 +33,9 @@ pub mod history;
 pub mod hook;
 mod host;
 mod input;
+pub mod integration;
 pub mod limits;
 mod lock_file;
-mod replace;
-mod tab_split;
-mod test_dir;
-use lock_file::open_lock;
-pub mod integration;
 pub mod log;
 pub mod mcp_config;
 mod memory;
@@ -50,6 +46,8 @@ mod ports;
 mod processes;
 mod pty;
 mod records;
+mod relay_client;
+mod replace;
 pub mod report;
 mod reports;
 mod resources;
@@ -60,6 +58,8 @@ mod scripts;
 mod settings_reread;
 mod shutdown;
 mod space_ops;
+mod tab_split;
+mod test_dir;
 use space_ops::{check_create, push_space};
 pub mod stdio;
 mod store;
@@ -81,8 +81,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
@@ -695,7 +694,7 @@ impl Server {
     pub fn bind(config: Config) -> Result<Self, StartError> {
         let mut lock_file = None;
         if let Some(dir) = config.socket.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let file = open_lock(dir)?;
+            let file = lock_file::open_lock(dir)?;
             // Held until `server.shutdown` is done: whoever holds it is the only one to judge the
             // socket entry stale.
             if file.try_lock().is_err() {
@@ -855,6 +854,7 @@ impl Server {
         limits::spawn_poller(&self.shared);
         finished::spawn_sweeper(&self.shared);
         scheduler::spawn_sweeper(&self.shared);
+        relay_client::spawn(&self.shared);
         reports::spawn_sweeper(&self.shared);
         let runs = Arc::clone(&self.shared);
         thread::spawn(move || {

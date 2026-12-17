@@ -1,10 +1,11 @@
 # Connections
 
-Read before you touch machine settings, the ssh connection, reconnect, connection sharing or failure hints.
+Read before you touch machine settings, the ssh connection, reconnect, connection sharing, failure hints or the relay client.
 
 ## Decisions
 
 - [ADR 0008](../../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
+- [ADR 0037](../../adr/0037-phone-app-and-relay.md): paired phones through a self-hosted relay, end to end with Noise.
 
 ## Connection
 
@@ -27,3 +28,12 @@ Read before you touch machine settings, the ssh connection, reconnect, connectio
 - A stale socket is removed before a connect; an install step that fails on one removes it and runs once more.
 - Windows gets no sharing.
 - Tests never run ssh.
+
+## Relay client
+
+- The server connects to the relay only while `relay.url` is set and a device is paired or a pairing offer is open; the setting is read every 2 s, and a config that does not parse (half-edited) keeps the running connection.
+- `ws://` is allowed to loopback only: the access token goes in the first message.
+- The relay asks for an Ed25519 proof, the sessions use x25519: the Ed25519 key is derived from `server-key`, so the server keeps one secret and the machine id lives as long as that key.
+- A setting change stops the old connection and awaits its end before the next starts; the relay would otherwise log a takeover and the two would replace each other.
+- The bridge to `serve_requests` is a socket pair made in the server's own 0700 socket directory and unlinked at once: `Conn` has no in-memory pair.
+- The relay client's thread holds the server only while connected, so it checks `stopped` and `shutting_down` on every poll; without that an old server replaced by an update would take its relay id back.

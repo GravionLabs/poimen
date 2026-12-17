@@ -98,7 +98,7 @@ impl Server {
 /// reaches it: a device connection exists only where the server's own code opens one.
 #[derive(Clone)]
 pub struct DeviceLink {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
 }
 
 impl DeviceLink {
@@ -142,7 +142,8 @@ impl DeviceLink {
         self.serve_with(device_id, conn, Box::new(|| {}))
     }
 
-    fn serve_with(
+    /// Serves `conn` as [`DeviceLink::serve`] does, with `close` as what a revoke runs.
+    pub(crate) fn serve_with(
         &self,
         device_id: &str,
         conn: Conn,
@@ -260,6 +261,21 @@ impl Devices {
         lock(&self.list)
             .as_ref()
             .is_some_and(|l| l.iter().any(|d| d.id == device_id))
+    }
+
+    /// The id of the paired device with `key`; `None` for a key that is not paired.
+    pub(crate) fn device_of_key(&self, key: &PublicKey) -> Option<String> {
+        let key = key.to_base64();
+        lock(&self.list)
+            .as_ref()
+            .and_then(|l| l.iter().find(|d| d.public_key == key))
+            .map(|d| d.id.clone())
+    }
+
+    /// Whether the relay connection is needed at `now`: a device is paired or a pairing offer is
+    /// open (ADR 0037).
+    pub(crate) fn wants_relay(&self, now: u64) -> bool {
+        !self.list().is_empty() || lock(&self.pairing.offers).has_open(now)
     }
 
     /// Whether the paired device may answer permission requests (`allow_approvals`, #1989); read
