@@ -7,6 +7,7 @@ import { IssueTasks } from "../github/issue-task";
 import { AgentRuns } from "../github/agent-runs";
 import { GithubFilter } from "../github/github-filter";
 import { GithubIssues } from "../github/issues";
+import { LeadingLabels } from "../github/leading-labels";
 import { GithubMilestones } from "../github/milestones";
 import { GithubPulls } from "../github/pulls";
 import { CommandPalette, POIMEN_COMMANDS } from "./command-palette";
@@ -94,6 +95,7 @@ describe("CommandPalette", () => {
         GithubFilter,
         GithubMilestones,
         GithubPulls,
+        LeadingLabels,
         GithubIssues,
         AgentRuns,
         AgentActions,
