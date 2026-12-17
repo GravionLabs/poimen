@@ -17,6 +17,7 @@ import {
   HxInput,
   HxList,
   HxListRow,
+  HxTag,
   HxToggleButton,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
@@ -26,12 +27,15 @@ import {
   boardLanes,
   cardDetails,
   chipValues,
+  cloudCards,
   filterLanes,
   filtering,
   staleLabel,
+  withCloudCards,
   type BoardFilter,
   laneOf,
   type BoardCard,
+  type CloudCard,
 } from "../core/agent-board";
 import { AgentGlance } from "../core/agent-glance";
 import { AgentBoardFocus } from "../core/agent-board-focus";
@@ -41,6 +45,9 @@ import { shortAge } from "../core/jump-palette";
 import { AgentSeen } from "../core/agent-seen";
 import { flowSession } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
+import { TauriBridge } from "../core/tauri";
+import { CloudRuns } from "../deliver/cloud-runs";
+import { isGithubUrl } from "../github/pulls";
 import { Icon } from "../ui/icon/icon";
 import { prChip, prTooltip } from "../sidebar/pr-chip";
 import { AgentTerminalDialog } from "./agent-terminal-dialog";
@@ -48,7 +55,8 @@ import { AgentTerminalDialog } from "./agent-terminal-dialog";
 /**
  * The Agents tab (#1369): every agent terminal of this Mac and of the connected machines as a card
  * in the lanes Needs you, Working, Done and Idle. The lane comes from the status snapshots of the
- * servers (`boardLanes`), nothing is kept here.
+ * servers (`boardLanes`), nothing is kept here. The gh-aw runs on GitHub Actions that `CloudRuns`
+ * reads are cards too (`cloudCards`); they open the run in the browser.
  */
 @Component({
   selector: "app-agent-board",
@@ -58,6 +66,7 @@ import { AgentTerminalDialog } from "./agent-terminal-dialog";
     HxInput,
     HxList,
     HxListRow,
+    HxTag,
     HxToggleButton,
     HxTooltip,
     Icon,
@@ -71,6 +80,8 @@ import { AgentTerminalDialog } from "./agent-terminal-dialog";
 export class AgentBoard {
   private readonly store = inject(SpacesStore);
   private readonly seen = inject(AgentSeen);
+  private readonly cloud = inject(CloudRuns);
+  private readonly bridge = inject(TauriBridge);
   /** "Open tab" of the preview: open the tab of the pane; the board stays as it was. */
   readonly paneChosen = output<string>();
   /** The pane whose live terminal the dialog shows. */
@@ -87,9 +98,13 @@ export class AgentBoard {
   private readonly focus = inject(AgentBoardFocus);
   private readonly search = viewChild<ElementRef<HTMLInputElement>>("search");
 
+  private readonly panes = computed(() =>
+    boardLanes(this.store.all(), cardDetails(this.store.spaces()), this.glance.glances()),
+  );
+  private readonly now = signal(Date.now());
   /** Every card, before the search and the chips. */
   private readonly all = computed(() =>
-    boardLanes(this.store.all(), cardDetails(this.store.spaces()), this.glance.glances()),
+    withCloudCards(this.panes(), cloudCards(this.cloud.repos(), this.store.spaces(), this.now())),
   );
   protected readonly query = signal("");
   private readonly filter = computed<BoardFilter>(() => ({
@@ -122,7 +137,6 @@ export class AgentBoard {
     ).filter((g) => g.values.length > 0);
   });
   protected readonly columns = BOARD_LANES.map((id) => ({ id, ...LANE_TEXT[id] }));
-  private readonly now = signal(Date.now());
 
   constructor() {
     // The transcripts of the agents on the board are followed while it is open (#1370).
@@ -174,6 +188,11 @@ export class AgentBoard {
     this.seen.acknowledge(this.preview() ?? undefined);
   }
 
+  /** A cloud card has no terminal: it opens its Actions run. */
+  protected openRun(card: CloudCard): void {
+    if (isGithubUrl(card.url)) void this.bridge.openUrl(card.url);
+  }
+
   /** The dialog's "Open tab": close the preview and open the tab. */
   protected openTab(paneId: string): void {
     this.previewId.set(null);
@@ -181,7 +200,7 @@ export class AgentBoard {
   }
 
   /** The time since the card entered its lane, "3m"; empty when the server did not say. */
-  protected age(card: BoardCard): string {
+  protected age(card: BoardCard | CloudCard): string {
     return card.enteredAt ? shortAge(card.enteredAt, this.now()) : "";
   }
 
