@@ -11,14 +11,67 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// Whether a build of `channel` updates itself: stable only. An rc build has no updater artifacts
-/// and no endpoint (`tauri.rc.conf.json`), the plugin is not registered, and the release test
-/// checks updates on the stable app.
-pub fn enabled(channel: Channel) -> bool {
-    channel == Channel::Stable
+/// Where a build gets its updates, fixed at build time by `POIMEN_UPDATES`: `on` (unset too) is the
+/// release page of the stable channel, `off` turns the self-update off without touching the
+/// channel (a portable or packaged build that something else updates). A later variant can name
+/// another update channel (own endpoint and key) without changing `POIMEN_CHANNEL`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateSource {
+    On,
+    Off,
 }
 
-const DISABLED: &str = "The RC build does not update itself; install the next RC by hand";
+impl UpdateSource {
+    /// The source of a `POIMEN_UPDATES` value: unset, empty or `on` is `On`, `off` is `Off`, else `None`.
+    pub const fn parse(value: Option<&str>) -> Option<UpdateSource> {
+        match value {
+            None => Some(UpdateSource::On),
+            Some(v) if v.is_empty() || str_eq(v, "on") => Some(UpdateSource::On),
+            Some(v) if str_eq(v, "off") => Some(UpdateSource::Off),
+            Some(_) => None,
+        }
+    }
+
+    /// Whether this source lets the app update itself.
+    pub const fn is_on(self) -> bool {
+        matches!(self, UpdateSource::On)
+    }
+}
+
+const fn str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The update source of this build (`POIMEN_UPDATES` at build time). An unknown value fails the build.
+pub const UPDATES: UpdateSource = match UpdateSource::parse(option_env!("POIMEN_UPDATES")) {
+    Some(source) => source,
+    None => panic!("POIMEN_UPDATES must be `on` or `off`"),
+};
+
+/// Whether a build of `channel` with `source` updates itself: stable and `On` only. An rc build has
+/// no updater artifacts and no endpoint (`tauri.rc.conf.json`), the plugin is not registered, and
+/// the release test checks updates on the stable app; with `Off` no build registers it.
+pub fn enabled(channel: Channel, source: UpdateSource) -> bool {
+    channel == Channel::Stable && source.is_on()
+}
+
+/// Whether this build updates itself (its channel and `POIMEN_UPDATES`).
+pub fn enabled_here() -> bool {
+    enabled(CHANNEL, UPDATES)
+}
+
+const DISABLED: &str = "This build does not update itself; install the next version by hand";
 
 /// The update found by the last check, waiting to be installed.
 #[derive(Default)]
@@ -40,7 +93,7 @@ pub async fn update_check(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
 ) -> Result<Option<UpdateInfo>, String> {
-    if !enabled(CHANNEL) {
+    if !enabled_here() {
         return Err(DISABLED.into());
     }
     let update = app
@@ -66,7 +119,7 @@ pub async fn update_install(
     app: AppHandle,
     pending: State<'_, PendingUpdate>,
 ) -> Result<(), String> {
-    if !enabled(CHANNEL) {
+    if !enabled_here() {
         return Err(DISABLED.into());
     }
     let update = pending.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -156,9 +209,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_stable_builds_update_themselves() {
-        assert!(enabled(Channel::Stable));
-        assert!(!enabled(Channel::Rc));
+    fn only_a_stable_build_with_updates_on_updates_itself() {
+        assert!(enabled(Channel::Stable, UpdateSource::On));
+        assert!(!enabled(Channel::Stable, UpdateSource::Off));
+        assert!(!enabled(Channel::Rc, UpdateSource::On));
+        assert!(!enabled(Channel::Rc, UpdateSource::Off));
+    }
+
+    #[test]
+    fn the_update_source_parses_on_off_and_unset() {
+        assert_eq!(UpdateSource::parse(None), Some(UpdateSource::On));
+        assert_eq!(UpdateSource::parse(Some("")), Some(UpdateSource::On));
+        assert_eq!(UpdateSource::parse(Some("on")), Some(UpdateSource::On));
+        assert_eq!(UpdateSource::parse(Some("off")), Some(UpdateSource::Off));
+    }
+
+    #[test]
+    fn an_unknown_update_source_is_refused() {
+        for value in ["ON", "Off", "false", "0", "no", " off"] {
+            assert_eq!(UpdateSource::parse(Some(value)), None, "{value}");
+        }
     }
 
     #[test]

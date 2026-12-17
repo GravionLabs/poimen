@@ -6,10 +6,10 @@ import { readAppInfo } from "./app/core/app-info";
 import { TauriBridge } from "./app/core/tauri";
 
 readAppInfo(new TauriBridge())
-  .then((info) =>
+  .then(({ version, channel }) =>
     bootstrapApplication(App, {
       ...appConfig,
-      providers: [...appConfig.providers, provideHxAppInfo(info)],
+      providers: [...appConfig.providers, provideHxAppInfo({ version, channel })],
     }),
   )
   .catch((err) => console.error(err));

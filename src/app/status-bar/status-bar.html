@@ -200,7 +200,7 @@
   >
     {{ versionLabel(info()) }}
   </hx-status-item>
-  @if (channel() !== "rc") {
+  @if (channel() !== "rc" && updates()) {
     <ng-container ngProjectAs="[slot=end]">
       @switch (update().kind) {
         @case ("checking") {
