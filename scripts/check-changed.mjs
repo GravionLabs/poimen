@@ -24,9 +24,6 @@ export function loadRules(file = path.join(root, "scripts", "changed-paths.json"
 
 const matches = (patterns, files) => files.some((f) => patterns.some((re) => re.test(f)));
 
-/** Crates the app neither links nor starts, so a change to one of them does not test the app (ADR 0037: the relay runs on its own host). */
-const STANDALONE_CRATES = new Set(["poimen-relay"]);
-
 /** Crate name -> names of the workspace crates it depends on (path dependencies). */
 export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
   const deps = new Map();
@@ -39,10 +36,7 @@ export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
       [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map((m) => m[1]),
     );
   }
-  deps.set(
-    APP_CRATE,
-    [...deps.keys()].filter((name) => !STANDALONE_CRATES.has(name)),
-  );
+  deps.set(APP_CRATE, [...deps.keys()]);
   return deps;
 }
 
