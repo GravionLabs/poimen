@@ -17,11 +17,13 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Flags, Hyperlink};
 
+mod screen_text;
 mod snapshot_pen;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{
     Color, CursorShape, NamedColor, Processor, Rgb, StdSyncHandler,
 };
+pub use screen_text::ScreenRow;
 use snapshot_pen::{Pen, kitty_flags, link_sequence};
 
 /// The scrollback kept per terminal unless configured otherwise.
