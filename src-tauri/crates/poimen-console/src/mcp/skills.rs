@@ -176,6 +176,20 @@ mod tests {
         }
     }
 
+    /// ADR 0039, the fixtures of the app's `settings_compat_tests`; never edited.
+    #[test]
+    fn mcp_skills_of_an_earlier_release_is_read() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/settings");
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let fixture = entry.unwrap().path();
+            let home = tempfile::tempdir().unwrap();
+            let path = poimen_core::settings::config_path(home.path());
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::copy(&fixture, path).unwrap();
+            assert!(enabled_in(home.path()), "{}", fixture.display());
+        }
+    }
+
     #[test]
     fn the_skill_has_frontmatter_and_the_cli_references() {
         let g = &GUIDES[0];

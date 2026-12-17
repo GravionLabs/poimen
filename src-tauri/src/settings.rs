@@ -333,11 +333,6 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
         .then(|| format!("#{hex}"))
 }
 
-/// `trustedProjects`: root to hash; entries that are not strings are skipped with a warning.
-fn resolve_trusted_projects(value: &Value, s: &mut Settings) {
-    s.trusted_projects = parse_trusted_projects(value, &mut s.warnings);
-}
-
 /// Resolves the settings from the file contents. `read_ghostty` is only called when the
 /// `terminal.ghostty` flag is set.
 pub fn resolve(json: Option<&str>, read_ghostty: impl FnOnce() -> Option<String>) -> Settings {
@@ -420,7 +415,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     s.needs_you_labels = runs_setting::from_root(&root, &mut s.warnings);
 
     if let Some(value) = root.get("trustedProjects") {
-        resolve_trusted_projects(value, &mut s);
+        s.trusted_projects = parse_trusted_projects(value, &mut s.warnings);
     }
     if let Some(value) = root.get("spaces") {
         resolve_spaces(value, &mut s);
@@ -929,6 +924,9 @@ mod accounts_tests;
 #[cfg(test)]
 #[path = "settings_color_schema_tests.rs"]
 mod color_schema_tests;
+#[cfg(test)]
+#[path = "settings_compat_tests.rs"]
+mod compat_tests;
 #[cfg(test)]
 #[path = "settings_sounds_tests.rs"]
 mod sounds_tests;
