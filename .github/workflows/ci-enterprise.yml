@@ -1,0 +1,123 @@
+name: CI (enterprise copy)
+
+# Checks and a portable build for a copy of poimen on GitHub Enterprise Server that cannot reach github.com (#2078).
+# On github.com every job is skipped (`github.server_url`). The copy disables the public workflows once, because their
+# actions and reusable workflows live on github.com; the disabled state survives every later push:
+#   gh workflow disable <name> --repo <ghes-host>/<org>/poimen
+# for ci.yml, codeql.yml, issues.yml, pages.yml, pr-checks.yml, release-branch.yml, release.yml, renovate-config.yml,
+# renovate.yml.
+# No step uses an action: the checkout is plain git with the job token, and the portable build goes to a generic
+# repository of JFrog Artifactory with curl when `ARTIFACTORY_UPLOAD_URL` is set. Packages, crates and toolchains come
+# from Artifactory through repository variables (names below); the runner needs git, curl, Node with Corepack,
+# rustup and the Tauri Linux packages (webkit2gtk, libayatana-appindicator, librsvg).
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, "release/**"]
+  push:
+    branches: [main, "release/**"]
+
+concurrency:
+  group: ci-enterprise-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Repository variables of the enterprise copy; all optional, empty means the public default.
+  NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
+  CARGO_SPARSE_INDEX: ${{ vars.CARGO_SPARSE_INDEX }}
+  AGENT_SCRIPTS_MIRROR: ${{ vars.AGENT_SCRIPTS_MIRROR }}
+  RUSTUP_DIST_SERVER: ${{ vars.RUSTUP_DIST_SERVER }}
+  RUSTUP_UPDATE_ROOT: ${{ vars.RUSTUP_UPDATE_ROOT }}
+  COREPACK_NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
+  POIMEN_UPDATES: "off"
+
+jobs:
+  build:
+    name: checks and portable build
+    if: github.server_url != 'https://github.com'
+    runs-on: ${{ vars.ENTERPRISE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out (plain git, no credentials kept)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Point the package managers at Artifactory
+        env:
+          NPM_TOKEN: ${{ secrets.ARTIFACTORY_NPM_TOKEN }}
+          CARGO_TOKEN: ${{ secrets.ARTIFACTORY_CARGO_TOKEN }}
+        run: |
+          if [ -n "$NPM_REGISTRY" ]; then
+            host=${NPM_REGISTRY#https://}
+            # pnpm expands ${NPM_TOKEN} itself; the file never holds the token.
+            # shellcheck disable=SC2016
+            printf 'registry=%s\n//%s:_authToken=${NPM_TOKEN}\n' "$NPM_REGISTRY" "$host" > .npmrc
+            echo "NPM_TOKEN=$NPM_TOKEN" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$CARGO_SPARSE_INDEX" ]; then
+            mkdir -p .cargo
+            {
+              echo '[source.crates-io]'
+              echo 'replace-with = "artifactory"'
+              echo '[source.artifactory]'
+              echo "registry = \"sparse+$CARGO_SPARSE_INDEX\""
+              echo '[registries.artifactory]'
+              echo "index = \"sparse+$CARGO_SPARSE_INDEX\""
+              echo 'credential-provider = ["cargo:token"]'
+              echo '[net]'
+              echo 'git-fetch-with-cli = true'
+            } > .cargo/config.toml
+            echo "CARGO_REGISTRIES_ARTIFACTORY_TOKEN=Bearer $CARGO_TOKEN" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$AGENT_SCRIPTS_MIRROR" ]; then
+            git config --global "url.$AGENT_SCRIPTS_MIRROR.insteadOf" https://github.com/GravionLabs/agent-scripts
+          fi
+
+      - name: Toolchains
+        run: |
+          corepack enable
+          rustup show active-toolchain || rustup toolchain install
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend checks
+        run: |
+          pnpm check
+          pnpm lint
+          pnpm format:check
+          pnpm test
+          pnpm build
+
+      - name: Rust checks
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Portable build (updates off)
+        run: |
+          pnpm portable
+          cd dist/portable
+          dir=$(find . -maxdepth 1 -type d -name 'poimen-portable-*' -printf '%f\n' | head -n 1)
+          tar -czf "$dir.tar.gz" "$dir"
+          echo "PORTABLE=dist/portable/$dir.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Upload to Artifactory
+        if: vars.ARTIFACTORY_UPLOAD_URL != '' && github.event_name != 'pull_request'
+        env:
+          UPLOAD_URL: ${{ vars.ARTIFACTORY_UPLOAD_URL }}
+          UPLOAD_TOKEN: ${{ secrets.ARTIFACTORY_UPLOAD_TOKEN }}
+        run: |
+          name=$(basename "$PORTABLE")
+          curl -fsS -H "Authorization: Bearer $UPLOAD_TOKEN" -T "$PORTABLE" "$UPLOAD_URL/$GITHUB_SHA/$name"
