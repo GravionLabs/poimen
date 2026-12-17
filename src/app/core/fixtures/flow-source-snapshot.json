@@ -1,0 +1,65 @@
+{
+  "terminals": [
+    {
+      "terminal_id": "shell",
+      "tab_id": "tab-shell",
+      "space_id": "s1",
+      "agent_status": "unknown"
+    },
+    {
+      "terminal_id": "agent-a",
+      "tab_id": "tab-a",
+      "space_id": "s1",
+      "agent_status": "idle",
+      "agent_status_since": 100,
+      "hook_agent": "claude",
+      "agent_session": { "value": "sess-a" }
+    },
+    {
+      "terminal_id": "agent-b",
+      "tab_id": "tab-b",
+      "space_id": "s1",
+      "agent_status": "working",
+      "agent_status_since": 200,
+      "agent": "claude",
+      "agent_session": { "value": "sess-b" }
+    },
+    {
+      "terminal_id": "script",
+      "tab_id": "tab-script",
+      "space_id": "s1",
+      "agent_status": "working",
+      "agent_status_since": 300,
+      "agent": "claude",
+      "agent_session": { "value": "sess-script" }
+    },
+    {
+      "terminal_id": "plain-agent",
+      "tab_id": "tab-plain",
+      "space_id": "s2",
+      "agent_status": "idle",
+      "agent_status_since": 50,
+      "agent": "claude",
+      "agent_session": { "value": "sess-plain" }
+    }
+  ],
+  "runs": [
+    {
+      "run": "run-live",
+      "root": "/repo",
+      "host": { "poimen.terminal": "script" },
+      "started": "2026-11-07T12:50:00.000Z",
+      "updated": "2026-11-07T12:55:00.000Z",
+      "status": "running"
+    },
+    {
+      "run": "run-done",
+      "root": "/repo",
+      "host": { "poimen.terminal": "script" },
+      "started": "2026-11-07T12:00:00.000Z",
+      "updated": "2026-11-07T12:20:00.000Z",
+      "status": "finished",
+      "outcome": "succeeded"
+    }
+  ]
+}
