@@ -5,7 +5,30 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.68.0] — 2026-12-17
+
+### Documentation
+- **guide**: Describe the GitHub Agentic Workflows support and mark it experimental (#2112) (#2125)
+- **adr**: Define what poimen 1.0 promises (#2073) (#2099)
+- **adr**: Set the status of every ADR to what is built and decided (#2148) (#2151)
+- **adr**: Consolidate the scripts and runs ADRs and record the Flow and Events source order (#2144) (#2153)
+- **adr**: Consolidate the ADRs on agents started without asking: grant, worktree workers, other spaces (#2145) (#2154)
+- **adr**: Consolidate the early backend, console and GitHub views ADRs, with herdr as history (#2146) (#2155)
+- **adr**: 1.0 scope and release gate from own use (#2156)
+
+
+### Features
+- **runs**: Start, try and cancel gh-aw workflows on GitHub from poimen (#1892) (#2123)
+- **scripts**: Preview and apply the safe outputs of a local gh-aw run (#2111) (#2127)
+- **runs**: Tokens and cost per gh-aw workflow over a chosen period (#2114) (#2128)
+- **server**: Connect to a configured relay and serve paired devices (#1994) (#2116)
+
+
 ## [0.67.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v0.67.0 [skip ci]
+
 
 ### Features
 - **runs**: Show the gh-aw cloud runs of a repository in the Runs view (#1891) (#2117)
