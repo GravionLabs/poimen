@@ -17,5 +17,5 @@ Read the topic file before you touch its topic.
 
 Read the ADRs that bind your change before you make it; the topic files name those of one topic.
 
-- [ADR 0006](../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0042](../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
 - [ADR 0012](../adr/0012-mcp-server-for-agent-sessions.md): MCP server `poimen mcp`; writes outside the caller's space need a confirmation.

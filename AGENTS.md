@@ -59,8 +59,7 @@ Each area file names the ADRs of its area under `## Decisions` (all ADRs: `docs/
 These hold for every change:
 
 - Frontend: Angular 22 and helix-ui ([ADR 0001](docs/adr/0001-frontend-stack.md)).
-- Own backend `poimen-server`, the only one ([ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
-- One `poimen` binary; tabs and splits owned by the server, shared code in `poimen-core` ([ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
+- Own backend `poimen-server`, the only one; one `poimen` binary; tabs and splits owned by the server, shared code in `poimen-core` ([ADR 0042](docs/adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)).
 
 ## Verification
 

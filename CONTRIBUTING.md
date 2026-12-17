@@ -80,7 +80,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
                           and Copilot hooks)
 ```
 
-- **`poimen-server` is the only backend** ([ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
+- **`poimen-server` is the only backend** ([ADR 0042](docs/adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)).
   The release bundles it next to the app (`externalBin`).
   The protocol is in [docs/protocol.md](docs/protocol.md).
 - **Auto start.**
@@ -91,7 +91,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
   Every server event triggers a debounced re-read of the space, tab and terminal lists.
   `agent.status_changed` is applied right away.
 - **Where the views live.**
-  The GitHub tab: pull requests in `src-tauri/src/github_pulls.rs` (ADR 0005), issues in `src-tauri/src/github_issues.rs` and `src/app/github/issues*.ts`, milestones in `src-tauri/src/github_milestones.rs` and `src/app/github/milestones*.ts`, all under `src/app/github/`.
+  The GitHub tab: pull requests in `src-tauri/src/github_pulls.rs` (ADR 0042), issues in `src-tauri/src/github_issues.rs` and `src/app/github/issues*.ts`, milestones in `src-tauri/src/github_milestones.rs` and `src/app/github/milestones*.ts`, all under `src/app/github/`.
   The Runs tab: `src-tauri/src/deliver.rs` and `src/app/deliver/`.
   The layout resolver is `poimen_core::layout::resolve` and `space_layout::inputs`.
   The bundled color schemes with their values and licenses are in `src/app/themes/`.
@@ -104,7 +104,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
 | Part   | macOS                                  | Windows             | Linux                     |
 | ------ | -------------------------------------- | ------------------- | ------------------------- |
 | App    | `poimen.app/Contents/MacOS/poimen-app` | `poimen-app.exe`    | `/usr/bin/poimen-app`     |
-| CLI    | `poimen` ([ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)) | `poimen.exe` | `/usr/bin/poimen` |
+| CLI    | `poimen` ([ADR 0042](docs/adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)) | `poimen.exe` | `/usr/bin/poimen` |
 | Server | `poimen-server`                        | `poimen-server.exe` | `/usr/bin/poimen-server`  |
 
 The Cargo package of the app is `poimen-app` (library `poimen_lib`).

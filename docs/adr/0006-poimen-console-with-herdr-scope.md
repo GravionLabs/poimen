@@ -1,6 +1,6 @@
 # ADR 0006: poimen console with herdr scope next to the app
 
-- Status: Accepted (owner decision 2026-12-17)
+- Status: Superseded by [ADR 0042](0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)
 - Date: 2026-11-08
 - Issues: #172, Feature #170
 - Supersedes: [ADR 0003](0003-own-terminal-backend-without-herdr.md) (in part: the TUI and CLI exclusion and "the app owns layout")
