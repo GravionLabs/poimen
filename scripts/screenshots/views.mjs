@@ -309,6 +309,16 @@ export const VIEWS = [
     },
   },
   {
+    name: "agentic-workflows",
+    run: async (page) => {
+      await ready(page);
+      await openPane(page, "claude");
+      await terminalShows(page, "t1", "t2");
+      await button(page, "Scripts").click();
+      await page.getByText("issue-triage").first().waitFor();
+    },
+  },
+  {
     name: "github",
     run: async (page) => {
       await ready(page);
