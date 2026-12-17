@@ -190,6 +190,20 @@ describe("registered Backend pages", () => {
     await until(() => expect(host.querySelector("app-machines-page")).not.toBeNull());
   });
 
+  it("shows the needs-you labels comma-separated and writes the edited list", async () => {
+    const { host, until } = setup("agents");
+    const input = () => host.querySelector<HTMLInputElement>("input.needs-you-labels")!;
+    expect(input().value).toBe("needs-decision, interactive, release-test");
+    const calls: unknown[] = [];
+    tauri.answer("set_needs_you_labels", (args) => {
+      calls.push(args);
+      return null;
+    });
+    input().value = "ask, review,";
+    input().dispatchEvent(new Event("change"));
+    await until(() => expect(calls).toEqual([{ labels: ["ask", "review"] }]));
+  });
+
   it("shows a write error above the page and takes it away after a successful write", async () => {
     const { host, store, until } = setup("agents");
     const LABEL = "Keep the machine awake while agents work";
