@@ -1480,10 +1480,7 @@ mod tests {
     }
 
     fn gh_repo() -> crate::github::Repo {
-        crate::github::Repo {
-            owner: "o".into(),
-            name: "r".into(),
-        }
+        crate::github::Repo::github_com("o", "r")
     }
 
     #[test]

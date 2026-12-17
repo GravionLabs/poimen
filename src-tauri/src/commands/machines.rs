@@ -322,6 +322,7 @@ mod tests {
     #[test]
     fn remote_cleanup_sends_the_local_merged_pulls_and_maps_the_report_back() {
         let repo = github::Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "app".into(),
         };

@@ -208,6 +208,8 @@ pub struct Settings {
     /// The user's `github.agentActions` entries (merged over the defaults by `get_agent_actions`); not sent to the frontend.
     #[serde(skip)]
     pub agent_actions: Vec<crate::agent_actions::Spec>,
+    /// `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com.
+    pub github_hosts: Vec<String>,
     /// Saved prompts and commands (`snippets[]`, #1007); invalid entries are skipped with a warning.
     pub snippets: Vec<crate::snippets::Snippet>,
     /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
@@ -286,6 +288,7 @@ impl Default for Settings {
             harnesses: crate::harness::default_harnesses(),
             accounts: Vec::new(),
             agent_actions: Vec::new(),
+            github_hosts: Vec::new(),
             machines: Vec::new(),
             snippets: Vec::new(),
             repo_groups: Vec::new(),
@@ -327,20 +330,6 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
 /// `trustedProjects`: root to hash; entries that are not strings are skipped with a warning.
 fn resolve_trusted_projects(value: &Value, s: &mut Settings) {
     s.trusted_projects = parse_trusted_projects(value, &mut s.warnings);
-}
-
-/// `github.agentActions`: invalid entries and unknown harnesses warn and are skipped.
-fn resolve_github(value: &Value, s: &mut Settings) {
-    let Some(obj) = value.as_object() else {
-        s.warnings.push("github must be an object".into());
-        return;
-    };
-    if let Some(actions) = obj.get("agentActions") {
-        let at = "github.agentActions";
-        let parsed = crate::agent_actions::parse(actions, at, &mut s.warnings);
-        s.agent_actions =
-            crate::agent_actions::check_harnesses(parsed, &s.harnesses, at, &mut s.warnings);
-    }
 }
 
 /// Resolves the settings from the file contents. `read_ghostty` is only called when the
@@ -442,7 +431,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
         s.harnesses = crate::harness::resolve(value, &mut s.warnings);
     }
     if let Some(value) = root.get("github") {
-        resolve_github(value, &mut s);
+        crate::agent_settings::resolve_github(value, &mut s);
     }
     // `s.<field> = <parse>(<value of the key>, warnings)` for a key that is present.
     macro_rules! load {
@@ -623,6 +612,7 @@ pub fn load(home: &Path) -> Settings {
         }
     }
     s.home = Some(home.to_string_lossy().into_owned());
+    poimen_core::github_hosts::set(s.github_hosts.clone());
     s
 }
 

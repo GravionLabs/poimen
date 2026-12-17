@@ -170,6 +170,7 @@ fn the_detail_wire_shape_is_camel_case() {
 #[test]
 fn action_argv_per_action() {
     let r = Repo {
+        host: "github.com".into(),
         owner: "o".into(),
         name: "n".into(),
     };
@@ -210,6 +211,7 @@ fn action_argv_per_action() {
 #[test]
 fn request_changes_and_comment_need_a_body() {
     let r = Repo {
+        host: "github.com".into(),
         owner: "o".into(),
         name: "n".into(),
     };
@@ -220,6 +222,7 @@ fn request_changes_and_comment_need_a_body() {
 }
 fn repo() -> Repo {
     Repo {
+        host: "github.com".into(),
         owner: "o".into(),
         name: "n".into(),
     }

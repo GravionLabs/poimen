@@ -17,6 +17,8 @@ use serde_json::Value;
 
 use crate::gui_path;
 
+pub use crate::github_remote::{parse_remote, parse_remote_with};
+
 /// How long an answer is served without asking GitHub again.
 pub const CACHE_TTL: Duration = Duration::from_secs(30);
 
@@ -25,8 +27,21 @@ const GH_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Repo {
+    /// `github.com` or a configured GitHub Enterprise Server host, lowercase.
+    pub host: String,
     pub owner: String,
     pub name: String,
+}
+
+impl Repo {
+    /// A repository on github.com.
+    pub fn github_com(owner: &str, name: &str) -> Self {
+        Self {
+            host: "github.com".into(),
+            owner: owner.into(),
+            name: name.into(),
+        }
+    }
 }
 
 /// What the frontend gets when a call fails.
@@ -135,38 +150,6 @@ fn run_gh(args: &[String], input: Option<&str>) -> io::Result<Output> {
         code: status.code(),
         stdout: stdout.join().unwrap_or_default(),
         stderr: stderr.join().unwrap_or_default(),
-    })
-}
-
-/// `owner/name` of a GitHub remote URL; `None` for any other host.
-pub fn parse_remote(url: &str) -> Option<Repo> {
-    let url = url.trim();
-    let rest = if let Some(r) = url.strip_prefix("git@github.com:") {
-        r
-    } else {
-        let after = url
-            .strip_prefix("https://")
-            .or_else(|| url.strip_prefix("http://"))
-            .or_else(|| url.strip_prefix("ssh://"))
-            .or_else(|| url.strip_prefix("git://"))?;
-        let (authority, path) = after.split_once('/')?;
-        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-        if !host.eq_ignore_ascii_case("github.com") {
-            return None;
-        }
-        path
-    };
-    let rest = rest.trim_end_matches('/');
-    let rest = rest.strip_suffix(".git").unwrap_or(rest);
-    let (owner, name) = rest.split_once('/')?;
-    let valid = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    };
-    (valid(owner) && valid(name)).then(|| Repo {
-        owner: owner.to_owned(),
-        name: name.to_owned(),
     })
 }
 
@@ -820,6 +803,7 @@ mod tests {
 
     fn repo(o: &str, n: &str) -> Option<Repo> {
         Some(Repo {
+            host: "github.com".into(),
             owner: o.into(),
             name: n.into(),
         })
@@ -1114,6 +1098,7 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "mutate");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };
@@ -1140,6 +1125,7 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "mutate-in");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };
@@ -1180,6 +1166,7 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "mutate-err");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };
@@ -1252,6 +1239,7 @@ mod tests {
             out(0, &format!("HTTP/2.0 200 OK\r\n\r\n{body}"), "")
         };
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "r".into(),
         };
@@ -1297,6 +1285,7 @@ mod tests {
         )]);
         let (c, _dir) = cached(&f, "runs");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };
@@ -1336,6 +1325,7 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "logs");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };
@@ -1355,6 +1345,7 @@ mod tests {
         let f = fake(vec![out(0, none, "")]);
         let (c, _dir) = cached(&f, "nologs");
         let r = Repo {
+            host: "github.com".into(),
             owner: "o".into(),
             name: "n".into(),
         };

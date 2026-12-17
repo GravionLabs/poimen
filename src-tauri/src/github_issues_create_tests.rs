@@ -8,6 +8,7 @@ use std::io;
 
 fn repo() -> Repo {
     Repo {
+        host: "github.com".into(),
         owner: "o".into(),
         name: "n".into(),
     }

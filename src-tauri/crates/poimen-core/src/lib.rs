@@ -22,6 +22,8 @@ pub mod finished_worktree;
 pub mod gh_aw;
 pub mod git;
 pub mod github;
+pub mod github_hosts;
+pub mod github_remote;
 pub mod github_triggers;
 pub mod gui_path;
 pub mod harness;

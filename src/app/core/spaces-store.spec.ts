@@ -84,6 +84,21 @@ describe("SpacesStore", () => {
     await vi.waitFor(() => expect(store.appChannel()).toBe("rc"));
   });
 
+  it("reads that the build does not update itself", async () => {
+    tauri.answer("app_updates", () => false);
+    await store.start();
+    await vi.waitFor(() => expect(store.appUpdates()).toBe(false));
+  });
+
+  it("keeps updates on when the backend cannot say", async () => {
+    tauri.answer("app_updates", () => {
+      throw new Error("no command");
+    });
+    await store.start();
+    await store.refresh();
+    expect(store.appUpdates()).toBe(true);
+  });
+
   it("keeps the stable channel for an unknown or failing answer", async () => {
     tauri.answer("app_channel", () => {
       throw new Error("no command");

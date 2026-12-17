@@ -68,6 +68,7 @@ commands! {
     app {
         app::app_channel,
         quit::app_quit,
+        app::app_updates,
         app::app_version,
         server_auto_restart::auto_restart_server,
         app::backend_info,
@@ -233,6 +234,7 @@ commands! {
         settings::set_explorer_roots,
         settings_write::set_explorer_show_hidden,
         settings_write::set_file_links_open,
+        agent_settings::set_github_hosts,
         agent_settings::set_keep_awake,
         settings_write::set_layouts,
         settings_write::set_needs_you_labels,

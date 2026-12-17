@@ -48,6 +48,7 @@ export function createPoimenDemo(): DemoBackend {
   backend.fixed({
     app_version: "0.31.0",
     app_channel: "stable",
+    app_updates: true,
     ensure_backend: { state: "running", reason: null },
     backend_info: { version: "0.31.0", protocol: 1, supported: 1 },
     snapshot: SNAPSHOT,

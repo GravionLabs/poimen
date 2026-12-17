@@ -55,6 +55,23 @@
   }
 </ng-template>
 
+<ng-template #githubHostsField>
+  <hx-field
+    label="GitHub hosts"
+    hint="Host names of your GitHub Enterprise Server instances, separated by commas (ghe.example.com). github.com is always recognized."
+  >
+    <input
+      hx-input
+      size="small"
+      type="text"
+      class="github-hosts"
+      placeholder="ghe.example.com"
+      [value]="githubHostsText()"
+      (change)="setGithubHosts($event)"
+    />
+  </hx-field>
+</ng-template>
+
 <ng-template #hookTable>
   <div class="page-content">
     <table class="integrations" aria-label="Agent hooks and MCP">

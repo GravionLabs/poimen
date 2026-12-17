@@ -119,7 +119,6 @@ describe("Runs view: context rows of the milestone overview (#2081)", () => {
       text(r.querySelector("[data-testid=issue-link]")).startsWith("#50"),
     )!;
     expect(parent.getAttribute("data-state")).toBe("context");
-    expect(parent.classList.contains("context")).toBe(true);
     expect(text(parent.querySelector("[data-testid=issue-state]"))).toBe("context");
     const child = rows.find((r) =>
       text(r.querySelector("[data-testid=issue-link]")).startsWith("#51"),

@@ -79,6 +79,7 @@ describe("mode button", () => {
     connection: ConnectionState = { state: "connected" },
     schedules: ScheduleHint | null = null,
     transfer: string | null = null,
+    updates = true,
   ) => {
     const emitted: boolean[] = [];
     const serverClicks: string[] = [];
@@ -103,6 +104,7 @@ describe("mode button", () => {
       size = () => undefined;
       appVersion = () => null;
       channel = () => channel;
+      updates = () => updates;
       channelTitle = CHANNEL_TITLE;
       update = () => update;
       detailsOpen = signal(update.kind === "available" || update.kind === "error");
@@ -346,6 +348,28 @@ describe("mode button", () => {
     );
     expect(root.querySelector(".update-button")).toBeNull();
     expect(root.textContent).not.toContain("Check for updates");
+  });
+
+  it("hides the self-update in a stable build with updates off", () => {
+    const { root } = render(
+      "control",
+      null,
+      true,
+      null,
+      null,
+      { kind: "idle" },
+      "stable",
+      false,
+      0,
+      null,
+      0,
+      { state: "connected" },
+      null,
+      null,
+      false,
+    );
+    expect(root.textContent).not.toContain("Check for updates");
+    expect(root.querySelector("[data-testid=channel]")).toBeNull();
   });
 
   it("shows that the machine is kept awake only while it is", () => {

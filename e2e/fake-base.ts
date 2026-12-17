@@ -46,6 +46,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
   return {
     app_version: "0.0.0",
     app_channel: "stable",
+    app_updates: true,
     ensure_backend: { state: "running", reason: null },
     snapshot,
     get_settings: {},

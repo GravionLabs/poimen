@@ -119,6 +119,7 @@ describe("registered Backend pages", () => {
         ],
       ],
       ["Agent actions", ["custom:agent-actions"]],
+      ["GitHub Enterprise Server", ["custom:github-hosts"]],
       ["Supported agents", ["custom:agent-kinds"]],
     ]);
     expect(shape("notifications")).toEqual([["", ["custom:notifications"]]]);
@@ -180,7 +181,13 @@ describe("registered Backend pages", () => {
     expect(headings(host)).toEqual(["Server", "Terminal history", "Agent hooks and MCP"]);
     TestBed.inject(UiState).selectSettingsPage("agents");
     fixture.detectChanges();
-    expect(headings(host)).toEqual(["Harnesses", "Models", "Agent actions", "Supported agents"]);
+    expect(headings(host)).toEqual([
+      "Harnesses",
+      "Models",
+      "Agent actions",
+      "GitHub Enterprise Server",
+      "Supported agents",
+    ]);
   });
 
   it("renders the Notifications and Machines components in their pages", async () => {

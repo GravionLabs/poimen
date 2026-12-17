@@ -90,6 +90,8 @@ export class StatusBar {
   readonly appVersion = input<string | null>(null);
   /** The release channel of this build; `rc` shows the RC badge and hides the self-update (an RC never updates itself). */
   readonly channel = input<AppChannel>("stable");
+  /** Whether this build updates itself (`app_updates`); `false` hides the update block, as on rc. */
+  readonly updates = input(true);
   protected readonly channelTitle = CHANNEL_TITLE;
   readonly info = input<BackendInfo | null>(null);
   /** A notice such as a pane layout problem of a new space; empty hides it. */

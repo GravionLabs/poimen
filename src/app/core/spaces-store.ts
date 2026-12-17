@@ -85,6 +85,7 @@ export class SpacesStore {
   private readonly _appVersion = signal<string | null>(null);
   private readonly _awake = signal(false);
   private readonly _appChannel = signal<AppChannel>("stable");
+  private readonly _appUpdates = signal(true);
   private readonly _backend = signal<BackendStatus | null>(null);
 
   /**
@@ -143,6 +144,8 @@ export class SpacesStore {
   readonly appVersion = this._appVersion.asReadonly();
   /** The release channel of this build: `rc` for the side-by-side "Poimen RC" app, else `stable`. */
   readonly appChannel = this._appChannel.asReadonly();
+  /** Whether this build updates itself (`app_updates`); true until the backend says otherwise. */
+  readonly appUpdates = this._appUpdates.asReadonly();
   /** The server holds a sleep inhibitor while agents work (`agents.keepAwake`, #987). */
   readonly awake = this._awake.asReadonly();
   /** Why the server is not reachable; `null` while connected. */
@@ -428,6 +431,12 @@ export class SpacesStore {
       this._appChannel.set(channel === "rc" ? "rc" : "stable");
     } catch {
       // stays stable
+    }
+    try {
+      const updates = await this.bridge.invoke<boolean | undefined>("app_updates");
+      this._appUpdates.set(updates !== false);
+    } catch {
+      // stays on
     }
   }
 
