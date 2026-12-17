@@ -51,6 +51,24 @@ pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
     }
 }
 
+/// `github.hosts` and `github.agentActions`: invalid entries and unknown harnesses warn and are
+/// skipped.
+pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
+    let Some(obj) = value.as_object() else {
+        s.warnings.push("github must be an object".into());
+        return;
+    };
+    if let Some(hosts) = obj.get("hosts") {
+        s.github_hosts = poimen_core::github_hosts::parse(hosts, &mut s.warnings);
+    }
+    if let Some(actions) = obj.get("agentActions") {
+        let at = "github.agentActions";
+        let parsed = crate::agent_actions::parse(actions, at, &mut s.warnings);
+        s.agent_actions =
+            crate::agent_actions::check_harnesses(parsed, &s.harnesses, at, &mut s.warnings);
+    }
+}
+
 /// Writes only `agents.removeFinishedWorktrees` (#1556); the server reads it from the file itself.
 pub fn save_remove_finished_worktrees(home: &Path, on: bool) -> Result<(), String> {
     poimen_core::settings::save_with(home, |text| {
@@ -66,6 +84,26 @@ pub fn save_remove_finished_worktrees(home: &Path, on: bool) -> Result<(), Strin
 pub fn set_remove_finished_worktrees(on: bool) -> Result<(), String> {
     let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
     save_remove_finished_worktrees(&home, on)
+}
+
+/// Returns `text` with `github.hosts` set to `hosts`, touching nothing else.
+pub fn set_github_hosts_text(text: &str, hosts: &[String]) -> Result<String, String> {
+    let list = serde_json::to_string(hosts).map_err(|e| e.to_string())?;
+    poimen_core::settings::set_path_text(text, &["github", "hosts"], &list)
+}
+
+/// Writes only `github.hosts`; the settings watcher emits the change. A host name is lowercased,
+/// an invalid one is refused.
+#[tauri::command]
+pub fn set_github_hosts(hosts: Vec<String>) -> Result<(), String> {
+    let mut warnings = Vec::new();
+    let list = serde_json::json!(hosts);
+    let hosts = poimen_core::github_hosts::parse(&list, &mut warnings);
+    if let Some(w) = warnings.into_iter().next() {
+        return Err(w);
+    }
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| set_github_hosts_text(text, &hosts))
 }
 
 /// Returns `text` with `agents.keepAwake` set, touching nothing else.
@@ -179,6 +217,33 @@ mod tests {
         let path = poimen_core::settings::config_path(home.path());
         let text = std::fs::read_to_string(path).unwrap();
         assert!(!rows(&text).remove_finished_worktrees);
+    }
+
+    #[test]
+    fn github_hosts_default_empty_warn_when_invalid_and_are_written_alone() {
+        assert!(resolve(None, || None).github_hosts.is_empty());
+        let s = rows(r#"{"github":{"hosts":["GHE.example.com","bad host"]}}"#);
+        assert_eq!(s.github_hosts, ["ghe.example.com"]);
+        assert_eq!(s.warnings.len(), 1);
+        let out =
+            set_github_hosts_text("{\"theme\": \"dark\"}", &["ghe.example.com".into()]).unwrap();
+        let back = rows(&out);
+        assert_eq!(back.github_hosts, ["ghe.example.com"]);
+        assert_eq!(back.theme, "dark");
+    }
+
+    #[test]
+    fn github_hosts_are_imported_and_an_invalid_value_is_rejected() {
+        use crate::settings_transfer::{Mode, Scope, plan};
+        let obj = |v: serde_json::Value| v.as_object().unwrap().clone();
+        let file = obj(serde_json::json!({ "github": { "hosts": ["ghe.example.com"] } }));
+        let (p, after) = plan(&Default::default(), &file, Mode::Merge, Scope::All);
+        assert!(p.invalid.is_empty(), "{:?}", p.invalid);
+        assert_eq!(after["github"], file["github"]);
+        let bad = obj(serde_json::json!({ "github": { "hosts": "ghe.example.com" } }));
+        let (p, after) = plan(&Default::default(), &bad, Mode::Merge, Scope::All);
+        assert_eq!(p.invalid.len(), 1);
+        assert!(!after.contains_key("github"));
     }
 
     #[test]

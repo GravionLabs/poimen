@@ -10,7 +10,9 @@ Read before you touch the `gh` client, its cache or errors, or add a `gh` write.
 
 - All GitHub access goes through the client in `poimen-core`, so tokens stay with `gh`.
   Never log tokens or headers.
-- Only a GitHub `origin` remote makes a directory a GitHub repository.
+- Only a GitHub `origin` remote makes a directory a GitHub repository: github.com or a `github.hosts` entry.
+  The list is process-wide state (`github_hosts`), read from `config.json` on first use and set by the app's settings loader on every load;
+  the server and the console do not reread it while they run.
 - Reads are cached for 30 s, REST also with ETag revalidation on disk.
 - A write must go through `Client::mutate` or `mutate_input`: they clear the repository's caches whatever the outcome, and an answer in flight before the write is not cached.
 - Free text such as an issue body goes to `gh` on stdin, never as argv.
