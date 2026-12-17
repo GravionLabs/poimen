@@ -13,5 +13,6 @@ The contributor rules (branches, merge methods, versioning, what `release.yml` d
 ## Decisions
 
 - [ADR 0039](../adr/0039-what-poimen-1-0-promises.md): what 1.x keeps compatible and the gate for releasing 1.0.
+- [ADR 0042](../adr/0042-poimen-1-0-scope-and-release-gate-from-own-use.md): what 1.0 contains, the release gate from own use and the feature freeze (supersedes parts of ADR 0039).
 - [ADR 0013](../adr/0013-install-poimen-server-on-a-machine-from-the-app.md): install `poimen-server` on a machine from the app, confirmed and checksum verified.
 - [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts": the runner and its binary, shipped from a pinned tag.

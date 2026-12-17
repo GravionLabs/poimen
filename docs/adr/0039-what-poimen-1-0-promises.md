@@ -1,6 +1,6 @@
 # ADR 0039: What poimen 1.0 promises
 
-- Status: Accepted (owner decision 2026-12-17)
+- Status: Accepted (owner decision 2026-12-17); release gate, experimental items, "Not part of 1.0" and feature freeze superseded in part by [ADR 0042](0042-poimen-1-0-scope-and-release-gate-from-own-use.md)
 - Date: 2026-12-17
 - Issues: #2073, Feature #2069
 - Builds on: [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md) (server updates keep terminals), [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md) (built-in features and plugins)
