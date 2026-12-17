@@ -63,6 +63,21 @@
           </span>
           <time class="time" [attr.datetime]="entry.time">{{ timeOf(entry.time) }}</time>
         </button>
+        @if (entry.link; as link) {
+          <div class="fix">
+            <button
+              type="button"
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              data-testid="open-link"
+              (click)="openLink(entry)"
+            >
+              {{ link.label }}
+            </button>
+          </div>
+        }
         @if (entry.checks && !entry.checks.passed) {
           <div class="fix">
             <button

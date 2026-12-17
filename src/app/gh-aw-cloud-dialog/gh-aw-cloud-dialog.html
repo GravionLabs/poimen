@@ -1,0 +1,64 @@
+@if (cloud.ask(); as ask) {
+  <app-dialog-shell
+    size="sm"
+    [heading]="
+      ask.kind === 'run'
+        ? 'Run on GitHub?'
+        : ask.kind === 'trial'
+          ? 'Try in a scratch repository?'
+          : 'Cancel run?'
+    "
+    [alert]="true"
+    [cancelDefault]="true"
+    (cancelled)="cloud.dismiss()"
+  >
+    @switch (ask.kind) {
+      @case ("run") {
+        <p>
+          Runs the workflow <strong>{{ ask.workflow }}</strong> of <code>{{ ask.repo }}</code> on
+          GitHub Actions with the engine <strong>{{ ask.engine }}</strong
+          >.
+        </p>
+        <p>
+          The run uses GitHub Actions minutes and the API account of {{ ask.engine }}, which may
+          cost money.
+        </p>
+      }
+      @case ("trial") {
+        <p>
+          <code>gh aw trial</code> creates or reuses the trial repository
+          <code>{{ ask.trialRepo }}</code> in your account and runs the workflow
+          <strong>{{ ask.workflow }}</strong> of <code>{{ ask.repo }}</code> there with the engine
+          <strong>{{ ask.engine }}</strong
+          >. The repository stays after the trial.
+        </p>
+        <p>
+          The trial uses GitHub Actions minutes and the API account of {{ ask.engine }}, which may
+          cost money.
+        </p>
+      }
+      @case ("cancel") {
+        <p>
+          Cancels the run {{ ask.runId }} of <strong>{{ ask.workflow }}</strong> in
+          <code>{{ ask.repo }}</code> on GitHub Actions. Minutes and API usage up to now may still
+          cost money.
+        </p>
+      }
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        (click)="cloud.dismiss()"
+      >
+        {{ ask.kind === "cancel" ? "Keep running" : "Cancel" }}
+      </button>
+      <button type="button" hx-button class="confirm" (click)="cloud.confirm()">
+        {{ ask.kind === "run" ? "Run on GitHub" : ask.kind === "trial" ? "Try" : "Cancel run" }}
+      </button>
+    </div>
+  </app-dialog-shell>
+}

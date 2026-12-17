@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { GhAwCloud } from "../core/gh-aw-cloud";
 import { SettingsStore } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
@@ -182,7 +183,7 @@ describe("CloudRuns", () => {
 });
 
 describe("cloud runs in the Runs view", () => {
-  async function render(deliverEnabled: boolean) {
+  async function render(deliverEnabled: boolean, answer: CloudRunsResult = ANSWER) {
     setup([{ cwd: "/src/r" }], 60, () =>
       TestBed.overrideComponent(DeliverView, {
         set: {
@@ -193,6 +194,7 @@ describe("cloud runs in the Runs view", () => {
       }),
     );
     tauri.answer("get_settings", () => ({ deliverEnabled }));
+    tauri.answer("github_aw_runs", () => answer);
     await TestBed.inject(SettingsStore).start();
     await TestBed.inject(CloudRuns).poll();
     const fixture = TestBed.createComponent(DeliverView);
@@ -202,6 +204,20 @@ describe("cloud runs in the Runs view", () => {
   }
 
   const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim();
+
+  it("offers to cancel a run that is not finished, after a confirmation", async () => {
+    const [done] = ANSWER.repos[0]!.runs;
+    const running = { ...done!, id: 9, state: "running" as const, detail: null };
+    const repo = { ...ANSWER.repos[0]!, runs: [running, done!] };
+    const el = await render(false, { extensionMissing: false, repos: [repo] });
+    const [first, second] = [...el.querySelectorAll("[data-testid=cloud-run]")];
+    expect(second?.querySelector("[data-testid=cloud-cancel]")).toBeNull();
+    first?.querySelector<HTMLButtonElement>("[data-testid=cloud-cancel]")?.click();
+    const actions = TestBed.inject(GhAwCloud);
+    expect(tauri.calls("gh_aw_cloud_cancel")).toEqual([]);
+    await actions.confirm();
+    expect(tauri.calls("gh_aw_cloud_cancel")).toEqual([{ dir: "/src/r", runId: 9 }]);
+  });
 
   it("lists them as cloud runs with cost, safe outputs and the preview of a staged run", async () => {
     const el = await render(false);

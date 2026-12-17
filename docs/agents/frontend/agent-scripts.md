@@ -39,3 +39,8 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - Safe outputs: `script-run` puts `--mcp-config` and one `--allowedTools mcp__safeoutputs__<tool>` per declared output into `isolate_args` of `claude`: the runner copies those as they are (no placeholder expansion of the JSON) and adds them whatever the script lists; a definition without `isolate_args` gets none, so the runner still refuses it.
   The limits are checked by `poimen-server` when it keeps an item, not by the MCP process, so a restarted MCP process cannot reset a count.
   The items die with the server process; a remote run keeps the notice that it collects nothing.
+- "Run on GitHub" and "Try in a scratch repository" (`core/gh-aw-cloud.ts`, `gh_aw_cloud.rs`) run no local file, so the trust of a workflow is not asked for them; their confirmation is the consent.
+- A trial runs in a new directory below poimen's state directory: `gh aw trial` writes `trials/` into its working directory, which must not be the repository.
+  Outside a repository it needs `--logical-repo`, and its own directory holds only its result file.
+  It runs in a pane, not through `Client::mutate`, because gh-aw asks questions there (its own confirmation, the Actions settings of a new trial repository).
+- gh-aw takes the trigger context only from an issue URL: for a pull request the trial runs without it.

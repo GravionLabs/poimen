@@ -277,6 +277,38 @@
           Review schedule
         </button>
       }
+      @if (row.ghAw) {
+        <span [hx-tooltip]="cloudReason(row) ?? ''">
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            data-testid="run-github"
+            [attr.data-reason]="cloudReason(row)"
+            [disabled]="cloudReason(row) !== null"
+            (click)="runOnGitHub(row)"
+          >
+            Run on GitHub
+          </button>
+        </span>
+        <span [hx-tooltip]="trialReason() ?? ''">
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            data-testid="try-github"
+            [attr.data-reason]="trialReason()"
+            [disabled]="trialReason() !== null"
+            (click)="tryWorkflow(row)"
+          >
+            Try in a scratch repository
+          </button>
+        </span>
+      }
       <span [hx-tooltip]="runReason(row) ?? ''">
         <button
           type="button"

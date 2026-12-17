@@ -45,6 +45,8 @@ export interface ScriptRow {
   usesSelection: boolean;
   /** A gh-aw workflow of `.github/workflows/` (ADR 0038): runs with the place `workflows`, not edited here. */
   ghAw?: boolean;
+  /** A gh-aw workflow with its compiled lock file, which GitHub Actions runs. */
+  compiled?: boolean;
   /** What a local run of the workflow does not do: the library's warnings, then poimen's own. */
   notices?: readonly string[];
   /** The prompt reads `${{ github.* }}`: a run needs an issue or pull request. */

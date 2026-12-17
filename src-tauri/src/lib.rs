@@ -30,6 +30,7 @@ mod file_ops;
 mod file_preview;
 mod file_write;
 mod files;
+mod gh_aw_cloud;
 mod git_sync;
 mod github_aw_runs;
 mod github_branches;
