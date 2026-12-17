@@ -41,7 +41,7 @@ import {
   type RunFlowNode,
   type WorkerGraph,
 } from "../core/run-flow";
-import type { DeliverStatus } from "../deliver/deliver-status";
+import type { RunFlowInput } from "./run-events";
 import { TokenTotalsService } from "../core/token-totals";
 import { FLOW_NODE_HEIGHT, FLOW_NODE_WIDTH, layoutFlow } from "../core/flow-layout";
 import { Subagents, formatDuration } from "../core/transcripts";
@@ -56,13 +56,6 @@ const FIT_PADDING = 24;
  * no text, so a fast answer flashes nothing.
  */
 type WorkerState = "loading" | "ready" | "waiting" | "failed";
-
-interface RunInput {
-  status: DeliverStatus;
-  root: string;
-  tokens: string;
-  remote?: boolean;
-}
 
 /**
  * The Flow tab: the run of the agent as a graph (main agent, skill calls, subagents), laid out
@@ -93,8 +86,8 @@ export class FlowView {
    * A script's run (#1695): drawn instead of an agent's flow. `tokens` is the run's total text,
    * `remote` that its workers run on a machine.
    */
-  protected readonly shownRun = signal<RunInput | null>(null);
-  @Input() set run(value: RunInput | null) {
+  protected readonly shownRun = signal<RunFlowInput | null>(null);
+  @Input() set run(value: RunFlowInput | null) {
     this.shownRun.set(value);
   }
   /** A subagent node was clicked: show its transcript. */

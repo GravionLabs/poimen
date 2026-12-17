@@ -11,6 +11,8 @@ import {
   type Subject,
   type Tone,
 } from "../deliver/deliver-status";
+import { supportsFlow, type Terminal } from "../core/snapshot";
+import { compactTotal, type TokenTotals } from "../core/token-totals";
 
 /** A run offered to the Events tab. */
 export interface RunChoice {
@@ -183,6 +185,52 @@ export function selectRun(
     .filter((r) => runState(r.status, now) === "running")
     .sort((a, b) => updatedMs(b) - updatedMs(a) || newest(a, b));
   return running[0] ?? mine[0] ?? sorted[0];
+}
+
+/**
+ * The own run of `terminal` to draw instead of its agent's flow; `null` leaves the agent flow (or
+ * the empty text). The Flow tab of the panel and the editor Flow tab both ask here, so they cannot
+ * differ. A running run wins over a detected agent; an ended one stays until a newer run starts or,
+ * in an agent terminal, the agent's status changed after the run ended.
+ */
+export function ownRunFlow(
+  terminal: Terminal,
+  runs: readonly RunChoice[],
+  now: number,
+): RunChoice | null {
+  const run = selectRun(runs, terminal.terminal_id, null, now);
+  if (!run || !isRunOf(run, terminal.terminal_id)) return null;
+  if (!supportsFlow(terminal) || runState(run.status, now) === "running") return run;
+  return (terminal.agent_status_since ?? 0) > updatedMs(run) ? null : run;
+}
+
+/** Whether the script of `run` runs in the terminal `terminalId`. */
+export const isRunOf = (run: RunChoice, terminalId: string): boolean =>
+  run.status.host["poimen.terminal"] === terminalId;
+
+/** What the Flow view draws a run from. */
+export interface RunFlowInput {
+  status: DeliverStatus;
+  root: string;
+  /** The run's token total as text; empty without one. */
+  tokens: string;
+  /** The workers run on a machine. */
+  remote?: boolean;
+}
+
+export function runFlowInput(
+  run: RunChoice,
+  cards: readonly DeliverCard[],
+  tokensOf: (card: DeliverCard) => TokenTotals | null,
+): RunFlowInput {
+  const card = cards.find((c) => cardKey(c) === run.key);
+  const totals = card ? tokensOf(card) : null;
+  return {
+    status: run.status,
+    root: run.root,
+    tokens: totals ? `${compactTotal(totals)} tokens` : "",
+    remote: card?.machine !== undefined,
+  };
 }
 
 /** `text` cut to `max` characters with an ellipsis. */
