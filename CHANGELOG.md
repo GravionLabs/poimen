@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.65.1] — 2026-12-17
+
+### Bug Fixes
+- **flow**: A script's run graph is replaced by the Claude session that runs inside the pane (#2068) (#2101)
+
+
 ## [0.65.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v0.65.0 [skip ci]
+
 
 ### Features
 - **github**: Run gh against the host of the repository (#2082) (#2094)
