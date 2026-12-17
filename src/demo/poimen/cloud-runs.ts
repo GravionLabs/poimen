@@ -1,5 +1,8 @@
 import { HOME } from "./data";
 
+/** An ISO time `minutes` before now, so the demo runs fall into every period of the chooser. */
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 /** The gh-aw runs on GitHub Actions of the Runs view (`github_aw_runs`). */
 export const CLOUD_RUNS = {
   extensionMissing: false,
@@ -18,7 +21,7 @@ export const CLOUD_RUNS = {
           event: "issue_comment",
           actor: "octocat",
           state: "running",
-          startedAt: "2026-11-21T09:58:00Z",
+          startedAt: minutesAgo(2),
           durationSecs: null,
           url: "https://github.com/acme/poimen/actions/runs/2",
           detail: null,
@@ -31,7 +34,7 @@ export const CLOUD_RUNS = {
           event: "schedule",
           actor: "octocat",
           state: "success",
-          startedAt: "2026-11-21T06:00:00Z",
+          startedAt: minutesAgo(240),
           durationSecs: 312,
           url: "https://github.com/acme/poimen/actions/runs/1",
           detail: {
