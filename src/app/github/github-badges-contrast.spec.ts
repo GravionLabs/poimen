@@ -21,14 +21,14 @@ describe.each(["poimen-light", "poimen-dark", "dracula", "one-light", "tokyo-nig
     const t = deriveTokens(scheme);
 
     // Tones as the CSS resolves them: --h-primary-color, muted text, and the ANSI colors
-    // (--term-ansi-2 success, -1 danger, -3 warning, -5 epic).
+    // (--term-ansi-2 success, -1 danger, -3 warning, -5 accent).
     const tones: Record<string, string> = {
       primary: t["--h-primary-color"],
       muted: t["--h-text-muted-color"],
       success: t["--term-ansi-2"],
       danger: t["--term-ansi-1"],
       warning: t["--term-ansi-3"],
-      epic: t["--term-ansi-5"],
+      accent: t["--term-ansi-5"],
     };
 
     it.each(Object.keys(tones))("keeps AA for the label on a %s tint", (tone) => {

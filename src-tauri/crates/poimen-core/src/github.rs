@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::gui_path;
+use crate::leading_labels::LeadingLabel;
 
 pub use crate::github_remote::{parse_remote, parse_remote_with};
 pub use crate::github_runner::{Output, Runner, SystemRunner, is_github_com};
@@ -486,29 +487,20 @@ const PAGE_SIZE: usize = 100;
 pub struct OpenIssue {
     pub number: u64,
     pub title: String,
-    /// `epic`, `feature`, `pbi` or `bug`; `None` when neither label nor title prefix says one.
+    /// The leading label (`github.leadingLabels`); `None` when no label of the issue is listed.
     pub level: Option<String>,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub url: String,
 }
 
-/// The level of an issue: its `epic`/`feature`/`pbi`/`bug` label, else a `[Epic]`... title prefix.
-pub fn level_of(labels: &[String], title: &str) -> Option<&'static str> {
-    const LEVELS: [&str; 4] = ["epic", "feature", "pbi", "bug"];
-    for level in LEVELS {
-        if labels.iter().any(|l| l.eq_ignore_ascii_case(level)) {
-            return Some(level);
-        }
-    }
-    let rest = title.trim_start().strip_prefix('[')?;
-    let (tag, _) = rest.split_once(']')?;
-    LEVELS.into_iter().find(|l| tag.eq_ignore_ascii_case(l))
-}
-
 /// The issues of one `repos/{o}/{r}/issues` page (pull requests and entries without a number or
-/// title skipped) and the number of entries on the page, pull requests included.
-pub fn parse_open_issues(body: &str) -> Result<(Vec<OpenIssue>, usize), GhError> {
+/// title skipped) and the number of entries on the page, pull requests included; `leading` gives
+/// the level.
+pub fn parse_open_issues(
+    body: &str,
+    leading: &[LeadingLabel],
+) -> Result<(Vec<OpenIssue>, usize), GhError> {
     let other = |m: String| GhError::Other { message: m };
     let value: Value =
         serde_json::from_str(body).map_err(|e| other(format!("unexpected GitHub answer: {e}")))?;
@@ -532,7 +524,7 @@ pub fn parse_open_issues(body: &str) -> Result<(Vec<OpenIssue>, usize), GhError>
             let labels = names(&i["labels"], "name");
             Some(OpenIssue {
                 number: i["number"].as_u64()?,
-                level: level_of(&labels, &title).map(str::to_owned),
+                level: crate::leading_labels::leading(&labels, leading).map(|l| l.name.clone()),
                 title,
                 labels,
                 assignees: names(&i["assignees"], "login"),
@@ -544,14 +536,18 @@ pub fn parse_open_issues(body: &str) -> Result<(Vec<OpenIssue>, usize), GhError>
 }
 
 /// Open issues of `repo` (REST pages of 100 through the cached `rest`), up to `OPEN_ISSUES_LIMIT`.
-pub fn open_issues<R: Runner>(client: &Client<R>, repo: &Repo) -> Result<Vec<OpenIssue>, GhError> {
+pub fn open_issues<R: Runner>(
+    client: &Client<R>,
+    repo: &Repo,
+    leading: &[LeadingLabel],
+) -> Result<Vec<OpenIssue>, GhError> {
     let mut all = Vec::new();
     for page in 1..=OPEN_ISSUES_LIMIT / PAGE_SIZE {
         let path = format!(
             "repos/{}/{}/issues?state=open&per_page={PAGE_SIZE}&page={page}",
             repo.owner, repo.name
         );
-        let (issues, raw) = parse_open_issues(&client.rest(&repo.host, &path)?)?;
+        let (issues, raw) = parse_open_issues(&client.rest(&repo.host, &path)?, leading)?;
         all.extend(issues);
         if raw < PAGE_SIZE {
             break;
@@ -679,6 +675,7 @@ pub fn failed_logs<R: Runner>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::leading_labels::defaults;
     use crate::test_dir::TestDir;
     use serde_json::json;
     use std::cell::{Cell, RefCell};
@@ -1165,20 +1162,8 @@ mod tests {
     const OPEN_ISSUES: &str = include_str!("../fixtures/github-open-issues.json");
 
     #[test]
-    fn levels_come_from_labels_then_title_prefix() {
-        let l = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        assert_eq!(level_of(&l(&["Bug", "x"]), "t"), Some("bug"));
-        assert_eq!(level_of(&l(&["pbi"]), "[Epic] t"), Some("pbi"));
-        assert_eq!(level_of(&[], " [Epic] Big"), Some("epic"));
-        assert_eq!(level_of(&[], "[feature] f"), Some("feature"));
-        assert_eq!(level_of(&[], "[Other] x"), None);
-        assert_eq!(level_of(&[], "plain [bug]"), None);
-        assert_eq!(level_of(&[], "[Epic"), None);
-    }
-
-    #[test]
     fn open_issues_parse_without_pull_requests() {
-        let (issues, raw) = parse_open_issues(OPEN_ISSUES).unwrap();
+        let (issues, raw) = parse_open_issues(OPEN_ISSUES, &defaults()).unwrap();
         assert_eq!(raw, 4);
         assert_eq!(
             issues.iter().map(|i| i.number).collect::<Vec<_>>(),
@@ -1188,18 +1173,28 @@ mod tests {
         assert_eq!(issues[0].labels, vec!["pbi", "needs-refinement"]);
         assert_eq!(issues[0].assignees, vec!["octo"]);
         assert_eq!(issues[0].url, "https://github.com/o/r/issues/12");
-        assert_eq!(issues[1].level.as_deref(), Some("epic"));
-        assert_eq!(issues[2].level, None);
+        // A `[Epic]` title prefix without the label is no level.
+        assert_eq!(
+            (issues[1].level.as_ref(), issues[2].level.as_ref()),
+            (None, None)
+        );
+        let docs = vec![LeadingLabel {
+            name: "Docs".into(),
+            tone: "neutral".into(),
+        }];
+        let (issues, _) = parse_open_issues(OPEN_ISSUES, &docs).unwrap();
+        let levels: Vec<_> = issues.iter().map(|i| i.level.as_deref()).collect();
+        assert_eq!(levels, [None, None, Some("Docs")]);
     }
 
     #[test]
     fn open_issues_reject_unexpected_answers() {
         assert!(matches!(
-            parse_open_issues("{\"message\":\"x\"}"),
+            parse_open_issues("{\"message\":\"x\"}", &[]),
             Err(GhError::Other { .. })
         ));
-        assert!(parse_open_issues("nope").is_err());
-        assert_eq!(parse_open_issues("[]").unwrap(), (vec![], 0));
+        assert!(parse_open_issues("nope", &[]).is_err());
+        assert_eq!(parse_open_issues("[]", &[]).unwrap(), (vec![], 0));
     }
 
     #[test]
@@ -1218,7 +1213,7 @@ mod tests {
         };
         let f = fake(vec![page(1, 100), page(101, 40)]);
         let (client, _dir) = cached(&f, "open-issues");
-        assert_eq!(open_issues(&client, &r).unwrap().len(), 140);
+        assert_eq!(open_issues(&client, &r, &[]).unwrap().len(), 140);
         let calls = f.calls.borrow();
         assert_eq!(calls.len(), 2);
         assert!(calls[1][2].ends_with("issues?state=open&per_page=100&page=2"));
@@ -1226,11 +1221,11 @@ mod tests {
 
         let f = fake(vec![page(1, 100), page(101, 100), page(201, 100)]);
         let (client, _dir2) = cached(&f, "open-issues-full");
-        assert_eq!(open_issues(&client, &r).unwrap().len(), 300);
+        assert_eq!(open_issues(&client, &r, &[]).unwrap().len(), 300);
         assert_eq!(f.calls.borrow().len(), 3);
         let f = fake(vec![out(1, "", "gh: command failed: HTTP 404")]);
         let (c, _dir3) = cached(&f, "open-issues-err");
-        assert!(open_issues(&c, &r).is_err());
+        assert!(open_issues(&c, &r, &[]).is_err());
     }
 
     #[test]

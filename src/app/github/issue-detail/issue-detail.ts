@@ -8,10 +8,9 @@ import {
   ISSUE_ACTION_LABELS,
   canEditIssue,
   issueKey,
-  issueLevel,
-  levelBadge,
   type ClosingPr,
 } from "../issues";
+import { leadingLabel } from "../leading-labels";
 import { renderMarkdown } from "../markdown";
 import { GithubPulls, errorText, isGithubUrl } from "../pulls";
 import { IssueTasks } from "../issue-task";
@@ -40,7 +39,6 @@ export class IssueDetailPane {
   private readonly pulls = inject(GithubPulls);
   private readonly ui = inject(UiState);
   protected readonly isGithubUrl = isGithubUrl;
-  protected readonly levelBadge = levelBadge;
   protected readonly body = computed(() => renderMarkdown(this.issues.detail()?.body ?? ""));
   protected readonly canEdit = canEditIssue;
   protected readonly actionLabels = ISSUE_ACTION_LABELS;
@@ -53,11 +51,20 @@ export class IssueDetailPane {
   protected readonly agentActions = inject(AgentActions);
   protected readonly runs = inject(AgentRuns);
 
+  /** The root of the open issue's repository, null while unknown. */
+  private readonly root = computed(() => {
+    const key = this.issues.detailKey();
+    const repo = key === null ? null : key.slice(0, key.lastIndexOf("#"));
+    return (this.issues.result() ?? []).find((r) => r.repo === repo)?.root ?? null;
+  });
+
   /** The issue the agent actions run on (as the list knows it). */
   protected readonly targets = computed<ActionTarget[]>(() => {
     const sel = this.issues.detailIssue();
-    const root = (this.issues.result() ?? []).find((r) => r.repo === sel?.repo)?.root;
-    return sel && root ? [issueTarget(sel.repo, root, sel.issue)] : [];
+    const root = this.root();
+    return sel && root
+      ? [issueTarget(sel.repo, root, sel.issue, this.issues.leading.of(root))]
+      : [];
   });
   protected readonly offered = computed(() => this.agentActions.offered(this.targets()));
   protected readonly issueTasks = inject(IssueTasks);
@@ -85,9 +92,10 @@ export class IssueDetailPane {
         number: Number(key.slice(key.lastIndexOf("#") + 1)),
         title: "",
         url: "",
-        level: null,
+        lead: null,
       };
-    return { repo, number: src.number, title: src.title, url: src.url, level: issueLevel(src) };
+    const lead = leadingLabel(src.labels, this.issues.leading.of(this.root() ?? ""));
+    return { repo, number: src.number, title: src.title, url: src.url, lead };
   });
 
   /** Selects a sub-issue or the parent: its detail opens in this pane. */

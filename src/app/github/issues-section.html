@@ -33,7 +33,7 @@
           size="small"
           ariaLabel="Level"
           [class.app-filter-set]="!!issues.level()"
-          [options]="levelOptions"
+          [options]="levelOptions()"
           [value]="issues.level() ?? ''"
           (valueChange)="setLevel($event)"
         />
@@ -230,9 +230,9 @@
               } @else {
                 <span class="twisty"></span>
               }
-              <span class="badge badge-level-{{ row.node.level }}" data-testid="level">{{
-                levelBadge(row.node.level).label
-              }}</span>
+              @if (row.node.lead; as lead) {
+                <span class="badge badge-{{ lead.tone }}" data-testid="level">{{ lead.name }}</span>
+              }
               <span class="nr">#{{ i.number }}</span>
               <span class="title" [title]="i.title">{{ i.title }}</span>
               @if (runs.badge(tree.repo, i.number); as run) {
@@ -250,13 +250,13 @@
                   {{ run.text }}
                 </button>
               }
-              @for (l of labelChips(i); track l) {
+              @for (l of labelChips(i, row.node.lead); track l) {
                 <span class="chip" data-testid="chip">{{ l }}</span>
               }
               @for (a of i.assignees; track a) {
                 <span class="assignee" data-testid="assignee">&#64;{{ a }}</span>
               }
-              @if (progress(row.node.level, i); as p) {
+              @if (progress(row.node.lead, i); as p) {
                 <span class="progress" data-testid="progress" [title]="p.percent + '% done'">
                   <span class="hint">{{ p.done }}/{{ p.total }}</span>
                   <hx-progress-bar

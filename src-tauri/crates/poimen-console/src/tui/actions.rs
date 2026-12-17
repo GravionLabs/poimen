@@ -61,7 +61,8 @@ pub fn open_issues<R: github::Runner>(
     let root = poimen_core::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());
     let repo = github::repo_of(Path::new(&root))
         .ok_or_else(|| format!("{root} has no GitHub repository as origin"))?;
-    github::open_issues(client, &repo).map_err(|e| gh_text(&e))
+    let leading = poimen_core::leading_labels::for_root(&root, std::env::home_dir().as_deref());
+    github::open_issues(client, &repo, &leading).map_err(|e| gh_text(&e))
 }
 
 pub fn prompt_of(request: &TrustRequired) -> TrustPrompt {

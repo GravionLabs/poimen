@@ -1,6 +1,7 @@
 // The answers of the demo backend (#1109): the commands the screenshot views call, from `data.ts`.
 // A command that is not answered here fails the run with its name (`kit/backend.ts`).
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
+import { DEFAULT_LEADING_LABELS } from "../../app/github/leading-labels";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import {
   BRANCH_PULL,
@@ -78,6 +79,7 @@ export function createPoimenDemo(): DemoBackend {
     get_harnesses: HARNESSES,
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
+    github_leading_labels: DEFAULT_LEADING_LABELS,
     agent_grants: { grants: [] },
     get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
     remote_files_send: [],

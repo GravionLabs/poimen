@@ -1,42 +1,30 @@
-/** The level and tree model of issues: pure helpers, split from issues.ts for its line limit. */
+/** The tree model of issues: pure helpers, split from issues.ts for its line limit. */
 import type { Issue } from "./issues";
+import { DEFAULT_LEADING_LABELS, leadingLabel, type LeadingLabel } from "./leading-labels";
 
-export type Level = "epic" | "feature" | "pbi" | "bug" | "other";
-
-export const LEVELS: readonly Level[] = ["epic", "feature", "pbi", "bug", "other"];
-
-/** The level of an issue: its `epic`/`feature`/`pbi`/`bug` label, else a `[Epic]`... title prefix. */
-export function issueLevel(issue: Pick<Issue, "labels" | "title">): Level {
-  const labels = issue.labels.map((l) => l.toLowerCase());
-  for (const level of LEVELS.slice(0, 4)) if (labels.includes(level)) return level;
-  const prefix = /^\s*\[(epic|feature|pbi|bug)\]/i.exec(issue.title);
-  return prefix ? (prefix[1].toLowerCase() as Level) : "other";
+/** The title prefix of a leading label (`[Feature] `), empty for none. */
+export function levelPrefix(level: string | null): string {
+  return level ? `[${level[0].toUpperCase()}${level.slice(1)}] ` : "";
 }
 
-/** The level a sub-issue of `parent` gets: Epic gets Feature, Feature gets PBI, else none. */
-export function childLevel(parent: Level): Level | null {
-  return parent === "epic" ? "feature" : parent === "feature" ? "pbi" : null;
-}
-
-/** The title prefix of a level (`[Feature] `), empty for none. */
-export function levelPrefix(level: Level | null): string {
-  return level === null || level === "other" ? "" : `[${level[0].toUpperCase()}${level.slice(1)}] `;
-}
-
-/** An issue in the tree. */
+/** An issue in the tree; `lead` is its leading label (the badge), null without one. */
 export interface IssueNode {
   issue: Issue;
-  level: Level;
+  lead: LeadingLabel | null;
   children: IssueNode[];
 }
 
 /**
- * The tree of one repository from the `parent` links. A parent that is missing (closed, or not
- * read), in another repository or the issue itself does not count: the issue becomes a root. Issues
- * on a parent cycle become roots too, so every issue shows up exactly once. Siblings are ordered by
- * number.
+ * The tree of one repository from the native `parent` links only; labels never decide the nesting.
+ * A parent that is missing (closed, or not read), in another repository or the issue itself does
+ * not count: the issue becomes a root. Issues on a parent cycle become roots too, so every issue
+ * shows up exactly once. Siblings are ordered by number. `leading` gives each node its badge.
  */
-export function buildTree(repo: string, issues: readonly Issue[]): IssueNode[] {
+export function buildTree(
+  repo: string,
+  issues: readonly Issue[],
+  leading: readonly LeadingLabel[] = DEFAULT_LEADING_LABELS,
+): IssueNode[] {
   const byNumber = new Map(issues.map((i) => [i.number, i]));
   const parentOf = new Map<number, number>();
   for (const i of issues) {
@@ -59,7 +47,10 @@ export function buildTree(repo: string, issues: readonly Issue[]): IssueNode[] {
   }
   for (const number of onCycle) parentOf.delete(number);
   const nodes = new Map<number, IssueNode>(
-    issues.map((i) => [i.number, { issue: i, level: issueLevel(i), children: [] }]),
+    issues.map((i) => [
+      i.number,
+      { issue: i, lead: leadingLabel(i.labels, leading), children: [] },
+    ]),
   );
   const roots: IssueNode[] = [];
   for (const [number, node] of nodes) {
@@ -74,7 +65,8 @@ export function buildTree(repo: string, issues: readonly Issue[]): IssueNode[] {
 
 export interface IssueFilter {
   label: string | null;
-  level: Level | null;
+  /** Name of the leading label the issues must have. */
+  level: string | null;
   assignee: string | null;
   /** Title of the milestone the issues must belong to. */
   milestone: string | null;
@@ -92,7 +84,7 @@ export const NO_ISSUE_FILTER: IssueFilter = {
 function matches(node: IssueNode, f: IssueFilter): boolean {
   const i = node.issue;
   if (f.label && !i.labels.some((l) => l.toLowerCase() === f.label!.toLowerCase())) return false;
-  if (f.level && node.level !== f.level) return false;
+  if (f.level && node.lead?.name.toLowerCase() !== f.level.toLowerCase()) return false;
   if (f.assignee && !i.assignees.some((a) => a.toLowerCase() === f.assignee!.toLowerCase())) {
     return false;
   }
@@ -110,21 +102,18 @@ export function filterTree(roots: readonly IssueNode[], f: IssueFilter): IssueNo
   return roots.flatMap((r) => walk(r) ?? []);
 }
 
-/** The labels shown as chips: all but the level labels, which the level badge stands for. */
-export function labelChips(issue: Pick<Issue, "labels">): string[] {
-  return issue.labels.filter((l) => !LEVELS.includes(l.toLowerCase() as Level));
-}
-
-/** The level as a badge; the tone picks the color of the level in the stylesheet. */
-export function levelBadge(level: Level): { label: string; tone: Level } {
-  return { label: level, tone: level };
+/** The labels shown as chips: all but the leading label, which the badge stands for. */
+export function labelChips(issue: Pick<Issue, "labels">, lead: LeadingLabel | null): string[] {
+  const name = lead?.name.toLowerCase();
+  return issue.labels.filter((l) => l.toLowerCase() !== name);
 }
 
 /** Sub-issue progress of an epic or feature: `done/total` and a percentage. */
 export function issueProgress(
-  level: Level,
+  lead: LeadingLabel | null,
   issue: Pick<Issue, "subTotal" | "subCompleted">,
 ): { done: number; total: number; percent: number } | null {
+  const level = lead?.name.toLowerCase();
   if ((level !== "epic" && level !== "feature") || issue.subTotal <= 0) return null;
   const done = Math.min(issue.subCompleted, issue.subTotal);
   return {
