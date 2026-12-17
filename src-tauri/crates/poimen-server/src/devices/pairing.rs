@@ -4,7 +4,8 @@
 //!
 //! An offer is taken by the first handshake that names it, whatever its outcome. A pending
 //! device is only held in memory and has no access: it is in `devices.json`, and so may open a
-//! session, only after the user confirms.
+//! session, only after the user confirms. It waits until its offer's end, as the clients that
+//! show the offer give up then; a later confirm finds nothing.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -24,7 +25,61 @@ use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed};
 #[derive(Default)]
 pub(crate) struct Pairing {
     offers: Mutex<OfferBook>,
-    pending: Mutex<HashMap<String, PairingRequest>>,
+    pending: Mutex<Pending<PairingRequest>>,
+}
+
+/// What waits for the user, by offer id, each until the end of its offer (epoch ms).
+struct Pending<T> {
+    held: HashMap<String, (T, u64)>,
+}
+
+impl<T> Default for Pending<T> {
+    fn default() -> Self {
+        Self {
+            held: HashMap::new(),
+        }
+    }
+}
+
+impl<T> Pending<T> {
+    fn hold(&mut self, offer_id: String, value: T, until: u64) {
+        self.held.insert(offer_id, (value, until));
+    }
+
+    /// Removes the entry of `offer_id`; `None` when there is none or its offer has ended.
+    fn take(&mut self, offer_id: &str, now: u64) -> Option<T> {
+        let (value, until) = self.held.remove(offer_id)?;
+        (now < until).then_some(value)
+    }
+
+    /// Removes the entries whose offer has ended and returns their offer ids.
+    fn drop_ended(&mut self, now: u64) -> Vec<String> {
+        let ended: Vec<String> = self
+            .held
+            .iter()
+            .filter(|(_, (_, until))| now >= *until)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &ended {
+            self.held.remove(id);
+        }
+        ended
+    }
+}
+
+/// Drops the pending devices whose offer has ended and tells the clients that show them.
+fn drop_ended(shared: &Shared, now: u64) {
+    let ended = lock(&shared.devices.pairing.pending).drop_ended(now);
+    for offer_id in ended {
+        shared.log(
+            "devices",
+            &format!("pairing {offer_id} dropped: its offer ended"),
+        );
+        shared.publish(Event::DevicePairResolved {
+            offer_id,
+            device_id: None,
+        });
+    }
 }
 
 /// `device.pair.start` and `device.pair.confirm`; local-only, as every `device.*`.
@@ -52,8 +107,10 @@ fn start(shared: &Shared, p: &DevicePairStart) -> ApiResult {
         shared.log("devices", &format!("server key unavailable: {e}"));
         (ErrorCode::Internal, "the server key is unavailable".into())
     })?;
+    let now = now_millis();
+    drop_ended(shared, now);
     let offer = lock(&shared.devices.pairing.offers)
-        .issue(relay_url, key.public(), now_millis())
+        .issue(relay_url, key.public(), now)
         .map_err(|e| (ErrorCode::Internal, format!("no offer: {e}")))?;
     // The URI holds the secret: it goes to the answer only, never to the log.
     shared.log(
@@ -71,34 +128,54 @@ fn start(shared: &Shared, p: &DevicePairStart) -> ApiResult {
 
 fn confirm(shared: &Shared, p: &DevicePairConfirm) -> ApiResult {
     let devices = &shared.devices;
-    let mut pending = lock(&devices.pairing.pending);
-    let request = pending
-        .remove(&p.offer_id)
-        .ok_or_else(|| not_found("pairing", &p.offer_id))?;
-    let device = if p.accept {
-        let device = devices
-            .add(&request.device_name, request.device_key)
-            .map_err(|e| match e.kind() {
-                std::io::ErrorKind::AlreadyExists => (ErrorCode::Conflict, e.to_string()),
-                _ => write_failed(shared, &e),
-            })?;
-        shared.log(
-            "devices",
-            &format!(
-                "paired {} ({}) by offer {}",
-                device.id, device.name, p.offer_id
-            ),
-        );
-        Some(device)
-    } else {
-        shared.log("devices", &format!("pairing {} dropped", p.offer_id));
-        None
+    let now = now_millis();
+    drop_ended(shared, now);
+    let Some(request) = lock(&devices.pairing.pending).take(&p.offer_id, now) else {
+        // No device waits yet: a reject withdraws the open offer, so no handshake can use it.
+        if !p.accept && lock(&devices.pairing.offers).withdraw(&p.offer_id) {
+            shared.log(
+                "devices",
+                &format!("pairing offer {} withdrawn", p.offer_id),
+            );
+            resolved(shared, &p.offer_id, None);
+            return Ok(json!(DevicePairConfirmResult { device: None }));
+        }
+        return Err(not_found("pairing", &p.offer_id));
     };
+    if !p.accept {
+        shared.log("devices", &format!("pairing {} dropped", p.offer_id));
+        resolved(shared, &p.offer_id, None);
+        return Ok(json!(DevicePairConfirmResult { device: None }));
+    }
+    let added = devices.add(&request.device_name, request.device_key);
+    // The request is gone either way: a failed add is not tried again, so the clients that show
+    // it drop it as well.
+    let device = added.as_ref().ok();
+    resolved(shared, &p.offer_id, device.map(|d| d.id.clone()));
+    let device = added.map_err(|e| {
+        shared.log("devices", &format!("pairing {} failed: {e}", p.offer_id));
+        match e.kind() {
+            std::io::ErrorKind::AlreadyExists => (ErrorCode::Conflict, e.to_string()),
+            _ => write_failed(shared, &e),
+        }
+    })?;
+    shared.log(
+        "devices",
+        &format!(
+            "paired {} ({}) by offer {}",
+            device.id, device.name, p.offer_id
+        ),
+    );
+    Ok(json!(DevicePairConfirmResult {
+        device: Some(device)
+    }))
+}
+
+fn resolved(shared: &Shared, offer_id: &str, device_id: Option<String>) {
     shared.publish(Event::DevicePairResolved {
-        offer_id: p.offer_id.clone(),
-        device_id: device.as_ref().map(|d| d.id.clone()),
+        offer_id: offer_id.to_string(),
+        device_id,
     });
-    Ok(json!(DevicePairConfirmResult { device }))
 }
 
 impl DeviceLink {
@@ -112,12 +189,18 @@ impl DeviceLink {
         let shared = &self.shared;
         let key = shared.devices.server_key()?;
         let book = &shared.devices.pairing.offers;
-        let result = pair_as_server(stream, &key, |id| lock(book).take(id, now_millis()));
+        let mut until = 0;
+        let result = pair_as_server(stream, &key, |id| {
+            let mut book = lock(book);
+            until = book.expires_at(id).unwrap_or(0);
+            book.take(id, now_millis())
+        });
         let request = result.inspect_err(|e| {
             shared.log("devices", &format!("pairing handshake failed: {e}"));
         })?;
+        drop_ended(shared, now_millis());
         let mut pending = lock(&shared.devices.pairing.pending);
-        pending.insert(request.offer_id.clone(), request.clone());
+        pending.hold(request.offer_id.clone(), request.clone(), until);
         shared.log(
             "devices",
             &format!("pairing {} waits for confirmation", request.offer_id),
@@ -128,5 +211,31 @@ impl DeviceLink {
             check_code: request.check_code.to_string(),
         });
         Ok(request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Pending;
+
+    #[test]
+    fn a_pending_entry_waits_until_its_offer_ends() {
+        let mut pending = Pending::default();
+        pending.hold("pair-a".into(), "Pixel", 1000);
+        assert_eq!(pending.take("pair-a", 999), Some("Pixel"));
+        assert_eq!(pending.take("pair-a", 999), None);
+        pending.hold("pair-b".into(), "Pixel", 1000);
+        assert_eq!(pending.take("pair-b", 1000), None);
+        assert_eq!(pending.take("pair-b", 1), None);
+    }
+
+    #[test]
+    fn the_entries_of_ended_offers_are_dropped() {
+        let mut pending = Pending::default();
+        pending.hold("pair-a".into(), "Pixel", 1000);
+        pending.hold("pair-b".into(), "iPhone", 2000);
+        assert_eq!(pending.drop_ended(999), Vec::<String>::new());
+        assert_eq!(pending.drop_ended(1000), vec!["pair-a".to_string()]);
+        assert_eq!(pending.take("pair-b", 1500), Some("iPhone"));
     }
 }

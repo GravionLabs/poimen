@@ -3,7 +3,9 @@
 //! and keeps it while the agent stays `blocked`. An answer names that id and one of its choices,
 //! and the server types the one key that selects it: a digit for a choice of the agent's own menu,
 //! `1` or Esc for a permission request. The text of a choice is never typed, so no choice can
-//! become a shell command, a slash command or other keys.
+//! become a shell command, a slash command or other keys. The key is typed only while the screen
+//! shows the dialog of the question (`claude::dialog`): a lost report of a queued dialog would
+//! leave the question on another one (#2060).
 
 use poimen_protocol::{
     ALLOW_ONCE, AgentAnswer, AgentAnswerResult, AgentInfo, AgentQuestion, AnswerRefusal, DENY,
@@ -124,8 +126,9 @@ pub(crate) fn valid_question(q: &ReportedQuestion) -> bool {
 
 /// `agent.answer`: `invalid_params` for a choice with control or format characters, `not_allowed`
 /// for a permission request from a device without `allow_approvals`, `{answered: false, refused}`
-/// for a question that is not open or a terminal that had input since it was asked, and
-/// `invalid_params` for a choice the question does not offer; all of them without writing.
+/// for a question that is not open, a terminal that had input since it was asked or a screen
+/// that does not show its dialog (which closes it, #2060), and `invalid_params` for a choice the
+/// question does not offer; all of them without writing.
 /// Otherwise the key of the choice is written and the question is closed: one answer each.
 pub(super) fn agent_answer(shared: &Shared, role: &Role, p: AgentAnswer) -> ApiResult {
     if p.choice
@@ -175,6 +178,17 @@ pub(super) fn agent_answer(shared: &Shared, role: &Role, p: AgentAnswer) -> ApiR
         // screen may show another dialog than the one the question names.
         if unsent_input(entry, question.asked_at) {
             return refused(AnswerRefusal::Draft);
+        }
+        // A lost report of a queued dialog is invisible (#2060): the screen must show the dialog
+        // the question names, else the question is closed.
+        let (rows, cols) = entry.stream.screen_text();
+        if !crate::claude::dialog::dialog_shows(&rows, cols, question) {
+            if let Some(agent) = entry.info.agent.as_mut() {
+                agent.question = None;
+            }
+            shared.publish(agent_event(&p.terminal_id, entry.info.agent.as_ref()));
+            shared.persist(&inner);
+            return refused(AnswerRefusal::Stale);
         }
         let writer = input::running_host(entry, &p.terminal_id)?.writer();
         entry.last_input_ms = Some(now_millis());
