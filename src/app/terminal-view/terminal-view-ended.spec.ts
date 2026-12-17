@@ -11,7 +11,7 @@ import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { TerminalStreamService } from "../core/terminal-stream";
 
-const fake = vi.hoisted(() => ({ selection: "" }));
+const fake = vi.hoisted(() => ({ selection: "", wheelHandlers: 0 }));
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
@@ -24,7 +24,9 @@ vi.mock("@xterm/xterm", () => ({
     open() {}
     registerLinkProvider() {}
     onData() {}
-    attachCustomWheelEventHandler() {}
+    attachCustomWheelEventHandler() {
+      fake.wheelHandlers += 1;
+    }
     attachCustomKeyEventHandler() {}
     focus() {}
     getSelection() {
@@ -152,5 +154,14 @@ describe("TerminalView of an ended terminal (#1233)", () => {
     fixture.detectChanges();
     expect(menu.defaultPrevented).toBe(true);
     expect(fixture.nativeElement.querySelector("app-context-menu")).not.toBeNull();
+  });
+});
+
+describe("TerminalView wheel (#504)", () => {
+  it("registers no wheel handler, so xterm.js scrolls its buffer without a selection", async () => {
+    // A handler that returns false makes xterm.js skip its own scrolling, which the emulated streams rely on.
+    fake.wheelHandlers = 0;
+    await setup();
+    expect(fake.wheelHandlers).toBe(0);
   });
 });
