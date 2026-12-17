@@ -91,6 +91,15 @@ pub fn set_needs_you_labels(labels: Vec<String>) -> Result<(), String> {
     })
 }
 
+/// Writes only `runs.cloudPollSeconds`; the settings watcher emits the change.
+#[tauri::command]
+pub fn set_cloud_poll_seconds(seconds: u64) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        crate::settings::runs_setting::set_cloud_poll_text(text, seconds)
+    })
+}
+
 /// Writes only `repoColors` (the color mark per repository, #1433) after validating it.
 #[tauri::command]
 pub fn set_repo_colors(colors: serde_json::Value) -> Result<(), String> {

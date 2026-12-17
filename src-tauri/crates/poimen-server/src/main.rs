@@ -8,7 +8,7 @@ use std::process::ExitCode;
 mod script_run;
 
 use poimen_server::{
-    Config, Server, StartError, claude, claude_hold, hook, integration, report, stdio,
+    Config, Server, StartError, claude, claude_hold, hook, integration, report, safe_outputs, stdio,
 };
 
 const HELP: &str = "\
@@ -18,8 +18,10 @@ usage:
   poimen-server stdio                bridge stdin/stdout to the running server (started if absent)
   poimen-server --help, -h           print this usage
   poimen-server report tokens|clear|agent|limits
-  poimen-server script-run <file> --expect-sha256=<hash> --dir=<dir> --event-file=<file> [--input=<k>=<v>]
+  poimen-server script-run <file> --expect-sha256=<hash> --dir=<dir> [--event-file=<file>] [--run=<id>] [--input=<k>=<v>]
                                      run a gh-aw workflow on an issue or pull request
+  poimen-server safe-outputs --run=<id> --dir=<dir> --socket=<path>
+                                     the MCP server of a run's safe outputs (started by script-run)
   poimen-server hook claude
   poimen-server hook claude-hold     wait while the account is at its pause threshold
   poimen-server hook copilot <event>
@@ -45,7 +47,7 @@ fn mode(args: &[String]) -> Mode {
         Some("--version") => Mode::Version,
         Some("--help" | "-h") => Mode::Help,
         Some("stdio") if args.len() == 1 => Mode::Stdio,
-        Some("hook" | "report" | "integration" | "script-run") => Mode::Subcommand,
+        Some("hook" | "report" | "integration" | "script-run" | "safe-outputs") => Mode::Subcommand,
         Some(_) => Mode::Unknown,
     }
 }
@@ -103,6 +105,7 @@ fn subcommand(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("script-run") => ExitCode::from(script_run::run(&args[1..])),
+        Some("safe-outputs") => ExitCode::from(safe_outputs::run(&args[1..])),
         Some("report") => ExitCode::from(report::run(
             &args[1..],
             claude::terminal_id_from_env(),
@@ -187,7 +190,13 @@ mod tests {
 
     #[test]
     fn known_subcommands_are_dispatched() {
-        for sub in ["hook", "report", "integration"] {
+        for sub in [
+            "hook",
+            "report",
+            "integration",
+            "script-run",
+            "safe-outputs",
+        ] {
             assert_eq!(mode(&args(&[sub, "x"])), Mode::Subcommand, "{sub}");
         }
     }

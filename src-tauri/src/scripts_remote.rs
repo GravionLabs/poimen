@@ -332,6 +332,8 @@ pub async fn scripts_remote_run(
                     terminal_id: format!("{machine}::{terminal}"),
                     name,
                     schedule_error,
+                    // A remote run gets no safe-output tools (#1889).
+                    run: None,
                 })
             }
         }

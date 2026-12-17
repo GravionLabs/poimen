@@ -203,6 +203,7 @@ describe("parseSettings", () => {
       paneEditorPlacement: "beside",
       fileLinksOpen: "external",
       needsYouLabels: ["needs-decision", "interactive", "release-test"],
+      cloudPollSeconds: 60,
       home: "/Users/x",
       warnings: ["w"],
     });
@@ -236,6 +237,13 @@ describe("parseSettings", () => {
     expect(parseSettings({ removeFinishedWorktrees: false }).removeFinishedWorktrees).toBe(false);
     expect(parseSettings({ keepAwake: true }).keepAwake).toBe(true);
     expect(parseSettings({ keepAwake: "yes" }).keepAwake).toBe(false);
+  });
+
+  it("reads the cloud run interval, at least 30 s, else the default of 60", () => {
+    expect(parseSettings({}).cloudPollSeconds).toBe(60);
+    expect(parseSettings({ cloudPollSeconds: 120 }).cloudPollSeconds).toBe(120);
+    expect(parseSettings({ cloudPollSeconds: 5 }).cloudPollSeconds).toBe(30);
+    expect(parseSettings({ cloudPollSeconds: "90" }).cloudPollSeconds).toBe(60);
   });
 
   it("reads the needs-you labels and defaults to the three of the Runs view (#2081)", () => {

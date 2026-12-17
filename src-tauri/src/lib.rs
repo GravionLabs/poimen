@@ -31,6 +31,7 @@ mod file_preview;
 mod file_write;
 mod files;
 mod git_sync;
+mod github_aw_runs;
 mod github_branches;
 mod github_issues;
 mod github_milestones;
@@ -131,6 +132,9 @@ async fn on_routed<T: Send + 'static>(
 
 type GithubClient = std::sync::Arc<github::Client<github::SystemRunner>>;
 
+/// The audits of finished gh-aw runs (ADR 0038), one cache per app.
+type AwDetails = std::sync::Arc<poimen_core::gh_aw_runs::Details>;
+
 /// The `az` client of Azure DevOps (ADR 0030): one per app, so its 30 s cache is shared.
 type AzureClient =
     std::sync::Arc<poimen_core::azure_devops::Client<poimen_core::azure_devops::SystemRunner>>;
@@ -185,6 +189,18 @@ pub fn run() {
                 .unwrap_or_else(|| {
                     std::env::temp_dir()
                         .join(poimen_client::protocol::CHANNEL.named("poimen-github"))
+                }),
+        )))
+        .manage::<AwDetails>(std::sync::Arc::new(poimen_core::gh_aw_runs::Details::new(
+            home_dir()
+                .map(|h| {
+                    poimen_core::settings::config_dir(&h)
+                        .join("cache")
+                        .join("gh-aw-runs")
+                })
+                .unwrap_or_else(|| {
+                    std::env::temp_dir()
+                        .join(poimen_client::protocol::CHANNEL.named("poimen-gh-aw-runs"))
                 }),
         )))
         .manage::<AzureClient>(std::sync::Arc::new(

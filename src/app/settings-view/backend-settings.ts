@@ -46,6 +46,7 @@ export interface BackendTemplates {
   readonly historyLimit: TemplateRef<unknown>;
   readonly worktreeLimit: TemplateRef<unknown>;
   readonly needsYouLabels: TemplateRef<unknown>;
+  readonly cloudPoll: TemplateRef<unknown>;
   readonly hooks: TemplateRef<unknown>;
   readonly harnesses: TemplateRef<unknown>;
   readonly models: TemplateRef<unknown>;
@@ -236,6 +237,7 @@ export function backendPages(
           () => templates().worktreeLimit,
         ),
         custom("needs-you-labels", ["Needs-you labels"], () => templates().needsYouLabels),
+        custom("cloud-poll", ["Cloud run interval"], () => templates().cloudPoll),
         {
           id: "remove-worktrees",
           kind: "toggle",
@@ -352,6 +354,8 @@ export class BackendSettings {
   private historyLimitTemplate!: TemplateRef<unknown>;
   @ViewChild("worktreeLimitField", { static: true })
   private worktreeLimitTemplate!: TemplateRef<unknown>;
+  @ViewChild("cloudPollField", { static: true })
+  private cloudPollTemplate!: TemplateRef<unknown>;
   @ViewChild("needsYouLabelsField", { static: true })
   private needsYouLabelsTemplate!: TemplateRef<unknown>;
   @ViewChild("githubHostsField", { static: true })
@@ -495,6 +499,7 @@ export class BackendSettings {
       historyLimit: this.historyLimitTemplate,
       worktreeLimit: this.worktreeLimitTemplate,
       needsYouLabels: this.needsYouLabelsTemplate,
+      cloudPoll: this.cloudPollTemplate,
       hooks: this.hooksTemplate,
       harnesses: this.harnessesTemplate,
       models: this.modelsTemplate,
@@ -527,6 +532,14 @@ export class BackendSettings {
     void this.worktreeRule.setLimit(Number(input.value)).then((ok) => {
       if (!ok) input.value = String(this.worktreeRule.rule().limit);
     });
+  }
+
+  /** Writes the interval; anything below the minimum is raised to it. */
+  protected setCloudPollSeconds(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    void this.store
+      .setCloudPollSeconds(Number(input.value))
+      .then(() => (input.value = String(this.settings().cloudPollSeconds)));
   }
 
   protected needsYouLabelsText(): string {
