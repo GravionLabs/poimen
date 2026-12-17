@@ -79,7 +79,8 @@ impl Fixture {
 }
 
 fn client(gh: &Gh) -> Client<&Gh> {
-    Client::new(gh, std::env::temp_dir().join("poimen-gh-aw-cloud-none"))
+    // A path that cannot be created: these calls cache nothing.
+    Client::new(gh, PathBuf::from("/dev/null/no-cache"))
 }
 
 fn ghe() -> Repo {

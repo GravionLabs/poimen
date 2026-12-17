@@ -56,7 +56,13 @@
       >
         {{ ask.kind === "cancel" ? "Keep running" : "Cancel" }}
       </button>
-      <button type="button" hx-button class="confirm" (click)="cloud.confirm()">
+      <button
+        type="button"
+        hx-button
+        class="confirm"
+        [severity]="ask.kind === 'cancel' ? 'danger' : 'primary'"
+        (click)="cloud.confirm()"
+      >
         {{ ask.kind === "run" ? "Run on GitHub" : ask.kind === "trial" ? "Try" : "Cancel run" }}
       </button>
     </div>

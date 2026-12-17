@@ -584,6 +584,7 @@ export function scriptList(project: boolean) {
             description: "Suggests labels for an issue",
             trust: "trusted",
             ghAw: true,
+            compiled: true,
             needsEvent: true,
             pullRefusal:
               "${{ github.event.issue.number }} has no value: the run is for a pull request",
