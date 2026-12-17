@@ -96,13 +96,14 @@ describe("milestone issues", () => {
     feature,
     issue(12, { labels: ["bug"], state: "CLOSED", prs: [pr("MERGED", 55)] }),
     issue(14, { milestone: "M015" }),
-    issue(15, { labels: ["epic"], milestone: "M015" }),
+    issue(15, { labels: ["epic"] }),
     issue(9, { labels: ["pbi", "needs-decision"] }),
   ];
 
   it("lists PBIs and Bugs of the milestone, a Feature with its sub-issues as a group", () => {
     const rows = milestoneIssues(list, "M014.1 Runs view", none);
-    expect(rows.map((r) => r.issue.number)).toEqual([9, 10, 12, 13]);
+    // An Epic in the milestone is no longer dropped (#2081: every issue of the milestone is shown).
+    expect(rows.map((r) => r.issue.number)).toEqual([9, 10, 12, 13, 15]);
     expect(rows[1]!.children.map((c) => c.issue.number)).toEqual([11]);
     expect(rows[2]!.pr).toEqual({ number: 55, url: expect.stringContaining("/pull/55") });
   });
@@ -113,10 +114,10 @@ describe("milestone issues", () => {
       "in-progress": 0,
       "needs-you": 1,
       blocked: 0,
-      next: 2,
+      next: 3,
       done: 1,
     });
-    expect(nextIssues(rows)).toEqual([11, 13]);
+    expect(nextIssues(rows)).toEqual([11, 13, 15]);
   });
 });
 
