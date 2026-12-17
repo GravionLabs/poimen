@@ -2,6 +2,7 @@ import type { Glance } from "./agent-glance";
 import { agentName } from "./backend";
 import { paneKindIcon, paneKindLabel } from "./pane-kind";
 import { plainText } from "./plain-text";
+import type { CloudRepo, CloudRun, CloudState } from "../deliver/cloud-runs";
 import {
   flowSession,
   rowName,
@@ -62,6 +63,8 @@ export function enteredAt(pane: Terminal): number {
 
 /** One card of the board. */
 export interface BoardCard {
+  /** Tells a card of a pane from a {@link CloudCard}. */
+  cloud?: false;
   paneId: string;
   lane: BoardLane;
   /** The name of the pane. */
@@ -100,6 +103,99 @@ export interface BoardCard {
   silentSince?: number;
   /** The last report of the agent, from which the stale text counts (the mark comes `silentAfter` later). */
   reportedAt?: number;
+}
+
+/**
+ * A gh-aw run on GitHub Actions (ADR 0038). It is no pane: it has no terminal and no seen state,
+ * so it has a `key` of its own where a pane card has its `paneId`.
+ */
+export interface CloudCard {
+  cloud: true;
+  /** `cloud:<host>/<owner>/<repo>#<run-id>`. */
+  key: string;
+  lane: BoardLane;
+  workflow: string;
+  repository: string;
+  /** `owner/name`, for the search. */
+  fullName: string;
+  /** The event that started the run, e.g. `schedule`. */
+  trigger: string;
+  actor: string;
+  state: CloudState;
+  machine: "local";
+  url: string;
+  enteredAt: number;
+}
+
+export type LaneCard = BoardCard | CloudCard;
+
+/** How long a finished cloud run stays in Done. */
+export const CLOUD_DONE_MS = 24 * 60 * 60_000;
+
+/**
+ * The lane of a cloud run: running is Working, failed is Needs you, any other finished run is Done
+ * for 24 h after its end. A queued run and an older finished run have none.
+ */
+export function cloudLane(run: CloudRun, now: number): BoardLane | undefined {
+  if (run.state === "running") return "working";
+  if (run.state === "failure") return "needs";
+  if (run.state === "queued") return undefined;
+  return now - cloudEnteredAt(run) <= CLOUD_DONE_MS ? "done" : undefined;
+}
+
+/** When the run entered its lane (epoch ms): its start while running, else its end. */
+export function cloudEnteredAt(run: CloudRun): number {
+  const started = Date.parse(run.startedAt) || 0;
+  return run.state === "running" ? started : started + (run.durationSecs ?? 0) * 1000;
+}
+
+/**
+ * The cards of the cloud runs. A repository is named like on the cards of its panes (the directory
+ * of the clone, so one chip covers both); without a space at its root, by its name on GitHub.
+ */
+export function cloudCards(
+  repos: readonly CloudRepo[],
+  nodes: readonly SpaceNode[],
+  now: number,
+): CloudCard[] {
+  return repos.flatMap((repo) => {
+    const node = nodes.find((n) => n.workspace.cwd === repo.root);
+    const repository =
+      repositoryName(node?.repo?.common_dir) ?? repo.name.split("/").at(-1) ?? repo.name;
+    return repo.runs.flatMap((run): CloudCard[] => {
+      const lane = cloudLane(run, now);
+      if (!lane) return [];
+      return [
+        {
+          cloud: true,
+          key: `cloud:${repo.key}#${run.id}`,
+          lane,
+          workflow: run.workflow,
+          repository,
+          fullName: repo.name,
+          trigger: run.event,
+          actor: run.actor,
+          state: run.state,
+          machine: "local",
+          url: run.url,
+          enteredAt: cloudEnteredAt(run),
+        },
+      ];
+    });
+  });
+}
+
+/** The lanes with the cloud cards among the pane cards, newest entry first. */
+export function withCloudCards(
+  lanes: Record<BoardLane, BoardCard[]>,
+  cards: readonly CloudCard[],
+): Record<BoardLane, LaneCard[]> {
+  return Object.fromEntries(
+    BOARD_LANES.map((l) => [
+      l,
+      [...lanes[l], ...cards.filter((c) => c.lane === l)].sort((a, b) => b.enteredAt - a.enteredAt),
+    ]),
+  ) as Record<BoardLane, LaneCard[]>;
 }
 
 /** What the card shows of a pane besides its snapshot: the repository and the pull request. */
@@ -241,46 +337,56 @@ export function filtering(filter: BoardFilter): boolean {
  * name, last prompt, last answer, last message, question or `#<pr>`, and the card is in one of the
  * chosen spaces, repositories and machines (a chip group that is empty does not filter).
  */
-export function matchesFilter(card: BoardCard, filter: BoardFilter): boolean {
-  if (filter.spaces.length && !filter.spaces.includes(card.spaceName)) return false;
+export function matchesFilter(card: LaneCard, filter: BoardFilter): boolean {
+  // A cloud run is in no space, so a space chip hides it.
+  if (filter.spaces.length && (card.cloud || !filter.spaces.includes(card.spaceName))) return false;
   if (filter.repos.length && !filter.repos.includes(card.repository ?? "")) return false;
   if (filter.machines.length && !filter.machines.includes(card.machine)) return false;
   const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = [
-    card.spaceName,
-    card.repository,
-    card.agent,
-    card.name,
-    card.prompt,
-    card.answer,
-    card.message,
-    card.question,
-    card.pr ? `#${card.pr.number}` : "",
-  ]
+  const hay = (
+    card.cloud
+      ? [card.fullName, card.repository, card.workflow, card.trigger, card.actor, card.state]
+      : [
+          card.spaceName,
+          card.repository,
+          card.agent,
+          card.name,
+          card.prompt,
+          card.answer,
+          card.message,
+          card.question,
+          card.pr ? `#${card.pr.number}` : "",
+        ]
+  )
     .join("\n")
     .toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
 /** The lanes with only the cards that pass `filter`. */
-export function filterLanes(
-  lanes: Record<BoardLane, BoardCard[]>,
+export function filterLanes<T extends LaneCard>(
+  lanes: Record<BoardLane, T[]>,
   filter: BoardFilter,
-): Record<BoardLane, BoardCard[]> {
+): Record<BoardLane, T[]> {
   if (!filtering(filter)) return lanes;
   return Object.fromEntries(
     BOARD_LANES.map((l) => [l, lanes[l].filter((c) => matchesFilter(c, filter))]),
-  ) as Record<BoardLane, BoardCard[]>;
+  ) as Record<BoardLane, T[]>;
 }
 
 /** The values a chip group offers: those of all cards plus the chosen ones, sorted. */
 export function chipValues(
-  lanes: Record<BoardLane, readonly BoardCard[]>,
+  lanes: Record<BoardLane, readonly LaneCard[]>,
   key: "spaceName" | "repository" | "machine",
   chosen: readonly string[],
 ): string[] {
   const values = new Set(chosen);
-  for (const l of BOARD_LANES) for (const c of lanes[l]) if (c[key]) values.add(c[key]);
+  for (const l of BOARD_LANES) {
+    for (const card of lanes[l]) {
+      const value = key === "spaceName" ? (card.cloud ? undefined : card.spaceName) : card[key];
+      if (value) values.add(value);
+    }
+  }
   return [...values].sort((a, b) => a.localeCompare(b));
 }
