@@ -1,6 +1,7 @@
 # ADR 0031: Accounts per agent provider
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
+- Not built: Codex accounts (CODEX_HOME); Feature #2150.
 - Date: 2026-12-06
 - Issues: #1350, Feature #1349; implementation #1351 and #1602
 - Relates to: [ADR 0005](0005-github-views-and-agent-harnesses.md) (no stored token), [ADR 0008](0008-remote-machines-over-ssh.md) (no stored secret), [ADR 0014](0014-hibernate-idle-agents.md) (resume of a session), [ADR 0030](0030-azure-devops-access-and-source-roots.md) (the same "the CLI holds the login" rule)

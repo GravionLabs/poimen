@@ -1,6 +1,6 @@
 # ADR 0013: Install poimen-server on a machine from the app after a confirmation
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-17
 - Issues: #864, Feature #718
 - Builds on: [ADR 0008](0008-remote-machines-over-ssh.md), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)

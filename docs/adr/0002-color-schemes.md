@@ -1,6 +1,6 @@
 # 0002: Color schemes
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Context: PBI #111
 
 ## Context

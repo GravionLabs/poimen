@@ -1,6 +1,6 @@
 # ADR 0034: Starts in another space without asking behind a setting
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-12-06
 - Issues: #1769
 - Supersedes in part: [ADR 0012](0012-mcp-server-for-agent-sessions.md) ("Permissions": a start into another space asks per call, "there is no always": not once the user turned the setting on)
