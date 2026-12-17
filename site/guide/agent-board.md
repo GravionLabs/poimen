@@ -27,6 +27,20 @@ A terminal gets a card once its agent has reported through its hooks, see [Statu
 
 A done agent moves from **Done** to **Idle** once you look at it: open its card, or look at its tab while it is done. Its next turn puts it back. Within a lane the newest card is on top.
 
+## Cloud runs
+
+The [agentic workflows](https://github.github.com/gh-aw/) (gh-aw) of the repositories with a space on this computer have a card per run on GitHub Actions, marked **cloud**. This is experimental.
+
+| Lane | Holds |
+|---|---|
+| **Working** | Running runs |
+| **Needs you** | Failed runs |
+| **Done** | Other finished runs of the last 24 hours |
+
+A cloud card shows the workflow, repository, trigger, actor and state. A click opens the run on GitHub in your browser; it has no terminal. The search and the **Repository** and **Machine** (`local`) chips apply to it; with a **Space** chip chosen it is hidden.
+
+When a run you saw unfinished fails, or finishes and has created a pull request, you get an entry in the notifications and the sound. Click the entry to open the run or the pull request. The pull request is only known with the `gh aw` extension installed (`gh extension install github/gh-aw`).
+
 ## What a card shows
 
 - The agent's icon and the name of its terminal, in bold while it changed and nobody looked. A done card that ended with a warning says **with a warning**.
