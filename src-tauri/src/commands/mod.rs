@@ -68,6 +68,7 @@ commands! {
     app {
         app::app_channel,
         quit::app_quit,
+        app::app_updates,
         app::app_version,
         server_auto_restart::auto_restart_server,
         app::backend_info,

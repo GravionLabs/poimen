@@ -146,7 +146,7 @@ export class DevicesSettings {
       const device = await this.store.confirm(accept);
       if (device) this.paired.set(`${name} is paired.`);
     } catch (e) {
-      this.pairError.set(errorText(e));
+      this.pairError.set(`${name || "The phone"} is not paired: ${errorText(e)}`);
     } finally {
       this.answering.set(false);
     }

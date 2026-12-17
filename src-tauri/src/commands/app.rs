@@ -73,3 +73,10 @@ pub(crate) fn app_version(app: AppHandle) -> String {
 pub(crate) fn app_channel() -> poimen_client::protocol::Channel {
     poimen_client::protocol::CHANNEL
 }
+
+/// Whether this build updates itself (stable channel and `POIMEN_UPDATES` not `off`); the frontend
+/// hides **Check for updates** when it does not.
+#[tauri::command]
+pub(crate) fn app_updates() -> bool {
+    crate::updater::enabled_here()
+}

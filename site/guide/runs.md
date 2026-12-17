@@ -34,6 +34,22 @@ The dialog shows the target (`deliver-loop M016` for a milestone, `deliver-loop 
 - While a loop runs for the repository (or one you just started has not written its run yet) a second start is refused with *Show run*.
 - Only spaces on this Mac: a space on a machine has no such action.
 
+## Report your own runs
+
+A script or loop that is not one of the GravionLabs skills shows in the Runs view when it writes agent events. The format is public: the [agent-events](https://github.com/GravionLabs/agent-events/tree/v0.4.0) spec at tag `v0.4.0`, whose run state is described by its [run-state schema](https://github.com/GravionLabs/agent-events/blob/v0.4.0/schema/v0/run-state.schema.json). poimen reads version `"v": 1` only; a line of another version is skipped and reported.
+
+- **Where**: write `<run>.jsonl`, one run per file, one JSON object per line with `seq` counting from 1, into the event directory: `AGENT_EVENTS_DIR` when set, else the default described above. A terminal poimen starts already has `AGENT_EVENTS_DIR` set.
+- **Which pane**: a run started in a poimen terminal is linked to it by `host["poimen.terminal"]` of its `run.started`, taken from `POIMEN_TERMINAL_ID`, which poimen sets in that terminal. A run written outside a poimen terminal has no such link.
+- **Without files**: an agent that cannot write files records its state with the [`record_run`](/guide/mcp) MCP tool.
+
+This example writes a run with one task that succeeded. It is [`scripts/examples/write-run.sh`](https://github.com/GravionLabs/poimen/blob/main/scripts/examples/write-run.sh); run it with a new run id:
+
+```sh
+scripts/examples/write-run.sh my-run-1
+```
+
+Its output is the four lines of `run.started`, `task.started`, `task.finished` and `run.finished`, with `"tone"` set to `neutral` or `success`. The tone sets the color only, never the outcome.
+
 ## Scheduled runs
 
 **Scheduled runs** lists the runs `poimen-server` started for your `schedules` ([Settings](/guide/settings#tasks-and-schedules)), marked *schedule*, newest first, with their outcome, exit code and *Show terminal* while the terminal exists. Failed and skipped scheduled runs also go to the notification center, including those from while the app was closed: one entry per failed run, and one per schedule and reason for skips, with a count. There is no toast.

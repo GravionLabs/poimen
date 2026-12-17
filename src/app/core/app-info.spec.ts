@@ -13,10 +13,22 @@ describe("readAppInfo", () => {
     expect(await readAppInfo(bridge({ app_version: "1.2.3", app_channel: "rc" }))).toEqual({
       version: "1.2.3",
       channel: "rc",
+      updates: true,
     });
   });
 
+  it("reads that the build does not update itself", async () => {
+    const info = await readAppInfo(
+      bridge({ app_version: "1.2.3", app_channel: "stable", app_updates: false }),
+    );
+    expect(info.updates).toBe(false);
+  });
+
   it("falls back to a stable build without a backend", async () => {
-    expect(await readAppInfo(bridge({}))).toEqual({ version: "", channel: "stable" });
+    expect(await readAppInfo(bridge({}))).toEqual({
+      version: "",
+      channel: "stable",
+      updates: true,
+    });
   });
 });

@@ -508,3 +508,25 @@ fn an_attention_keeps_the_choices_it_lists() {
     let json = serde_json::to_value(&run.state.attentions[1]).unwrap();
     assert!(json.get("choices").is_none());
 }
+
+/// The output of `scripts/examples/write-run.sh`, the writer that `site/guide/runs.md` shows:
+/// folded line by line with `Reducer::push`, it is one finished run with one task.
+#[test]
+fn the_example_writer_output_folds_to_a_finished_run_with_one_task() {
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/fixtures/example-writer.jsonl"
+    ))
+    .unwrap();
+    let mut reducer = Reducer::new();
+    for line in text.lines() {
+        reducer.push(&serde_json::from_str::<Value>(line).unwrap());
+    }
+    let run = reducer.snapshot(now(), &|_| true).unwrap();
+    assert_eq!(run.state.status, "finished");
+    assert_eq!(run.state.outcome.as_deref(), Some("succeeded"));
+    assert!(run.state.tasks.is_empty());
+    let done = &run.state.finished.succeeded;
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].task, "example-1");
+}

@@ -1,7 +1,8 @@
 //! `agent.answer` over `Server::serve` (#1989): what reaches the terminal, read raw from a
 //! program in raw mode that writes back every byte it gets.
 //!
-//! Unix-only: the program is `stty raw` and `cat`. The mapping of Claude Code's dialogs is a unit
+//! Unix-only: the program is `stty raw` and `cat`, and draws a dialog from a file the way Claude
+//! Code draws it, as output and not as input. The mapping of Claude Code's dialogs is a unit
 //! test of `claude.rs`; this checks that a refused answer writes nothing, that an accepted one is
 //! the one key of its choice, and that a question takes one answer while it is open.
 #![cfg(unix)]
@@ -24,10 +25,13 @@ struct Env {
     _dir: ServerDir,
     client: Client,
     terminal: String,
+    /// The terminal's working directory: the program draws the file `draw` in it.
+    work: std::path::PathBuf,
 }
 
 impl Env {
-    /// A terminal whose program prints `ready` once the TTY is raw, then echoes its input.
+    /// A terminal whose program prints `ready` once the TTY is raw, then echoes its input and
+    /// prints the file `draw` whenever it appears.
     fn new(name: &str) -> Self {
         let dir = ServerDir::new(&format!("poimen-answer-{name}-"));
         std::fs::create_dir_all(dir.join("work")).unwrap();
@@ -46,11 +50,15 @@ impl Env {
         let space = client
             .create_space("api", &work.display().to_string())
             .unwrap();
-        let script = "stty raw -echo; printf 'rea''dy'; exec cat";
+        let script = "stty raw -echo; printf 'rea''dy'; \
+             (while :; do if [ -f draw ]; then cat draw; rm -f draw; fi; sleep 0.02; done) & \
+             exec cat"
+            .to_owned();
         let terminal = client
             .create_terminal(&TerminalCreate {
                 space_id: space.id,
-                command: Some(vec!["sh".into(), "-c".into(), script.into()]),
+                command: Some(vec!["sh".into(), "-c".into(), script]),
+                cwd: Some(work.display().to_string()),
                 ..Default::default()
             })
             .unwrap()
@@ -59,6 +67,21 @@ impl Env {
             _dir: dir,
             client,
             terminal,
+            work,
+        }
+    }
+
+    /// Draws `rows` on a cleared screen as the program's output, as Claude Code draws a dialog,
+    /// and returns once `att` read it. The last row must be ASCII.
+    fn draw(&self, att: &mut Attachment, rows: &[String]) {
+        let text = format!("\x1b[2J\x1b[H{}", rows.join("\r\n"));
+        let tmp = self.work.join("draw.tmp");
+        std::fs::write(&tmp, text).unwrap();
+        std::fs::rename(&tmp, self.work.join("draw")).unwrap();
+        let last = rows.last().unwrap();
+        let mut seen = String::new();
+        while !seen.contains(last.as_str()) {
+            seen.push_str(&output(att));
         }
     }
 
@@ -186,6 +209,38 @@ fn invalid_params(result: Result<AgentAnswerResult, ClientError>) -> bool {
     )
 }
 
+/// Claude Code's dialog of a `Bash` call (2.1.350, see `claude_dialog.rs`).
+fn bash_dialog(command: &str) -> Vec<String> {
+    let (rule, dash) = ("─".repeat(40), "╌".repeat(40));
+    let call = format!(" {command}");
+    let rows = [
+        &rule,
+        " Bash command",
+        &dash,
+        &call,
+        &dash,
+        " ❯ 1. Yes",
+        "   2. No",
+        " esc to cancel",
+    ];
+    rows.map(str::to_owned).to_vec()
+}
+
+/// Claude Code's dialog of [`colors`].
+fn colors_dialog() -> Vec<String> {
+    let rule = "─".repeat(40);
+    let rows = [
+        &rule,
+        "  Pick a color?",
+        "  ❯ 1. Red",
+        "    2. /clear",
+        "    3. Blue",
+        "    4. Type something else",
+        "  esc to cancel",
+    ];
+    rows.map(str::to_owned).to_vec()
+}
+
 fn colors() -> Value {
     json!({"kind": "question", "text": "Pick a color?", "choices": ["Red", "/clear", "Blue"]})
 }
@@ -208,6 +263,7 @@ fn refused_answers_write_nothing_and_an_answer_is_the_key_of_its_choice() {
         env.answer("q-none", "Red").unwrap(),
         refused(AnswerRefusal::NoAgent)
     );
+    env.draw(&mut att, &colors_dialog());
     env.report_question(1, Some(colors()));
     let question = env.question().unwrap();
     assert_eq!(question.asked.choices, ["Red", "/clear", "Blue"]);
@@ -235,6 +291,7 @@ fn refused_answers_write_nothing_and_an_answer_is_the_key_of_its_choice() {
     // A permission request: `deny` is Esc. Asked after the clock moved on from the answer, so
     // the answer is input before it.
     env.report(2, "working");
+    env.draw(&mut att, &bash_dialog("ls"));
     tick();
     let permission = json!({"kind": "permission", "text": "Bash: ls",
                             "choices": ["allow once", "deny"]});
@@ -316,12 +373,34 @@ fn a_second_question_without_input_between_opens_none() {
     // The user answered at the terminal: the next report is the dialog on screen.
     env.type_after("1");
     assert_eq!(echoed(&mut att, 1), "1");
+    env.draw(&mut att, &bash_dialog("rm -rf build"));
     tick();
     env.report_question(5, Some(permission));
     let id = env.question().unwrap().id;
     env.after_question();
     assert_eq!(env.answer(&id, "deny").unwrap(), ANSWERED);
     assert_eq!(echoed(&mut att, 1), "\x1b");
+}
+
+#[test]
+fn a_lost_report_of_the_dialog_on_screen_refuses_the_answer() {
+    let env = Env::new("lost");
+    let mut att = env.observe();
+    // Two queued dialogs: the hook of the one on screen gave up, only the queued one reported.
+    env.draw(&mut att, &bash_dialog("rm -rf build"));
+    let queued = json!({"kind": "permission", "text": "Bash: ls",
+                        "choices": ["allow once", "deny"]});
+    env.report_question(1, Some(queued));
+    let id = env.question().unwrap().id;
+    env.after_question();
+    assert_eq!(
+        env.answer(&id, "allow once").unwrap(),
+        refused(AnswerRefusal::Stale)
+    );
+    assert_eq!(env.question(), None, "the question is closed");
+    // Nothing was written: the first byte that comes back is typed after the refusal.
+    env.type_after("x");
+    assert_eq!(echoed(&mut att, 1), "x");
 }
 
 #[test]
@@ -374,9 +453,10 @@ fn an_invalid_reported_question_is_not_offered() {
 #[test]
 fn input_after_the_question_refuses_the_answer() {
     let env = Env::new("draft");
+    let mut att = env.observe();
+    env.draw(&mut att, &colors_dialog());
     env.report_question(1, Some(colors()));
     let id = env.question().unwrap().id;
-    let mut att = env.observe();
     let mut ctl = env
         .client
         .attach(&env.terminal, AttachMode::Control, false)

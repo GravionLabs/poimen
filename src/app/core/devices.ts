@@ -179,8 +179,21 @@ export class Devices {
     this.offer.set(offer);
   }
 
-  /** Forgets the offer on screen; the server lets it expire. */
+  /**
+   * Forgets the offer on screen and has the server withdraw it, or drop the phone that waits for
+   * it, so no phone pairs with an offer nobody shows any more.
+   */
   cancelPairing(): void {
+    const offer = this.offer();
+    this.clearPairing();
+    if (!offer) return;
+    void this.bridge
+      .invoke("device_pair_confirm", { offerId: offer.offerId, accept: false })
+      // Gone already (used, answered elsewhere or expired): nothing is left to withdraw.
+      .catch(() => undefined);
+  }
+
+  private clearPairing(): void {
     this.offer.set(null);
     this.request.set(null);
     this.expired.set(false);
@@ -193,15 +206,23 @@ export class Devices {
     this.expired.set(true);
   }
 
-  /** Adds (`accept`) or drops the phone that waits; returns the added device. */
+  /**
+   * Adds (`accept`) or drops the phone that waits; returns the added device. The request ends
+   * either way: a failed answer is not tried again, as the server has dropped the request too (or
+   * no longer knew it), and the rejection carries the reason.
+   */
   async confirm(accept: boolean): Promise<PairedDevice | null> {
     const request = this.request();
     if (!request) return null;
-    const raw = await this.bridge.invoke<{ device?: unknown } | null>("device_pair_confirm", {
-      offerId: request.offerId,
-      accept,
-    });
-    this.cancelPairing();
+    let raw: { device?: unknown } | null;
+    try {
+      raw = await this.bridge.invoke<{ device?: unknown } | null>("device_pair_confirm", {
+        offerId: request.offerId,
+        accept,
+      });
+    } finally {
+      this.clearPairing();
+    }
     const device = parseDevice(raw?.device);
     if (device) this.devices.update((list) => [...list.filter((d) => d.id !== device.id), device]);
     return device;
@@ -243,7 +264,7 @@ export class Devices {
         return;
       case "device.pair_resolved":
         // Confirmed or dropped elsewhere (the console), or here: the list is read again either way.
-        if (offer && data?.offer_id === offer.offerId) this.cancelPairing();
+        if (offer && data?.offer_id === offer.offerId) this.clearPairing();
         void this.refresh();
         return;
     }

@@ -1,0 +1,4 @@
+{"v":1,"seq":1,"ts":"2026-12-17T04:11:09.000Z","run":"example-writer","type":"run.started","tone":"neutral"}
+{"v":1,"seq":2,"ts":"2026-12-17T04:11:09.000Z","run":"example-writer","type":"task.started","tone":"neutral","task":"example-1","subject":{"kind":"example.item","id":"1","title":"Example task"}}
+{"v":1,"seq":3,"ts":"2026-12-17T04:11:09.000Z","run":"example-writer","type":"task.finished","tone":"success","task":"example-1","outcome":"succeeded"}
+{"v":1,"seq":4,"ts":"2026-12-17T04:11:09.000Z","run":"example-writer","type":"run.finished","tone":"success","outcome":"succeeded"}
