@@ -75,6 +75,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::TerminalHibernatedChanged { .. }
         | Event::TerminalResumeFailed { .. }
         | Event::ScriptsChanged { .. }
+        | Event::SafeOutputAdded { .. }
         | Event::ScheduleDue { .. }
         | Event::TerminalPortsChanged { .. }
         | Event::DevicePairRequested { .. }

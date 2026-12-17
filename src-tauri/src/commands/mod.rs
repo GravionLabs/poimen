@@ -205,6 +205,7 @@ commands! {
         scripts::remote::scripts_remote_trust,
         scripts::remote::scripts_remote_trust_ask,
         scripts::run::scripts_run,
+        scripts::run::scripts_safe_outputs,
         scripts::edit::scripts_save,
         scripts::schedule::scripts_schedules_reconcile,
         scripts::schedule::scripts_trust,

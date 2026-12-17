@@ -33,6 +33,9 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - gh-aw workflows (#1888): the library's `dir::list_root` lists `.github/workflows/*.md` with gh-aw frontmatter beside the project scripts; a plain `.md` there is skipped.
   A row has `ghAw`, its `notices` (the library's warnings, then poimen's own from `poimen-core/src/gh_aw.rs`) and `needsEvent`.
   It runs with the place `workflows` (`ScriptRuns.start` picks it from `ghAw`), is trusted per hash under `.github/workflows/<file>`, and is never written: the backend refuses save, create, duplicate and delete, and its title opens no editor.
-  A workflow that reads `${{ github.* }}` does not run from the Scripts tab or the palette, only from the agent action menu of an issue or pull request; a run gets no safe-output tools yet.
-- A run on an issue or pull request starts `poimen-server script-run`, not the `agent-scripts` binary: the runner's CLI takes no event context, only its library does.
+  A workflow that reads `${{ github.* }}` does not run from the Scripts tab or the palette, only from the agent action menu of an issue or pull request.
+- A run on an issue or pull request, and a run of a workflow with `safe-outputs`, starts `poimen-server script-run`, not the `agent-scripts` binary: the runner's CLI takes no event context and no MCP server, only its library does.
   The text of the item reaches it in a private file, never in the argv, and is read with `gh` by the Tauri command, so the frontend cannot choose what the expressions say.
+- Safe outputs: `script-run` puts `--mcp-config` and one `--allowedTools mcp__safeoutputs__<tool>` per declared output into `isolate_args` of `claude`: the runner copies those as they are (no placeholder expansion of the JSON) and adds them whatever the script lists; a definition without `isolate_args` gets none, so the runner still refuses it.
+  The limits are checked by `poimen-server` when it keeps an item, not by the MCP process, so a restarted MCP process cannot reset a count.
+  The items die with the server process; a remote run keeps the notice that it collects nothing.
