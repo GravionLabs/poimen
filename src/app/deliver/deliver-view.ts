@@ -63,6 +63,8 @@ import {
   type Step,
   type TimelineLine,
 } from "./deliver-status";
+import { LeadingLabels } from "../github/leading-labels";
+import { Icon } from "../ui/icon/icon";
 import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { LeadRuns } from "./lead-runs";
@@ -121,6 +123,7 @@ export function lineCounts(line: TimelineLine): string[] {
     ScheduleRuns,
     RunControls,
     HxMessage,
+    Icon,
   ],
   templateUrl: "./deliver-view.html",
   styleUrl: "./deliver-view.css",
@@ -133,6 +136,7 @@ export class DeliverView {
   protected readonly settings = inject(SettingsStore);
   protected readonly ui = inject(UiState);
   protected readonly overview = inject(Overview);
+  private readonly leading = inject(LeadingLabels);
   protected readonly schedules = inject(Schedules);
   protected readonly slowRefresh = delayedBusy(() => this.overview.loading());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -321,6 +325,14 @@ export class DeliverView {
 
   protected repoLabel(repo: RepoOverview): string {
     return repo.repo ?? this.where(repo);
+  }
+
+  /** The labels of an issue that have an icon, with the class of their configured tone. */
+  protected labelIcons(root: string, labels: readonly string[]) {
+    return labels.flatMap((label) => {
+      const { icon, tone } = this.leading.mark(root, label);
+      return icon ? [{ label, icon, class: tone ? `label-icon badge-${tone}` : "label-icon" }] : [];
+    });
   }
 
   protected milestoneOpen(row: MilestoneRow): boolean {

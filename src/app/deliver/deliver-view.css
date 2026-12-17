@@ -282,6 +282,11 @@ footer {
   gap: var(--h-space-2);
   padding: calc(var(--h-space-1) * 0.5) 0;
 }
+/* A configured tone (`badge-<tone>`) colors the icon of a label. */
+.issues .label-icon {
+  align-self: center;
+  color: var(--badge-tone, var(--h-text-muted-color));
+}
 .issues .issues {
   flex-basis: 100%;
   margin: 0;

@@ -31,6 +31,7 @@ pub mod github_triggers;
 pub mod gui_path;
 pub mod harness;
 pub mod keep_awake;
+pub mod label_icons;
 pub mod layout;
 pub mod leading_labels;
 pub mod limit_gate;

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use tauri::State;
 
 use poimen_core::github;
+use poimen_core::label_icons::{self, IconUse, LabelIcon};
 use poimen_core::leading_labels::{self, LeadingLabel};
 
 use crate::{
@@ -424,8 +425,39 @@ pub(crate) async fn github_leading_labels(dir: String) -> Vec<LeadingLabel> {
 }
 
 fn leading_labels_of(dir: &str) -> Vec<LeadingLabel> {
-    let root = poimen_core::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());
-    leading_labels::for_root(&root, home_dir().as_deref())
+    leading_labels::for_root(&root_of(dir), home_dir().as_deref())
+}
+
+fn root_of(dir: &str) -> String {
+    poimen_core::git::toplevel(dir).unwrap_or_else(|| dir.to_owned())
+}
+
+/// The `github.labelIcons` of the repository of `dir`: the user's with the project file's.
+/// Read-only.
+#[tauri::command]
+pub(crate) async fn github_label_icons(dir: String) -> Vec<LabelIcon> {
+    let dir = github_pulls::expand_home(&dir, home_dir().as_deref());
+    tauri::async_runtime::spawn_blocking(move || {
+        label_icons::for_root(&root_of(&dir), home_dir().as_deref())
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Every icon name of `config.json` and of the project files of the repositories of `dirs`, for the
+/// settings view to report the unknown ones. Read-only.
+#[tauri::command]
+pub(crate) async fn github_configured_icons(dirs: Vec<String>) -> Vec<IconUse> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = home_dir();
+        let roots: Vec<String> = dirs
+            .iter()
+            .map(|d| root_of(&github_pulls::expand_home(d, home.as_deref())))
+            .collect();
+        label_icons::configured(&roots, home.as_deref())
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Open issues of the GitHub repository of `dir` for the task picker (REST with ETag cache, pull

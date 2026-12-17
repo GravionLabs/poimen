@@ -121,6 +121,7 @@ describe("registered Backend pages", () => {
       ],
       ["Agent actions", ["custom:agent-actions"]],
       ["GitHub Enterprise Server", ["custom:github-hosts"]],
+      ["Label icons", ["custom:label-icons"]],
       ["Supported agents", ["custom:agent-kinds"]],
     ]);
     expect(shape("notifications")).toEqual([["", ["custom:notifications"]]]);
@@ -187,6 +188,7 @@ describe("registered Backend pages", () => {
       "Models",
       "Agent actions",
       "GitHub Enterprise Server",
+      "Label icons",
       "Supported agents",
     ]);
   });

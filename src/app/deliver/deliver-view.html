@@ -170,7 +170,7 @@
                     <ng-container
                       *ngTemplateOutlet="
                         issueTpl;
-                        context: { $implicit: e, repo: repo.repo, row: row }
+                        context: { $implicit: e, repo: repo.repo, root: repo.root, row: row }
                       "
                     />
                   }
@@ -695,7 +695,7 @@
   </article>
 </ng-template>
 
-<ng-template #issueTpl let-e let-repo="repo" let-row="row">
+<ng-template #issueTpl let-e let-repo="repo" let-root="root" let-row="row">
   <li
     data-testid="overview-issue"
     [attr.data-state]="e.context ? 'context' : e.state"
@@ -719,6 +719,15 @@
     >
       #{{ e.issue.number }} {{ e.issue.title }}
     </button>
+    @for (m of labelIcons(root, e.issue.labels); track m.label) {
+      <app-icon
+        [class]="m.class"
+        data-testid="issue-label-icon"
+        [name]="m.icon"
+        [label]="m.label"
+        [size]="14"
+      />
+    }
     @if (!e.context && e.state === "blocked") {
       <span class="hint" data-testid="issue-blockers">blocked by {{ blockers(e) }}</span>
     }
@@ -751,7 +760,10 @@
       <ul class="issues">
         @for (c of e.children; track c.issue.number) {
           <ng-container
-            *ngTemplateOutlet="issueTpl; context: { $implicit: c, repo: repo, row: row }"
+            *ngTemplateOutlet="
+              issueTpl;
+              context: { $implicit: c, repo: repo, root: root, row: row }
+            "
           />
         }
       </ul>
