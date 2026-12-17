@@ -42,7 +42,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - The preview of the safe outputs opens when a local run with items ends; a trusted workflow gets it too, because the trust covers the prompt, not what the agent wrote.
   The apply reads the item from `poimen-server` again by run and id, so the frontend only names which item, never what is written; bodies go to `gh api` as JSON on stdin.
   Every write goes through the REST issues endpoints, which also take a pull request number; `gh issue edit` would not.
-  A pull request is committed in a private `GIT_INDEX_FILE` on `HEAD`, so the run's checkout and index stay untouched, and is pushed only to an `origin` that is the item's repository.
+  A pull request is committed in a private `GIT_INDEX_FILE` on `HEAD`, so the run's checkout and index stay untouched, and is pushed only when every push URL of `origin` (`git remote get-url --push --all`, so a `pushurl` or `pushInsteadOf` the agent may have set counts) is the item's repository.
   Its branch is the agent's name plus a suffix of the run and item: the agent's name alone could be `main`, and a plain push fast-forwards it.
   The `.github/workflows/` refusal is checked on the diff text for the preview and again on the tree that would be pushed, which is what holds whatever the text looks like.
   Results live in the dialog only and are gone when it closes.

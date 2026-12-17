@@ -55,6 +55,15 @@ const PREVIEW: SafeOutputPreview = {
   ],
 };
 
+/** The approve button of an item: "Approve and apply", or "Try again" after a failure. */
+const APPROVE = /^(Approve and apply|Try again)$/;
+const DROP = /^Drop$/;
+
+/** The buttons below `el` whose visible name matches `name`. */
+function buttons(el: Element, name: RegExp): HTMLButtonElement[] {
+  return [...el.querySelectorAll("button")].filter((b) => name.test(b.textContent?.trim() ?? ""));
+}
+
 async function setup(apply: (args: Record<string, unknown>) => unknown) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -86,8 +95,8 @@ async function setup(apply: (args: Record<string, unknown>) => unknown) {
   await outputs.show("r1", "/r");
   await settle();
   const item = (id: number) => root.querySelector<HTMLElement>(`[data-testid=item-${id}]`)!;
-  const click = async (id: number, selector: string) => {
-    item(id).querySelector<HTMLButtonElement>(selector)!.click();
+  const click = async (id: number, name: RegExp) => {
+    buttons(item(id), name)[0]!.click();
     await settle();
   };
   const applies = () => bridge.invoke.mock.calls.filter(([c]) => c === "scripts_safe_output_apply");
@@ -128,21 +137,21 @@ describe("SafeOutputsDialog", () => {
       url: "https://github.com/acme/app/issues/10",
       note: null,
     }));
-    await click(1, ".approve");
+    await click(1, APPROVE);
     expect(applies()).toEqual([["scripts_safe_output_apply", { run: "r1", item: 1, dir: "/r" }]]);
     const result = item(1).querySelector("[data-testid=result]")!;
     expect(result.textContent).toContain("https://github.com/acme/app/issues/10");
-    expect(item(1).querySelector(".approve")).toBeNull();
-    expect(item(2).querySelector(".approve")).not.toBeNull();
+    expect(buttons(item(1), APPROVE)).toEqual([]);
+    expect(buttons(item(2), APPROVE)).toHaveLength(1);
     result.querySelector("button")!.click();
     expect(bridge.openUrl).toHaveBeenCalledWith("https://github.com/acme/app/issues/10");
   });
 
   it("a dropped item is not applied and cannot be approved anymore", async () => {
     const { item, click, applies } = await setup(() => null);
-    await click(2, ".drop");
+    await click(2, DROP);
     expect(item(2).textContent).toContain("dropped");
-    expect(item(2).querySelector(".approve")).toBeNull();
+    expect(buttons(item(2), APPROVE)).toEqual([]);
     expect(applies()).toEqual([]);
   });
 
@@ -150,26 +159,29 @@ describe("SafeOutputsDialog", () => {
     const { item, click, applies } = await setup(() => {
       throw new Error("gh: HTTP 403");
     });
-    await click(1, ".approve");
+    await click(1, APPROVE);
     expect(item(1).querySelector("[data-testid=result]")?.textContent).toContain("gh: HTTP 403");
-    expect(item(1).querySelector(".approve")?.textContent).toContain("Try again");
+    expect(buttons(item(1), APPROVE).map((b) => b.textContent?.trim())).toEqual(["Try again"]);
     expect(applies()).toHaveLength(1);
   });
 
   it("has no approve-all: every approve button belongs to one item", async () => {
     const { root } = await setup(() => null);
-    const approves = [...root.querySelectorAll(".approve")];
+    const approves = buttons(root, /approve/i);
     expect(approves).toHaveLength(3);
     expect(approves.every((b) => b.closest("[data-testid^=item-]"))).toBe(true);
-    const footer = [...root.querySelectorAll(".dialog-buttons button")];
-    expect(footer.map((b) => b.textContent?.trim())).toEqual(["Close"]);
+    const outside = [...root.querySelectorAll("button")]
+      .filter((b) => !b.closest("[data-testid^=item-]"))
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+    expect(outside.length).toBeGreaterThan(0);
+    expect(outside.filter((name) => /approve|apply/i.test(name ?? ""))).toEqual([]);
   });
 
   it("keeps a refused item from being approved and says why", async () => {
     const { item, click, applies } = await setup(() => null);
     expect(item(3).textContent).toContain("refused: the changes touch .github/workflows/");
-    expect(item(3).querySelector<HTMLButtonElement>(".approve")!.disabled).toBe(true);
-    await click(3, ".approve");
+    expect(buttons(item(3), APPROVE)[0]!.disabled).toBe(true);
+    await click(3, APPROVE);
     expect(applies()).toEqual([]);
   });
 

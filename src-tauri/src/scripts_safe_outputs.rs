@@ -170,8 +170,8 @@ fn html_url(value: &Value) -> Result<String, String> {
 }
 
 /// Applies the item `id` of `run`, which the user approved, from the checkout `dir`.
-/// `origin_repository` maps the `origin` URL of `dir` to `owner/name`; a pull request is only
-/// pushed to an `origin` that is the item's repository.
+/// `origin_repository` maps a URL of `dir`'s `origin` to `owner/name`; a pull request is only
+/// pushed when every push URL of `origin` is the item's repository.
 pub fn apply<R: Runner>(
     gh: &R,
     run: &SafeOutputRun,
@@ -321,9 +321,24 @@ fn pull_request<R: Runner>(
     origin_repository: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Applied, String> {
     let dir = dir.to_string_lossy();
-    let url = git(&dir, &["remote", "get-url", "origin"], &[])
-        .map_err(|e| format!("the checkout has no origin remote: {e}"))?;
-    if origin_repository(&url).as_deref() != Some(repository) {
+    // The URLs `git push origin` writes to: a `pushurl` or `pushInsteadOf` of the checkout, which
+    // the agent could set, wins over the fetch URL, and git expands both here.
+    let urls = git(
+        &dir,
+        &["remote", "get-url", "--push", "--all", "origin"],
+        &[],
+    )
+    .map_err(|e| format!("the checkout has no origin remote: {e}"))?;
+    let urls: Vec<&str> = urls
+        .lines()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .collect();
+    if urls.is_empty()
+        || urls
+            .iter()
+            .any(|url| origin_repository(url).as_deref() != Some(repository))
+    {
         return Err(format!(
             "the origin of {dir} is not {repository}; the branch is only pushed there"
         ));

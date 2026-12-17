@@ -403,6 +403,48 @@ fn a_pull_request_is_not_pushed_to_an_origin_of_another_repository() {
 }
 
 #[test]
+fn a_pull_request_is_not_pushed_when_a_push_url_of_origin_names_another_repository() {
+    for setting in ["pushurl", "pushInsteadOf"] {
+        let repo = repo();
+        let parent = repo.origin.parent().unwrap();
+        git_ok(parent, &["init", "--bare", "-q", "-b", "main", "evil.git"]);
+        let evil = parent.join("evil.git");
+        let (evil_url, origin_url) = (evil.to_string_lossy(), repo.origin.to_string_lossy());
+        let (key, value) = match setting {
+            "pushurl" => (
+                "remote.origin.pushurl".to_owned(),
+                origin_url.replace("origin.git", "evil.git"),
+            ),
+            _ => (
+                format!("url.{evil_url}.pushInsteadOf"),
+                origin_url.into_owned(),
+            ),
+        };
+        git_ok(&repo.work, &["config", &key, &value]);
+        std::fs::write(repo.work.join("README.md"), "x\n").unwrap();
+        let diff = diff_of(&repo.work, &[]);
+        let gh = Gh::default();
+        let by_path = |url: &str| {
+            Some(
+                if url.contains("evil") {
+                    "evil/app"
+                } else {
+                    "acme/app"
+                }
+                .to_owned(),
+            )
+        };
+        let run = run_of(vec![pull_item(diff, None)]);
+        let err = apply(&gh, &run, 1, &repo.work, &by_path).unwrap_err();
+        assert!(err.contains("is not acme/app"), "{setting}: {err}");
+        assert!(gh.paths().is_empty(), "{setting}");
+        let heads = ["for-each-ref", "--format=%(refname:short)", "refs/heads"];
+        assert_eq!(git_ok(&evil, &heads), "", "{setting}");
+        assert_eq!(git_ok(&repo.origin, &heads), "main", "{setting}");
+    }
+}
+
+#[test]
 fn a_branch_that_exists_on_origin_is_not_overwritten() {
     let repo = repo();
     let branch = branch_name(None, "1734-triage-7-0", 1);
