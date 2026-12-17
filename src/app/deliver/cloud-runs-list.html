@@ -7,13 +7,44 @@
         <code>gh extension install github/gh-aw</code>
       </p>
     }
+    <div class="period" role="group" aria-label="Period" data-testid="cloud-period">
+      @for (p of periods; track p.id) {
+        <button
+          type="button"
+          hx-button
+          variant="text"
+          size="small"
+          data-testid="cloud-period-option"
+          [attr.data-period]="p.id"
+          [attr.aria-pressed]="period() === p.id"
+          (click)="choose(p.id)"
+        >
+          {{ p.label }}
+        </button>
+      }
+    </div>
     @for (repo of cloud.shown(); track repo.key) {
+      @let inPeriod = runsOf(repo);
+      @let totals = totalsOf(repo);
       <h3>{{ repo.name }}</h3>
       @if (repo.error; as e) {
         <p class="hint" role="status" data-testid="cloud-error">{{ failureText(e) }}</p>
       }
+      @if (inPeriod.length === 0) {
+        <p class="hint" data-testid="cloud-empty">No cloud runs in this period.</p>
+      }
+      @if (totals.length > 0) {
+        <ul data-testid="cloud-totals">
+          @for (t of totals; track t.workflow) {
+            <li class="row" data-testid="cloud-total">
+              <strong>{{ t.workflow }}</strong>
+              <span class="hint">{{ totalText(t) }}</span>
+            </li>
+          }
+        </ul>
+      }
       <ul>
-        @for (run of repo.runs; track run.id) {
+        @for (run of inPeriod; track run.id) {
           <li data-testid="cloud-run" [attr.data-state]="run.state">
             <div class="row">
               <hx-tag severity="secondary">cloud</hx-tag>

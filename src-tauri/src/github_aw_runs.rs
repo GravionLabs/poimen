@@ -53,7 +53,10 @@ fn targets(dirs: &[String], repo_of: impl Fn(&Path) -> Option<Repo>) -> Vec<Targ
 }
 
 pub fn load<R: Runner>(client: &Client<R>, details: &Details, dirs: &[String]) -> CloudRuns {
-    gh_aw_runs::poll(client, details, &targets(dirs, github::repo_of))
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    gh_aw_runs::poll(client, details, &targets(dirs, github::repo_of), now)
 }
 
 #[cfg(test)]
