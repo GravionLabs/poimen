@@ -14,4 +14,4 @@ Read before you touch a read tool, a wait or the reading of run files.
 Read the ADRs that bind your change before you make it.
 
 - [ADR 0012](../../adr/0012-mcp-server-for-agent-sessions.md): MCP server `poimen mcp`.
-- [ADR 0018](../../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): `wait_any`.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "`wait_any`".

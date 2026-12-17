@@ -18,4 +18,4 @@ Read before you touch write grants, their persistence or the questions behind `a
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0018](../../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "The scoped grant" and "Lead runs".

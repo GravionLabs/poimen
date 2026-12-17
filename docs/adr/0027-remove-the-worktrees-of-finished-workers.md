@@ -1,6 +1,6 @@
 # ADR 0027: poimen removes the worktrees of finished workers
 
-- Status: Accepted (owner decision 2026-12-17)
+- Status: Superseded by [ADR 0041](0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md)
 - Date: 2026-12-01
 - Issues: #1556, Feature #1516
 - Amends: [ADR 0025](0025-worktree-workers-open-in-the-calling-space.md) (cleanup)

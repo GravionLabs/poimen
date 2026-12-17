@@ -16,7 +16,7 @@ Read before you touch the settings tab, add a setting or change a settings page.
 - Lists and editors are `custom` items with their own Save button.
 - A number whose intermediate values do harm is a `custom` item with a native input that saves on `change`.
   A `hx-input-number` saves every key and clamps to `min`, so typing a new history limit would drop history down to the first digit.
-- The Agents page holds the switch `agents.crossSpaceStarts` of ADR 0034; its agent limit is labelled "agents started without asking".
+- The Agents page holds the switch `agents.crossSpaceStarts` of ADR 0041; its agent limit is labelled "agents started without asking".
 
 ## Layout
 
@@ -30,4 +30,4 @@ Read before you touch the settings tab, add a setting or change a settings page.
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0034](../../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space" and "Limit, count and visibility".
