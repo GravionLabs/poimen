@@ -90,9 +90,7 @@ impl Env {
             .and_then(|t| t.agent)
             .and_then(|a| a.status_since)
             .unwrap();
-        while now_ms() <= since {
-            std::thread::yield_now();
-        }
+        wait_past(since);
     }
 
     /// An observer that has seen `ready`: every later byte of the terminal is the program's echo.
@@ -116,6 +114,22 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
     u64::try_from(now.as_millis()).unwrap()
+}
+
+/// Returns once the clock is past `ms`: a status changed next is later than it, not in the same
+/// millisecond (input at or after the change counts as typed after it).
+fn wait_past(ms: u64) {
+    while now_ms() <= ms {
+        std::thread::yield_now();
+    }
+}
+
+/// Input on the controller, read by the server once the request awaited after it returns (writes
+/// of one connection are in order); returns the time by then.
+fn type_in(ctl: &mut Attachment, text: &str) -> u64 {
+    ctl.input(text).unwrap();
+    ctl.resize(80, 24).unwrap();
+    now_ms()
 }
 
 /// The next output of the terminal; other records are skipped.
@@ -223,16 +237,18 @@ fn a_draft_in_the_input_box_refuses_the_prompt_until_the_agent_moves_on() {
 
     // Typed after `idle`: the prompt and CR would submit `!ls` as a shell command.
     env.after_status_change();
-    ctl.input("!ls").unwrap();
+    let typed = type_in(&mut ctl, "!ls");
     assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
 
+    wait_past(typed);
     env.report(2, "working");
     env.report(3, "idle");
     // A key that is no text (up-arrow) can recall `!ls` from the history into the input box.
     env.after_status_change();
-    ctl.input("\x1b[A").unwrap();
+    let typed = type_in(&mut ctl, "\x1b[A");
     assert_eq!(env.prompt("go").unwrap(), refused(PromptRefusal::Draft));
 
+    wait_past(typed);
     env.report(4, "working");
     env.report(5, "idle");
     assert_eq!(
