@@ -22,6 +22,7 @@ import { parseRepoGroups, type RepoGroup } from "./repo-groups-model";
 import { parseSnippets, type Snippet } from "./snippets-model";
 import { parseSourceRoots, type SourceRoot } from "./source-roots-model";
 import { parseAccounts, type Account } from "./accounts";
+import { DEFAULT_TASKS, parseTaskModes, type TaskModes } from "./task-modes";
 export { parseHarnesses, type HarnessInfo } from "./harnesses";
 import { DEFAULT_BOARD_LANES, parseBoardLanes, type BoardLane } from "./board-lanes";
 import { TauriBridge } from "./tauri";
@@ -56,20 +57,6 @@ export interface GhosttyColors {
   palette: (string | null)[];
 }
 
-/** A task mode (`tasks.modes[]`, wire shape of `tasks.rs`). */
-export interface TaskMode {
-  name: string;
-  worktree: boolean;
-  /** Agent mode: the harness (`null`: the first of the registry), model and prompt template. */
-  harness: string | null;
-  model: string | null;
-  prompt: string | null;
-  /** An argv list, or a deprecated shell string; `null` for an agent mode. */
-  command: string[] | string | null;
-  branch: string;
-  cleanup: string[] | string | null;
-}
-
 /** A remote machine (`machines[]`, wire shape of `machines.rs`). */
 export interface Machine {
   name: string;
@@ -88,127 +75,6 @@ export function parseMachine(raw: unknown): Machine | null {
   if (typeof name !== "string" || name === "" || typeof ssh !== "string" || ssh === "") return null;
   const reposDir = typeof r["reposDir"] === "string" ? r["reposDir"] : "~/Source/{owner}/{repo}";
   return { name, ssh, reposDir };
-}
-
-export interface TaskModes {
-  modes: TaskMode[];
-  worktreeDir: string;
-}
-
-export const DEFAULT_TASKS: TaskModes = {
-  modes: [
-    {
-      name: "agent",
-      worktree: true,
-      harness: null,
-      model: null,
-      prompt: null,
-      command: null,
-      branch: "{type}/{nr}-{slug}",
-      cleanup: null,
-    },
-  ],
-  worktreeDir: ".worktrees",
-};
-
-/** When an agent action is offered (`When` of `agent_actions.rs`); every given condition must hold. */
-export interface AgentActionWhen {
-  level: string[];
-  label: string[];
-  noChildren: boolean;
-  checks: string | null;
-  conflicting: boolean;
-  state: string[];
-  review: string | null;
-}
-
-/** A resolved agent action (`get_agent_actions`, wire shape of `agent_actions.rs`). */
-export interface AgentAction {
-  id: string;
-  label: string;
-  on: "issue" | "pr" | "milestone";
-  prompt: string;
-  run: string;
-  harness: string | null;
-  model: string | null;
-  when: AgentActionWhen;
-  batch: string;
-  /** Where the entry comes from. */
-  source: "default" | "user" | "project";
-}
-
-function parseWhen(raw: unknown): AgentActionWhen {
-  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const list = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  return {
-    level: list(r["level"]),
-    label: list(r["label"]),
-    noChildren: r["noChildren"] === true,
-    checks: typeof r["checks"] === "string" ? r["checks"] : null,
-    conflicting: r["conflicting"] === true,
-    state: list(r["state"]),
-    review: typeof r["review"] === "string" ? r["review"] : null,
-  };
-}
-
-/** The actions of a `get_agent_actions` answer; malformed entries are skipped. */
-export function parseAgentActions(raw: unknown): AgentAction[] {
-  const list = (raw as { actions?: unknown } | null)?.actions;
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((item): AgentAction[] => {
-    if (typeof item !== "object" || item === null) return [];
-    const r = item as Record<string, unknown>;
-    const on = r["on"];
-    const source = r["source"];
-    if (typeof r["id"] !== "string" || typeof r["prompt"] !== "string") return [];
-    if (on !== "issue" && on !== "pr" && on !== "milestone") return [];
-    if (source !== "default" && source !== "user" && source !== "project") return [];
-    return [
-      {
-        id: r["id"],
-        label: typeof r["label"] === "string" ? r["label"] : r["id"],
-        on,
-        prompt: r["prompt"],
-        run: typeof r["run"] === "string" ? r["run"] : "repoRoot",
-        harness: typeof r["harness"] === "string" ? r["harness"] : null,
-        model: typeof r["model"] === "string" ? r["model"] : null,
-        when: parseWhen(r["when"]),
-        batch: typeof r["batch"] === "string" ? r["batch"] : "each",
-        source,
-      },
-    ];
-  });
-}
-
-function commandSpec(v: unknown): string[] | string | null {
-  if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v as string[];
-  return null;
-}
-
-/** The resolved task modes; the default when the shape is wrong. */
-export function parseTaskModes(raw: unknown): TaskModes {
-  if (typeof raw !== "object" || raw === null) return DEFAULT_TASKS;
-  const r = raw as Record<string, unknown>;
-  if (!Array.isArray(r["modes"]) || typeof r["worktreeDir"] !== "string") return DEFAULT_TASKS;
-  const modes: TaskMode[] = [];
-  for (const m of r["modes"]) {
-    if (typeof m !== "object" || m === null) continue;
-    const o = m as Record<string, unknown>;
-    if (typeof o["name"] !== "string") continue;
-    modes.push({
-      name: o["name"],
-      worktree: o["worktree"] !== false,
-      harness: typeof o["harness"] === "string" ? o["harness"] : null,
-      model: typeof o["model"] === "string" ? o["model"] : null,
-      prompt: typeof o["prompt"] === "string" ? o["prompt"] : null,
-      command: commandSpec(o["command"]),
-      branch: typeof o["branch"] === "string" ? o["branch"] : DEFAULT_TASKS.modes[0].branch,
-      cleanup: commandSpec(o["cleanup"]),
-    });
-  }
-  return modes.length > 0 ? { modes, worktreeDir: r["worktreeDir"] } : DEFAULT_TASKS;
 }
 
 /** The resolved user settings from `~/.config/poimen/config.json` (wire shape of `settings.rs`). */

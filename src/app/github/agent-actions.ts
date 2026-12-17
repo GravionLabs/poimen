@@ -1,13 +1,9 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { SpacesStore } from "../core/spaces-store";
 import { spaceRoot } from "../core/snapshot";
-import {
-  parseAgentActions,
-  parseHarnesses,
-  type AgentAction,
-  type HarnessInfo,
-  type TaskModes,
-} from "../core/settings";
+import { parseHarnesses, type HarnessInfo } from "../core/settings";
+import { type TaskModes } from "../core/task-modes";
+import { parseAgentActions, type AgentAction } from "../core/agent-actions-model";
 import { SpaceActions, type SpaceOutcome } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";

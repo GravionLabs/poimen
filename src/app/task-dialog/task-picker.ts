@@ -4,7 +4,7 @@ import { DEFAULT_LEADING_LABELS, LeadingLabels } from "../github/leading-labels"
 import { Machines } from "../core/machines";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
-import type { TaskMode, TaskModes } from "../core/settings";
+import type { TaskMode, TaskModes } from "../core/task-modes";
 
 /** An open issue as `task_issues` returns it (`OpenIssue` of `github.rs`). */
 export interface PickIssue {

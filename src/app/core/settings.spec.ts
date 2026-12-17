@@ -10,9 +10,9 @@ import {
   defaultTerminalFontSize,
   parseHarnesses,
   parseSettings,
-  parseTaskModes,
   windowsPtyOption,
 } from "./settings";
+import { parseTaskModes } from "./task-modes";
 import { TauriBridge } from "./tauri";
 import { tauri } from "./tauri.mock";
 
