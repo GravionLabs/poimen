@@ -191,8 +191,8 @@ describe("one pane shows the same kind, icon and status in every view (#2137)", 
       expect(statusToken(row, status)).toBe(status);
 
       // Tab head: the icon the tab bar gives it, and its status token.
-      const tabIcon = withKindIcons(new Map([[0, [{ id }]]]), () => paneKindIcon(pane)).get(0)![0]
-        .icon;
+      const tabs = new Map<number, { id: string; icon?: IconName }[]>([[0, [{ id }]]]);
+      const tabIcon = withKindIcons(tabs, () => paneKindIcon(pane)).get(0)![0].icon;
       expect(tabIcon).toBe(icon);
       const head = tabHead(pane, tabIcon!);
       expect(
