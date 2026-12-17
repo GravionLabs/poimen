@@ -61,7 +61,7 @@ mod shutdown;
 mod space_ops;
 mod tab_split;
 mod test_dir;
-use space_ops::{check_create, push_space};
+use space_ops::{push_space, space_apply_layout, space_create};
 pub mod stdio;
 mod store;
 mod stream;
@@ -95,10 +95,9 @@ use poimen_core::agent_events::{self, RepoCache};
 use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
-    EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceApplyLayout,
-    SpaceApplyLayoutResult, SpaceCreate, SpaceCreateResult, SpaceCreated, SpaceList, TabPlace,
-    Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach, TerminalInput,
-    TerminalReportAgent, TerminalResize, TerminalStatus,
+    EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceCreated,
+    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
+    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -974,116 +973,6 @@ fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
     } else {
         Ok(name.to_string())
     }
-}
-
-/// `space.create`: an empty space (`layout: false`), or the space with the resolved layout built
-/// in it, or the trust question with nothing created (see `create.rs`).
-fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
-    let name = require_name(&p.name)?;
-    let cwd = p.cwd.trim();
-    if cwd.is_empty() {
-        return Err((ErrorCode::InvalidParams, "cwd must not be empty".into()));
-    }
-    check_create(&p)?;
-    if !p.layout {
-        let mut inner = lock(&shared.inner);
-        let space = Space {
-            id: shared.new_id("s"),
-            name,
-            cwd: p.cwd.clone(),
-            issue: p.issue,
-            repos: p.repos,
-            ..Default::default()
-        };
-        let space = push_space(shared, &mut inner, space, p.status.as_deref());
-        shared.persist(&inner);
-        shared.publish(Event::SpaceCreated {
-            space: space.clone(),
-        });
-        return Ok(json!({ "space": space }));
-    }
-    let build = match create::prepare(
-        shared.home.as_deref(),
-        cwd,
-        p.trust.as_ref(),
-        create::Wanted::Resolved {
-            root_command: p.command.as_deref(),
-        },
-        &create::program_available(),
-    )? {
-        create::Prepared::Ask(trust_required) => {
-            return Ok(json!(SpaceCreateResult::TrustRequired { trust_required }));
-        }
-        create::Prepared::Build(build) => build,
-    };
-    let build = create::Build {
-        env: p.env,
-        issue: p.issue,
-        status: p.status,
-        repos: p.repos,
-        ..build
-    };
-    let (mut created, typing) = build_space(shared, name, build)?;
-    type_commands(typing, &mut created);
-    Ok(json!(SpaceCreateResult::Created(created)))
-}
-
-/// `space.apply_layout`: the resolved layout of the space (or a preset of its project file)
-/// built into the existing space as new tabs, or the trust question with nothing created.
-fn space_apply_layout(shared: &Arc<Shared>, p: SpaceApplyLayout) -> ApiResult {
-    let space_cwd = lock(&shared.inner).layout.space(&p.space_id)?.cwd.clone();
-    let cwd = p
-        .cwd
-        .as_deref()
-        .map(str::trim)
-        .filter(|c| !c.is_empty())
-        .unwrap_or(space_cwd.trim())
-        .to_owned();
-    if cwd.is_empty() {
-        return Err((ErrorCode::InvalidParams, "the space has no cwd".into()));
-    }
-    let wanted = match p.preset.as_deref() {
-        Some(name) => create::Wanted::Preset(name),
-        None => create::Wanted::Resolved { root_command: None },
-    };
-    let build = match create::prepare(
-        shared.home.as_deref(),
-        &cwd,
-        p.trust.as_ref(),
-        wanted,
-        &create::program_available(),
-    )? {
-        create::Prepared::Ask(trust_required) => {
-            return Ok(json!(SpaceApplyLayoutResult::TrustRequired {
-                trust_required
-            }));
-        }
-        create::Prepared::Build(build) => build,
-    };
-    let build = create::Build {
-        env: p.env,
-        ..build
-    };
-    let (mut applied, typing) = {
-        let mut inner = lock(&shared.inner);
-        // The space may have gone between the lookup and the build.
-        inner.layout.space(&p.space_id)?;
-        let built = build_tabs(shared, &mut inner, &p.space_id, build);
-        shared.persist(&inner);
-        let built = built?;
-        let space = inner.layout.space(&p.space_id)?.clone();
-        (
-            SpaceCreated {
-                space,
-                tabs: built.tabs(&inner),
-                warnings: built.warnings,
-                setup_started: built.setup_started,
-            },
-            built.typing,
-        )
-    };
-    type_commands(typing, &mut applied);
-    Ok(json!(SpaceApplyLayoutResult::Applied(applied)))
 }
 
 /// What [`build_tabs`] built.

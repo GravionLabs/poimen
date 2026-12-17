@@ -1,14 +1,130 @@
-//! The small space requests: `space.rename`, `space.set_status` (#1374, ADR 0028) and
-//! `space.close`, and the rank of a space within its board lane.
+//! The space requests: `space.create`, `space.apply_layout`, `space.rename`, `space.set_status`
+//! (#1374, ADR 0028) and `space.close`, and the rank of a space within its board lane.
+
+use std::sync::Arc;
 
 use serde_json::json;
 
 use poimen_protocol::{
-    ErrorCode, Event, Space, SpaceClose, SpaceCreate, SpaceRename, SpaceRepo, SpaceSetStatus,
-    is_lane_id,
+    ErrorCode, Event, Space, SpaceApplyLayout, SpaceApplyLayoutResult, SpaceClose, SpaceCreate,
+    SpaceCreateResult, SpaceCreated, SpaceRename, SpaceRepo, SpaceSetStatus, is_lane_id,
 };
 
-use crate::{ApiResult, Inner, Shared, close_entry, lock, not_found, require_name};
+use crate::typing::type_commands;
+use crate::{
+    ApiResult, Inner, Shared, build_space, build_tabs, close_entry, create, lock, not_found,
+    require_name,
+};
+
+/// `space.create`: an empty space (`layout: false`), or the space with the resolved layout built
+/// in it, or the trust question with nothing created (see `create.rs`).
+pub(crate) fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
+    let name = require_name(&p.name)?;
+    let cwd = p.cwd.trim();
+    if cwd.is_empty() {
+        return Err((ErrorCode::InvalidParams, "cwd must not be empty".into()));
+    }
+    check_create(&p)?;
+    if !p.layout {
+        let mut inner = lock(&shared.inner);
+        let space = Space {
+            id: shared.new_id("s"),
+            name,
+            cwd: p.cwd.clone(),
+            issue: p.issue,
+            repos: p.repos,
+            ..Default::default()
+        };
+        let space = push_space(shared, &mut inner, space, p.status.as_deref());
+        shared.persist(&inner);
+        shared.publish(Event::SpaceCreated {
+            space: space.clone(),
+        });
+        return Ok(json!({ "space": space }));
+    }
+    let build = match create::prepare(
+        shared.home.as_deref(),
+        cwd,
+        p.trust.as_ref(),
+        create::Wanted::Resolved {
+            root_command: p.command.as_deref(),
+        },
+        &create::program_available(),
+    )? {
+        create::Prepared::Ask(trust_required) => {
+            return Ok(json!(SpaceCreateResult::TrustRequired { trust_required }));
+        }
+        create::Prepared::Build(build) => build,
+    };
+    let build = create::Build {
+        env: p.env,
+        issue: p.issue,
+        status: p.status,
+        repos: p.repos,
+        ..build
+    };
+    let (mut created, typing) = build_space(shared, name, build)?;
+    type_commands(typing, &mut created);
+    Ok(json!(SpaceCreateResult::Created(created)))
+}
+
+/// `space.apply_layout`: the resolved layout of the space (or a preset of its project file)
+/// built into the existing space as new tabs, or the trust question with nothing created.
+pub(crate) fn space_apply_layout(shared: &Arc<Shared>, p: SpaceApplyLayout) -> ApiResult {
+    let space_cwd = lock(&shared.inner).layout.space(&p.space_id)?.cwd.clone();
+    let cwd = p
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .unwrap_or(space_cwd.trim())
+        .to_owned();
+    if cwd.is_empty() {
+        return Err((ErrorCode::InvalidParams, "the space has no cwd".into()));
+    }
+    let wanted = match p.preset.as_deref() {
+        Some(name) => create::Wanted::Preset(name),
+        None => create::Wanted::Resolved { root_command: None },
+    };
+    let build = match create::prepare(
+        shared.home.as_deref(),
+        &cwd,
+        p.trust.as_ref(),
+        wanted,
+        &create::program_available(),
+    )? {
+        create::Prepared::Ask(trust_required) => {
+            return Ok(json!(SpaceApplyLayoutResult::TrustRequired {
+                trust_required
+            }));
+        }
+        create::Prepared::Build(build) => build,
+    };
+    let build = create::Build {
+        env: p.env,
+        ..build
+    };
+    let (mut applied, typing) = {
+        let mut inner = lock(&shared.inner);
+        // The space may have gone between the lookup and the build.
+        inner.layout.space(&p.space_id)?;
+        let built = build_tabs(shared, &mut inner, &p.space_id, build);
+        shared.persist(&inner);
+        let built = built?;
+        let space = inner.layout.space(&p.space_id)?.clone();
+        (
+            SpaceCreated {
+                space,
+                tabs: built.tabs(&inner),
+                warnings: built.warnings,
+                setup_started: built.setup_started,
+            },
+            built.typing,
+        )
+    };
+    type_commands(typing, &mut applied);
+    Ok(json!(SpaceApplyLayoutResult::Applied(applied)))
+}
 
 /// `space.close`: ends the space's terminals and removes it with its tabs.
 pub(crate) fn space_close(shared: &Shared, p: SpaceClose) -> ApiResult {
@@ -65,7 +181,7 @@ pub(crate) fn check_lane_id(status: &str) -> Result<(), (ErrorCode, String)> {
 }
 
 /// Refuses a `space.create` whose issue, status or repositories are malformed.
-pub(crate) fn check_create(p: &SpaceCreate) -> Result<(), (ErrorCode, String)> {
+fn check_create(p: &SpaceCreate) -> Result<(), (ErrorCode, String)> {
     let invalid = |text: &str| Err((ErrorCode::InvalidParams, text.into()));
     if p.issue.as_ref().is_some_and(|i| !i.is_valid()) {
         return invalid("issue needs a number and a URL");
