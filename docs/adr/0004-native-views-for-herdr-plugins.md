@@ -1,6 +1,6 @@
 # ADR 0004: Native views for herdr plugins
 
-- Status: Superseded by [ADR 0005](0005-github-views-and-agent-harnesses.md) (plugin view contract)
+- Status: Superseded by [ADR 0005](0005-github-views-and-agent-harnesses.md) (plugin view contract), then by [ADR 0042](0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)
 - Date: 2026-11-02
 - Issues: #42, Feature #14
 

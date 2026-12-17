@@ -1,6 +1,6 @@
 # ADR 0008: Remote machines over poimen-server via SSH
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-09
 - Issues: #277, Feature #11 (reworked to "Remote spaces with tasks"); #37 closed as not planned; #38 replaced by the sidebar PBI
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0006](0006-poimen-console-with-herdr-scope.md)

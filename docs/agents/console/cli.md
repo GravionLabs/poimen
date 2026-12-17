@@ -28,6 +28,6 @@ Read before you touch a CLI command, `poimen attach`, the server start, `integra
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0006](../../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI).
+- [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): one `poimen` binary (TUI and CLI).
 - [ADR 0008](../../adr/0008-remote-machines-over-ssh.md): remote machines over `poimen-server stdio` through SSH, no open port, no stored secret.
 - [ADR 0033](../../adr/0033-limit-aware-pause-per-harness-account.md): limit-aware pause of agents per harness account.

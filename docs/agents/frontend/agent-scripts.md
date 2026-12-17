@@ -4,8 +4,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 
 ## Decisions
 
-- [ADR 0019](../../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
-- [ADR 0038](../../adr/0038-github-agentic-workflows-in-poimen.md): gh-aw workflows of `.github/workflows/` run locally as agent scripts.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "GitHub Agentic Workflows": format, listed tools only, trust per file; gh-aw workflows run locally as agent scripts.
 
 ## Notes
 
@@ -39,6 +38,13 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - Safe outputs: `script-run` puts `--mcp-config` and one `--allowedTools mcp__safeoutputs__<tool>` per declared output into `isolate_args` of `claude`: the runner copies those as they are (no placeholder expansion of the JSON) and adds them whatever the script lists; a definition without `isolate_args` gets none, so the runner still refuses it.
   The limits are checked by `poimen-server` when it keeps an item, not by the MCP process, so a restarted MCP process cannot reset a count.
   The items die with the server process; a remote run keeps the notice that it collects nothing.
+- The preview of the safe outputs opens when a local run with items ends; a trusted workflow gets it too, because the trust covers the prompt, not what the agent wrote.
+  The apply reads the item from `poimen-server` again by run and id, so the frontend only names which item, never what is written; bodies go to `gh api` as JSON on stdin.
+  Every write goes through the REST issues endpoints, which also take a pull request number; `gh issue edit` would not.
+  A pull request is committed in a private `GIT_INDEX_FILE` on `HEAD`, so the run's checkout and index stay untouched, and is pushed only when every push URL of `origin` (`git remote get-url --push --all`, so a `pushurl` or `pushInsteadOf` the agent may have set counts) is the item's repository.
+  Its branch is the agent's name plus a suffix of the run and item: the agent's name alone could be `main`, and a plain push fast-forwards it.
+  The `.github/workflows/` refusal is checked on the diff text for the preview and again on the tree that would be pushed, which is what holds whatever the text looks like.
+  Results live in the dialog only and are gone when it closes.
 - "Run on GitHub" and "Try in a scratch repository" (`core/gh-aw-cloud.ts`, `gh_aw_cloud.rs`) run no local file, so the trust of a workflow is not asked for them; their confirmation is the consent.
 - A trial runs in a new directory below poimen's state directory: `gh aw trial` writes `trials/` into its working directory, which must not be the repository.
   Outside a repository it needs `--logical-repo`, and its own directory holds only its result file.

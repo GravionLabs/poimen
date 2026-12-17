@@ -1,6 +1,6 @@
 # ADR 0025: Worktree workers open in the calling space
 
-- Status: Accepted (owner decision 2026-12-01)
+- Status: Superseded by [ADR 0041](0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md)
 - Date: 2026-12-01
 - Issues: #1515, Feature #1516, Objective #1517, GravionLabs/skills#1304
 - Builds on: [ADR 0012](0012-mcp-server-for-agent-sessions.md), [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md)

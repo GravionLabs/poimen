@@ -1,6 +1,6 @@
 # ADR 0033: Limit-aware pause of agents per harness account
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-12-06
 - Issues: #1508, Feature #1507; decides the questions for #1509–#1514
 - Builds on: [ADR 0014](0014-hibernate-idle-agents.md) (hibernation of idle agents), [ADR 0031](0031-accounts-per-agent-provider.md) (accounts per agent provider), [ADR 0003](0003-own-terminal-backend-without-herdr.md) (hook-reported agent status), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md) (terminals that outlive the app)

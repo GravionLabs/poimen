@@ -40,7 +40,7 @@ This file stays at most 8000 characters (a ratchet checks).
   Closing a view or the app releases controllers and never ends a terminal.
   Taking over a controller requires an explicit user action.
   One exception, off by default: the server may stop an idle agent process (status `done` for the set time, harness with `exitInput` and `resumeArgs`, known session id) and resume its session on the first controller attach; the terminal itself is never ended (ADR 0014).
-  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost (ADR 0027).
+  A second one, on by default: the server closes the workers' terminals of a worktree `start_agent` created and removes it once its work is over and nothing would be lost (ADR 0041).
 - **Tests stay read-only.**
   Live tests (`#[ignore]`) may list and observe, never control, send input or create panes in the user's session.
 - **Protocol drift.**
@@ -59,8 +59,7 @@ Each area file names the ADRs of its area under `## Decisions` (all ADRs: `docs/
 These hold for every change:
 
 - Frontend: Angular 22 and helix-ui ([ADR 0001](docs/adr/0001-frontend-stack.md)).
-- Own backend `poimen-server`, the only one ([ADR 0003](docs/adr/0003-own-terminal-backend-without-herdr.md)).
-- One `poimen` binary; tabs and splits owned by the server, shared code in `poimen-core` ([ADR 0006](docs/adr/0006-poimen-console-with-herdr-scope.md)).
+- Own backend `poimen-server`, the only one; one `poimen` binary; tabs and splits owned by the server, shared code in `poimen-core` ([ADR 0042](docs/adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md)).
 
 ## Verification
 

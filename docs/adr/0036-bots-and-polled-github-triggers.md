@@ -1,6 +1,6 @@
 # ADR 0036: Bots with a home, polled GitHub triggers and limits
 
-- Status: Proposed
+- Status: Superseded by [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md)
 - Date: 2026-12-07
 - Issues: #1840, Feature #962; decides for #1841, #1842 and #1843
 - Builds on: [ADR 0019](0019-agent-scripts-format-and-runner.md) (agent scripts and their trust), [ADR 0033](0033-limit-aware-pause-per-harness-account.md) (start gate)

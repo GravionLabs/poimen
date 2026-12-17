@@ -21,6 +21,7 @@ import { SnippetRunner } from "../core/snippets";
 import type { PaletteEntry } from "../core/project-entries";
 import { ScriptRuns } from "../core/script-runs";
 import { GhAwCloudDialog } from "../gh-aw-cloud-dialog/gh-aw-cloud-dialog";
+import { SafeOutputsDialog } from "../safe-outputs-dialog/safe-outputs-dialog";
 import { ScriptInputsDialog } from "../script-inputs-dialog/script-inputs-dialog";
 import {
   HxButton,
@@ -39,6 +40,7 @@ import { titleParts } from "./title-parts";
   selector: "app-command-palette",
   imports: [
     GhAwCloudDialog,
+    SafeOutputsDialog,
     ScriptInputsDialog,
     HxButton,
     HxTag,

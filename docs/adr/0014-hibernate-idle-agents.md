@@ -1,6 +1,6 @@
 # ADR 0014: Hibernate idle agents
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-18
 - Issues: #901, Feature #720
 - Builds on: [ADR 0003](0003-own-terminal-backend-without-herdr.md), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md)

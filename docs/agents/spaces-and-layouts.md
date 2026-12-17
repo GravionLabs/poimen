@@ -20,13 +20,8 @@ Read the topic file before you touch its topic.
 Read the ADRs that bind your change before you make it; the topic files name those of one topic.
 
 - [ADR 0011](../adr/0011-named-layouts-referenced-by-templates.md): named layouts, referred to by templates.
-- [ADR 0019](../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
-- [ADR 0020](../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
-- [ADR 0025](../adr/0025-worktree-workers-open-in-the-calling-space.md): worktree workers open in the calling space.
-- [ADR 0026](../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
-- [ADR 0027](../adr/0027-remove-the-worktrees-of-finished-workers.md): remove the worktrees of finished workers, only those `start_agent` created, never forced.
+- [ADR 0040](../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md): agent scripts and their trust, triggered runs, bots and polled `gh` events.
+- [ADR 0041](../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): agents started without asking: worktree workers, other spaces and cleanup of finished worktrees.
 - [ADR 0028](../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
 - [ADR 0029](../adr/0029-multi-repo-task-spaces-and-repository-groups.md): multi-repo task spaces and repository groups.
 - [ADR 0030](../adr/0030-azure-devops-access-and-source-roots.md): Azure DevOps through the `az` CLI and source roots.
-- [ADR 0034](../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
-- [ADR 0036](../adr/0036-bots-and-polled-github-triggers.md): bots and polled `gh` events.

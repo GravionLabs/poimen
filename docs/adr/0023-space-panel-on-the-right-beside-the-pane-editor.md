@@ -1,6 +1,6 @@
 # ADR 0023: Space panel on the right beside the pane editor
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-30
 - Issues: #1423, Feature #1422, Feature #1400, #1402, #1406
 - Builds on: [ADR 0010](0010-terminal-panel-for-shells-in-the-app.md)

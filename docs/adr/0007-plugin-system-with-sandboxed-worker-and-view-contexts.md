@@ -1,6 +1,6 @@
 # ADR 0007: Plugin system with sandboxed worker and view contexts
 
-- Status: Proposed
+- Status: Proposed; Not built; deferred past 1.0 (ADR 0039), Feature #549
 - Date: 2026-11-08
 - Amended: 2026-12-06 (#1010: authority levels, pinned installs, network isolation at the webview level)
 - Issues: #550, #786, #1010, Feature #549, Feature #957

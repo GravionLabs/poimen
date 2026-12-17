@@ -118,7 +118,7 @@ export interface ScriptAsk {
 
 /** The answer of `scripts_run` (`src-tauri/src/scripts_run.rs`). */
 export type ScriptRunOutcome =
-  | { status: "started"; terminalId: string; name: string; scheduleError?: string }
+  | { status: "started"; terminalId: string; name: string; scheduleError?: string; run?: string }
   | ({ status: "ask" } & ScriptAsk);
 
 /** The answer of `scripts_trust` (`src-tauri/src/scripts_schedule.rs`). */

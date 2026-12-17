@@ -31,4 +31,4 @@ Read before you touch `space.create`, `space.apply_layout`, "New space…", a li
 Read the ADRs that bind your change before you make it.
 
 - [ADR 0028](../../adr/0028-user-defined-status-of-a-space-and-a-space-board.md): user-defined status of a space and a board of lanes; no automatic GitHub moves.
-- [ADR 0034](../../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Starts in another space": without asking, behind a setting.

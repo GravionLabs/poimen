@@ -1,23 +1,12 @@
 // The header of a sidebar card (#1560): jsdom measures no widths, so the layout is pinned here.
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openDemo, ready } from "./support";
+import { expect, test, type Page } from "@playwright/test";
+import { openDemo, ready, uncut } from "./support";
 
 const NAME = "billing-api";
 const STATE = "waiting: permission";
 
 const header = (page: Page) =>
   page.locator("app-space-card header.head").filter({ hasText: NAME }).first();
-
-/**
- * Whether the whole text of `part` is visible, without an ellipsis. In fractions of a pixel: an
- * overflow too small for `scrollWidth` already draws the ellipsis.
- */
-const uncut = (part: Locator) =>
-  part.evaluate((el) => {
-    const text = document.createRange();
-    text.selectNodeContents(el);
-    return text.getBoundingClientRect().width <= el.getBoundingClientRect().width + 0.01;
-  });
 
 test.describe("sidebar card header", () => {
   test("a blocked space shows its full name beside the shortened state", async ({ page }) => {

@@ -25,4 +25,4 @@ Read before you touch "New bot…", GitHub triggers of a script or their polling
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0036](../../adr/0036-bots-and-polled-github-triggers.md): bots and polled `gh` events.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Triggers" and "Bots": bots and polled `gh` events.

@@ -14,6 +14,7 @@
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -27,6 +28,22 @@ use poimen_client::protocol::{AttachMode, Event, PROTOCOL_VERSION, TerminalCreat
 use poimen_server::{Config, PtyHost, Server};
 
 const WAIT: Duration = Duration::from_secs(15);
+
+/// Release tag → the protocol it speaks, relative to this crate. `release.yml` adds the rows.
+const TABLE: &str = "tests/fixtures/release-protocols.json";
+
+/// The protocol of the release `tag` from the first of `tables` that has it.
+fn release_protocol(tag: &str, tables: &[&str]) -> u32 {
+    tables
+        .iter()
+        .find_map(|table| {
+            let rows: BTreeMap<String, u32> = serde_json::from_str(table).unwrap();
+            rows.get(tag).copied()
+        })
+        .unwrap_or_else(|| {
+            panic!("no protocol for the release {tag}: add it to src-tauri/crates/poimen-server/{TABLE}")
+        })
+}
 
 /// The last release: its tag and the directory with its binaries.
 struct Previous {
@@ -65,6 +82,19 @@ impl Previous {
             path.display()
         );
         path
+    }
+
+    /// The protocol this release speaks. The row is read from this tree, else from the tagged
+    /// checkout (`bin` is its `src-tauri/target/debug`): the release commit is on `main`, so a
+    /// branch without a back-merge has no row for the new tag.
+    fn protocol(&self) -> u32 {
+        let tagged = self.bin.join("../../crates/poimen-server").join(TABLE);
+        // A release from before the table has no file.
+        let tagged = std::fs::read_to_string(tagged).unwrap_or_else(|_| "{}".into());
+        release_protocol(
+            &self.tag,
+            &[include_str!("fixtures/release-protocols.json"), &tagged],
+        )
     }
 
     /// Names the two versions in a failure.
@@ -148,6 +178,21 @@ fn start(dir: &Dir, config: &Config) -> (Client, mpsc::Receiver<()>) {
     });
     dir.0.serve(server);
     (Client::new(&config.socket), rx)
+}
+
+#[test]
+fn the_first_table_with_the_tag_names_its_protocol() {
+    let tree = r#"{"v1.0.0": 7}"#;
+    let tagged = r#"{"v1.0.0": 8, "v1.1.0": 9}"#;
+    assert_eq!(release_protocol("v1.0.0", &[tree, tagged]), 7);
+    assert_eq!(release_protocol("v1.1.0", &[tree, tagged]), 9);
+}
+
+#[test]
+#[should_panic(expected = "no protocol for the release v9.9.9: add it to \
+                           src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json")]
+fn a_release_without_a_row_fails_with_its_tag_and_the_table() {
+    release_protocol("v9.9.9", &[r#"{"v1.0.0": 7}"#, "{}"]);
 }
 
 #[test]
@@ -251,16 +296,11 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     let ping = client
         .ping()
         .unwrap_or_else(|e| panic!("{ctx}: ping failed with {e}"));
-    // The last release (v0.63.0) speaks protocol 18, this tree 19 (the safe outputs of a local
-    // gh-aw run, #1889): the app asks to restart that server. Back to `PROTOCOL_VERSION` once a
-    // release with 19 is the last.
+    let expected = prev.protocol();
     assert_eq!(
-        ping.protocol,
-        PROTOCOL_VERSION - 1,
-        "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: a step \
-         needs its expectation here (docs/agents/backend-and-server/compatibility.md)",
-        ping.protocol,
-        ping.version
+        ping.protocol, expected,
+        "{ctx}: the server speaks protocol {} (version {}), {TABLE} says {expected}",
+        ping.protocol, ping.version
     );
 
     let space = client.create_space("work", &old.dir.work()).unwrap().id;

@@ -36,11 +36,11 @@ The dialog shows the target (`deliver-loop M016` for a milestone, `deliver-loop 
 
 ## Cloud runs (experimental)
 
-For each repository that has a space on this computer, the Runs view also lists the runs of its [GitHub Agentic Workflows](https://github.github.com/gh-aw/) on GitHub Actions, marked *cloud*, whoever or whatever started them. This is experimental in 1.0: it may change in a later version.
+For each repository that has a space on this computer, the Runs view also lists the runs of its [GitHub Agentic Workflows](https://github.github.com/gh-aw/) on GitHub Actions, marked *cloud*, whoever or whatever started them. This is experimental in 1.0: it may change in a later version. See [GitHub Agentic Workflows](/guide/agentic-workflows) for the workflows and how to cancel one.
 
 A workflow counts when `.github/workflows/<name>.md` has a compiled `<name>.lock.yml` next to it; other Actions workflows are not read. Each run shows its workflow, trigger (event), actor, engine, state, start and duration, and *Open run* opens it on GitHub. A finished run also shows its tokens and cost (AI credits) when gh-aw reports them and links to the issues, comments and pull requests it created; a staged run (`staged: true`) shows what it would have written instead.
 
-- The last 10 runs of each workflow are listed. They are read every 60 seconds while the app runs, also with the view closed; *Cloud run interval* on the Agents page of the settings (`runs.cloudPollSeconds`, at least 30) changes it. The reads go through `gh` and count against your GitHub rate limit.
+- The runs of each workflow that started in the last 30 days are read (at most 500 a workflow). A period chooser above a repository's runs (24 hours, 7 days or 30 days; 7 days by default) lists those runs and sums their tokens and AI credits per workflow; a run without a reported cost is counted as a run and named "without cost data", not as 0. They are read every 60 seconds while the app runs, also with the view closed; *Cloud run interval* on the Agents page of the settings (`runs.cloudPollSeconds`, at least 30) changes it. The reads go through `gh` and count against your GitHub rate limit.
 - Tokens, cost and safe outputs need the gh-aw extension (`gh extension install github/gh-aw`); without it the runs are listed without them. The details of a finished run are read once, a few runs at a time, so they can take some polls to appear.
 - poimen only reads: cloud runs are not agent events, nothing is written to GitHub or `run.events`, and turning GravionLabs Deliver off does not hide them. Spaces of remote machines are not read.
 

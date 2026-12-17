@@ -19,4 +19,4 @@ The wire side is in `docs/protocol.md`, "Schedules".
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0020](../../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Scheduler": triggered runs of agent scripts, scheduled by `poimen-server`.

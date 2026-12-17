@@ -1,0 +1,127 @@
+[
+  {
+    "terminal_id": "claude-idle",
+    "label": "claude idle",
+    "hook_agent": "claude",
+    "agent_status": "idle"
+  },
+  {
+    "terminal_id": "claude-working",
+    "label": "claude working",
+    "hook_agent": "claude",
+    "agent_status": "working"
+  },
+  {
+    "terminal_id": "claude-blocked",
+    "label": "claude blocked",
+    "hook_agent": "claude",
+    "agent_status": "blocked"
+  },
+  {
+    "terminal_id": "claude-done",
+    "label": "claude done",
+    "hook_agent": "claude",
+    "agent_status": "done"
+  },
+  {
+    "terminal_id": "claude-error",
+    "label": "claude error",
+    "hook_agent": "claude",
+    "agent_status": "error"
+  },
+  {
+    "terminal_id": "copilot-idle",
+    "label": "copilot idle",
+    "hook_agent": "copilot",
+    "agent_status": "idle"
+  },
+  {
+    "terminal_id": "copilot-working",
+    "label": "copilot working",
+    "hook_agent": "copilot",
+    "agent_status": "working"
+  },
+  {
+    "terminal_id": "copilot-blocked",
+    "label": "copilot blocked",
+    "hook_agent": "copilot",
+    "agent_status": "blocked"
+  },
+  {
+    "terminal_id": "copilot-done",
+    "label": "copilot done",
+    "hook_agent": "copilot",
+    "agent_status": "done"
+  },
+  {
+    "terminal_id": "copilot-error",
+    "label": "copilot error",
+    "hook_agent": "copilot",
+    "agent_status": "error"
+  },
+  {
+    "terminal_id": "codex-idle",
+    "label": "codex idle",
+    "hook_agent": "codex",
+    "agent_status": "idle"
+  },
+  {
+    "terminal_id": "codex-working",
+    "label": "codex working",
+    "hook_agent": "codex",
+    "agent_status": "working"
+  },
+  {
+    "terminal_id": "codex-blocked",
+    "label": "codex blocked",
+    "hook_agent": "codex",
+    "agent_status": "blocked"
+  },
+  {
+    "terminal_id": "codex-done",
+    "label": "codex done",
+    "hook_agent": "codex",
+    "agent_status": "done"
+  },
+  {
+    "terminal_id": "codex-error",
+    "label": "codex error",
+    "hook_agent": "codex",
+    "agent_status": "error"
+  },
+  { "terminal_id": "shell-idle", "label": "shell idle", "agent_status": "idle" },
+  { "terminal_id": "shell-working", "label": "shell working", "agent_status": "working" },
+  { "terminal_id": "shell-blocked", "label": "shell blocked", "agent_status": "blocked" },
+  { "terminal_id": "shell-done", "label": "shell done", "agent_status": "done" },
+  { "terminal_id": "shell-error", "label": "shell error", "agent_status": "error" },
+  {
+    "terminal_id": "program-idle",
+    "label": "program idle",
+    "agent": "vim",
+    "agent_status": "idle"
+  },
+  {
+    "terminal_id": "program-working",
+    "label": "program working",
+    "agent": "vim",
+    "agent_status": "working"
+  },
+  {
+    "terminal_id": "program-blocked",
+    "label": "program blocked",
+    "agent": "vim",
+    "agent_status": "blocked"
+  },
+  {
+    "terminal_id": "program-done",
+    "label": "program done",
+    "agent": "vim",
+    "agent_status": "done"
+  },
+  {
+    "terminal_id": "program-error",
+    "label": "program error",
+    "agent": "vim",
+    "agent_status": "error"
+  }
+]

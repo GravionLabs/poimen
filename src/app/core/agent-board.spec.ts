@@ -432,4 +432,26 @@ describe("cloud runs on the board", () => {
     ]);
     expect(cloudCards([repo], [node], now)[0]!.repository).toBe("clone");
   });
+
+  it("shows only the newest runs of each workflow on the board, whatever their state", () => {
+    // Eleven failed runs of one workflow, newest first, and one failed run of another workflow.
+    const failed = (id: number, day: number) => ({
+      ...run("failure", `2026-12-${String(day).padStart(2, "0")}T11:00:00Z`, 60),
+      id,
+    });
+    const other = { ...failed(99, 1), workflow: "report" };
+    const repo = {
+      key: "github.com/o/r",
+      name: "o/r",
+      root: "/src/clone",
+      error: null,
+      runs: [...Array.from({ length: 11 }, (_, i) => failed(i + 1, 16 - i)), other],
+    };
+    const cards = cloudCards([repo], [], now);
+    expect(cards.filter((c) => c.workflow === "triage")).toHaveLength(10);
+    expect(cards.filter((c) => c.workflow === "report")).toHaveLength(1);
+    // The oldest of the eleven (id 11, the 6th) is left out, the newest (id 1) is shown.
+    expect(cards.map((c) => c.key)).not.toContain("cloud:github.com/o/r#11");
+    expect(cards.map((c) => c.key)).toContain("cloud:github.com/o/r#1");
+  });
 });

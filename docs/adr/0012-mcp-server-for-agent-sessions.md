@@ -1,6 +1,6 @@
 # ADR 0012: MCP server for agent sessions
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17); partly superseded by [ADR 0026](0026-worktree-starts-need-no-confirmation.md) and [ADR 0034](0034-starts-in-another-space-without-asking-behind-a-setting.md): "Permissions"
 - Date: 2026-11-15
 - Issues: #612
 - Builds on: [ADR 0006](0006-poimen-console-with-herdr-scope.md)
