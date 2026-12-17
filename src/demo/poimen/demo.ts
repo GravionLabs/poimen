@@ -32,6 +32,7 @@ import {
   SCREENS,
   SNAPSHOT,
 } from "./data";
+import { CLOUD_RUNS } from "./cloud-runs";
 
 const enc = new TextEncoder();
 
@@ -171,6 +172,7 @@ export function createPoimenDemo(): DemoBackend {
           ],
     }),
     deliver_available: () => true,
+    github_aw_runs: () => CLOUD_RUNS,
     set_deliver_enabled: () => null,
     limits_release: () => null,
     limits_start_gate: () => null,

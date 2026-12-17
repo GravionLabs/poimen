@@ -17,6 +17,8 @@ import { UiState } from "../core/ui-state";
 import { eventTime, toneStyle } from "../bottom-panel/run-events";
 import { errorText, type GhError } from "../github/pulls";
 import { compactTotal, totalsTip } from "../core/token-totals";
+import { CloudRuns } from "./cloud-runs";
+import { CloudRunsList } from "./cloud-runs-list";
 import { Deliver } from "./deliver";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
@@ -120,6 +122,7 @@ export function lineCounts(line: TimelineLine): string[] {
     HxButton,
     ContextMenu,
     LeadRuns,
+    CloudRunsList,
     ScheduleRuns,
     RunControls,
     HxMessage,
@@ -138,6 +141,7 @@ export class DeliverView {
   protected readonly overview = inject(Overview);
   private readonly leading = inject(LeadingLabels);
   protected readonly schedules = inject(Schedules);
+  protected readonly cloud = inject(CloudRuns);
   protected readonly slowRefresh = delayedBusy(() => this.overview.loading());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly supported = SUPPORTED_SCHEMA;

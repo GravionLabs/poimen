@@ -1,0 +1,47 @@
+{
+  "total_count": 3,
+  "workflow_runs": [
+    {
+      "id": 50011559147,
+      "name": "Triage",
+      "run_attempt": 1,
+      "event": "issue_comment",
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-12-17T09:00:00Z",
+      "run_started_at": "2026-12-17T09:00:05Z",
+      "updated_at": "2026-12-17T09:01:00Z",
+      "html_url": "https://github.com/o/r/actions/runs/50011559147",
+      "actor": { "login": "octocat" },
+      "triggering_actor": { "login": "hubot" }
+    },
+    {
+      "id": 49755051788,
+      "name": "Triage",
+      "run_attempt": 2,
+      "event": "schedule",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-16T08:36:57Z",
+      "run_started_at": "2026-12-16T08:36:57Z",
+      "updated_at": "2026-12-16T08:53:49Z",
+      "html_url": "https://github.com/o/r/actions/runs/49755051788",
+      "actor": { "login": "octocat" },
+      "triggering_actor": { "login": "octocat" }
+    },
+    {
+      "id": 49000000001,
+      "name": "Triage",
+      "run_attempt": 1,
+      "event": "issue_comment",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-15T10:00:00Z",
+      "run_started_at": "2026-12-15T10:00:00Z",
+      "updated_at": "2026-12-15T10:00:02Z",
+      "html_url": "https://github.com/o/r/actions/runs/49000000001",
+      "actor": { "login": "octocat" },
+      "triggering_actor": { "login": "octocat" }
+    }
+  ]
+}

@@ -1,7 +1,34 @@
-//! `runs.needsYouLabels`: the issue labels the Runs view shows as "needs you"; the loader is
-//! `settings::resolve`.
+//! The `runs` settings: `needsYouLabels` (the issue labels the Runs view shows as "needs you") and
+//! `cloudPollSeconds` (how often the gh-aw cloud runs are read); the loader is `settings::resolve`.
 
+use serde::Serialize;
 use serde_json::Value;
+
+/// The `runs` settings, flattened into the resolved settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunsSettings {
+    /// `runs.needsYouLabels`: issue labels the Runs view shows as "needs you".
+    pub needs_you_labels: Vec<String>,
+    /// `runs.cloudPollSeconds`: how often the gh-aw cloud runs are read.
+    pub cloud_poll_seconds: u64,
+}
+
+impl Default for RunsSettings {
+    fn default() -> Self {
+        Self {
+            needs_you_labels: default_labels(),
+            cloud_poll_seconds: DEFAULT_CLOUD_POLL_SECONDS,
+        }
+    }
+}
+
+pub(super) fn from_root(root: &Value, warnings: &mut Vec<String>) -> RunsSettings {
+    RunsSettings {
+        needs_you_labels: labels_from_root(root, warnings),
+        cloud_poll_seconds: cloud_poll_from_root(root, warnings),
+    }
+}
 
 /// The labels that ask for the user when the setting is absent or invalid.
 pub fn default_labels() -> Vec<String> {
@@ -10,9 +37,38 @@ pub fn default_labels() -> Vec<String> {
         .to_vec()
 }
 
+/// How often the cloud runs are read when the setting is absent or invalid.
+pub const DEFAULT_CLOUD_POLL_SECONDS: u64 = 60;
+/// Faster polling would use up the GitHub rate limit the other views share.
+pub const MIN_CLOUD_POLL_SECONDS: u64 = 30;
+
+/// Reads `runs.cloudPollSeconds`: whole seconds, at least [`MIN_CLOUD_POLL_SECONDS`].
+fn cloud_poll_from_root(root: &Value, warnings: &mut Vec<String>) -> u64 {
+    let Some(value) = root.get("runs").and_then(|r| r.get("cloudPollSeconds")) else {
+        return DEFAULT_CLOUD_POLL_SECONDS;
+    };
+    match value.as_u64() {
+        Some(n) if n >= MIN_CLOUD_POLL_SECONDS => n,
+        Some(_) => {
+            warnings.push("runs.cloudPollSeconds is at least 30; using 30".into());
+            MIN_CLOUD_POLL_SECONDS
+        }
+        None => {
+            warnings.push("runs.cloudPollSeconds must be a number of seconds; using 60".into());
+            DEFAULT_CLOUD_POLL_SECONDS
+        }
+    }
+}
+
+/// Returns `text` with `runs.cloudPollSeconds` set, raised to the minimum.
+pub fn set_cloud_poll_text(text: &str, seconds: u64) -> Result<String, String> {
+    let value = seconds.max(MIN_CLOUD_POLL_SECONDS).to_string();
+    poimen_core::settings::set_path_text(text, &["runs", "cloudPollSeconds"], &value)
+}
+
 /// Reads `runs.needsYouLabels` of the settings `root`: a list of non-empty labels (empty means
 /// none); anything else warns and keeps the default.
-pub(super) fn from_root(root: &Value, warnings: &mut Vec<String>) -> Vec<String> {
+fn labels_from_root(root: &Value, warnings: &mut Vec<String>) -> Vec<String> {
     let Some(value) = root.get("runs") else {
         return default_labels();
     };
@@ -57,7 +113,7 @@ mod tests {
 
     fn read(root: Value) -> (Vec<String>, usize) {
         let mut warnings = Vec::new();
-        let labels = from_root(&root, &mut warnings);
+        let labels = labels_from_root(&root, &mut warnings);
         (labels, warnings.len())
     }
 
@@ -99,7 +155,27 @@ mod tests {
         .unwrap();
         let back = resolve(Some(&out), || None);
         assert_eq!(back.theme, "dark");
-        assert_eq!(back.needs_you_labels, ["ask", "review"]);
+        assert_eq!(back.runs.needs_you_labels, ["ask", "review"]);
         assert!(set_text("[]", &[]).is_err());
+    }
+
+    #[test]
+    fn the_cloud_poll_interval_defaults_to_a_minute_and_has_a_minimum() {
+        let read = |root: Value| {
+            let mut warnings = Vec::new();
+            let seconds = cloud_poll_from_root(&root, &mut warnings);
+            (seconds, warnings.len())
+        };
+        assert_eq!(read(json!({})), (60, 0));
+        assert_eq!(read(json!({ "runs": { "cloudPollSeconds": 90 } })), (90, 0));
+        assert_eq!(read(json!({ "runs": { "cloudPollSeconds": 30 } })), (30, 0));
+        assert_eq!(read(json!({ "runs": { "cloudPollSeconds": 5 } })), (30, 1));
+        assert_eq!(
+            read(json!({ "runs": { "cloudPollSeconds": "60" } })),
+            (60, 1)
+        );
+
+        let out = set_cloud_poll_text("{}", 1).unwrap();
+        assert_eq!(resolve(Some(&out), || None).runs.cloud_poll_seconds, 30);
     }
 }
