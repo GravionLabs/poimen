@@ -1,0 +1,17 @@
+# Copy to `.cargo/config.toml` in the checkout (or `~/.cargo/config.toml`) and replace the placeholders.
+
+# crates.io comes from the cargo remote repository of Artifactory (sparse index).
+[source.crates-io]
+replace-with = "artifactory"
+
+[source.artifactory]
+registry = "sparse+https://<artifactory-host>/artifactory/api/cargo/<cargo-remote>/index/"
+
+[registries.artifactory]
+index = "sparse+https://<artifactory-host>/artifactory/api/cargo/<cargo-remote>/index/"
+# Token from the environment: CARGO_REGISTRIES_ARTIFACTORY_TOKEN="Bearer <token>"
+credential-provider = ["cargo:token"]
+
+# Git dependencies (`agent-scripts`) are fetched with the git CLI, so the `insteadOf` rule of gitconfig.example applies.
+[net]
+git-fetch-with-cli = true
