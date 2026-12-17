@@ -1,5 +1,5 @@
 //! Writers and commands of the `agents` settings the app changes (`agents.keepAwake`,
-//! `agents.claude.classicRenderer`); the loader is `settings::resolve`.
+//! `agents.claude.classicRenderer`) and of `deliver.enabled`; the loader is `settings::resolve`.
 
 use std::path::Path;
 
@@ -49,6 +49,37 @@ pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
             .warnings
             .push("agents.claude.classicRenderer must be true or false".into()),
     }
+}
+
+/// `deliver.enabled`: absent and `null` are automatic (`None`); an invalid value warns and is
+/// automatic too.
+pub(crate) fn resolve_deliver(root: &Value, warnings: &mut Vec<String>) -> Option<bool> {
+    let value = root.get("deliver")?;
+    let Some(deliver) = value.as_object() else {
+        warnings.push("deliver must be an object".into());
+        return None;
+    };
+    match deliver.get("enabled") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(on)) => Some(*on),
+        Some(_) => {
+            warnings.push("deliver.enabled must be true or false".into());
+            None
+        }
+    }
+}
+
+/// Writes only `deliver.enabled` below `home`.
+pub fn save_deliver_enabled(home: &Path, on: bool) -> Result<(), String> {
+    poimen_core::settings::save_with(home, |text| {
+        poimen_core::settings::set_path_text(text, &["deliver", "enabled"], &on.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn set_deliver_enabled(on: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    save_deliver_enabled(&home, on)
 }
 
 /// `github.hosts`, `github.agentActions` and `github.leadingLabels`: invalid entries and unknown
@@ -222,6 +253,42 @@ mod tests {
         let path = poimen_core::settings::config_path(home.path());
         let text = std::fs::read_to_string(path).unwrap();
         assert!(!rows(&text).remove_finished_worktrees);
+    }
+
+    #[test]
+    fn deliver_enabled_is_automatic_until_set_warns_when_invalid_and_is_written_alone() {
+        assert_eq!(resolve(None, || None).deliver_enabled, None);
+        assert_eq!(
+            rows(r#"{"deliver":{"enabled":null}}"#).deliver_enabled,
+            None
+        );
+        assert_eq!(
+            rows(r#"{"deliver":{"enabled":true}}"#).deliver_enabled,
+            Some(true)
+        );
+        for bad in [r#"{"deliver":{"enabled":"no"}}"#, r#"{"deliver":false}"#] {
+            let s = rows(bad);
+            assert_eq!((s.deliver_enabled, s.warnings.len()), (None, 1), "{bad}");
+        }
+        let home = tempfile::tempdir().unwrap();
+        save_deliver_enabled(home.path(), false).unwrap();
+        let path = poimen_core::settings::config_path(home.path());
+        let text = std::fs::read_to_string(path).unwrap();
+        assert_eq!(rows(&text).deliver_enabled, Some(false));
+    }
+
+    #[test]
+    fn deliver_enabled_is_exported_and_imported_and_an_invalid_value_is_rejected() {
+        use crate::settings_transfer::{Mode, Scope, export_text, parse_object, plan};
+        let exported = export_text(Some(r#"{"deliver":{"enabled":false}}"#)).unwrap();
+        let file = parse_object(&exported).unwrap();
+        let (p, after) = plan(&Default::default(), &file, Mode::Merge, Scope::All);
+        assert!(p.invalid.is_empty(), "{:?}", p.invalid);
+        assert_eq!(after["deliver"], serde_json::json!({ "enabled": false }));
+        let bad = parse_object(r#"{"deliver":{"enabled":"no"}}"#).unwrap();
+        let (p, after) = plan(&Default::default(), &bad, Mode::Merge, Scope::All);
+        assert_eq!(p.invalid.len(), 1);
+        assert!(!after.contains_key("deliver"));
     }
 
     #[test]

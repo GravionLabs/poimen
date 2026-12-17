@@ -167,6 +167,7 @@ describe("parseSettings", () => {
       keepAwake: false,
       githubHosts: [],
       removeFinishedWorktrees: true,
+      deliverEnabled: null,
       palette: { scripts: true, skills: true, hidden: {} },
       terminalHistory: { enabled: true, perTerminalMib: 8, totalMib: 256 },
       notify: {

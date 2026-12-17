@@ -56,6 +56,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     seed_space_defaults: null,
     get_harnesses: [],
     deliver_watch: [],
+    deliver_available: false,
     set_terminal_colors: null,
     subagents_unwatch: null,
     backend_info: { version: "0.0.0", protocol: 1, supported: 1 },

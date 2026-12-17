@@ -4,6 +4,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../../core/tauri.mock";
+import { SettingsStore } from "../../core/settings";
 import { DeliverLauncher } from "../../deliver/deliver-launcher";
 import { AgentActions, type ActionTarget } from "../agent-actions";
 import { AgentActionMenu } from "./agent-action-menu";
@@ -45,8 +46,10 @@ const target = (over: Partial<ActionTarget>): ActionTarget => ({
   ...over,
 });
 
-async function openMenu(targets: ActionTarget[]) {
+async function openMenu(targets: ActionTarget[], settings?: object, found = true) {
   tauri.reset();
+  tauri.answer("get_settings", () => settings ?? {});
+  tauri.answer("deliver_available", () => found);
   tauri.answer("get_agent_actions", () => ({ actions: [] }));
   tauri.answer("task_modes", () => ({ modes: [] }));
   TestBed.resetTestingModule();
@@ -56,6 +59,7 @@ async function openMenu(targets: ActionTarget[]) {
       template: readFileSync("src/app/github/agent-action-menu/agent-action-menu.html", "utf8"),
     },
   });
+  if (settings) await TestBed.inject(SettingsStore).start();
   const fixture = TestBed.createComponent(AgentActionMenu);
   TestBed.inject(AgentActions).openMenu(targets, 10, 10);
   fixture.detectChanges();
@@ -86,6 +90,18 @@ describe("Deliver… in the row menu of the issues tree (#746)", () => {
       kind: "issues",
       numbers: [12, 15],
     });
+  });
+
+  it("follows deliver.enabled, else whether deliver-loop is found (#2080)", async () => {
+    for (const [deliverEnabled, found, offered] of [
+      [false, true, false],
+      [true, false, true],
+      [null, false, false],
+      [null, true, true],
+    ] as const) {
+      const el = await openMenu([target({})], { deliverEnabled }, found);
+      expect(el.querySelector("[data-testid=menu-deliver]") !== null).toBe(offered);
+    }
   });
 
   it("is not offered for a pull request, a closed issue or issues of two repositories", async () => {

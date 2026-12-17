@@ -116,6 +116,7 @@ describe("registered Backend pages", () => {
           "custom:worktree-limit",
           "custom:needs-you-labels",
           "toggle:remove-worktrees",
+          "toggle:deliver",
         ],
       ],
       ["Agent actions", ["custom:agent-actions"]],
