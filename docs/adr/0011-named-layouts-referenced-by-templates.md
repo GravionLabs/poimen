@@ -1,6 +1,6 @@
 # ADR 0011: Named layouts referenced by templates
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-15
 - Issues: #608
 - Builds on: [ADR 0006](0006-poimen-console-with-herdr-scope.md)

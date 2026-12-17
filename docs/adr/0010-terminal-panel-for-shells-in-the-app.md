@@ -1,6 +1,6 @@
 # ADR 0010: Terminal panel for shells in the app
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-13
 - Builds on: [ADR 0006](0006-poimen-console-with-herdr-scope.md)
 

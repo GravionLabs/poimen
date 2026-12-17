@@ -1,6 +1,6 @@
 # ADR 0032: Browser pane for agents
 
-- Status: Proposed
+- Status: Proposed; Not built, Feature #1352
 - Date: 2026-12-06
 - Issues: #1353, Feature #1352; amends [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md) only by a cross-reference (#957 gets a note)
 - Builds on: [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md) (authority levels, level 5+ reserved for native parts), [ADR 0012](0012-mcp-server-for-agent-sessions.md) (MCP server for agent sessions), [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md) (processes that outlive the app)

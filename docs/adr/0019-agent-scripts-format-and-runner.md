@@ -1,6 +1,6 @@
 # ADR 0019: Agent scripts: format and runner
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-25
 - Issues: #1091, Feature #1089
 - Builds on: [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md), [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md), [ADR 0017](0017-script-environment-for-runs.md)

@@ -1,6 +1,6 @@
 # ADR 0015: Terminal history log on disk
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-17)
 - Date: 2026-11-22
 - Issues: #973, Feature #950; follow-ups #1194, #1195, #1196
 - Builds on: [ADR 0009](0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md), [ADR 0014](0014-hibernate-idle-agents.md)
