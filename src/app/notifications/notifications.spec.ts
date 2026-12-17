@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { NotificationCenter, type CheckResult } from "../core/notification-center";
 import { AgentGrants, type ActiveGrant } from "../core/agent-grants";
 import { PrWatch } from "../core/pr-watch";
+import { TauriBridge } from "../core/tauri";
 import { Notifications } from "./notifications";
 
 describe("Notifications", () => {
@@ -73,6 +74,21 @@ describe("Notifications", () => {
     expect(runs).toEqual([{ root: "/r" }]);
     expect(chosen).toEqual([]);
     expect(center.unread()).toBe(0);
+  });
+
+  it("a click on a cloud run entry opens it in the browser", async () => {
+    const openUrl = vi.fn(() => Promise.resolve());
+    const { fixture, center, chosen, el } = setup();
+    TestBed.inject(TauriBridge).openUrl = openUrl;
+    const url = "https://github.com/o/r/actions/runs/7";
+    center.recordCloudRuns(
+      [{ failed: true, workflow: "triage", repository: "o/r", url, number: null }],
+      1,
+    );
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".entry")!.click();
+    expect(openUrl.mock.calls).toEqual([[url]]);
+    expect(chosen).toEqual([]);
   });
 
   it("a failed check result offers fix-checks, a passed one does not (#995)", async () => {

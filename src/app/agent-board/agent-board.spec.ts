@@ -5,6 +5,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AgentSeen } from "../core/agent-seen";
+import { CloudRuns, type CloudRepo, type CloudRun } from "../deliver/cloud-runs";
 import type { AgentStatus, SpaceNode, Snapshot, Terminal } from "../core/snapshot";
 import type { AgentBoardChips } from "../core/agent-board-chips";
 import { SpacesStore } from "../core/spaces-store";
@@ -39,7 +40,15 @@ const pane = (id: string, status: AgentStatus, extra: Partial<Terminal> = {}): T
 
 const snapshotOf = (...terminals: Terminal[]): Snapshot => ({
   spaces: [{ space_id: "s1", label: "api", number: 1, agent_status: "idle" }],
-  tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
+  tabs: [
+    {
+      tab_id: "tab1",
+      space_id: "s1",
+      label: "tab",
+      number: 1,
+      agent_status: "idle",
+    },
+  ],
   terminals,
 });
 
@@ -49,14 +58,17 @@ describe("AgentBoard", () => {
   });
 
   const acknowledge = vi.fn();
-  const setup = (snapshot: Snapshot, nodes: SpaceNode[] = []) => {
+  const openUrl = vi.fn(() => Promise.resolve());
+  const setup = (snapshot: Snapshot, nodes: SpaceNode[] = [], cloud: CloudRepo[] = []) => {
     TestBed.resetTestingModule();
     acknowledge.mockClear();
+    openUrl.mockClear();
     const all = signal(snapshot);
     const spaces = signal(nodes);
     let deliver: (raw: unknown) => void = () => undefined;
     const watched: string[] = [];
     const bridge = {
+      openUrl,
       listen: (_event: string, handler: (raw: unknown) => void) => {
         deliver = handler;
         return Promise.resolve(() => undefined);
@@ -66,7 +78,11 @@ describe("AgentBoard", () => {
         return Promise.resolve(true);
       },
     };
-    const chips = signal<AgentBoardChips>({ spaces: [], repos: [], machines: [] });
+    const chips = signal<AgentBoardChips>({
+      spaces: [],
+      repos: [],
+      machines: [],
+    });
     const ui = {
       agentBoardChips: chips,
       setAgentBoardChips: (c: AgentBoardChips) => chips.set(c),
@@ -77,6 +93,7 @@ describe("AgentBoard", () => {
         { provide: UiState, useValue: ui },
         { provide: TauriBridge, useValue: bridge },
         { provide: AgentSeen, useValue: { acknowledge } },
+        { provide: CloudRuns, useValue: { repos: signal(cloud) } },
       ],
     });
     TestBed.overrideComponent(AgentTerminalDialog, {
@@ -155,7 +172,10 @@ describe("AgentBoard", () => {
       snapshotOf(
         pane("old", "working", { agent_status_since: 100 }),
         pane("new", "working", { agent_status_since: 300 }),
-        pane("shell", "working", { hook_agent: undefined, agent_status_since: 900 }),
+        pane("shell", "working", {
+          hook_agent: undefined,
+          agent_status_since: 900,
+        }),
       ),
     );
     await fixture.whenStable();
@@ -265,7 +285,14 @@ describe("AgentBoard", () => {
   const main = (key: string, last_prompt?: string, last_message?: string) => ({
     key,
     session: "sess-1",
-    update: { kind: "main", calls: [], tools: 0, usage: [], last_prompt, last_message },
+    update: {
+      kind: "main",
+      calls: [],
+      tools: 0,
+      usage: [],
+      last_prompt,
+      last_message,
+    },
   });
 
   it("shows the last prompt and answer of a card with a transcript", async () => {
@@ -307,19 +334,40 @@ describe("AgentBoard", () => {
   });
 
   it("shows the machine, repository, branch and pull request in the footer", async () => {
-    const remote = pane("m::t", "working", { machine: "box", space_id: "m::s" });
+    const remote = pane("m::t", "working", {
+      machine: "box",
+      space_id: "m::s",
+    });
     const local = pane("l", "working", { agent_status_since: 1 });
     const snapshot: Snapshot = {
       spaces: [
         { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
-        { space_id: "m::s", label: "web", number: 2, agent_status: "idle", machine: "box" },
+        {
+          space_id: "m::s",
+          label: "web",
+          number: 2,
+          agent_status: "idle",
+          machine: "box",
+        },
       ],
-      tabs: [{ tab_id: "tab1", space_id: "s1", label: "tab", number: 1, agent_status: "idle" }],
+      tabs: [
+        {
+          tab_id: "tab1",
+          space_id: "s1",
+          label: "tab",
+          number: 1,
+          agent_status: "idle",
+        },
+      ],
       terminals: [local, remote],
     };
     const node = {
       workspace: snapshot.spaces[0],
-      repo: { branch: "feat/x", worktree: true, common_dir: "/src/poimen/.git" },
+      repo: {
+        branch: "feat/x",
+        worktree: true,
+        common_dir: "/src/poimen/.git",
+      },
       rows: [
         {
           pane: local,
@@ -395,7 +443,12 @@ describe("AgentBoard", () => {
 
   it("names each filter group with visible text", async () => {
     const node = {
-      workspace: { space_id: "s1", label: "api", number: 1, agent_status: "idle" },
+      workspace: {
+        space_id: "s1",
+        label: "api",
+        number: 1,
+        agent_status: "idle",
+      },
       repo: { branch: "main", worktree: false, common_dir: "/src/api/.git" },
       rows: [{ pane: pane("t1", "working"), branch: "main", worktree: false }],
     } as unknown as SpaceNode;
@@ -427,5 +480,75 @@ describe("AgentBoard", () => {
     expect(lane("working").querySelector(".card-stale")?.textContent).toContain(
       "no update for 17 min",
     );
+  });
+
+  const cloudRun = (id: number, extra: Partial<CloudRun> = {}): CloudRun => ({
+    id,
+    attempt: 1,
+    workflow: "triage",
+    engine: "claude",
+    event: "issue_comment",
+    actor: "octocat",
+    state: "running",
+    startedAt: new Date(Date.now() - 60_000).toISOString(),
+    durationSecs: null,
+    url: `https://github.com/acme/web/actions/runs/${id}`,
+    detail: null,
+    ...extra,
+  });
+  const cloudRepo = (...runs: CloudRun[]): CloudRepo => ({
+    key: "github.com/acme/web",
+    name: "acme/web",
+    root: "/src/web",
+    error: null,
+    runs,
+  });
+
+  it("shows a cloud run as a card marked cloud with workflow, repository, trigger, actor and state", async () => {
+    const { fixture, lane } = setup(snapshotOf(), [], [cloudRepo(cloudRun(1))]);
+    await fixture.whenStable();
+    const card = lane("working").querySelector(".card")!;
+    const text = card.textContent!.replace(/\s+/g, " ");
+    for (const part of ["triage", "cloud", "web", "issue_comment", "octocat", "running", "local"]) {
+      expect(text).toContain(part);
+    }
+    expect(lane("working").querySelector(".lane-count")?.textContent?.trim()).toBe("1");
+  });
+
+  it("opens the Actions run of a cloud card, without a terminal or a seen call", async () => {
+    const { fixture, el } = setup(snapshotOf(), [], [cloudRepo(cloudRun(1))]);
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>(".card")!.click();
+    await fixture.whenStable();
+    expect(openUrl.mock.calls).toEqual([["https://github.com/acme/web/actions/runs/1"]]);
+    expect(el.querySelector("dialog")).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+  });
+
+  it("applies the search and the chips to cloud cards", async () => {
+    const { fixture, el, names, chips } = setup(
+      snapshotOf(pane("alpha", "working")),
+      [],
+      [cloudRepo(cloudRun(1))],
+    );
+    await fixture.whenStable();
+    expect(names("working")).toEqual(["triage", "alpha"]);
+    const chip = (name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>(".tools [role=group] button")].find(
+        (b) => b.textContent?.trim() === name,
+      )!;
+    chip("web").click();
+    await fixture.whenStable();
+    expect(chips().repos).toEqual(["web"]);
+    expect(names("working")).toEqual(["triage"]);
+    chip("web").click();
+    chip("local").click();
+    await fixture.whenStable();
+    expect(names("working")).toEqual(["triage", "alpha"]);
+    const input = el.querySelector<HTMLInputElement>("input[type=search]")!;
+    input.value = "octocat";
+    input.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    expect(names("working")).toEqual(["triage"]);
   });
 });
