@@ -78,5 +78,8 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
       project: [],
       user: [],
     },
+    machine_snapshot: EMPTY_SNAPSHOT,
+    tokens_watch: false,
+    machine_check: { version: "0.0.0", protocol: 1, checks: [] },
   };
 }
