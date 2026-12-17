@@ -11,16 +11,13 @@ import {
   bulkSummary,
   NO_ISSUE_FILTER,
   buildTree,
-  childLevel,
   formReady,
   levelPrefix,
   newIssueForm,
   parentCandidates,
   filterTree,
-  issueLevel,
   issueProgress,
   labelChips,
-  levelBadge,
   type Issue,
   type RepoIssues,
 } from "./issues";
@@ -65,24 +62,35 @@ const parent = (number: number, repo = "o/n") => ({ number, repo });
 const ids = (nodes: { issue: Issue; children: unknown[] }[]): number[] =>
   nodes.map((n) => n.issue.number);
 
-describe("issueLevel", () => {
-  it("takes the level from the label, ahead of the title", () => {
-    expect(issueLevel(issue(1, { labels: ["bug", "x"], title: "[Epic] x" }))).toBe("bug");
-    expect(issueLevel(issue(1, { labels: ["Epic"] }))).toBe("epic");
-    expect(issueLevel(issue(1, { labels: ["feature"] }))).toBe("feature");
-    expect(issueLevel(issue(1, { labels: ["pbi"] }))).toBe("pbi");
-  });
-
-  it("falls back to the title prefix, else other", () => {
-    expect(issueLevel(issue(1, { title: "[Epic] Views" }))).toBe("epic");
-    expect(issueLevel(issue(1, { title: "[PBI] Tree" }))).toBe("pbi");
-    expect(issueLevel(issue(1, { title: "[bug] crash" }))).toBe("bug");
-    expect(issueLevel(issue(1, { title: "Epic without brackets" }))).toBe("other");
-    expect(issueLevel(issue(1, { title: "x [Epic]" }))).toBe("other");
-  });
-});
-
 describe("buildTree", () => {
+  it("gives each node its leading label, none for a title prefix or no listed label", () => {
+    const leads = buildTree("o/n", [
+      issue(1, { labels: ["bug", "x"] }),
+      issue(2, { labels: ["Objective"] }),
+      issue(3, { title: "[Epic] Views" }),
+      issue(4, { labels: ["docs"] }),
+    ]).map((n) => n.lead);
+    expect(leads).toEqual([
+      { name: "bug", tone: "danger" },
+      { name: "objective", tone: "success" },
+      null,
+      null,
+    ]);
+  });
+
+  it("nests by the parent links only: labels and a parent without a leading label change nothing", () => {
+    const tree = buildTree("o/n", [
+      issue(1, { labels: ["docs"] }),
+      issue(2, { labels: ["epic"], parent: parent(1) }),
+      issue(3, { labels: ["objective"], parent: parent(2) }),
+      issue(4, { labels: ["epic"] }),
+    ]);
+    expect(ids(tree)).toEqual([1, 4]);
+    expect(tree[0].lead).toBeNull();
+    expect(ids(tree[0].children)).toEqual([2]);
+    expect(ids(tree[0].children[0].children)).toEqual([3]);
+  });
+
   it("nests children under their parent, sorted by number", () => {
     const tree = buildTree("o/n", [
       issue(3, { parent: parent(1) }),
@@ -187,30 +195,29 @@ describe("filterTree and flattenTree", () => {
     );
   });
 
-  it("shows labels as chips without the level label", () => {
-    expect(labelChips(issue(1, { labels: ["pbi", "needs-decision", "Epic", "x"] }))).toEqual([
+  it("shows every label as a chip but the leading one", () => {
+    const labels = ["pbi", "needs-decision", "Epic", "x"];
+    expect(labelChips(issue(1, { labels }), { name: "epic", tone: "accent" })).toEqual([
+      "pbi",
       "needs-decision",
       "x",
     ]);
-    expect(labelChips(issue(1))).toEqual([]);
-  });
-
-  it("maps every level to a badge", () => {
-    expect(levelBadge("epic")).toEqual({ label: "epic", tone: "epic" });
-    expect(levelBadge("bug")).toEqual({ label: "bug", tone: "bug" });
-    expect(levelBadge("other").tone).toBe("other");
+    expect(labelChips(issue(1, { labels: ["docs"] }), null)).toEqual(["docs"]);
+    expect(labelChips(issue(1), null)).toEqual([]);
   });
 
   it("reports sub-issue progress for epics and features only", () => {
-    expect(issueProgress("epic", { subTotal: 4, subCompleted: 1 })).toEqual({
+    const lead = (name: string) => ({ name, tone: "primary" as const });
+    expect(issueProgress(lead("epic"), { subTotal: 4, subCompleted: 1 })).toEqual({
       done: 1,
       total: 4,
       percent: 25,
     });
-    expect(issueProgress("feature", { subTotal: 3, subCompleted: 3 })?.percent).toBe(100);
-    expect(issueProgress("feature", { subTotal: 0, subCompleted: 0 })).toBeNull();
-    expect(issueProgress("pbi", { subTotal: 4, subCompleted: 1 })).toBeNull();
-    expect(issueProgress("epic", { subTotal: 2, subCompleted: 5 })?.percent).toBe(100);
+    expect(issueProgress(lead("Feature"), { subTotal: 3, subCompleted: 3 })?.percent).toBe(100);
+    expect(issueProgress(lead("feature"), { subTotal: 0, subCompleted: 0 })).toBeNull();
+    expect(issueProgress(lead("pbi"), { subTotal: 4, subCompleted: 1 })).toBeNull();
+    expect(issueProgress(null, { subTotal: 4, subCompleted: 1 })).toBeNull();
+    expect(issueProgress(lead("epic"), { subTotal: 2, subCompleted: 5 })?.percent).toBe(100);
   });
 });
 
@@ -350,6 +357,42 @@ describe("IssuesSection", () => {
     expect(el.querySelector("[data-testid=issue-error]")!.textContent).toContain("o/m");
   });
 
+  it("leads with objective and shows no badge without a leading label", async () => {
+    const fixture = await render([
+      {
+        ...(RESULT[0] as RepoIssues & { status: "ok" }),
+        issues: [issue(1, { labels: ["objective", "x"] }), issue(2, { labels: ["docs"] })],
+      },
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent).toBe("objective");
+    const chips = (row: Element) =>
+      [...row.querySelectorAll("[data-testid=chip]")].map((c) => c.textContent);
+    expect(chips(items(el)[0])).toEqual(["x"]);
+    expect(items(el)[1].querySelector("[data-testid=level]")).toBeNull();
+    expect(chips(items(el)[1])).toEqual(["docs"]);
+  });
+
+  it("reads the list of the repository for badges, chips and the level filter", async () => {
+    tauri.answer("github_leading_labels", (args) =>
+      args?.["dir"] === "/src/n" ? [{ name: "docs", tone: "warning" }] : undefined,
+    );
+    const fixture = await render([
+      {
+        ...(RESULT[0] as RepoIssues & { status: "ok" }),
+        issues: [issue(1, { labels: ["epic", "docs"] }), issue(2, { labels: ["bug"] })],
+      },
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(tauri.calls("github_leading_labels")).toEqual([{ dir: "/src/n" }]);
+    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent).toBe("docs");
+    expect(items(el)[0].querySelector("[data-testid=chip]")!.textContent).toBe("epic");
+    expect(items(el)[1].querySelector("[data-testid=level]")).toBeNull();
+    const level = el.querySelector('hx-select[ariaLabel="Level"]')!;
+    await choose(level, "docs", () => fixture.detectChanges());
+    expect(items(el).map((i) => i.getAttribute("data-number"))).toEqual(["1"]);
+  });
+
   it("collapses and expands a node and remembers it", async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
@@ -476,19 +519,13 @@ describe("IssuesSection", () => {
 });
 
 describe("new issue form (#341)", () => {
-  it("derives the child level: Epic gives Feature, Feature gives PBI, the rest none", () => {
-    expect(childLevel("epic")).toBe("feature");
-    expect(childLevel("feature")).toBe("pbi");
-    expect(childLevel("pbi")).toBeNull();
-    expect(childLevel("bug")).toBeNull();
-    expect(childLevel("other")).toBeNull();
+  it("writes the title prefix of a leading label", () => {
     expect(levelPrefix("feature")).toBe("[Feature] ");
     expect(levelPrefix("pbi")).toBe("[Pbi] ");
-    expect(levelPrefix("other")).toBe("");
     expect(levelPrefix(null)).toBe("");
   });
 
-  it("presets title prefix and level label from the parent", () => {
+  it("presets title prefix and leading label from the parent: the next entry of the list", () => {
     const epic = newIssueForm("o/n", "/r", issue(1, { labels: ["epic"], title: "Big" }));
     expect(epic).toMatchObject({
       title: "[Feature] ",
@@ -496,10 +533,17 @@ describe("new issue form (#341)", () => {
       parent: { number: 1 },
     });
     const byPrefix = newIssueForm("o/n", "/r", issue(2, { title: "[Feature] F" }));
-    expect(byPrefix).toMatchObject({ title: "[Pbi] ", labels: ["pbi"] });
+    expect(byPrefix).toMatchObject({ title: "", labels: [] });
     const top = newIssueForm("o/n", "/r", null);
     expect(top).toMatchObject({ title: "", labels: [], parent: null });
-    expect(newIssueForm("o/n", "/r", issue(3, { labels: ["bug"] })).labels).toEqual([]);
+    const issueList = newIssueForm("o/n", "/r", issue(3, { labels: ["issue"] }));
+    expect(issueList.labels).toEqual([]);
+    const own = [
+      { name: "goal", tone: "success" as const },
+      { name: "story", tone: "primary" as const },
+    ];
+    const goal = newIssueForm("o/n", "/r", issue(4, { labels: ["Goal"] }), own);
+    expect(goal).toMatchObject({ title: "[Story] ", labels: ["story"] });
   });
 
   it("is ready only with a title beyond the prefix", () => {

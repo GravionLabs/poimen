@@ -32,6 +32,7 @@ pub mod gui_path;
 pub mod harness;
 pub mod keep_awake;
 pub mod layout;
+pub mod leading_labels;
 pub mod limit_gate;
 pub mod machines;
 pub mod multi_task;

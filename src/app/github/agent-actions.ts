@@ -1,19 +1,16 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { SpacesStore } from "../core/spaces-store";
 import { spaceRoot } from "../core/snapshot";
-import {
-  parseAgentActions,
-  parseHarnesses,
-  type AgentAction,
-  type HarnessInfo,
-  type TaskModes,
-} from "../core/settings";
+import { parseHarnesses, type HarnessInfo } from "../core/settings";
+import { type TaskModes } from "../core/task-modes";
+import { parseAgentActions, type AgentAction } from "../core/agent-actions-model";
 import { SpaceActions, type SpaceOutcome } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { StartGate } from "../core/start-gate";
 import { AgentRuns } from "./agent-runs";
-import { GithubIssues, issueLevel, type Issue } from "./issues";
+import { GithubIssues, type Issue } from "./issues";
+import { DEFAULT_LEADING_LABELS, leadingLabel, type LeadingLabel } from "./leading-labels";
 import { GithubPulls, type PullRow } from "./pulls";
 import { IssueTasks } from "./issue-task";
 
@@ -78,7 +75,13 @@ export interface ActionTarget {
   review: string | null;
 }
 
-export function issueTarget(repo: string, root: string, issue: Issue): ActionTarget {
+/** An issue as an action target; its level is its leading label in `leading`. */
+export function issueTarget(
+  repo: string,
+  root: string,
+  issue: Issue,
+  leading: readonly LeadingLabel[] = DEFAULT_LEADING_LABELS,
+): ActionTarget {
   return {
     kind: "issue",
     repo,
@@ -88,7 +91,7 @@ export function issueTarget(repo: string, root: string, issue: Issue): ActionTar
     url: issue.url,
     branch: "",
     base: "",
-    level: issueLevel(issue),
+    level: leadingLabel(issue.labels, leading)?.name ?? null,
     labels: issue.labels,
     hasChildren: issue.subTotal > 0,
     checks: null,
@@ -261,10 +264,13 @@ export class AgentActions {
     }
     if (this.ui.githubPage() === "issues") {
       const marked = this.issues.markedIssues();
-      if (marked.length > 0) return marked.map((m) => issueTarget(m.repo, m.root, m.issue));
+      const leading = (root: string) => this.issues.leading.of(root);
+      if (marked.length > 0) {
+        return marked.map((m) => issueTarget(m.repo, m.root, m.issue, leading(m.root)));
+      }
       const sel = this.issues.detailIssue();
       const root = (this.issues.result() ?? []).find((r) => r.repo === sel?.repo)?.root;
-      return sel && root ? [issueTarget(sel.repo, root, sel.issue)] : [];
+      return sel && root ? [issueTarget(sel.repo, root, sel.issue, leading(root))] : [];
     }
     return [];
   });

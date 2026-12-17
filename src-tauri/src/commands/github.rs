@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use tauri::State;
 
 use poimen_core::github;
+use poimen_core::leading_labels::{self, LeadingLabel};
 
 use crate::{
     AzureClient, GithubClient, azure_pull_list, azure_work_items, github_branches, github_issues,
@@ -412,6 +413,21 @@ pub(crate) async fn github_repo(dir: String) -> Option<github::Repo> {
         .flatten()
 }
 
+/// The leading labels of the repository of `dir` (`github.leadingLabels`): its project file's
+/// list, else the user's, else the defaults. Read-only.
+#[tauri::command]
+pub(crate) async fn github_leading_labels(dir: String) -> Vec<LeadingLabel> {
+    let dir = github_pulls::expand_home(&dir, home_dir().as_deref());
+    tauri::async_runtime::spawn_blocking(move || leading_labels_of(&dir))
+        .await
+        .unwrap_or_else(|_| leading_labels::defaults())
+}
+
+fn leading_labels_of(dir: &str) -> Vec<LeadingLabel> {
+    let root = poimen_core::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());
+    leading_labels::for_root(&root, home_dir().as_deref())
+}
+
 /// Open issues of the GitHub repository of `dir` for the task picker (REST with ETag cache, pull
 /// requests filtered out, up to 300). Read-only.
 #[tauri::command]
@@ -425,7 +441,7 @@ pub(crate) async fn task_issues(
         let repo = github::repo_of(std::path::Path::new(&dir)).ok_or(github::GhError::Other {
             message: "no GitHub repository".into(),
         })?;
-        github::open_issues(&client, &repo)
+        github::open_issues(&client, &repo, &leading_labels_of(&dir))
     })
     .await
     .unwrap_or_else(|e| {

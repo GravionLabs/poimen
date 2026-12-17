@@ -143,6 +143,7 @@ commands! {
         github::github_issue_edit,
         github::github_issues,
         github::github_labels,
+        github::github_leading_labels,
         github::github_milestone_title,
         github::github_milestone_write,
         github::github_milestones,

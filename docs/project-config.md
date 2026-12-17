@@ -77,6 +77,16 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   (`"disabled": true` removes one); their prompts count as commands for the trust question and are
   only used in a trusted repository. `get_agent_actions(root)` returns the result with the source
   of each entry.
+- `github.leadingLabels[]`: the labels that lead an issue row as a colored badge, each
+  `{ "name": "epic", "tone": "accent" }` (`tone`: `primary`, `success`, `warning`, `danger`,
+  `accent` or `neutral`, default `neutral`). It replaces the list of `github.leadingLabels` in the
+  user `config.json` for this repository, which replaces the default `objective`, `epic`,
+  `feature`, `pbi`, `task`, `bug`, `issue`. The first label of an issue that is in the list (in
+  list order) is its badge and is not repeated as a chip; an issue without one has no badge. The
+  same list gives the level filters of the GitHub tab and the task picker, and the entry after the
+  parent's label is the label suggested for a new sub-issue. The tree comes only from native
+  sub-issues; labels and title prefixes never decide the nesting. Only labels change, so the list
+  applies without trust.
 - `worktree.copy[]` (#1379): paths or globs (`*`, `**`, `?`, `[...]`) relative to the repository
   root, for files git ignores that a new task worktree needs (`.env`, local settings). After a
   task worktree is created (task picker, `worktree.create` of a machine's `poimen-server`), the

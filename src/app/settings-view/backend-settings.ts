@@ -21,13 +21,8 @@ import { HxButton, HxField, HxInput, HxMessage, HxTag } from "@gravionlabs/helix
 import { agentSupport, HOOK_AGENT_KINDS } from "../core/backend";
 import { agentName, hookKey, HooksOffer, installAction, stateTag } from "../core/hooks-offer";
 import { ServerRestart } from "../core/server-restart";
-import {
-  type AgentAction,
-  type HarnessInfo,
-  parseAgentActions,
-  parseHarnesses,
-  SettingsStore,
-} from "../core/settings";
+import { type HarnessInfo, parseHarnesses, SettingsStore } from "../core/settings";
+import { type AgentAction, parseAgentActions } from "../core/agent-actions-model";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseAgentActions } from "../core/settings";
+import { parseAgentActions } from "../core/agent-actions-model";
 
 describe("parseAgentActions", () => {
   it("reads actions and skips malformed entries", () => {

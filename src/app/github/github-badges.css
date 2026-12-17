@@ -32,23 +32,20 @@
 .badge-success {
   --badge-tone: var(--term-ansi-2);
 }
-.badge-danger,
-.badge-level-bug {
+/* The tones of leading labels (`github.leadingLabels`) are these classes too. */
+.badge-danger {
   --badge-tone: var(--term-ansi-1);
 }
-.badge-warning,
-.badge-level-feature {
+.badge-warning {
   --badge-tone: var(--term-ansi-3);
 }
-.badge-primary,
-.badge-level-pbi {
+.badge-primary {
   --badge-tone: var(--h-primary-color);
 }
-.badge-level-epic {
+.badge-accent {
   --badge-tone: var(--term-ansi-5);
 }
-.badge-neutral,
-.badge-level-other {
+.badge-neutral {
   --badge-tone: var(--h-text-muted-color);
 }
 .checks {

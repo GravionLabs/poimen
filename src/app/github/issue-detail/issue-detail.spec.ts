@@ -181,6 +181,21 @@ describe("issue detail pane", () => {
     expect(q(el, "[data-testid=detail-level]")!.textContent).toBe("pbi");
   });
 
+  it("leads with the badge of the repository's list, none without a listed label", async () => {
+    tauri.answer("github_leading_labels", () => [{ name: "frontend", tone: "accent" }]);
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, '.row[data-number="1"]')!.click();
+    await settle(fixture);
+    expect(q(el, "[data-testid=detail-level]")!.textContent).toBe("frontend");
+
+    tauri.answer("github_issue_detail", () => ({ ...DETAIL, number: 2, labels: ["docs"] }));
+    q(el, '.row[data-number="2"]')!.click();
+    await settle(fixture);
+    expect(q(el, "[data-testid=detail-number]")!.textContent).toBe("#2");
+    expect(q(el, "[data-testid=detail-level]")).toBeNull();
+  });
+
   it("opens on a row click and closes with Escape and the close button", async () => {
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;

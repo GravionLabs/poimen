@@ -10,16 +10,8 @@ import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
-import {
-  buildTree,
-  childLevel,
-  filterTree,
-  issueLevel,
-  levelPrefix,
-  type IssueFilter,
-  type IssueNode,
-  type Level,
-} from "./issue-tree";
+import { buildTree, filterTree, levelPrefix, type IssueFilter, type IssueNode } from "./issue-tree";
+import { DEFAULT_LEADING_LABELS, LeadingLabels, childLabel, leadingLabel } from "./leading-labels";
 export * from "./issue-tree";
 
 export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
@@ -77,20 +69,23 @@ export interface IssueForm {
   previewing: boolean;
 }
 
-/** A blank form, or the one for a sub-issue of `parent` with the level of its children. */
+/** A blank form, or one for a sub-issue of `parent` with the leading label after the parent's. */
 export function newIssueForm(
   repo: string,
   root: string,
   parent: Pick<Issue, "number" | "title" | "labels"> | null,
+  leading = DEFAULT_LEADING_LABELS,
 ): IssueForm {
-  const level = parent ? childLevel(issueLevel(parent)) : null;
+  const level = parent
+    ? childLabel(leadingLabel(parent.labels, leading)?.name ?? null, leading)
+    : null;
   return {
     repo,
     root,
     parent: parent ? { number: parent.number, title: parent.title } : null,
     title: levelPrefix(level),
     body: "",
-    labels: level && level !== "other" ? [level] : [],
+    labels: level ? [level] : [],
     milestone: null,
     previewing: false,
   };
@@ -224,6 +219,8 @@ export class GithubIssues {
   private readonly milestones = inject(GithubMilestones);
   private readonly filter = inject(GithubFilter);
   private readonly spaces = inject(SpaceActions);
+  /** The leading labels per repository root (read again with every load). */
+  readonly leading = inject(LeadingLabels);
 
   private readonly _result = signal<RepoIssues[] | null>(null);
   private readonly _loading = signal(false);
@@ -259,7 +256,8 @@ export class GithubIssues {
   readonly detailLoading = this._detailLoading.asReadonly();
   readonly state = signal<StateFilter>("open");
   readonly label = signal<string | null>(null);
-  readonly level = signal<Level | null>(null);
+  /** Name of a leading label (the "Level" filter). */
+  readonly level = signal<string | null>(null);
   readonly assignee = signal<string | null>(null);
   readonly text = signal("");
 
@@ -292,7 +290,7 @@ export class GithubIssues {
       .map((r) => {
         // The selected milestone filters the tree of its own repository.
         const filter = { ...base, milestone: this.milestones.forRepo(r.repo) };
-        const roots = filterTree(buildTree(r.repo, r.issues), filter);
+        const roots = filterTree(buildTree(r.repo, r.issues, this.leading.of(r.root)), filter);
         return {
           root: r.root,
           repo: r.repo,
@@ -557,7 +555,7 @@ export class GithubIssues {
     revealRepo(this.ui, this.filter.repo(), repo);
     const p = parent === null ? null : (r.issues.find((i) => i.number === parent) ?? null);
     if (parent !== null && !p) return;
-    this.form.set(newIssueForm(repo, r.root, p));
+    this.form.set(newIssueForm(repo, r.root, p, this.leading.of(r.root)));
     void this.loadFormOptions(repo, r.root);
   }
 
@@ -870,12 +868,13 @@ export class GithubIssues {
     this._loading.set(true);
     this.last = Date.now();
     try {
-      this._result.set(
-        await this.bridge.invoke<RepoIssues[]>("github_issues", {
-          dirs: this.dirs(),
-          closed: this.state() === "closed",
-        }),
-      );
+      const result = await this.bridge.invoke<RepoIssues[]>("github_issues", {
+        dirs: this.dirs(),
+        closed: this.state() === "closed",
+      });
+      // The badges come with the rows: the leading labels of each repository are read first.
+      await Promise.all((result ?? []).map((r) => this.leading.load(r.root)));
+      this._result.set(result);
       this._error.set(null);
       const known = new Set(
         this.okRepos().flatMap((r) => r.issues.map((i) => issueKey(r.repo, i.number))),

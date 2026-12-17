@@ -2,6 +2,7 @@ import { Injector } from "@angular/core";
 import { lastToast, testMessages } from "../../testing/toasts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskPicker, type TaskChoice } from "../task-dialog/task-picker";
+import { LeadingLabels } from "../github/leading-labels";
 import { SpacesStore } from "./spaces-store";
 import { Machines } from "./machines";
 import { RemoteSpaces } from "./remote-spaces";
@@ -80,6 +81,7 @@ describe("TaskStarter", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         SpaceActions,
+        LeadingLabels,
         TaskPicker,
         TaskStarter,
       ],
@@ -461,6 +463,7 @@ describe("TaskStarter", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         SpaceActions,
+        LeadingLabels,
         TaskPicker,
         TaskStarter,
       ],
@@ -498,6 +501,7 @@ describe("TaskStarter without an issue", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         SpaceActions,
+        LeadingLabels,
         TaskPicker,
         TaskStarter,
       ],
@@ -628,6 +632,7 @@ describe("TaskStarter multi-repo task", () => {
         { provide: UI_STORAGE, useValue: null },
         UiState,
         SpaceActions,
+        LeadingLabels,
         TaskPicker,
         TaskStarter,
       ],
