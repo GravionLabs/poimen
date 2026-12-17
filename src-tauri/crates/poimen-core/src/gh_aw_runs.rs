@@ -5,14 +5,19 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::github::{Client, GhError, Repo, Runner};
 
-/// The runs read per workflow.
-const RUNS_PER_WORKFLOW: u32 = 10;
+/// The runs read per page of a workflow's run list (GitHub's largest page).
+const PAGE_SIZE: u32 = 100;
+/// The pages read per workflow at most; a busy workflow keeps its newest runs of the history.
+const MAX_PAGES: u32 = 5;
+/// The runs of the last 30 days are read: the longest period the Runs view sums.
+const HISTORY_SECS: i64 = 30 * 24 * 60 * 60;
 /// The finished runs audited per poll: one `gh aw audit` downloads the artifacts of its run.
 pub const AUDITS_PER_POLL: usize = 3;
 /// A run whose audit keeps failing is not asked again after this many tries.
@@ -223,21 +228,47 @@ pub fn parse_runs(json: &str, workflow: &Workflow) -> Result<Vec<CloudRun>, GhEr
         .collect())
 }
 
-/// The newest runs of one workflow; a workflow GitHub does not know yet has none.
+/// The runs of one workflow started since the Unix second `since`, newest first; a workflow GitHub
+/// does not know yet has none. Pages are read while a page is full and holds no older run.
 fn list_runs<R: Runner>(
     client: &Client<R>,
     repo: &Repo,
     workflow: &Workflow,
+    since: i64,
 ) -> Result<Vec<CloudRun>, GhError> {
-    let path = format!(
-        "repos/{}/{}/actions/workflows/{}.lock.yml/runs?per_page={RUNS_PER_WORKFLOW}",
-        repo.owner, repo.name, workflow.name
-    );
-    match client.rest(&repo.host, &path) {
-        Ok(json) => parse_runs(&json, workflow),
-        Err(GhError::NotFound) => Ok(Vec::new()),
-        Err(e) => Err(e),
+    let mut runs = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let path = format!(
+            "repos/{}/{}/actions/workflows/{}.lock.yml/runs?per_page={PAGE_SIZE}&page={page}",
+            repo.owner, repo.name, workflow.name
+        );
+        let read = match client.rest(&repo.host, &path) {
+            Ok(json) => parse_runs(&json, workflow)?,
+            Err(GhError::NotFound) if page == 1 => return Ok(Vec::new()),
+            Err(GhError::NotFound) => break,
+            Err(e) => return Err(e),
+        };
+        let full = read.len() == PAGE_SIZE as usize;
+        let mut older = false;
+        for run in read {
+            if started_before(&run.started_at, since) {
+                older = true;
+            } else {
+                runs.push(run);
+            }
+        }
+        if !full || older {
+            break;
+        }
     }
+    Ok(runs)
+}
+
+/// Whether a run started before the Unix second `since`; a run without a valid start is kept.
+fn started_before(started_at: &str, since: i64) -> bool {
+    started_at
+        .parse::<jiff::Timestamp>()
+        .is_ok_and(|t| t.as_second() < since)
 }
 
 /// The text a staged run would have written, from its `agent_output.json`.
@@ -312,7 +343,7 @@ pub fn parse_audit(json: &str, dir: &Path) -> Option<RunDetail> {
 }
 
 /// `gh` says so when the `aw` extension is not installed (older and newer `gh`).
-fn is_extension_missing(text: &str) -> bool {
+pub fn is_extension_missing(text: &str) -> bool {
     text.contains("unknown command \"aw\"")
         || text.contains("available as an official extension")
         || text.contains("gh extension install github/gh-aw")
@@ -424,9 +455,15 @@ impl Details {
     }
 }
 
-/// Lists the runs of `targets` and fills in the details of finished ones, at most
-/// [`AUDITS_PER_POLL`] new audits, the newest runs first.
-pub fn poll<R: Runner>(client: &Client<R>, details: &Details, targets: &[Target]) -> CloudRuns {
+/// Lists the runs of `targets` of the last [`HISTORY_SECS`] before `now` (since the Unix epoch) and
+/// fills in the details of finished ones, at most [`AUDITS_PER_POLL`] new audits, the newest first.
+pub fn poll<R: Runner>(
+    client: &Client<R>,
+    details: &Details,
+    targets: &[Target],
+    now: Duration,
+) -> CloudRuns {
+    let since = i64::try_from(now.as_secs()).unwrap_or(i64::MAX) - HISTORY_SECS;
     let mut out = CloudRuns::default();
     for target in targets {
         let repo = &target.repo;
@@ -438,7 +475,7 @@ pub fn poll<R: Runner>(client: &Client<R>, details: &Details, targets: &[Target]
             error: None,
         };
         for workflow in &target.workflows {
-            match list_runs(client, repo, workflow) {
+            match list_runs(client, repo, workflow, since) {
                 Ok(runs) => entry.runs.extend(runs),
                 Err(e) => {
                     // The other workflows would fail the same way and cost rate limit.

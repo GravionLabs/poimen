@@ -172,6 +172,22 @@ impl Backend for FakeBackend {
         Ok(Some(format!("{space_id}:t{n}")))
     }
 
+    fn create_program_terminal_env(
+        &self,
+        space_id: &str,
+        cwd: &str,
+        name: &str,
+        argv: &[String],
+        env: std::collections::BTreeMap<String, String>,
+    ) -> Result<Option<String>, String> {
+        let env: String = env.iter().map(|(k, v)| format!(" {k}={v}")).collect();
+        let n = self.record(format!(
+            "create_program_terminal_env {space_id} {cwd} {name} {}{env}",
+            argv.join(" ")
+        ))?;
+        Ok(Some(format!("{space_id}:t{n}")))
+    }
+
     fn split(
         &self,
         target: &str,

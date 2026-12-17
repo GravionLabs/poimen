@@ -4,6 +4,7 @@ import { signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { GhAwCloud } from "../../core/gh-aw-cloud";
 import { SpacesStore } from "../../core/spaces-store";
 import { tauri } from "../../core/tauri.mock";
 import type { ScriptRow } from "../../core/scripts";
@@ -167,6 +168,25 @@ describe("gh-aw workflows in the agent action menu", () => {
       place: "workflows",
       file: `${name}.md`,
       event: { kind, repo: "o/app", number: 12 },
+    });
+  });
+
+  it("offers a trial per workflow with the URL of the chosen item", async () => {
+    const url = "https://github.com/o/app/issues/12";
+    const { el } = await openMenu([target({ url })]);
+    tauri.answer("gh_aw_cloud_info", () => ({ repo: "o/app", trialRepo: "me/gh-aw-trial" }));
+    const trials = [...el.querySelectorAll<HTMLElement>("[data-testid=menu-workflow-trial]")];
+    expect(trials.map((e) => e.querySelector(".label")?.textContent?.trim())).toEqual([
+      "Try triage in a scratch repository…",
+      "Try review in a scratch repository…",
+    ]);
+    trials[0]!.click();
+    await vi.waitFor(() => expect(TestBed.inject(GhAwCloud).ask()).not.toBeNull());
+    expect(TestBed.inject(GhAwCloud).ask()).toMatchObject({
+      kind: "trial",
+      file: "triage.md",
+      spaceId: "s1",
+      triggerContext: url,
     });
   });
 

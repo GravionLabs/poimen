@@ -149,9 +149,13 @@ export function cloudEnteredAt(run: CloudRun): number {
   return run.state === "running" ? started : started + (run.durationSecs ?? 0) * 1000;
 }
 
+/** The newest cloud runs per workflow the board considers; the Runs view keeps a longer history. */
+export const BOARD_RUNS_PER_WORKFLOW = 10;
+
 /**
  * The cards of the cloud runs. A repository is named like on the cards of its panes (the directory
- * of the clone, so one chip covers both); without a space at its root, by its name on GitHub.
+ * of the clone, so one chip covers both); without a space at its root, by its name on GitHub. The
+ * runs come newest first, and only the newest of each workflow reach the board.
  */
 export function cloudCards(
   repos: readonly CloudRepo[],
@@ -162,7 +166,11 @@ export function cloudCards(
     const node = nodes.find((n) => n.workspace.cwd === repo.root);
     const repository =
       repositoryName(node?.repo?.common_dir) ?? repo.name.split("/").at(-1) ?? repo.name;
+    const considered = new Map<string, number>();
     return repo.runs.flatMap((run): CloudCard[] => {
+      const count = considered.get(run.workflow) ?? 0;
+      if (count >= BOARD_RUNS_PER_WORKFLOW) return [];
+      considered.set(run.workflow, count + 1);
       const lane = cloudLane(run, now);
       if (!lane) return [];
       return [

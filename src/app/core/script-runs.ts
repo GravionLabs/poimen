@@ -5,6 +5,7 @@ import { Machines } from "./machines";
 import { NotificationCenter } from "./notification-center";
 import { ScriptEntries, type ScriptEntry } from "./script-entries";
 import { PreviewSelections } from "./preview-selection";
+import { SafeOutputs } from "../safe-outputs-dialog/safe-outputs";
 import type { MachineEvent } from "./remote-spaces";
 import {
   inputStart,
@@ -42,6 +43,8 @@ export interface InputsRequest extends Pending {
   /** The inputs that were required and empty at the last try of Run. */
   missing: readonly string[];
   busy: boolean;
+  /** Set when the values are for something else than a local run (`askInputs`). */
+  then?: { heading: string; action: string; run: (inputs: Record<string, string>) => void };
 }
 
 /**
@@ -74,6 +77,7 @@ export class ScriptRuns {
   private readonly tabs = inject(EditorTabs, { optional: true });
   private readonly entries = inject(ScriptEntries);
   private readonly machines = inject(Machines);
+  private readonly safeOutputs = inject(SafeOutputs);
 
   private readonly _inputs = signal<InputsRequest | null>(null);
   /** The inputs dialog; `null` when closed. */
@@ -85,6 +89,8 @@ export class ScriptRuns {
   private readonly running = new Map<string, string>();
   /** Exits seen for a terminal not yet known as a run: the end can come before the start resolves. */
   private readonly early = new Map<string, number | null | undefined>();
+  /** The safe-output run id and directory of a local gh-aw run, by terminal id (#2111). */
+  private readonly safeRuns = new Map<string, { run: string; dir: string }>();
 
   /**
    * The file of the active file preview tab and the text selected in it. The Scripts tab is an
@@ -164,6 +170,34 @@ export class ScriptRuns {
     else void this.submit(pending, null);
   }
 
+  /**
+   * Asks for the declared inputs of `row` in the same dialog and hands them to `then.run`
+   * instead of starting a local run; a script without inputs is handed over at once.
+   */
+  askInputs(
+    row: ScriptRow,
+    spaceId: string,
+    dir: string,
+    then: NonNullable<InputsRequest["then"]>,
+  ): void {
+    if (row.inputs.length === 0) {
+      then.run({});
+      return;
+    }
+    const inputs = Object.fromEntries(row.inputs.map((i) => [i.name, inputStart(i)]));
+    this._inputs.set({
+      row,
+      place: "workflows",
+      spaceId,
+      dir,
+      inputs,
+      context: this.context(),
+      then,
+      missing: [],
+      busy: false,
+    });
+  }
+
   /** Sets the value of the input `name` in the open dialog. */
   edit(name: string, value: string): void {
     this._inputs.update(
@@ -186,7 +220,8 @@ export class ScriptRuns {
       return;
     }
     this._inputs.set(null);
-    await this.submit(request, null);
+    if (request.then) request.then.run(request.inputs);
+    else await this.submit(request, null);
   }
 
   /** Cancel of the inputs dialog: nothing starts. */
@@ -323,9 +358,12 @@ export class ScriptRuns {
     this.reportSchedule(outcome.name, outcome.scheduleError);
     // The end notification names the machine of a remote run.
     const name = machine === undefined ? outcome.name : `${outcome.name} on ${machine}`;
+    // Its preview opens when it ends; a run of a machine collects no safe outputs.
+    if (machine === undefined && outcome.run) {
+      this.safeRuns.set(outcome.terminalId, { run: outcome.run, dir });
+    }
     if (this.early.has(outcome.terminalId)) {
-      const end = runEnd(this.early.get(outcome.terminalId));
-      this.notifications.recordScriptRun(outcome.terminalId, name, end, Date.now());
+      this.ended(outcome.terminalId, name, this.early.get(outcome.terminalId));
     } else this.running.set(outcome.terminalId, name);
     if (this.starting === 0) this.early.clear();
     await this.store.refresh();
@@ -344,7 +382,16 @@ export class ScriptRuns {
       return;
     }
     this.running.delete(id);
-    this.notifications.recordScriptRun(id, name, runEnd(exitCode(event)), Date.now());
+    this.ended(id, name, exitCode(event));
+  }
+
+  /** A run ended: its notification, and the preview of its safe outputs when it has any. */
+  private ended(id: string, name: string, code: number | null | undefined): void {
+    this.notifications.recordScriptRun(id, name, runEnd(code), Date.now());
+    const safe = this.safeRuns.get(id);
+    if (safe === undefined) return;
+    this.safeRuns.delete(id);
+    void this.safeOutputs.show(safe.run, safe.dir);
   }
 }
 

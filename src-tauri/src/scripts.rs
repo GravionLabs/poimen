@@ -56,6 +56,8 @@ pub struct ScriptRow {
     /// A gh-aw workflow of `.github/workflows/` (ADR 0038): run with the place `workflows`, never
     /// edited here.
     pub gh_aw: bool,
+    /// A gh-aw workflow with its compiled `<name>.lock.yml` beside it, which GitHub Actions runs.
+    pub compiled: bool,
     /// What a local run of the workflow does not do: the library's warnings, then poimen's own.
     pub notices: Vec<String>,
     /// The prompt reads `${{ github.* }}`: a run needs an issue or pull request.
@@ -184,7 +186,9 @@ fn row(entry: Entry) -> ScriptRow {
             (i.file, None, i.harness, Vec::new(), errors)
         }
     };
+    let compiled = is_gh_aw && file.with_extension("lock.yml").is_file();
     ScriptRow {
+        compiled,
         file_name: file
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -350,6 +354,9 @@ pub mod schedule;
 
 #[path = "scripts_remote.rs"]
 pub mod remote;
+
+#[path = "scripts_safe_outputs.rs"]
+pub mod safe_outputs;
 
 #[cfg(test)]
 #[path = "scripts_tests.rs"]

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { GhAwCloud } from "../core/gh-aw-cloud";
 import { SettingsStore } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
@@ -30,6 +31,9 @@ beforeAll(() => {
 
 afterEach(() => vi.useRealTimers());
 
+/** An ISO time `hours` before now: the runs of the fixtures stay inside the 7-day period. */
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+
 const ANSWER: CloudRunsResult = {
   extensionMissing: true,
   repos: [
@@ -47,7 +51,7 @@ const ANSWER: CloudRunsResult = {
           event: "issue_comment",
           actor: "octocat",
           state: "success",
-          startedAt: "2026-12-16T08:00:00Z",
+          startedAt: hoursAgo(2),
           durationSecs: 65,
           url: "https://github.com/o/r/actions/runs/3",
           detail: {
@@ -66,7 +70,7 @@ const ANSWER: CloudRunsResult = {
           event: "schedule",
           actor: "octocat",
           state: "success",
-          startedAt: "2026-12-15T08:00:00Z",
+          startedAt: hoursAgo(48),
           durationSecs: 3,
           url: "https://github.com/o/r/actions/runs/2",
           detail: {
@@ -182,7 +186,7 @@ describe("CloudRuns", () => {
 });
 
 describe("cloud runs in the Runs view", () => {
-  async function render(deliverEnabled: boolean) {
+  async function render(deliverEnabled: boolean, answer: CloudRunsResult = ANSWER) {
     setup([{ cwd: "/src/r" }], 60, () =>
       TestBed.overrideComponent(DeliverView, {
         set: {
@@ -193,6 +197,7 @@ describe("cloud runs in the Runs view", () => {
       }),
     );
     tauri.answer("get_settings", () => ({ deliverEnabled }));
+    tauri.answer("github_aw_runs", () => answer);
     await TestBed.inject(SettingsStore).start();
     await TestBed.inject(CloudRuns).poll();
     const fixture = TestBed.createComponent(DeliverView);
@@ -202,6 +207,50 @@ describe("cloud runs in the Runs view", () => {
   }
 
   const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, " ").trim();
+
+  it("offers to cancel a run that is not finished, after a confirmation", async () => {
+    const [done] = ANSWER.repos[0]!.runs;
+    const running = { ...done!, id: 9, state: "running" as const, detail: null };
+    const repo = { ...ANSWER.repos[0]!, runs: [running, done!] };
+    const el = await render(false, { extensionMissing: false, repos: [repo] });
+    const [first, second] = [...el.querySelectorAll("[data-testid=cloud-run]")];
+    expect(second?.querySelector("[data-testid=cloud-cancel]")).toBeNull();
+    first?.querySelector<HTMLButtonElement>("[data-testid=cloud-cancel]")?.click();
+    const actions = TestBed.inject(GhAwCloud);
+    expect(tauri.calls("gh_aw_cloud_cancel")).toEqual([]);
+    await actions.confirm();
+    expect(tauri.calls("gh_aw_cloud_cancel")).toEqual([{ dir: "/src/r", runId: 9 }]);
+  });
+
+  it("sums the runs per workflow over the chosen period, 7 days by default", async () => {
+    const [triage, report] = ANSWER.repos[0]!.runs;
+    const old = { ...triage!, id: 8, startedAt: hoursAgo(200) };
+    const el = await render(false, {
+      extensionMissing: false,
+      repos: [{ ...ANSWER.repos[0]!, runs: [triage!, report!, old] }],
+    });
+    // The name and the sums are two elements: each total is its name, then its sums.
+    const totals = () =>
+      [...el.querySelectorAll("[data-testid=cloud-total]")].map((t) => [
+        text(t?.querySelector("strong")),
+        text(t?.querySelector(".hint")),
+      ]);
+    const pressed = () =>
+      el.querySelector("[data-testid=cloud-period] [aria-pressed=true]")?.textContent?.trim();
+    expect(pressed()).toBe("7 days");
+    expect(totals()).toEqual([
+      ["report", "1 run · 1 without cost data"],
+      ["triage", "1 run · 182k tokens · 4.25 AI credits"],
+    ]);
+    expect(el.querySelectorAll("[data-testid=cloud-run]")).toHaveLength(2);
+
+    el.querySelector<HTMLButtonElement>("[data-period=day]")?.click();
+    TestBed.tick();
+    expect(pressed()).toBe("24 h");
+    expect(totals()).toEqual([["triage", "1 run · 182k tokens · 4.25 AI credits"]]);
+    expect(el.querySelectorAll("[data-testid=cloud-run]")).toHaveLength(1);
+    expect(el.querySelector("[data-testid=cloud-empty]")).toBeNull();
+  });
 
   it("lists them as cloud runs with cost, safe outputs and the preview of a staged run", async () => {
     const el = await render(false);

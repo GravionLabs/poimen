@@ -8,6 +8,9 @@ use crate::github::Output;
 const RUNS: &str = include_str!("../fixtures/gh-aw-runs/runs.json");
 const AUDIT: &str = include_str!("../fixtures/gh-aw-runs/audit.json");
 const AGENT_OUTPUT: &str = include_str!("../fixtures/gh-aw-runs/agent_output.json");
+/// The clock of the tests: 1 000 000 s after the epoch, so the fixtures of 2026 are all inside
+/// the history and 1969-12-01 is not.
+const NOW: Duration = Duration::from_secs(1_000_000);
 
 /// What `gh aw` does in a test.
 #[derive(Clone, Copy, PartialEq)]
@@ -21,6 +24,8 @@ enum Aw {
 struct Gh {
     aw: Aw,
     runs: String,
+    /// The answers of the run list pages 1, 2, … when set; `runs` answers every other call.
+    pages: Vec<String>,
     calls: Mutex<Vec<String>>,
 }
 
@@ -29,6 +34,7 @@ impl Gh {
         Self {
             aw,
             runs: RUNS.to_owned(),
+            pages: Vec::new(),
             calls: Mutex::default(),
         }
     }
@@ -37,6 +43,20 @@ impl Gh {
         let calls = self.calls.lock().unwrap();
         calls.iter().filter(|c| c.starts_with("aw audit")).count()
     }
+
+    fn requested(&self, page: u32) -> usize {
+        let calls = self.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|c| c.ends_with(&format!("page={page}")))
+            .count()
+    }
+}
+
+/// The page number of a run list request (`…/runs?per_page=100&page=2`).
+fn page_of(args: &[String]) -> Option<usize> {
+    args.iter()
+        .find_map(|a| a.rsplit_once("page=").and_then(|(_, n)| n.parse().ok()))
 }
 
 impl Runner for &Gh {
@@ -53,7 +73,15 @@ impl Runner for &Gh {
             stderr: stderr.to_owned(),
         };
         if args[0] == "api" {
-            return Ok(ok(format!("HTTP/2.0 200 OK\r\n\r\n{}", self.runs)));
+            let body = match page_of(args) {
+                Some(n) if !self.pages.is_empty() => self
+                    .pages
+                    .get(n - 1)
+                    .cloned()
+                    .unwrap_or_else(|| r#"{"workflow_runs":[]}"#.to_owned()),
+                _ => self.runs.clone(),
+            };
+            return Ok(ok(format!("HTTP/2.0 200 OK\r\n\r\n{body}")));
         }
         Ok(match self.aw {
             Aw::Missing => fail("unknown command \"aw\" for \"gh\"\n"),
@@ -74,7 +102,7 @@ impl Runner for &Gh {
     }
 
     fn now(&self) -> Duration {
-        Duration::from_secs(1_000_000)
+        NOW
     }
 }
 
@@ -95,7 +123,12 @@ fn target() -> Target {
 
 fn run_poll(gh: &Gh, dir: &Path) -> CloudRuns {
     let client = Client::new(gh, dir.join("http"));
-    poll(&client, &Details::new(dir.join("details")), &[target()])
+    poll(
+        &client,
+        &Details::new(dir.join("details")),
+        &[target()],
+        NOW,
+    )
 }
 
 #[test]
@@ -187,10 +220,10 @@ fn a_finished_run_is_read_once_also_after_a_restart() {
     let gh = Gh::new(Aw::Installed);
     let client = Client::new(&gh, dir.path().join("http"));
     let details = Details::new(dir.path().join("details"));
-    poll(&client, &details, &[target()]);
-    poll(&client, &details, &[target()]);
+    poll(&client, &details, &[target()], NOW);
+    poll(&client, &details, &[target()], NOW);
     let restarted = Details::new(dir.path().join("details"));
-    let found = poll(&client, &restarted, &[target()]);
+    let found = poll(&client, &restarted, &[target()], NOW);
 
     assert_eq!(gh.audits(), 1);
     assert!(found.repos[0].runs[1].detail.is_some());
@@ -213,7 +246,7 @@ fn a_failing_audit_is_given_up_after_three_polls() {
     let client = Client::new(&gh, dir.path().join("http"));
     let details = Details::new(dir.path().join("details"));
     for _ in 0..5 {
-        let found = poll(&client, &details, &[target()]);
+        let found = poll(&client, &details, &[target()], NOW);
         assert!(!found.extension_missing);
     }
     assert_eq!(gh.audits(), 3);
@@ -240,6 +273,44 @@ fn one_poll_audits_only_a_few_runs_the_newest_first() {
         .map(|r| r.id)
         .collect();
     assert_eq!(audited, [5, 4, 3]);
+}
+
+fn run_json(id: u64, started: &str) -> String {
+    format!(
+        r#"{{"id":{id},"status":"completed","conclusion":"success","run_started_at":"{started}","html_url":"https://github.com/o/r/actions/runs/{id}"}}"#
+    )
+}
+
+#[test]
+fn the_run_list_reads_pages_until_a_page_holds_a_run_older_than_the_history() {
+    let dir = tempfile::tempdir().unwrap();
+    // The fake clock is 1 000 000 s after the epoch: 1969-12-01 is older than 30 days before it.
+    let full: Vec<String> = (1..=100)
+        .map(|n| run_json(n, "1970-01-10T00:00:00Z"))
+        .collect();
+    let second = [
+        run_json(101, "1970-01-09T00:00:00Z"),
+        run_json(102, "1969-12-01T00:00:00Z"),
+    ];
+    let mut gh = Gh::new(Aw::Installed);
+    gh.pages = vec![
+        format!(r#"{{"workflow_runs":[{}]}}"#, full.join(",")),
+        format!(r#"{{"workflow_runs":[{}]}}"#, second.join(",")),
+        format!(
+            r#"{{"workflow_runs":[{}]}}"#,
+            run_json(103, "1970-01-08T00:00:00Z")
+        ),
+    ];
+    let found = run_poll(&gh, dir.path());
+
+    let ids: Vec<u64> = found.repos[0].runs.iter().map(|r| r.id).collect();
+    assert_eq!(ids.len(), 101);
+    assert!(ids.contains(&101));
+    assert!(!ids.contains(&102));
+    assert_eq!(gh.requested(1), 1);
+    assert_eq!(gh.requested(2), 1);
+    // The second page held an older run: the third is not asked for.
+    assert_eq!(gh.requested(3), 0);
 }
 
 #[test]

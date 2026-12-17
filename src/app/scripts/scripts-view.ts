@@ -21,6 +21,7 @@ import {
 } from "@gravionlabs/helix-ui";
 import { BotDialogState } from "../bot-dialog/bot-dialog-state";
 import { EditorTabs } from "../core/editor-tabs";
+import { GhAwCloud, runOnGitHubBlock, trialBlock } from "../core/gh-aw-cloud";
 import { Machines, type MachineStatus } from "../core/machines";
 import {
   missingPinned,
@@ -124,6 +125,7 @@ export class ScriptsView {
   private readonly editor = inject(EditorTabs);
   private readonly store = inject(SpacesStore);
   private readonly runs = inject(ScriptRuns);
+  private readonly cloud = inject(GhAwCloud);
   private readonly schedules = inject(ScriptSchedules);
   private readonly settings = inject(SettingsStore);
   private readonly machines = inject(Machines);
@@ -294,6 +296,28 @@ export class ScriptsView {
     const space = this.space();
     if (!space?.dir) return "no space is focused";
     return this.runs.blockOf(row, space.spaceId);
+  }
+
+  /** Why "Run on GitHub" is disabled for the workflow `row`; `null` when it is not. */
+  protected cloudReason(row: ScriptRow): string | null {
+    const space = this.space();
+    return space?.dir ? runOnGitHubBlock(row, space.spaceId) : "no space is focused";
+  }
+
+  /** Why the workflow cannot be tried; `null` when it can. */
+  protected trialReason(): string | null {
+    const space = this.space();
+    return space?.dir ? trialBlock(space.spaceId) : "no space is focused";
+  }
+
+  protected runOnGitHub(row: ScriptRow): void {
+    const space = this.space();
+    if (space?.dir && !this.cloudReason(row)) this.cloud.run(row, space.spaceId, space.dir);
+  }
+
+  protected tryWorkflow(row: ScriptRow): void {
+    const space = this.space();
+    if (space?.dir && !this.trialReason()) void this.cloud.trial(row, space.spaceId, space.dir);
   }
 
   /**

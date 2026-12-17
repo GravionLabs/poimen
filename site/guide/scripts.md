@@ -17,6 +17,8 @@ A project script replaces a user script with the same name. A script the tab can
 
 On a remote space the tab shows only the user scripts of this machine.
 
+The gh-aw workflows of `.github/workflows/` are listed here too, with a *gh-aw* tag. They run locally and on GitHub; see [GitHub Agentic Workflows](/guide/agentic-workflows).
+
 ## Trust
 
 A project script comes from the repository, so each one is trusted by its content: *Not trusted* and *Changed* mark scripts that are not trusted as they are now. Saving a project script in poimen trusts what you saved. User scripts need no trust.

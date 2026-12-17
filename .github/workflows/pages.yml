@@ -28,3 +28,5 @@ jobs:
     with:
       site-path: site
       package-manager: pnpm
+      # The videos of the site are rendered here, never committed (scripts/videos/ci-setup.sh installs what they need).
+      pre-build: bash scripts/videos/ci-setup.sh && export PATH="$HOME/.local/bin:$PATH" && pnpm videos:app && pnpm videos:console

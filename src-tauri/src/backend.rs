@@ -278,6 +278,17 @@ pub trait Backend: Send + Sync {
         name: &str,
         argv: &[String],
     ) -> Result<Option<String>, String> {
+        self.create_program_terminal_env(space_id, cwd, name, argv, Default::default())
+    }
+    /// Like [`create_program_terminal`](Self::create_program_terminal) with extra environment.
+    fn create_program_terminal_env(
+        &self,
+        space_id: &str,
+        cwd: &str,
+        name: &str,
+        argv: &[String],
+        env: std::collections::BTreeMap<String, String>,
+    ) -> Result<Option<String>, String> {
         let client = self
             .agent_client()
             .ok_or("this backend cannot run a program in a terminal")?;
@@ -288,6 +299,7 @@ pub trait Backend: Send + Sync {
                 name: Some(name.to_owned()),
                 command: Some(argv.to_vec()),
                 placement: Some(poimen_client::protocol::Placement::Panel),
+                env,
                 ..Default::default()
             })
             .map_err(|e| e.to_string())?;

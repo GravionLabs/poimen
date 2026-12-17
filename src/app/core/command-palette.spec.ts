@@ -20,6 +20,7 @@ import { NotificationCenter } from "./notification-center";
 import { PreviewSelections } from "./preview-selection";
 import { ScriptEntries } from "./script-entries";
 import { ScriptRuns } from "./script-runs";
+import { SafeOutputs } from "../safe-outputs-dialog/safe-outputs";
 import { SpaceBoardMove } from "./space-board-move";
 import type { ScriptList, ScriptRow } from "./scripts";
 import { SpaceActions } from "./space-actions";
@@ -85,6 +86,7 @@ describe("CommandPalette", () => {
         ProjectEntries,
         ScriptEntries,
         ScriptRuns,
+        SafeOutputs,
         Machines,
         SpaceBoardMove,
         // The test space has no repository and no pull request: only Files is offered.

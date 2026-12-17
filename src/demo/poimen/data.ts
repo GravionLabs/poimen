@@ -584,6 +584,7 @@ export function scriptList(project: boolean) {
             description: "Suggests labels for an issue",
             trust: "trusted",
             ghAw: true,
+            compiled: true,
             needsEvent: true,
             pullRefusal:
               "${{ github.event.issue.number }} has no value: the run is for a pull request",
@@ -756,4 +757,42 @@ export const TOKENS: Record<
 > = {
   t1: { input: 84_200, output: 12_900, cache_read: 1_204_000, cache_creation: 96_400 },
   t7: { input: 21_300, output: 3_100, cache_read: 310_000, cache_creation: 28_800 },
+};
+
+/** The answer of `scripts_safe_outputs_preview`: a local gh-aw run with one item per output (#2111). */
+export const SAFE_OUTPUTS = {
+  run: "1765900000000-issue-triage-4242-0",
+  workflow: `${HOME}/code/poimen/.github/workflows/issue-triage.md`,
+  repository: "GravionLabs/poimen",
+  number: 2111,
+  notice: "Runs locally: no network firewall and no threat detection of GitHub Agentic Workflows",
+  unsupported: ["update-issue"],
+  items: [
+    {
+      id: 1,
+      kind: "add_labels",
+      repository: "GravionLabs/poimen",
+      number: 2111,
+      labels: ["area:scripts", "pbi"],
+      refused: null,
+    },
+    {
+      id: 2,
+      kind: "add_comment",
+      repository: "GravionLabs/poimen",
+      number: 2111,
+      body: "Labelled as a scripts PBI: the preview and the apply of safe outputs.",
+      refused: null,
+    },
+    {
+      id: 3,
+      kind: "create_pull_request",
+      repository: "GravionLabs/poimen",
+      title: "[ai] Document the safe-output preview",
+      body: "Adds a note on the preview.",
+      branch: "docs/safe-outputs",
+      diff: "diff --git a/docs/agents/frontend/agent-scripts.md b/docs/agents/frontend/agent-scripts.md\n--- a/docs/agents/frontend/agent-scripts.md\n+++ b/docs/agents/frontend/agent-scripts.md\n@@ -1,3 +1,4 @@\n # Agent scripts\n+\n+Safe outputs are previewed before they are applied.\n",
+      refused: null,
+    },
+  ],
 };
