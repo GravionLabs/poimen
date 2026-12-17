@@ -19,4 +19,5 @@ Read before you touch the `gh` client, its cache or errors, or add a `gh` write.
 - Every client call takes the host of its repository: github.com runs plain `gh`, any other host runs with `GH_HOST` (`Runner::gh_on`).
   A runner that does not override `gh_on` drops the host, so a fake that must see it overrides it.
   Caches are per host.
-  Not covered yet: bot triggers (`owner/name` without a host), `repos::ensure` and the doctor's `gh auth status`, which stay on github.com, and the frontend `isGithubUrl` guard, which opens only github.com links.
+  Not covered yet: bot triggers (`owner/name` without a host), `repos::ensure` and the doctor's `gh auth status`, which stay on github.com.
+  The frontend `isGithubUrl` guard opens github.com and the configured `githubHosts` (`core/github-hosts.ts`).

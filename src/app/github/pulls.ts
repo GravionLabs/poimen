@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { SpacesStore } from "../core/spaces-store";
 import { paneDir } from "../core/snapshot";
 import { SettingsStore } from "../core/settings";
+import { isGithubHostUrl } from "../core/github-hosts";
 import { SpaceActions } from "../core/space-actions";
 import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
@@ -229,9 +230,9 @@ export const SCOPES: readonly { id: Scope; label: string }[] = [
 /** Never ask GitHub more often than this; the backend caches its answers for as long. */
 export const REFRESH_MIN_MS = 30_000;
 
-/** Only GitHub web links are opened in the browser. */
+/** Only GitHub web links (github.com or a configured GitHub Enterprise Server host) are opened. */
 export function isGithubUrl(url: string): boolean {
-  return /^https:\/\/github\.com\//.test(url);
+  return isGithubHostUrl(url);
 }
 
 /** A pull request URL the app opens: GitHub or Azure DevOps (`https://dev.azure.com/`, #1001). */
