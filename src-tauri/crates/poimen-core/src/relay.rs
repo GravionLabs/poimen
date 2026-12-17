@@ -140,9 +140,20 @@ mod tests {
     use crate::test_dir::TestDir;
     use serde_json::json;
 
+    // `Path::is_absolute` needs a drive or UNC prefix on Windows, so the
+    // fixtures use a root that is absolute on the platform under test.
+    #[cfg(unix)]
+    const HOME: &str = "/home/u";
+    #[cfg(windows)]
+    const HOME: &str = r"C:\Users\u";
+    #[cfg(unix)]
+    const TOKEN: &str = "/t";
+    #[cfg(windows)]
+    const TOKEN: &str = r"C:\t";
+
     fn resolve(root: Value) -> (Option<Relay>, Vec<String>) {
         let mut warnings = Vec::new();
-        let relay = from_root(&root, Path::new("/home/u"), &mut warnings);
+        let relay = from_root(&root, Path::new(HOME), &mut warnings);
         (relay, warnings)
     }
 
@@ -151,7 +162,7 @@ mod tests {
         assert_eq!(resolve(json!({})), (None, vec![]));
         assert_eq!(resolve(json!({ "relay": null })), (None, vec![]));
         assert_eq!(
-            resolve(json!({ "relay": { "tokenFile": "/t" } })),
+            resolve(json!({ "relay": { "tokenFile": TOKEN } })),
             (None, vec![])
         );
     }
@@ -166,7 +177,7 @@ mod tests {
             relay,
             Some(Relay {
                 url: "wss://relay.example.org/poimen".into(),
-                token_file: PathBuf::from("/home/u/.config/poimen/relay-token"),
+                token_file: Path::new(HOME).join(".config/poimen/relay-token"),
             })
         );
     }
@@ -174,7 +185,7 @@ mod tests {
     #[test]
     fn plain_ws_is_allowed_to_loopback_only() {
         for url in ["ws://127.0.0.1:8080", "ws://localhost", "ws://[::1]:9/x"] {
-            let (relay, _) = resolve(json!({ "relay": { "url": url, "tokenFile": "/t" } }));
+            let (relay, _) = resolve(json!({ "relay": { "url": url, "tokenFile": TOKEN } }));
             assert!(relay.is_some(), "{url}");
         }
         for url in [
@@ -186,7 +197,7 @@ mod tests {
             "wss://relay example",
             "wss://relay.example.org/p?a=1",
         ] {
-            let (relay, warnings) = resolve(json!({ "relay": { "url": url, "tokenFile": "/t" } }));
+            let (relay, warnings) = resolve(json!({ "relay": { "url": url, "tokenFile": TOKEN } }));
             assert_eq!(relay, None, "{url}");
             assert_eq!(warnings.len(), 1, "{url}");
         }
