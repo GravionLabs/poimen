@@ -56,7 +56,8 @@ pub struct AgentAnswerResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerRefusal {
-    /// No open question has that id: answered, replaced, or the agent left `blocked`.
+    /// No open question has that id: answered, replaced, or the agent left `blocked`; or the
+    /// screen does not show its dialog, which closes it (#2060).
     Stale,
     /// Input reached the terminal after the question was asked: the screen may show another
     /// dialog than the question.

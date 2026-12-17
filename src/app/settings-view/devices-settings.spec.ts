@@ -246,6 +246,36 @@ describe("DevicesSettings", () => {
     expect(phones(el)).toEqual(["Pixel"]);
   });
 
+  it("shows why a Confirm failed and ends the request, so it cannot be confirmed again", async () => {
+    const { el, settle } = await setup();
+    button(el, ".pair").click();
+    await settle();
+    requested();
+    await settle();
+    tauri.answer("device_pair_confirm", () => {
+      throw "conflict: the device key is already paired";
+    });
+    button(el, ".confirm").click();
+    await settle();
+    expect(el.querySelector(".pair-error")!.textContent).toContain(
+      "Pixel 9 is not paired: conflict: the device key is already paired",
+    );
+    expect(pairingOf(el)).toBeNull();
+    expect(named(el, "Confirm")).toBeNull();
+    expect(button(el, ".pair").disabled).toBe(false);
+    expect(tauri.calls("device_pair_confirm")).toEqual([{ offerId: "pair-1", accept: true }]);
+  });
+
+  it("withdraws the offer on Cancel", async () => {
+    const { el, settle } = await setup();
+    button(el, ".pair").click();
+    await settle();
+    button(el, ".cancel-pairing").click();
+    await settle();
+    expect(qrOf(el)).toBeNull();
+    expect(tauri.calls("device_pair_confirm")).toEqual([{ offerId: "pair-1", accept: false }]);
+  });
+
   it("ends the pairing when it was resolved elsewhere and reads the list again", async () => {
     const { el, settle } = await setup();
     button(el, ".pair").click();
@@ -334,6 +364,8 @@ describe("DevicesSettings", () => {
     expect(qrOf(el)).not.toBeNull();
     fixture.destroy();
     expect(TestBed.inject(Devices).offer()).toBeNull();
+    // The server withdraws it too.
+    expect(tauri.calls("device_pair_confirm")).toEqual([{ offerId: "pair-1", accept: false }]);
 
     const again = TestBed.createComponent(DevicesSettings);
     await again.whenStable();
