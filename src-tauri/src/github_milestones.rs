@@ -147,7 +147,10 @@ fn load_repo<R: Runner>(client: &Client<R>, repo: &Repo) -> Outcome {
         "repos/{}/{}/milestones?state=open&per_page=100",
         repo.owner, repo.name
     );
-    match client.rest(&path).and_then(|body| parse_milestones(&body)) {
+    match client
+        .rest(&repo.host, &path)
+        .and_then(|body| parse_milestones(&body))
+    {
         Ok(milestones) => Outcome::Ok { milestones },
         Err(error) => Outcome::Error { error },
     }
@@ -326,7 +329,7 @@ pub fn suggest_title<R: Runner>(client: &Client<R>, root: &str) -> Result<String
         "repos/{}/{}/milestones?state=all&per_page=100",
         repo.owner, repo.name
     );
-    let milestones = parse_milestones(&client.rest(&path)?)?;
+    let milestones = parse_milestones(&client.rest(&repo.host, &path)?)?;
     Ok(next_title(milestones.iter().map(|m| m.title.as_str())))
 }
 
@@ -479,7 +482,7 @@ mod tests {
             root: "/r".into(),
             repo: "o/n".into(),
             outcome: Outcome::Error {
-                error: GhError::NotLoggedIn,
+                error: GhError::NotLoggedIn { host: None },
             },
         };
         assert_eq!(

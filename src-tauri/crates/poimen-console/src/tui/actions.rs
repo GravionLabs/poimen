@@ -37,7 +37,10 @@ fn text(e: ClientError) -> String {
 pub fn gh_text(e: &GhError) -> String {
     match e {
         GhError::GhMissing => "the GitHub CLI (gh) is not installed".into(),
-        GhError::NotLoggedIn => "gh is not logged in (run `gh auth login`)".into(),
+        GhError::NotLoggedIn { host: None } => "gh is not logged in (run `gh auth login`)".into(),
+        GhError::NotLoggedIn { host: Some(host) } => {
+            format!("gh is not logged in to {host} (run `gh auth login --hostname {host}`)")
+        }
         GhError::Offline => "GitHub cannot be reached".into(),
         GhError::RateLimited { .. } => "GitHub rate limit reached".into(),
         GhError::NotFound => "GitHub repository not found".into(),

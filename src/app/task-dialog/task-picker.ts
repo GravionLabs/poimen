@@ -192,7 +192,9 @@ export function errorText(error: GhError): string {
     case "gh-missing":
       return "The GitHub CLI (gh) is not installed.";
     case "not-logged-in":
-      return "Not logged in to GitHub. Run `gh auth login`.";
+      return error.host
+        ? `Not logged in to ${error.host}. Run \`gh auth login --hostname ${error.host}\`.`
+        : "Not logged in to GitHub. Run `gh auth login`.";
     case "offline":
       return "GitHub is not reachable (offline?).";
     case "rate-limited":

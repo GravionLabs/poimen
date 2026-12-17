@@ -166,6 +166,9 @@ describe("pull request helpers", () => {
 
   it("describes errors and age", () => {
     expect(errorText({ kind: "not-logged-in" })).toContain("gh auth login");
+    const ghes = errorText({ kind: "not-logged-in", host: "ghe.example.com" });
+    expect(ghes).toContain("ghe.example.com");
+    expect(ghes).toContain("gh auth login --hostname ghe.example.com");
     const now = Date.parse("2026-11-04T00:00:00Z");
     expect(ageText("2026-11-03T22:00:00Z", now)).toBe("2h");
     expect(ageText("2026-11-01T00:00:00Z", now)).toBe("3d");

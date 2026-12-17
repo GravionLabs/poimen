@@ -325,7 +325,8 @@ const GH_TIMEOUT: Duration = Duration::from_secs(20);
 fn gh_pr_text(dir: &str, branch: &str) -> Option<String> {
     let path = poimen_core::gui_path::child_path();
     let program = poimen_core::gui_path::resolve_program("gh", &path)?;
-    let mut child = poimen_core::gui_path::command(program)
+    let mut command = poimen_core::gui_path::command(program);
+    command
         .args([
             "pr", "list", "--head", branch, "--state", "all", "--limit", "5",
         ])
@@ -333,7 +334,14 @@ fn gh_pr_text(dir: &str, branch: &str) -> Option<String> {
         .current_dir(dir)
         .env("PATH", &path)
         .env("GH_PROMPT_DISABLED", "1")
-        .env("NO_COLOR", "1")
+        .env("NO_COLOR", "1");
+    // A clone of a GitHub Enterprise Server repository asks its own host.
+    if let Some(repo) = poimen_core::github::repo_of(std::path::Path::new(dir))
+        && !poimen_core::github::is_github_com(&repo.host)
+    {
+        command.env("GH_HOST", repo.host);
+    }
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

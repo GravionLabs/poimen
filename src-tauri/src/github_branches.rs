@@ -122,7 +122,11 @@ fn load_repo<R: Runner>(
     repo: &Repo,
     branches: &[String],
 ) -> Result<HashMap<String, BranchPull>, GhError> {
-    let answer = client.graphql(&build_query(branches.len()), &build_vars(repo, branches))?;
+    let answer = client.graphql(
+        &repo.host,
+        &build_query(branches.len()),
+        &build_vars(repo, branches),
+    )?;
     parse_answer(&answer, branches)
 }
 
