@@ -17,6 +17,4 @@ Read before you touch a start by `poimen mcp`, the worktree or cross-space start
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0026](../../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
-- [ADR 0027](../../adr/0027-remove-the-worktrees-of-finished-workers.md): remove the worktrees of finished workers, only those `start_agent` created, never forced.
-- [ADR 0034](../../adr/0034-starts-in-another-space-without-asking-behind-a-setting.md): starts in another space without asking, behind a setting.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Worktree starts", "Starts in another space" and "Cleanup of finished worktrees".

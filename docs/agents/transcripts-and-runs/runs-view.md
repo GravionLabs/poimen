@@ -40,4 +40,4 @@ Read before you touch the Runs view, the cloud runs, the Events tab, the milesto
 Read the ADRs that bind your change before you make it.
 
 - [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation" (records) and "Cloud runs" (read with `gh`, polled while the app runs, finished runs cached).
-- [ADR 0018](../../adr/0018-scoped-write-grant-and-lead-runs-for-orchestration.md): scoped write grant, lead runs and `wait_any`.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Lead runs".

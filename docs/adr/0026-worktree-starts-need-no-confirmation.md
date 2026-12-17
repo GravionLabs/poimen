@@ -1,6 +1,6 @@
 # ADR 0026: A worktree start needs no confirmation
 
-- Status: Accepted (owner decision 2026-12-01)
+- Status: Superseded by [ADR 0041](0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md)
 - Date: 2026-12-01
 - Issues: #1554
 - Supersedes in part: [ADR 0012](0012-mcp-server-for-agent-sessions.md) (a `start_agent` into another space asks per call: not for a new worktree), [ADR 0025](0025-worktree-workers-open-in-the-calling-space.md) (the grant paragraph "the worktree start itself still needs a grant with `worktrees` or the user's confirmation")

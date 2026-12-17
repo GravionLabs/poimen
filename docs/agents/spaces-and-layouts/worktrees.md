@@ -22,5 +22,4 @@ Read before you touch the worktree of a task or pull request, `tasks.worktreeDir
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0025](../../adr/0025-worktree-workers-open-in-the-calling-space.md): worktree workers open in the calling space.
-- [ADR 0026](../../adr/0026-worktree-starts-need-no-confirmation.md): a worktree start needs no confirmation once allowed.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Where a worker opens" and "Worktree starts".

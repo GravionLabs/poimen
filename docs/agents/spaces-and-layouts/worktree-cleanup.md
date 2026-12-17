@@ -15,4 +15,4 @@ Read before you touch "Clean up merged tasks" or the removal of a worktree.
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0027](../../adr/0027-remove-the-worktrees-of-finished-workers.md): remove the worktrees of finished workers, only those `start_agent` created, never forced.
+- [ADR 0041](../../adr/0041-agents-started-without-asking-worktree-workers-other-spaces-and-cleanup.md): "Cleanup of finished worktrees": only those `start_agent` created, never forced.
