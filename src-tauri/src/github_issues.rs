@@ -204,7 +204,7 @@ fn read_issues<R: Runner>(
         if let Some(c) = &cursor {
             vars["cursor"] = json!(c);
         }
-        let (page, next) = parse_page(&client.graphql(&query, &vars)?)?;
+        let (page, next) = parse_page(&client.graphql(&repo.host, &query, &vars)?)?;
         all.extend(page);
         more = next.is_some();
         cursor = next;
@@ -221,7 +221,7 @@ fn load_repo<R: Runner>(client: &Client<R>, repo: &Repo, closed: bool) -> Outcom
         Ok((mut issues, truncated)) => {
             // Pull requests for the branch match; failing here only loses those links.
             let vars = json!({ "owner": repo.owner, "name": repo.name });
-            if let Ok(answer) = client.graphql(github_pulls::QUERY, &vars)
+            if let Ok(answer) = client.graphql(&repo.host, github_pulls::QUERY, &vars)
                 && let Ok(pulls) = github_pulls::parse_pulls(&answer)
             {
                 add_branch_matches(&mut issues, &pulls);
@@ -394,7 +394,7 @@ pub fn load_detail<R: Runner>(
 ) -> Result<IssueDetail, GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
     let vars = json!({ "owner": repo.owner, "name": repo.name, "number": number });
-    parse_detail(&client.graphql(DETAIL_QUERY, &vars)?)
+    parse_detail(&client.graphql(&repo.host, DETAIL_QUERY, &vars)?)
 }
 
 /// What `github_issue_edit` changes. `body` is the new description; `expected_body` is the one the
@@ -504,7 +504,7 @@ fn current_body<R: Runner>(
     ]
     .map(String::from)
     .to_vec();
-    let v: Value = serde_json::from_str(&client.read_fresh(&argv)?)
+    let v: Value = serde_json::from_str(&client.read_fresh(&repo.host, &argv)?)
         .map_err(|_| other("unexpected GitHub answer"))?;
     Ok(v["body"].as_str().unwrap_or_default().to_owned())
 }
@@ -672,7 +672,7 @@ fn issue_id<R: Runner>(client: &Client<R>, repo: &Repo, number: u64) -> Result<u
     .map(String::from)
     .to_vec();
     client
-        .read_fresh(&argv)?
+        .read_fresh(&repo.host, &argv)?
         .trim()
         .parse()
         .map_err(|_| other("unexpected GitHub answer"))
@@ -869,7 +869,7 @@ mod tests {
             root: "/r".into(),
             repo: "o/n".into(),
             outcome: Outcome::Error {
-                error: GhError::NotLoggedIn,
+                error: GhError::NotLoggedIn { host: None },
             },
         };
         assert_eq!(

@@ -173,11 +173,11 @@ pub fn state<R: Runner, A: AzRunner>(
                 let repo =
                     repo_of(Path::new(&top)).ok_or("This repository has no GitHub remote")?;
                 let out = client
-                    .read_fresh(&list_argv(&repo, b))
+                    .read_fresh(&repo.host, &list_argv(&repo, b))
                     .map_err(|e| format!("{e:?}"))?;
                 existing = parse_open(&out).map_err(|e| format!("{e:?}"))?;
                 // A failed lookup only leaves the picker without suggestions.
-                if let Ok(heads) = client.read_fresh(&heads_argv(&repo)) {
+                if let Ok(heads) = client.read_fresh(&repo.host, &heads_argv(&repo)) {
                     stack_bases = parse_heads(&heads, b);
                 }
             }

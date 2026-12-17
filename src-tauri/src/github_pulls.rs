@@ -5,7 +5,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::git;
-use crate::github::{Client, GhError, Repo, Runner, failed_logs, failed_runs, repo_of};
+use crate::github::{
+    Client, GhError, Repo, Runner, failed_logs, failed_runs, is_github_com, repo_of,
+};
 pub use crate::github_pulls_merge::{
     MergeMethod, run_auto_merge, run_disable_auto_merge, run_merge,
 };
@@ -190,7 +192,7 @@ pub fn parse_pulls(answer: &Value) -> Result<Vec<Pull>, GhError> {
 fn load_repo<R: Runner>(client: &Client<R>, repo: &Repo) -> Outcome {
     let vars = json!({ "owner": repo.owner, "name": repo.name });
     match client
-        .graphql(QUERY, &vars)
+        .graphql(&repo.host, QUERY, &vars)
         .and_then(|answer| parse_pulls(&answer))
     {
         Ok(pulls) => Outcome::Ok { pulls },
@@ -198,8 +200,8 @@ fn load_repo<R: Runner>(client: &Client<R>, repo: &Repo) -> Outcome {
     }
 }
 
-fn load_viewer<R: Runner>(client: &Client<R>) -> Option<String> {
-    let answer = client.graphql(VIEWER_QUERY, &json!({})).ok()?;
+fn load_viewer<R: Runner>(client: &Client<R>, host: &str) -> Option<String> {
+    let answer = client.graphql(host, VIEWER_QUERY, &json!({})).ok()?;
     answer["data"]["viewer"]["login"]
         .as_str()
         .map(str::to_owned)
@@ -227,12 +229,24 @@ pub fn load<R: Runner + Sync>(client: &Client<R>, dirs: &[String]) -> Pulls {
         .into_iter()
         .filter_map(|root| {
             let repo = repo_of(std::path::Path::new(&root))?;
-            seen.insert((repo.owner.to_lowercase(), repo.name.to_lowercase()))
-                .then_some((root, repo))
+            seen.insert((
+                repo.host.to_lowercase(),
+                repo.owner.to_lowercase(),
+                repo.name.to_lowercase(),
+            ))
+            .then_some((root, repo))
         })
         .collect();
+    // One viewer: of github.com when a repository is there (or none is), else of the first host.
+    let viewer_host = if repos.iter().any(|(_, r)| is_github_com(&r.host)) {
+        "github.com".to_owned()
+    } else {
+        repos
+            .first()
+            .map_or("github.com".to_owned(), |(_, r)| r.host.clone())
+    };
     std::thread::scope(|scope| {
-        let viewer = scope.spawn(|| load_viewer(client));
+        let viewer = scope.spawn(|| load_viewer(client, &viewer_host));
         let handles: Vec<_> = repos
             .iter()
             .map(|(_, repo)| scope.spawn(|| load_repo(client, repo)))
@@ -501,7 +515,7 @@ pub fn load_detail<R: Runner>(
 ) -> Result<PullDetail, GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
     let vars = json!({ "owner": repo.owner, "name": repo.name, "number": number });
-    parse_detail(&client.graphql(DETAIL_QUERY, &vars)?)
+    parse_detail(&client.graphql(&repo.host, DETAIL_QUERY, &vars)?)
 }
 
 /// A write on a pull request (`github_pr_action`).
@@ -698,7 +712,7 @@ pub fn parse_labels(body: &str) -> Result<Vec<String>, GhError> {
 pub fn repo_labels<R: Runner>(client: &Client<R>, root: &str) -> Result<Vec<String>, GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
     let path = format!("repos/{}/{}/labels?per_page=100", repo.owner, repo.name);
-    parse_labels(&client.rest(&path)?)
+    parse_labels(&client.rest(&repo.host, &path)?)
 }
 
 #[cfg(test)]

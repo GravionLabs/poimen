@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,12 +18,10 @@ use serde_json::Value;
 use crate::gui_path;
 
 pub use crate::github_remote::{parse_remote, parse_remote_with};
+pub use crate::github_runner::{Output, Runner, SystemRunner, is_github_com};
 
 /// How long an answer is served without asking GitHub again.
 pub const CACHE_TTL: Duration = Duration::from_secs(30);
-
-/// How long one `gh` call may run before it is killed.
-const GH_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Repo {
@@ -49,7 +47,11 @@ impl Repo {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum GhError {
     GhMissing,
-    NotLoggedIn,
+    /// `host` is set for a host other than github.com, so the message can name it.
+    NotLoggedIn {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+    },
     Offline,
     /// `reset` is the epoch second at which the limit resets, when GitHub said so.
     RateLimited {
@@ -59,98 +61,6 @@ pub enum GhError {
     Other {
         message: String,
     },
-}
-
-/// Output of a finished child process.
-pub struct Output {
-    pub code: Option<i32>,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// The side effects the client needs; faked in tests.
-pub trait Runner {
-    /// Runs `gh` with `args`. `ErrorKind::NotFound` means `gh` is not installed.
-    fn gh(&self, args: &[String]) -> io::Result<Output>;
-    /// Runs `gh` with `args` and `input` on its standard input (a body that must not go through
-    /// argv). A runner that cannot do this answers `ErrorKind::Unsupported`.
-    fn gh_input(&self, _args: &[String], _input: &str) -> io::Result<Output> {
-        Err(io::Error::from(io::ErrorKind::Unsupported))
-    }
-    /// Wall-clock time since the Unix epoch.
-    fn now(&self) -> Duration;
-}
-
-pub struct SystemRunner;
-
-impl Runner for SystemRunner {
-    fn gh(&self, args: &[String]) -> io::Result<Output> {
-        run_gh(args, None)
-    }
-
-    fn gh_input(&self, args: &[String], input: &str) -> io::Result<Output> {
-        run_gh(args, Some(input))
-    }
-
-    fn now(&self) -> Duration {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-    }
-}
-
-fn run_gh(args: &[String], input: Option<&str>) -> io::Result<Output> {
-    let path = gui_path::child_path();
-    let program = gui_path::resolve_program("gh", &path)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "gh not found"))?;
-    let mut child = gui_path::command(program)
-        .args(args)
-        .env("PATH", &path)
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("NO_COLOR", "1")
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
-        let text = text.to_owned();
-        // A thread, so a large body cannot block on a full pipe; dropping `pipe` closes it.
-        std::thread::spawn(move || {
-            let _ = io::Write::write_all(&mut pipe, text.as_bytes());
-        });
-    }
-    let read = |pipe: Option<Box<dyn io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut buf);
-            }
-            String::from_utf8_lossy(&buf).into_owned()
-        })
-    };
-    let stdout = read(child.stdout.take().map(|p| Box::new(p) as _));
-    let stderr = read(child.stderr.take().map(|p| Box::new(p) as _));
-    let deadline = Instant::now() + GH_TIMEOUT;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "gh timed out"));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    Ok(Output {
-        code: status.code(),
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
-    })
 }
 
 /// The GitHub repository behind `origin` of the git directory `dir`.
@@ -257,6 +167,16 @@ struct DiskEntry {
     fetched_ms: u64,
 }
 
+/// The cache key of a REST `path` on `host`: the path itself on github.com, else below the host,
+/// so two hosts never share an entry.
+fn cache_path(host: &str, path: &str) -> String {
+    if is_github_com(host) {
+        path.to_owned()
+    } else {
+        format!("{}/{}", host.to_lowercase(), path.trim_start_matches('/'))
+    }
+}
+
 fn file_name(path: &str) -> String {
     // FNV-1a; the entry stores the full path, so a collision is detected, not trusted.
     let mut hash: u64 = 0xcbf29ce484222325;
@@ -293,12 +213,12 @@ impl<R: Runner> Client<R> {
 
     /// Runs a read-only `gh` command (`argv` without the program name) uncached, leaving the
     /// caches alone. Returns stdout; errors map through `map_error`.
-    pub fn read(&self, argv: &[String]) -> Result<String, GhError> {
-        let out = self.run(argv)?;
+    pub fn read(&self, host: &str, argv: &[String]) -> Result<String, GhError> {
+        let out = self.run(host, argv)?;
         if out.code == Some(0) {
             Ok(out.stdout)
         } else {
-            Err(self.classify(None, None, &out.stderr))
+            Err(self.classify(host, None, None, &out.stderr))
         }
     }
 
@@ -306,13 +226,13 @@ impl<R: Runner> Client<R> {
     /// then drops the GraphQL cache and the REST disk entries of `repo`, whatever the outcome (a
     /// failed write may have changed something). Returns stdout; errors map through `map_error`.
     pub fn mutate(&self, repo: &Repo, argv: &[String]) -> Result<String, GhError> {
-        let result = self.run(argv);
+        let result = self.run(&repo.host, argv);
         self.invalidate(repo);
         let out = result?;
         if out.code == Some(0) {
             Ok(out.stdout)
         } else {
-            Err(self.classify(None, None, &out.stderr))
+            Err(self.classify(&repo.host, None, None, &out.stderr))
         }
     }
 
@@ -323,27 +243,29 @@ impl<R: Runner> Client<R> {
         argv: &[String],
         input: &str,
     ) -> Result<String, GhError> {
-        let result = self
-            .runner
-            .gh_input(argv, input)
-            .map_err(|e| self.io_error(&e));
+        let result = if is_github_com(&repo.host) {
+            self.runner.gh_input(argv, input)
+        } else {
+            self.runner.gh_input_on(&repo.host, argv, input)
+        }
+        .map_err(|e| self.io_error(&e));
         self.invalidate(repo);
         let out = result?;
         if out.code == Some(0) {
             Ok(out.stdout)
         } else {
-            Err(self.classify(None, None, &out.stderr))
+            Err(self.classify(&repo.host, None, None, &out.stderr))
         }
     }
 
     /// Runs a reading `gh` command (`argv` without the program name) straight to GitHub, never
     /// from or into a cache; for a check that needs the current state. Returns stdout.
-    pub fn read_fresh(&self, argv: &[String]) -> Result<String, GhError> {
-        let out = self.run(argv)?;
+    pub fn read_fresh(&self, host: &str, argv: &[String]) -> Result<String, GhError> {
+        let out = self.run(host, argv)?;
         if out.code == Some(0) {
             Ok(out.stdout)
         } else {
-            Err(self.classify(None, None, &out.stderr))
+            Err(self.classify(host, None, None, &out.stderr))
         }
     }
 
@@ -364,7 +286,8 @@ impl<R: Runner> Client<R> {
         if let Ok(mut cache) = self.graphql_cache.lock() {
             cache.clear();
         }
-        let prefix = format!("repos/{}/{}", repo.owner, repo.name).to_lowercase();
+        let prefix =
+            cache_path(&repo.host, &format!("repos/{}/{}", repo.owner, repo.name)).to_lowercase();
         let Ok(dir) = std::fs::read_dir(&self.cache_dir) else {
             return;
         };
@@ -386,13 +309,25 @@ impl<R: Runner> Client<R> {
         }
     }
 
-    fn run(&self, args: &[String]) -> Result<Output, GhError> {
-        self.runner.gh(args).map_err(|e| self.io_error(&e))
+    /// Runs `gh` for `host`; github.com runs plain, any other host with `GH_HOST` set.
+    fn run(&self, host: &str, args: &[String]) -> Result<Output, GhError> {
+        if is_github_com(host) {
+            self.runner.gh(args)
+        } else {
+            self.runner.gh_on(host, args)
+        }
+        .map_err(|e| self.io_error(&e))
     }
 
     /// Turns a failed call into an error; asks `gh auth status` when the failure looks like
     /// missing credentials.
-    fn classify(&self, status: Option<u16>, response: Option<&Response>, stderr: &str) -> GhError {
+    fn classify(
+        &self,
+        host: &str,
+        status: Option<u16>,
+        response: Option<&Response>,
+        stderr: &str,
+    ) -> GhError {
         if let Some(err) = map_error(status, response, stderr) {
             return err;
         }
@@ -402,10 +337,12 @@ impl<R: Runner> Client<R> {
             || lower.contains("not logged in");
         if suspicious {
             let logged_in = self
-                .run(&["auth".into(), "status".into()])
+                .run(host, &["auth".into(), "status".into()])
                 .is_ok_and(|o| o.code == Some(0));
             if !logged_in {
-                return GhError::NotLoggedIn;
+                return GhError::NotLoggedIn {
+                    host: (!is_github_com(host)).then(|| host.to_owned()),
+                };
             }
         }
         let message = stderr
@@ -442,7 +379,7 @@ impl<R: Runner> Client<R> {
 
     /// `GET path` through `gh api`, revalidated with the cached ETag; the cached body is served
     /// without a request for `CACHE_TTL`.
-    pub fn rest(&self, path: &str) -> Result<String, GhError> {
+    pub fn rest(&self, host: &str, path: &str) -> Result<String, GhError> {
         // A path starting with `-` would be read by `gh` as a flag.
         if path.starts_with('-') {
             return Err(GhError::Other {
@@ -450,7 +387,8 @@ impl<R: Runner> Client<R> {
             });
         }
         let now_ms = self.runner.now().as_millis() as u64;
-        let cached = self.read_entry(path);
+        let key = cache_path(host, path);
+        let cached = self.read_entry(&key);
         if let Some(entry) = &cached
             && now_ms.saturating_sub(entry.fetched_ms) < CACHE_TTL.as_millis() as u64
         {
@@ -462,7 +400,7 @@ impl<R: Runner> Client<R> {
             args.push(format!("If-None-Match: {etag}"));
         }
         args.push(path.to_owned());
-        let out = self.run(&args)?;
+        let out = self.run(host, &args)?;
         let response = split_response(&out.stdout);
         let status = response.as_ref().map(|r| r.status);
         match (status, response) {
@@ -478,22 +416,22 @@ impl<R: Runner> Client<R> {
             }
             (Some(200..=299), Some(r)) => {
                 self.write_entry(&DiskEntry {
-                    path: path.to_owned(),
+                    path: key,
                     etag: r.header("etag").map(str::to_owned),
                     body: r.body.clone(),
                     fetched_ms: now_ms,
                 });
                 Ok(r.body)
             }
-            (status, response) => Err(self.classify(status, response.as_ref(), &out.stderr)),
+            (status, response) => Err(self.classify(host, status, response.as_ref(), &out.stderr)),
         }
     }
 
     /// A GraphQL query; answers are cached in memory per (query, variables) for `CACHE_TTL`.
     /// String variables go through `-f` (taken literally, `-F` would read `@file`), other values
     /// through `-F`.
-    pub fn graphql(&self, query: &str, vars: &Value) -> Result<Value, GhError> {
-        let key = format!("{query}\u{0}{vars}");
+    pub fn graphql(&self, host: &str, query: &str, vars: &Value) -> Result<Value, GhError> {
+        let key = format!("{host}\u{0}{query}\u{0}{vars}");
         let now = self.runner.now();
         let generation = self.generation.load(std::sync::atomic::Ordering::SeqCst);
         if let Ok(cache) = self.graphql_cache.lock()
@@ -522,9 +460,9 @@ impl<R: Runner> Client<R> {
                 }
             }
         }
-        let out = self.run(&args)?;
+        let out = self.run(host, &args)?;
         if out.code != Some(0) {
-            return Err(self.classify(None, None, &out.stderr));
+            return Err(self.classify(host, None, None, &out.stderr));
         }
         let value: Value = serde_json::from_str(&out.stdout).map_err(|e| GhError::Other {
             message: format!("unreadable GraphQL answer: {e}"),
@@ -613,7 +551,7 @@ pub fn open_issues<R: Runner>(client: &Client<R>, repo: &Repo) -> Result<Vec<Ope
             "repos/{}/{}/issues?state=open&per_page={PAGE_SIZE}&page={page}",
             repo.owner, repo.name
         );
-        let (issues, raw) = parse_open_issues(&client.rest(&path)?)?;
+        let (issues, raw) = parse_open_issues(&client.rest(&repo.host, &path)?)?;
         all.extend(issues);
         if raw < PAGE_SIZE {
             break;
@@ -667,7 +605,7 @@ pub fn failed_runs<R: Runner>(
         "repos/{}/{}/actions/runs?head_sha={sha}&per_page=100",
         repo.owner, repo.name
     );
-    failed_run_ids(&client.rest(&path)?)
+    failed_run_ids(&client.rest(&repo.host, &path)?)
 }
 
 /// The most of one run's failed log that is kept: its last 200 KB.
@@ -718,7 +656,7 @@ pub fn failed_logs<R: Runner>(
     let mut read = 0;
     for id in runs {
         text.push_str(&format!("=== run {id} ===\n"));
-        match client.read(&run_log_argv(repo, id)) {
+        match client.read(&repo.host, &run_log_argv(repo, id)) {
             Ok(log) => {
                 read += 1;
                 text.push_str(&trim_log(&log, LOG_LIMIT_PER_RUN));
@@ -750,20 +688,32 @@ mod tests {
         answers: RefCell<VecDeque<io::Result<Output>>>,
         calls: RefCell<Vec<Vec<String>>>,
         inputs: RefCell<Vec<String>>,
+        /// The host of each call: `None` for a plain `gh`, else the `GH_HOST` it was run with.
+        hosts: RefCell<Vec<Option<String>>>,
         clock: Cell<Duration>,
     }
 
     impl Runner for &Fake {
         fn gh(&self, args: &[String]) -> io::Result<Output> {
+            self.hosts.borrow_mut().push(None);
             self.calls.borrow_mut().push(args.to_vec());
             self.answers
                 .borrow_mut()
                 .pop_front()
                 .expect("unexpected gh call")
         }
+        fn gh_on(&self, host: &str, args: &[String]) -> io::Result<Output> {
+            let out = self.gh(args);
+            *self.hosts.borrow_mut().last_mut().unwrap() = Some(host.to_owned());
+            out
+        }
         fn gh_input(&self, args: &[String], input: &str) -> io::Result<Output> {
             self.inputs.borrow_mut().push(input.to_owned());
             self.gh(args)
+        }
+        fn gh_input_on(&self, host: &str, args: &[String], input: &str) -> io::Result<Output> {
+            self.inputs.borrow_mut().push(input.to_owned());
+            self.gh_on(host, args)
         }
         fn now(&self) -> Duration {
             self.clock.get()
@@ -775,6 +725,7 @@ mod tests {
             answers: RefCell::new(answers.into()),
             calls: RefCell::new(vec![]),
             inputs: RefCell::new(vec![]),
+            hosts: RefCell::new(vec![]),
             clock: Cell::new(Duration::from_secs(1_000_000)),
         }
     }
@@ -907,7 +858,7 @@ mod tests {
     fn a_missing_gh_is_reported() {
         let f = fake(vec![Err(io::Error::new(io::ErrorKind::NotFound, "x"))]);
         let (c, _dir) = cached(&f, "missing");
-        assert_eq!(c.rest("repos/o/r"), Err(GhError::GhMissing));
+        assert_eq!(c.rest("github.com", "repos/o/r"), Err(GhError::GhMissing));
     }
 
     #[test]
@@ -921,7 +872,10 @@ mod tests {
             out(1, "", "You are not logged into any GitHub hosts."),
         ]);
         let (c, _dir) = cached(&f, "login");
-        assert_eq!(c.rest("repos/o/r"), Err(GhError::NotLoggedIn));
+        assert_eq!(
+            c.rest("github.com", "repos/o/r"),
+            Err(GhError::NotLoggedIn { host: None })
+        );
         assert_eq!(f.calls.borrow()[1], ["auth", "status"]);
     }
 
@@ -937,7 +891,7 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "401");
         assert_eq!(
-            c.rest("repos/o/r"),
+            c.rest("github.com", "repos/o/r"),
             Err(GhError::Other {
                 message: "gh: Bad credentials (HTTP 401)".into()
             })
@@ -951,7 +905,7 @@ mod tests {
             json!({"kind": "gh-missing"})
         );
         assert_eq!(
-            serde_json::to_value(GhError::NotLoggedIn).unwrap(),
+            serde_json::to_value(GhError::NotLoggedIn { host: None }).unwrap(),
             json!({"kind": "not-logged-in"})
         );
         assert_eq!(
@@ -971,15 +925,15 @@ mod tests {
     fn rest_caches_for_30_seconds_then_revalidates_with_the_etag() {
         let f = fake(vec![out(0, OK, ""), out(0, NOT_MODIFIED, "")]);
         let (c, _dir) = cached(&f, "etag");
-        assert_eq!(c.rest("repos/o/r").unwrap(), "{\"n\":1}");
+        assert_eq!(c.rest("github.com", "repos/o/r").unwrap(), "{\"n\":1}");
         assert_eq!(f.calls.borrow()[0], ["api", "--include", "repos/o/r"]);
 
         f.clock.set(f.clock.get() + Duration::from_secs(29));
-        assert_eq!(c.rest("repos/o/r").unwrap(), "{\"n\":1}");
+        assert_eq!(c.rest("github.com", "repos/o/r").unwrap(), "{\"n\":1}");
         assert_eq!(f.calls.borrow().len(), 1, "served from cache");
 
         f.clock.set(f.clock.get() + Duration::from_secs(2));
-        assert_eq!(c.rest("repos/o/r").unwrap(), "{\"n\":1}");
+        assert_eq!(c.rest("github.com", "repos/o/r").unwrap(), "{\"n\":1}");
         assert_eq!(
             f.calls.borrow()[1],
             [
@@ -992,7 +946,7 @@ mod tests {
         );
         // The 304 renewed the entry.
         f.clock.set(f.clock.get() + Duration::from_secs(10));
-        c.rest("repos/o/r").unwrap();
+        c.rest("github.com", "repos/o/r").unwrap();
         assert_eq!(f.calls.borrow().len(), 2);
     }
 
@@ -1003,8 +957,8 @@ mod tests {
             out(0, "HTTP/2.0 200 OK\r\n\r\n{\"n\":2}", ""),
         ]);
         let (c, _dir) = cached(&f, "paths");
-        c.rest("repos/o/a").unwrap();
-        assert_eq!(c.rest("repos/o/b").unwrap(), "{\"n\":2}");
+        c.rest("github.com", "repos/o/a").unwrap();
+        assert_eq!(c.rest("github.com", "repos/o/b").unwrap(), "{\"n\":2}");
         assert_eq!(f.calls.borrow()[1], ["api", "--include", "repos/o/b"]);
     }
 
@@ -1013,12 +967,12 @@ mod tests {
         let dir = temp_dir("disk");
         let f = fake(vec![out(0, OK, "")]);
         Client::new(&f, dir.to_path_buf())
-            .rest("repos/o/r")
+            .rest("github.com", "repos/o/r")
             .unwrap();
         let g = fake(vec![]);
         assert_eq!(
             Client::new(&g, dir.to_path_buf())
-                .rest("repos/o/r")
+                .rest("github.com", "repos/o/r")
                 .unwrap(),
             "{\"n\":1}"
         );
@@ -1032,7 +986,7 @@ mod tests {
         let f = fake(vec![]);
         let (client, _dir) = cached(&f, "flag");
         assert!(matches!(
-            client.rest("--hostname=evil"),
+            client.rest("github.com", "--hostname=evil"),
             Err(GhError::Other { .. })
         ));
         assert!(f.calls.borrow().is_empty());
@@ -1046,7 +1000,7 @@ mod tests {
             "gh: Not Found (HTTP 404)",
         )]);
         let (c, dir) = cached(&f, "404");
-        assert_eq!(c.rest("repos/o/x"), Err(GhError::NotFound));
+        assert_eq!(c.rest("github.com", "repos/o/x"), Err(GhError::NotFound));
         assert!(!dir.exists() || std::fs::read_dir(&dir).unwrap().next().is_none());
     }
 
@@ -1059,7 +1013,10 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "gql");
         let vars = json!({"owner": "o", "first": 5});
-        assert_eq!(c.graphql("query{a}", &vars).unwrap(), json!({"data": 1}));
+        assert_eq!(
+            c.graphql("github.com", "query{a}", &vars).unwrap(),
+            json!({"data": 1})
+        );
         assert_eq!(
             f.calls.borrow()[0],
             [
@@ -1073,16 +1030,23 @@ mod tests {
                 "owner=o"
             ]
         );
-        assert_eq!(c.graphql("query{a}", &vars).unwrap(), json!({"data": 1}));
+        assert_eq!(
+            c.graphql("github.com", "query{a}", &vars).unwrap(),
+            json!({"data": 1})
+        );
         assert_eq!(f.calls.borrow().len(), 1);
         // Other variables are another entry.
         assert_eq!(
-            c.graphql("query{a}", &json!({"owner": "p"})).unwrap(),
+            c.graphql("github.com", "query{a}", &json!({"owner": "p"}))
+                .unwrap(),
             json!({"data": 2})
         );
         // Expiry.
         f.clock.set(f.clock.get() + CACHE_TTL);
-        assert_eq!(c.graphql("query{a}", &vars).unwrap(), json!({"data": 3}));
+        assert_eq!(
+            c.graphql("github.com", "query{a}", &vars).unwrap(),
+            json!({"data": 3})
+        );
     }
 
     #[test]
@@ -1102,16 +1066,19 @@ mod tests {
             owner: "o".into(),
             name: "n".into(),
         };
-        c.rest("repos/o/n/milestones").unwrap();
-        c.rest("repos/o/other/milestones").unwrap();
-        c.graphql("q", &json!({})).unwrap();
+        c.rest("github.com", "repos/o/n/milestones").unwrap();
+        c.rest("github.com", "repos/o/other/milestones").unwrap();
+        c.graphql("github.com", "q", &json!({})).unwrap();
         let argv: Vec<String> = vec!["pr".into(), "ready".into(), "1".into()];
         assert_eq!(c.mutate(&r, &argv).unwrap(), "done\n");
         assert_eq!(f.calls.borrow()[3], argv);
         // Fresh after the write; the other repository stays cached.
-        c.rest("repos/o/n/milestones").unwrap();
-        c.rest("repos/o/other/milestones").unwrap();
-        assert_eq!(c.graphql("q", &json!({})).unwrap(), json!({"data": 2}));
+        c.rest("github.com", "repos/o/n/milestones").unwrap();
+        c.rest("github.com", "repos/o/other/milestones").unwrap();
+        assert_eq!(
+            c.graphql("github.com", "q", &json!({})).unwrap(),
+            json!({"data": 2})
+        );
         assert_eq!(f.calls.borrow().len(), 6);
         c.mutate(&r, &argv).unwrap();
         assert_eq!(f.calls.borrow().len(), 7);
@@ -1151,9 +1118,9 @@ mod tests {
         ]);
         let (c, _dir) = cached(&f, "fresh");
         let argv = vec!["issue".to_string(), "view".into()];
-        assert_eq!(c.read_fresh(&argv).unwrap(), "a");
-        assert_eq!(c.read_fresh(&argv).unwrap(), "b");
-        assert_eq!(c.read_fresh(&argv), Err(GhError::NotFound));
+        assert_eq!(c.read_fresh("github.com", &argv).unwrap(), "a");
+        assert_eq!(c.read_fresh("github.com", &argv).unwrap(), "b");
+        assert_eq!(c.read_fresh("github.com", &argv), Err(GhError::NotFound));
     }
 
     #[test]
@@ -1170,7 +1137,7 @@ mod tests {
             owner: "o".into(),
             name: "n".into(),
         };
-        c.graphql("q", &json!({})).unwrap();
+        c.graphql("github.com", "q", &json!({})).unwrap();
         let argv: Vec<String> = vec!["pr".into(), "close".into(), "1".into()];
         assert_eq!(c.mutate(&r, &argv), Err(GhError::Offline));
         assert_eq!(
@@ -1179,14 +1146,20 @@ mod tests {
                 message: "GraphQL: Pull request is not mergeable".into()
             })
         );
-        assert_eq!(c.graphql("q", &json!({})).unwrap(), json!({"data": 2}));
+        assert_eq!(
+            c.graphql("github.com", "q", &json!({})).unwrap(),
+            json!({"data": 2})
+        );
     }
 
     #[test]
     fn graphql_failures_map_to_errors() {
         let f = fake(vec![out(1, "", "error connecting to api.github.com")]);
         let (c, _dir) = cached(&f, "gqlerr");
-        assert_eq!(c.graphql("q", &json!({})), Err(GhError::Offline));
+        assert_eq!(
+            c.graphql("github.com", "q", &json!({})),
+            Err(GhError::Offline)
+        );
     }
 
     const OPEN_ISSUES: &str = include_str!("../fixtures/github-open-issues.json");

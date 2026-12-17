@@ -1,5 +1,6 @@
 import { DEFAULT_NOTIFY, parseNotify, type NotifySettings } from "./notify-settings";
 import { Injectable, inject, signal } from "@angular/core";
+import { setGithubHosts } from "./github-hosts";
 import { injectMessages, TOAST_ERROR_MS } from "./toast";
 import { DEFAULT_SHORTCUTS, parseShortcuts, type Shortcuts } from "./shortcuts";
 import { parseSpaceLayout, type SpaceLayout } from "./space-layout";
@@ -506,6 +507,13 @@ export class SettingsStore {
   private readonly messages = injectMessages();
   private readonly _settings = signal<Settings>(DEFAULT_SETTINGS);
   readonly settings = this._settings.asReadonly();
+
+  /** Every change of the settings goes through here: the URL guards read the GitHub hosts. */
+  private put(next: Settings): void {
+    setGithubHosts(next.githubHosts);
+    this._settings.set(next);
+  }
+
   private readonly _writeError = signal<string | null>(null);
   /** Why the last write of a setting from the UI failed; cleared by the next successful write. */
   readonly writeError = this._writeError.asReadonly();
@@ -534,12 +542,12 @@ export class SettingsStore {
   /** Writes `sidebar.sort` of config.json and applies it at once; the watcher confirms. */
   async setSidebarSort(sidebarSort: SidebarSort): Promise<void> {
     const previous = this._settings();
-    this._settings.set({ ...previous, sidebarSort });
+    this.put({ ...previous, sidebarSort });
     try {
       await this.bridge.invoke("set_sidebar_sort", { sort: sidebarSort });
       this._writeError.set(null);
     } catch (e) {
-      this._settings.set(previous);
+      this.put(previous);
       this.failed("the sidebar sort", e);
     }
   }
@@ -750,7 +758,7 @@ export class SettingsStore {
 
   /** Shows a change a command has written already; the file watcher confirms it. */
   patch(patch: Partial<Settings>): void {
-    this._settings.update((s) => ({ ...s, ...patch }));
+    this.put({ ...this._settings(), ...patch });
   }
 
   /** Optimistic write: applies `patch`, calls `command`, goes back and reports a failure. */
@@ -761,13 +769,13 @@ export class SettingsStore {
     args: Record<string, unknown>,
   ): Promise<boolean> {
     const previous = this._settings();
-    this._settings.set({ ...previous, ...patch });
+    this.put({ ...previous, ...patch });
     try {
       await this.bridge.invoke(command, args);
       this._writeError.set(null);
       return true;
     } catch (e) {
-      this._settings.set(previous);
+      this.put(previous);
       this.failed(what, e);
       return false;
     }
@@ -776,6 +784,6 @@ export class SettingsStore {
   private apply(raw: unknown): void {
     const next = parseSettings(raw);
     for (const w of next.warnings) console.warn(`poimen settings: ${w}`);
-    this._settings.set(next);
+    this.put(next);
   }
 }

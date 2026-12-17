@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::thread;
 
 use poimen_core::github::{Client, GhError, Output, Runner, SystemRunner};
+use poimen_core::github_hosts::GITHUB_COM;
 use poimen_core::github_triggers::{self, GithubEvent, GithubTrigger};
 use poimen_core::schedules::Schedules;
 use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
@@ -140,6 +141,10 @@ impl Runner for Gh {
         self.0.gh(args)
     }
 
+    fn gh_on(&self, host: &str, args: &[String]) -> std::io::Result<Output> {
+        self.0.gh_on(host, args)
+    }
+
     fn now(&self) -> std::time::Duration {
         self.0.now()
     }
@@ -147,7 +152,8 @@ impl Runner for Gh {
 
 fn get(client: &Client<Gh>, path: String) -> Result<Value, GhError> {
     // Not from or into a cache: the answer has bodies of issues, which stay off the disk.
-    let text = client.read_fresh(&["api".to_owned(), path])?;
+    // Bot triggers name `owner/name` without a host: they run against github.com.
+    let text = client.read_fresh(GITHUB_COM, &["api".to_owned(), path])?;
     serde_json::from_str(&text).map_err(|e| GhError::Other {
         message: format!("the answer cannot be read: {e}"),
     })
@@ -283,7 +289,7 @@ fn labeled(client: &Client<Gh>, trigger: &StoredGithub, label: &str) -> Result<A
 fn error_text(repo: &str, e: GhError) -> String {
     match e {
         GhError::GhMissing => "gh is not installed".into(),
-        GhError::NotLoggedIn => "gh is not logged in to GitHub".into(),
+        GhError::NotLoggedIn { .. } => "gh is not logged in to GitHub".into(),
         GhError::Offline => "GitHub cannot be reached".into(),
         GhError::RateLimited { .. } => "the rate limit of GitHub is reached".into(),
         GhError::NotFound => format!("{repo} was not found on GitHub with the login of gh"),
