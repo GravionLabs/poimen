@@ -20,6 +20,7 @@ import { SpaceBoardMove } from "../core/space-board-move";
 import { SnippetRunner } from "../core/snippets";
 import type { PaletteEntry } from "../core/project-entries";
 import { ScriptRuns } from "../core/script-runs";
+import { GhAwCloudDialog } from "../gh-aw-cloud-dialog/gh-aw-cloud-dialog";
 import { ScriptInputsDialog } from "../script-inputs-dialog/script-inputs-dialog";
 import {
   HxButton,
@@ -36,7 +37,17 @@ import { titleParts } from "./title-parts";
 /** The command palette dialog: type to filter, arrows to move, Enter to run, Escape to close. */
 @Component({
   selector: "app-command-palette",
-  imports: [ScriptInputsDialog, HxButton, HxTag, HxField, HxInput, HxList, HxListRow, HxTooltip],
+  imports: [
+    GhAwCloudDialog,
+    ScriptInputsDialog,
+    HxButton,
+    HxTag,
+    HxField,
+    HxInput,
+    HxList,
+    HxListRow,
+    HxTooltip,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./command-palette.html",
   styleUrl: "./command-palette.css",

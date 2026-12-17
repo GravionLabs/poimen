@@ -1,7 +1,7 @@
 @if (runs.inputs(); as request) {
   <app-dialog-shell
     size="md"
-    [heading]="'Run script ' + request.row.name"
+    [heading]="request.then?.heading ?? 'Run script ' + request.row.name"
     (cancelled)="runs.cancelInputs()"
   >
     <form (submit)="$event.preventDefault(); runs.submitInputs()" aria-label="Inputs of the script">
@@ -38,7 +38,7 @@
         >
           Cancel
         </button>
-        <button type="submit" hx-button class="confirm">Run</button>
+        <button type="submit" hx-button class="confirm">{{ request.then?.action ?? "Run" }}</button>
       </div>
     </form>
   </app-dialog-shell>

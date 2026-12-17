@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { HxButton, HxTag, HxTooltip } from "@gravionlabs/helix-ui";
+import { GhAwCloud } from "../core/gh-aw-cloud";
 import { errorText, type GhError } from "../github/pulls";
 import {
   CloudRuns,
   cloudCost,
   cloudDuration,
   createdLabel,
+  type CloudRepo,
   type CloudRun,
   type CloudState,
 } from "./cloud-runs";
@@ -23,7 +25,7 @@ const SEVERITY: Record<CloudState, "success" | "danger" | "info" | "secondary"> 
 };
 
 /**
- * The cloud runs of the Runs view (ADR 0038): read-only. Its styles are inline: a style file breaks the
+ * The cloud runs of the Runs view (ADR 0038), with "Cancel run" (#1892). Its styles are inline: a style file breaks the
  * specs that override `DeliverView`, and `src/styles.css` counts against the first bundle.
  */
 @Component({
@@ -91,6 +93,12 @@ export class CloudRunsList {
   protected readonly severity = SEVERITY;
   protected readonly cost = cloudCost;
   protected readonly createdLabel = createdLabel;
+
+  private readonly actions = inject(GhAwCloud);
+
+  protected cancel(repo: CloudRepo, run: CloudRun): void {
+    this.actions.cancelRun(repo, run);
+  }
 
   protected duration(run: CloudRun): string {
     return cloudDuration(run, this.deliver.now());

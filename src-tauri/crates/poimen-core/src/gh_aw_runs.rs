@@ -312,7 +312,7 @@ pub fn parse_audit(json: &str, dir: &Path) -> Option<RunDetail> {
 }
 
 /// `gh` says so when the `aw` extension is not installed (older and newer `gh`).
-fn is_extension_missing(text: &str) -> bool {
+pub fn is_extension_missing(text: &str) -> bool {
     text.contains("unknown command \"aw\"")
         || text.contains("available as an official extension")
         || text.contains("gh extension install github/gh-aw")
