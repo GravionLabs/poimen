@@ -251,16 +251,12 @@ fn the_client_of_this_tree_talks_to_the_server_of_the_last_release() {
     let ping = client
         .ping()
         .unwrap_or_else(|e| panic!("{ctx}: ping failed with {e}"));
-    // The last release (v0.63.0) speaks protocol 18, this tree 19 (the safe outputs of a local
-    // gh-aw run, #1889): the app asks to restart that server. Back to `PROTOCOL_VERSION` once a
-    // release with 19 is the last.
+    // The last release (v0.67.0) speaks the protocol of this tree, 19.
     assert_eq!(
-        ping.protocol,
-        PROTOCOL_VERSION - 1,
+        ping.protocol, PROTOCOL_VERSION,
         "{ctx}: the server speaks protocol {} (version {}), this tree {PROTOCOL_VERSION}: a step \
          needs its expectation here (docs/agents/backend-and-server/compatibility.md)",
-        ping.protocol,
-        ping.version
+        ping.protocol, ping.version
     );
 
     let space = client.create_space("work", &old.dir.work()).unwrap().id;
