@@ -72,6 +72,21 @@
   </hx-field>
 </ng-template>
 
+<ng-template #labelIconsNote>
+  <p class="hint">
+    Label icons: set the icon of a label with <code>github.labelIcons</code>, or the
+    <code>icon</code> of a <code>github.leadingLabels</code> entry, in <code>config.json</code> or
+    the project file.
+  </p>
+  @if (labelIconWarnings().length > 0) {
+    <ul data-testid="label-icon-warnings">
+      @for (w of labelIconWarnings(); track $index) {
+        <li>{{ w }}</li>
+      }
+    </ul>
+  }
+</ng-template>
+
 <ng-template #hookTable>
   <div class="page-content">
     <table class="integrations" aria-label="Agent hooks and MCP">

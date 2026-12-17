@@ -9,6 +9,7 @@ import {
   LeadingLabels,
   TONES,
   childLabel,
+  labelMark,
   leadingLabel,
   type LeadingLabel,
 } from "./leading-labels";
@@ -95,6 +96,33 @@ describe("childLabel", () => {
   });
 });
 
+describe("labelMark", () => {
+  const mark = (label: string) => labelMark(label, DEFAULT_LEADING_LABELS, []);
+
+  it("has a default icon for the levels and hold labels", () => {
+    const names = ["objective", "epic", "feature", "pbi", "task", "bug", "issue"];
+    for (const name of [...names, "interactive", "Needs-Decision"]) {
+      expect(mark(name).icon, name).not.toBeNull();
+    }
+    expect(mark("docs")).toEqual({ icon: null, tone: null });
+    expect(mark("constructor").icon).toBeNull();
+  });
+
+  it("takes the leading entry, then the labelIcons entry, then the default", () => {
+    const lead: LeadingLabel[] = [{ name: "epic", tone: "danger", icon: "lock" }];
+    const own = [
+      { label: "Epic", icon: "bug" },
+      { label: "interactive", icon: "lock", tone: "warning" as const },
+    ];
+    expect(labelMark("EPIC", lead, own)).toEqual({ icon: "lock", tone: "danger" });
+    expect(labelMark("interactive", lead, own)).toEqual({ icon: "lock", tone: "warning" });
+  });
+
+  it("has no icon for an unknown name, not the default", () => {
+    expect(labelMark("bug", [], [{ label: "bug", icon: "rocket" }]).icon).toBeNull();
+  });
+});
+
 describe("LeadingLabels", () => {
   beforeEach(() => {
     tauri.reset();
@@ -110,6 +138,15 @@ describe("LeadingLabels", () => {
     expect(tauri.calls("github_leading_labels")).toEqual([{ dir: "/r" }]);
     expect(labels.of("/r")).toEqual(OWN);
     expect(labels.of("/other")).toBe(DEFAULT_LEADING_LABELS);
+  });
+
+  it("marks labels with the icons of the repository", async () => {
+    tauri.answer("github_leading_labels", () => OWN);
+    tauri.answer("github_label_icons", () => [{ label: "docs", icon: "file" }]);
+    const labels = TestBed.inject(LeadingLabels);
+    await labels.load("/r");
+    await vi.waitFor(() => expect(labels.mark("/r", "docs").icon).toBe("file"));
+    expect(labels.mark("/other", "docs").icon).toBeNull();
   });
 
   it("falls back to the defaults when the command fails", async () => {

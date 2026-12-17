@@ -15,6 +15,11 @@
   --badge-tone: var(--h-text-muted-color);
   border-radius: 4px;
 }
+/* The icon of a label sits on the text's middle line; the text names the label. */
+.badge app-icon,
+.chip app-icon {
+  vertical-align: middle;
+}
 .badge.hx-button {
   min-height: 20px;
   padding: 0 var(--h-space-2);

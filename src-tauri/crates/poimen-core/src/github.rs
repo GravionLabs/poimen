@@ -1178,10 +1178,8 @@ mod tests {
             (issues[1].level.as_ref(), issues[2].level.as_ref()),
             (None, None)
         );
-        let docs = vec![LeadingLabel {
-            name: "Docs".into(),
-            tone: "neutral".into(),
-        }];
+        let docs: Vec<LeadingLabel> =
+            serde_json::from_str(r#"[{"name":"Docs","tone":"neutral"}]"#).unwrap();
         let (issues, _) = parse_open_issues(OPEN_ISSUES, &docs).unwrap();
         let levels: Vec<_> = issues.iter().map(|i| i.level.as_deref()).collect();
         assert_eq!(levels, [None, None, Some("Docs")]);

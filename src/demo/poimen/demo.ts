@@ -80,6 +80,8 @@ export function createPoimenDemo(): DemoBackend {
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
     github_leading_labels: DEFAULT_LEADING_LABELS,
+    github_label_icons: [],
+    github_configured_icons: [],
     agent_grants: { grants: [] },
     get_worktree_rule: { mode: "unset", limit: 4, cross_space: false },
     remote_files_send: [],

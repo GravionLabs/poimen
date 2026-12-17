@@ -6,6 +6,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubIssues, type Issue, type RepoIssues } from "../github/issues";
+import { LeadingLabels } from "../github/leading-labels";
 import type { RepoMilestones } from "../github/milestones";
 import { ghErrorOf, type GhError } from "../github/pulls";
 import type { OpenTask, RunGroup } from "./deliver-status";
@@ -36,6 +37,7 @@ export class Overview {
   private readonly ui = inject(UiState);
   private readonly editor = inject(EditorTabs);
   private readonly issues = inject(GithubIssues);
+  private readonly leading = inject(LeadingLabels);
 
   private readonly milestones = signal<RepoMilestones[]>([]);
   private readonly open = signal<RepoIssues[]>([]);
@@ -124,6 +126,8 @@ export class Overview {
             this.bridge.invoke<RepoIssues[]>("github_issues", { dirs, closed: true }),
           ]);
           this.milestones.set(m ?? []);
+          // The icons of the issue rows follow each repository's configuration.
+          for (const r of m ?? []) void this.leading.load(r.root);
           this.open.set(o ?? []);
           this.closed.set(c ?? []);
           this._failure.set(null);

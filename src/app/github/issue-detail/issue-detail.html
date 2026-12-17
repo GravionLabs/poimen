@@ -80,9 +80,13 @@
       </div>
       <div class="meta">
         @if (h.lead; as lead) {
-          <span class="badge badge-{{ lead.tone }}" data-testid="detail-level">{{
-            lead.name
-          }}</span>
+          @let leadMark = markOf(lead.name);
+          <span class="badge badge-{{ lead.tone }}" data-testid="detail-level">
+            @if (leadMark.icon; as icon) {
+              <app-icon [name]="icon" [size]="12" />
+            }
+            {{ lead.name }}</span
+          >
         }
         <span class="mono" data-testid="detail-number">#{{ h.number }}</span>
         @if (runs.badge(h.repo, h.number); as run) {
@@ -300,7 +304,13 @@
             } @else {
               <span class="chips" data-testid="detail-labels">
                 @for (l of d.labels; track l) {
-                  <span class="chip">{{ l }}</span>
+                  @let mark = markOf(l);
+                  <span [class]="mark.tone ? 'chip badge-' + mark.tone : 'chip'">
+                    @if (mark.icon; as icon) {
+                      <app-icon [name]="icon" [size]="12" />
+                    }
+                    {{ l }}</span
+                  >
                 }
               </span>
             }

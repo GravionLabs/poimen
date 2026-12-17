@@ -212,12 +212,53 @@ const STROKES = {
   pause: ["M6 4h3v16H6z", "M15 4h3v16h-3z"],
   // Lucide "loader-circle": a running operation. It spins (`icon.html`).
   loader: ["M21 12a9 9 0 1 1-6.219-8.56"],
+  // Lucide "target", "layers", "puzzle", "bookmark", "square-check", "bug", "hand" and
+  // "circle-question-mark": the icons of issue labels and levels.
+  target: [circle(12, 12, 10), circle(12, 12, 6), circle(12, 12, 2)],
+  layers: [
+    "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+    "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
+    "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17",
+  ],
+  puzzle: [
+    "M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z",
+  ],
+  bookmark: ["m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"],
+  squareCheck: [
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+    "m9 12 2 2 4-4",
+  ],
+  bug: [
+    "m8 2 1.88 1.88",
+    "M14.12 3.88 16 2",
+    "M9 7.13v-1a3.003 3.003 0 1 1 6 0v1",
+    "M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6",
+    "M12 20v-9",
+    "M6.53 9C4.6 8.8 3 7.1 3 5",
+    "M6 13H2",
+    "M3 21c0-2.1 1.7-3.9 3.8-4",
+    "M20.97 5c0 2.1-1.6 3.8-3.5 4",
+    "M22 13h-4",
+    "M17.2 17c2.1.1 3.8 1.9 3.8 4",
+  ],
+  hand: [
+    "M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2",
+    "M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2",
+    "M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8",
+    "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+  ],
+  circleHelp: [circle(12, 12, 10), "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "M12 17h.01"],
 } as const;
 
 /** A monogram badge of an agent kind (#1215): `agent:CC`, a rounded square with one or two letters. */
 export type AgentBadgeName = `agent:${string}`;
 
 export type IconName = keyof typeof PATHS | keyof typeof STROKES | AgentBadgeName;
+
+/** Whether `name` is an icon of the closed set; configured names are checked with it. */
+export function isIconName(name: string): name is IconName {
+  return Object.hasOwn(PATHS, name) || Object.hasOwn(STROKES, name);
+}
 
 /** The badge icon of a monogram. */
 export function agentBadge(monogram: string): AgentBadgeName {

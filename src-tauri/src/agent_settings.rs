@@ -82,8 +82,8 @@ pub fn set_deliver_enabled(on: bool) -> Result<(), String> {
     save_deliver_enabled(&home, on)
 }
 
-/// `github.hosts`, `github.agentActions` and `github.leadingLabels`: invalid entries and unknown
-/// harnesses warn and are skipped.
+/// `github.hosts`, `github.agentActions`, `github.leadingLabels` and `github.labelIcons`: invalid
+/// entries and unknown harnesses warn and are skipped.
 pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
     let Some(obj) = value.as_object() else {
         s.warnings.push("github must be an object".into());
@@ -102,6 +102,9 @@ pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
     if let Some(list) = obj.get("leadingLabels") {
         let at = "github.leadingLabels";
         poimen_core::leading_labels::parse(list, at, &mut s.warnings);
+    }
+    if let Some(list) = obj.get("labelIcons") {
+        poimen_core::label_icons::parse(list, "github.labelIcons", &mut s.warnings);
     }
 }
 

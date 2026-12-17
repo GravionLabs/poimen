@@ -211,3 +211,25 @@ describe("Agents page GitHub hosts field", () => {
     ]);
   });
 });
+
+describe("Agents page label icons", () => {
+  it("warns about unknown icon names and invalid label entries only", async () => {
+    const { fixture, host } = agentsPage(false);
+    tauri.answer("github_configured_icons", () => [
+      { at: "config.json: github.labelIcons", label: "docs", icon: "rocket" },
+      { at: "config.json: github.labelIcons", label: "bug", icon: "bug" },
+    ]);
+    TestBed.inject(SettingsStore)["_settings"].update((s) => ({
+      ...s,
+      warnings: ["github.labelIcons[0] needs a label; skipped", "layouts: nope"],
+    }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const items = [...host.querySelectorAll("[data-testid=label-icon-warnings] li")];
+      expect(items.map((li) => li.textContent!.trim())).toEqual([
+        "github.labelIcons[0] needs a label; skipped",
+        'config.json: github.labelIcons: unknown icon "rocket" of docs; no icon is shown',
+      ]);
+    });
+  });
+});

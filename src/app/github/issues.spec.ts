@@ -341,9 +341,9 @@ describe("IssuesSection", () => {
     expect(items(el)).toHaveLength(2);
     const child = items(el)[1].textContent!;
     expect(
-      [...items(el)[1].querySelectorAll("[data-testid=chip]")].map((c) => c.textContent),
+      [...items(el)[1].querySelectorAll("[data-testid=chip]")].map((c) => c.textContent!.trim()),
     ).toEqual(["needs-refinement", "needs-decision"]);
-    expect(items(el)[1].querySelector("[data-testid=level]")!.textContent).toBe("pbi");
+    expect(items(el)[1].querySelector("[data-testid=level]")!.textContent!.trim()).toBe("pbi");
     expect(items(el)[1].querySelector("[data-testid=progress]")).toBeNull();
     expect(child).toContain("@jk");
     expect(child).toContain("PR #40");
@@ -365,9 +365,11 @@ describe("IssuesSection", () => {
       },
     ]);
     const el: HTMLElement = fixture.nativeElement;
-    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent).toBe("objective");
+    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent!.trim()).toBe(
+      "objective",
+    );
     const chips = (row: Element) =>
-      [...row.querySelectorAll("[data-testid=chip]")].map((c) => c.textContent);
+      [...row.querySelectorAll("[data-testid=chip]")].map((c) => c.textContent!.trim());
     expect(chips(items(el)[0])).toEqual(["x"]);
     expect(items(el)[1].querySelector("[data-testid=level]")).toBeNull();
     expect(chips(items(el)[1])).toEqual(["docs"]);
@@ -385,12 +387,32 @@ describe("IssuesSection", () => {
     ]);
     const el: HTMLElement = fixture.nativeElement;
     expect(tauri.calls("github_leading_labels")).toEqual([{ dir: "/src/n" }]);
-    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent).toBe("docs");
-    expect(items(el)[0].querySelector("[data-testid=chip]")!.textContent).toBe("epic");
+    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent!.trim()).toBe("docs");
+    expect(items(el)[0].querySelector("[data-testid=chip]")!.textContent!.trim()).toBe("epic");
     expect(items(el)[1].querySelector("[data-testid=level]")).toBeNull();
     const level = el.querySelector('hx-select[ariaLabel="Level"]')!;
     await choose(level, "docs", () => fixture.detectChanges());
     expect(items(el).map((i) => i.getAttribute("data-number"))).toEqual(["1"]);
+  });
+
+  it("shows the icons of labels, with the label name as the text", async () => {
+    tauri.answer("github_label_icons", () => [{ label: "docs", icon: "file" }]);
+    const fixture = await render([
+      {
+        ...(RESULT[0] as RepoIssues & { status: "ok" }),
+        issues: [issue(1, { labels: ["epic", "docs", "interactive", "x"] })],
+      },
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    const level = items(el)[0].querySelector("[data-testid=level]")!;
+    expect(level.querySelector("app-icon")!.getAttribute("aria-hidden")).toBe("true");
+    expect(level.textContent!.trim()).toBe("epic");
+    const chips = [...items(el)[0].querySelectorAll("[data-testid=chip]")];
+    expect(chips.map((c) => [c.textContent!.trim(), !!c.querySelector("app-icon")])).toEqual([
+      ["docs", true],
+      ["interactive", true],
+      ["x", false],
+    ]);
   });
 
   it("collapses and expands a node and remembers it", async () => {

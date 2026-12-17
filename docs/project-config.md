@@ -87,6 +87,17 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   parent's label is the label suggested for a new sub-issue. The tree comes only from native
   sub-issues; labels and title prefixes never decide the nesting. Only labels change, so the list
   applies without trust.
+- `github.labelIcons[]`: an icon and tone for any label, each
+  `{ "label": "interactive", "icon": "hand", "tone": "warning" }` (`icon` and `tone` are optional).
+  Entries replace those of the same label in `github.labelIcons` of the user `config.json`. An
+  entry of `github.leadingLabels` may name an `icon` too and wins over this list. The icon shows in
+  the issue tree, the milestone overview and the issue detail, with the label name as its
+  accessible text. Without a configured icon, `objective`, `epic`, `feature`, `pbi`, `task`,
+  `bug`, `issue`, `interactive` and `needs-decision` have a default one. Icon names are those of
+  poimen's own icon set (`src/app/ui/icon/icon.ts`), for example `target`, `layers`, `puzzle`,
+  `bookmark`, `squareCheck`, `bug`, `issue`, `hand` and `circleHelp`; an unknown name shows no
+  icon and is listed under "Label icons" in the settings. Nothing is fetched. Applies without
+  trust.
 - `worktree.copy[]` (#1379): paths or globs (`*`, `**`, `?`, `[...]`) relative to the repository
   root, for files git ignores that a new task worktree needs (`.env`, local settings). After a
   task worktree is created (task picker, `worktree.create` of a machine's `poimen-server`), the

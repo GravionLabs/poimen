@@ -22,6 +22,7 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { LoadingRows } from "../ui/loading/loading-rows";
+import { Icon } from "../ui/icon/icon";
 import { selectOptions } from "../ui/select/select-options";
 
 /** The "Issues" section of the GitHub tab: the issue tree per repository with linked pull requests. */
@@ -39,6 +40,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxMessage,
     HxProgressBar,
     HxTooltip,
+    Icon,
   ],
   styleUrl: "./issues-section.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
