@@ -101,7 +101,21 @@ describe("workflowTotals", () => {
       NOW,
     );
     expect(totals).toEqual([
-      { workflow: "triage", runs: 2, tokens: 1000, aiCredits: null, withoutCost: 1 },
+      { workflow: "triage", runs: 2, tokens: 1000, aiCredits: null, withoutCost: 2 },
+    ]);
+  });
+
+  it("names a run that reports tokens but no AI credits, so a credit sum is never silently low", () => {
+    const totals = workflowTotals(
+      [
+        run(1, "triage", 1, { tokens: 1000, aiCredits: null }),
+        run(2, "triage", 2, { tokens: 500, aiCredits: 0.5 }),
+      ],
+      "day",
+      NOW,
+    );
+    expect(totals).toEqual([
+      { workflow: "triage", runs: 2, tokens: 1500, aiCredits: 0.5, withoutCost: 1 },
     ]);
   });
 

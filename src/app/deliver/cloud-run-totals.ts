@@ -19,7 +19,7 @@ export interface WorkflowTotals {
   tokens: number | null;
   /** Summed over the runs that report AI credits; null when none does. */
   aiCredits: number | null;
-  /** Runs that report neither, counted as runs and never as 0. */
+  /** Runs that report no AI credits (the cost), counted as runs and never as 0. */
   withoutCost: number;
 }
 
@@ -46,7 +46,7 @@ export function runsInPeriod(
 
 /**
  * The totals per workflow of the runs that started in the period, by workflow name. A run without
- * a reported cost is counted as a run and in `withoutCost`; it adds to no sum.
+ * a reported cost (no AI credits) is counted as a run and in `withoutCost`; it adds to no credit sum.
  */
 export function workflowTotals(
   runs: readonly CloudRun[],
@@ -66,7 +66,7 @@ export function workflowTotals(
     total.runs += 1;
     if (detail?.tokens != null) total.tokens = (total.tokens ?? 0) + detail.tokens;
     if (detail?.aiCredits != null) total.aiCredits = (total.aiCredits ?? 0) + detail.aiCredits;
-    if (detail?.tokens == null && detail?.aiCredits == null) total.withoutCost += 1;
+    if (detail?.aiCredits == null) total.withoutCost += 1;
     byName.set(run.workflow, total);
   }
   return [...byName.values()].sort((a, b) => a.workflow.localeCompare(b.workflow));
