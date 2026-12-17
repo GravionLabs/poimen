@@ -15,6 +15,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use poimen_client::Client;
 use poimen_link::{PublicKey, Session, StaticKey, start_session};
+use poimen_protocol::{ClientInfo, ClientKind, Event};
 use poimen_relay::wire::DEVICE_PATH;
 use poimen_relay::{Config as RelayConfig, Log};
 use poimen_server::{Config, DeviceLink, PtyHost, Server};
@@ -385,6 +386,67 @@ async fn a_revoke_closes_the_session_at_once() {
     // A new session of the revoked key is refused as any unpaired one.
     let again = connect_phone(&relay, &machine, &key, &server).await;
     assert!(again.is_err());
+}
+
+/// The lists of subscribed client kinds the server announces to a local app, as they come.
+fn watch_clients(running: &Running) -> tokio::sync::mpsc::UnboundedReceiver<Vec<ClientKind>> {
+    let events = running
+        .client
+        .subscribe_as(Some(ClientInfo {
+            kind: ClientKind::App,
+            pid: std::process::id(),
+        }))
+        .unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for event in events {
+            let Ok(event) = event else { return };
+            if let Event::ServerClientsChanged { clients } = event
+                && tx.send(clients).is_err()
+            {
+                return;
+            }
+        }
+    });
+    rx
+}
+
+async fn next_clients(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<ClientKind>>,
+) -> Vec<ClientKind> {
+    timeout(LIMIT, rx.recv())
+        .await
+        .expect("the server announces the clients in time")
+        .expect("the local subscription lives")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_the_relay_closes_ends_the_device_connection_of_the_server() {
+    let relay = Relay::start("127.0.0.1:0");
+    let running = start("stream-closed", &relay);
+    let key = pair(&running);
+    relay
+        .log
+        .wait_for(&format!("{} registered", logged_id(&running)), 1)
+        .await;
+    let machine = running.devices.relay_machine_id().unwrap();
+    let server = running.devices.server_public_key().unwrap();
+    let mut clients = watch_clients(&running);
+
+    let mut phone = connect_phone(&relay, &machine, &key, &server)
+        .await
+        .unwrap();
+    let subscribed = phone.ask("events.subscribe").await.unwrap();
+    assert_eq!(subscribed["result"], json!({ "subscribed": true }));
+    assert_eq!(
+        next_clients(&mut clients).await,
+        vec![ClientKind::App, ClientKind::Unknown]
+    );
+
+    // The phone goes away: the relay closes its stream, and the server's connection of the device
+    // ends with it, its subscription too (on every platform, also where a pipe has no shutdown).
+    phone.ws.close(None).await.unwrap();
+    assert_eq!(next_clients(&mut clients).await, vec![ClientKind::App]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

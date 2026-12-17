@@ -5,18 +5,19 @@
 //! the device proved a key that is paired does the server answer and open a connection with the
 //! `Device` role ([`DeviceLink::serve_with`]); any other first payload closes the stream.
 //!
-//! The bridge is a local socket pair, as `stdio.rs` bridges bytes: the server's end goes to
-//! `serve_requests`, two threads copy the relay client's end, one writing the decrypted requests
-//! into it, one reading the answers and events, which the connection seals and sends.
+//! The bridge is an in-process pair ([`Conn::pair`]), as `stdio.rs` bridges bytes: the server's
+//! end goes to `serve_requests`, two threads copy the relay client's end, one writing the
+//! decrypted requests into it, one reading the answers and events, which the connection seals and
+//! sends. No named pipe: its shutdown does nothing on Windows, and the reading thread's handle
+//! would keep a closed stream's connection alive.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread;
 
-use poimen_client::transport::{Conn, Listener};
+use poimen_client::transport::Conn;
 use poimen_link::{MAX_PLAINTEXT, Session, StaticKey, receive_session};
 use poimen_relay::wire::StreamId;
 use tokio::sync::mpsc;
@@ -71,7 +72,7 @@ struct Entry {
 impl Drop for Entry {
     fn drop(&mut self) {
         if let State::Open { conn, .. } = &self.state {
-            // Ends the reading thread and, through the socket pair, `serve_requests`.
+            // Ends the reading thread and, through the pair, `serve_requests`.
             let _ = conn.shutdown();
         }
     }
@@ -85,8 +86,6 @@ pub(super) struct Streams {
     data: mpsc::Sender<Up>,
     /// The end of a session by a revoke, which must not wait.
     ended: mpsc::UnboundedSender<Up>,
-    /// Where the socket pairs are made: the server's private socket directory.
-    dir: PathBuf,
     entries: HashMap<StreamId, Entry>,
 }
 
@@ -96,14 +95,12 @@ impl Streams {
         server_key: StaticKey,
         data: mpsc::Sender<Up>,
         ended: mpsc::UnboundedSender<Up>,
-        dir: PathBuf,
     ) -> Self {
         Self {
             link,
             server_key,
             data,
             ended,
-            dir,
             entries: HashMap::new(),
         }
     }
@@ -204,8 +201,7 @@ impl Streams {
             .device_of_key(&offer.device_key())
             .ok_or("its key is not paired")?;
         let (session, answer) = offer.accept().map_err(|e| e.to_string())?;
-        let (server_end, relay_end) =
-            socket_pair(&self.dir, serial).map_err(|e| format!("no socket pair: {e}"))?;
+        let (server_end, relay_end) = Conn::pair();
         let closer = server_end.clone();
         let ended = self.ended.clone();
         let close = Box::new(move || {
@@ -229,18 +225,6 @@ impl Streams {
         self.log(&format!("device {device_id} connected through the relay"));
         Ok(answer)
     }
-}
-
-/// A connected pair of local sockets: (the server's end, the relay client's end). Made in the
-/// server's private socket directory and unlinked at once.
-fn socket_pair(dir: &Path, serial: u64) -> std::io::Result<(Conn, Conn)> {
-    let path = dir.join(format!("relay-{}-{serial}.sock", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let listener = Listener::bind(&path)?;
-    let pair = Conn::connect(&path).and_then(|relay_end| Ok((listener.accept()?, relay_end)));
-    drop(listener);
-    let _ = std::fs::remove_file(&path);
-    pair
 }
 
 /// Writes the device's decrypted requests into the bridge, in order.

@@ -2,7 +2,6 @@
 //! the proof of the machine key, then carry the device streams until the connection ends, the
 //! relay falls silent or the supervisor stops it.
 
-use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -77,12 +76,7 @@ pub(super) async fn run(
             machine.get(..12).unwrap_or(&machine)
         ),
     );
-    let dir = shared
-        .socket
-        .parent()
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let reason = serve(&mut ws, link, server_key, dir, &mut stop).await;
+    let reason = serve(&mut ws, link, server_key, &mut stop).await;
     shared.log("relay", &format!("{} left: {reason}", target.url));
     if since.elapsed() >= STABLE {
         Attempt::Lost
@@ -227,12 +221,11 @@ async fn serve(
     ws: &mut Ws,
     link: &DeviceLink,
     server_key: poimen_link::StaticKey,
-    dir: PathBuf,
     stop: &mut watch::Receiver<bool>,
 ) -> String {
     let (data_tx, mut data_rx) = mpsc::channel(DATA_QUEUE);
     let (ended_tx, mut ended_rx) = mpsc::unbounded_channel();
-    let mut streams = Streams::new(link.clone(), server_key, data_tx, ended_tx, dir);
+    let mut streams = Streams::new(link.clone(), server_key, data_tx, ended_tx);
     let mut last_seen = Instant::now();
     let mut heartbeat = tokio::time::interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);

@@ -35,5 +35,5 @@ Read before you touch machine settings, the ssh connection, reconnect, connectio
 - `ws://` is allowed to loopback only: the access token goes in the first message.
 - The relay asks for an Ed25519 proof, the sessions use x25519: the Ed25519 key is derived from `server-key`, so the server keeps one secret and the machine id lives as long as that key.
 - A setting change stops the old connection and awaits its end before the next starts; the relay would otherwise log a takeover and the two would replace each other.
-- The bridge to `serve_requests` is a socket pair made in the server's own 0700 socket directory and unlinked at once: `Conn` has no in-memory pair.
+- The bridge to `serve_requests` is an in-memory `Conn` pair, not a local socket pair: on Windows a named pipe's shutdown does nothing, and the bridge's reading thread holds its own handle, so a closed device stream would keep its server connection, threads and event subscription for the life of the server.
 - The relay client's thread holds the server only while connected, so it checks `stopped` and `shutting_down` on every poll; without that an old server replaced by an update would take its relay id back.

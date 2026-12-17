@@ -13,6 +13,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod memory;
+
 /// Whether [`Conn::set_read_timeout`] and [`Conn::set_write_timeout`] take effect.
 pub const TIMEOUTS_SUPPORTED: bool = cfg!(unix);
 
@@ -93,7 +95,7 @@ impl Listener {
 
     /// Waits for the next client.
     pub fn accept(&self) -> io::Result<Conn> {
-        sys::accept(&self.0).map(|raw| Conn(Arc::new(raw)))
+        sys::accept(&self.0).map(|raw| Conn(Arc::new(Inner::Socket(raw))))
     }
 
     /// The clients, one after the other, for ever.
@@ -105,41 +107,79 @@ impl Listener {
 /// One connection. A clone is another handle on the same connection: one thread may read while
 /// another writes.
 #[derive(Clone, Debug)]
-pub struct Conn(Arc<sys::Raw>);
+pub struct Conn(Arc<Inner>);
+
+#[derive(Debug)]
+enum Inner {
+    Socket(sys::Raw),
+    Memory(memory::End),
+}
 
 impl Conn {
+    /// A connected pair inside this process, on every platform with the semantics of a Unix
+    /// socket pair: timeouts, [`Conn::shutdown`] and [`Conn::shutdown_write`] take effect, and
+    /// the end of the last handle of one side is a shutdown of it.
+    pub fn pair() -> (Self, Self) {
+        let (a, b) = memory::pair();
+        (
+            Conn(Arc::new(Inner::Memory(a))),
+            Conn(Arc::new(Inner::Memory(b))),
+        )
+    }
+
     /// Connects to the server at `path`. Nothing there is [`io::ErrorKind::NotFound`] (Windows,
     /// and Unix without a socket file) or [`io::ErrorKind::ConnectionRefused`] (Unix, stale file).
     pub fn connect(path: &Path) -> io::Result<Self> {
-        sys::connect(path).map(|raw| Conn(Arc::new(raw)))
+        sys::connect(path).map(|raw| Conn(Arc::new(Inner::Socket(raw))))
     }
 
-    /// Bounds blocking reads (`None`: for ever). No effect on Windows.
+    /// Bounds blocking reads (`None`: for ever). No effect on a named pipe (Windows).
     pub fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        sys::set_read_timeout(&self.0, timeout)
+        match &*self.0 {
+            Inner::Socket(raw) => sys::set_read_timeout(raw, timeout),
+            Inner::Memory(end) => end.set_read_timeout(timeout),
+        }
     }
 
-    /// Bounds blocking writes (`None`: for ever). No effect on Windows.
+    /// Bounds blocking writes (`None`: for ever). No effect on a named pipe (Windows).
     pub fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        sys::set_write_timeout(&self.0, timeout)
+        match &*self.0 {
+            Inner::Socket(raw) => sys::set_write_timeout(raw, timeout),
+            Inner::Memory(end) => end.set_write_timeout(timeout),
+        }
     }
 
-    /// Shuts both directions down, which wakes a reader blocked on another handle. No effect on
-    /// Windows, where the connection ends when the peer drops it.
+    /// Shuts both directions down, which wakes a reader blocked on another handle. No effect on a
+    /// named pipe (Windows), where the connection ends when the peer drops it.
     pub fn shutdown(&self) -> io::Result<()> {
-        sys::shutdown(&self.0)
+        match &*self.0 {
+            Inner::Socket(raw) => sys::shutdown(raw),
+            Inner::Memory(end) => {
+                end.shutdown();
+                Ok(())
+            }
+        }
     }
 
     /// Shuts only the sending direction down: the peer reads end of file, what it still sends can
-    /// be read. No effect on Windows.
+    /// be read. No effect on a named pipe (Windows).
     pub fn shutdown_write(&self) -> io::Result<()> {
-        sys::shutdown_write(&self.0)
+        match &*self.0 {
+            Inner::Socket(raw) => sys::shutdown_write(raw),
+            Inner::Memory(end) => {
+                end.shutdown_write();
+                Ok(())
+            }
+        }
     }
 }
 
 impl Read for &Conn {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        (&*self.0).read(buf)
+        match &*self.0 {
+            Inner::Socket(raw) => (&*raw).read(buf),
+            Inner::Memory(end) => end.read(buf),
+        }
     }
 }
 
@@ -151,7 +191,10 @@ impl Read for Conn {
 
 impl Write for &Conn {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        (&*self.0).write(buf)
+        match &*self.0 {
+            Inner::Socket(raw) => (&*raw).write(buf),
+            Inner::Memory(end) => end.write(buf),
+        }
     }
 
     /// Nothing to flush: writes go straight to the socket. (A pipe's own flush would block until
