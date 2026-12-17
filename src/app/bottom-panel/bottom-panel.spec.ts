@@ -378,6 +378,19 @@ describe("BottomPanel empty states", () => {
       expect(watches).toBe(2);
     });
 
+    it("draws the own running run while an agent works in the terminal (#2068)", async () => {
+      const cards = signal([card([ev("task.started", "t1", { subject: "PBI one" })])]);
+      const active = pane({
+        cwd: "/repo",
+        hook_agent: "claude",
+        agent_session: { value: "s1" },
+      });
+      const panel = render("flow", active, true, cards);
+      const [block] = await panel.fixture.getDeferBlocks();
+      await block!.render(DeferBlockState.Complete);
+      expect(nodeCount(panel)).toBe(2);
+    });
+
     it("keeps the empty text for a pane without a run", () => {
       const panel = render("flow", pane({ cwd: "/repo" }), false, signal<DeliverCard[]>([]));
       expect(panel.text()).toBeDefined();
