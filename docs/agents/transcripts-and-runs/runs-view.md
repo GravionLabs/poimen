@@ -32,6 +32,8 @@ Read before you touch the Runs view, the cloud runs, the Events tab, the milesto
 - The audit has no staged flag: it is read from the downloaded `aw_info.json`, the preview from `agent_output.json`.
 - One audit downloads the artifacts of its run, so a poll makes only a few new ones; a long history fills in over several polls.
 - A cloud run is not a `Deliver` card: keep it out of the run state, the run notifications and the pane status.
+- The first bundle is at its budget: the cloud-run reader is imported at startup only dynamically, and the list keeps its styles inline.
+  A later reader (board, notifications) that loads with the app must not import it statically.
 
 ## Decisions
 

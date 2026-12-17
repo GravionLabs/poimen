@@ -326,7 +326,10 @@
 
 <ng-template #devicesPage>
   <div class="page-content">
-    <app-devices-settings />
+    <!-- Loaded when the page is opened: keeps it out of the first bundle. -->
+    @defer (on immediate) {
+      <app-devices-settings />
+    }
   </div>
 </ng-template>
 

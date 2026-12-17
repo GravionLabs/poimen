@@ -57,6 +57,7 @@ export function startup(snapshot: unknown = SNAPSHOT): Record<string, unknown> {
     get_harnesses: [],
     deliver_watch: [],
     deliver_available: false,
+    github_aw_runs: { repos: [], extensionMissing: false },
     set_terminal_colors: null,
     subagents_unwatch: null,
     backend_info: { version: "0.0.0", protocol: 1, supported: 1 },

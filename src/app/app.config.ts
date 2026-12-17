@@ -7,7 +7,7 @@ import {
 import { HxMessageService, provideHxTheme } from "@gravionlabs/helix-ui";
 import { PrWatch } from "./core/pr-watch";
 import { POIMEN_UPDATE_BACKEND_PROVIDER } from "./core/updater";
-import { CloudRuns } from "./deliver/cloud-runs";
+import { provideCloudRuns } from "./deliver/cloud-runs-start";
 import { provideAppearanceSettings } from "./settings-view/appearance-settings";
 
 export const appConfig: ApplicationConfig = {
@@ -22,6 +22,6 @@ export const appConfig: ApplicationConfig = {
     // The checks of the pull request of a space (#995): a result is a notification and a sound.
     provideAppInitializer(() => void inject(PrWatch)),
     // The gh-aw runs on GitHub Actions (ADR 0038), read while the app runs.
-    provideAppInitializer(() => void inject(CloudRuns)),
+    provideCloudRuns(),
   ],
 };

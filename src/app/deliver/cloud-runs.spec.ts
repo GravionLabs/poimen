@@ -8,6 +8,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
 import { CloudRuns, cloudCost, cloudDirs, type CloudRunsResult } from "./cloud-runs";
+import { provideCloudRuns } from "./cloud-runs-start";
 import { DeliverView } from "./deliver-view";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -130,6 +131,16 @@ describe("cloudCost", () => {
 });
 
 describe("CloudRuns", () => {
+  it("starts with the app, without a reader of the runs", async () => {
+    setup([{ cwd: "/src/r" }], 60, () =>
+      TestBed.configureTestingModule({ providers: [provideCloudRuns()] }),
+    );
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(tauri.calls("github_aw_runs").length).toBeGreaterThan(0);
+    });
+  });
+
   it("does not ask without a space", async () => {
     setup([]);
     vi.useFakeTimers();
