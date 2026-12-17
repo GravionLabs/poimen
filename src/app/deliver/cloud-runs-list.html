@@ -39,6 +39,19 @@
               >
                 Open run
               </button>
+              @if (run.state === "running" || run.state === "queued") {
+                <button
+                  type="button"
+                  hx-button
+                  variant="text"
+                  severity="danger"
+                  size="small"
+                  data-testid="cloud-cancel"
+                  (click)="cancel(repo, run)"
+                >
+                  Cancel run
+                </button>
+              }
             </div>
             @if (run.detail; as detail) {
               <div class="row">

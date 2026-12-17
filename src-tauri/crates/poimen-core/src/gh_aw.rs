@@ -1,10 +1,15 @@
 //! What poimen adds to a gh-aw workflow run locally (ADR 0038, #1888). The library
 //! (`agent-scripts`) reads and maps the file; this module holds only the host's own rules: the
 //! notices of a local run, why a run without an issue or a pull request does not start, and which
-//! entries of `safe-outputs` a local run collects (#1889).
+//! entries of `safe-outputs` a local run collects (#1889), and the `gh` arguments that run, try
+//! and cancel a workflow on GitHub (#1892).
+
+use std::collections::BTreeMap;
 
 use poimen_protocol::{SafeOutputDeclared, SafeOutputKind};
 use serde_json::Value;
+
+use crate::github::Repo;
 
 /// Said of every local gh-aw run (ADR 0038, "What a local run does not reproduce").
 pub const LOCAL_RUN: &str =
@@ -36,6 +41,63 @@ const SETTINGS: &[&str] = &[
     "staged",
     "threat-detection",
 ];
+
+/// Why a workflow without a compiled lock file does not run on GitHub (#1892).
+pub const NOT_COMPILED: &str = "not compiled: run `gh aw compile` and push";
+
+/// `owner/name`, as `--repo` and `--logical-repo` take it. The host is not part of it: the caller
+/// sets `GH_HOST`.
+fn slug(repo: &Repo) -> String {
+    format!("{}/{}", repo.owner, repo.name)
+}
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| (*w).to_owned()).collect()
+}
+
+/// The `gh` arguments that start `workflow` (the file name without `.md`) on GitHub Actions on the
+/// default branch, one `--raw-field` per input. Every value is its own element.
+pub fn run_argv(workflow: &str, repo: &Repo, inputs: &BTreeMap<String, String>) -> Vec<String> {
+    let mut argv = words(&["aw", "run", workflow, "--repo", &slug(repo), "--json"]);
+    for (name, value) in inputs {
+        argv.extend(words(&["--raw-field", &format!("{name}={value}")]));
+    }
+    argv
+}
+
+/// The `gh` arguments that try the workflow file `workflow` (an absolute path) in gh-aw's trial
+/// repository, as if it were installed in `repo`. `--logical-repo` is needed because the trial
+/// runs outside the repository.
+pub fn trial_argv(workflow: &str, repo: &Repo, trigger_context: Option<&str>) -> Vec<String> {
+    let mut argv = words(&["aw", "trial", workflow, "--logical-repo", &slug(repo)]);
+    if let Some(url) = trigger_context {
+        argv.extend(words(&["--trigger-context", url]));
+    }
+    argv
+}
+
+/// The `gh` arguments that cancel the run `run_id` of `repo`.
+pub fn cancel_argv(run_id: u64, repo: &Repo) -> Vec<String> {
+    words(&["run", "cancel", &run_id.to_string(), "--repo", &slug(repo)])
+}
+
+/// The run URL of the answer of `gh aw run --json` (one entry per started workflow); `None` when
+/// GitHub did not name the run it started.
+pub fn run_url(json: &str) -> Result<Option<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        #[serde(default)]
+        run_url: Option<String>,
+        #[serde(default)]
+        error: Option<String>,
+    }
+    let entries: Vec<Entry> =
+        serde_json::from_str(json).map_err(|e| format!("gh aw run answered no JSON: {e}"))?;
+    if let Some(error) = entries.iter().find_map(|e| e.error.clone()) {
+        return Err(error);
+    }
+    Ok(entries.into_iter().find_map(|e| e.run_url))
+}
 
 /// Where a gh-aw workflow runs, for its notices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +215,76 @@ pub fn notices(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn repo() -> Repo {
+        Repo {
+            host: "ghe.example.com".into(),
+            owner: "o".into(),
+            name: "app".into(),
+        }
+    }
+
+    #[test]
+    fn a_run_passes_each_input_as_one_element() {
+        let inputs = BTreeMap::from([
+            ("topic".to_owned(), "a b; rm -rf /".to_owned()),
+            ("n".to_owned(), "--repo=x/y".to_owned()),
+        ]);
+        assert_eq!(
+            run_argv("triage", &repo(), &inputs),
+            [
+                "aw",
+                "run",
+                "triage",
+                "--repo",
+                "o/app",
+                "--json",
+                "--raw-field",
+                "n=--repo=x/y",
+                "--raw-field",
+                "topic=a b; rm -rf /",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_trial_names_the_repository_and_the_trigger_only_when_there_is_one() {
+        let base = [
+            "aw",
+            "trial",
+            "/r/.github/workflows/t.md",
+            "--logical-repo",
+            "o/app",
+        ];
+        assert_eq!(trial_argv("/r/.github/workflows/t.md", &repo(), None), base);
+        let url = "https://ghe.example.com/o/app/issues/4";
+        assert_eq!(
+            trial_argv("/r/.github/workflows/t.md", &repo(), Some(url))[5..],
+            ["--trigger-context", url]
+        );
+    }
+
+    #[test]
+    fn a_cancel_names_the_run_and_the_repository() {
+        assert_eq!(
+            cancel_argv(42, &repo()),
+            ["run", "cancel", "42", "--repo", "o/app"]
+        );
+    }
+
+    #[test]
+    fn the_run_url_of_the_answer_is_the_one_of_the_started_run() {
+        let known = r#"[{"workflow":"t","status":"triggered","run_identity":"known","run_id":7,"run_url":"https://github.com/o/app/actions/runs/7"}]"#;
+        assert_eq!(
+            run_url(known),
+            Ok(Some("https://github.com/o/app/actions/runs/7".into()))
+        );
+        let unknown = r#"[{"workflow":"t","status":"triggered","run_identity":"unknown"}]"#;
+        assert_eq!(run_url(unknown), Ok(None));
+        let failed = r#"[{"workflow":"t","status":"error","error":"HTTP 403"}]"#;
+        assert_eq!(run_url(failed), Err("HTTP 403".into()));
+        assert!(run_url("Triggered").is_err());
+    }
 
     #[test]
     fn notices_follow_the_warnings_and_name_safe_outputs_only_when_declared() {

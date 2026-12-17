@@ -42,6 +42,8 @@ export interface InputsRequest extends Pending {
   /** The inputs that were required and empty at the last try of Run. */
   missing: readonly string[];
   busy: boolean;
+  /** Set when the values are for something else than a local run (`askInputs`). */
+  then?: { heading: string; action: string; run: (inputs: Record<string, string>) => void };
 }
 
 /**
@@ -164,6 +166,34 @@ export class ScriptRuns {
     else void this.submit(pending, null);
   }
 
+  /**
+   * Asks for the declared inputs of `row` in the same dialog and hands them to `then.run`
+   * instead of starting a local run; a script without inputs is handed over at once.
+   */
+  askInputs(
+    row: ScriptRow,
+    spaceId: string,
+    dir: string,
+    then: NonNullable<InputsRequest["then"]>,
+  ): void {
+    if (row.inputs.length === 0) {
+      then.run({});
+      return;
+    }
+    const inputs = Object.fromEntries(row.inputs.map((i) => [i.name, inputStart(i)]));
+    this._inputs.set({
+      row,
+      place: "workflows",
+      spaceId,
+      dir,
+      inputs,
+      context: this.context(),
+      then,
+      missing: [],
+      busy: false,
+    });
+  }
+
   /** Sets the value of the input `name` in the open dialog. */
   edit(name: string, value: string): void {
     this._inputs.update(
@@ -186,7 +216,8 @@ export class ScriptRuns {
       return;
     }
     this._inputs.set(null);
-    await this.submit(request, null);
+    if (request.then) request.then.run(request.inputs);
+    else await this.submit(request, null);
   }
 
   /** Cancel of the inputs dialog: nothing starts. */

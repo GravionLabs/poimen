@@ -84,6 +84,8 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> Scr
         uses_file: info.uses_file,
         uses_selection: info.uses_selection,
         gh_aw: info.gh_aw,
+        // "Run on GitHub" is for spaces on this machine only (#1892).
+        compiled: false,
         notices: info.notices,
         needs_event: info.needs_event,
         // A workflow runs on an issue or pull request in a space of this machine only.

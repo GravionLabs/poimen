@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from "@angular/core";
+import { GhAwCloud } from "../../core/gh-aw-cloud";
 import { ScriptRuns } from "../../core/script-runs";
 import { SettingsStore } from "../../core/settings";
 import { SpacesStore } from "../../core/spaces-store";
@@ -22,6 +23,7 @@ const START_TASK = "start-task";
 const DELIVER = "deliver";
 /** Ids of the gh-aw entries: the prefix and the file name, so no action id can collide. */
 const WORKFLOW = "gh-aw:";
+const TRIAL = "gh-aw-trial:";
 
 /** The gh-aw workflows of the repository of the menu's row, with the space they run in. */
 interface Workflows {
@@ -140,13 +142,21 @@ export class AgentActionMenu {
       {
         id: "workflows",
         label: "Agentic workflows",
-        items: w.rows.map((row) => ({
-          id: `${WORKFLOW}${row.fileName}`,
-          label: row.name,
-          shortcut: row.trust ?? undefined,
-          disabled: workflowRefusal(row, w.target) ?? false,
-          testId: "menu-workflow",
-        })),
+        items: [
+          ...w.rows.map((row) => ({
+            id: `${WORKFLOW}${row.fileName}`,
+            label: row.name,
+            shortcut: row.trust ?? undefined,
+            disabled: workflowRefusal(row, w.target) ?? false,
+            testId: "menu-workflow",
+          })),
+          ...w.rows.map((row) => ({
+            id: `${TRIAL}${row.fileName}`,
+            label: `Try ${row.name} in a scratch repository…`,
+            disabled: row.errors.length > 0 ? "the workflow is invalid" : false,
+            testId: "menu-workflow-trial",
+          })),
+        ],
       },
     ];
   }
@@ -160,9 +170,22 @@ export class AgentActionMenu {
     this.injector.get(ScriptRuns).start(row, "workflows", w.spaceId, root, { kind, repo, number });
   }
 
+  private tryWorkflow(id: string): void {
+    const w = this.workflows();
+    const row = w?.rows.find((r) => `${TRIAL}${r.fileName}` === id);
+    this.actions.closeMenu();
+    if (!w || !row || row.errors.length > 0) return;
+    const { root, url } = w.target;
+    void this.injector.get(GhAwCloud).trial(row, w.spaceId, root, url);
+  }
+
   protected choose(pick: MenuPick): void {
     const m = this.actions.menu();
     if (!m) return;
+    if (pick.id.startsWith(TRIAL)) {
+      this.tryWorkflow(pick.id);
+      return;
+    }
     if (pick.id.startsWith(WORKFLOW)) {
       this.runWorkflow(pick.id);
       return;

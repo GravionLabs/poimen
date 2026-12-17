@@ -222,6 +222,25 @@ describe("ScriptsView", () => {
     );
   });
 
+  it.each([
+    ["app", true, null],
+    ["app", false, "not compiled: run `gh aw compile` and push"],
+    ["box::far", true, "local spaces only"],
+  ])("offers Run on GitHub and the trial in %s, compiled %s", async (focus, compiled, reason) => {
+    machineList = [box()];
+    const { el } = await render(
+      listOf({ project: [row("review"), row("triage", { ghAw: true, compiled })] }),
+      focus,
+    );
+    const [review, triage] = rows(el);
+    expect(review.querySelector("[data-testid=run-github]")).toBeNull();
+    const run = triage.querySelector<HTMLButtonElement>("[data-testid=run-github]")!;
+    expect(run.getAttribute("data-reason")).toBe(reason);
+    expect(run.disabled).toBe(reason !== null);
+    const trial = triage.querySelector<HTMLButtonElement>("[data-testid=try-github]")!;
+    expect(trial.disabled).toBe(focus !== "app");
+  });
+
   it("tags an untrusted and a changed project script, not a trusted or a user script", async () => {
     const { el } = await render(
       listOf({
