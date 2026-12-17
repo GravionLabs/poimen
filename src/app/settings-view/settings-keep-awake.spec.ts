@@ -176,6 +176,22 @@ describe("Agents page worktree cleanup switch", () => {
   });
 });
 
+describe("Agents page Deliver switch", () => {
+  const LABEL = "GravionLabs Deliver";
+
+  it("shows the effective state and writes deliver.enabled when switched (#2080)", () => {
+    const { fixture, host } = agentsPage(false);
+    tauri.answer("set_deliver_enabled", () => null);
+    const box = toggleOf(host, LABEL);
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(tauri.calls("set_deliver_enabled")).toEqual([{ on: false }]);
+    expect(toggleOf(host, LABEL).checked).toBe(false);
+  });
+});
+
 describe("Agents page GitHub hosts field", () => {
   it("shows the configured hosts and writes github.hosts from a comma-separated list", () => {
     const { fixture, host } = agentsPage(false);

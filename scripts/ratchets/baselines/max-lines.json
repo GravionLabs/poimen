@@ -17,7 +17,7 @@
   "src-tauri/src/machines.rs": 1636,
   "src-tauri/src/poimen_backend.rs": 2309,
   "src-tauri/src/poimen_server.rs": 1292,
-  "src-tauri/src/settings.rs": 2145,
+  "src-tauri/src/settings.rs": 2127,
   "src-tauri/src/settings_transfer.rs": 1194,
   "src/app/app.ts": 954,
   "src/app/core/snapshot.spec.ts": 1012,

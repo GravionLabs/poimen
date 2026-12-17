@@ -1,5 +1,5 @@
 import { DEFAULT_NOTIFY, parseNotify, type NotifySettings } from "./notify-settings";
-import { Injectable, inject, signal } from "@angular/core";
+import { Injectable, computed, inject, signal } from "@angular/core";
 import { setGithubHosts } from "./github-hosts";
 import { injectMessages, TOAST_ERROR_MS } from "./toast";
 import { DEFAULT_SHORTCUTS, parseShortcuts, type Shortcuts } from "./shortcuts";
@@ -112,6 +112,8 @@ export interface Settings {
   claudeClassicRenderer: boolean;
   /** `agents.removeFinishedWorktrees`: the server removes a finished worker's worktree (#1556). */
   removeFinishedWorktrees: boolean;
+  /** `deliver.enabled` (#2080); `null` is automatic: on when `deliver-loop` is found. */
+  deliverEnabled: boolean | null;
   /** `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com. */
   githubHosts: string[];
   /** `agents.keepAwake`: the server keeps the machine awake while an agent works (#987). */
@@ -256,6 +258,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAwake: false,
   githubHosts: [],
   removeFinishedWorktrees: true,
+  deliverEnabled: null,
   scrollback: 10000,
   spacesLayout: null,
   layouts: [],
@@ -341,6 +344,7 @@ export function parseSettings(raw: unknown): Settings {
       ? r["githubHosts"].filter((h): h is string => typeof h === "string")
       : [],
     removeFinishedWorktrees: r["removeFinishedWorktrees"] !== false,
+    deliverEnabled: typeof r["deliverEnabled"] === "boolean" ? r["deliverEnabled"] : null,
     scrollback:
       typeof r["scrollback"] === "number" &&
       Number.isInteger(r["scrollback"]) &&
@@ -383,6 +387,11 @@ export class SettingsStore {
   private readonly messages = injectMessages();
   private readonly _settings = signal<Settings>(DEFAULT_SETTINGS);
   readonly settings = this._settings.asReadonly();
+
+  /** Whether `deliver-loop` was found; taken as found until the backend answered. */
+  private readonly deliverFound = signal(true);
+  /** Whether the Deliver entries are offered: the user's choice, else whether the loop is found. */
+  readonly deliverEnabled = computed(() => this._settings().deliverEnabled ?? this.deliverFound());
 
   /** Every change of the settings goes through here: the URL guards read the GitHub hosts. */
   private put(next: Settings): void {
@@ -459,6 +468,13 @@ export class SettingsStore {
     const change = { removeFinishedWorktrees: on };
     await this.write(change, "the worktree cleanup option", "set_remove_finished_worktrees", {
       on,
+    });
+  }
+
+  /** Writes `deliver.enabled` of config.json; from then on it no longer follows `deliver-loop`. */
+  async setDeliverEnabled(deliverEnabled: boolean): Promise<void> {
+    await this.write({ deliverEnabled }, "the Deliver option", "set_deliver_enabled", {
+      on: deliverEnabled,
     });
   }
 
@@ -669,5 +685,14 @@ export class SettingsStore {
     const next = parseSettings(raw);
     for (const w of next.warnings) console.warn(`poimen settings: ${w}`);
     this.put(next);
+    if (next.deliverEnabled === null) void this.findDeliver();
+  }
+
+  private async findDeliver(): Promise<void> {
+    try {
+      this.deliverFound.set((await this.bridge.invoke("deliver_available")) !== false);
+    } catch {
+      // keep the last answer
+    }
   }
 }

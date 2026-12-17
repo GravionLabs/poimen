@@ -232,6 +232,7 @@ commands! {
         settings_write::set_board_lanes,
         agent_settings::set_claude_classic_renderer,
         settings_write::set_color_schema,
+        agent_settings::set_deliver_enabled,
         settings::set_explorer_roots,
         settings_write::set_explorer_show_hidden,
         settings_write::set_file_links_open,
@@ -324,6 +325,7 @@ commands! {
     }
     // Transcripts, token totals and runs (transcripts-and-runs.md).
     transcripts {
+        deliver_start::deliver_available,
         deliver_start::deliver_plan,
         deliver_command::deliver_run_command,
         deliver_start::deliver_start,

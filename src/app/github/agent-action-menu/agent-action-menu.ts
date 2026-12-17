@@ -8,6 +8,7 @@ import {
   signal,
 } from "@angular/core";
 import { ScriptRuns } from "../../core/script-runs";
+import { SettingsStore } from "../../core/settings";
 import { SpacesStore } from "../../core/spaces-store";
 import { TauriBridge } from "../../core/tauri";
 import type { ScriptList, ScriptRow } from "../../core/scripts";
@@ -49,6 +50,7 @@ export class AgentActionMenu {
   protected readonly actions = inject(AgentActions);
   protected readonly issueTasks = inject(IssueTasks);
   private readonly deliver = inject(DeliverLauncher);
+  private readonly settings = inject(SettingsStore);
   private readonly bridge = inject(TauriBridge);
   private readonly spaces = inject(SpacesStore);
   /** `ScriptRuns` is asked for on a pick: creating it opens the editor tabs and persists UI state. */
@@ -91,6 +93,7 @@ export class AgentActionMenu {
   } | null>(() => {
     const targets = this.actions.menu()?.targets ?? [];
     const [first] = targets;
+    if (!this.settings.deliverEnabled()) return null;
     if (!first || !targets.every((t) => t.kind === "issue" && t.state === "open")) return null;
     if (!targets.every((t) => t.root === first.root)) return null;
     return { root: first.root, numbers: targets.map((t) => t.number) };

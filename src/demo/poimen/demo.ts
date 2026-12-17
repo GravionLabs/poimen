@@ -168,6 +168,8 @@ export function createPoimenDemo(): DemoBackend {
             },
           ],
     }),
+    deliver_available: () => true,
+    set_deliver_enabled: () => null,
     limits_release: () => null,
     limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
