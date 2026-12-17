@@ -4,9 +4,9 @@
 //! systemd stops that scope and kills every process in its cgroup. A server started as a plain
 //! child, and the `poimen-pty-host` of every terminal it spawns, would be in that cgroup, so a
 //! logout ended all terminals although ADR 0009 keeps them across a server stop. `process_group`
-//! gives no new cgroup. `systemd-run --user --scope` moves the server (and the hosts, which
-//! inherit its cgroup) into a scope that is not a child of the app's. Without systemd, or when
-//! `systemd-run` cannot start the scope, the server is started as before.
+//! gives no new cgroup. `systemd-run --user --scope` moves the server into a scope that is not a
+//! child of the app's. Without systemd, or when `systemd-run` cannot start the scope, the server
+//! is started as before.
 
 use std::ffi::OsString;
 use std::io;
@@ -14,18 +14,17 @@ use std::io;
 use std::os::unix::process::CommandExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use poimen_core::systemd_scope::{booted, find, scope_args, unit_name};
 
 use super::spawn_breaking_away;
 use crate::gui_path;
 
 /// A `systemd-run` that exits with an error within this time did not start the scope.
 const SCOPE_FAILS_WITHIN: Duration = Duration::from_secs(10);
-
-/// Where systemd announces that it runs as the init system (`sd_booted(3)`).
-const BOOTED_MARKER: &str = "/run/systemd/system";
 
 /// How the server was started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,53 +33,6 @@ pub enum Start {
     Scoped,
     /// As a plain child: no systemd, no `systemd-run`, or it failed.
     Plain,
-}
-
-/// Whether this system runs systemd (always `false` off Linux).
-pub fn booted() -> bool {
-    cfg!(target_os = "linux") && Path::new(BOOTED_MARKER).is_dir()
-}
-
-/// The arguments of `systemd-run` that start `program` in a user scope named `unit`:
-/// `--collect` removes the unit even when it failed, `--quiet` keeps its messages out of the
-/// way. The scope runs `program` in the foreground, with the environment and directory of the
-/// caller.
-pub fn scope_args(program: &Path, unit: &str) -> Vec<OsString> {
-    let mut args: Vec<OsString> = [
-        "--user",
-        "--scope",
-        "--collect",
-        "--quiet",
-        "--description=poimen-server",
-    ]
-    .iter()
-    .map(OsString::from)
-    .collect();
-    args.push(format!("--unit={unit}").into());
-    args.push("--".into());
-    args.push(program.as_os_str().to_owned());
-    args
-}
-
-/// The unit name for a server of `program` started by the app with process id `pid`
-/// (`poimen-server-1234`, `poimen-server-rc-1234`): unique per app process.
-pub fn unit_name(program: &Path, pid: u32) -> String {
-    let stem = program
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "poimen-server".into());
-    let safe: String = stem
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    format!("{safe}-{pid}")
 }
 
 /// Starts the server with `start(executable, arguments)`: through `systemd_run` in a scope when
@@ -93,20 +45,12 @@ pub fn launch<T>(
     mut start: impl FnMut(&Path, &[OsString]) -> io::Result<T>,
 ) -> io::Result<(T, Start)> {
     if booted && let Some(run) = systemd_run {
-        let args = scope_args(program, unit);
+        let args = scope_args(program, unit, "poimen-server");
         if let Ok(child) = start(run, &args) {
             return Ok((child, Start::Scoped));
         }
     }
     start(program, &[]).map(|child| (child, Start::Plain))
-}
-
-/// `systemd-run` on `path`, when the system runs systemd.
-pub fn find(path: &str) -> Option<PathBuf> {
-    if !booted() {
-        return None;
-    }
-    gui_path::resolve_program("systemd-run", path)
 }
 
 fn command(flags: u32, exe: &Path, args: &[OsString]) -> Command {
@@ -165,6 +109,7 @@ pub fn spawn_detached(program: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::path::PathBuf;
 
     type Call = (PathBuf, Vec<OsString>);
 
@@ -193,28 +138,18 @@ mod tests {
     }
 
     #[test]
-    fn the_scope_command_is_built_as_expected() {
+    fn the_server_starts_through_systemd_run() {
         let (result, calls) = run(true, Some("/usr/bin/systemd-run"), false);
         assert_eq!(result.unwrap().1, Start::Scoped);
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, Path::new("/usr/bin/systemd-run"));
-        let args: Vec<String> = calls[0]
-            .1
-            .iter()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
         assert_eq!(
-            args,
-            [
-                "--user",
-                "--scope",
-                "--collect",
-                "--quiet",
-                "--description=poimen-server",
-                "--unit=poimen-server-7",
-                "--",
-                "/opt/poimen-server"
-            ]
+            calls[0].1,
+            scope_args(
+                Path::new("/opt/poimen-server"),
+                "poimen-server-7",
+                "poimen-server"
+            )
         );
     }
 
@@ -239,18 +174,5 @@ mod tests {
         assert_eq!(result.unwrap().1, Start::Plain);
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[1], (PathBuf::from("/opt/poimen-server"), vec![]));
-    }
-
-    #[test]
-    fn the_unit_name_is_safe_and_per_channel() {
-        assert_eq!(
-            unit_name(Path::new("/x/poimen-server"), 12),
-            "poimen-server-12"
-        );
-        assert_eq!(
-            unit_name(Path::new("/x/poimen-server-rc.exe"), 3),
-            "poimen-server-rc-3"
-        );
-        assert_eq!(unit_name(Path::new("/x/a b_c"), 1), "a-b-c-1");
     }
 }

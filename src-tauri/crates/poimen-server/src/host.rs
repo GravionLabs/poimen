@@ -102,6 +102,7 @@ pub fn host_beside(exe: &Path, windows: bool, channel: Channel) -> PathBuf {
 }
 
 mod launch;
+mod scope;
 mod start_line;
 use launch::{launch, prepare_endpoint};
 #[cfg(test)]
@@ -282,7 +283,7 @@ pub(crate) fn start(
     let start = start_line(spec, endpoint.clone());
     // The host's stderr: `hosts/<id>.log`, kept when the host vanishes (see `Reader::run`).
     let host_log = crate::log::open(&crate::log::host_path(&endpoint));
-    let process = launch(host, &start, host_log)?;
+    let process = launch(host, spec, &start, host_log)?;
     let attached = attach(&endpoint, 0);
     if let Some(mut child) = process {
         if attached.is_err() {
