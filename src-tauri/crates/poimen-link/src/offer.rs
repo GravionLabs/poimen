@@ -219,6 +219,16 @@ impl OfferBook {
         let (secret, expires) = self.open.remove(offer_id)?;
         (now_ms < expires).then_some(secret)
     }
+
+    /// When the open offer ends; `None` for an unknown or used offer.
+    pub fn expires_at(&self, offer_id: &str) -> Option<u64> {
+        self.open.get(offer_id).map(|(_, expires)| *expires)
+    }
+
+    /// Removes the open offer, so no handshake can use it; `false` for an unknown or used offer.
+    pub fn withdraw(&mut self, offer_id: &str) -> bool {
+        self.open.remove(offer_id).is_some()
+    }
 }
 
 #[cfg(test)]
@@ -305,6 +315,17 @@ mod tests {
         let offer = book.issue("wss://r", offer().server_key, 0).unwrap();
         assert_eq!(book.take(&offer.offer_id, OFFER_TTL_MS), None);
         assert_eq!(book.take(&offer.offer_id, 1), None);
+    }
+
+    #[test]
+    fn a_withdrawn_offer_gives_no_secret() {
+        let mut book = OfferBook::default();
+        let offer = book.issue("wss://r", offer().server_key, 1000).unwrap();
+        assert_eq!(book.expires_at(&offer.offer_id), Some(1000 + OFFER_TTL_MS));
+        assert!(book.withdraw(&offer.offer_id));
+        assert!(!book.withdraw(&offer.offer_id));
+        assert_eq!(book.expires_at(&offer.offer_id), None);
+        assert_eq!(book.take(&offer.offer_id, 1001), None);
     }
 
     #[test]
