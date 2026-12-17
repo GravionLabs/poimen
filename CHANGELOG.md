@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.66.1] — 2026-12-17
+
+### Bug Fixes
+- Systemd-oomd kills all terminals of a server instance because they share its scope (#2097) (#2108)
+
+
 ## [0.66.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v0.66.0 [skip ci]
+
 
 ### Features
 - **settings**: Turn the GravionLabs Deliver features off (#2080) (#2102)
