@@ -165,7 +165,7 @@ fn ping_reports_the_protocol_version() {
     let env = Env::new("ping");
     let client = start(&env.dir, &env.config());
     let ping = client.ping().unwrap();
-    assert_eq!(ping.protocol, 18);
+    assert_eq!(ping.protocol, 19);
     assert_eq!(ping.pid, std::process::id());
 }
 
