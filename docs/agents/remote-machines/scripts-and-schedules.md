@@ -4,8 +4,7 @@ Read before you touch agent scripts or scheduled runs of a remote space.
 
 ## Decisions
 
-- [ADR 0019](../../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
-- [ADR 0020](../../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server` ("Remote machines").
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "Scheduler" ("Remote machines"): format and trust; the local server holds the schedule.
 
 ## Scripts
 

@@ -25,4 +25,4 @@ Read before you touch `poimen session run` or the session operation in `poimen_c
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0016](../../adr/0016-poimen-hosts-the-sessions-of-scripted-runs.md): sessions of scripted runs: one `poimen-client` operation, interactive, JSON-line records.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "The session operation": one `poimen-client` operation, interactive, JSON-line records.

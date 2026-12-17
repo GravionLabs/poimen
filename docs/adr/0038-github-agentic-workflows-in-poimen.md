@@ -1,6 +1,6 @@
 # ADR 0038: GitHub Agentic Workflows in poimen
 
-- Status: Accepted (owner, 2026-12-12)
+- Status: Superseded by [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md)
 - Date: 2026-12-12
 - Issues: #1887, Feature #1886; the sibling PBIs are refined after this ADR is accepted
 - Builds on: [ADR 0019](0019-agent-scripts-format-and-runner.md) (agent scripts and their trust), [ADR 0020](0020-triggered-runs-of-agent-scripts.md) (triggered runs and their consent), [ADR 0012](0012-mcp-server-for-agent-sessions.md) (permissions of writes), [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md) (scripted runs)

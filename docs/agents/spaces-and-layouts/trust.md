@@ -25,5 +25,4 @@ Read before you touch project trust, agent script trust or the schedule consent,
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0019](../../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
-- [ADR 0020](../../adr/0020-triggered-runs-of-agent-scripts.md): triggered runs of agent scripts, scheduled by `poimen-server`.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" ("Storage and trust") and "Limits and consent": trust per file and the schedule consent.

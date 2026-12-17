@@ -4,8 +4,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 
 ## Decisions
 
-- [ADR 0019](../../adr/0019-agent-scripts-format-and-runner.md): agent scripts: Markdown with frontmatter, listed tools only, trust per file.
-- [ADR 0038](../../adr/0038-github-agentic-workflows-in-poimen.md): gh-aw workflows of `.github/workflows/` run locally as agent scripts.
+- [ADR 0040](../../adr/0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) "Agent scripts" and "GitHub Agentic Workflows": format, listed tools only, trust per file; gh-aw workflows run locally as agent scripts.
 
 ## Notes
 
