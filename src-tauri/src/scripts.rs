@@ -355,6 +355,9 @@ pub mod schedule;
 #[path = "scripts_remote.rs"]
 pub mod remote;
 
+#[path = "scripts_safe_outputs.rs"]
+pub mod safe_outputs;
+
 #[cfg(test)]
 #[path = "scripts_tests.rs"]
 mod tests;
