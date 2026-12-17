@@ -1,0 +1,215 @@
+// Layout rules of the main views (#2134), which jsdom cannot measure. Both projects run them, so each
+// view is checked light and dark, without a color scheme and with one. A view that breaks a rule gets
+// a [Bug] issue and, until that is fixed, a named exception with the reason here.
+import { expect, test, type Page } from "@playwright/test";
+import {
+  button,
+  contrasts,
+  cutProblems,
+  expectNoFailures,
+  gapProblems,
+  heightProblems,
+  openDemo,
+  openPane,
+  ready,
+  terminalShows,
+} from "./support";
+
+const SIZES = [
+  { width: 1000, height: 700 },
+  { width: 1600, height: 900 },
+];
+
+/** A bundled scheme per theme; the default look (no scheme) is what the app starts with. */
+const SCHEMES = { light: "rose-pine-dawn", dark: "tokyo-night" };
+
+/** A filled primary button: no other severity, not outlined, a text button or a link. */
+const PRIMARY = `.hx-button:not(.hx-button-secondary, .hx-button-success, .hx-button-info,
+  .hx-button-warn, .hx-button-help, .hx-button-danger, .hx-button-contrast, .hx-button-outlined,
+  .hx-button-text, .hx-button-link)`;
+
+interface View {
+  name: string;
+  /** More saved UI state. */
+  state?: object;
+  open: (page: Page) => Promise<void>;
+  /** The headers, card heads and toolbars of the view; each selector has to find one. */
+  rows: string[];
+  /** Where cut texts are looked for. */
+  root: string;
+}
+
+async function openClaude(page: Page): Promise<void> {
+  await openPane(page, "claude");
+  await terminalShows(page, "t1", "t2");
+}
+
+const VIEWS: View[] = [
+  {
+    name: "sidebar with space cards",
+    open: async () => {},
+    rows: [
+      "app-sidebar > .head",
+      "app-space-card header.head",
+      "app-space-card header.head .title",
+      "app-space-card .details-main",
+    ],
+    root: "app-sidebar",
+  },
+  {
+    name: "status bar",
+    open: openClaude,
+    rows: ["app-status-bar hx-status-bar", "app-status-bar .hx-status-control"],
+    root: "app-status-bar",
+  },
+  {
+    name: "tab heads",
+    open: openClaude,
+    rows: ["app-tab-bar .tab", "app-tab-head"],
+    root: "app-tab-bar",
+  },
+  {
+    name: "Changes header",
+    open: async (page) => {
+      await openClaude(page);
+      await page.getByText("Spaces", { exact: true }).first().click();
+      await page.keyboard.press("ControlOrMeta+Shift+P");
+      await page.locator("app-command-palette").getByRole("combobox").fill("Show Changes");
+      await page.keyboard.press("Enter");
+      await page
+        .locator("app-changes-view .cm-content")
+        .getByText("configurations")
+        .first()
+        .waitFor();
+    },
+    rows: [
+      "app-changes-view header",
+      "app-changes-view header .base",
+      "app-changes-view header .totals",
+      "app-changes-view header .classes",
+    ],
+    root: "app-changes-view",
+  },
+  {
+    name: "file tree",
+    state: { spacePanel: { open: true, width: 260 } },
+    open: async (page) => {
+      await openClaude(page);
+      await page.locator("app-file-tree").getByText("angular.json").waitFor();
+    },
+    rows: ["app-file-tree .bar", "app-file-tree .entry"],
+    root: "app-space-panel",
+  },
+  {
+    name: "script editor",
+    open: async (page) => {
+      await openClaude(page);
+      await button(page, "Scripts").click();
+      await page
+        .locator("app-scripts-view")
+        .getByRole("button", { name: "review" })
+        .first()
+        .click();
+      await page.locator("app-script-editor .toolbar").waitFor();
+    },
+    rows: ["app-script-editor .toolbar", "app-script-editor .row"],
+    root: "app-script-editor",
+  },
+  {
+    name: "settings page",
+    open: async (page) => {
+      await button(page, "Settings").click();
+      await page.getByText("Machines", { exact: true }).first().click();
+      await page.getByText("build-box").first().waitFor();
+    },
+    rows: [
+      "app-machines-page .toolbar",
+      "app-machines-page .row-item",
+      "app-machines-page .row-item .actions",
+    ],
+    root: "app-settings-view",
+  },
+];
+
+/** Puts a color scheme on, as an edit of config.json does. */
+async function applyScheme(page: Page): Promise<void> {
+  await page.evaluate(async (colorSchema) => {
+    const settings = await window.__demo!.invoke<object>("get_settings");
+    window.__demo!.emit("settings", { ...settings, colorSchema });
+  }, SCHEMES);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.style.getPropertyValue("--app-action")),
+    )
+    .not.toBe("");
+}
+
+/** Every rule on the open view; each problem names what is wrong. */
+async function problems(page: Page, view: View): Promise<string[]> {
+  const found: string[] = [];
+  for (const selector of view.rows) {
+    const rows = page.locator(selector);
+    await expect(rows.first(), selector).toBeAttached();
+    found.push(...(await gapProblems(rows)), ...(await heightProblems(rows)));
+  }
+  found.push(...(await cutProblems(page, page.locator(view.root))));
+  for (const { label, ratio } of await contrasts(page.locator(PRIMARY))) {
+    if (ratio < 3) found.push(`primary button "${label}" has a contrast of ${ratio.toFixed(2)}`);
+  }
+  return [...new Set(found)];
+}
+
+for (const size of SIZES) {
+  test.describe(`layout invariants at ${size.width}×${size.height}`, () => {
+    test.use({ viewport: size });
+
+    for (const view of VIEWS) {
+      test(view.name, async ({ page }) => {
+        const errors = await openDemo(page, view.state);
+        await ready(page);
+        await view.open(page);
+        expect(await problems(page, view), "without a color scheme").toEqual([]);
+        await applyScheme(page);
+        expect(await problems(page, view), "with a color scheme").toEqual([]);
+        await expectNoFailures(page);
+        expect(errors()).toEqual([]);
+      });
+    }
+
+    test("status bar popover", async ({ page }) => {
+      // The demo has no answer for the update check: an update is there to open the popover.
+      await page.addInitScript(() => {
+        window.__demoOverrides = {
+          update_check: {
+            version: "9.9.9",
+            currentVersion: "0.31.0",
+            notes: "Release notes",
+            date: null,
+          },
+        };
+      });
+      const errors = await openDemo(page);
+      await ready(page);
+      await button(page, "Check for updates").click();
+      await button(page, "Update available").click();
+      const popover = page.locator(".update-details");
+      await expect(popover.getByRole("button", { name: "Install and restart" })).toBeVisible();
+
+      const box = (await popover.boundingBox())!;
+      const bar = (await page.locator("hx-status-bar").boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+      // Nothing clips or covers it: the element at its center is the popover or inside it.
+      expect(
+        await popover.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      ).toBe(true);
+      await expectNoFailures(page);
+      expect(errors()).toEqual([]);
+    });
+  });
+}
