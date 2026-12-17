@@ -245,6 +245,8 @@ export interface Settings {
   claudeClassicRenderer: boolean;
   /** `agents.removeFinishedWorktrees`: the server removes a finished worker's worktree (#1556). */
   removeFinishedWorktrees: boolean;
+  /** `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com. */
+  githubHosts: string[];
   /** `agents.keepAwake`: the server keeps the machine awake while an agent works (#987). */
   keepAwake: boolean;
   /** Lines of scrollback xterm.js keeps (`terminal.scrollback`). */
@@ -383,6 +385,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explorerShowHidden: false,
   claudeClassicRenderer: false,
   keepAwake: false,
+  githubHosts: [],
   removeFinishedWorktrees: true,
   scrollback: 10000,
   spacesLayout: null,
@@ -458,6 +461,9 @@ export function parseSettings(raw: unknown): Settings {
     explorerShowHidden: r["explorerShowHidden"] === true,
     claudeClassicRenderer: r["claudeClassicRenderer"] === true,
     keepAwake: r["keepAwake"] === true,
+    githubHosts: Array.isArray(r["githubHosts"])
+      ? r["githubHosts"].filter((h): h is string => typeof h === "string")
+      : [],
     removeFinishedWorktrees: r["removeFinishedWorktrees"] !== false,
     scrollback:
       typeof r["scrollback"] === "number" &&
@@ -569,6 +575,13 @@ export class SettingsStore {
     const change = { removeFinishedWorktrees: on };
     await this.write(change, "the worktree cleanup option", "set_remove_finished_worktrees", {
       on,
+    });
+  }
+
+  /** Writes `github.hosts` of config.json; the backend refuses an invalid host name. */
+  async setGithubHosts(githubHosts: string[]): Promise<void> {
+    await this.write({ githubHosts }, "the GitHub hosts", "set_github_hosts", {
+      hosts: githubHosts,
     });
   }
 

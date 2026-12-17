@@ -129,6 +129,7 @@ pub async fn multi_task_worktrees(
 /// The merged pull request of a task repository's branch, from the local `gh`.
 fn merged_of(r: &multi_task::TaskRepo) -> Result<Option<u64>, String> {
     let repo = crate::github::Repo {
+        host: "github.com".into(),
         owner: r.owner.clone(),
         name: r.repo.clone(),
     };

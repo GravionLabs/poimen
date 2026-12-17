@@ -1,6 +1,8 @@
 //! The hosting side of a repository's `origin` URL: a GitHub owner or an Azure DevOps
 //! organization and project. Pure parsing; reading the URL is `git::origin_url`.
 
+use crate::github_hosts;
+
 /// A parsed remote. Compare with [`Remote::same`] (owner, organization and project are
 /// case-insensitive).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -101,12 +103,18 @@ pub fn azure_repo_name(url: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project.
+/// Parses an `origin` URL; `None` for other hosts and shapes without an owner or project. The
+/// GitHub hosts are `github.com` and the configured `github.hosts`.
 pub fn parse(url: &str) -> Option<Remote> {
+    parse_with(url, &github_hosts::configured())
+}
+
+/// Like [`parse`], with the configured GitHub Enterprise Server `hosts` given.
+pub fn parse_with(url: &str, hosts: &[String]) -> Option<Remote> {
     let (host, seg) = segments(url)?;
     let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
     match host.as_str() {
-        "github.com" | "ssh.github.com" => match seg.as_slice() {
+        h if github_hosts::is_github(h, hosts) => match seg.as_slice() {
             [owner, _repo, ..] => Some(Remote::GitHub {
                 owner: (*owner).to_owned(),
             }),
@@ -262,6 +270,30 @@ mod tests {
         ] {
             assert_eq!(parse(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn configured_enterprise_hosts_parse_in_every_url_form() {
+        let hosts = vec!["ghe.example.com".to_owned()];
+        for url in [
+            "https://ghe.example.com/acme/tool.git",
+            "https://user@GHE.example.com/acme/tool",
+            "git@ghe.example.com:acme/tool.git",
+            "ssh://git@ghe.example.com/acme/tool.git",
+            "ssh://git@ghe.example.com:2222/acme/tool.git",
+        ] {
+            assert_eq!(parse_with(url, &hosts), gh("acme"), "{url}");
+            assert_eq!(parse_with(url, &[]), None, "{url}");
+        }
+        assert_eq!(
+            parse_with("https://github.com/acme/tool", &hosts),
+            gh("acme")
+        );
+        assert_eq!(
+            parse_with("https://ghe.example.com.evil.io/a/b", &hosts),
+            None
+        );
+        assert_eq!(parse_with("https://other.example.com/a/b", &hosts), None);
     }
 
     #[test]
