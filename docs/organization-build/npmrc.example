@@ -1,0 +1,5 @@
+# Copy to `.npmrc` in the checkout and replace the placeholders.
+# The npm remote repository of Artifactory that proxies registry.npmjs.org.
+registry=https://<artifactory-host>/artifactory/api/npm/<npm-remote>/
+# A token from Artifactory ("Set Me Up" of the npm repository); keep it out of git.
+//<artifactory-host>/artifactory/api/npm/<npm-remote>/:_authToken=${ARTIFACTORY_NPM_TOKEN}

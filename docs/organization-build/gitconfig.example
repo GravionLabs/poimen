@@ -1,0 +1,5 @@
+# Append to ~/.gitconfig and replace the placeholders.
+# The git dependency `agent-scripts` (src-tauri/Cargo.toml) then comes from its mirror on GitHub Enterprise Server.
+# Cargo.lock keeps the github.com URL; git rewrites it on every fetch.
+[url "https://<ghes-host>/<ghes-org>/agent-scripts"]
+	insteadOf = https://github.com/GravionLabs/agent-scripts

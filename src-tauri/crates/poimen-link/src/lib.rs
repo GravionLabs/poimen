@@ -1,10 +1,11 @@
 //! The link between `poimen-server` and a paired phone (ADR 0037): the x25519 keys of the Noise
-//! protocol, the pairing offer of the QR code and the pairing handshake, shared by the server and
+//! protocol, the pairing offer of the QR code, the pairing handshake and the session handshake, shared by the server and
 //! the phone app. The cryptography comes from `snow`; nothing here is a construction of our own.
 
 mod key;
 mod offer;
 mod pairing;
+mod session;
 
 pub use key::{KeyError, PublicKey, StaticKey, random_bytes};
 pub use offer::{
@@ -12,6 +13,10 @@ pub use offer::{
 };
 pub use pairing::{
     CheckCode, MAX_DEVICE_NAME, PairingError, PairingRequest, pair_as_device, pair_as_server,
+};
+pub use session::{
+    MAX_PLAINTEXT, Session, SessionError, SessionOffer, SessionStart, receive_session,
+    start_session,
 };
 
 /// The Noise pattern of a session between a paired device and the server (ADR 0037).
