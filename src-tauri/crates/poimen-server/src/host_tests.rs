@@ -182,8 +182,10 @@ fn an_empty_locale_variable_counts_as_unset() {
 #[test]
 fn a_missing_host_binary_is_a_clear_error() {
     let host = PtyHost::Binary(PathBuf::from("/nonexistent/poimen-pty-host"));
-    let start = start_line(&spec(&["sh".into()], None), PathBuf::from("/e"));
-    let err = launch(&host, &start, None).unwrap_err();
+    let command = ["sh".to_string()];
+    let spec = spec(&command, None);
+    let start = start_line(&spec, PathBuf::from("/e"));
+    let err = launch(&host, &spec, &start, None).unwrap_err();
     assert_eq!(
         err,
         "poimen-pty-host is missing: /nonexistent/poimen-pty-host (it ships next to poimen-server)"
