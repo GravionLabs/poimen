@@ -5,10 +5,22 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.67.0] — 2026-12-17
+
+### Features
+- **runs**: Show the gh-aw cloud runs of a repository in the Runs view (#1891) (#2117)
+- **scripts**: Collect the safe outputs of a local gh-aw run through a local MCP server (#1889) (#2118)
+- **board**: Gh-aw cloud runs on the agent board and in the notifications (#2113) (#2121)
+
+
 ## [0.66.1] — 2026-12-17
 
 ### Bug Fixes
 - Systemd-oomd kills all terminals of a server instance because they share its scope (#2097) (#2108)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.66.1 [skip ci]
 
 
 ## [0.66.0] — 2026-12-17
