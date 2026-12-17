@@ -234,6 +234,7 @@ commands! {
         settings::set_explorer_roots,
         settings_write::set_explorer_show_hidden,
         settings_write::set_file_links_open,
+        agent_settings::set_github_hosts,
         agent_settings::set_keep_awake,
         settings_write::set_layouts,
         settings_write::set_palette,

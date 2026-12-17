@@ -52,6 +52,7 @@ export interface BackendTemplates {
   readonly harnesses: TemplateRef<unknown>;
   readonly models: TemplateRef<unknown>;
   readonly agentActions: TemplateRef<unknown>;
+  readonly githubHosts: TemplateRef<unknown>;
   readonly agentKinds: TemplateRef<unknown>;
   readonly notifications: TemplateRef<unknown>;
   readonly machines: TemplateRef<unknown>;
@@ -247,6 +248,7 @@ export function backendPages(
       ],
     },
     block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
+    block("github-hosts", "GitHub Enterprise Server", "githubHosts", ["GitHub hosts"]),
     block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
   ];
   const notifications = [
@@ -339,6 +341,8 @@ export class BackendSettings {
   private historyLimitTemplate!: TemplateRef<unknown>;
   @ViewChild("worktreeLimitField", { static: true })
   private worktreeLimitTemplate!: TemplateRef<unknown>;
+  @ViewChild("githubHostsField", { static: true })
+  private githubHostsTemplate!: TemplateRef<unknown>;
   @ViewChild("hookTable", { static: true })
   private hooksTemplate!: TemplateRef<unknown>;
   @ViewChild("harnessTable", { static: true })
@@ -458,6 +462,7 @@ export class BackendSettings {
       hooks: this.hooksTemplate,
       harnesses: this.harnessesTemplate,
       models: this.modelsTemplate,
+      githubHosts: this.githubHostsTemplate,
       agentActions: this.agentActionsTemplate,
       agentKinds: this.agentKindsTemplate,
       notifications: this.notificationsTemplate,
@@ -465,6 +470,18 @@ export class BackendSettings {
       devices: this.devicesTemplate,
       accounts: this.accountsTemplate,
     };
+  }
+
+  protected readonly githubHostsText = computed(() => this.settings().githubHosts.join(", "));
+
+  /** Writes the comma-separated hosts; an empty field clears the list. */
+  protected setGithubHosts(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const hosts = input.value
+      .split(/[\s,]+/)
+      .map((h) => h.trim())
+      .filter((h) => h !== "");
+    void this.store.setGithubHosts(hosts);
   }
 
   /** Writes the limit; a refused value is replaced by the stored one. */

@@ -149,6 +149,7 @@ The view has two panes like the JetBrains settings: a category tree on the left 
   - The Runs view lists the runs of your schedules, see [Runs](/guide/runs#scheduled-runs).
 - `snippets`: saved prompts and commands, `[{ "label": "Run the tests", "text": "cargo test", "enter": true, "target": "terminal" }]`. `target` is `terminal` (typed into the pane, with Enter unless `enter` is `false`) or `agent` (sent to the agent as a prompt, always submitted). They show in the command palette as `Snippet: <label>` and in the menu of a pane in the sidebar; an `agent` snippet is offered for agent panes only. Edit them in **Settings > Workspace > Snippets**. The `commands` of a project file are separate.
 - `github.agentActions`: your own agent actions, see [GitHub and tasks](/guide/github#agent-actions).
+- `github.hosts`: host names of your GitHub Enterprise Server instances (`["ghe.example.com"]`, default none). Remotes of these hosts (HTTPS, `git@host:` and `ssh://`) are recognized like those of github.com; any other host is not. Switch under **Settings > Backend > Agents**. `poimen-server` and the console read the list when they start; the app reads it again when `config.json` changes.
 
 ## Agents
 

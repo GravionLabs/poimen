@@ -175,3 +175,23 @@ describe("Agents page worktree cleanup switch", () => {
     expect(tauri.calls("set_remove_finished_worktrees")).toEqual([{ on: false }]);
   });
 });
+
+describe("Agents page GitHub hosts field", () => {
+  it("shows the configured hosts and writes github.hosts from a comma-separated list", () => {
+    const { fixture, host } = agentsPage(false);
+    TestBed.inject(SettingsStore)["_settings"].update((s) => ({
+      ...s,
+      githubHosts: ["ghe.example.com"],
+    }));
+    tauri.answer("set_github_hosts", () => null);
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>("input.github-hosts");
+    expect(input?.value).toBe("ghe.example.com");
+    input!.value = "ghe.example.com, git.corp.example";
+    input!.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(tauri.calls("set_github_hosts")).toEqual([
+      { hosts: ["ghe.example.com", "git.corp.example"] },
+    ]);
+  });
+});

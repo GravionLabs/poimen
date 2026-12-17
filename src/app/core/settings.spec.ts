@@ -165,6 +165,7 @@ describe("parseSettings", () => {
       explorerShowHidden: false,
       claudeClassicRenderer: false,
       keepAwake: false,
+      githubHosts: [],
       removeFinishedWorktrees: true,
       palette: { scripts: true, skills: true, hidden: {} },
       terminalHistory: { enabled: true, perTerminalMib: 8, totalMib: 256 },
@@ -233,6 +234,14 @@ describe("parseSettings", () => {
     expect(parseSettings({ removeFinishedWorktrees: false }).removeFinishedWorktrees).toBe(false);
     expect(parseSettings({ keepAwake: true }).keepAwake).toBe(true);
     expect(parseSettings({ keepAwake: "yes" }).keepAwake).toBe(false);
+  });
+
+  it("reads the GitHub Enterprise hosts and defaults to none", () => {
+    expect(parseSettings({}).githubHosts).toEqual([]);
+    expect(parseSettings({ githubHosts: ["ghe.example.com", 3] }).githubHosts).toEqual([
+      "ghe.example.com",
+    ]);
+    expect(parseSettings({ githubHosts: "ghe.example.com" }).githubHosts).toEqual([]);
   });
 
   it("reads notify from the backend's settings, empty by default", () => {

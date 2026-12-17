@@ -942,10 +942,7 @@ mod tests {
     }
 
     fn repo() -> Repo {
-        Repo {
-            owner: "o".into(),
-            name: "n".into(),
-        }
+        Repo::github_com("o", "n")
     }
 
     fn argv(edit: &IssueEdit) -> Vec<String> {
