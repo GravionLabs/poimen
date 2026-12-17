@@ -5,10 +5,19 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.65.0] — 2026-12-17
+
+### Features
+- **github**: Run gh against the host of the repository (#2082) (#2094)
+- **runs**: Milestone overview as a tree of any depth (#2081) (#2089)
+- **github**: Configurable leading labels; hierarchy only from sub-issues (#2083) (#2096)
+
+
 ## [0.64.0] — 2026-12-17
 
 ### Documentation
 - **runs**: Document run.events as a public, versioned format (#2079) (#2085)
+- Update CHANGELOG.md for v0.64.0 [skip ci]
 
 
 ### Features
