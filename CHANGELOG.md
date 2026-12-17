@@ -5,10 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.66.0] — 2026-12-17
+
+### Features
+- **settings**: Turn the GravionLabs Deliver features off (#2080) (#2102)
+- **github**: Icons for issue labels and levels (#2084) (#2105)
+
+
 ## [0.65.1] — 2026-12-17
 
 ### Bug Fixes
 - **flow**: A script's run graph is replaced by the Claude session that runs inside the pane (#2068) (#2101)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.65.1 [skip ci]
 
 
 ## [0.65.0] — 2026-12-17
