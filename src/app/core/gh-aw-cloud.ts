@@ -190,8 +190,7 @@ export class GhAwCloud {
     if (outcome.status !== "started") return;
     const message = `Started ${workflow} on GitHub Actions`;
     if (outcome.url) {
-      const link = { url: outcome.url, label: "Open run" };
-      this.notifications.recordLink(repo, message, link, Date.now());
+      this.notifications.recordStartedRun(repo, message, outcome.url, Date.now());
     }
     this.spaces.notify(message);
   }

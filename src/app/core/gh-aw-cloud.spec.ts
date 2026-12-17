@@ -137,7 +137,7 @@ describe("GhAwCloud", () => {
     expect(calls("gh_aw_cloud_run")).toEqual([
       { dir: "/work/app", file: "triage.md", inputs: { topic: "flaky tests" } },
     ]);
-    expect(TestBed.inject(NotificationCenter).entries()[0]?.link?.url).toBe(
+    expect(TestBed.inject(NotificationCenter).entries()[0]?.url).toBe(
       "https://github.com/o/app/actions/runs/7",
     );
   });

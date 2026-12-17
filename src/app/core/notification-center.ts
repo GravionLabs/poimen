@@ -22,8 +22,6 @@ export interface NotificationEntry {
   detail?: string;
   /** Set for collapsed skips of a schedule (#1308): what a later alert is added to. */
   skips?: { key: string; reason?: string; alertId: number; count: number; earlier: number };
-  /** A page of GitHub the entry offers to open. */
-  link?: { url: string; label: string };
   /** Set for the result of the checks of a pull request (#995); a failed one offers `fix-checks`. */
   checks?: CheckResult;
   /** Set for news of a cloud run: what a click opens in the browser. */
@@ -262,8 +260,8 @@ export class NotificationCenter {
     this.entries.update((list) => prependCapped(list, [entry]));
   }
 
-  /** Records something started on GitHub, with the page that shows it. */
-  recordLink(label: string, message: string, link: { url: string; label: string }, now: number) {
+  /** Records a run started on GitHub; a click opens it in the browser. */
+  recordStartedRun(label: string, message: string, url: string, now: number) {
     const entry: NotificationEntry = {
       id: this.nextId++,
       paneId: "",
@@ -272,7 +270,7 @@ export class NotificationCenter {
       message,
       time: now,
       read: false,
-      link,
+      url,
     };
     this.entries.update((list) => prependCapped(list, [entry]));
   }

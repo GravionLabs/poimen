@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, Injector, inject, output } from "@angular/core";
 import { HxButton } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { AgentGrants } from "../core/agent-grants";
 import { NotificationCenter, type NotificationEntry } from "../core/notification-center";
 import { PrWatch } from "../core/pr-watch";
@@ -33,12 +32,6 @@ export class Notifications {
   /** The names of a grant's spaces, for one line. */
   protected spaceNames(spaces: readonly { name: string }[]): string {
     return spaces.map((s) => s.name).join(", ");
-  }
-
-  /** The button of an entry with a page of GitHub. */
-  protected openLink(entry: NotificationEntry): void {
-    this.center.markRead(entry.id);
-    if (entry.link) void openUrl(entry.link.url);
   }
 
   /** The "Fix checks" button of a failed result: starts the action, opens nothing else. */
