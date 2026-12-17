@@ -76,6 +76,9 @@ mod explorer;
 use explorer::resolve_explorer;
 #[path = "settings_file_links.rs"]
 mod file_links;
+#[path = "settings_legacy.rs"]
+mod legacy;
+pub use legacy::ignored_herdr_keys;
 #[path = "settings_palette.rs"]
 mod palette_setting;
 #[path = "settings_pane_editor.rs"]
@@ -234,6 +237,8 @@ pub struct Settings {
     pub keep_awake: bool,
     /// `agents.removeFinishedWorktrees`: the server removes the worktree of a finished worker (#1556, default true).
     pub remove_finished_worktrees: bool,
+    /// `deliver.enabled` (#2080); `None` is automatic: on when `deliver-loop` is found.
+    pub deliver_enabled: Option<bool>,
     /// `paneEditor.placement`: where a pane editor tab opens (#1402).
     pub pane_editor_placement: pane_editor::Placement,
     /// `fileLinks.open`: what opens a file link of a terminal (#1404).
@@ -301,6 +306,7 @@ impl Default for Settings {
             claude_classic_renderer: false,
             keep_awake: false,
             remove_finished_worktrees: true,
+            deliver_enabled: None,
             terminal_history: Default::default(),
             pane_editor_placement: Default::default(),
             file_links_open: Default::default(),
@@ -456,6 +462,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
     load!("pinnedScripts", pinned_scripts, pinned_scripts::resolve);
     load!("usage", usage, resolve_usage);
     crate::agent_settings::resolve_agents(&root, &mut s);
+    s.deliver_enabled = crate::agent_settings::resolve_deliver(&root, &mut s.warnings);
     poimen_core::limit_gate::check_settings(&root, &mut s.warnings);
     s.terminal_history = poimen_core::terminal_history::from_root(&root, &mut s.warnings);
     s.notify = poimen_core::notify::from_root(&root, &mut s.warnings);
@@ -564,31 +571,6 @@ pub fn ghostty_path(home: &Path) -> PathBuf {
 /// Kitty's config (`kitty.conf`), unless `KITTY_CONFIG_DIRECTORY` names another directory.
 pub fn kitty_path(home: &Path) -> PathBuf {
     terminal_import::kitty_dir(home).join("kitty.conf")
-}
-
-/// The keys of an older config that poimen ignores since the herdr backend is gone (#174): the
-/// `backend` and `herdr` settings and `colorSchema: "herdr"`. Each one is named once in a log
-/// line; none is an error.
-pub fn ignored_herdr_keys(text: &str) -> Vec<&'static str> {
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(text) else {
-        return Vec::new();
-    };
-    let mut keys = Vec::new();
-    if root.contains_key("backend") {
-        keys.push("backend");
-    }
-    if root.contains_key("herdr") {
-        keys.push("herdr");
-    }
-    if root
-        .get("colorSchema")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        == Some("herdr")
-    {
-        keys.push("colorSchema \"herdr\"");
-    }
-    keys
 }
 
 /// Reads and resolves the settings below `home`; a missing file means defaults.

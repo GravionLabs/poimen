@@ -22,6 +22,7 @@ import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
 import { rowName, type Terminal } from "../core/snapshot";
 import { DeliverLauncher } from "./deliver-launcher";
+import { SettingsStore } from "../core/settings";
 import { milestoneName } from "./deliver-start";
 import { OVERVIEW_REFRESH_MS, Overview } from "./overview";
 import {
@@ -129,6 +130,7 @@ export function lineCounts(line: TimelineLine): string[] {
 export class DeliverView {
   protected readonly deliver = inject(Deliver);
   private readonly launcher = inject(DeliverLauncher);
+  protected readonly settings = inject(SettingsStore);
   protected readonly ui = inject(UiState);
   protected readonly overview = inject(Overview);
   protected readonly schedules = inject(Schedules);
@@ -239,7 +241,11 @@ export class DeliverView {
 
   /** "Deliver milestone" once per milestone group of this Mac; a running loop is refused by the dialog. */
   protected canStart(group: RunGroup): boolean {
-    return group.machine === undefined && group.subject?.kind === "github.milestone";
+    return (
+      this.settings.deliverEnabled() &&
+      group.machine === undefined &&
+      group.subject?.kind === "github.milestone"
+    );
   }
 
   /** "Deliver milestone": the dialog for the milestone of the group (#746). */

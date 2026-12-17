@@ -91,6 +91,15 @@ pub fn available_in(path: &str) -> bool {
     poimen_core::gui_path::resolve_program(COMMAND, path).is_some()
 }
 
+/// Refuses a start while the user turned Deliver off (`deliver.enabled: false`). Automatic is not
+/// refused here: without the command `start` answers `Missing`.
+fn check_enabled(enabled: Option<bool>) -> Result<(), String> {
+    if enabled == Some(false) {
+        return Err("Deliver is turned off (setting deliver.enabled)".into());
+    }
+    Ok(())
+}
+
 /// `deliver.base` of `<root>/.agents/config.json`: the base branch the loop will use, if set.
 pub fn configured_base(root: &str) -> Option<String> {
     let text =
@@ -159,6 +168,7 @@ pub enum Outcome {
 /// code); `persist(hash)` stores a fresh trust. Nothing is started without the command on `path`.
 #[allow(clippy::too_many_arguments)]
 pub fn start(
+    enabled: Option<bool>,
     backend: &dyn Backend,
     sources: &Sources,
     trusted: &BTreeMap<String, String>,
@@ -170,6 +180,7 @@ pub fn start(
     dir: &str,
     request: &Request,
 ) -> Result<Outcome, String> {
+    check_enabled(enabled)?;
     let command = line(request, kind)?;
     if !available_in(path) {
         return Ok(Outcome::Missing);
@@ -189,6 +200,14 @@ pub fn start(
     backend.rename_terminal(&pane, Some(&tab_name(request)))?;
     backend.send_input(&pane, &command)?;
     Ok(Outcome::Started { terminal_id: pane })
+}
+
+/// Whether `deliver-loop` is found: what the automatic `deliver.enabled` follows.
+#[tauri::command]
+pub async fn deliver_available() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| available_in(&poimen_core::gui_path::child_path()))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The plan of the dialog for the repository of `dir`.
@@ -219,12 +238,14 @@ pub async fn deliver_start(
         let root = poimen_core::git::toplevel(&dir).unwrap_or_else(|| dir.clone());
         let sources = Sources::read(&root);
         let home = crate::home_dir();
-        let trusted = crate::commands::settings::get_settings().trusted_projects;
+        let settings = crate::commands::settings::get_settings();
+        let trusted = settings.trusted_projects;
         let persist = |hash: &str| -> Result<(), String> {
             let home = home.as_deref().ok_or("the home directory is not known")?;
             crate::settings::trust_project(home, &sources.root, hash)
         };
         start(
+            settings.deliver_enabled,
             b,
             &sources,
             &trusted,
@@ -443,6 +464,7 @@ mod tests {
     fn a_start_opens_a_named_tab_and_types_the_command() {
         let fake = FakeBackend::default();
         let outcome = start(
+            None,
             &fake,
             &Sources::default(),
             &BTreeMap::new(),
@@ -466,9 +488,41 @@ mod tests {
     }
 
     #[test]
+    fn turned_off_refuses_and_starts_nothing_on_and_automatic_start() {
+        let run = |enabled| {
+            let fake = FakeBackend::default();
+            let outcome = start(
+                enabled,
+                &fake,
+                &Sources::default(),
+                &BTreeMap::new(),
+                None,
+                &ok_persist,
+                &path_with_loop().1,
+                ShellKind::Posix,
+                "w1",
+                "/work/app",
+                &milestone("M016"),
+            );
+            (outcome, fake.calls().len())
+        };
+        let (off, calls) = run(Some(false));
+        assert!(off.unwrap_err().contains("turned off"));
+        assert_eq!(calls, 0);
+        for enabled in [Some(true), None] {
+            let (outcome, _) = run(enabled);
+            assert!(
+                matches!(outcome, Ok(Outcome::Started { .. })),
+                "{enabled:?}"
+            );
+        }
+    }
+
+    #[test]
     fn without_the_command_nothing_starts() {
         let fake = FakeBackend::default();
         let outcome = start(
+            None,
             &fake,
             &Sources::default(),
             &BTreeMap::new(),
@@ -489,6 +543,7 @@ mod tests {
     fn an_untrusted_project_asks_and_starts_nothing() {
         let fake = FakeBackend::default();
         let outcome = start(
+            None,
             &fake,
             &untrusted_sources(),
             &BTreeMap::new(),
@@ -518,6 +573,7 @@ mod tests {
             hash: sources.hash().unwrap(),
         };
         let outcome = start(
+            None,
             &fake,
             &sources,
             &BTreeMap::new(),
@@ -538,6 +594,7 @@ mod tests {
     fn a_declined_trust_starts_nothing() {
         let fake = FakeBackend::default();
         let outcome = start(
+            None,
             &fake,
             &untrusted_sources(),
             &BTreeMap::new(),
@@ -559,6 +616,7 @@ mod tests {
         let fake = FakeBackend::default();
         fake.fail_on("create_terminal");
         let result = start(
+            None,
             &fake,
             &Sources::default(),
             &BTreeMap::new(),

@@ -236,7 +236,8 @@ export class CommandPalette {
         (this.settings.settings().sidebarSort === "manual" ||
           (c.id !== "moveSpaceUp" && c.id !== "moveSpaceDown")) &&
         // A loop starts on this Mac only (#746): a space on a machine has no such entry.
-        (c.id !== "deliverMilestone" || this.activePane()?.machine === undefined) &&
+        (c.id !== "deliverMilestone" ||
+          (this.settings.deliverEnabled() && this.activePane()?.machine === undefined)) &&
         // A view the active space has not (no repository, no pull request) is not offered (#1632).
         (commandView(c.id) === undefined || this.panelViews.has(commandView(c.id)!)),
     ).map((c): PaletteItem => ({

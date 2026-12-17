@@ -136,7 +136,10 @@
 <app-server-dialog />
 <app-agent-confirm-dialog />
 <app-task-dialog />
-<app-deliver-dialog />
+<!-- Loaded when first opened: keeps the dialog out of the first bundle. -->
+@defer (when deliverLauncher.opened() !== null) {
+  <app-deliver-dialog />
+}
 <app-agent-action-dialog />
 <app-shortcuts-dialog />
 <app-recent-tabs />

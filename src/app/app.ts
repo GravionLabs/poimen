@@ -253,7 +253,7 @@ export class App {
   protected readonly pulls = inject(GithubPulls);
   private readonly azure = inject(AzurePulls);
   protected readonly deliver = inject(Deliver);
-  private readonly deliverLauncher = inject(DeliverLauncher);
+  protected readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
   private readonly spaceRebuild = inject(SpaceRebuild);
   private readonly onboarding = inject(Onboarding);

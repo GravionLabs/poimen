@@ -75,6 +75,7 @@ export interface BackendValues {
   readonly worktreeStarts: Toggle;
   readonly crossSpaceStarts: Toggle;
   readonly removeWorktrees: Toggle;
+  readonly deliver: Toggle;
 }
 
 /** The ids of the two limits of the terminal history, with the setting each one writes. */
@@ -242,6 +243,15 @@ export function backendPages(
             "removes it with the local branch. Uncommitted or unpushed work stays.",
           ...values.removeWorktrees,
         },
+        {
+          id: "deliver",
+          kind: "toggle",
+          label: "GravionLabs Deliver",
+          description:
+            "Offers Deliver milestone… and Deliver…, which start a deliver-loop of the GravionLabs " +
+            "skills. Until you choose, on when deliver-loop is found. The Runs view stays.",
+          ...values.deliver,
+        },
       ],
     },
     block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
@@ -408,6 +418,10 @@ export class BackendSettings {
       removeWorktrees: {
         get: () => this.settings().removeFinishedWorktrees,
         set: (on) => this.store.setRemoveFinishedWorktrees(on),
+      },
+      deliver: {
+        get: () => this.store.deliverEnabled(),
+        set: (on) => this.store.setDeliverEnabled(on),
       },
     });
     const undo = [

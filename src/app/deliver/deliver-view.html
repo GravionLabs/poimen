@@ -6,9 +6,11 @@
   @if (deliver.cards().length === 0) {
     <p class="hint" data-testid="empty">
       No run yet. A run starts when an agent reports agent-events to
-      <code>.agents/events/&lt;run&gt;.jsonl</code> in the git directory of its repository, for
-      example a deliver loop started with "Deliver milestone…" from the command palette; it appears
-      here as soon as the file exists.
+      <code>.agents/events/&lt;run&gt;.jsonl</code> in the git directory of its repository,
+      @if (settings.deliverEnabled()) {
+        for example a deliver loop started with "Deliver milestone…" from the command palette;
+      }
+      it appears here as soon as the file exists.
     </p>
   }
   @if (deliver.leadRuns().length > 0) {
