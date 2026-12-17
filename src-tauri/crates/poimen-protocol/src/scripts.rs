@@ -130,6 +130,141 @@ pub enum ScriptEventKind {
     PullRequest,
 }
 
+/// A safe output a local gh-aw run can collect (#1889), by gh-aw's tool name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SafeOutputKind {
+    CreateIssue,
+    AddComment,
+    AddLabels,
+    CreatePullRequest,
+}
+
+impl SafeOutputKind {
+    pub const ALL: [SafeOutputKind; 4] = [
+        SafeOutputKind::CreateIssue,
+        SafeOutputKind::AddComment,
+        SafeOutputKind::AddLabels,
+        SafeOutputKind::CreatePullRequest,
+    ];
+
+    /// gh-aw's tool name: `create_issue`.
+    pub fn tool(self) -> &'static str {
+        match self {
+            SafeOutputKind::CreateIssue => "create_issue",
+            SafeOutputKind::AddComment => "add_comment",
+            SafeOutputKind::AddLabels => "add_labels",
+            SafeOutputKind::CreatePullRequest => "create_pull_request",
+        }
+    }
+
+    /// The key under `safe-outputs` of the workflow: `create-issue`.
+    pub fn key(self) -> &'static str {
+        match self {
+            SafeOutputKind::CreateIssue => "create-issue",
+            SafeOutputKind::AddComment => "add-comment",
+            SafeOutputKind::AddLabels => "add-labels",
+            SafeOutputKind::CreatePullRequest => "create-pull-request",
+        }
+    }
+
+    pub fn of_tool(tool: &str) -> Option<SafeOutputKind> {
+        Self::ALL.into_iter().find(|k| k.tool() == tool)
+    }
+}
+
+/// One declared safe output with its limits, as the workflow states them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputDeclared {
+    pub kind: SafeOutputKind,
+    /// At most this many calls per run.
+    pub max: u32,
+    /// `title-prefix`: put before a title that does not start with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_prefix: Option<String>,
+    /// `labels`: added to every created issue or pull request.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    /// `allowed` of `add-labels`: the only labels a call may add; empty for any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<String>,
+    /// `target` of `add-comment` and `add-labels`: absent or `triggering` for the issue or pull
+    /// request of the run, `*` for the `item_number` of the call, else a number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// One call of a safe-output tool, held by `poimen-server`; nothing is written to GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputItem {
+    /// Unique within the run, from 1.
+    pub id: u64,
+    pub kind: SafeOutputKind,
+    /// `owner/name`; absent when the run's directory has no GitHub remote and no event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The issue or pull request a comment or labels go to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    /// The branch `create_pull_request` asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// `create_pull_request`: `git diff` of the run's directory at the call, untracked files too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+}
+
+/// A local gh-aw run with safe outputs and the items it collected so far.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputRun {
+    /// The run id; the agent-events run of the run has the same one.
+    pub run: String,
+    /// The pane the run runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<String>,
+    /// The path of the workflow file.
+    pub workflow: String,
+    /// `owner/name` of the event, else of the `origin` remote of the run's directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The issue or pull request the run was started on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u64>,
+    #[serde(default)]
+    pub declared: Vec<SafeOutputDeclared>,
+    /// The keys of `safe-outputs` that are outputs poimen does not collect: no tool, no item.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsupported: Vec<String>,
+    #[serde(default)]
+    pub items: Vec<SafeOutputItem>,
+}
+
+/// Params of `scripts.safe_output_add`: a tool call of the run's safe-output server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputAdd {
+    pub run: String,
+    /// gh-aw's tool name.
+    pub tool: String,
+    /// The arguments of the call, as the agent gave them.
+    #[serde(default)]
+    pub arguments: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+}
+
+/// Params of `scripts.safe_outputs_list`: one run, or every run without `run`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputsList {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +355,88 @@ mod tests {
         )
         .unwrap();
         assert!(!older.gh_aw && !older.needs_event && older.notices.is_empty());
+    }
+
+    #[test]
+    fn a_safe_output_run_with_its_items_parses_and_the_tools_have_gh_aw_names() {
+        let text = r#"{"run":"r1","terminal_id":"t1","workflow":"/r/.github/workflows/triage.md",
+            "repository":"acme/app","number":12,
+            "declared":[{"kind":"create_issue","max":2,"title_prefix":"[ai] ","labels":["auto"]},
+                {"kind":"add_labels","max":3,"allowed":["bug"],"target":"*"}],
+            "unsupported":["update-issue"],
+            "items":[{"id":1,"kind":"create_pull_request","repository":"acme/app","title":"Fix",
+                "body":"B","branch":"fix/x","diff":"diff --git a/x b/x\n"}]}"#;
+        let run: SafeOutputRun = serde_json::from_str(text).unwrap();
+        assert_eq!(run.number, Some(12));
+        assert_eq!(
+            run.declared[0],
+            SafeOutputDeclared {
+                kind: SafeOutputKind::CreateIssue,
+                max: 2,
+                title_prefix: Some("[ai] ".into()),
+                labels: vec!["auto".into()],
+                allowed: vec![],
+                target: None,
+            }
+        );
+        assert_eq!(run.declared[1].target.as_deref(), Some("*"));
+        let item: &SafeOutputItem = &run.items[0];
+        assert_eq!(item.kind, SafeOutputKind::CreatePullRequest);
+        assert_eq!(item.number, None);
+        assert!(item.labels.is_empty());
+        let back: SafeOutputRun =
+            serde_json::from_str(&serde_json::to_string(&run).unwrap()).unwrap();
+        assert_eq!(back, run);
+        let bare: SafeOutputRun = serde_json::from_str(r#"{"run":"r","workflow":"w"}"#).unwrap();
+        assert!(bare.declared.is_empty() && bare.items.is_empty() && bare.terminal_id.is_none());
+
+        let tools: Vec<&str> = SafeOutputKind::ALL.iter().map(|k| k.tool()).collect();
+        assert_eq!(
+            tools,
+            [
+                "create_issue",
+                "add_comment",
+                "add_labels",
+                "create_pull_request"
+            ]
+        );
+        assert_eq!(
+            SafeOutputKind::of_tool("add_comment"),
+            Some(SafeOutputKind::AddComment)
+        );
+        assert_eq!(SafeOutputKind::of_tool("update_issue"), None);
+    }
+
+    #[test]
+    fn the_safe_output_requests_parse() {
+        let add: SafeOutputAdd =
+            serde_json::from_str(r#"{"run":"r1","tool":"add_comment","arguments":{"body":"Hi"}}"#)
+                .unwrap();
+        assert_eq!(add.tool, "add_comment");
+        assert_eq!(add.arguments, serde_json::json!({"body": "Hi"}));
+        assert_eq!(add.diff, None);
+        let list: SafeOutputsList = serde_json::from_str("{}").unwrap();
+        assert_eq!(list.run, None);
+        assert_eq!(
+            serde_json::to_string(&SafeOutputsList {
+                run: Some("r1".into())
+            })
+            .unwrap(),
+            r#"{"run":"r1"}"#
+        );
+    }
+
+    #[test]
+    fn the_safe_output_added_event_parses() {
+        let line = r#"{"event":"scripts.safe_output_added","data":{"run":"r1","item":{"id":2,"kind":"add_comment","repository":"acme/app","number":12,"body":"Hi"}}}"#;
+        let crate::ServerLine::Event(event) = crate::parse_server_line(line).unwrap() else {
+            panic!("not an event");
+        };
+        let crate::Event::SafeOutputAdded { run, item } = &event else {
+            panic!("{event:?}");
+        };
+        assert_eq!(run, "r1");
+        assert_eq!((item.id, item.number), (2, Some(12)));
+        assert_eq!(serde_json::to_string(&event).unwrap(), line);
     }
 }

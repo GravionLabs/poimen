@@ -18,22 +18,57 @@ use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
 use poimen_core::trust::sha256_hex;
 use poimen_protocol::{
-    self as proto, ErrorCode, Event, Request, ScriptInfo, ScriptInputInfo, ScriptListing,
-    ScriptReadResult, ScriptsList, ScriptsRead,
+    self as proto, ErrorCode, Event, Request, SafeOutputAdd, SafeOutputRun, SafeOutputsList,
+    ScriptInfo, ScriptInputInfo, ScriptListing, ScriptReadResult, ScriptsList, ScriptsRead,
 };
 use serde_json::json;
 
-use crate::{ApiResult, Shared, lock, parsed};
+use crate::{ApiResult, Shared, lock, parsed, safe_outputs};
 
-/// The running watches of `.agents/scripts/`, by repository root.
+/// The running watches of `.agents/scripts/`, by repository root, and the safe outputs of the
+/// local gh-aw runs (#1889).
 #[derive(Default)]
-pub(crate) struct Watches(Mutex<HashMap<PathBuf, Handle>>);
+pub(crate) struct State {
+    watches: Mutex<HashMap<PathBuf, Handle>>,
+    safe_outputs: Mutex<safe_outputs::Store>,
+}
 
 /// The `scripts.*` methods.
 pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
     match request.method.as_str() {
         "scripts.list" => list(shared, parsed(request)?),
         "scripts.read" => read(parsed(request)?, shared),
+        "scripts.safe_outputs_start" => {
+            let run: SafeOutputRun = parsed(request)?;
+            let mut store = lock(&shared.scripts.safe_outputs);
+            store.start(run).map_err(|e| (ErrorCode::Conflict, e))?;
+            Ok(json!({}))
+        }
+        "scripts.safe_output_add" => {
+            let add: SafeOutputAdd = parsed(request)?;
+            let item = {
+                let mut store = lock(&shared.scripts.safe_outputs);
+                store.add(&add).map_err(|e| match e {
+                    safe_outputs::AddError::NoRun => {
+                        (ErrorCode::NotFound, format!("unknown run {}", add.run))
+                    }
+                    safe_outputs::AddError::Refused(message) => invalid(message),
+                })?
+            };
+            // Under the lock, as every publish.
+            let _inner = lock(&shared.inner);
+            shared.publish(Event::SafeOutputAdded {
+                run: add.run,
+                item: item.clone(),
+            });
+            Ok(json!(item))
+        }
+        "scripts.safe_outputs_list" => {
+            let params: SafeOutputsList = parsed(request)?;
+            Ok(json!(
+                lock(&shared.scripts.safe_outputs).list(params.run.as_deref())
+            ))
+        }
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
     }
 }
@@ -124,9 +159,14 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
         Err(i) => gh_aw::is_workflow_path(&i.file),
     };
     let notices = match (&loaded, gh_aw) {
+        // A run there gets no safe-output tools (#1889 collects those of local runs only).
         (Ok(s), true) => host_gh_aw::notices(
             s.warnings.iter().map(ToString::to_string),
-            s.extra.contains_key("safe-outputs"),
+            s.extra
+                .get("safe-outputs")
+                .and_then(|v| serde_json::to_value(v).ok())
+                .as_ref(),
+            host_gh_aw::Place::Remote,
         ),
         _ => Vec::new(),
     };
@@ -241,7 +281,7 @@ fn list(shared: &Arc<Shared>, params: ScriptsList) -> ApiResult {
     let root = space_root(shared, &params.root)?;
     let roots: HashSet<PathBuf> = space_roots(shared).into_iter().collect();
     {
-        let mut watches = lock(&shared.script_watches.0);
+        let mut watches = lock(&shared.scripts.watches);
         watches.retain(|r, _| roots.contains(r));
         if !watches.contains_key(&root) {
             let weak = Arc::downgrade(shared);

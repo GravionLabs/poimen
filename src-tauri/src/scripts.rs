@@ -167,9 +167,14 @@ fn row(entry: Entry) -> ScriptRow {
             if is_gh_aw {
                 issue_refusal = run::event::refusal(&s.prompt, ScriptEventKind::Issue);
                 pull_refusal = run::event::refusal(&s.prompt, ScriptEventKind::PullRequest);
+                let safe_outputs = s
+                    .extra
+                    .get("safe-outputs")
+                    .and_then(|v| serde_json::to_value(v).ok());
                 notices = gh_aw::notices(
                     s.warnings.iter().map(ToString::to_string),
-                    s.extra.contains_key("safe-outputs"),
+                    safe_outputs.as_ref(),
+                    gh_aw::Place::Local,
                 );
             }
             (s.file, s.description, Some(s.harness), triggers, Vec::new())

@@ -11,7 +11,7 @@ use agent_scripts::dir;
 use poimen_core::github::SystemRunner;
 use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trust_script};
 use poimen_core::trust::sha256_hex;
-use poimen_protocol::ScriptEvent;
+use poimen_protocol::{SafeOutputRun, SafeOutputsList, ScriptEvent};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -43,6 +43,14 @@ pub struct Request {
     pub event: Option<ScriptEvent>,
 }
 
+/// The program that runs a script: the `agent-scripts` runner, or `poimen-server script-run` for
+/// a gh-aw workflow on an issue or pull request or with `safe-outputs` (#1889).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runner {
+    Scripts,
+    Server,
+}
+
 /// What the trust dialog shows: the content of the read whose hash a trust would store.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,7 +71,12 @@ pub struct Ask {
 /// What `prepare` decided.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Prepared {
-    Ready { name: String, argv: Vec<String> },
+    Ready {
+        name: String,
+        argv: Vec<String>,
+        /// The run id of a workflow with `safe-outputs`: its items in `poimen-server` carry it.
+        run: Option<String>,
+    },
     Ask(Ask),
 }
 
@@ -78,18 +91,23 @@ pub enum Outcome {
         /// The trust was stored, but the schedule could not be registered or removed.
         #[serde(skip_serializing_if = "Option::is_none")]
         schedule_error: Option<String>,
+        /// The run id of a workflow with `safe-outputs`, for `scripts_safe_outputs`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
     },
     Ask(Ask),
 }
 
-/// The arguments of `poimen-server script-run`, for a workflow with the event in `event_file`.
+/// The arguments of `poimen-server script-run`, for a workflow with the event in `event_file`
+/// and the run id `run` of its safe outputs.
 fn event_argv(
     server: &Path,
     path: &str,
     hash: &str,
     dir: &str,
     inputs: &BTreeMap<String, String>,
-    event_file: &Path,
+    event_file: Option<&Path>,
+    run: Option<&str>,
 ) -> Vec<String> {
     let mut argv = vec![
         text(server),
@@ -99,8 +117,26 @@ fn event_argv(
         format!("--dir={dir}"),
     ];
     argv.extend(inputs.iter().map(|(k, v)| format!("--input={k}={v}")));
-    argv.push(format!("--event-file={}", text(event_file)));
+    argv.extend(event_file.map(|f| format!("--event-file={}", text(f))));
+    argv.extend(run.map(|r| format!("--run={r}")));
     argv
+}
+
+static RUNS: AtomicU64 = AtomicU64::new(0);
+
+/// A run id of agent-events (the name of its file): the time, the script, the process and a
+/// count, only `[A-Za-z0-9._-]`.
+fn run_id(name: &str) -> String {
+    let stamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let name: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(64)
+        .collect();
+    let n = RUNS.fetch_add(1, Ordering::Relaxed);
+    format!("{stamp}-{name}-{}-{n}", std::process::id())
 }
 
 /// The arguments of `agent-scripts run` for the script at `path` whose content has `hash`.
@@ -215,7 +251,7 @@ pub fn prepare(
     places: &Places,
     home: Option<&Path>,
     trusted: &TrustedScripts,
-    runner: &Path,
+    runner: &dyn Fn(Runner) -> Result<PathBuf, String>,
     dir: &str,
     request: &Request,
     selections: &Path,
@@ -236,6 +272,14 @@ pub fn prepare(
         }
     };
     let used = agent_scripts::expand::placeholders(&script.prompt);
+    // A local run collects the safe outputs; only `poimen-server` gives it their tools.
+    let safe_outputs = script.kind == agent_scripts::format::Kind::GhAw
+        && script.extra.contains_key("safe-outputs");
+    let program = runner(if request.event.is_some() || safe_outputs {
+        Runner::Server
+    } else {
+        Runner::Scripts
+    })?;
     match &request.event {
         // Before trust and the run: a pull request field on an issue never starts.
         Some(event) => {
@@ -296,14 +340,10 @@ pub fn prepare(
         .filter(|(k, v)| script.inputs.contains_key(*k) && !v.is_empty())
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let argv = match &request.event {
-        Some(event) => {
-            let json = serde_json::to_string(event).map_err(|e| e.to_string())?;
-            let file = write_selection(selections, &json)?;
-            event_argv(runner, &text(&found.path), &hash, dir, &inputs, &file)
-        }
-        None => run_argv(
-            runner,
+    let run = safe_outputs.then(|| run_id(&script.name));
+    let argv = match (&request.event, &run) {
+        (None, None) => run_argv(
+            &program,
             &text(&found.path),
             &hash,
             dir,
@@ -314,10 +354,23 @@ pub fn prepare(
                 .filter(|_| used.contains(&"file")),
             selection_file.as_deref(),
         ),
+        (event, run) => {
+            let file = match event {
+                Some(event) => {
+                    let json = serde_json::to_string(event).map_err(|e| e.to_string())?;
+                    Some(write_selection(selections, &json)?)
+                }
+                None => None,
+            };
+            let path = text(&found.path);
+            let (file, run) = (file.as_deref(), run.as_deref());
+            event_argv(&program, &path, &hash, dir, &inputs, file, run)
+        }
     };
     Ok(Prepared::Ready {
         name: script.name,
         argv,
+        run,
     })
 }
 
@@ -343,15 +396,13 @@ pub async fn scripts_run(
         if event.is_some() && place != Place::Workflows {
             return Err("only a gh-aw workflow runs on an issue or pull request".into());
         }
-        let (runner, event) = match event {
-            Some(item) => {
-                let server = event::server()?;
-                (server, Some(event::fetch(&SystemRunner, &item)?))
-            }
-            None => {
-                let runner = crate::agent_scripts_bin::locate().map_err(|e| e.to_string())?;
-                (runner, None)
-            }
+        let event = match event {
+            Some(item) => Some(event::fetch(&SystemRunner, &item)?),
+            None => None,
+        };
+        let runner = |runner: Runner| match runner {
+            Runner::Scripts => crate::agent_scripts_bin::locate().map_err(|e| e.to_string()),
+            Runner::Server => event::server(),
         };
         let home = crate::home_dir();
         let trusted = home
@@ -381,7 +432,7 @@ pub async fn scripts_run(
             &selections,
         )? {
             Prepared::Ask(ask) => Ok(Outcome::Ask(ask)),
-            Prepared::Ready { name, argv } => {
+            Prepared::Ready { name, argv, run } => {
                 // A trust just answered registers (or removes) the schedule of this file.
                 let schedule_error = match (answered, home.as_deref()) {
                     (true, Some(home)) => target(&places, place, &request.file)
@@ -399,9 +450,31 @@ pub async fn scripts_run(
                     terminal_id: terminal,
                     name,
                     schedule_error,
+                    run,
                 })
             }
         }
+    })
+    .await
+}
+
+/// The local gh-aw runs with safe outputs and their items (#1889), or only the run `run` (its id
+/// from `scripts_run`). `poimen-server` holds them; an added item is the backend event
+/// `scripts.safe_output_added`.
+#[tauri::command]
+pub async fn scripts_safe_outputs(
+    backend: State<'_, crate::Shared>,
+    run: Option<String>,
+) -> Result<Vec<SafeOutputRun>, String> {
+    crate::on_backend(backend.inner(), move |b| {
+        let client = b
+            .agent_client()
+            .ok_or("this backend has no poimen-server")?;
+        let params = serde_json::to_value(SafeOutputsList { run }).map_err(|e| e.to_string())?;
+        let value = client
+            .request("scripts.safe_outputs_list", params)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_value(value).map_err(|e| e.to_string())
     })
     .await
 }
