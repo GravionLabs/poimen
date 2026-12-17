@@ -15,4 +15,4 @@ Read before you touch `github.agentActions`, their dialog, buttons or palette en
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0005](../../adr/0005-github-views-and-agent-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
+- [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.

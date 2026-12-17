@@ -21,6 +21,5 @@ Read the topic file before you touch its topic.
 
 Read the ADRs that bind your change before you make it; the topic files name those of one topic.
 
-- [ADR 0003](../adr/0003-own-terminal-backend-without-herdr.md): own backend `poimen-server`, the only one; agent status from hooks.
-- [ADR 0006](../adr/0006-poimen-console-with-herdr-scope.md): one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0042](../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): own backend `poimen-server`, the only one; agent status from hook reports, not from screen heuristics; one `poimen` binary (TUI and CLI), tabs and splits owned by the server, shared code in `poimen-core`.
 - [ADR 0009](../adr/0009-terminal-ownership-in-a-stable-pty-host-server-updates-without-losing-terminals.md): a stable `poimen-pty-host` per terminal; an update or crash of the server keeps terminals.

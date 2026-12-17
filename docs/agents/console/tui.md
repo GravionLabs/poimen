@@ -21,4 +21,4 @@ Read before you touch the TUI: keys, mouse, sidebar, palette, attention or confi
 
 Read the ADRs that bind your change before you make it.
 
-- [ADR 0006](../../adr/0006-poimen-console-with-herdr-scope.md): tabs and splits owned by the server, shared code in `poimen-core`.
+- [ADR 0042](../../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): tabs and splits owned by the server, shared code in `poimen-core`.
