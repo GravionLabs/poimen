@@ -226,3 +226,78 @@ fn a_malformed_relay_url_is_refused() {
         }
     }
 }
+
+#[test]
+fn a_failed_confirm_resolves_the_pairing() {
+    let running = start("conflict");
+    let key = StaticKey::generate().unwrap();
+    let first = offer(&running);
+    pair(&running, &first.uri, &key, "first.sock").1.unwrap();
+    confirm(&running.client, &first.offer_id, true)
+        .device
+        .expect("the device is added");
+
+    let mut events = running.client.subscribe().unwrap();
+    let second = offer(&running);
+    pair(&running, &second.uri, &key, "second.sock").1.unwrap();
+    assert!(matches!(
+        next_pairing_event(&mut events),
+        Event::DevicePairRequested { .. }
+    ));
+    match running.client.request(
+        "device.pair.confirm",
+        json!({ "offer_id": second.offer_id, "accept": true }),
+    ) {
+        Err(ClientError::Server { code, .. }) => assert_eq!(code, ErrorCode::Conflict),
+        other => panic!("{other:?}"),
+    }
+    // A later pairing, so that a missing event fails the test instead of blocking it.
+    let third = offer(&running);
+    let other = StaticKey::generate().unwrap();
+    pair(&running, &third.uri, &other, "third.sock").1.unwrap();
+    // The request is gone: the clients that show it drop it, and a second answer finds nothing.
+    assert_eq!(
+        next_pairing_event(&mut events),
+        Event::DevicePairResolved {
+            offer_id: second.offer_id.clone(),
+            device_id: None,
+        }
+    );
+    match running.client.request(
+        "device.pair.confirm",
+        json!({ "offer_id": second.offer_id, "accept": false }),
+    ) {
+        Err(ClientError::Server { code, .. }) => assert_eq!(code, ErrorCode::NotFound),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_reject_before_the_handshake_withdraws_the_offer() {
+    let running = start("withdraw");
+    let mut events = running.client.subscribe().unwrap();
+    let offer = offer(&running);
+    assert_eq!(
+        confirm(&running.client, &offer.offer_id, false).device,
+        None
+    );
+    assert_eq!(
+        next_pairing_event(&mut events),
+        Event::DevicePairResolved {
+            offer_id: offer.offer_id.clone(),
+            device_id: None,
+        }
+    );
+    let (device, server) = pair(
+        &running,
+        &offer.uri,
+        &StaticKey::generate().unwrap(),
+        "withdrawn.sock",
+    );
+    assert!(device.is_err(), "{device:?}");
+    assert!(
+        matches!(server, Err(PairingError::UnknownOffer)),
+        "{server:?}"
+    );
+    assert!(list(&running.client).devices.is_empty());
+}

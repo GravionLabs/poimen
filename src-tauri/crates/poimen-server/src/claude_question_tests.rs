@@ -80,6 +80,9 @@ fn a_permission_request_shown_only_in_part_offers_no_question() {
         None
     );
     assert_eq!(asked("mcp__x__run", json!({"command": "ls"})), None);
+    // No dialog of Glob or Grep was seen: the screen could not tell it from another one (#2060).
+    assert_eq!(asked("Glob", json!({"pattern": "*.conf"})), None);
+    assert_eq!(asked("Grep", json!({"pattern": "localhost"})), None);
     assert_eq!(asked("Bash", json!({"description": "list"})), None);
     let q = asked("Bash", json!({"command": "ls -la", "description": "list"})).unwrap();
     assert_eq!(q.text, "Bash: ls -la");
