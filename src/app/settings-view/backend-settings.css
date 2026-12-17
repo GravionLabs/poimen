@@ -17,6 +17,10 @@
   margin: 0 0 var(--h-space-3);
 }
 
+.needs-you-labels {
+  width: 360px;
+}
+
 .history-limit {
   width: 120px;
 }

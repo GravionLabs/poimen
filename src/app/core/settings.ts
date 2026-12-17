@@ -286,6 +286,8 @@ export interface Settings {
   paneEditorPlacement: "beside" | "same-group";
   /** `fileLinks.open`: what a click on a file link of a terminal opens (#1404). */
   fileLinksOpen: "external" | "pane-editor";
+  /** `runs.needsYouLabels`: issue labels the Runs view shows as "needs you". */
+  needsYouLabels: string[];
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   notify: NotifySettings;
@@ -407,6 +409,7 @@ export const DEFAULT_SETTINGS: Settings = {
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
+  needsYouLabels: ["needs-decision", "interactive", "release-test"],
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
@@ -417,6 +420,12 @@ function parseRoots(raw: unknown): string[] {
     ? raw.filter((p): p is string => typeof p === "string" && p !== "")
     : [];
   return roots.length ? roots : DEFAULT_SETTINGS.explorerRoots;
+}
+
+function parseLabels(raw: unknown): string[] {
+  return Array.isArray(raw) && raw.every((l) => typeof l === "string")
+    ? raw
+    : DEFAULT_SETTINGS.needsYouLabels;
 }
 
 /** Accepts a payload from the backend; anything malformed falls back to the defaults. */
@@ -492,6 +501,7 @@ export function parseSettings(raw: unknown): Settings {
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
     paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",
+    needsYouLabels: parseLabels(r["needsYouLabels"]),
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])
@@ -583,6 +593,14 @@ export class SettingsStore {
     const change = { removeFinishedWorktrees: on };
     await this.write(change, "the worktree cleanup option", "set_remove_finished_worktrees", {
       on,
+    });
+  }
+
+  /** Writes `runs.needsYouLabels` of config.json; blanks and duplicates are dropped. */
+  async setNeedsYouLabels(labels: readonly string[]): Promise<void> {
+    const needsYouLabels = [...new Set(labels.map((l) => l.trim()).filter((l) => l !== ""))];
+    await this.write({ needsYouLabels }, "the needs-you labels", "set_needs_you_labels", {
+      labels: needsYouLabels,
     });
   }
 

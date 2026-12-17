@@ -694,10 +694,18 @@
 </ng-template>
 
 <ng-template #issueTpl let-e let-repo="repo" let-row="row">
-  <li data-testid="overview-issue" [attr.data-state]="e.state">
-    <span class="issue-state state-{{ e.state }}" data-testid="issue-state">{{
-      issueStateText(e.state)
-    }}</span>
+  <li
+    data-testid="overview-issue"
+    [attr.data-state]="e.context ? 'context' : e.state"
+    [class.context]="e.context"
+  >
+    @if (e.context) {
+      <span class="issue-state" data-testid="issue-state">context</span>
+    } @else {
+      <span class="issue-state state-{{ e.state }}" data-testid="issue-state">{{
+        issueStateText(e.state)
+      }}</span>
+    }
     <button
       type="button"
       hx-button
@@ -709,7 +717,7 @@
     >
       #{{ e.issue.number }} {{ e.issue.title }}
     </button>
-    @if (e.state === "blocked") {
+    @if (!e.context && e.state === "blocked") {
       <span class="hint" data-testid="issue-blockers">blocked by {{ blockers(e) }}</span>
     }
     @if (e.pr; as pr) {

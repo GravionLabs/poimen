@@ -21,7 +21,7 @@ pub struct Milestone {
     pub description: String,
     pub open: u64,
     pub closed: u64,
-    /// The lowest versioned milestone (`x.y.z`, `M<n>`, `M<n>.<m>`, `M<n> (x.y.z)`) with open issues.
+    /// The first milestone of the order (versioned ones, then by due date and title) with open issues.
     pub current: bool,
 }
 
@@ -97,18 +97,22 @@ fn rank(title: &str) -> Option<(u8, u64, u64, u64)> {
 }
 
 /// Milestones by version ascending (numerically, so 1.10.0 follows 1.2.0 and M10 follows M2;
-/// legacy versions first), the others by title after them; marks the current one.
+/// legacy versions first), the others after them by due date (earliest first, none last), then by
+/// title; marks the current one: the first of that order with open issues.
 pub fn order(mut milestones: Vec<Milestone>) -> Vec<Milestone> {
     milestones.sort_by(|a, b| match (rank(&a.title), rank(&b.title)) {
         (Some(x), Some(y)) => x.cmp(&y).then_with(|| a.title.cmp(&b.title)),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+        (None, None) => match (&a.due_on, &b.due_on) {
+            (Some(x), Some(y)) => x.cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        }
+        .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
     });
-    if let Some(m) = milestones
-        .iter_mut()
-        .find(|m| m.open > 0 && rank(&m.title).is_some())
-    {
+    if let Some(m) = milestones.iter_mut().find(|m| m.open > 0) {
         m.current = true;
     }
     milestones
@@ -445,13 +449,41 @@ mod tests {
     }
 
     #[test]
-    fn without_a_versioned_milestone_with_open_issues_none_is_current() {
+    fn plain_milestones_follow_the_versioned_ones_by_due_date_then_title() {
         let m = parse_milestones(
-            r#"[{"number":1,"title":"Backlog","open_issues":3,"closed_issues":0},
-                {"number":2,"title":"1.0.0","open_issues":0,"closed_issues":2}]"#,
+            r#"[{"number":1,"title":"Zeta","open_issues":1,"closed_issues":0},
+                {"number":2,"title":"beta","due_on":"2026-12-01T08:00:00Z","open_issues":1,"closed_issues":0},
+                {"number":3,"title":"Alpha","open_issues":1,"closed_issues":0},
+                {"number":4,"title":"Later","due_on":"2027-01-01T08:00:00Z","open_issues":1,"closed_issues":0},
+                {"number":5,"title":"Early","due_on":"2026-11-01T08:00:00Z","open_issues":1,"closed_issues":0},
+                {"number":6,"title":"Same","due_on":"2026-12-01T08:00:00Z","open_issues":1,"closed_issues":0},
+                {"number":7,"title":"M3","open_issues":1,"closed_issues":0},
+                {"number":8,"title":"1.0.0","open_issues":1,"closed_issues":0}]"#,
         )
         .unwrap();
-        assert!(m.iter().all(|m| !m.current));
+        assert_eq!(
+            titles(&m),
+            [
+                "1.0.0", "M3", "Early", "beta", "Same", "Later", "Alpha", "Zeta"
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_versioned_milestone_the_first_plain_one_with_open_issues_is_current() {
+        let m = parse_milestones(
+            r#"[{"number":1,"title":"Backlog","open_issues":3,"closed_issues":0},
+                {"number":2,"title":"Sprint A","due_on":"2026-12-01T08:00:00Z","open_issues":0,"closed_issues":2},
+                {"number":3,"title":"Sprint B","due_on":"2026-12-15T08:00:00Z","open_issues":1,"closed_issues":0}]"#,
+        )
+        .unwrap();
+        assert_eq!(titles(&m), ["Sprint A", "Sprint B", "Backlog"]);
+        let current: Vec<&str> = m
+            .iter()
+            .filter(|m| m.current)
+            .map(|m| m.title.as_str())
+            .collect();
+        assert_eq!(current, ["Sprint B"]);
     }
 
     #[test]

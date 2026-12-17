@@ -22,6 +22,21 @@
   </hx-field>
 </ng-template>
 
+<ng-template #needsYouLabelsField>
+  <hx-field
+    label="Needs-you labels"
+    hint="Issue labels the Runs view shows as needs you, comma-separated; the default is needs-decision, interactive, release-test."
+  >
+    <input
+      hx-input
+      size="small"
+      class="needs-you-labels"
+      [value]="needsYouLabelsText()"
+      (change)="setNeedsYouLabels($event)"
+    />
+  </hx-field>
+</ng-template>
+
 <ng-template #worktreeLimitField>
   <hx-field label="Agents started without asking, at once per starting agent">
     <input
