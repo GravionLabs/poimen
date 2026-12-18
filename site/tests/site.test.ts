@@ -151,7 +151,7 @@ describe("the built site", () => {
 
   it("shows the hero and the feature cards, each leading to a page", () => {
     const home = read("index.html");
-    expect(home).toContain("A desktop window for your terminal agents");
+    expect(home).toContain("One window for all your AI coding agents");
     const links = [...home.matchAll(/<a class="VPFeature" href="\/poimen\/([^"#]+)"/g)];
     expect(links.length).toBeGreaterThan(8);
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
