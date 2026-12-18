@@ -1,0 +1,220 @@
+{
+  "theme": "dark",
+  "colorSchema": { "light": "one-light", "dark": "dracula" },
+  "shortcuts": { "toggleSidebar": "Ctrl+Alt+B", "refresh": "" },
+  "ui": { "fontFamily": "Inter", "fontSize": 15 },
+  "terminal": {
+    "fontFamily": "Fira Code",
+    "fontSize": 17,
+    "scrollback": 5000,
+    "autoControl": false,
+    "ghostty": true,
+    "kitty": true
+  },
+  "sidebar": {
+    "rows": {
+      "workspace": [["name", { "token": "pr", "bold": true, "dim": true }]],
+      "agent": [["state_icon", "name"]],
+      "terminal": [["name"]]
+    },
+    "sort": "attention",
+    "groupWorktrees": false,
+    "showBaseBranch": true
+  },
+  "explorer": { "roots": ["~/Source", "/srv"], "showHidden": true },
+  "paneEditor": { "placement": "same-group" },
+  "fileLinks": { "open": "pane-editor" },
+  "editor": ["code", "--wait"],
+  "console": {
+    "prefix": "C-a",
+    "keys": { "detach": "q", "sidebar": "f", "palette": "m" }
+  },
+  "spaces": {
+    "layout": {
+      "panes": [
+        { "name": "agent", "command": "claude" },
+        { "name": "tests", "command": "cargo watch", "split": { "direction": "right", "ratio": 0.6 } },
+        { "name": "shell", "split": { "from": "agent", "direction": "down", "ratio": 0.7 } }
+      ]
+    },
+    "board": {
+      "lanes": [
+        { "id": "next", "name": "Next up", "color": "#336699", "start": true },
+        { "id": "review", "name": "In review", "suggest": "pr_open" },
+        { "id": "draft", "name": "Drafts", "suggest": "pr_draft" },
+        { "id": "shipped", "name": "Shipped", "suggest": "pr_merged" }
+      ]
+    }
+  },
+  "layouts": [
+    {
+      "name": "review",
+      "tabs": [
+        {
+          "name": "code",
+          "root": {
+            "kind": "split",
+            "direction": "down",
+            "ratio": 0.7,
+            "children": [
+              { "kind": "terminal", "name": "agent", "command": "claude", "cwd": "src" },
+              { "kind": "terminal", "name": "shell" }
+            ]
+          }
+        },
+        {
+          "name": "logs",
+          "command": "tail -f app.log",
+          "cwd": "log",
+          "place": { "direction": "right", "ratio": 0.3, "of": "code" },
+          "children": [{ "name": "errors" }]
+        }
+      ]
+    }
+  ],
+  "spaceTemplates": [
+    {
+      "name": "github",
+      "match": { "dir": "~/Source/demo", "remote": { "provider": "github", "owner": "acme" } },
+      "agent": "copilot",
+      "model": "auto",
+      "layout": "review"
+    },
+    {
+      "name": "azure",
+      "match": { "remote": { "provider": "azure-devops", "organization": "acme", "project": "Web" } },
+      "agent": "claude",
+      "layout": { "panes": [{ "name": "main", "command": "nvim" }] }
+    }
+  ],
+  "tasks": {
+    "worktreeDir": "../wt/{nr}",
+    "modes": [
+      {
+        "name": "agent",
+        "harness": "aider",
+        "model": "large",
+        "prompt": "Fix #{nr}",
+        "branch": "work/{nr}",
+        "cleanup": ["echo", "{branch}"],
+        "sandbox": "offline"
+      },
+      { "name": "nightly", "worktree": false, "command": ["make", "nightly"] }
+    ]
+  },
+  "triggers": {
+    "paused": true,
+    "maxRunsPerDay": 5,
+    "disabledScripts": { "~/Source/demo": [".agents/scripts/nightly.md"] }
+  },
+  "schedules": [
+    {
+      "cron": "0 3 * * 1",
+      "timezone": "Europe/Berlin",
+      "dir": "~/Source/demo",
+      "mode": "nightly",
+      "precheck": ["git", "fetch"],
+      "enabled": false
+    }
+  ],
+  "harnesses": {
+    "aider": {
+      "command": ["aider", "--no-auto-commits"],
+      "modelArgs": ["--model", "{model}"],
+      "promptArgs": ["--message", "{prompt}"],
+      "addDirArgs": ["--read={dir}"],
+      "models": ["large", "small"],
+      "defaultModel": "small",
+      "exitInput": "/quit",
+      "interruptInput": "\u001b",
+      "resumeArgs": ["--restore", "{session}"],
+      "printArgs": ["--print", "{prompt}"],
+      "slashSkills": true,
+      "skillsDir": "~/.aider/skills",
+      "accountEnv": "AIDER_HOME"
+    }
+  },
+  "accounts": {
+    "claude": [{ "name": "work", "dir": "~/.claude-work" }]
+  },
+  "github": {
+    "hosts": ["github.acme.example"],
+    "agentActions": [
+      {
+        "id": "triage",
+        "label": "Triage",
+        "on": "issue",
+        "when": { "level": ["pbi"], "label": ["needs-triage"], "noChildren": true, "state": ["open"] },
+        "prompt": "Triage #{nr}",
+        "run": "worktree",
+        "harness": "aider",
+        "model": "large",
+        "batch": "once"
+      },
+      {
+        "id": "rescue",
+        "on": "pr",
+        "when": { "checks": "failed", "conflicting": true, "review": "CHANGES_REQUESTED" },
+        "prompt": "Rescue #{nr}, logs in {log}",
+        "run": "ask"
+      }
+    ]
+  },
+  "reposDir": "~/code/{owner}/{repo}",
+  "sourceRoots": [
+    { "path": "~/work", "provider": "azure-devops", "url": "https://dev.azure.com/acme/Web" }
+  ],
+  "repoGroups": [{ "name": "product", "repos": ["acme/app", "acme/site"] }],
+  "machines": [
+    {
+      "name": "build",
+      "ssh": "dev@build.example",
+      "reposDir": "~/repos/{owner}/{repo}",
+      "serverPath": "$HOME/.local/bin/poimen-server"
+    }
+  ],
+  "relay": { "url": "wss://relay.example" },
+  "trustedProjects": { "~/Source/demo": "9f86d081884c7d65" },
+  "trustedScripts": {
+    "~/Source/demo": {
+      ".agents/scripts/nightly.md": { "sha256": "60303ae22b998861", "schedule": true },
+      ".agents/scripts/check.md": "fd61a03af4f77d87"
+    }
+  },
+  "snippets": [
+    { "label": "deliver", "text": "/deliver 1", "enter": false, "target": "agent" }
+  ],
+  "sounds": { "blocked": true, "done": "~/sounds/done.wav" },
+  "notify": {
+    "timeoutSeconds": 30,
+    "blocked": { "command": ["ntfy", "publish", "topic", "{text}"] },
+    "done": { "url": "https://ntfy.example/done" }
+  },
+  "usage": { "claude": false },
+  "palette": {
+    "sources": { "scripts": false, "skills": false },
+    "hidden": { "~/Source/demo": [{ "source": "npm", "name": "build" }] }
+  },
+  "repoColors": { "~/Source/demo/.git": "teal" },
+  "pinnedScripts": { "~/Source/demo": ["nightly", "check"] },
+  "terminalHistory": { "enabled": false, "perTerminalMiB": 4, "totalMiB": 64 },
+  "terminalPriority": "normal",
+  "sandbox": { "profile": "worktree", "hosts": ["artifacts.acme.example", "*.acme.dev"] },
+  "agents": {
+    "claude": { "classicRenderer": true },
+    "silentAfter": 25,
+    "keepAwake": true,
+    "hibernateAfter": 45,
+    "removeFinishedWorktrees": false,
+    "worktreeStarts": "allow",
+    "worktreeStartLimit": 7,
+    "crossSpaceStarts": "allow"
+  },
+  "limits": {
+    "startGate": { "fiveHour": 70, "sevenDay": 75 },
+    "pause": { "enabled": true, "fiveHour": 91, "sevenDay": 96 },
+    "signal": { "enabled": true, "fiveHour": 97, "sevenDay": 97 },
+    "budgets": [{ "provider": "anthropic", "amount": 50, "period": "month" }]
+  },
+  "mcp": { "skills": true }
+}
