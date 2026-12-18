@@ -58,10 +58,18 @@ pub(crate) struct CpuRecord {
 }
 
 impl CpuRecord {
-    /// Whether the last reading is at most [`MAX_AGE`] old at `now`.
+    /// The reading a read at `now` is compared with: the newest at least [`MIN_INTERVAL`] old.
+    fn base(&self, now: Instant) -> Option<&Reading> {
+        [&self.last, &self.previous]
+            .into_iter()
+            .flatten()
+            .find(|r| now.saturating_duration_since(r.at) >= MIN_INTERVAL)
+    }
+
+    /// Whether the reading [`CpuRecord::loads`] would compare with at `now` is less than
+    /// [`MAX_AGE`] old.
     pub fn is_recent(&self, now: Instant) -> bool {
-        self.last
-            .as_ref()
+        self.base(now)
             .is_some_and(|r| now.saturating_duration_since(r.at) < MAX_AGE)
     }
 
@@ -70,6 +78,10 @@ impl CpuRecord {
     /// reading (or one whose time went down: the pid was reused) counts with all its CPU time.
     /// `None` without such a reading. The read becomes the last one unless it follows the last
     /// one too closely.
+    ///
+    /// The caller holds the cache lock from before the read to this call, and `now` is when the
+    /// read started: rows recorded after those of a later read would have CPU times below the
+    /// base and count with their whole lifetime.
     pub fn loads(
         &mut self,
         now: Instant,
@@ -77,11 +89,7 @@ impl CpuRecord {
     ) -> Option<Loads> {
         let seconds: HashMap<u32, f64> = cpu.into_iter().collect();
         let apart = |r: &Reading| now.saturating_duration_since(r.at) >= MIN_INTERVAL;
-        let base = [&self.last, &self.previous]
-            .into_iter()
-            .flatten()
-            .find(|r| apart(r));
-        let loads = base.map(|base| {
+        let loads = self.base(now).map(|base| {
             let interval = now.saturating_duration_since(base.at).as_secs_f64();
             seconds
                 .iter()
@@ -102,9 +110,14 @@ impl CpuRecord {
 /// The highest load there is: every logical core busy, in percent of one core.
 pub(crate) fn max_load() -> f64 {
     static CORES: OnceLock<u32> = OnceLock::new();
+    // `available_parallelism` follows the server's own affinity and quota, not the machine's.
     let cores = *CORES.get_or_init(|| {
-        std::thread::available_parallelism()
-            .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX))
+        getconf("_NPROCESSORS_ONLN")
+            .filter(|n| *n > 0)
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX))
+            })
     });
     f64::from(cores) * 100.0
 }
@@ -180,8 +193,9 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
     shared.expire_tokens();
     let mut events = Vec::new();
     let terminals: Vec<Terminal> = {
-        let inner = lock(&shared.inner);
+        // Before `inner`: another reader holds this lock while its `ps` runs.
         let mut cache = lock(&shared.processes);
+        let inner = lock(&shared.inner);
         cache.table(Instant::now(), read_table);
         let running: Vec<(&str, u32)> = inner
             .terminals
@@ -278,14 +292,19 @@ pub(crate) fn cpu_seconds_in(proc: &Path, pid: u32, ticks: f64) -> Option<f64> {
 fn clock_ticks() -> f64 {
     static TICKS: OnceLock<f64> = OnceLock::new();
     *TICKS.get_or_init(|| {
-        gui_path::command("getconf")
-            .arg("CLK_TCK")
-            .output()
-            .ok()
-            .and_then(|out| String::from_utf8_lossy(&out.stdout).trim().parse().ok())
-            .filter(|t: &f64| *t > 0.0)
-            .unwrap_or(100.0)
+        getconf("CLK_TCK")
+            .filter(|t| *t > 0)
+            .map_or(100.0, f64::from)
     })
+}
+
+/// The number `getconf <name>` prints; `None` on Windows and where it fails.
+fn getconf(name: &str) -> Option<u32> {
+    if cfg!(windows) {
+        return None;
+    }
+    let out = gui_path::command("getconf").arg(name).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
 /// The `time` of `ps`, `[[dd-]hh:]mm:ss[.cc]` (macOS gives hundredths, minutes past 59), in

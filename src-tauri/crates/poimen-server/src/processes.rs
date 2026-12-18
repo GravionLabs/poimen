@@ -58,27 +58,31 @@ pub(crate) fn read_loads(cache: &Mutex<Cache>) -> Option<(HashMap<u32, Row>, Loa
 }
 
 /// [`read_loads`] with its clock, table and pause: a second read after `wait` when the record is
-/// missing or older than [`crate::memory::MAX_AGE`], or gives no loads yet.
+/// missing or older than [`crate::memory::MAX_AGE`], or gives no loads yet. The cache is locked
+/// over each read and its record, not over the pause.
 pub(crate) fn measure(
     cache: &Mutex<Cache>,
     now: impl Fn() -> Instant,
     mut read: impl FnMut() -> Option<HashMap<u32, Row>>,
     wait: impl FnOnce(),
 ) -> Option<(HashMap<u32, Row>, Loads)> {
-    let take = |rows: &HashMap<u32, Row>| {
+    // The rows, their loads and whether those are against a recent reading.
+    let mut take = || {
+        let mut cache = lock(cache);
+        let at = now();
+        let recent = cache.cpu.is_recent(at);
+        let rows = read()?;
         let cpu = rows.iter().map(|(pid, row)| (*pid, row.proc.cpu_seconds));
-        lock(cache).cpu.loads(now(), cpu)
+        let loads = cache.cpu.loads(at, cpu);
+        Some((rows, loads, recent))
     };
-    let recent = lock(cache).cpu.is_recent(now());
-    let rows = read()?;
-    let first = take(&rows);
-    if let Some(loads) = first.filter(|_| recent) {
+    let (rows, loads, recent) = take()?;
+    if let Some(loads) = loads.filter(|_| recent) {
         return Some((rows, loads));
     }
     wait();
-    let rows = read()?;
-    let loads = take(&rows).unwrap_or_default();
-    Some((rows, loads))
+    let (rows, loads, _) = take()?;
+    Some((rows, loads.unwrap_or_default()))
 }
 
 /// The processes of `root`'s tree, `root` first; the memory from `pss` where it gives a value,
@@ -111,8 +115,18 @@ pub(crate) fn list(
         .collect()
 }
 
-/// Runs `ps` and parses it; `None` when it is missing or fails.
+/// The rows of [`ps_rows`] with the CPU time of `/proc` where there is one.
 pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
+    let mut rows = ps_rows()?;
+    for (pid, row) in &mut rows {
+        row.proc.cpu_seconds = read_cpu_seconds(*pid).unwrap_or(row.proc.cpu_seconds);
+    }
+    Some(rows)
+}
+
+/// Runs `ps` and parses it; `None` when it is missing or fails. For callers without a use for
+/// the CPU time.
+pub(crate) fn ps_rows() -> Option<HashMap<u32, Row>> {
     if cfg!(windows) {
         return None;
     }
@@ -120,13 +134,9 @@ pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
         .args(["-A", "-o", "pid=,ppid=,rss=,time=,comm="])
         .output()
         .ok()?;
-    out.status.success().then(|| {
-        let mut rows = parse(&String::from_utf8_lossy(&out.stdout));
-        for (pid, row) in &mut rows {
-            row.proc.cpu_seconds = read_cpu_seconds(*pid).unwrap_or(row.proc.cpu_seconds);
-        }
-        rows
-    })
+    out.status
+        .success()
+        .then(|| parse(&String::from_utf8_lossy(&out.stdout)))
 }
 
 /// Parses `pid ppid rss time comm` lines as [`crate::memory::parse`] does, the command being the

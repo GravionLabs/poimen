@@ -1,4 +1,5 @@
 use super::*;
+use crate::lock;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -114,4 +115,56 @@ fn a_request_without_a_recent_record_reads_twice() {
     // An old one: two reads again.
     clock.set(clock.get() + crate::memory::MAX_AGE);
     assert_eq!(request(&["0:09", "0:09"]), (0.0, 2, 1));
+}
+
+/// Rows of one process (pid 10) with this CPU time.
+fn zsh(time: &str) -> HashMap<u32, Row> {
+    parse(&format!("10 1 200 {time} zsh\n"))
+}
+
+#[test]
+fn no_other_reader_records_between_a_read_and_its_record() {
+    let cache: Mutex<Cache> = Mutex::default();
+    let clock = Cell::new(Instant::now());
+    let seconds = |s| clock.get() + Duration::from_secs(s);
+    lock(&cache).cpu.loads(clock.get(), [(10, 100.0)]);
+    clock.set(seconds(10));
+    let got = measure(
+        &cache,
+        || clock.get(),
+        || {
+            // Another reader records a newer table whenever the cache lets it, and this read
+            // ends a second later.
+            if let Ok(mut other) = cache.try_lock() {
+                clock.set(seconds(1));
+                other.cpu.loads(clock.get(), [(10, 106.0)]);
+                clock.set(seconds(1));
+            }
+            Some(zsh("1:45"))
+        },
+        || panic!("the record is recent"),
+    );
+    // 5 s of CPU in 10 s, not the 105 s of the process's lifetime.
+    assert_eq!(got.unwrap().1[&10].round(), 50.0);
+}
+
+#[test]
+fn an_old_reading_behind_a_just_taken_one_is_not_recent() {
+    let cache: Mutex<Cache> = Mutex::default();
+    let clock = Cell::new(Instant::now());
+    lock(&cache).cpu.loads(clock.get(), [(10, 0.0)]);
+    clock.set(clock.get() + Duration::from_secs(3600));
+    lock(&cache).cpu.loads(clock.get(), [(10, 36.0)]);
+    clock.set(clock.get() + Duration::from_millis(1));
+    let mut waits = 0;
+    let got = measure(
+        &cache,
+        || clock.get(),
+        || Some(zsh("0:36")),
+        || {
+            waits += 1;
+            clock.set(clock.get() + MIN_INTERVAL);
+        },
+    );
+    assert_eq!((got.unwrap().1[&10].round(), waits), (0.0, 1));
 }
