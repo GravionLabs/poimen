@@ -355,6 +355,20 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-github-hosts",
+    run: async (page) => {
+      await ready(page);
+      await button(page, "Settings").click();
+      await page.getByText("Agents", { exact: true }).first().click();
+      await page.waitForFunction(
+        () => document.querySelector("input.github-hosts")?.value === "ghe.example.com",
+      );
+      await page
+        .getByLabel("GitHub hosts")
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    },
+  },
+  {
     name: "settings-transfer",
     run: async (page) => {
       await ready(page);
