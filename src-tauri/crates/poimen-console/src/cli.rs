@@ -62,7 +62,8 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       prompt_agent, wait_agent, report_done
   integration install|uninstall|status claude|copilot|gemini|codex|opencode [--settings <path>]
                                       the agent's status hooks and its `poimen mcp` entry
-  doctor [--json] [--bundle <file>]   checks console, server, PTY host, state, agent hooks, tools;
+  doctor [--json] [--bundle <file>]   checks console, server, PTY host, state, agent hooks, tools,
+                                      sandbox dependencies;
                                       --bundle writes a local diagnostics file (never uploaded)
   skills list [--json]                the agent guides compiled into this binary
   skills get <topic> [--reference <name>] [--full] [--json]

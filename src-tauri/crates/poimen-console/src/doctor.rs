@@ -5,6 +5,7 @@
 
 pub mod bundle;
 pub mod collect;
+pub mod sandbox;
 
 use serde_json::{Value, json};
 
@@ -160,6 +161,7 @@ pub struct Inputs {
     pub state: StateProbe,
     pub agents: Vec<AgentProbe>,
     pub tools: Vec<ToolProbe>,
+    pub sandbox: sandbox::Probe,
 }
 
 fn check(id: &str, status: Status, detail: impl Into<String>) -> Check {
@@ -215,6 +217,7 @@ pub fn report(i: &Inputs, paths: bool) -> Report {
             ),
         }
     }));
+    checks.extend(sandbox::checks(&i.sandbox, paths));
     Report { checks }
 }
 
@@ -375,6 +378,7 @@ mod tests {
                     found: true,
                 },
             ],
+            sandbox: sandbox::Probe::Unsupported,
         }
     }
 

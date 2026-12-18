@@ -396,6 +396,7 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
         console: std::env::current_exe().ok(),
         path: path.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
+        os: std::env::consts::OS,
     };
     let inputs = collect::collect(&env, &collect::SystemRunner { path });
     let report = doctor::report(&inputs, true);
