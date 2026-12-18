@@ -221,7 +221,7 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 
 <Screenshot src="settings-phones-dark.png" light="settings-phones-light.png" alt="Settings, Backend, Phones: the relay URL, the Pair a phone button and one paired phone with its approvals switch and a Revoke button" caption="Settings > Backend > Phones: the relay, pairing and the paired phones of this computer (demo data)." />
 
-A phone with the poimen app reaches the server of this computer through a relay you host; the relay sees only encrypted traffic. Pairing and the list are for this computer only.
+A phone with the poimen app reaches the server of this computer through a relay you host; the relay sees only encrypted traffic. Pairing and the list are for this computer only. How to run the relay and give the server its access token: [Phone and relay](/guide/phone).
 
 1. Enter the address of your relay in **Relay URL** (`wss://relay.example.com`). It is stored as `relay.url` in `config.json`.
 2. Click **Pair a phone**. A QR code appears; scan it with the poimen app on the phone. The code works once and expires after the countdown; **New code** makes another.
