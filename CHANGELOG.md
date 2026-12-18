@@ -5,11 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.74.0] — 2026-12-18
+
+### Features
+- **settings**: Low CPU share switch on the settings page and in the guide (#2230) (#2237)
+- **server**: Terminals at a lower priority on macOS and Windows (#2229) (#2240)
+- **settings**: Sandbox profile in settings, task modes and agent scripts (#2164) (#2242)
+- **runs**: Denied hosts of a sandboxed agent as run events (#2165) (#2238)
+
+
 ## [0.73.0] — 2026-12-18
 
 ### Documentation
 - **site**: Show the app tour video large below the home hero (#2231) (#2233)
 - **guide**: Check the guide and screenshots against the gh-aw Feature (#2172) (#2234)
+- Update CHANGELOG.md for v0.73.0 [skip ci]
 
 
 ### Features
