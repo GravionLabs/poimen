@@ -124,6 +124,11 @@ fn the_offer_names_the_relay_the_server_key_and_five_minutes() {
     assert_eq!(parsed.offer_id, answer.offer_id);
     assert_eq!(parsed.relay_url, "wss://relay.example");
     assert_eq!(answer.relay_url, "wss://relay.example");
+    assert_eq!(
+        answer.machine_id,
+        running.devices.relay_machine_id().unwrap()
+    );
+    assert_eq!(parsed.machine_id, answer.machine_id);
     assert_eq!(parsed.expires_at, answer.expires_at);
     assert_eq!(
         parsed.server_key.to_base64(),

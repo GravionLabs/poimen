@@ -19,7 +19,7 @@ use poimen_protocol::{
 use serde_json::json;
 
 use super::{DeviceLink, write_failed};
-use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed};
+use crate::{ApiResult, Shared, lock, not_found, now_millis, parsed, relay_client};
 
 /// The open offers and the devices that ran a handshake and wait for the user.
 #[derive(Default)]
@@ -110,7 +110,12 @@ fn start(shared: &Shared, p: &DevicePairStart) -> ApiResult {
     let now = now_millis();
     drop_ended(shared, now);
     let offer = lock(&shared.devices.pairing.offers)
-        .issue(relay_url, key.public(), now)
+        .issue(
+            relay_url,
+            &relay_client::machine_id(&key),
+            key.public(),
+            now,
+        )
         .map_err(|e| (ErrorCode::Internal, format!("no offer: {e}")))?;
     // The URI holds the secret: it goes to the answer only, never to the log.
     shared.log(
@@ -121,6 +126,7 @@ fn start(shared: &Shared, p: &DevicePairStart) -> ApiResult {
         uri: offer.to_uri(),
         offer_id: offer.offer_id,
         relay_url: offer.relay_url,
+        machine_id: offer.machine_id,
         server_public_key: offer.server_key.to_base64(),
         expires_at: offer.expires_at,
     }))
@@ -186,11 +192,24 @@ impl DeviceLink {
         &self,
         stream: &mut S,
     ) -> Result<PairingRequest, PairingError> {
+        self.accept_pairing_of(None, stream)
+    }
+
+    /// [`DeviceLink::accept_pairing`] for the offer `expected` names (the one of a pairing
+    /// stream); a handshake that names another offer is refused and takes none.
+    pub(crate) fn accept_pairing_of<S: Read + Write>(
+        &self,
+        expected: Option<&str>,
+        stream: &mut S,
+    ) -> Result<PairingRequest, PairingError> {
         let shared = &self.shared;
         let key = shared.devices.server_key()?;
         let book = &shared.devices.pairing.offers;
         let mut until = 0;
         let result = pair_as_server(stream, &key, |id| {
+            if expected.is_some_and(|expected| expected != id) {
+                return None;
+            }
             let mut book = lock(book);
             until = book.expires_at(id).unwrap_or(0);
             book.take(id, now_millis())
