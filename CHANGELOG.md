@@ -5,10 +5,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.69.0] — 2026-12-18
+
+### Bug Fixes
+- The CPU load of a terminal shows far above 100 % for short-lived processes (#2190) (#2196)
+
+
+### Documentation
+- **guide**: The agent sandbox, marked experimental (#2167) (#2197)
+- **site**: Mark the organization build as experimental (#2207) (#2210)
+- **site**: Home page with six cards, tabs and the download at the end (#2208) (#2211)
+
+
+### Features
+- **scripts**: Gh-aw schedules through the scheduler (#1890) (#2198)
+- **console**: Poimen doctor checks the sandbox dependencies (#2166) (#2199)
+
+
 ## [0.68.3] — 2026-12-18
 
 ### Bug Fixes
 - **site**: The video setup takes the newest release whose assets are uploaded (#2192)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.68.3 [skip ci]
 
 
 ## [0.68.2] — 2026-12-18
