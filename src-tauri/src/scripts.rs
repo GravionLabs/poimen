@@ -67,6 +67,10 @@ pub struct ScriptRow {
     /// (`triggers.workflowSandbox`, ADR 0044).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<String>,
+    /// The `sandbox` of the frontmatter as written (ADR 0044), for the settings page; a gh-aw
+    /// workflow's key is gh-aw's, not ours.
+    #[serde(skip)]
+    pub declared_sandbox: Option<String>,
     /// Why the workflow does not run on an issue; `None` when it can.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue_refusal: Option<String>,
@@ -135,6 +139,7 @@ fn row(entry: Entry) -> ScriptRow {
     let mut inputs = Vec::new();
     let (mut uses_file, mut uses_selection) = (false, false);
     let mut dropped_tools = Vec::new();
+    let mut declared_sandbox = None;
     let (file, description, harness, triggers, errors) = match entry.script {
         Ok(mut s) => {
             schedule::with_gh_aw_triggers(&mut s);
@@ -176,6 +181,8 @@ fn row(entry: Entry) -> ScriptRow {
             uses_file = used.contains(&"file");
             uses_selection = used.contains(&"selection");
             needs_event = used.iter().any(|p| expand::EVENT_EXPRESSIONS.contains(p));
+            declared_sandbox = (s.extra.get("sandbox").filter(|_| !is_gh_aw))
+                .map(|v| v.as_str().unwrap_or("?").to_owned());
             if is_gh_aw {
                 issue_refusal = run::event::refusal(&s.prompt, ScriptEventKind::Issue);
                 pull_refusal = run::event::refusal(&s.prompt, ScriptEventKind::PullRequest);
@@ -221,6 +228,7 @@ fn row(entry: Entry) -> ScriptRow {
         notices,
         needs_event,
         sandbox: None,
+        declared_sandbox,
         issue_refusal,
         pull_refusal,
     }

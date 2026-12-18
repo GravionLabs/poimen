@@ -16,6 +16,10 @@ import { SettingsImportPanel } from "./settings-import-panel";
 import { ShortcutsEditor } from "./shortcuts-editor";
 import { NotificationsPage } from "./notifications-page";
 import { RepoGroupsEditor } from "./repo-groups-editor";
+import { SandboxHostsPage } from "./sandbox-hosts-page";
+import { SandboxProfilesPage } from "./sandbox-profiles-page";
+import { SandboxSettings } from "./sandbox-settings";
+import { SandboxSetupPage } from "./sandbox-setup-page";
 import { SourceRootsEditor } from "./source-roots-editor";
 import { SnippetsEditor } from "./snippets-editor";
 import { SpaceTemplatesEditor } from "./space-templates-editor";
@@ -42,6 +46,10 @@ export const EDITORS: [Type<unknown>, string][] = [
   [AccountsEditor, "accounts-editor"],
   [DevicesSettings, "devices-settings"],
   [ShortcutsEditor, "shortcuts-editor"],
+  [SandboxSettings, "sandbox-settings"],
+  [SandboxSetupPage, "sandbox-setup-page"],
+  [SandboxProfilesPage, "sandbox-profiles-page"],
+  [SandboxHostsPage, "sandbox-hosts-page"],
 ];
 
 /** The switch of the toggle item labelled `label`. */

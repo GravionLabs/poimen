@@ -198,6 +198,25 @@ pub fn set_sandbox(profile: String, hosts: Vec<String>) -> Result<(), String> {
     save_sandbox(&home, &profile, &hosts)
 }
 
+/// Writes only one entry of `triggers.workflowSandbox` (ADR 0044).
+#[tauri::command]
+pub fn set_workflow_sandbox(root: String, path: String, profile: String) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    save_workflow_sandbox(&home, &root, &path, &profile)
+}
+
+/// Writes the profile of a triggered workflow below `home`.
+pub fn save_workflow_sandbox(
+    home: &Path,
+    root: &str,
+    path: &str,
+    profile: &str,
+) -> Result<(), String> {
+    poimen_core::settings::save_with(home, |text| {
+        poimen_core::schedules::set_workflow_sandbox_text(text, Some(home), root, path, profile)
+    })
+}
+
 /// Writes `sandbox` below `home`, like `save_theme`.
 pub fn save_sandbox(home: &Path, profile: &str, hosts: &[String]) -> Result<(), String> {
     let mut warnings = Vec::new();

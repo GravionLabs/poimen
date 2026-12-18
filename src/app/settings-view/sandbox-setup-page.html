@@ -1,0 +1,47 @@
+<div>
+  <hx-tag severity="secondary">experimental</hx-tag>
+</div>
+@if (unavailable()) {
+  <hx-message severity="info" size="small">The sandbox is not available on Windows.</hx-message>
+}
+<ul class="rows" aria-label="srt per computer">
+  <li class="row-item">
+    <span class="name">This computer</span>
+    <app-sandbox-status />
+  </li>
+  @for (m of machines.machines(); track m.name) {
+    <li class="row-item">
+      <span class="name">{{ m.name }}</span>
+      @if (m.state === "connected") {
+        <app-sandbox-status [machine]="m.name" />
+      } @else {
+        <span class="detail">Sandbox: not checked, the machine is not connected</span>
+      }
+    </li>
+  }
+</ul>
+@if (checks().length) {
+  <h3>Checks of this computer</h3>
+  <ul aria-label="Sandbox checks">
+    @for (check of checks(); track check.id) {
+      <li>
+        <hx-tag [severity]="check.ok ? 'success' : 'warn'">{{
+          check.ok ? "ok" : "warning"
+        }}</hx-tag>
+        {{ check.id }} <span class="detail">{{ check.detail }}</span>
+      </li>
+    }
+  </ul>
+}
+<button
+  type="button"
+  hx-button
+  size="small"
+  variant="text"
+  severity="secondary"
+  class="guide"
+  (click)="openGuide()"
+>
+  Open the sandbox guide
+</button>
+<app-sandbox-setup-dialog />

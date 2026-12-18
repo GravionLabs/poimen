@@ -20,13 +20,13 @@ An agent runs with your rights. Every `npm install`, build script, MCP server an
 
 There are three places:
 
-- **Settings**: your default profile (**Default sandbox profile**), `none` unless you change it.
+- **Settings**: your default profile (**Default sandbox profile** under **Settings > Sandbox > Profiles**), `none` unless you change it.
 - **A task mode** (`tasks.modes[]`, see [Tasks and schedules](/guide/settings#tasks-and-schedules)): `sandbox` set to `none`, `worktree` or `offline`.
 - **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values. A GitHub Agentic Workflow is not one: its `sandbox` key is gh-aw's and poimen does not read it (see [Triggered GitHub workflows](#triggered-github-workflows)).
 
 A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The same holds for the `sandbox:` of a script that belongs to a repository; only a script of your own can loosen your default. An agent that a sandboxed agent starts is never looser than its starter. The tab head and the space card of a running agent show its profile.
 
-The setting is under **Settings > Backend > Agents**, with the checks of `poimen doctor` for this computer. For an agent on a [remote machine](/guide/remote-machines), the app passes this computer's default and hosts; scripts and schedules the machine's server starts on its own use that machine's settings file.
+**Settings > Sandbox > Profiles** also lists the task modes and agent scripts that set a profile, each with its source (your config, your script, a project file or a project script), and sets the profile of [triggered GitHub workflows](#triggered-github-workflows). For an agent on a [remote machine](/guide/remote-machines), the app passes this computer's default and hosts; scripts and schedules the machine's server starts on its own use that machine's settings file.
 
 poimen starts a sandboxed agent by typing `"$POIMEN_SERVER" sandbox-run … -- <command>` into its terminal, so it needs a POSIX shell (bash, zsh, fish). A terminal opened before an update of poimen has no `POIMEN_SERVER`: the line fails and the agent does not start. Open a new terminal. A sandboxed agent is not [hibernated](/guide/agents), and after a restart of the machine its terminal stays read-only history.
 
@@ -60,7 +60,7 @@ After a restart of the machine, the terminal of a sandboxed run stays read-only 
 
 ## Your own hosts
 
-Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or in **Your own hosts** under **Settings > Backend > Agents** (comma-separated, `sandbox.hosts`) on the machine the agent runs on.
+Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or under **Settings > Sandbox > Hosts** (`sandbox.hosts`), one entry at a time, on the machine the agent runs on. That page also lists the hosts refused recently.
 
 ```json
 { "sandbox": { "hosts": ["git.example.com", "*.artifactory.example.com"] } }
@@ -94,7 +94,9 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 
 The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine.
 
-In the app, the **Machines** settings page shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing or has another version. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+In the app, **Settings > Sandbox > Setup** shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing and **Update sandbox** when it has another version; it also shows the checks of `poimen doctor` for this computer. The **Machines** page shows the state and links there. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+
+<Screenshot src="settings-sandbox-dark.png" light="settings-sandbox-light.png" alt="Settings, Sandbox, Setup: the srt state of this computer and of each machine, and the sandbox checks of this computer" caption="Settings > Sandbox > Setup: srt per computer and the checks of this one (demo data)." />
 
 In a terminal:
 

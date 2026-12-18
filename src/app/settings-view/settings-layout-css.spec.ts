@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TemplateRef } from "@angular/core";
 import { describe, expect, it } from "vitest";
+import { sandboxPages, type SandboxTemplates } from "./sandbox-settings";
 import { backendPages, type BackendTemplates, type BackendValues } from "./backend-settings";
 import { generalPages, type GeneralValues } from "./general-settings";
 import { workspacePages, type WorkspaceToggles } from "./workspace-settings";
@@ -49,6 +50,7 @@ describe("settings page styles", () => {
       ...backendPages(() => ({}) as BackendTemplates, {
         writeError: () => null,
       } as unknown as BackendValues),
+      ...sandboxPages(() => ({}) as SandboxTemplates),
       ...generalPages(
         () => ({}) as TemplateRef<unknown>,
         {} as GeneralValues,
@@ -66,6 +68,7 @@ describe("settings page styles", () => {
       "schedules",
       "keyboard",
       "machines",
+      "sandbox-profiles",
     ]);
   });
 });

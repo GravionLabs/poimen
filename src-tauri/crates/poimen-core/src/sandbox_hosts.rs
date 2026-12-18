@@ -12,7 +12,8 @@ use crate::settings::{save_with, set_path_text};
 /// over a dotless one) and is neither an IP address nor under `localhost`.
 ///
 /// The only reader of the rules in Rust. `hostEntry` in `scripts/srt/denials.mjs` repeats them;
-/// `scripts/srt/host-entries.json` is the table of both.
+/// `checkHost` in `src/app/core/sandbox-hosts.ts` does too; `scripts/srt/host-entries.json` is the
+/// table of all three.
 pub fn valid_host(entry: &str) -> Result<String, String> {
     canonical(entry).ok_or_else(|| format!("not a host name: {entry:?}"))
 }

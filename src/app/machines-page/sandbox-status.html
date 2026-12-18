@@ -14,19 +14,25 @@
         <span class="detail">Sandbox: {{ s.reason }}</span>
       }
       @default {
-        <span class="detail">Sandbox: srt {{ s.version }} is not set up ({{ s.reason }})</span>
-        <button
-          type="button"
-          hx-button
-          size="small"
-          variant="outlined"
-          severity="secondary"
-          class="set-up"
-          [attr.aria-label]="'Set up sandbox on ' + label()"
-          (click)="setUp()"
+        <span class="detail"
+          >Sandbox: srt {{ s.version }} is {{ s.outdated ? "out of date" : "not set up" }} ({{
+            s.reason
+          }})</span
         >
-          {{ name() ? "Set up sandbox…" : "Set up sandbox" }}
-        </button>
+        @if (canSetUp()) {
+          <button
+            type="button"
+            hx-button
+            size="small"
+            variant="outlined"
+            severity="secondary"
+            class="set-up"
+            [attr.aria-label]="(s.outdated ? 'Update sandbox on ' : 'Set up sandbox on ') + label()"
+            (click)="setUp()"
+          >
+            {{ s.outdated ? "Update sandbox" : "Set up sandbox" }}{{ name() ? "…" : "" }}
+          </button>
+        }
       }
     }
   }

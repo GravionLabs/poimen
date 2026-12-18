@@ -1,104 +1,99 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  OnInit,
-  computed,
+  DestroyRef,
   inject,
-  signal,
+  type TemplateRef,
+  ViewChild,
 } from "@angular/core";
-import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag } from "@gravionlabs/helix-ui";
-import { SandboxSetup, THIS_COMPUTER } from "../core/sandbox-setup";
-import { SettingsStore, type SandboxProfile } from "../core/settings";
-import { TauriBridge } from "../core/tauri";
-import { SandboxStatusLine } from "../machines-page/sandbox-status";
+import {
+  type HxSettingsGroup,
+  type HxSettingsPage,
+  HxSettingsRegistry,
+} from "@gravionlabs/helix-app";
+import { SandboxHostsPage } from "./sandbox-hosts-page";
+import { SandboxProfilesPage } from "./sandbox-profiles-page";
+import { SandboxSetupPage } from "./sandbox-setup-page";
 
-export const SANDBOX_GUIDE = "https://gravionlabs.github.io/poimen/guide/sandbox";
+export const SANDBOX_GROUP: HxSettingsGroup = {
+  id: "sandbox",
+  title: "Sandbox",
+  order: 250,
+};
 
-/** One check of `poimen doctor` (`sandbox_checks.rs`). */
-export interface SandboxCheck {
-  id: string;
-  ok: boolean;
-  detail: string;
+/** The templates of the pages. */
+export interface SandboxTemplates {
+  readonly setup: TemplateRef<unknown>;
+  readonly profiles: TemplateRef<unknown>;
+  readonly hosts: TemplateRef<unknown>;
+}
+
+/** The pages of the Sandbox group; the keywords are what the search finds of their templates. */
+export function sandboxPages(templates: () => SandboxTemplates): HxSettingsPage[] {
+  const pages: [keyof SandboxTemplates, string, boolean, readonly string[]][] = [
+    ["setup", "Setup", false, ["Sandbox", "srt", "Set up sandbox", "Update", "Sandbox checks"]],
+    [
+      "profiles",
+      "Profiles",
+      true,
+      ["Sandbox profile", "Default sandbox profile", "Task modes", "Agent scripts", "Workflows"],
+    ],
+    ["hosts", "Hosts", false, ["Sandbox hosts", "Your own hosts", "Refused", "Allow this host"]],
+  ];
+  return pages.map(([key, title, wide, keywords], order) => ({
+    id: `sandbox-${key}`,
+    group: SANDBOX_GROUP.id,
+    title,
+    order,
+    wide,
+    sections: () => [
+      {
+        id: `sandbox-${key}`,
+        items: [
+          {
+            id: `sandbox-${key}`,
+            kind: "custom",
+            label: "",
+            keywords,
+            get template() {
+              return templates()[key];
+            },
+          },
+        ],
+      },
+    ],
+  }));
 }
 
 /**
- * The sandbox settings (ADR 0044, experimental): the default profile, the user's own hosts and the
- * sandbox checks of `poimen doctor` for this computer. Unavailable on Windows.
+ * The Sandbox group of the settings view: registers its pages while it exists and holds their
+ * templates. Renders nothing itself.
  */
 @Component({
   selector: "app-sandbox-settings",
-  imports: [HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag, SandboxStatusLine],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SandboxHostsPage, SandboxProfilesPage, SandboxSetupPage],
   templateUrl: "./sandbox-settings.html",
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--h-space-2);
-    }
-    ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .check-detail {
-      opacity: 0.7;
-      overflow-wrap: anywhere;
-    }
-    .guide {
-      align-self: flex-start;
-    }
-  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SandboxSettingsSection implements OnInit {
-  private readonly store = inject(SettingsStore);
-  private readonly bridge = inject(TauriBridge);
-  private readonly setup = inject(SandboxSetup);
+export class SandboxSettings {
+  /** Static queries: helix reads the templates in the first change detection. */
+  @ViewChild("setupPage", { static: true }) private setupTemplate!: TemplateRef<unknown>;
+  @ViewChild("profilesPage", { static: true }) private profilesTemplate!: TemplateRef<unknown>;
+  @ViewChild("hostsPage", { static: true }) private hostsTemplate!: TemplateRef<unknown>;
 
-  protected readonly settings = this.store.settings;
-  protected readonly profiles = [
-    { label: "none: as you", value: "none" },
-    {
-      label: "worktree: writes in the worktree, listed hosts only",
-      value: "worktree",
-    },
-    { label: "offline: the harness API only", value: "offline" },
-  ];
-  protected readonly checks = signal<SandboxCheck[]>([]);
-  protected readonly unavailable = computed(
-    () => this.setup.entries()[THIS_COMPUTER]?.status?.state === "unsupported",
-  );
-
-  ngOnInit(): void {
-    void this.readChecks();
-  }
-
-  protected async readChecks(): Promise<void> {
-    try {
-      const checks = await this.bridge.invoke<SandboxCheck[]>("sandbox_checks");
-      this.checks.set(Array.isArray(checks) ? checks : []);
-    } catch {
-      this.checks.set([]);
-    }
-  }
-
-  protected setProfile(profile: unknown): void {
-    void this.store.setSandbox({
-      ...this.settings().sandbox,
-      profile: profile as SandboxProfile,
-    });
-  }
-
-  protected setHosts(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const hosts = input.value
-      .split(/[\s,]+/)
-      .map((h) => h.trim().toLowerCase())
-      .filter(Boolean);
-    void this.store.setSandbox({ ...this.settings().sandbox, hosts });
-  }
-
-  protected openGuide(): void {
-    void this.bridge.openUrl(SANDBOX_GUIDE);
+  constructor() {
+    const registry = inject(HxSettingsRegistry);
+    const pages = sandboxPages(() => ({
+      setup: this.setupTemplate,
+      profiles: this.profilesTemplate,
+      hosts: this.hostsTemplate,
+    }));
+    const undo = [
+      registry.registerGroup(SANDBOX_GROUP),
+      ...pages.map((page) => registry.registerPage(page)),
+    ];
+    inject(DestroyRef).onDestroy(() => undo.reverse().forEach((remove) => remove()));
+    // The block was a section of Backend > Agents.
+    registry.retire("sandbox", "sandbox-setup");
   }
 }
