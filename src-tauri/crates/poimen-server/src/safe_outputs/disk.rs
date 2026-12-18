@@ -1,13 +1,15 @@
 //! The previews of triggered runs on disk (#2217): one versioned file per run, so a damaged file
 //! costs one preview. Whatever cannot be read exactly as this version wrote it is lost: it has no
 //! items, so nothing of it can be applied. The file of a newer version is kept for that version.
+//! The check against the declaration is not tamper-proof, as both are in the file: the file
+//! permissions are the boundary.
 
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use poimen_protocol::{SafeOutputAdd, SafeOutputItem, SafeOutputRun};
+use poimen_protocol::{SafeOutputAdd, SafeOutputItem, SafeOutputKind, SafeOutputRun};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -93,10 +95,15 @@ fn recheck(run: &SafeOutputRun, item: &SafeOutputItem) -> Option<SafeOutputItem>
     given("body", item.body.as_ref().map(|b| json!(b)));
     given("branch", item.branch.as_ref().map(|b| json!(b)));
     given("item_number", item.number.map(|n| json!(n)));
+    // `check` puts the declared labels in front only where it creates.
+    let creates = matches!(
+        item.kind,
+        SafeOutputKind::CreateIssue | SafeOutputKind::CreatePullRequest
+    );
     let labels: Vec<_> = item
         .labels
         .iter()
-        .filter(|l| !declared.labels.contains(l))
+        .filter(|l| !(creates && declared.labels.contains(l)))
         .collect();
     given("labels", Some(json!(labels)));
     let add = SafeOutputAdd {

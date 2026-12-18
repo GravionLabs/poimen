@@ -223,6 +223,27 @@ fn items_the_declaration_refuses_make_the_file_lost() {
 }
 
 #[test]
+fn a_declared_label_the_agent_adds_does_not_cost_the_preview() {
+    let dir = TestDir::new("previews");
+    let mut store = Store::load(dir.to_path_buf());
+    let mut triggered = run("r1");
+    triggered.triggered = true;
+    triggered.number = Some(12);
+    triggered.declared[0].kind = SafeOutputKind::AddLabels;
+    triggered.declared[0].labels = vec!["auto".into()];
+    store.start(triggered, 0).unwrap();
+    let add = SafeOutputAdd {
+        tool: "add_labels".into(),
+        arguments: json!({"labels": ["auto"]}),
+        ..issue("r1")
+    };
+    store.add(&add, 10).unwrap();
+    let listed = restart(&dir).list(None, 10);
+    assert!(!listed[0].lost);
+    assert_eq!(listed[0].items[0].labels, ["auto"]);
+}
+
+#[test]
 fn a_clock_set_back_does_not_cost_the_preview() {
     let dir = TestDir::new("previews");
     let mut store = Store::load(dir.to_path_buf());
