@@ -90,12 +90,12 @@ pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
     }
 }
 
-/// The terminal of a run exited: called where the server notes the exit.
+/// The terminal of a run exited or is closed: called where the server notes either.
 pub(crate) fn terminal_ended(shared: &Shared, terminal_id: &str, now: u64) {
     lock(&shared.scripts.safe_outputs).ended(terminal_id, now);
 }
 
-/// Ends the runs whose terminal is gone or exited without that note (closed).
+/// Ends the runs that registered when their terminal was gone already.
 fn end_lost_safe_outputs(shared: &Shared) {
     let open = lock(&shared.scripts.safe_outputs).open_terminals();
     let lost: Vec<String> = {

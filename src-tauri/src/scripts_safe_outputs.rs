@@ -27,6 +27,15 @@ pub const PROTECTED: &str =
 /// Longest a git step of a pull request may take; a push to a slow remote included.
 const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// The run may have written hooks or a hook manager's configuration into the checkout: no git step
+/// of an apply runs any.
+const NO_HOOKS: [&str; 4] = [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+];
+
 /// What the preview of a run shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -252,6 +261,7 @@ pub fn branch_name(asked: Option<&str>, run: &str, id: u64) -> String {
 fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
     let out = crate::gui_path::command("git")
         .args(["-C", dir])
+        .args(NO_HOOKS)
         .args(args)
         .envs(env.iter().copied())
         .stdin(std::process::Stdio::null())
@@ -266,7 +276,8 @@ fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String>
 
 /// A git step that reaches `origin`: no prompts, a deadline.
 fn git_remote(dir: &str, args: &[&str]) -> Result<String, String> {
-    run_git_env(dir, args, GIT_TIMEOUT, "git step", &[])
+    let args = [&NO_HOOKS[..], args].concat();
+    run_git_env(dir, &args, GIT_TIMEOUT, "git step", &[])
 }
 
 /// Commits the item's diff on `HEAD` of `dir` in a private index and pushes it as the new branch

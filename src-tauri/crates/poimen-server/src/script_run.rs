@@ -287,6 +287,16 @@ fn exit_code(outcome: &Outcome, signal: usize) -> u8 {
     }
 }
 
+/// The line `agent-scripts run` prints for the tools a triggered run left out.
+fn dropped_line(tools: &[String]) -> Option<String> {
+    (!tools.is_empty()).then(|| {
+        format!(
+            "warning: not given to a triggered run: {}",
+            tools.join(", ")
+        )
+    })
+}
+
 fn print(outcome: &Outcome) {
     let mut stderr = std::io::stderr();
     for warning in &outcome.warnings {
@@ -308,6 +318,9 @@ fn print(outcome: &Outcome) {
         let _ = writeln!(stdout);
     }
     let _ = stdout.flush();
+    if let Some(line) = dropped_line(&outcome.record.dropped_tools) {
+        let _ = writeln!(stderr, "{}", clean(&line));
+    }
     if outcome.record.status != Status::Ok {
         let status = outcome.record.status.as_str();
         let line = match &outcome.reason {
@@ -395,6 +408,15 @@ mod tests {
             })
         );
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn the_tools_a_triggered_run_left_out_are_named() {
+        assert_eq!(
+            dropped_line(&args(&["Bash", "WebFetch"])).as_deref(),
+            Some("warning: not given to a triggered run: Bash, WebFetch")
+        );
+        assert_eq!(dropped_line(&[]), None);
     }
 
     #[test]

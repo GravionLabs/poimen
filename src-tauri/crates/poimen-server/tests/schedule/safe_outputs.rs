@@ -22,6 +22,7 @@ value() { printf '%s' "$config" | grep -o -- "--$1=[^\"]*"; }
 server=$(printf '%s' "$config" | sed 's/.*"command":"\([^"]*\)".*/\1/')
 call='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_issue","arguments":{"title":"T","body":"B"}}}'
 printf '%s\n' "$call" | "$server" safe-outputs "$(value run)" "$(value dir)" "$(value socket)" > "$d/answer"
+while [ -e "$d/hold" ]; do sleep 0.05; done
 echo '{"result":"done","is_error":false,"permission_denials":[]}'
 "#;
 
@@ -35,9 +36,8 @@ fn runs(env: &Env<'_>) -> Vec<SafeOutputRun> {
     serde_json::from_value(value.unwrap()).unwrap()
 }
 
-#[test]
-fn a_scheduled_workflow_collects_its_safe_outputs_until_the_preview_expires() {
-    let d = Dirs::new();
+/// The scheduled `WORKFLOW` of `d`, its runner the real server binary with the fake `claude`.
+fn scheduled(d: &Dirs) -> String {
     d.git();
     let path = d.workflow("triage.md", WORKFLOW);
     let workflows = json!({"enabledWorkflows": {d.repo(): [&path]}});
@@ -57,6 +57,33 @@ fn a_scheduled_workflow_collects_its_safe_outputs_until_the_preview_expires() {
             server = env!("CARGO_BIN_EXE_poimen-server"),
         ),
     );
+    path
+}
+
+#[test]
+fn a_preview_starts_to_age_when_the_terminal_of_its_run_is_closed() {
+    let d = Dirs::new();
+    let path = scheduled(&d);
+    std::fs::write(d.root.join("bin/hold"), "").unwrap();
+    let env = d.start();
+    env.tick(BEFORE);
+    env.register(&path, WORKFLOW).unwrap();
+    env.tick(NINE);
+    env.until(|_| runs(&env).first().is_some_and(|r| !r.items.is_empty()));
+    let terminal = runs(&env).remove(0).terminal_id.unwrap();
+    env.client
+        .request("terminal.close", json!({"terminal_id": terminal}))
+        .unwrap();
+    // The first request after the close is later than the close.
+    d.at(NINE + 5000);
+    assert_eq!(runs(&env).remove(0).ended_ms, Some(NINE));
+}
+
+#[test]
+fn a_scheduled_workflow_collects_its_safe_outputs_until_the_preview_expires() {
+    let d = Dirs::new();
+    let path = scheduled(&d);
+    let bin = d.root.join("bin");
     let env = d.start();
     env.tick(BEFORE);
     env.register(&path, WORKFLOW).unwrap();

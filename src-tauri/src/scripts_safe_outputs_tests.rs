@@ -387,6 +387,29 @@ fn a_pushed_tree_that_changes_workflows_is_refused_whatever_the_diff_text_says()
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn an_approved_pull_request_runs_no_hook_of_the_checkout() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = repo();
+    let hooks = repo.work.join(".git/hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    let marker = repo.work.join(".git/hook-ran");
+    let hook = hooks.join("pre-push");
+    let script = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Also against a `core.hooksPath` of the checkout itself.
+    git_ok(
+        &repo.work,
+        &["config", "core.hooksPath", &hooks.to_string_lossy()],
+    );
+    std::fs::write(repo.work.join("README.md"), "x\n").unwrap();
+    let diff = diff_of(&repo.work, &[]);
+    push_branch(&repo.work.to_string_lossy(), &pull_item(diff, None), "x").unwrap();
+    assert!(!marker.exists());
+}
+
 #[test]
 fn a_pull_request_is_not_pushed_to_an_origin_of_another_repository() {
     let repo = repo();

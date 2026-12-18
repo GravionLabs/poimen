@@ -330,6 +330,7 @@ Manual runs keep the listed tools.
 - **The one exception** (owner decision, 2026-12-18): a triggered run of a gh-aw workflow with `safe-outputs` gets the preview-only `safeoutputs` server of a local run ([ADR 0038](0038-github-agentic-workflows-in-poimen.md)) and its declared tools, with the same checks and limits.
   No other MCP server or tool is added.
   The server writes nothing to GitHub: each item waits for the user's approval, and a preview not approved within 7 days after the run ended is discarded.
+  The preview is held in the memory of `poimen-server`, so a restart of the server discards it too.
   `claude` then runs without `--safe-mode`, which would drop that server too; the other arguments of a triggered run stay, and memory files are switched off by environment variables.
 - `git` commands of the runner in `{dir}` run without hooks, `fsmonitor` and other configured commands.
 - The runner enforces this when the host marks a run as triggered; a harness for which it cannot guarantee the limits refuses the run.
