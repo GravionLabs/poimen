@@ -62,6 +62,18 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision", "interactive", "release-test"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**.
 - `paneEditor.placement`: where *Open editor* of a pane puts the [pane editor](/guide/files#the-pane-editor): `beside` (default), in the editor group to the right of the pane's group (split off when there is none), or `same-group`, in the pane's group. Not offered for a pane on a remote machine.
 
+## CPU share of terminals
+
+Agents and builds can use every core and make the rest of the desktop slow. By default poimen therefore starts terminals, and everything run in them, at a low share. The switch **Run terminals at a low CPU share** under **Settings > Backend > Server** turns this off.
+
+- `terminalPriority`: `"low"` (default) or `"normal"`. A change applies to terminals started afterwards; running terminals keep what they started with.
+
+It acts only when the machine is busy: on an idle machine a terminal gets all it asks for. How it works depends on the system of the machine that runs the terminal:
+
+- **Linux** (with systemd): each terminal's scope gets a CPU and I/O weight of 20 instead of the default 100. A server started in an SSH session creates no such scopes, so its terminals keep the normal share.
+- **macOS**: the terminal runs at nice 10.
+- **Windows**: the terminal runs in the *Below normal* priority class.
+
 ## Spaces and the sidebar
 
 ### Layouts
