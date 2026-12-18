@@ -1,6 +1,6 @@
 # ADR 0040: Scripted runs, agent scripts, triggered runs and gh-aw
 
-- Status: Proposed
+- Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
 - Issues: #2144
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
@@ -80,15 +80,15 @@ The result text is not part of the records.
 
 **Exit codes:**
 
-| Code     | Meaning                                                                          |
-| -------: | -------------------------------------------------------------------------------- |
-| 0        | the session ended normally (`done`)                                              |
-| 2        | usage error                                                                      |
-| 3        | the start failed (no such harness or space, harness without hooks, spawn error) |
-| 4        | the session ended with an error (`error` or `gone`)                              |
-| 5        | the connection to the server was lost                                            |
-| 6        | a permission was refused                                                         |
-| 130, 143 | the wait was ended by SIGINT, SIGTERM                                            |
+|     Code | Meaning                                                                         |
+| -------: | ------------------------------------------------------------------------------- |
+|        0 | the session ended normally (`done`)                                             |
+|        2 | usage error                                                                     |
+|        3 | the start failed (no such harness or space, harness without hooks, spawn error) |
+|        4 | the session ended with an error (`error` or `gone`)                             |
+|        5 | the connection to the server was lost                                           |
+|        6 | a permission was refused                                                        |
+| 130, 143 | the wait was ended by SIGINT, SIGTERM                                           |
 
 SIGINT or SIGTERM ends the wait and leaves the terminal running.
 Only with `--close-on-end` does the command end the session with the harness's `exitInput` and close the terminal.
@@ -189,12 +189,12 @@ Targets apply only when `status` is `ok`.
 A target the host does not offer falls back to `show` with a note.
 A `path` that leaves `{dir}` makes the script invalid.
 
-| Target    | Effect                                                               | poimen | Nixe | CLI |
-| --------- | -------------------------------------------------------------------- | ------ | ---- | --- |
-| `show`    | the host shows `text`                                                | yes    | yes  | yes |
-| `file`    | `text` is written to `path`; an existing file is an error            | yes    | yes  | yes |
-| `append`  | `text` is appended to `path`, which is created when missing          | yes    | yes  | yes |
-| `replace` | `text` replaces `{selection}` in `{file}`                            | later  | yes  | no  |
+| Target    | Effect                                                      | poimen | Nixe | CLI |
+| --------- | ----------------------------------------------------------- | ------ | ---- | --- |
+| `show`    | the host shows `text`                                       | yes    | yes  | yes |
+| `file`    | `text` is written to `path`; an existing file is an error   | yes    | yes  | yes |
+| `append`  | `text` is appended to `path`, which is created when missing | yes    | yes  | yes |
+| `replace` | `text` replaces `{selection}` in `{file}`                   | later  | yes  | no  |
 
 **Runner.**
 A Rust crate and CLI in its own repository, **GravionLabs/agent-scripts**, used by poimen and Nixe.
@@ -281,11 +281,11 @@ A run whose end the app did not see is read again after the reconnect.
 
 ### Triggers
 
-| Trigger         | Entry                                                               | For                  |
-| --------------- | ------------------------------------------------------------------- | -------------------- |
+| Trigger         | Entry                                                               | For                              |
+| --------------- | ------------------------------------------------------------------- | -------------------------------- |
 | cron            | `{ schedule: "<cron>", timezone: "<tz>" }`                          | scripts (and command task modes) |
-| `ci_failed`     | `{ github: "owner/repo", event: "ci_failed" }`                      | bots                 |
-| `issue_labeled` | `{ github: "owner/repo", event: "issue_labeled", label: "<name>" }` | bots                 |
+| `ci_failed`     | `{ github: "owner/repo", event: "ci_failed" }`                      | bots                             |
+| `issue_labeled` | `{ github: "owner/repo", event: "issue_labeled", label: "<name>" }` | bots                             |
 
 An invalid entry makes the script invalid.
 `ci_failed` is a workflow run that completed with `failure` on a branch of the repository itself, **never of a fork**.
@@ -365,14 +365,14 @@ A bot is a git repository of its own, the **bot home**: `SOUL.md` (identity, wri
 
 A gh-aw file is read as an agent script.
 
-| gh-aw frontmatter                           | Agent script run                                                                                          |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `engine` (`engine.id`), `engine.model`      | harness and model; `engine: copilot` runs the Copilot harness                                             |
+| gh-aw frontmatter                                      | Agent script run                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `engine` (`engine.id`), `engine.model`                 | harness and model; `engine: copilot` runs the Copilot harness                                                           |
 | `tools`: bash allowlist, `github`, `edit`, `web-fetch` | the print-mode tool permission; each tool maps to the harness tools that do the same, one without equivalent is refused |
-| `timeout-minutes`                           | `timeout`                                                                                                 |
-| `max-turns`                                 | a limit on the turns of the call, when the harness has one; else refused                                  |
-| `on.workflow_dispatch.inputs`               | the inputs of the script                                                                                  |
-| the prompt body                             | the prompt body                                                                                           |
+| `timeout-minutes`                                      | `timeout`                                                                                                               |
+| `max-turns`                                            | a limit on the turns of the call, when the harness has one; else refused                                                |
+| `on.workflow_dispatch.inputs`                          | the inputs of the script                                                                                                |
+| the prompt body                                        | the prompt body                                                                                                         |
 
 - **Refused**, naming the key: custom `steps`, `jobs`, `container`, `services`; `imports:` and `skills:` not pinned to a commit SHA, and remote imports that cannot be fetched with a pinned reference.
 - **Ignored with a notice:** `network` (no local firewall), `permissions` (the user's `gh` login), `runs-on`.

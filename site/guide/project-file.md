@@ -42,6 +42,8 @@ A new space of this repository then gets an agent pane with a test pane on its r
 | `presets[]` | Palette entries *Preset: &lt;name&gt;*: a `name` and `panes[]` or `tabs[]` as in `layout`. The preset adds its tabs at the end of the focused space |
 | `tasks` | Task modes of this repository (`modes[]`) and the worktree folder (`worktreeDir`), as `tasks` in your own config. A project mode replaces your mode of the same name |
 | `github.agentActions[]` | [Agent actions](/guide/github#agent-actions) for issues and pull requests, merged by `id` over yours and the built-in ones. `"disabled": true` removes one |
+| `github.leadingLabels[]` | The [level labels](/guide/github#levels-and-label-icons) of this repository, as `github.leadingLabels` in your own config. It replaces your list; needs no trust |
+| `github.labelIcons[]` | Icons and tones of labels, as `github.labelIcons` in your own config. An entry replaces yours of the same label; needs no trust |
 | `worktree.copy[]` | Paths or globs relative to the repository root, for files git ignores that a new task worktree needs, such as `.env`. They are copied from the main checkout into a new worktree |
 
 poimen reads the file tolerantly: an invalid entry is left out with a warning that names the file and the key, and the rest loads.

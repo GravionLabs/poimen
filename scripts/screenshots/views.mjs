@@ -346,6 +346,15 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-phones",
+    run: async (page) => {
+      await ready(page);
+      await button(page, "Settings").click();
+      await page.getByText("Phones", { exact: true }).first().click();
+      await page.getByText("Pixel 9").first().waitFor();
+    },
+  },
+  {
     name: "settings-transfer",
     run: async (page) => {
       await ready(page);

@@ -1,6 +1,6 @@
-# ADR 0042: poimen 1.0 scope and release gate from own use
+# ADR 0043: poimen 1.0 scope and release gate from own use
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-18)
 - Date: 2026-12-17
 - Issues: #2069
 - Supersedes: [ADR 0039](0039-what-poimen-1-0-promises.md) in part: the release gate, the experimental items, what is not part of 1.0 and the scope of the feature freeze
