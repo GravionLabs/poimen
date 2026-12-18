@@ -10,6 +10,7 @@ pub(crate) mod app;
 pub(crate) mod changes;
 pub(crate) mod github;
 pub(crate) mod machines;
+pub(crate) mod sandbox;
 pub(crate) mod settings;
 pub(crate) mod spaces;
 pub(crate) mod tasks;
@@ -183,12 +184,18 @@ commands! {
         machines::machine_install_run,
         machines::machine_remove,
         machines::machine_repo_ensure,
+        sandbox::machine_sandbox_cancel,
+        sandbox::machine_sandbox_plan,
+        sandbox::machine_sandbox_run,
+        sandbox::machine_sandbox_status,
         machines::machine_save,
         machines::machine_snapshot,
         machines::machine_task_cleanup,
         machines::machine_task_tab,
         machines::machine_worktree_create,
         machines::reconnect_machine,
+        sandbox::sandbox_setup,
+        sandbox::sandbox_status,
         devices::set_relay_url,
         machines::ssh_config_hosts,
     }

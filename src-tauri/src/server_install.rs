@@ -130,7 +130,7 @@ pub fn target_of(uname: &str) -> Result<&'static str, String> {
 }
 
 /// `'text'` for `sh`.
-fn quote(text: &str) -> String {
+pub(crate) fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
@@ -284,7 +284,7 @@ pub struct Installed {
     pub server_path: Option<String>,
 }
 
-fn sh(script: &str) -> String {
+pub(crate) fn sh(script: &str) -> String {
     format!("sh -c {}", quote(script))
 }
 

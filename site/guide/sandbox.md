@@ -60,7 +60,11 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 
 ## Set up `srt`
 
-The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine:
+The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine.
+
+In the app, the **Machines** settings page shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing or has another version. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+
+In a terminal:
 
 ```sh
 poimen sandbox setup
