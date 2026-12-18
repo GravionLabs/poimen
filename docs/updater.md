@@ -27,7 +27,7 @@ A host is not replaced by an update, so a terminal keeps the host version it sta
 
 ## The sandbox runtime (`srt`)
 
-`srt` ([ADR 0044](adr/0044-sandbox-profiles-for-agent-processes.md)) ships next to `poimen-server` in the macOS and Linux packages (`srt-rc` on the RC) and in the SSH server archive, not on Windows. The install over SSH leaves it out, and says so, where it does not run (a musl host). AppImage: it is copied next to the server copy, as the PTY host is.
+`srt` ([ADR 0044](adr/0044-sandbox-profiles-for-agent-processes.md)) is in no package and not in the SSH server archive, so an update does not bring it. Each release attaches it for Linux and macOS (x64, arm64) as `srt-<platform>.tar.gz`, covered by `SHA256SUMS` and the attestation.
 
 ## The script runner (`agent-scripts`)
 

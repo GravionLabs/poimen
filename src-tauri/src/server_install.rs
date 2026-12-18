@@ -1,8 +1,7 @@
 //! Install or update `poimen-server` on a Linux or macOS machine after a confirmation (ADR 0013, #865),
 //! with the `poimen-pty-host` it starts its terminals in and the `agent-scripts` runner a script
 //! pane runs (ADR 0019, #1316), and the `poimen` console when the release archive holds it
-//! (#1018), and `srt`, which wraps sandboxed agents (ADR 0044). An older archive holds neither of
-//! the last two: it installs the other three and leaves existing ones alone.
+//! (#1018; an older archive installs the other three and leaves an existing console alone).
 //!
 //! Two phases, split by the user's confirmation:
 //!
@@ -35,7 +34,7 @@ const RELEASES: &str = "https://github.com/GravionLabs/poimen/releases/download"
 /// What ssh's output may fill in an error.
 const MAX_OUTPUT: usize = 4096;
 
-/// A bound on a downloaded asset (the archives are tens of MiB, mostly `srt`).
+/// A bound on a downloaded asset (the archives are a few MiB).
 const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
 
 /// The staging directory of an install, inside the target directory (same file system for `mv`).
@@ -44,10 +43,6 @@ const DIR: &str = "\"$HOME/.local/bin\"";
 
 /// The line the verify step prints before the console's `--version`, only when one is staged.
 const CONSOLE_MARKER: &str = "staged-console";
-/// The same for `srt`.
-const SRT_MARKER: &str = "staged-srt";
-/// Printed instead when the staged `srt` does not run here; the line after it says so.
-const SRT_SKIPPED_MARKER: &str = "skipped-srt";
 
 /// The result of a command on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,8 +140,6 @@ pub struct Plan {
     pub agent_scripts: String,
     /// The `poimen` console (`poimen-rc` on rc), installed when the archive holds it.
     pub console: String,
-    /// `srt` (`srt-rc` on rc), installed when the archive holds it.
-    pub srt: String,
     /// The `poimen-server` already on the machine's `PATH`, when there is one.
     pub existing: Option<String>,
     pub steps: Vec<PlanStep>,
@@ -214,8 +207,6 @@ struct Names {
     agent_scripts: String,
     /// Optional in the archive.
     console: String,
-    /// Optional in the archive.
-    srt: String,
 }
 
 impl Names {
@@ -225,7 +216,6 @@ impl Names {
             host: channel.named("poimen-pty-host"),
             agent_scripts: channel.named("agent-scripts"),
             console: channel.named("poimen"),
-            srt: channel.named("srt"),
         }
     }
 }
@@ -237,7 +227,6 @@ fn steps(names: &Names) -> Vec<PlanStep> {
         host,
         agent_scripts: scripts,
         console,
-        srt,
     } = names;
     vec![
         PlanStep {
@@ -254,14 +243,14 @@ fn steps(names: &Names) -> Vec<PlanStep> {
             id: "verify",
             label: "Check the staged binaries (--version)",
             command: format!(
-                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {srt} ]; then chmod 755 {srt} && if v=$(./{srt} --version) && [ -n \"$v\" ]; then echo {SRT_MARKER} && echo \"$v\"; else rm -f {srt} && echo {SRT_SKIPPED_MARKER} && echo \"{srt} does not run on this machine and was not installed; sandboxed agents need it\"; fi; fi && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
+                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
             ),
         },
         PlanStep {
             id: "move",
             label: "Move them into place",
             command: format!(
-                "{{ [ ! -e {STAGE}/{srt} ] || mv -f {STAGE}/{srt} {DIR}/{srt}; }} && {{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
+                "{{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
             ),
         },
         PlanStep {
@@ -331,7 +320,6 @@ pub fn prepare(
         host: names.host,
         agent_scripts: names.agent_scripts,
         console: names.console,
-        srt: names.srt,
         existing,
     };
     Ok(Prepared {
@@ -352,8 +340,6 @@ pub struct StepEvent {
     pub status: &'static str,
     /// ssh's output of a failed step, else the command's output.
     pub output: String,
-    /// What a successful step left out, for the dialog.
-    pub note: Option<String>,
 }
 
 /// The server is reachable by name on a non-interactive `PATH`, or only by its absolute path.
@@ -376,17 +362,11 @@ pub fn run(
 ) -> Result<Installed, String> {
     let plan = &prepared.plan;
     let event = |step: &'static str, status: &'static str, output: &str| {
-        let mut lines = output.lines();
-        let note = lines
-            .any(|line| status == "ok" && line == SRT_SKIPPED_MARKER)
-            .then(|| lines.next().map(str::to_owned))
-            .flatten();
         on_step(&StepEvent {
             machine: plan.machine.clone(),
             step,
             status,
             output: output.to_owned(),
-            note,
         });
     };
     let cleanup = || {
@@ -433,10 +413,8 @@ pub fn run(
 }
 
 /// The staged server must report the app's version and protocol, the host its version, the
-/// runner a version of its own (the tag of the git dependency, not the app's). `srt` follows them
-/// with a marker and one line: its version (the checksum covers its content, the release's smoke
-/// test its version) or why it was left out. A staged console, announced by [`CONSOLE_MARKER`]
-/// last, must report the app's version.
+/// runner a version of its own (the tag of the git dependency, not the app's). A staged console,
+/// announced by [`CONSOLE_MARKER`] after them, must report the app's version.
 fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> {
     let mut lines = text.lines();
     let server = lines.next().unwrap_or("");
@@ -461,12 +439,7 @@ fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> 
             plan.agent_scripts
         ));
     }
-    let mut marker = lines.next();
-    if matches!(marker, Some(SRT_MARKER | SRT_SKIPPED_MARKER)) {
-        lines.next();
-        marker = lines.next();
-    }
-    if marker == Some(CONSOLE_MARKER) {
+    if lines.next() == Some(CONSOLE_MARKER) {
         let console = lines.next().unwrap_or("");
         // The console calls itself `poimen` on every channel.
         if console != format!("poimen {version}") {

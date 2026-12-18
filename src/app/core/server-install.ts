@@ -28,8 +28,6 @@ export interface InstallPlan {
   agentScripts: string;
   /** The `poimen` console, installed when the archive holds it. */
   console: string;
-  /** `srt` for sandboxed agents (ADR 0044), installed when the archive holds it and it runs. */
-  srt: string;
   existing: string | null;
   steps: InstallStep[];
 }
@@ -40,8 +38,6 @@ export type StepStatus = "pending" | "running" | "ok" | "failed";
 export interface StepProgress extends InstallStep {
   status: StepStatus;
   output: string;
-  /** What a successful step left out. */
-  note?: string;
 }
 
 export type InstallPhase = "planning" | "confirm" | "running" | "failed" | "done";
@@ -93,7 +89,6 @@ function parsePlan(raw: unknown): InstallPlan | null {
     host: s("host"),
     agentScripts: s("agentScripts"),
     console: s("console"),
-    srt: s("srt"),
     existing: typeof r["existing"] === "string" ? r["existing"] : null,
     steps,
   };
@@ -199,16 +194,12 @@ export class ServerInstall {
   }
 
   private step(raw: unknown): void {
-    const r = raw as Partial<Record<"machine" | "step" | "output" | "note", string>> & {
-      status?: StepStatus;
-    };
+    const r = raw as { machine?: string; step?: string; status?: StepStatus; output?: string };
     const s = this._state();
     if (!s || r?.machine !== s.machine || !r.step || !r.status) return;
     this.patch({
       steps: s.steps.map((x) =>
-        x.id === r.step
-          ? { ...x, status: r.status!, output: r.output ?? "", note: r.note ?? undefined }
-          : x,
+        x.id === r.step ? { ...x, status: r.status!, output: r.output ?? "" } : x,
       ),
     });
   }

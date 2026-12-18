@@ -244,12 +244,12 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Copies the bundled server to `<bin_root>/<version>/<its file name>` and returns that path,
-/// together with the `poimen-pty-host` (ADR 0009: the server starts its terminals in hosts from
-/// its own directory) and the `srt` next to it, when there are any.
-/// Windows: the running copy locks only itself, so an update can replace the installed one.
-/// AppImage: the copy outlives its mount. It is executable (0755 on Unix); an up-to-date one (same
-/// size and modification time) is reused. [`prune`] then removes the directories of other versions
-/// unless a server or a host still runs from them.
+/// together with the `poimen-pty-host` next to it (ADR 0009: the server starts its terminals in
+/// hosts from its own directory), when there is one.
+/// Windows: the running copy then locks only itself, so an update can replace the installed one.
+/// AppImage: the copy outlives the mount it came from. The copy is executable (0755 on Unix). An
+/// up-to-date copy (same size and modification time) is reused; the directories of other versions
+/// are then removed by [`prune`] unless a server or a host still runs from them.
 pub fn stage(bundled: &Path, bin_root: &Path, version: &str) -> io::Result<PathBuf> {
     let dir = bin_root.join(version);
     let name = bundled.file_name().map_or_else(
@@ -257,10 +257,10 @@ pub fn stage(bundled: &Path, bin_root: &Path, version: &str) -> io::Result<PathB
         OsString::from,
     );
     let target = copy_into(bundled, &dir, &name)?;
-    for name in [CHANNEL.host_program(cfg!(windows)), CHANNEL.named("srt")].map(OsString::from) {
-        if bundled.with_file_name(&name).is_file() {
-            copy_into(&bundled.with_file_name(&name), &dir, &name)?;
-        }
+    let host = OsString::from(CHANNEL.host_program(cfg!(windows)));
+    let bundled_host = bundled.with_file_name(&host);
+    if bundled_host.is_file() {
+        copy_into(&bundled_host, &dir, &host)?;
     }
     prune(bin_root, version, &running_exes());
     Ok(target)

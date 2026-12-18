@@ -28,8 +28,8 @@
         <dd>
           <code>{{ p.dir }}/{{ p.server }}</code
           >, <code>{{ p.dir }}/{{ p.host }}</code
-          >, <code>{{ p.dir }}/{{ p.agentScripts }}</code> and, when the archive holds them,
-          <code>{{ p.dir }}/{{ p.console }}</code> and <code>{{ p.dir }}/{{ p.srt }}</code>
+          >, <code>{{ p.dir }}/{{ p.agentScripts }}</code> and, when the archive holds it,
+          <code>{{ p.dir }}/{{ p.console }}</code>
         </dd>
         <dt>Archive</dt>
         <dd>
@@ -80,9 +80,6 @@
             <span class="sr-only">{{ step.status }}</span>
             @if (step.status === "failed" && step.output) {
               <pre class="output"><code>{{ step.output }}</code></pre>
-            }
-            @if (step.note) {
-              <hx-message class="note" severity="warn" size="small">{{ step.note }}</hx-message>
             }
           </li>
         }

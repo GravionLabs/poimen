@@ -196,8 +196,6 @@ jobs:
       # The build-time channel (poimen-protocol `CHANNEL`): a pre-release (rc or beta) builds the side-by-side
       # "Poimen RC" app and its poimen-server-rc sidecar with their own socket, settings, state and hooks.
       POIMEN_CHANNEL: ${{ needs.prerelease.outputs.version && 'rc' || 'stable' }}
-      # linuxdeploy (AppImage) would strip `srt`, and a stripped `bun build --compile` binary runs as plain Bun.
-      NO_STRIP: "true"
     strategy:
       fail-fast: false
       matrix:
@@ -228,19 +226,6 @@ jobs:
         run: |
           rustup target add "${{ matrix.target }}"
           scripts/prepare-sidecar.sh "${{ matrix.target }}"
-
-      # srt wraps sandboxed agents (ADR 0044): a sidecar on Linux (bundle.externalBin of tauri.srt[.rc].conf.json),
-      # on macOS a file of the app signed below (tauri.srt.macos[.rc].conf.json); there is none on Windows.
-      - uses: ./.github/actions/setup-srt
-        if: ${{ runner.os != 'Windows' }}
-
-      - name: Build the srt sidecar
-        if: ${{ runner.os != 'Windows' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
-          node scripts/build-srt.mts "${{ matrix.target }}" "src-tauri/binaries/srt$suffix-${{ matrix.target }}"
 
       # macOS only (#45): decide whether the bundle is signed and notarized from the secrets (docs/releasing.md).
       # Without them a beta, an rc or a fork build is unsigned with a warning; a stable release fails instead.
@@ -302,16 +287,6 @@ jobs:
             } >> "$GITHUB_ENV"
           done
 
-      # Only srt gets the JIT entitlements, and Tauri would give them to every binary it signs. So srt is signed here;
-      # Tauri copies it into the app without signing it again, and notarizes it with the app.
-      - name: Sign srt
-        if: ${{ runner.os == 'macOS' && steps.sign.outputs.sign == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
-          bash scripts/macos-signing.sh sign-file "src-tauri/binaries/srt$suffix-${{ matrix.target }}"
-
       - uses: GravionLabs/ci/tauri/installers@v1
         # tauri-action signs the app and its externalBin sidecars (hardened runtime) and notarizes when the step above
         # exported the Apple variables.
@@ -325,7 +300,7 @@ jobs:
           # Signed update packages and latest.json (docs/updater.md); createUpdaterArtifacts lives in the
           # release-only bundle config, so local builds need no key. A pre-release adds tauri.rc.conf.json: the
           # "Poimen RC" app (own identifier, product and binary name), no updater artifacts, no update endpoint.
-          args: --config src-tauri/tauri.bundle.conf.json ${{ needs.prerelease.outputs.version && '--config src-tauri/tauri.rc.conf.json' || '' }} ${{ runner.os != 'Windows' && format('--config src-tauri/tauri.srt{0}{1}.conf.json', runner.os == 'macOS' && '.macos' || '', needs.prerelease.outputs.version && '.rc' || '') || '' }} ${{ needs.prerelease.outputs.version && matrix.suffix-args || '' }}
+          args: --config src-tauri/tauri.bundle.conf.json ${{ needs.prerelease.outputs.version && format('--config src-tauri/tauri.rc.conf.json {0}', matrix.suffix-args) || '' }}
           signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
@@ -340,22 +315,6 @@ jobs:
           [ ${#apps[@]} -gt 0 ] || { echo "no .app in the bundle folder" >&2; exit 1; }
           for app in "${apps[@]}"; do bash scripts/macos-signing.sh verify "$app" "${{ steps.sign.outputs.notarize }}"; done
           for dmg in src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do ls -l "$dmg"; done
-
-      # `srt --version` out of every built package; a failure keeps the draft release unpublished.
-      - name: Smoke test srt in the packages
-        if: ${{ runner.os != 'Windows' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
-          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
-          packages=("$bundle"/deb/*.deb "$bundle"/rpm/*.rpm "$bundle"/appimage/*.AppImage "$bundle"/dmg/*.dmg)
-          [ ${#packages[@]} -gt 0 ] || { echo "no package in $bundle" >&2; exit 1; }
-          if [ "$RUNNER_OS" = Linux ] && ! command -v rpm2cpio >/dev/null; then
-            sudo apt-get update && sudo apt-get install -y rpm2cpio cpio
-          fi
-          node scripts/smoke-srt.mts "srt$suffix" "${packages[@]}"
 
       # A beta has no release: the installers are workflow artifacts.
       - name: Upload the beta installers
@@ -372,11 +331,10 @@ jobs:
           retention-days: 7
 
   # poimen-server (with the poimen-pty-host it starts its terminals in, the agent-scripts runner a script pane runs,
-  # ADR 0019, the poimen console, #1018, and srt for sandboxed agents, ADR 0044) for Linux hosts reached over SSH
+  # ADR 0019, and the poimen console, #1018) for Linux hosts reached over SSH
   # (`poimen-server stdio`, #278): static musl binaries, so no glibc version matters, attached as
   # poimen-server-<version>-<target>.tar.gz. The self-hosted poimen-relay is attached next to it as
-  # poimen-relay-<version>-<target>.tar.gz; the app never installs it, so it carries no channel suffix. srt is also
-  # attached on its own, as srt-<version>-<target>.tar.gz. It is the only binary here that needs glibc.
+  # poimen-relay-<version>-<target>.tar.gz; the app never installs it, so it carries no channel suffix.
   # A beta has no release: workflow artifacts.
   server-linux:
     name: Server ${{ matrix.target }}
@@ -399,8 +357,6 @@ jobs:
         with:
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
 
-      - uses: ./.github/actions/setup-srt
-
       - name: Build the static server
         run: |
           set -euo pipefail
@@ -410,8 +366,6 @@ jobs:
           cargo build --release --locked -p poimen-server -p poimen-pty-host -p poimen-console -p poimen-relay --target "${{ matrix.target }}"
           # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
           cargo build --release --locked -p agent-scripts --bin agent-scripts --target "${{ matrix.target }}"
-          cd ..
-          node scripts/build-srt.mts "${{ matrix.target }}" "src-tauri/target/${{ matrix.target }}/release/srt"
 
       - name: Package
         run: |
@@ -419,24 +373,20 @@ jobs:
           name="poimen-server-${VERSION:-$GITHUB_SHA}-${{ matrix.target }}"
           mkdir -p dist
           release="src-tauri/target/${{ matrix.target }}/release"
-          # The install from the app looks for the names of its channel (ADR 0013), so all five carry the suffix on rc.
+          # The install from the app looks for the names of its channel (ADR 0013), so all four carry the suffix on rc.
           # The server starts its terminals in the PTY host next to it (ADR 0009) and a script pane runs
           # agent-scripts (ADR 0019); poimen is the console (#1018).
           suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
           stage="$(mktemp -d)"
           files=()
-          for bin in poimen-server poimen-pty-host agent-scripts poimen srt; do
+          for bin in poimen-server poimen-pty-host agent-scripts poimen; do
             cp "$release/$bin" "$stage/$bin$suffix"
             files+=("$bin$suffix")
           done
           tar -C "$stage" -czf "dist/$name.tar.gz" "${files[@]}"
           relay="poimen-relay-${VERSION:-$GITHUB_SHA}-${{ matrix.target }}"
           tar -C "$release" -czf "dist/$relay.tar.gz" poimen-relay
-          srt="srt-${VERSION:-$GITHUB_SHA}-${{ matrix.target }}"
-          tar -C "$release" -czf "dist/$srt.tar.gz" srt
-          node scripts/smoke-srt.mts "srt$suffix" "dist/$name.tar.gz"
-          node scripts/smoke-srt.mts srt "dist/$srt.tar.gz"
-          # Our binaries must be static (no glibc) and report their versions and protocols.
+          # The binaries must be static (no glibc) and report their versions and protocols.
           file "$release/poimen-server" "$release/poimen-pty-host" "$release/agent-scripts" "$release/poimen" "$release/poimen-relay"
           "$release/poimen-server" --version
           "$release/poimen-pty-host" --version
@@ -464,9 +414,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The server archive for macOS machines (Apple Silicon, #1015): the same five binaries, signed and notarized. A bare
-  # binary cannot be stapled; Gatekeeper checks it online. srt is also attached on its own for arm64 and x64
-  # (cross-compiled, not run here), as srt-<version>-<target>.tar.gz.
+  # The server archive for macOS machines (Apple Silicon, #1015): the same four binaries, signed and notarized. A bare
+  # binary cannot be stapled; Gatekeeper checks it online.
   server-macos:
     name: Server aarch64-apple-darwin
     needs: [test, release, prerelease]
@@ -487,8 +436,6 @@ jobs:
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-srt
-
       - name: Build the server
         run: |
           set -euo pipefail
@@ -498,7 +445,7 @@ jobs:
           # The runner of the git dependency's tag (Cargo.lock), as scripts/prepare-sidecar.sh builds it.
           cargo build --release --locked -p agent-scripts --bin agent-scripts --target "$TARGET"
 
-      # The names the install from the app expects (server_install.rs `Names`): `-rc` on all five on the rc channel.
+      # The names the install from the app expects (server_install.rs `Names`): `-rc` on all four on the rc channel.
       - name: Stage the binaries
         run: |
           set -euo pipefail
@@ -507,8 +454,6 @@ jobs:
           for bin in poimen-server poimen-pty-host agent-scripts poimen; do
             cp "src-tauri/target/$TARGET/release/$bin" "stage/$bin$suffix"
           done
-          node scripts/build-srt.mts "$TARGET" "stage/srt$suffix"
-          node scripts/build-srt.mts x86_64-apple-darwin stage-x64/srt
 
       # The only step that sees the Apple secrets (docs/releasing.md). Without them an rc, a beta or a fork build is
       # unsigned with a warning; a stable release fails instead.
@@ -532,7 +477,6 @@ jobs:
             (umask 077 && printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$APPLE_API_KEY_PATH")
           fi
           bash scripts/macos-signing.sh sign-binaries stage
-          bash scripts/macos-signing.sh sign-binaries stage-x64
 
       - name: Package
         run: |
@@ -540,17 +484,10 @@ jobs:
           for bin in stage/*; do "$bin" --version; done
           mkdir dist
           archive="dist/poimen-server-${VERSION:-$GITHUB_SHA}-$TARGET.tar.gz"
-          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
-          # COPYFILE_DISABLE: no AppleDouble files (._*) in the archives.
-          (cd stage && COPYFILE_DISABLE=1 tar -czf "../$archive" -- *)
-          tar -tzf "$archive"
-          srt="dist/srt-${VERSION:-$GITHUB_SHA}-$TARGET.tar.gz"
-          COPYFILE_DISABLE=1 tar -C stage -s "/^srt$suffix\$/srt/" -czf "$srt" "srt$suffix"
-          file stage-x64/srt
-          COPYFILE_DISABLE=1 tar -C stage-x64 -czf "dist/srt-${VERSION:-$GITHUB_SHA}-x86_64-apple-darwin.tar.gz" srt
-          # After signing: the hardened runtime must not stop the binary.
-          node scripts/smoke-srt.mts "srt$suffix" "$archive"
-          node scripts/smoke-srt.mts srt "$srt"
+          cd stage
+          # COPYFILE_DISABLE: no AppleDouble files (._*) in the archive.
+          COPYFILE_DISABLE=1 tar -czf "../$archive" -- *
+          tar -tzf "../$archive"
 
       - name: Attach to the release
         if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
@@ -594,10 +531,6 @@ jobs:
         with:
           ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
 
-      # The poimen-cli packages carry srt next to poimen-server.
-      - uses: ./.github/actions/setup-srt
-        if: ${{ runner.os == 'Linux' }}
-
       - name: Test the packaging script
         shell: bash
         run: bash scripts/package-cli.test.sh
@@ -630,18 +563,12 @@ jobs:
             export ARCH="${{ matrix.arch }}" BINARY="$PWD/$bin" VERSION="${VERSION:-0.0.0}"
             export SERVER="$PWD/$release/poimen-server" PTY_HOST="$PWD/$release/poimen-pty-host"
             export SERVER_NAME="poimen-server$suffix" PTY_HOST_NAME="poimen-pty-host$suffix"
-            export SRT="$PWD/$release/srt" SRT_NAME="srt$suffix"
-            node scripts/build-srt.mts "${{ matrix.target }}" "$SRT"
             # nfpm does not expand the environment in `contents.src` (the glob failed on a literal ${BINARY}),
             # so fill the variables into a copy of the file first.
             cfg="$RUNNER_TEMP/nfpm-poimen-cli.yaml"
-            envsubst '${ARCH} ${VERSION} ${BINARY} ${SERVER} ${PTY_HOST} ${SRT} ${SERVER_NAME} ${PTY_HOST_NAME} ${SRT_NAME}' < packaging/nfpm-poimen-cli.yaml > "$cfg"
+            envsubst '${ARCH} ${VERSION} ${BINARY} ${SERVER} ${PTY_HOST} ${SERVER_NAME} ${PTY_HOST_NAME}' < packaging/nfpm-poimen-cli.yaml > "$cfg"
             ./nfpm package -f "$cfg" -p deb -t dist
             if [[ "$VERSION" != *-* ]]; then ./nfpm package -f "$cfg" -p rpm -t dist; fi
-            shopt -s nullglob
-            packages=(dist/*.deb dist/*.rpm)
-            if ! command -v rpm2cpio >/dev/null; then sudo apt-get install -y rpm2cpio cpio; fi
-            node scripts/smoke-srt.mts "srt$suffix" "${packages[@]}"
           fi
 
       - name: Attach to the release
@@ -661,14 +588,99 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # srt, which wraps sandboxed agents (ADR 0044), compiled per platform and attached on its own as
+  # srt-<platform>.tar.gz with the license texts of srt and Bun: no package and no server archive holds it. The macOS
+  # binaries are signed and notarized like the server's. A beta has no release: workflow artifacts.
+  srt:
+    name: srt (${{ matrix.platforms }})
+    needs: [test, release, prerelease]
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # upload the assets to the release
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `run` is the platform of the runner: its asset is smoke tested.
+          - { os: ubuntu-24.04, platforms: linux-x64, run: linux-x64 }
+          - { os: ubuntu-24.04-arm, platforms: linux-arm64, run: linux-arm64 }
+          - { os: macos-latest, platforms: macos-arm64 macos-x64, run: macos-arm64 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-srt
+
+      - name: Build
+        env:
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          set -euo pipefail
+          for platform in $PLATFORMS; do node scripts/build-srt.mts "$platform" "build/$platform/srt"; done
+
+      # The only step that sees the Apple secrets (docs/releasing.md), as in server-macos.
+      - name: Sign and notarize the binaries
+        if: ${{ runner.os == 'macOS' }}
+        env:
+          POIMEN_REQUIRE_SIGNING: ${{ needs.release.outputs.version != '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_CONTENT && format('{0}/apple-api-key.p8', runner.temp) || '' }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APPLE_API_KEY_PATH" ]; then
+            trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+            (umask 077 && printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$APPLE_API_KEY_PATH")
+          fi
+          for dir in build/*; do bash scripts/macos-signing.sh sign-binaries "$dir"; done
+
+      - name: Package and smoke test
+        env:
+          PLATFORMS: ${{ matrix.platforms }}
+          RUN_PLATFORM: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          for platform in $PLATFORMS; do node scripts/package-srt.mts "build/$platform/srt" "dist/srt-$platform.tar.gz"; done
+          # After signing: the hardened runtime must not stop the binary. A failure keeps the draft release unpublished.
+          node scripts/smoke-srt.mts "dist/srt-$RUN_PLATFORM.tar.gz"
+
+      - name: Attach to the release
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: gh release upload "$TAG" dist/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Upload the beta archive
+        if: ${{ !(needs.release.outputs.release-id || needs.prerelease.outputs.release-id) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: srt-${{ matrix.run }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   # SHA256SUMS over the attached installers and update archives, and a build provenance attestation over the same
   # files (#522): `gh attestation verify <file> --repo GravionLabs/poimen` shows that a download was built by this
   # workflow from the tag. The macOS installer is signed (#45); this also covers the files with no platform signature (Linux packages, archives, the Windows installers). Runs only when every
   # installer was attached (a partial release gets no SHA256SUMS) and never for a beta (no release).
   checksums:
     name: Checksums and provenance
-    needs: [release, prerelease, installers, server-linux, server-macos, cli]
-    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt]
+    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && needs.srt.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write # download the assets, upload SHA256SUMS
@@ -707,7 +719,7 @@ jobs:
   # never downloadable. Publishes only when every asset job and the checksums succeeded.
   publish:
     name: Publish the release
-    needs: [release, prerelease, installers, server-linux, server-macos, cli, checksums]
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
     if: ${{ !cancelled() && needs.checksums.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:

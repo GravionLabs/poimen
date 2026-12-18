@@ -45,7 +45,6 @@ const PLAN = {
   server: "poimen-server",
   host: "poimen-pty-host",
   agentScripts: "agent-scripts",
-  srt: "srt",
   console: "poimen",
   existing: null,
   steps: [
@@ -102,7 +101,6 @@ describe("Install server dialog", () => {
     expect(text).toContain("0.23.0 (stable)");
     expect(text).toContain("~/.local/bin/poimen-server");
     expect(text).toContain("~/.local/bin/agent-scripts");
-    expect(text).toContain("~/.local/bin/srt");
     expect(text).toContain("3.0 MiB");
     expect(el.querySelector(".commands")!.textContent).toContain("tar -xzf - -C stage");
     expect(el.querySelector(".confirm")!.textContent).toContain("Install on box");
@@ -149,16 +147,6 @@ describe("Install server dialog", () => {
     tauri.emit("machine:state_changed", { ...box, state: "connected", serverVersion: "0.23.0" });
     await fixture.whenStable();
     expect(tauri.calls("machine_check")).toEqual([{ name: "box" }]);
-  });
-
-  it("says what a successful step left out", async () => {
-    const { fixture, el, open } = await setup(missing);
-    await open();
-    const note = "srt does not run on this machine";
-    tauri.emit("machine:install_step", { machine: "box", step: "copy", status: "ok", note });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(el.querySelector(".steps .note")!.textContent).toContain(note);
   });
 
   it("shows ssh's output of a failed step and stops", async () => {

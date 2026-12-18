@@ -1,7 +1,7 @@
-# What `node scripts/build-srt.mts` needs (release.yml, ADR 0044): the npm dependencies (the pinned
+# What the srt job needs (release.yml, ADR 0044): the npm dependencies (the pinned
 # @anthropic-ai/sandbox-runtime) and Bun. No caches: the release builds from a clean install.
 name: Set up the srt build
-description: pnpm dependencies and Bun for scripts/build-srt.mts
+description: pnpm dependencies and Bun for the srt scripts
 runs:
   using: composite
   steps:

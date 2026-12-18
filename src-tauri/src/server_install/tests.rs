@@ -397,7 +397,7 @@ fn staged_binaries_of_another_version_or_protocol_are_never_moved() {
 fn the_install_expects_these_file_names_per_channel() {
     let names = |c| {
         let n = Names::of(c);
-        [n.server, n.host, n.agent_scripts, n.console, n.srt]
+        [n.server, n.host, n.agent_scripts, n.console]
     };
     assert_eq!(
         names(Channel::Stable),
@@ -405,8 +405,7 @@ fn the_install_expects_these_file_names_per_channel() {
             "poimen-server",
             "poimen-pty-host",
             "agent-scripts",
-            "poimen",
-            "srt"
+            "poimen"
         ]
     );
     assert_eq!(
@@ -415,8 +414,7 @@ fn the_install_expects_these_file_names_per_channel() {
             "poimen-server-rc",
             "poimen-pty-host-rc",
             "agent-scripts-rc",
-            "poimen-rc",
-            "srt-rc"
+            "poimen-rc"
         ]
     );
 }
@@ -472,7 +470,7 @@ fn a_staged_console_of_another_version_stops_the_install() {
 }
 
 /// The verify and move commands of the plan, run by a real `sh` on a temporary `HOME` with
-/// scripts as the staged binaries. An older archive has neither the console nor `srt`.
+/// scripts as the staged binaries.
 #[cfg(unix)]
 #[test]
 fn the_commands_install_with_and_without_a_console_in_the_archive() {
@@ -487,7 +485,7 @@ fn the_commands_install_with_and_without_a_console_in_the_archive() {
         std::fs::write(bin.join(&plan.console), "old").unwrap();
         let mut staged = vec![&plan.server, &plan.host, &plan.agent_scripts];
         if with_console {
-            staged.extend([&plan.console, &plan.srt]);
+            staged.push(&plan.console);
         }
         for name in &staged {
             let file = stage.join(name);
@@ -506,105 +504,10 @@ fn the_commands_install_with_and_without_a_console_in_the_archive() {
         assert_eq!(sh(2).contains(CONSOLE_MARKER), with_console);
         sh(3);
         assert!(!stage.exists());
-        assert_eq!(bin.join(&plan.srt).exists(), with_console);
         assert!(bin.join(&plan.server).exists());
         let console = std::fs::read_to_string(bin.join(&plan.console)).unwrap();
         assert_eq!(console != "old", with_console, "{console}");
     }
-}
-
-#[test]
-fn the_console_after_the_srt_lines_is_still_checked() {
-    for (tail, installs) in [
-        (format!("{SRT_MARKER}\n0.0.83"), true),
-        (
-            format!("{SRT_MARKER}\n0.0.83\n{CONSOLE_MARKER}\npoimen {VERSION}"),
-            true,
-        ),
-        (
-            format!("{SRT_MARKER}\n0.0.83\n{CONSOLE_MARKER}\npoimen 0.17.0"),
-            false,
-        ),
-        (
-            format!("{SRT_SKIPPED_MARKER}\nleft out\n{CONSOLE_MARKER}\npoimen 0.17.0"),
-            false,
-        ),
-    ] {
-        let remote = FakeRemote::new(vec![
-            ("uname", ok("Linux x86_64")),
-            ("--version", ok(&format!("{}\n{tail}", versions()))),
-        ]);
-        let p = prepared(&remote);
-        assert_eq!(run(&remote, &p, &|_| {}).is_ok(), installs, "{tail}");
-        assert_eq!(remote.calls().iter().any(|c| c.contains("mv -f")), installs);
-    }
-}
-
-/// A glibc `srt` on a musl host: the loader is missing and `sh` exits 127.
-#[cfg(unix)]
-#[test]
-fn a_staged_srt_that_does_not_run_is_left_out_and_the_rest_is_installed() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let plan = prepared(&probe("Linux x86_64")).plan;
-    let home = tempfile::tempdir().unwrap();
-    let bin = home.path().join(".local/bin");
-    let stage = bin.join(".poimen-install");
-    std::fs::create_dir_all(&stage).unwrap();
-    std::fs::write(bin.join(&plan.srt), "old").unwrap();
-    for name in [
-        &plan.server,
-        &plan.host,
-        &plan.agent_scripts,
-        &plan.console,
-        &plan.srt,
-    ] {
-        let code = if *name == plan.srt { 127 } else { 0 };
-        let file = stage.join(name);
-        std::fs::write(&file, format!("#!/bin/sh\necho {name}\nexit {code}\n")).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let sh = |step: usize| {
-        let out = gui_path::command(std::path::Path::new("sh"))
-            .args(["-c", &plan.steps[step].command])
-            .env("HOME", home.path())
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).unwrap()
-    };
-    let verified = sh(2);
-    assert!(verified.contains(SRT_SKIPPED_MARKER), "{verified}");
-    assert!(!verified.contains(SRT_MARKER), "{verified}");
-    assert!(verified.contains(CONSOLE_MARKER), "{verified}");
-    sh(3);
-    assert!(!stage.exists());
-    assert!(bin.join(&plan.server).exists());
-    assert_eq!(std::fs::read_to_string(bin.join(&plan.srt)).unwrap(), "old");
-}
-
-#[test]
-fn a_left_out_srt_is_noted_on_the_verify_step() {
-    let text = format!(
-        "{}\n{SRT_SKIPPED_MARKER}\nsrt was not installed",
-        versions()
-    );
-    let remote = FakeRemote::new(vec![
-        ("uname", ok("Linux x86_64")),
-        ("--version", ok(&text)),
-    ]);
-    let p = prepared(&remote);
-    let notes = Mutex::new(Vec::new());
-    run(&remote, &p, &|e| {
-        if let Some(note) = &e.note {
-            notes.lock().unwrap().push((e.step, note.clone()));
-        }
-    })
-    .unwrap();
-    assert_eq!(
-        *notes.lock().unwrap(),
-        [("verify", "srt was not installed".to_owned())]
-    );
 }
 
 #[test]
