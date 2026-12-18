@@ -5,7 +5,22 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.72.0] — 2026-12-18
+
+### Documentation
+- **site**: App icon in the home hero, app tour as the first look-around tab (#2222) (#2223)
+
+
+### Features
+- **sandbox**: Set up srt from the app, locally and on remote machines (#2204) (#2224)
+- **scripts**: Keep previews of triggered gh-aw runs across a server restart (#2217) (#2225)
+
+
 ## [0.71.0] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v0.71.0 [skip ci]
+
 
 ### Features
 - **scripts**: Safe outputs of triggered gh-aw runs as a preview to approve (#2200) (#2215)
