@@ -99,8 +99,8 @@ use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceCreated,
-    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalCreate, TerminalDetach, TerminalInput,
+    TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -935,7 +935,7 @@ fn dispatch(
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
-        "terminal.close" => terminal_close(shared, parsed(request)?),
+        "terminal.close" => tab_ops::terminal_close(shared, parsed(request)?),
         "tab.create" => tab_ops::tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
         "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
@@ -1400,21 +1400,6 @@ fn terminal_mut<'a>(
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {
     (ErrorCode::InvalidParams, message.into())
-}
-
-fn terminal_close(shared: &Shared, p: TerminalClose) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let index = inner
-        .terminals
-        .iter()
-        .position(|t| t.info.id == p.terminal_id)
-        .ok_or_else(|| not_found("terminal", &p.terminal_id))?;
-    let entry = inner.terminals.remove(index);
-    close_entry(shared, entry);
-    let events = inner.layout.remove_terminal(&p.terminal_id);
-    publish_all(shared, events);
-    shared.persist(&inner);
-    Ok(json!({}))
 }
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {
