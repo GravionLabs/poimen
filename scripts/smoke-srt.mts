@@ -16,12 +16,13 @@ export function pinnedVersion(): string {
   return manifest.devDependencies["@anthropic-ai/sandbox-runtime"];
 }
 
-/** The files called `name` below `dir`. */
+/** The files called `name` below `dir`. Symlinks are not followed: a `.dmg` links to `/Applications`. */
 export function find(dir: string, name: string): string[] {
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name === name)
-    .map((e) => path.join(e.parentPath, e.name));
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const file = path.join(dir, e.name);
+    if (e.isDirectory()) return find(file, name);
+    return e.isFile() && e.name === name ? [file] : [];
+  });
 }
 
 /** Unpacks `pkg` below `work` and returns the path of `name` in it. */
@@ -64,7 +65,10 @@ export function smoke(pkg: string, name: string, version: string): void {
     const unpacked = path.join(work, "unpacked");
     fs.mkdirSync(unpacked);
     const srt = unpack(path.resolve(pkg), name, unpacked);
-    const out = execFileSync(srt, ["--version"], { cwd, encoding: "utf8" }).trim();
+    const out = execFileSync(srt, ["--version"], {
+      cwd,
+      encoding: "utf8",
+    }).trim();
     if (out !== version) {
       throw new Error(`${name} of ${pkg} printed ${JSON.stringify(out)}, expected ${version}`);
     }

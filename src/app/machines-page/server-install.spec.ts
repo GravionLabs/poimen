@@ -151,6 +151,16 @@ describe("Install server dialog", () => {
     expect(tauri.calls("machine_check")).toEqual([{ name: "box" }]);
   });
 
+  it("says what a successful step left out", async () => {
+    const { fixture, el, open } = await setup(missing);
+    await open();
+    const note = "srt does not run on this machine";
+    tauri.emit("machine:install_step", { machine: "box", step: "copy", status: "ok", note });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector(".steps .note")!.textContent).toContain(note);
+  });
+
   it("shows ssh's output of a failed step and stops", async () => {
     const { fixture, el, open, install } = await setup(missing);
     tauri.answer("machine_install_run", () => {

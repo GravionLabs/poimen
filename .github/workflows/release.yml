@@ -229,8 +229,8 @@ jobs:
           rustup target add "${{ matrix.target }}"
           scripts/prepare-sidecar.sh "${{ matrix.target }}"
 
-      # srt wraps sandboxed agents (ADR 0044): a sidecar on Linux and macOS (bundle.externalBin of
-      # tauri.srt[.rc].conf.json); there is none on Windows.
+      # srt wraps sandboxed agents (ADR 0044): a sidecar on Linux (bundle.externalBin of tauri.srt[.rc].conf.json),
+      # on macOS a file of the app signed below (tauri.srt.macos[.rc].conf.json); there is none on Windows.
       - uses: ./.github/actions/setup-srt
         if: ${{ runner.os != 'Windows' }}
 
@@ -302,6 +302,16 @@ jobs:
             } >> "$GITHUB_ENV"
           done
 
+      # Only srt gets the JIT entitlements, and Tauri would give them to every binary it signs. So srt is signed here;
+      # Tauri copies it into the app without signing it again, and notarizes it with the app.
+      - name: Sign srt
+        if: ${{ runner.os == 'macOS' && steps.sign.outputs.sign == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          suffix=""; if [ "$POIMEN_CHANNEL" = rc ]; then suffix="-rc"; fi
+          bash scripts/macos-signing.sh sign-file "src-tauri/binaries/srt$suffix-${{ matrix.target }}"
+
       - uses: GravionLabs/ci/tauri/installers@v1
         # tauri-action signs the app and its externalBin sidecars (hardened runtime) and notarizes when the step above
         # exported the Apple variables.
@@ -315,7 +325,7 @@ jobs:
           # Signed update packages and latest.json (docs/updater.md); createUpdaterArtifacts lives in the
           # release-only bundle config, so local builds need no key. A pre-release adds tauri.rc.conf.json: the
           # "Poimen RC" app (own identifier, product and binary name), no updater artifacts, no update endpoint.
-          args: --config src-tauri/tauri.bundle.conf.json ${{ needs.prerelease.outputs.version && '--config src-tauri/tauri.rc.conf.json' || '' }} ${{ runner.os != 'Windows' && format('--config src-tauri/tauri.srt{0}.conf.json', needs.prerelease.outputs.version && '.rc' || '') || '' }} ${{ needs.prerelease.outputs.version && matrix.suffix-args || '' }}
+          args: --config src-tauri/tauri.bundle.conf.json ${{ needs.prerelease.outputs.version && '--config src-tauri/tauri.rc.conf.json' || '' }} ${{ runner.os != 'Windows' && format('--config src-tauri/tauri.srt{0}{1}.conf.json', runner.os == 'macOS' && '.macos' || '', needs.prerelease.outputs.version && '.rc' || '') || '' }} ${{ needs.prerelease.outputs.version && matrix.suffix-args || '' }}
           signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 

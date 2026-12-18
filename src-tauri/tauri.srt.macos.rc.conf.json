@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "macOS": { "files": { "MacOS/srt-rc": "binaries/srt-rc-aarch64-apple-darwin" } }
+  }
+}

@@ -7,7 +7,6 @@
       "binaries/poimen",
       "binaries/agent-scripts",
       "binaries/srt"
-    ],
-    "macOS": { "entitlements": "entitlements.plist" }
+    ]
   }
 }

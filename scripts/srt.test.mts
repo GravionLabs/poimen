@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { bunArgs } from "./build-srt.mts";
-import { pinnedVersion, smoke } from "./smoke-srt.mts";
+import { find, pinnedVersion, smoke } from "./smoke-srt.mts";
 
 const json = (file: string) =>
   JSON.parse(fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
@@ -35,6 +35,41 @@ for (const [overlay, base, name] of [
     ]);
   });
 }
+
+// Tauri applies bundle.macOS.entitlements to all it signs, so on macOS srt is not a sidecar: it is signed
+// with them before the build and copied in as a plain file, which Tauri leaves as it is.
+for (const [overlay, name] of [
+  ["tauri.srt.macos.conf.json", "srt"],
+  ["tauri.srt.macos.rc.conf.json", "srt-rc"],
+]) {
+  test(`${overlay} copies ${name} into the app and gives nothing entitlements`, () => {
+    assert.deepEqual(json(`src-tauri/${overlay}`).bundle, {
+      macOS: {
+        files: { [`MacOS/${name}`]: `binaries/${name}-aarch64-apple-darwin` },
+      },
+    });
+  });
+}
+
+test(
+  "the smoke test does not search behind a symlink",
+  { skip: process.platform === "win32" },
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "srt-test-"));
+    try {
+      for (const sub of ["mount/Poimen.app", "Applications"]) {
+        fs.mkdirSync(path.join(dir, sub), { recursive: true });
+        fs.writeFileSync(path.join(dir, sub, "srt"), "");
+      }
+      fs.symlinkSync(path.join(dir, "Applications"), path.join(dir, "mount/Applications"));
+      assert.deepEqual(find(path.join(dir, "mount"), "srt"), [
+        path.join(dir, "mount/Poimen.app/srt"),
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 test(
   "the smoke test refuses a binary that prints another version",

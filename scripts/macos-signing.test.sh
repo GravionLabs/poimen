@@ -132,6 +132,20 @@ env -i PATH="$tmp/stubs:$PATH" TMPDIR="$dir/scratch" CALLS="$dir/calls.log" "${b
   bash "$script" sign-binaries "$dir/bin" > "$dir/out.log" 2>&1
 check "sign-binaries signs srt with the entitlements" called "^codesign --force .*--entitlements .*src-tauri/entitlements.plist .*/srt-rc$"
 
+dir=$(mktemp -d "$tmp/file.XXXXXX")
+mkdir "$dir/scratch"
+touch "$dir/srt-aarch64-apple-darwin"
+: > "$dir/calls.log"
+env -i PATH="$tmp/stubs:$PATH" TMPDIR="$dir/scratch" CALLS="$dir/calls.log" "${bincert[@]}" "${apikey[@]}" \
+  bash "$script" sign-file "$dir/srt-aarch64-apple-darwin" > "$dir/out.log" 2>&1
+code=$?
+check "sign-file: passes" test "$code" = 0
+check "sign-file signs the srt sidecar with the entitlements" called "^codesign --force .*--entitlements .*src-tauri/entitlements.plist .*/srt-aarch64-apple-darwin$"
+check "sign-file verifies it" called "^codesign --verify --strict .*/srt-aarch64-apple-darwin$"
+check "sign-file does not notarize" not_called "^xcrun"
+check "sign-file leaves no file behind" no_files_left
+check "sign-file without the certificate: fails" bash -c '! env -i PATH="$PATH" bash "$1" sign-file "$1" 2> /dev/null' _ "$script"
+
 sign_binaries "${bincert[@]}" "${appleid[@]}"
 check "sign-binaries, Apple ID: passes" test "$code" = 0
 check "sign-binaries notarizes with the Apple ID" called "^xcrun notarytool submit .*--apple-id a@b.c --password pw --team-id T --wait"

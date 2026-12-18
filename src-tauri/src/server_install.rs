@@ -46,6 +46,8 @@ const DIR: &str = "\"$HOME/.local/bin\"";
 const CONSOLE_MARKER: &str = "staged-console";
 /// The same for `srt`.
 const SRT_MARKER: &str = "staged-srt";
+/// Printed instead when the staged `srt` does not run here; the line after it says so.
+const SRT_SKIPPED_MARKER: &str = "skipped-srt";
 
 /// The result of a command on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,7 +254,7 @@ fn steps(names: &Names) -> Vec<PlanStep> {
             id: "verify",
             label: "Check the staged binaries (--version)",
             command: format!(
-                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {srt} ]; then chmod 755 {srt} && echo {SRT_MARKER} && ./{srt} --version; fi && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
+                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {srt} ]; then chmod 755 {srt} && if v=$(./{srt} --version) && [ -n \"$v\" ]; then echo {SRT_MARKER} && echo \"$v\"; else rm -f {srt} && echo {SRT_SKIPPED_MARKER} && echo \"{srt} does not run on this machine and was not installed; sandboxed agents need it\"; fi; fi && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
             ),
         },
         PlanStep {
@@ -350,6 +352,8 @@ pub struct StepEvent {
     pub status: &'static str,
     /// ssh's output of a failed step, else the command's output.
     pub output: String,
+    /// What a successful step left out, for the dialog.
+    pub note: Option<String>,
 }
 
 /// The server is reachable by name on a non-interactive `PATH`, or only by its absolute path.
@@ -372,11 +376,17 @@ pub fn run(
 ) -> Result<Installed, String> {
     let plan = &prepared.plan;
     let event = |step: &'static str, status: &'static str, output: &str| {
+        let mut lines = output.lines();
+        let note = lines
+            .any(|line| status == "ok" && line == SRT_SKIPPED_MARKER)
+            .then(|| lines.next().map(str::to_owned))
+            .flatten();
         on_step(&StepEvent {
             machine: plan.machine.clone(),
             step,
             status,
             output: output.to_owned(),
+            note,
         });
     };
     let cleanup = || {
@@ -423,10 +433,10 @@ pub fn run(
 }
 
 /// The staged server must report the app's version and protocol, the host its version, the
-/// runner a version of its own (the tag of the git dependency, not the app's). A staged `srt`,
-/// announced by [`SRT_MARKER`] after them, only has to run (the checksum covers its content, the
-/// release's smoke test its version). A staged console, announced by [`CONSOLE_MARKER`] last,
-/// must report the app's version.
+/// runner a version of its own (the tag of the git dependency, not the app's). `srt` follows them
+/// with a marker and one line: its version (the checksum covers its content, the release's smoke
+/// test its version) or why it was left out. A staged console, announced by [`CONSOLE_MARKER`]
+/// last, must report the app's version.
 fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> {
     let mut lines = text.lines();
     let server = lines.next().unwrap_or("");
@@ -452,13 +462,8 @@ fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> 
         ));
     }
     let mut marker = lines.next();
-    if marker == Some(SRT_MARKER) {
-        if lines.next().is_none_or(str::is_empty) {
-            return Err(format!(
-                "{} printed no version; the old files stay",
-                plan.srt
-            ));
-        }
+    if matches!(marker, Some(SRT_MARKER | SRT_SKIPPED_MARKER)) {
+        lines.next();
         marker = lines.next();
     }
     if marker == Some(CONSOLE_MARKER) {

@@ -81,6 +81,9 @@
             @if (step.status === "failed" && step.output) {
               <pre class="output"><code>{{ step.output }}</code></pre>
             }
+            @if (step.note) {
+              <hx-message class="note" severity="warn" size="small">{{ step.note }}</hx-message>
+            }
           </li>
         }
       </ol>

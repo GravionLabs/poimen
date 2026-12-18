@@ -28,7 +28,7 @@ export interface InstallPlan {
   agentScripts: string;
   /** The `poimen` console, installed when the archive holds it. */
   console: string;
-  /** `srt` for sandboxed agents (ADR 0044), installed when the archive holds it. */
+  /** `srt` for sandboxed agents (ADR 0044), installed when the archive holds it and it runs. */
   srt: string;
   existing: string | null;
   steps: InstallStep[];
@@ -40,6 +40,8 @@ export type StepStatus = "pending" | "running" | "ok" | "failed";
 export interface StepProgress extends InstallStep {
   status: StepStatus;
   output: string;
+  /** What a successful step left out. */
+  note?: string;
 }
 
 export type InstallPhase = "planning" | "confirm" | "running" | "failed" | "done";
@@ -197,12 +199,16 @@ export class ServerInstall {
   }
 
   private step(raw: unknown): void {
-    const r = raw as { machine?: string; step?: string; status?: StepStatus; output?: string };
+    const r = raw as Partial<Record<"machine" | "step" | "output" | "note", string>> & {
+      status?: StepStatus;
+    };
     const s = this._state();
     if (!s || r?.machine !== s.machine || !r.step || !r.status) return;
     this.patch({
       steps: s.steps.map((x) =>
-        x.id === r.step ? { ...x, status: r.status!, output: r.output ?? "" } : x,
+        x.id === r.step
+          ? { ...x, status: r.status!, output: r.output ?? "", note: r.note ?? undefined }
+          : x,
       ),
     });
   }

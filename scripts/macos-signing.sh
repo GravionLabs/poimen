@@ -15,6 +15,9 @@
 #                                   as for `plan`: without them it warns and leaves the files as they are, with
 #                                   POIMEN_REQUIRE_SIGNING=true it fails. A bare binary cannot be stapled; Gatekeeper
 #                                   checks it online.
+#   macos-signing.sh sign-file <file>
+#                                   signs one file the same way, without notarizing: srt before `tauri build`, which
+#                                   notarizes it as part of the app. Needs the signing variables.
 #
 # Signing needs APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY.
 # Notarization needs APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID, or APPLE_API_ISSUER + APPLE_API_KEY + a key file
@@ -124,6 +127,29 @@ notarize() { # <apple-id|api-key> <zip>
   fi
 }
 
+sign_one() { # <binary>: needs the keychain of import_certificate
+  local entitlements=()
+  case "${1##*/}" in
+    srt | srt-rc | srt-*-apple-darwin | srt-rc-*-apple-darwin)
+      entitlements=(--entitlements "$(dirname "${BASH_SOURCE[0]}")/../src-tauri/entitlements.plist")
+      ;;
+  esac
+  # ${a[@]+...}: the bash 3.2 of macOS calls an empty array unbound under `set -u`.
+  codesign --force --options runtime --timestamp --keychain "$work/sign.keychain-db" \
+    ${entitlements[@]+"${entitlements[@]}"} --sign "$APPLE_SIGNING_IDENTITY" "$1"
+}
+
+sign_file() {
+  local file=${1:?usage: sign-file <file>}
+  [[ -f "$file" ]] || { echo "not a file: $file" >&2; return 1; }
+  : "${APPLE_CERTIFICATE:?}" "${APPLE_CERTIFICATE_PASSWORD:?}" "${APPLE_SIGNING_IDENTITY:?}"
+  trap cleanup EXIT
+  work=$(mktemp -d)
+  import_certificate
+  sign_one "$file"
+  verify_binary "$file"
+}
+
 sign_binaries() {
   local dir=${1:?usage: sign-binaries <dir>} planned method bin
   local bins=()
@@ -139,16 +165,7 @@ sign_binaries() {
   trap cleanup EXIT
   work=$(mktemp -d)
   import_certificate
-  local entitlements
-  for bin in "${bins[@]}"; do
-    entitlements=()
-    case "${bin##*/}" in
-      srt | srt-rc) entitlements=(--entitlements "$(dirname "${BASH_SOURCE[0]}")/../src-tauri/entitlements.plist") ;;
-    esac
-    # ${a[@]+...}: the bash 3.2 of macOS calls an empty array unbound under `set -u`.
-    codesign --force --options runtime --timestamp --keychain "$work/sign.keychain-db" \
-      ${entitlements[@]+"${entitlements[@]}"} --sign "$APPLE_SIGNING_IDENTITY" "$bin"
-  done
+  for bin in "${bins[@]}"; do sign_one "$bin"; done
   for bin in "${bins[@]}"; do verify_binary "$bin"; done
   [[ "$method" != false ]] || return 0
   zip -q -j "$work/binaries.zip" "${bins[@]}"
@@ -159,5 +176,6 @@ case "${1:-}" in
   plan) plan ;;
   verify) shift; verify "$@" ;;
   sign-binaries) shift; sign_binaries "$@" ;;
-  *) echo "usage: macos-signing.sh plan | verify <app> [notarized] | sign-binaries <dir>" >&2; exit 2 ;;
+  sign-file) shift; sign_file "$@" ;;
+  *) echo "usage: macos-signing.sh plan | verify <app> [notarized] | sign-binaries <dir> | sign-file <file>" >&2; exit 2 ;;
 esac
