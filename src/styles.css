@@ -555,6 +555,13 @@ app-schedule-runs .hint,
 app-safe-output-runs .hint {
   color: var(--h-text-muted-color);
 }
+/* Its heading is in its own template, out of reach of the Runs view's styles. */
+app-safe-output-runs .section-title {
+  font-size: var(--h-font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--h-text-muted-color);
+}
 
 /* A search hit on a settings item without a label (a custom page or list): helix only marks labels. */
 .hx-settings-hit .page-content {
