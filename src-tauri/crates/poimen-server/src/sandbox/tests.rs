@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use super::srt::host_of;
 use super::*;
 
+#[cfg(unix)]
+mod wsl;
+
 struct Dirs {
     root: PathBuf,
     env: BTreeMap<String, String>,
@@ -49,6 +52,7 @@ impl Dirs {
             srt: Box::new(|| Ok(PathBuf::from("/opt/srt"))),
             has_program: Box::new(|_, _| true),
             var: Box::new(|name| (name == "SSH_AUTH_SOCK").then(|| "/run/agent.sock".to_owned())),
+            wsl: false,
         }
     }
 

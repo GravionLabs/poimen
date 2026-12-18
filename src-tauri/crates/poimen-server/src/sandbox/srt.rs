@@ -28,6 +28,12 @@ const REGISTRIES: [&str; 5] = [
     "static.crates.io",
     "api.nuget.org",
 ];
+/// What a sandbox in WSL hides of Windows: its drives, which also hold the Windows programs, and
+/// the interop sockets that start them.
+const WSL_DRIVES: &str = "/mnt";
+const WSL_RUNTIME: &str = "/run/WSL";
+/// The interop socket of the shell; unset, a Windows program finds no way out.
+const WSL_INTEROP: &str = "WSL_INTEROP";
 
 type FindSrt = dyn Fn() -> Result<PathBuf, Missing> + Send + Sync;
 type HasProgram = dyn Fn(&str, &str) -> bool + Send + Sync;
@@ -46,6 +52,8 @@ pub struct SrtEngine {
     pub has_program: Box<HasProgram>,
     /// A variable of the server's environment.
     pub var: Box<Var>,
+    /// Whether the server runs in WSL, where a sandbox also hides Windows ([`in_wsl`]).
+    pub wsl: bool,
 }
 
 impl SrtEngine {
@@ -60,6 +68,11 @@ impl SrtEngine {
                 gui_path::resolve_program(program, path).is_some()
             }),
             var: Box::new(|name| std::env::var(name).ok()),
+            wsl: std::env::consts::OS == "linux"
+                && in_wsl(
+                    Path::new("/proc/sys/fs/binfmt_misc"),
+                    std::env::var("WSL_DISTRO_NAME").ok().as_deref(),
+                ),
         }
     }
 
@@ -154,6 +167,13 @@ impl SrtEngine {
 
     fn settings(&self, start: &SandboxStart<'_>, home: &Path) -> Result<Value, String> {
         let worktree = self.worktree(start.cwd, home)?;
+        if self.wsl && worktree.starts_with(WSL_DRIVES) {
+            return Err(format!(
+                "{} is on a Windows drive, which the sandbox hides in WSL; \
+                 clone it into the WSL file system",
+                worktree.display()
+            ));
+        }
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
         write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
         let mut deny_write = Vec::new();
@@ -195,6 +215,10 @@ impl SrtEngine {
         }
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
+        if self.wsl {
+            deny_read.extend([WSL_DRIVES, WSL_RUNTIME].map(PathBuf::from));
+            deny_write.push(PathBuf::from(WSL_DRIVES));
+        }
         let mut network = json!({
             "allowedDomains": domains(start),
             "deniedDomains": [],
@@ -243,6 +267,10 @@ impl SandboxEngine for SrtEngine {
             file.to_string_lossy().into_owned(),
             "--".into(),
         ];
+        if self.wsl {
+            // Unset inside the sandbox; an empty value is not the same as none.
+            argv.extend(["env", "-u", WSL_INTEROP].map(str::to_owned));
+        }
         argv.extend_from_slice(start.argv);
         // An sccache server is not reachable from the sandbox's own network, and cargo
         // takes an empty wrapper for none, also over its config file.
@@ -264,6 +292,15 @@ impl SandboxEngine for SrtEngine {
             ..Wrapped::default()
         })
     }
+}
+
+/// Whether this Linux runs in WSL: WSL registers its interop handler with `binfmt_misc` (also as
+/// `WSLInterop-late` under systemd), and its shells name the distribution.
+pub(super) fn in_wsl(binfmt_misc: &Path, distro: Option<&str>) -> bool {
+    let interop = ["WSLInterop", "WSLInterop-late"]
+        .iter()
+        .any(|name| binfmt_misc.join(name).exists());
+    interop || distro.is_some_and(|name| !name.is_empty())
 }
 
 fn holds_home(dir: &Path) -> String {
