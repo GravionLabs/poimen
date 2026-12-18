@@ -332,3 +332,30 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
     let t = b.list_terminals(None).unwrap().remove(0);
     assert!(t.hibernated.is_none() && t.status == TerminalStatus::Running);
 }
+
+#[test]
+fn a_sandboxed_terminal_is_never_started_again() {
+    // With a session and no hibernation yet, and already hibernated before the reboot.
+    for stored in [false, true] {
+        let name = if stored { "sandboxed-h" } else { "sandboxed" };
+        let (env, id) = host_gone(name, &[(AgentStatus::Done, Some("sess-1"))]);
+        let file = env.dir.join("state").join("server.json");
+        let mut state = env.state();
+        let terminal = &mut state["terminals"][0];
+        terminal["sandboxed"] = true.into();
+        if stored {
+            terminal["hibernated"] =
+                serde_json::json!({"agent": "claude", "session_id": "sess-1", "since": 1});
+        }
+        std::fs::write(file, state.to_string()).unwrap();
+        let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
+        let t = b.list_terminals(None).unwrap().remove(0);
+        assert!(t.from_history && t.hibernated.is_none(), "{stored}");
+        let a = b.attach(&id, AttachMode::Control, false).unwrap();
+        assert!(a.info.read_only, "{stored}");
+        let t = b.list_terminals(None).unwrap().remove(0);
+        assert!(t.status == TerminalStatus::Exited, "{stored}");
+        // The next restart still knows.
+        assert_eq!(env.state()["terminals"][0]["sandboxed"], true);
+    }
+}

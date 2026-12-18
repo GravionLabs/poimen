@@ -4,8 +4,8 @@
 use serde_json::json;
 
 use poimen_protocol::{
-    TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TerminalCreate,
-    TerminalRename,
+    TabClose, TabCreate, TabFocus, TabMove, TabRename, TabResizeSplit, TerminalClose,
+    TerminalCreate, TerminalRename,
 };
 
 use crate::{
@@ -91,6 +91,21 @@ pub(crate) fn drop_terminal(shared: &Shared, inner: &mut Inner, terminal_id: &st
         let entry = inner.terminals.remove(i);
         close_entry(shared, entry);
     }
+}
+
+pub(super) fn terminal_close(shared: &Shared, p: TerminalClose) -> ApiResult {
+    let mut inner = lock(&shared.inner);
+    let index = inner
+        .terminals
+        .iter()
+        .position(|t| t.info.id == p.terminal_id)
+        .ok_or_else(|| not_found("terminal", &p.terminal_id))?;
+    let entry = inner.terminals.remove(index);
+    close_entry(shared, entry);
+    let events = inner.layout.remove_terminal(&p.terminal_id);
+    publish_all(shared, events);
+    shared.persist(&inner);
+    Ok(json!({}))
 }
 
 /// `tab.close`: closes the terminals of the tab (`terminal.closed` each), then the tab.

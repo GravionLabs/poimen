@@ -28,6 +28,16 @@ pub const DEFAULT_WORKFLOW_SANDBOX: &str = "worktree";
 const SANDBOX_PROFILES: [&str; 3] = ["none", DEFAULT_WORKFLOW_SANDBOX, "offline"];
 /// Where gh-aw workflows lie, relative to the repository root.
 const WORKFLOWS: &str = ".github/workflows/";
+/// Whether the script `path`, relative to its repository root, is a gh-aw workflow, however
+/// it is written (`./`, `//`, `\\`).
+pub fn is_workflow(path: &str) -> bool {
+    let path = path.trim().replace('\\', "/");
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|p| !matches!(*p, "" | "."))
+        .collect();
+    parts.join("/").starts_with(WORKFLOWS)
+}
 /// The placeholders that need an issue; a scheduled command has none.
 const ISSUE_PLACEHOLDERS: &[&str] = &["nr", "title", "url", "branch"];
 
@@ -140,7 +150,7 @@ impl Schedules {
         let listed = |roots: &BTreeMap<String, BTreeSet<String>>| {
             roots.get(root).is_some_and(|paths| paths.contains(&path))
         };
-        if path.starts_with(WORKFLOWS) {
+        if is_workflow(&path) {
             listed(&self.enabled_workflows)
         } else {
             !listed(&self.disabled_scripts)
@@ -437,7 +447,7 @@ pub fn set_script_enabled_text(
     if path.is_empty() {
         return Err("the script path is empty".into());
     }
-    let (list, listed) = if path.starts_with(WORKFLOWS) {
+    let (list, listed) = if is_workflow(&path) {
         ("enabledWorkflows", enabled)
     } else {
         ("disabledScripts", !enabled)

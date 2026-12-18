@@ -26,7 +26,7 @@ use poimen_protocol::{
 use super::alerts::{Alerts, Subject};
 use super::scripts::{self, AnyTrigger, ScriptRegistration, StoredTrigger};
 use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
-use crate::{Shared, lock, spawn_terminal, store};
+use crate::{Shared, lock, spawn_terminal_as, store};
 
 /// What a read of the script file at a sweep found.
 pub(super) struct Reading {
@@ -78,7 +78,7 @@ pub(super) struct ScriptDue {
     pub(super) path: String,
     sha256: String,
     name: String,
-    harness: String,
+    pub(super) harness: String,
     due_ms: u64,
     safe_outputs: bool,
     /// The issue or pull request of an event trigger.
@@ -582,12 +582,13 @@ impl Shared {
                 env.push((off.to_owned(), "1".to_owned()));
             }
         }
+        let sandboxed = self.sandboxed(due, &command, &env[0].1, event.as_deref());
         // Held until the run is recorded, so its exit cannot come first.
         let mut inner = lock(&self.inner);
         if inner.schedules.halted {
             return Err("the server is shutting down".into());
         }
-        let terminal = spawn_terminal(
+        let terminal = spawn_terminal_as(
             self,
             &mut inner,
             TerminalCreate {
@@ -599,15 +600,19 @@ impl Shared {
                 placement: Some(Placement::Panel),
                 ..TerminalCreate::default()
             },
+            sandboxed.as_ref(),
         )
         .map_err(|(_, message)| {
-            // Nothing reads it: the text of the item does not stay.
-            if let Some(file) = &event {
+            // Nothing reads them: the sandbox settings and the text of the item do not stay.
+            let files = sandboxed.iter().flat_map(|w| &w.files);
+            for file in files.chain(&event) {
                 let _ = std::fs::remove_file(file);
             }
             message
         })?;
         let state = &mut inner.schedules;
+        let files = sandboxed.map(|w| w.files).unwrap_or_default();
+        state.sandboxes.keep(&terminal.id, files);
         state.starting.remove(&due.key());
         if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {
             reg.runs.push(ScheduleRun {
