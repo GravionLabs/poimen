@@ -5,7 +5,11 @@ export const guideSidebar = [
     items: [
       { label: "The poimen window", link: "/guide/" },
       { label: "Installation", link: "/guide/installation" },
-      { label: "Build for your organization", link: "/guide/organization-build" },
+      {
+        label: "Build for your organization",
+        link: "/guide/organization-build",
+        badge: { text: "Experimental", variant: "caution" },
+      },
       { label: "Getting started", link: "/guide/getting-started" },
       { label: "poimen compared", link: "/guide/compare" },
     ],

@@ -1,0 +1,27 @@
+---
+// One part of a page: HTML or a component (`src/lib/components.mts`).
+import type { Leaf } from "../lib/components.mts";
+import Downloads from "./Downloads.astro";
+import Screenshot from "./Screenshot.astro";
+import Video from "./Video.astro";
+
+interface Props {
+  part: Leaf;
+}
+const { part } = Astro.props;
+const props = "props" in part ? part.props : {};
+const { name = "", src = "", alt = "", poster = "", light, caption } = props;
+---
+
+{"html" in part && <Fragment set:html={part.html} />}
+{"component" in part && part.component === "Downloads" && <Downloads />}
+{
+  "component" in part && part.component === "Video" && (
+    <Video name={name} alt={alt} poster={poster} light={light} caption={caption} />
+  )
+}
+{
+  "component" in part && part.component === "Screenshot" && (
+    <Screenshot src={src} alt={alt} light={light} caption={caption} />
+  )
+}
