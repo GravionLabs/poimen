@@ -276,7 +276,7 @@ impl SandboxEngine for SrtEngine {
             "--".into(),
         ];
         if let Some(name) = self.windows.var {
-            // `env` would take a first word with `=` for an assignment.
+            // `env` takes a first word with `=` for an assignment, also after `--`.
             if start
                 .argv
                 .first()
@@ -285,7 +285,7 @@ impl SandboxEngine for SrtEngine {
                 return Err(format!("{} names no program", start.argv[0]));
             }
             // Unset inside the sandbox; an empty value is not the same as none.
-            argv.extend(["env", "-u", name].map(str::to_owned));
+            argv.extend(["env", "-u", name, "--"].map(str::to_owned));
         }
         argv.extend_from_slice(start.argv);
         // An sccache server is not reachable from the sandbox's own network, and cargo

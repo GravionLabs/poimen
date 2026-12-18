@@ -39,24 +39,55 @@ pub fn is_wsl(read: &ReadFile<'_>, var: &Var<'_>) -> bool {
 }
 
 /// Where Windows drives are mounted, from `/proc/self/mounts`: `drvfs` (WSL 1, and a
-/// `mount -t drvfs` by hand) or `9p` with `aname=drvfs` (WSL 2). A mount inside one already
-/// listed is left out.
+/// `mount -t drvfs` by hand), `9p` with `aname=drvfs` (WSL 2) or `virtiofs` with a drive as its
+/// source (WSL 2 with `[wsl2] virtiofs=true`). A mount inside one already listed is left out.
 pub fn windows_mounts(read: &ReadFile<'_>) -> Vec<PathBuf> {
     let mut mounts: Vec<PathBuf> = Vec::new();
     let text = read(Path::new(MOUNTS)).unwrap_or_default();
     for line in text.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        let [_, point, kind, options, ..] = fields[..] else {
+        let [source, point, kind, options, ..] = fields[..] else {
             continue;
         };
-        let drvfs = kind == "drvfs"
-            || (kind == "9p" && options.split(',').any(|o| o.starts_with("aname=drvfs")));
-        if drvfs {
-            // `/proc/self/mounts` escapes a space as `\040`.
-            add(&mut mounts, PathBuf::from(point.replace("\\040", " ")));
+        let aname = || options.split([',', ';']).any(|o| o == "aname=drvfs");
+        let windows = match kind {
+            "drvfs" => true,
+            "9p" => aname(),
+            "virtiofs" => aname() || source.starts_with("drvfs") || is_drive(&unescape(source)),
+            _ => false,
+        };
+        if windows {
+            add(&mut mounts, PathBuf::from(unescape(point)));
         }
     }
     mounts
+}
+
+/// A Windows path such as `C:\` or `C:`.
+fn is_drive(source: &str) -> bool {
+    let mut chars = source.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next() == Some(':')
+}
+
+/// Decodes the octal escapes (`\ooo`) of a field of `/proc/self/mounts`: the kernel escapes a
+/// space, a tab, a newline and a backslash.
+fn unescape(field: &str) -> String {
+    let bytes = field.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let octal = bytes.get(i + 1..i + 4).filter(|d| {
+            bytes[i] == b'\\' && d[0] <= b'3' && d.iter().all(|b| (b'0'..=b'7').contains(b))
+        });
+        if let Some(d) = octal {
+            out.push(d.iter().fold(0u8, |n, b| n * 8 + (b - b'0')));
+            i += 4;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// What a sandbox hides of Windows on this machine.

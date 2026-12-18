@@ -63,7 +63,7 @@ fn in_wsl_worktree_and_offline_hide_every_windows_mount_and_the_interop() {
         let command = &wrapped.argv[wrapped.argv.iter().position(|a| a == "--").unwrap() + 1..];
         assert_eq!(
             command,
-            ["env", "-u", "WSL_INTEROP", "claude", "fix it"],
+            ["env", "-u", "WSL_INTEROP", "--", "claude", "fix it"],
             "{profile:?}"
         );
     }

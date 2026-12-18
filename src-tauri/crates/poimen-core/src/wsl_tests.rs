@@ -12,7 +12,7 @@ E: /media/my\\040disk drvfs rw,noatime 0 0
 F: /media/my\\040disk/inner drvfs rw 0 0
 ";
 
-fn reader(files: &[(&str, &str)]) -> impl Fn(&Path) -> Option<String> {
+fn reader(files: &[(&str, &str)]) -> impl Fn(&Path) -> Option<String> + use<> {
     let files: BTreeMap<PathBuf, String> = files
         .iter()
         .map(|(p, t)| (PathBuf::from(p), (*t).to_owned()))
@@ -91,4 +91,44 @@ fn outside_wsl_nothing_is_hidden() {
         ),
     ]);
     assert_eq!(hidden(&read, &no_var), Hidden::default());
+}
+
+#[test]
+fn every_octal_escape_of_a_mount_point_is_decoded() {
+    let mounts = "\
+G: /media/tab\\011in drvfs rw 0 0
+H: /media/line\\012break drvfs rw 0 0
+I: /media/back\\134slash drvfs rw 0 0
+J: /media/not\\9escape drvfs rw 0 0
+";
+    let read = reader(&[("/proc/self/mounts", mounts)]);
+    assert_eq!(
+        windows_mounts(&read),
+        paths(&[
+            "/media/tab\tin",
+            "/media/line\nbreak",
+            "/media/back\\slash",
+            "/media/not\\9escape",
+        ])
+    );
+}
+
+#[test]
+fn drives_mounted_over_virtiofs_are_windows_mounts() {
+    let mounts = "\
+C:\\134 /c virtiofs rw,noatime,dirsync 0 0
+drvfsaD /d virtiofs rw,relatime 0 0
+tag /e virtiofs rw,aname=drvfs;path=E:\\134 0 0
+share /srv virtiofs rw,relatime 0 0
+drivers /usr/lib/wsl/drivers virtiofs ro 0 0
+";
+    let read = reader(&[("/proc/self/mounts", mounts)]);
+    assert_eq!(windows_mounts(&read), paths(&["/c", "/d", "/e"]));
+}
+
+#[test]
+fn a_mount_listed_before_its_parent_gives_way_to_it() {
+    let mounts = "F: /media/x/inner drvfs rw 0 0\nE: /media/x drvfs rw 0 0\n";
+    let read = reader(&[("/proc/self/mounts", mounts)]);
+    assert_eq!(windows_mounts(&read), paths(&["/media/x"]));
 }
