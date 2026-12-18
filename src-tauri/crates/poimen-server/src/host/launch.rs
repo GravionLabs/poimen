@@ -1,6 +1,7 @@
 //! Starting a host binary or an in-process host.
 
 use poimen_core::systemd_scope::{scope_args, terminal_unit_name};
+use poimen_core::terminal_priority::TerminalPriority;
 
 use super::scope::{Scoping, SystemdRun};
 use super::*;
@@ -53,6 +54,7 @@ pub(super) fn launch(
                 terminal_id: spec.terminal_id,
                 log: spec.log,
                 timeout: START_TIMEOUT,
+                priority: spec.priority,
             };
             run_binary(&target, Scoping::of_this_server(), start, stderr).map(Some)
         }
@@ -66,6 +68,8 @@ struct Target<'a> {
     /// The server's `server.log`.
     log: &'a Path,
     timeout: Duration,
+    /// The weight of the scope.
+    priority: TerminalPriority,
 }
 
 /// Why a command did not give a host.
@@ -94,7 +98,12 @@ fn run_binary(
                 terminal_unit_name(target.terminal_id, std::process::id(), scoping.next_unit());
             let description = format!("poimen terminal {}", target.terminal_id);
             let mut command = Command::new(systemd_run);
-            command.args(scope_args(target.program, &unit, &description));
+            command.args(scope_args(
+                target.program,
+                &unit,
+                &description,
+                target.priority,
+            ));
             let log = stderr.as_ref().and_then(|f| f.try_clone().ok());
             match run_host(command, start, log, target.timeout) {
                 Ok(child) => return Ok(child),

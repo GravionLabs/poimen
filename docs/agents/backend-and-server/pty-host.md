@@ -6,6 +6,7 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
   Keep it small on purpose: it is not updated with the server.
 - With systemd each new host gets a transient scope of its own: `systemd-oomd` kills a whole cgroup, and hosts that shared the server's scope all died with one terminal's build, the server too.
   `systemd-run` rather than D-Bus `StartTransientUnit`: it execs into the host, so pipes and pid stay, it needs no D-Bus client, and the host is never in the server's scope.
+  The low weights (`terminalPriority`) keep the desktop usable while agents compile; they act only under contention, so there are no hard limits.
   Only a server below `user@<uid>.service` does this: in an SSH session scope the hosts stay with the server, because without lingering the user manager stops with the last session and would end them.
   A host that is already running is never moved.
 - A missing host binary fails `terminal.create` with `spawn_failed`; there is never an in-process PTY.

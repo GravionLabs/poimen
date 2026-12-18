@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::gui_path;
+use crate::terminal_priority::TerminalPriority;
 
 /// Where systemd announces that it runs as the init system (`sd_booted(3)`).
 const BOOTED_MARKER: &str = "/run/systemd/system";
@@ -36,14 +37,24 @@ pub fn under_user_manager(cgroup: &str) -> bool {
 /// The arguments of `systemd-run` that start `program` in a user scope named `unit`:
 /// `--collect` removes the unit even when it failed, `--quiet` keeps its messages out of the
 /// way. The scope runs `program` in the foreground, with the environment, directory and standard
-/// streams of the caller.
-pub fn scope_args(program: &Path, unit: &str, description: &str) -> Vec<OsString> {
+/// streams of the caller. A `Low` `priority` gives the scope a fifth of the default CPU and I/O
+/// weight.
+pub fn scope_args(
+    program: &Path,
+    unit: &str,
+    description: &str,
+    priority: TerminalPriority,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["--user", "--scope", "--collect", "--quiet"]
         .iter()
         .map(OsString::from)
         .collect();
     args.push(format!("--description={description}").into());
     args.push(format!("--unit={unit}").into());
+    if priority == TerminalPriority::Low {
+        args.push("--property=CPUWeight=20".into());
+        args.push("--property=IOWeight=20".into());
+    }
     args.push("--".into());
     args.push(program.as_os_str().to_owned());
     args
@@ -84,15 +95,19 @@ pub fn terminal_unit_name(terminal_id: &str, pid: u32, nth: u64) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_scope_command_is_built_as_expected() {
-        let args = scope_args(
+    fn args_for(priority: TerminalPriority) -> Vec<OsString> {
+        scope_args(
             Path::new("/opt/poimen-pty-host"),
             "poimen-terminal-t1-7-0",
             "poimen terminal t1",
-        );
+            priority,
+        )
+    }
+
+    #[test]
+    fn a_normal_scope_has_no_weights() {
         assert_eq!(
-            args,
+            args_for(TerminalPriority::Normal),
             [
                 "--user",
                 "--scope",
@@ -100,6 +115,25 @@ mod tests {
                 "--quiet",
                 "--description=poimen terminal t1",
                 "--unit=poimen-terminal-t1-7-0",
+                "--",
+                "/opt/poimen-pty-host"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_low_scope_has_a_low_cpu_and_io_weight() {
+        assert_eq!(
+            args_for(TerminalPriority::Low),
+            [
+                "--user",
+                "--scope",
+                "--collect",
+                "--quiet",
+                "--description=poimen terminal t1",
+                "--unit=poimen-terminal-t1-7-0",
+                "--property=CPUWeight=20",
+                "--property=IOWeight=20",
                 "--",
                 "/opt/poimen-pty-host"
             ]

@@ -143,7 +143,9 @@ fn a_damaged_or_unknown_file_is_lost_and_nothing_of_it_is_applied() {
     let large = format!("\"diff\":\"{}\",\"kind\"", "x".repeat(MAX_DIFF + 1));
     for broken in [
         text[..text.len() / 2].to_owned(),
-        changed("\"version\":1", "\"version\":2"),
+        changed("\"version\":1", "\"version\":0"),
+        changed("\"created_ms\":0", "\"created_ms\":1001"),
+        changed("\"ended_ms\":1000", "\"ended_ms\":1001"),
         changed("\"triggered\":true", "\"triggered\":true,\"narrowed\":true"),
         changed("\"saved_ms\"", "\"other\":1,\"saved_ms\""),
         changed("\"run\":\"r1\"", "\"run\":\"r2\""),
@@ -161,6 +163,95 @@ fn a_damaged_or_unknown_file_is_lost_and_nothing_of_it_is_applied() {
     // A period after its last change it is forgotten.
     assert!(restart(&dir).list(None, u64::MAX).is_empty());
     assert!(!path.exists());
+}
+
+#[test]
+fn the_file_of_a_newer_version_is_lost_but_stays() {
+    let dir = TestDir::new("previews");
+    kept(&dir, true);
+    let path = dir.join("r1.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let large = format!("\"version\":2,\"more\":\"{}\"", "x".repeat(MAX_FILE));
+    for to in ["\"version\":2", "\"version\":2,\"more\":true", &large] {
+        let newer = text.replacen("\"version\":1", to, 1);
+        std::fs::write(&path, &newer).unwrap();
+        let mut store = restart(&dir);
+        assert!(refused(store.resolve(&resolve(true), END)));
+        let listed = store.list(None, u64::MAX);
+        assert!(listed[0].lost && listed[0].items.is_empty(), "{listed:?}");
+        // Nor does it go to make room.
+        for n in 0..=MAX_RUNS as u64 {
+            let mut triggered = run(&format!("n{n}"));
+            triggered.triggered = true;
+            store.start(triggered, n).unwrap();
+        }
+        restart(&dir);
+        assert!(std::fs::read_to_string(&path).unwrap() == newer);
+    }
+}
+
+#[test]
+fn items_the_declaration_refuses_make_the_file_lost() {
+    let dir = TestDir::new("previews");
+    let mut store = Store::load(dir.to_path_buf());
+    let mut triggered = run("r1");
+    triggered.triggered = true;
+    triggered.declared[0].title_prefix = Some("[bot] ".into());
+    triggered.declared[0].labels = vec!["auto".into()];
+    store.start(triggered, 0).unwrap();
+    store.add(&issue("r1"), 10).unwrap();
+    let path = dir.join("r1.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!restart(&dir).list(None, 10)[0].lost);
+    for (from, to) in [
+        ("\"[bot] T\"", "\"T\""),
+        (
+            "\"body\":\"\",\"labels\":[\"auto\"]",
+            "\"body\":\"\",\"labels\":[]",
+        ),
+        ("\"max\":3", "\"max\":0"),
+        (
+            "\"kind\":\"create_issue\",\"title\"",
+            "\"kind\":\"add_comment\",\"title\"",
+        ),
+    ] {
+        assert!(text.contains(from), "{from} in {text}");
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+        let listed = restart(&dir).list(None, 10);
+        assert!(listed[0].lost && listed[0].items.is_empty(), "{from}");
+    }
+}
+
+#[test]
+fn a_declared_label_the_agent_adds_does_not_cost_the_preview() {
+    let dir = TestDir::new("previews");
+    let mut store = Store::load(dir.to_path_buf());
+    let mut triggered = run("r1");
+    triggered.triggered = true;
+    triggered.number = Some(12);
+    triggered.declared[0].kind = SafeOutputKind::AddLabels;
+    triggered.declared[0].labels = vec!["auto".into()];
+    store.start(triggered, 0).unwrap();
+    let add = SafeOutputAdd {
+        tool: "add_labels".into(),
+        arguments: json!({"labels": ["auto"]}),
+        ..issue("r1")
+    };
+    store.add(&add, 10).unwrap();
+    let listed = restart(&dir).list(None, 10);
+    assert!(!listed[0].lost);
+    assert_eq!(listed[0].items[0].labels, ["auto"]);
+}
+
+#[test]
+fn a_clock_set_back_does_not_cost_the_preview() {
+    let dir = TestDir::new("previews");
+    let mut store = Store::load(dir.to_path_buf());
+    let mut triggered = run("r1");
+    triggered.triggered = true;
+    store.start(triggered, 100).unwrap();
+    store.add(&issue("r1"), 50).unwrap();
+    assert_eq!(restart(&dir).list(None, 100)[0].items.len(), 1);
 }
 
 #[test]

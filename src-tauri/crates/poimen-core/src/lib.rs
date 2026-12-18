@@ -74,6 +74,7 @@ pub mod task_start;
 pub mod tasks;
 pub mod templates;
 pub mod terminal_history;
+pub mod terminal_priority;
 pub mod transcripts;
 pub mod trust;
 pub mod usage;

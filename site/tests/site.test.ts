@@ -194,20 +194,29 @@ describe("the built site", () => {
     expect(home).not.toContain("has-media");
   });
 
-  it("shows a look around as one tab group: the app tour, then six tabs with one screenshot each", () => {
+  it("shows the app tour below the hero in the full page width, outside the tabs", () => {
+    const home = read("index.html");
+    const before = home.split("<starlight-tabs")[0]!;
+    // The app tour: the video when the Pages build rendered it, else its poster screenshot.
+    const figures = [...before.matchAll(/<figure class="(?:clip|shot)[\s\S]*?<\/figure>/g)];
+    expect(figures).toHaveLength(1);
+    expect(figures[0]![0]).toContain("sidebar-dark.png");
+    expect(figures[0]![0]).toContain("sidebar-light.png");
+    expect(figures[0]!.index).toBeGreaterThan(before.indexOf('class="VPFeature"'));
+    expect(figures[0]!.index).toBeLessThan(before.indexOf('id="what-is-poimen"'));
+    expect(home.split("sidebar-dark.png")).toHaveLength(figures[0]![0].split("sidebar-dark.png").length);
+    expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
+  });
+
+  it("shows a look around as one tab group: six tabs with one screenshot each", () => {
     const home = read("index.html");
     const groups = home.split("<starlight-tabs").slice(1);
     expect(groups).toHaveLength(1);
     const group = groups[0]!.split("</starlight-tabs>")[0]!;
     const labels = [...group.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]!.trim());
-    expect(labels).toEqual(["Overview", "Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
-    const [overview, ...panels] = group.split('role="tabpanel"').slice(1);
+    expect(labels).toEqual(["Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
+    const panels = group.split('role="tabpanel"').slice(1);
     expect(panels).toHaveLength(6);
-    // The app tour: the video when the Pages build rendered it, else its poster screenshot.
-    expect(overview).toMatch(/<figure class="(clip|shot)/);
-    expect(overview).toContain("sidebar-dark.png");
-    expect(overview).toContain("sidebar-light.png");
-    expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
     for (const panel of panels) {
       expect(panel.match(/<figure class="shot/g)).toHaveLength(1);
       expect(panel).toMatch(/class="shot-light"/);
