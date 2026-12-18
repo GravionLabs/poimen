@@ -1,0 +1,86 @@
+---
+title: Agent sandbox
+---
+
+> **Experimental, and not in every release yet.** This page applies from the release that ships the sandbox. An earlier version has no profiles, and an agent there runs with all your rights. In 1.0 the sandbox is experimental: it carries none of the 1.0 compatibility promises, and its behavior may still change.
+
+An agent runs with your rights. Every `npm install`, build script, MCP server and hook it starts can write anywhere you can and reach any host. The permission prompts of a harness see the tool call, not what the started process does. A sandbox profile limits the agent process and everything it starts. It is meant for Claude Code and Copilot CLI, on your computer and on [remote machines](/guide/remote-machines), on Linux and macOS.
+
+## The profiles
+
+| Profile    | What the agent may write                                                                                                       | Hosts it may reach                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `none`     | Everything you can. This is the default                                                                                        | All                                                                           |
+| `worktree` | The worktree, temporary files, the folder of its [account](/guide/accounts-and-limits), its agent events and the package caches (cargo, npm, NuGet) | The harness API, the repository's git host, package registries and your hosts |
+| `offline`  | The same as `worktree`                                                                                                         | The harness API only                                                          |
+
+`worktree` and `offline` also block reading `~/.ssh`, `~/.aws` and `~/.gnupg`. Other files stay readable.
+
+## Choose a profile
+
+There are three places:
+
+- **Settings**: your default profile, `none` unless you change it.
+- **A task mode** (`tasks.modes[]`, see [Tasks and schedules](/guide/settings#tasks-and-schedules)): `sandbox` set to `none`, `worktree` or `offline`.
+- **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values.
+
+A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The tab head and the space card of a running agent show its profile.
+
+Which one for which mode:
+
+| The mode                                                             | Profile    |
+| -------------------------------------------------------------------- | ---------- |
+| Implements an issue: edits, installs packages, builds, tests, pushes | `worktree` |
+| Reads or reviews code and needs nothing but the model                | `offline`  |
+| Needs Docker, a local database or a push over SSH                    | `none`     |
+
+In `offline` the agent cannot fetch, push, call `gh` or download a package.
+
+## Your own hosts
+
+Add the hosts your work needs in the settings, for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.
+
+When the sandbox refuses a host, the run gets an event with the host, the port and the profile. The Runs view and the Flow tab show it with **Allow this host**, which adds it to your list. The next request passes, without a restart of the agent.
+
+<Screenshot src="run-events-dark.png" light="run-events-light.png" alt="The Events tab of a run, listing each event with its time, task, step and result" caption="The events of a run (demo data, without a refused host)." />
+
+## What the sandbox does not cover
+
+The sandbox protects your machine. It does not stop data from leaving through a host the agent may reach.
+
+- **Credentials for allowed hosts**: `gh` and git over HTTPS keep their credentials. In `worktree` the agent can do on your git host what those credentials allow.
+- **Reading**: apart from the three folders above, the agent can read what you can read.
+- **Package caches**: the agent can change them, and your builds outside the sandbox use the same caches.
+- **Docker**: its socket is hidden, so containers do not work in a profile.
+- **ssh-agent**: its socket is hidden and `~/.ssh` is not readable, so git over SSH does not work. Use HTTPS remotes.
+- **Commit signing**: not solved yet. The agent cannot reach a signing agent such as `op-ssh-sign`.
+- **Other sockets on Linux**: apart from the hidden ones, local Unix sockets stay reachable, because poimen needs its own.
+- **Secrets from 1Password**: `op` does not work inside. Handing secrets to a sandboxed agent follows after 1.0.
+- **Plugins**: they have their own sandbox, which this setting does not change.
+
+## Linux dependencies
+
+On Linux the sandbox needs `bubblewrap` (0.5 or later), `socat` and `ripgrep`. Install all three:
+
+```sh
+sudo apt install bubblewrap socat ripgrep      # Debian, Ubuntu
+sudo dnf install bubblewrap socat ripgrep      # Fedora
+sudo pacman -S bubblewrap socat ripgrep        # Arch
+```
+
+The rest comes with poimen, and no Node is needed. macOS needs nothing extra. `poimen doctor` checks the dependencies and names the install command for what is missing.
+
+## Windows
+
+Windows is not supported in 1.0, and the setting is shown as unavailable there. It follows after 1.0 through WSL2: agents run in a WSL distribution, which poimen treats as a Linux machine. A sandbox on native Windows comes later.
+
+## When something goes wrong
+
+| What you see                                       | What to do                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The agent does not start and names a missing piece | Install it (see [Linux dependencies](#linux-dependencies)). poimen does not start the agent unsandboxed instead   |
+| A build or install fails to reach a host           | Look for the refused host in the Runs view and allow it                                                           |
+| Writing a file outside the worktree fails          | That is the profile. Work inside the worktree, or use `none` for this mode                                        |
+| Docker or a local database is not reachable        | Use `none` for this mode                                                                                          |
+| `git push` fails over SSH                          | Switch the remote to HTTPS                                                                                        |
+| A Rust build is slow because `sccache` is not used | When poimen cannot open the `sccache` folder and port, it unsets `RUSTC_WRAPPER` and the build runs without the cache |
