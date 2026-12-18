@@ -278,6 +278,13 @@ impl Devices {
         !self.list().is_empty() || lock(&self.pairing.offers).has_open(now)
     }
 
+    /// Whether the offer `offer_id` is open at `now`: a pairing stream is opened only for one.
+    pub(crate) fn offer_is_open(&self, offer_id: &str, now: u64) -> bool {
+        lock(&self.pairing.offers)
+            .expires_at(offer_id)
+            .is_some_and(|expires| now < expires)
+    }
+
     /// Whether the paired device may answer permission requests (`allow_approvals`, #1989); read
     /// at each answer, so a change or a revoke counts at once.
     pub(crate) fn allows_approvals(&self, device_id: &str) -> bool {

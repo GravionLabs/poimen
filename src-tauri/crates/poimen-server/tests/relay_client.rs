@@ -1,21 +1,25 @@
 //! The relay client of ADR 0037 over a real server and an in-process relay: a paired phone
 //! reaches `ping` and the listings through the relay with a Noise `IK` session, an unpaired key
 //! is closed, a revoke ends a session at once, the server comes back after the relay dropped,
-//! and every payload the relay carries for the server is ciphertext.
+//! and every payload the relay carries for the server is ciphertext. A phone pairs through the
+//! relay on a `pair:<offer id>` stream, and a pairing stream of no open offer is closed.
 
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use poimen_client::Client;
-use poimen_link::{PublicKey, Session, StaticKey, start_session};
-use poimen_protocol::{ClientInfo, ClientKind, Event};
+use poimen_link::{
+    CheckCode, PairingError, PairingOffer, PublicKey, Session, StaticKey, pair_as_device,
+    start_session,
+};
+use poimen_protocol::{ClientInfo, ClientKind, DevicePairOffer, Event};
 use poimen_relay::wire::DEVICE_PATH;
 use poimen_relay::{Config as RelayConfig, Log};
 use poimen_server::{Config, DeviceLink, PtyHost, Server};
@@ -484,4 +488,202 @@ async fn a_setting_change_disconnects_and_connects_again() {
     relay.log.wait_for(&format!("{id} registered"), 2).await;
     // One connection at a time: the new one never took over a live one.
     assert_eq!(relay.log.count("re-registered"), 0);
+}
+
+/// A device's pairing stream as a byte stream for `pair_as_device`: what it writes goes out as
+/// one binary frame per flush, what the relay brings is read in order; the end of the stream
+/// reads as the end of file.
+struct PairingStream {
+    ws: tokio_tungstenite::tungstenite::WebSocket<std::net::TcpStream>,
+    out: Vec<u8>,
+    inbox: Vec<u8>,
+}
+
+impl PairingStream {
+    /// Connects to the relay with the session id `session` for `machine`; `None` when the relay
+    /// refused.
+    fn connect(addr: &str, machine: &str, session: &str) -> Option<Self> {
+        use tokio_tungstenite::tungstenite;
+        let tcp = std::net::TcpStream::connect(addr).unwrap();
+        tcp.set_read_timeout(Some(LIMIT)).unwrap();
+        let (mut ws, _) = tungstenite::client(format!("ws://{addr}{DEVICE_PATH}"), tcp).unwrap();
+        let connect = json!({ "type": "connect", "machine": machine, "session": session });
+        ws.send(Message::Text(connect.to_string().into())).unwrap();
+        match ws.read().unwrap() {
+            Message::Text(text) if text.contains("\"connected\"") => Some(Self {
+                ws,
+                out: Vec::new(),
+                inbox: Vec::new(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Whether the stream ended without another payload.
+    fn closed(&mut self) -> bool {
+        let mut byte = [0u8; 1];
+        matches!(self.read(&mut byte), Ok(0))
+    }
+}
+
+impl Read for PairingStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        while self.inbox.is_empty() {
+            match self.ws.read() {
+                Ok(Message::Binary(payload)) => self.inbox.extend_from_slice(&payload),
+                Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => {}
+                Ok(Message::Text(_) | Message::Close(_)) | Err(_) => return Ok(0),
+            }
+        }
+        let n = buf.len().min(self.inbox.len());
+        buf[..n].copy_from_slice(&self.inbox[..n]);
+        self.inbox.drain(..n);
+        Ok(n)
+    }
+}
+
+impl Write for PairingStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.out.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let frame = std::mem::take(&mut self.out);
+        self.ws
+            .send(Message::Binary(frame.into()))
+            .map_err(std::io::Error::other)
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
+
+/// The phone's side of a pairing through the relay on the stream `pair:<offer id>`: the check
+/// code, and whether the server closed the stream after the handshake.
+async fn pair_through(
+    relay: &Relay,
+    offer: &PairingOffer,
+    key: &StaticKey,
+) -> (Result<CheckCode, PairingError>, bool) {
+    let (addr, offer, key) = (relay.addr.clone(), offer.clone(), key.clone());
+    tokio::task::spawn_blocking(move || {
+        let session = format!("pair:{}", offer.offer_id);
+        let mut stream = PairingStream::connect(&addr, &offer.machine_id, &session)
+            .expect("the relay connects a pairing stream");
+        let code = pair_as_device(&mut stream, &offer, &key, "Pixel 9", now_ms());
+        (code, stream.closed())
+    })
+    .await
+    .unwrap()
+}
+
+fn start_offer(running: &Running, relay: &Relay) -> DevicePairOffer {
+    let answer = running
+        .client
+        .request("device.pair.start", json!({ "relay_url": relay.url() }))
+        .unwrap();
+    serde_json::from_value(answer).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_pairs_through_the_relay_and_then_opens_a_session() {
+    let relay = Relay::start("127.0.0.1:0");
+    let running = start("pair-through", &relay);
+    let mut events = running.client.subscribe().unwrap();
+    let answer = start_offer(&running, &relay);
+    // Nothing is paired: the open offer alone brings the server to the relay.
+    relay
+        .log
+        .wait_for(&format!("{} registered", logged_id(&running)), 1)
+        .await;
+    let machine = running.devices.relay_machine_id().unwrap();
+    assert_eq!(answer.machine_id, machine);
+    let offer = PairingOffer::parse(&answer.uri).unwrap();
+    assert_eq!(offer.machine_id, machine);
+
+    let key = StaticKey::generate().unwrap();
+    let (code, closed) = pair_through(&relay, &offer, &key).await;
+    let code = code.unwrap();
+    assert!(closed, "the pairing stream closes after the handshake");
+    let requested = tokio::task::spawn_blocking(move || {
+        events
+            .find_map(|e| match e.unwrap() {
+                Event::DevicePairRequested {
+                    offer_id,
+                    name,
+                    check_code,
+                } => Some((offer_id, name, check_code)),
+                _ => None,
+            })
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        requested,
+        (
+            offer.offer_id.clone(),
+            "Pixel 9".to_string(),
+            code.to_string()
+        )
+    );
+    // Not paired before the user confirms: its session is refused.
+    assert!(
+        connect_phone(&relay, &machine, &key, &offer.server_key)
+            .await
+            .is_err()
+    );
+
+    let confirmed = running
+        .client
+        .request(
+            "device.pair.confirm",
+            json!({ "offer_id": offer.offer_id, "accept": true }),
+        )
+        .unwrap();
+    assert_eq!(confirmed["device"]["name"], "Pixel 9");
+    let mut phone = connect_phone(&relay, &machine, &key, &offer.server_key)
+        .await
+        .unwrap();
+    let ping = phone.ask("ping").await.unwrap();
+    assert_eq!(
+        ping["result"]["protocol"],
+        json!(poimen_protocol::PROTOCOL_VERSION)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_stream_of_no_open_offer_is_closed_and_pairs_nothing() {
+    let relay = Relay::start("127.0.0.1:0");
+    let running = start("pair-unknown", &relay);
+    let answer = start_offer(&running, &relay);
+    relay
+        .log
+        .wait_for(&format!("{} registered", logged_id(&running)), 1)
+        .await;
+    let offer = PairingOffer::parse(&answer.uri).unwrap();
+    let key = StaticKey::generate().unwrap();
+
+    // An offer the server never issued, with the secret of the real one.
+    let unknown = PairingOffer {
+        offer_id: "pair-0000000000000000".into(),
+        ..offer.clone()
+    };
+    let (code, closed) = pair_through(&relay, &unknown, &key).await;
+    assert!(code.is_err(), "{code:?}");
+    assert!(closed);
+
+    // The real offer serves one handshake; a second stream for it finds it used.
+    let (first, _) = pair_through(&relay, &offer, &key).await;
+    assert!(first.is_ok(), "{first:?}");
+    let (again, closed) = pair_through(&relay, &offer, &StaticKey::generate().unwrap()).await;
+    assert!(again.is_err(), "{again:?}");
+    assert!(closed);
+    let listed = running.client.request("device.list", json!({})).unwrap();
+    assert_eq!(listed["devices"], json!([]));
 }

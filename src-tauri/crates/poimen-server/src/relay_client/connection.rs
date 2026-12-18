@@ -240,7 +240,7 @@ async fn serve(
                 last_seen = Instant::now();
                 match message {
                     Message::Text(text) => match serde_json::from_str(&text) {
-                        Ok(RelayToMachine::Open { stream, .. }) => streams.open(stream),
+                        Ok(RelayToMachine::Open { stream, session }) => streams.open(stream, &session),
                         Ok(RelayToMachine::Close { stream }) => {
                             streams.closed_by_relay(stream);
                             Vec::new()

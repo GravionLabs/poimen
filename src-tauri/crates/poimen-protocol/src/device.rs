@@ -54,6 +54,9 @@ pub struct DevicePairOffer {
     pub offer_id: String,
     pub uri: String,
     pub relay_url: String,
+    /// The id the server registers under at the relay, in hex; empty from a server before it.
+    #[serde(default)]
+    pub machine_id: String,
     pub server_public_key: String,
     /// Milliseconds since the epoch.
     pub expires_at: u64,
@@ -131,5 +134,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(offer.expires_at, 9);
+        // An older server sends no machine id.
+        assert_eq!(offer.machine_id, "");
     }
 }

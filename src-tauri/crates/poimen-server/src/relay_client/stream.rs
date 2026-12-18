@@ -1,9 +1,15 @@
 //! The device streams of one relay connection: the Noise `IK` session of each, the check of the
-//! device key against `devices.json`, and the bridge of the plaintext to `serve_requests`.
+//! device key against `devices.json`, and the bridge of the plaintext to `serve_requests`; or,
+//! for a stream whose session id is `pair:<offer id>`, the pairing handshake of that offer.
 //!
-//! A stream starts in the handshake: its first payload is the device's first message. Only when
-//! the device proved a key that is paired does the server answer and open a connection with the
-//! `Device` role ([`DeviceLink::serve_with`]); any other first payload closes the stream.
+//! A session stream starts in the handshake: its first payload is the device's first message.
+//! Only when the device proved a key that is paired does the server answer and open a connection
+//! with the `Device` role ([`DeviceLink::serve_with`]); any other first payload closes the stream.
+//!
+//! A pairing stream is opened only for an open offer. Its payloads are the bytes of the pairing
+//! messages (each with its two-byte length), which [`DeviceLink::accept_pairing_of`] reads on a
+//! thread of its own through an in-process pair; it never reaches `serve_requests`, and the
+//! stream closes when the handshake ended, whatever its outcome.
 //!
 //! The bridge is an in-process pair ([`Conn::pair`]), as `stdio.rs` bridges bytes: the server's
 //! end goes to `serve_requests`, two threads copy the relay client's end, one writing the
@@ -16,14 +22,19 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread;
+use std::time::Duration;
 
 use poimen_client::transport::Conn;
-use poimen_link::{MAX_PLAINTEXT, Session, StaticKey, receive_session};
+use poimen_link::{MAX_PLAINTEXT, Session, StaticKey, is_offer_id, receive_session};
 use poimen_relay::wire::StreamId;
 use tokio::sync::mpsc;
 
-use crate::DeviceLink;
+use crate::{DeviceLink, now_millis};
 
+/// The session id prefix of a pairing stream; the offer id follows.
+const PAIRING_SESSION: &str = "pair:";
+/// How long the pairing handshake waits for each message of the device.
+const PAIRING_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// Requests of one device waiting for `serve_requests`; more closes the stream as too fast.
 const TO_SERVER_QUEUE: usize = 64;
 /// The most device streams one relay connection holds at a time.
@@ -62,6 +73,11 @@ enum State {
         to_server: SyncSender<Vec<u8>>,
         conn: Conn,
     },
+    /// The pairing handshake runs on a thread; payloads go to it as they come.
+    Pairing {
+        to_server: SyncSender<Vec<u8>>,
+        conn: Conn,
+    },
 }
 
 struct Entry {
@@ -71,8 +87,8 @@ struct Entry {
 
 impl Drop for Entry {
     fn drop(&mut self) {
-        if let State::Open { conn, .. } = &self.state {
-            // Ends the reading thread and, through the pair, `serve_requests`.
+        if let State::Open { conn, .. } | State::Pairing { conn, .. } = &self.state {
+            // Ends the reading thread and, through the pair, `serve_requests` or the pairing.
             let _ = conn.shutdown();
         }
     }
@@ -109,22 +125,64 @@ impl Streams {
         self.link.shared.log("relay", message);
     }
 
-    /// The relay opened a stream for a device.
-    pub(super) fn open(&mut self, stream: StreamId) -> Vec<Out> {
+    /// The relay opened a stream for a device; `session` is the id the device chose.
+    pub(super) fn open(&mut self, stream: StreamId, session: &str) -> Vec<Out> {
         self.entries.remove(&stream);
         if self.entries.len() >= MAX_STREAMS {
             self.log("refused a device stream: too many open");
             return vec![Out::Close(stream)];
         }
         let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
-        self.entries.insert(
-            stream,
-            Entry {
-                serial,
-                state: State::Handshake,
+        let state = match session.strip_prefix(PAIRING_SESSION) {
+            None => State::Handshake,
+            Some(offer_id) => match self.start_pairing(stream, serial, offer_id) {
+                Ok(state) => state,
+                Err(reason) => {
+                    self.log(&format!("closed a pairing stream: {reason}"));
+                    return vec![Out::Close(stream)];
+                }
             },
-        );
+        };
+        self.entries.insert(stream, Entry { serial, state });
         Vec::new()
+    }
+
+    /// Starts the pairing handshake of an open offer on a thread; the payloads of the stream go
+    /// to it, its messages back as they are, and its end closes the stream.
+    fn start_pairing(
+        &self,
+        stream: StreamId,
+        serial: u64,
+        offer_id: &str,
+    ) -> Result<State, &'static str> {
+        if !is_offer_id(offer_id) {
+            return Err("the offer id is malformed");
+        }
+        if !self
+            .link
+            .shared
+            .devices
+            .offer_is_open(offer_id, now_millis())
+        {
+            return Err("no open offer has that id");
+        }
+        let (server_end, relay_end) = Conn::pair();
+        let _ = server_end.set_read_timeout(Some(PAIRING_READ_TIMEOUT));
+        let (to_server, payloads) = sync_channel(TO_SERVER_QUEUE);
+        spawn_writer(relay_end.clone(), payloads);
+        spawn_reader(relay_end.clone(), self.data.clone(), stream, serial);
+        let link = self.link.clone();
+        let offer_id = offer_id.to_string();
+        thread::spawn(move || {
+            // The outcome is logged and published by `accept_pairing_of`.
+            let _ = link.accept_pairing_of(Some(&offer_id), &mut &server_end);
+            // The reader sends what is left, then the end, which closes the stream.
+            let _ = server_end.shutdown();
+        });
+        Ok(State::Pairing {
+            to_server,
+            conn: relay_end,
+        })
     }
 
     /// The relay closed the stream (the device went away).
@@ -148,22 +206,30 @@ impl Streams {
                     }
                 }
             }
-            State::Open {
-                session, to_server, ..
-            } => {
+            State::Open { session, .. } => {
                 let Ok(plaintext) = session.open(payload) else {
                     self.log("closed a device stream: a message did not decrypt");
                     return self.close(stream);
                 };
-                match to_server.try_send(plaintext) {
-                    Ok(()) => Vec::new(),
-                    Err(TrySendError::Full(_)) => {
-                        self.log("closed a device stream: requests faster than served");
-                        self.close(stream)
-                    }
-                    Err(TrySendError::Disconnected(_)) => self.close(stream),
-                }
+                self.forward(stream, plaintext)
             }
+            State::Pairing { .. } => self.forward(stream, payload.to_vec()),
+        }
+    }
+
+    /// Hands bytes of the device to the bridge of an open or pairing stream.
+    fn forward(&mut self, stream: StreamId, bytes: Vec<u8>) -> Vec<Out> {
+        let to_server = match self.entries.get(&stream).map(|e| &e.state) {
+            Some(State::Open { to_server, .. } | State::Pairing { to_server, .. }) => to_server,
+            _ => return Vec::new(),
+        };
+        match to_server.try_send(bytes) {
+            Ok(()) => Vec::new(),
+            Err(TrySendError::Full(_)) => {
+                self.log("closed a device stream: requests faster than served");
+                self.close(stream)
+            }
+            Err(TrySendError::Disconnected(_)) => self.close(stream),
         }
     }
 
@@ -175,8 +241,14 @@ impl Streams {
         let Some(entry) = self.entries.get_mut(&stream).filter(|e| e.serial == serial) else {
             return Vec::new();
         };
-        let (Up::Data { bytes, .. }, State::Open { session, .. }) = (up, &mut entry.state) else {
+        let Up::Data { bytes, .. } = up else {
             return self.close(stream);
+        };
+        let session = match &mut entry.state {
+            State::Open { session, .. } => session,
+            // A pairing message goes out as the handshake wrote it.
+            State::Pairing { .. } => return vec![Out::Frame(stream, bytes)],
+            State::Handshake => return self.close(stream),
         };
         match session.seal(&bytes) {
             Ok(messages) => messages
