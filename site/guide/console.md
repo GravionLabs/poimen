@@ -318,7 +318,7 @@ poimen --machine <name> [<command>]
 poimen machines [--json]
 ```
 
-`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp` and `poimen doctor` stay local and refuse `--machine`.
+`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp`, `poimen doctor` and `poimen sandbox setup` stay local and refuse `--machine`.
 
 `poimen machines` lists the configured machines and whether their server answers (`connected`, `offline` with ssh's error, or `incompatible` with both protocol versions). When a command cannot run, it says why in the app's words (a missing server, an older or newer server, a key or host key problem) and prints the command to try; poimen runs nothing itself.
 
@@ -341,13 +341,21 @@ What the experimental agent sandbox needs on this machine. The sandbox is off by
 
 | Check | Linux | macOS |
 | :-- | :-- | :-- |
-| `sandbox-srt`: `srt` on `PATH` | yes | yes |
+| `sandbox-srt`: `srt` of the expected version, [downloaded or on `PATH`](/guide/sandbox#set-up-srt) | yes | yes |
 | `sandbox-bwrap`: `bubblewrap` 0.5 or newer | yes | |
 | `sandbox-socat`: `socat` | yes | |
 | `sandbox-rg`: `ripgrep` | yes | |
 | `sandbox-userns`: a test run of `srt`, which needs a working user namespace | yes | |
 
-A missing Linux package is reported with its `apt`, `dnf` and `pacman` install command.
+A missing Linux package is reported with its `apt`, `dnf` and `pacman` install command, a missing `srt` with `poimen sandbox setup`.
+
+### `poimen sandbox setup`
+
+```sh
+poimen sandbox setup
+```
+
+Makes `srt`, the engine of the agent sandbox, available on this machine: it uses the expected version when it finds one, and otherwise downloads and checks it (see [Set up `srt`](/guide/sandbox#set-up-srt)). It needs no running server. Exit code 1 with the reason when it cannot, for example on Windows.
 
 ### Exit codes
 

@@ -1,6 +1,7 @@
 //! Tests of `server_install.rs`: ssh and the download are faked, nothing runs on a machine.
 
 use super::*;
+use poimen_core::gui_path;
 use std::sync::Mutex;
 
 fn machine() -> MachineConfig {

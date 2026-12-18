@@ -122,7 +122,10 @@ fn main() -> ExitCode {
         },
         Ok(cmd)
             if local
-                && !matches!(cmd, Command::Doctor { .. } | Command::Integration(_))
+                && !matches!(
+                    cmd,
+                    Command::Doctor { .. } | Command::Integration(_) | Command::SandboxSetup
+                )
                 && !start_server() =>
         {
             ExitCode::FAILURE
@@ -150,6 +153,7 @@ fn main() -> ExitCode {
         }
         Ok(Command::Integration(i)) => integration(&i),
         Ok(Command::Doctor { json, bundle }) => doctor(json, bundle.as_deref()),
+        Ok(Command::SandboxSetup) => sandbox_setup(),
         Ok(Command::Limits { json }) => {
             let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
             let out = &mut std::io::stdout();
@@ -381,6 +385,29 @@ fn integration(i: &cli::Integration) -> ExitCode {
     poimen_server::integration::run(&args, "poimen", hook_exe)
 }
 
+/// `poimen sandbox setup`: no server is started and none is needed.
+fn sandbox_setup() -> ExitCode {
+    use poimen_core::sandbox_runtime::{self, Setup};
+    let path = poimen_core::gui_path::child_path();
+    let data_dir = sandbox_runtime::data_dir();
+    let setup = Setup {
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        data_dir: data_dir.as_deref(),
+        search_path: &path,
+        release: env!("CARGO_PKG_VERSION"),
+        fetch: &poimen_core::release_download::Curl,
+        version_of: &|program| sandbox_runtime::run_version(program, &path),
+    };
+    match poimen_console::sandbox_setup::run(&setup, &mut std::io::stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            poimen_console::note!("poimen: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// `poimen doctor`: the report on stdout (text or JSON), optionally the bundle file.
 fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
     use poimen_console::doctor::{self, collect};
@@ -397,6 +424,7 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
         path: path.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         os: std::env::consts::OS,
+        data_dir: poimen_core::sandbox_runtime::data_dir(),
     };
     let inputs = collect::collect(&env, &collect::SystemRunner { path });
     let report = doctor::report(&inputs, true);

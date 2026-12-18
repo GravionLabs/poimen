@@ -123,6 +123,15 @@ pub fn resolve_program_with(
         .find(|candidate| exists(candidate))
 }
 
+/// `path` without its relative entries, which would resolve inside whatever directory the caller
+/// is in (a worktree, say).
+pub fn absolute_entries(path: &str) -> String {
+    let absolute = std::env::split_paths(path).filter(|d| d.is_absolute());
+    std::env::join_paths(absolute)
+        .map(|joined| joined.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// Runs `cmd` (stdout piped) for at most `limit` and extracts the text after `__POIMEN_PATH__`.
 /// A background process started by the rc files can keep the pipe open after the shell exited, so
 /// the reader is never joined: it fills a shared buffer and is abandoned after a short grace.

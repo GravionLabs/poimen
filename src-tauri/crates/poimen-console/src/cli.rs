@@ -65,6 +65,8 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   doctor [--json] [--bundle <file>]   checks console, server, PTY host, state, agent hooks, tools,
                                       sandbox dependencies;
                                       --bundle writes a local diagnostics file (never uploaded)
+  sandbox setup                       makes `srt`, the engine of the agent sandbox, available:
+                                      uses the pinned version when found, else downloads it
   skills list [--json]                the agent guides compiled into this binary
   skills get <topic> [--reference <name>] [--full] [--json]
                                       prints a guide (its references are named in it); --full adds
@@ -78,7 +80,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits and devices stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices and sandbox stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -191,6 +193,8 @@ pub enum Command {
         json: bool,
         bundle: Option<String>,
     },
+    /// `poimen sandbox setup` (ADR 0044).
+    SandboxSetup,
     /// `poimen integration install|uninstall|status <kind> [--settings <path>]` (#1173).
     Integration(Integration),
     /// `poimen skills list|get|install|uninstall` (#1344, #1345): guides compiled into the binary.
@@ -243,6 +247,9 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
                         .into(),
                 );
             }
+            Command::SandboxSetup => {
+                return Err("`poimen sandbox setup` installs on this machine only".into());
+            }
             Command::Skills(_) => {
                 return Err(
                     "`poimen skills` prints guides of this binary; it takes no --machine".into(),
@@ -274,6 +281,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "tab" => layout::parse_tab(rest),
         "mcp" => no_more(rest, 0).map(|()| Command::Mcp),
         "doctor" => parse_doctor(rest),
+        "sandbox" => parse_sandbox(rest),
         "skills" => skills::parse(rest),
         "machines" => {
             let (json, pos) = switch(rest, "--json")?;
@@ -501,6 +509,14 @@ fn parse_doctor(args: &[String]) -> Result<Command, String> {
         }
     }
     Ok(Command::Doctor { json, bundle })
+}
+
+fn parse_sandbox(args: &[String]) -> Result<Command, String> {
+    match args.split_first() {
+        Some((sub, rest)) if sub == "setup" => no_more(rest, 0).map(|()| Command::SandboxSetup),
+        Some((sub, _)) => Err(format!("unknown sandbox command `{sub}`")),
+        None => Err("missing sandbox command (setup)".into()),
+    }
 }
 
 fn parse_attach(args: &[String]) -> Result<Command, String> {
