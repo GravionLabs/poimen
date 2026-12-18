@@ -51,6 +51,10 @@ agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.4"
 
+# Renices the PTY host of a low-priority terminal without `unsafe` .
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
 [target.'cfg(windows)'.dependencies]
 ctrlc = "3.5"
 

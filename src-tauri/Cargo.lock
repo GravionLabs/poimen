@@ -3971,6 +3971,7 @@ dependencies = [
  "poimen-protocol",
  "poimen-pty-host",
  "poimen-relay",
+ "rustix",
  "rustls-native-certs",
  "serde",
  "serde_json",
