@@ -17,6 +17,8 @@ mod github;
 mod limit_gate;
 #[path = "schedule/remote.rs"]
 mod remote;
+#[path = "schedule/sandbox.rs"]
+mod sandbox;
 #[path = "schedule/script_runs.rs"]
 mod script_runs;
 #[path = "schedule/scripts.rs"]
@@ -55,6 +57,7 @@ struct Dirs {
     clock: Arc<AtomicU64>,
     usage: Arc<limit_gate::Usage>,
     gh: Arc<github::FakeGh>,
+    sandbox: Arc<sandbox::FakeSandbox>,
     dir: ServerDir,
 }
 
@@ -92,6 +95,7 @@ impl Dirs {
             clock: Arc::new(AtomicU64::new(BEFORE)),
             usage: Arc::default(),
             gh: Arc::default(),
+            sandbox: Arc::default(),
             dir,
         }
     }
@@ -156,6 +160,7 @@ impl Dirs {
         let clock = Arc::clone(&self.clock);
         server.set_clock(move || clock.load(Ordering::SeqCst));
         server.set_script_runner(self.root.join("runner"));
+        server.set_sandbox_engine(self.sandbox.clone());
         server.set_limit_source(self.usage.clone());
         server.set_github_runner(github::Gh(self.gh.clone()));
         let polling = Box::new(server.github_polling());

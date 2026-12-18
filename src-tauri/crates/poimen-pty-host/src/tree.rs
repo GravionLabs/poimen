@@ -52,6 +52,21 @@ mod unix {
             Tree { sid }
         }
 
+        /// SIGWINCH to the descendants that left the session: a sandbox (`bwrap --new-session`,
+        /// ADR 0044) starts its processes without a controlling terminal, so the kernel's signal
+        /// of a resize does not reach them. The default for the signal is to ignore it.
+        pub fn resized(&self) {
+            #[cfg(target_os = "linux")]
+            if let Some(sid) = self.sid {
+                for pid in descendants(sid) {
+                    if session_of(pid).is_some_and(|s| s != sid) {
+                        // SAFETY: kill sends a signal, no memory is touched.
+                        unsafe { libc::kill(pid as libc::pid_t, libc::SIGWINCH) };
+                    }
+                }
+            }
+        }
+
         /// SIGHUP to the session, SIGKILL to what is left after `grace`.
         pub fn end(&self, grace: Duration) -> TreeEnd {
             let Some(sid) = self.sid else {
@@ -100,6 +115,31 @@ mod unix {
             .into_iter()
             .filter(|&p| p > 1 && p != me && session_of(p) == Some(sid) && !is_zombie(p))
             .collect()
+    }
+
+    /// The processes below `root`, without it.
+    #[cfg(target_os = "linux")]
+    fn descendants(root: u32) -> Vec<u32> {
+        let parents: Vec<(u32, u32)> = all_pids()
+            .into_iter()
+            .filter_map(|p| Some((p, parent_of(p)?)))
+            .collect();
+        let mut found = vec![root];
+        let mut next = 0;
+        while let Some(&parent) = found.get(next) {
+            next += 1;
+            let children = parents.iter().filter(|(_, of)| *of == parent);
+            found.extend(children.map(|(pid, _)| *pid));
+        }
+        found.split_off(1)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn parent_of(pid: u32) -> Option<u32> {
+        // `pid (comm) S ppid ...`, as in `is_zombie`.
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let (_, rest) = stat.rsplit_once(')')?;
+        rest.split_whitespace().nth(1)?.parse().ok()
     }
 
     #[cfg(target_os = "linux")]
@@ -207,6 +247,9 @@ mod windows {
             let job = process.and_then(|p| unsafe { create_job(p as HANDLE) });
             Tree { job }
         }
+
+        /// ConPTY tells the processes of a resize itself.
+        pub fn resized(&self) {}
 
         pub fn end(&self, grace: Duration) -> TreeEnd {
             let Some(job) = self.job else {

@@ -1,0 +1,315 @@
+//! What the server builds per profile; no sandbox runs here.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use poimen_core::gui_path;
+use poimen_core::sandbox_runtime::Missing;
+use serde_json::{Value, json};
+
+use super::srt::host_of;
+use super::*;
+
+struct Dirs {
+    root: PathBuf,
+    env: BTreeMap<String, String>,
+    _dir: tempfile::TempDir,
+}
+
+impl Dirs {
+    /// A home with `.cargo` and a repository `repo` with a GitHub origin.
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("home/.cargo")).unwrap();
+        std::fs::create_dir_all(root.join("repo")).unwrap();
+        let repo = root.join("repo");
+        git(&repo, &["init", "-q"]);
+        git(
+            &repo,
+            &["remote", "add", "origin", "git@github.com:o/r.git"],
+        );
+        Self {
+            root,
+            env: BTreeMap::new(),
+            _dir: dir,
+        }
+    }
+
+    fn path(&self, path: &str) -> String {
+        self.root.join(path).display().to_string()
+    }
+
+    fn engine(&self, os: &'static str) -> SrtEngine {
+        SrtEngine {
+            os,
+            home: Some(self.root.join("home")),
+            settings_dir: self.root.join("state/sandbox"),
+            srt: Box::new(|| Ok(PathBuf::from("/opt/srt"))),
+            has_program: Box::new(|_, _| true),
+            var: Box::new(|name| (name == "SSH_AUTH_SOCK").then(|| "/run/agent.sock".to_owned())),
+        }
+    }
+
+    fn wrap(&self, engine: &SrtEngine, profile: Profile, cwd: &str) -> Result<Wrapped, String> {
+        let argv = ["claude".to_owned(), "fix it".to_owned()];
+        let cwd = self.root.join(cwd);
+        let events = self.root.join("events");
+        wrap(
+            engine,
+            &SandboxStart {
+                profile,
+                id: "s1",
+                argv: &argv,
+                cwd: &cwd,
+                env: &self.env,
+                harness: "claude",
+                socket: Path::new("/run/poimen/server.sock"),
+                events_dir: Some(&events),
+                write: &[],
+            },
+        )
+    }
+
+    fn settings(&self, engine: &SrtEngine, profile: Profile, cwd: &str) -> Value {
+        let wrapped = self.wrap(engine, profile, cwd).unwrap();
+        serde_json::from_slice(&std::fs::read(&wrapped.files[0]).unwrap()).unwrap()
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = gui_path::command("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+fn strings(value: &Value) -> Vec<&str> {
+    let list = value.as_array().unwrap();
+    list.iter().map(|v| v.as_str().unwrap()).collect()
+}
+
+#[test]
+fn none_leaves_the_argv_unchanged_and_asks_no_engine() {
+    let d = Dirs::new();
+    let mut engine = d.engine("linux");
+    engine.srt = Box::new(|| panic!("`none` looks for no srt"));
+    let wrapped = d.wrap(&engine, Profile::None, "repo").unwrap();
+    assert_eq!(wrapped.argv, ["claude", "fix it"]);
+    assert!(wrapped.env.is_empty() && wrapped.files.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn worktree_starts_srt_with_the_settings_of_this_start() {
+    let d = Dirs::new();
+    let wrapped = d
+        .wrap(&d.engine("linux"), Profile::Worktree, "repo")
+        .unwrap();
+    let settings = d.path("state/sandbox/s1.json");
+    assert_eq!(
+        wrapped.argv,
+        [
+            "/opt/srt",
+            "--settings",
+            &settings,
+            "--",
+            "claude",
+            "fix it"
+        ]
+    );
+    assert_eq!(wrapped.files, [PathBuf::from(&settings)]);
+    assert_eq!(wrapped.env["RUSTC_WRAPPER"], "");
+}
+
+#[cfg(unix)]
+#[test]
+fn worktree_writes_and_reaches_what_the_profile_says() {
+    let d = Dirs::new();
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
+    assert_eq!(
+        strings(&settings["filesystem"]["allowWrite"]),
+        [
+            d.path("repo"),
+            "/tmp".to_owned(),
+            d.path("home/.claude"),
+            d.path("home/.claude.json"),
+            d.path("events"),
+            d.path("home/.cargo/registry"),
+            d.path("home/.cargo/git"),
+            d.path("home/.npm"),
+            d.path("home/.nuget/packages"),
+            d.path("home/.local/share/NuGet"),
+        ]
+    );
+    assert_eq!(
+        strings(&settings["filesystem"]["denyRead"]),
+        [
+            &d.path("home/.ssh"),
+            &d.path("home/.aws"),
+            &d.path("home/.gnupg"),
+            "/var/run/docker.sock",
+            "/run/docker.sock",
+            "/run/agent.sock",
+        ]
+    );
+    assert_eq!(
+        settings["network"],
+        json!({
+            "allowedDomains": [
+                "api.anthropic.com", "claude.ai", "console.anthropic.com",
+                "platform.claude.com", "statsig.anthropic.com",
+                "github.com", "api.github.com", "*.githubusercontent.com",
+                "registry.npmjs.org", "crates.io", "index.crates.io",
+                "static.crates.io", "api.nuget.org",
+            ],
+            "deniedDomains": [],
+            "allowAllUnixSockets": true,
+        })
+    );
+}
+
+#[test]
+fn offline_reaches_the_harness_api_only() {
+    let d = Dirs::new();
+    let settings = d.settings(&d.engine("linux"), Profile::Offline, "repo");
+    assert_eq!(
+        strings(&settings["network"]["allowedDomains"]),
+        [
+            "api.anthropic.com",
+            "claude.ai",
+            "console.anthropic.com",
+            "platform.claude.com",
+            "statsig.anthropic.com",
+        ]
+    );
+}
+
+#[test]
+fn macos_allows_the_one_socket_instead_of_all() {
+    let d = Dirs::new();
+    let settings = d.settings(&d.engine("macos"), Profile::Worktree, "repo");
+    let network = &settings["network"];
+    assert_eq!(
+        network["allowUnixSockets"],
+        json!(["/run/poimen/server.sock"])
+    );
+    assert_eq!(network.get("allowAllUnixSockets"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_account_of_the_start_replaces_the_default_login() {
+    let mut d = Dirs::new();
+    d.env
+        .insert("CLAUDE_CONFIG_DIR".into(), d.path("accounts/work"));
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
+    let write = strings(&settings["filesystem"]["allowWrite"]);
+    assert!(write.contains(&d.path("accounts/work").as_str()));
+    assert!(!write.contains(&d.path("home/.claude").as_str()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_worktree_commits_to_its_repository_but_cannot_add_hooks() {
+    let d = Dirs::new();
+    let repo = d.root.join("repo");
+    git(&repo, &["commit", "-q", "--allow-empty", "-m", "a"]);
+    git(&repo, &["worktree", "add", "-q", "../wt"]);
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "wt");
+    let filesystem = &settings["filesystem"];
+    assert!(strings(&filesystem["allowWrite"]).contains(&d.path("repo/.git").as_str()));
+    assert_eq!(
+        strings(&filesystem["denyWrite"]),
+        [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
+    );
+
+    // A `.git` file that names a directory which does not point back is not followed.
+    std::fs::write(
+        d.root.join("wt/.git"),
+        format!("gitdir: {}\n", d.path("home")),
+    )
+    .unwrap();
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "wt");
+    assert_eq!(settings["filesystem"]["denyWrite"], json!([]));
+}
+
+#[test]
+fn the_home_directory_is_never_the_worktree() {
+    let d = Dirs::new();
+    let why = d
+        .wrap(&d.engine("linux"), Profile::Worktree, "home")
+        .unwrap_err();
+    assert!(why.contains("must stay read-only"), "{why}");
+}
+
+#[test]
+fn a_missing_srt_or_program_is_named_and_windows_is_not_available() {
+    let d = Dirs::new();
+    let mut engine = d.engine("linux");
+    engine.srt = Box::new(|| Err(Missing::NotFound));
+    let why = d.wrap(&engine, Profile::Worktree, "repo").unwrap_err();
+    assert_eq!(why, "srt: not found; run `poimen sandbox setup`");
+
+    let mut engine = d.engine("linux");
+    engine.has_program = Box::new(|program, _| program == "socat");
+    let why = d.wrap(&engine, Profile::Offline, "repo").unwrap_err();
+    assert_eq!(why, "missing bubblewrap, ripgrep (see `poimen doctor`)");
+
+    let why = d
+        .wrap(&d.engine("windows"), Profile::Worktree, "repo")
+        .unwrap_err();
+    assert_eq!(why, "the sandbox is not available on this system");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_start_prints_one_line_and_fails() {
+    let argv = refusal("linux", Profile::Worktree, "srt: $(x) 'y' not found");
+    let out = gui_path::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(126));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "poimen: not started: sandbox profile worktree: srt: $(x) 'y' not found\n"
+    );
+}
+
+#[test]
+fn the_windows_line_holds_no_shell_syntax() {
+    let argv = refusal("windows", Profile::Worktree, "a & del (x) | b > c %d%");
+    assert_eq!(argv[..3], ["cmd.exe", "/d", "/c"]);
+    assert_eq!(
+        argv[3],
+        "echo poimen: not started: sandbox profile worktree: a  del x  b  c d & exit 126"
+    );
+}
+
+#[test]
+fn the_git_host_comes_from_every_form_of_a_remote() {
+    for (url, host) in [
+        ("https://github.com/o/r.git", Some("github.com")),
+        (
+            "ssh://git@ghes.example.com:22/o/r",
+            Some("ghes.example.com"),
+        ),
+        ("git@ssh.dev.azure.com:v3/o/p/r", Some("ssh.dev.azure.com")),
+        ("/srv/git/r", None),
+        ("file:///srv/git/r", None),
+        ("../r", None),
+    ] {
+        assert_eq!(host_of(url).as_deref(), host, "{url}");
+    }
+}

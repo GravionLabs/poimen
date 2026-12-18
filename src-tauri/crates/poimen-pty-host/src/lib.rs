@@ -627,6 +627,7 @@ fn resize(shared: &Shared, cols: u16, rows: u16) -> Result<(), String> {
         .unwrap_or_else(|e| e.into_inner())
         .resize(pty_size(cols, rows))
         .map_err(|e| format!("resize failed: {e}"))?;
+    shared.tree.resized();
     shared.lock().size = Size { cols, rows };
     Ok(())
 }

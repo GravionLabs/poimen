@@ -262,3 +262,17 @@ mod windows {
         assert!(gone(grandchild), "grandchild {grandchild} runs");
     }
 }
+
+/// A sandbox starts its processes in a new session without a controlling terminal (ADR 0044).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_resize_signals_a_process_that_left_the_session() {
+    let inner = "trap 'echo resized; exit' WINCH; echo ready; while :; do sleep 0.05; done";
+    let mut terminal = Terminal::start("winch", &["sh", "-c", "setsid -w sh -c \"$0\"; :", inner]);
+    terminal.output_until("ready");
+    terminal.send(&ClientMessage::Resize {
+        cols: 100,
+        rows: 30,
+    });
+    terminal.output_until("resized");
+}

@@ -33,6 +33,7 @@ mod events;
 mod github;
 mod inbox;
 mod remote;
+mod sandboxing;
 mod script_runs;
 mod scripts;
 pub(crate) use alerts::Alerts;
@@ -145,6 +146,8 @@ pub(crate) struct State {
     scripts: Registrations,
     /// The `agent-scripts` runner of script runs; `None` looks for it (#1597), tests set a fake.
     runner: Option<std::path::PathBuf>,
+    /// The sandbox of the runs the server starts (ADR 0044).
+    sandboxes: sandboxing::Sandboxes,
     /// The script schedules of remote machines (#1359).
     remote: remote::Remote,
     /// When the pending due times of `remote` were last sent to the apps.
@@ -174,6 +177,7 @@ impl State {
                 .map(|r| ((r.root.clone(), r.path.clone()), r))
                 .collect(),
             runner: None,
+            sandboxes: Default::default(),
             remote: remote
                 .into_iter()
                 .map(|r| (remote::key_of(&r), r))
@@ -201,6 +205,7 @@ impl State {
 
     /// Records the end of the run in `terminal_id`; `false` when no run is in it.
     pub(crate) fn ended(&mut self, terminal_id: &str, exit_code: Option<u32>, now: u64) -> bool {
+        self.sandboxes.ended(terminal_id);
         if self
             .scripts
             .values_mut()

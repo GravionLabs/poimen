@@ -158,6 +158,16 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The sandbox test of poimen-server (ADR 0044) runs a real `srt` of the pinned version.
+      - name: Set up the agent sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat ripgrep
+          # Ubuntu 24.04 keeps bubblewrap from the user namespaces it needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          version=$(node -p 'require("./package.json").devDependencies["@anthropic-ai/sandbox-runtime"]')
+          npm install --global "@anthropic-ai/sandbox-runtime@$version"
+          echo "POIMEN_REQUIRE_SANDBOX=1" >> "$GITHUB_ENV"
       # cargo fmt --check covers the whole workspace (the app crate too); clippy -D warnings and test (--locked) run
       # for the server crates only, with the toolchain of rust-toolchain.toml.
       - uses: GravionLabs/ci/rust/ci@v1

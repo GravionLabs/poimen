@@ -36,6 +36,22 @@ Which one for which mode:
 
 In `offline` the agent cannot fetch, push, call `gh` or download a package.
 
+## Triggered GitHub workflows
+
+A [GitHub Agentic Workflow](/guide/scripts) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. To change that for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
+
+```json
+{
+  "triggers": {
+    "workflowSandbox": {
+      "/home/me/code/app": { ".github/workflows/triage.md": "offline" }
+    }
+  }
+}
+```
+
+Where the profile cannot be used (no `srt`, a missing dependency, Windows), the run's terminal says why, the run fails and the agent does not start.
+
 ## Your own hosts
 
 Add the hosts your work needs in the settings, for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.
@@ -93,4 +109,4 @@ Windows is not supported in 1.0, and the setting is shown as unavailable there. 
 | Writing a file outside the worktree fails          | That is the profile. Work inside the worktree, or use `none` for this mode                                        |
 | Docker or a local database is not reachable        | Use `none` for this mode                                                                                          |
 | `git push` fails over SSH                          | Switch the remote to HTTPS                                                                                        |
-| A Rust build is slow because `sccache` is not used | When poimen cannot open the `sccache` folder and port, it unsets `RUSTC_WRAPPER` and the build runs without the cache |
+| A Rust build is slow because `sccache` is not used | In a profile the build runs without `sccache`: poimen empties `RUSTC_WRAPPER`, because the cache is not reachable |
