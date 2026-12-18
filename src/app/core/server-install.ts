@@ -95,7 +95,7 @@ function parsePlan(raw: unknown): InstallPlan | null {
 }
 
 /** The exact commands of a plan as one copyable block (what the dialog shows and Copy copies). */
-export function planScript(plan: InstallPlan): string {
+export function planScript(plan: Pick<InstallPlan, "archive" | "steps">): string {
   return plan.steps
     .map((s) => (s.id === "copy" ? `${plan.archive} | ${s.command}` : s.command))
     .join("\n");

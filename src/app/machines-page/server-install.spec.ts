@@ -20,6 +20,8 @@ beforeAll(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 
+const SANDBOX = { state: "ready", version: "0.0.83", path: null, reason: null };
+
 const box = { name: "box", ssh: "me@box", reposDir: "~/Source/{owner}/{repo}" };
 const missing = { ...box, state: "offline", error: "bash: poimen-server: command not found" };
 const incompatible = {
@@ -57,6 +59,8 @@ async function setup(machine: unknown, plan: () => unknown = () => PLAN) {
   tauri.reset();
   tauri.answer("list_machines", () => [machine]);
   tauri.answer("machine_install_plan", plan);
+  tauri.answer("sandbox_status", () => SANDBOX);
+  tauri.answer("machine_sandbox_status", () => SANDBOX);
   tauri.answer("machine_install_run", () => undefined);
   TestBed.resetTestingModule();
   const fixture = TestBed.createComponent(MachinesPage);

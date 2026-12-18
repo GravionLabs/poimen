@@ -8,6 +8,10 @@
       Add machine
     </button>
   </div>
+  <div class="this-computer">
+    <span class="name">This computer</span>
+    <app-sandbox-status />
+  </div>
   @for (w of warnings(); track $index) {
     <hx-message class="error warning" severity="error" size="small">{{ w }}</hx-message>
   }
@@ -124,6 +128,9 @@
               </button>
             }
           }
+          @if (m.state === "connected") {
+            <app-sandbox-status class="sandbox" [machine]="m.name" />
+          }
           @if (machines.running().has(m.name)) {
             <p class="progress" role="status">Checking {{ m.name }}…</p>
           }
@@ -168,6 +175,7 @@
     </ul>
   }
   <app-server-install-dialog />
+  <app-sandbox-setup-dialog />
   @if (machines.form(); as f) {
     <app-machine-form [original]="f.original" />
   }
