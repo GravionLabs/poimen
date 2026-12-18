@@ -36,6 +36,7 @@ impl Dirs {
         }
     }
 
+    #[cfg(unix)]
     fn path(&self, path: &str) -> String {
         self.root.join(path).display().to_string()
     }
