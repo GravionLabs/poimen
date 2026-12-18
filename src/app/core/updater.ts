@@ -12,14 +12,15 @@ export interface UpdateInfo {
 }
 
 /**
- * `install` checks again before it downloads and tells `onFound` what it found: the release it
- * installs, or `null` when the app is current (nothing is installed then).
+ * `install` checks again before it downloads and resolves with the release it installed, or `null`
+ * when the app is current (nothing is installed then). `onFound` hears the same before the download,
+ * only to show the version meanwhile: it is not ordered against the result.
  */
-export interface PoimenUpdateBackend extends HxUpdateBackend {
+export interface PoimenUpdateBackend extends Omit<HxUpdateBackend, "install"> {
   install(
     onProgress?: (percent: number | null) => void,
     onFound?: (info: UpdateInfo | null) => void,
-  ): Promise<void>;
+  ): Promise<UpdateInfo | null>;
 }
 
 /**
@@ -31,7 +32,7 @@ export function poimenUpdateBackend(bridge: TauriBridge): PoimenUpdateBackend {
   return {
     check: () => bridge.invoke<UpdateInfo | null>("update_check"),
     install: (_onProgress, onFound) =>
-      bridge.invoke<void>("update_install", {
+      bridge.invoke<UpdateInfo | null>("update_install", {
         found: bridge.channel<UpdateInfo | null>((info) => onFound?.(info)),
       }),
     relaunch: () => Promise.resolve(),
@@ -84,10 +85,12 @@ function errorText(error: unknown): string {
  */
 @Injectable({ providedIn: "root" })
 export class Updater {
-  private readonly backend = inject(HX_UPDATE_BACKEND) as PoimenUpdateBackend;
+  private readonly backend = inject(HX_UPDATE_BACKEND) as unknown as PoimenUpdateBackend;
   private readonly quitGuard = inject(QuitGuard, { optional: true });
   private readonly _state = signal<UpdateState>({ kind: "idle" });
   readonly state = this._state.asReadonly();
+  /** An install is waiting for the quit confirmation. */
+  private confirming = false;
 
   async check(): Promise<void> {
     if (this.busy()) return;
@@ -106,24 +109,35 @@ export class Updater {
     const info = current.kind === "available" || current.kind === "error" ? current.info : null;
     if (!info) return;
     // The install restarts the app.
-    if (this.quitGuard && !(await this.quitGuard.confirm())) return;
+    if (this.quitGuard) {
+      this.confirming = true;
+      try {
+        if (!(await this.quitGuard.confirm())) return;
+      } finally {
+        this.confirming = false;
+      }
+    }
     this._state.set({ kind: "installing", info });
-    // Held in an object: TypeScript's narrowing does not see the callback's writes.
-    const fresh: { info: UpdateInfo | null } = { info };
+    // The version a retry offers: the fresh one, once the channel has named it.
+    let fresh = info;
+    const show = (found: UpdateInfo | null): void => {
+      if (!found) return;
+      fresh = found;
+      // The message can arrive after the command has failed.
+      const state = this._state();
+      if (state.kind === "installing") this._state.set({ kind: "installing", info: found });
+      else if (state.kind === "error") this._state.set({ ...state, info: found });
+    };
     try {
-      await this.backend.install(undefined, (found) => {
-        fresh.info = found;
-        if (found) this._state.set({ kind: "installing", info: found });
-      });
-      if (!fresh.info) this._state.set({ kind: "current" });
+      const installed = await this.backend.install(undefined, show);
+      this._state.set(installed ? { kind: "installing", info: installed } : { kind: "current" });
     } catch (error) {
-      const message = errorText(error);
-      this._state.set({ kind: "error", step: "install", message, info: fresh.info });
+      this._state.set({ kind: "error", step: "install", message: errorText(error), info: fresh });
     }
   }
 
   private busy(): boolean {
     const kind = this._state().kind;
-    return kind === "checking" || kind === "installing";
+    return this.confirming || kind === "checking" || kind === "installing";
   }
 }

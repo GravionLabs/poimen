@@ -127,18 +127,18 @@ impl Release for Update {
 
 /// Checks again and installs what the page offers now, never the result of an earlier check: its
 /// download URL may be gone or point at another release. `found` hears of that release (or of
-/// none) before the download starts. `true` when a release was installed.
+/// none) before the download starts. Returns the installed release, `None` when there was none.
 async fn install_latest<P: ReleasePage>(
     page: &P,
     found: impl FnOnce(Option<UpdateInfo>),
-) -> Result<bool, String> {
+) -> Result<Option<UpdateInfo>, String> {
     let release = page.latest().await?;
-    found(release.as_ref().map(Release::info));
-    let Some(release) = release else {
-        return Ok(false);
-    };
-    release.install().await?;
-    Ok(true)
+    let info = release.as_ref().map(Release::info);
+    found(info.clone());
+    if let Some(release) = release {
+        release.install().await?;
+    }
+    Ok(info)
 }
 
 /// Asks the release page whether a newer version exists; `None` when poimen is up to date.
@@ -150,13 +150,14 @@ pub async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> 
     Ok(app.latest().await?.as_ref().map(Release::info))
 }
 
-/// Downloads and installs the newest update, then restarts. The check is repeated first and its
-/// result sent over `found` (`null`: up to date, nothing is installed).
+/// Downloads and installs the newest update, then restarts. The check is repeated first. The
+/// result is the installed release, `None` when up to date (nothing is installed). `found` only
+/// shows the version during the download: Tauri does not order it against the result.
 #[tauri::command]
 pub async fn update_install(
     app: AppHandle,
     found: IpcChannel<Option<UpdateInfo>>,
-) -> Result<(), String> {
+) -> Result<Option<UpdateInfo>, String> {
     if !enabled_here() {
         return Err(DISABLED.into());
     }
@@ -165,7 +166,10 @@ pub async fn update_install(
         let _ = found.send(info);
     })
     .await?;
-    if installed { relaunch(&app) } else { Ok(()) }
+    if installed.is_some() {
+        relaunch(&app)?;
+    }
+    Ok(installed)
 }
 
 /// How to start the new version once this process has ended: a program and its arguments.
@@ -364,13 +368,16 @@ mod tests {
         }
     }
 
-    /// Runs [`install_latest`]; the result and the version it reported before the download.
-    fn install(page: &FakePage) -> (Result<bool, String>, Option<Option<String>>) {
+    /// The installed version or the error, and the version reported before the download.
+    type Outcome = (Result<Option<String>, String>, Option<Option<String>>);
+
+    /// Runs [`install_latest`].
+    fn install(page: &FakePage) -> Outcome {
         let mut reported = None;
         let result = tauri::async_runtime::block_on(install_latest(page, |info| {
             reported = Some(info.map(|i| i.version));
         }));
-        (result, reported)
+        (result.map(|info| info.map(|i| i.version)), reported)
     }
 
     #[test]
@@ -379,7 +386,7 @@ mod tests {
         let first = tauri::async_runtime::block_on(page.latest()).unwrap();
         assert_eq!(first.unwrap().info().version, "0.73.0");
         let (result, reported) = install(&page);
-        assert_eq!(result, Ok(true));
+        assert_eq!(result, Ok(Some("0.74.0".into())));
         assert_eq!(reported, Some(Some("0.74.0".into())));
         assert_eq!(*page.downloads.borrow(), ["0.74.0"]);
     }
@@ -390,14 +397,14 @@ mod tests {
         page.fail_download.set(true);
         assert_eq!(install(&page).0, Err("HTTP 404".into()));
         page.fail_download.set(false);
-        assert_eq!(install(&page).0, Ok(true));
+        assert_eq!(install(&page).0, Ok(Some("0.74.0".into())));
         assert_eq!(*page.downloads.borrow(), ["0.73.0", "0.74.0"]);
     }
 
     #[test]
     fn nothing_is_installed_when_the_fresh_check_finds_no_update() {
         let page = page(&[Ok(None)]);
-        assert_eq!(install(&page), (Ok(false), Some(None)));
+        assert_eq!(install(&page), (Ok(None), Some(None)));
         assert!(page.downloads.borrow().is_empty());
     }
 

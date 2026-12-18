@@ -7,15 +7,24 @@ import { errorTitle, poimenUpdateBackend, Updater, type UpdateInfo } from "./upd
 
 const INFO: UpdateInfo = { version: "0.9.0", currentVersion: "0.8.0", notes: "Notes", date: null };
 
-/** `update_install` finds what `update_check` answers, unless `fresh` says otherwise. */
+/**
+ * `update_install` finds what `update_check` answers, unless `fresh` says otherwise, and returns it.
+ * With `late` the channel message waits for `deliver`: Tauri does not order it against the result.
+ */
 function setup(
   answers: Record<string, () => unknown>,
   quitGuard?: QuitGuard,
   fresh: () => unknown = () => answers["update_check"]?.(),
+  late = false,
 ) {
+  const held: (() => void)[] = [];
   const invoke = vi.fn(async (command: string, args?: { found: (info: unknown) => void }) => {
-    if (command === "update_install") args?.found(fresh());
-    return answers[command]?.();
+    if (command !== "update_install") return answers[command]?.();
+    const info = fresh();
+    if (late) held.push(() => args?.found(info));
+    else args?.found(info);
+    await answers[command]?.();
+    return info;
   });
   // The channel is the callback itself.
   const bridge = { invoke, channel: <T>(onMessage: T) => onMessage } as unknown as TauriBridge;
@@ -27,7 +36,8 @@ function setup(
       Updater,
     ],
   });
-  return { updater: injector.get(Updater), invoke };
+  const deliver = () => held.splice(0).forEach((message) => message());
+  return { updater: injector.get(Updater), invoke, deliver };
 }
 
 describe("Updater", () => {
@@ -136,6 +146,53 @@ describe("Updater", () => {
     await updater.check();
     await updater.install();
     expect(updater.state()).toEqual({ kind: "current" });
+  });
+
+  it("says it is up to date when the channel message arrives after the result", async () => {
+    const { updater, deliver } = setup({ update_check: () => INFO }, undefined, () => null, true);
+    await updater.check();
+    await updater.install();
+    expect(updater.state()).toEqual({ kind: "current" });
+    deliver();
+    expect(updater.state()).toEqual({ kind: "current" });
+  });
+
+  it("offers the fresh version for a retry when the channel message arrives after the failure", async () => {
+    const newer: UpdateInfo = { ...INFO, version: "0.10.0" };
+    const { updater, deliver } = setup(
+      {
+        update_check: () => INFO,
+        update_install: () => {
+          throw "HTTP 404";
+        },
+      },
+      undefined,
+      () => newer,
+      true,
+    );
+    await updater.check();
+    await updater.install();
+    deliver();
+    expect(updater.state()).toEqual({
+      kind: "error",
+      step: "install",
+      message: "HTTP 404",
+      info: newer,
+    });
+  });
+
+  it("starts one install when Install is clicked again while the quit confirmation is open", async () => {
+    const guard = new QuitGuard();
+    const answers: ((allow: boolean) => void)[] = [];
+    guard.check = () => new Promise<boolean>((resolve) => answers.push(resolve));
+    const { updater, invoke } = setup({ update_check: () => INFO }, guard);
+    await updater.check();
+    const first = updater.install();
+    const second = updater.install();
+    answers.forEach((answer) => answer(true));
+    await Promise.all([first, second]);
+    expect(answers).toHaveLength(1);
+    expect(invoke.mock.calls.filter(([c]) => c === "update_install")).toHaveLength(1);
   });
 
   it("does not install without a found update", async () => {
