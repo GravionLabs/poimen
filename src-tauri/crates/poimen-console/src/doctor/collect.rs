@@ -49,6 +49,8 @@ pub struct Env<'a> {
     pub version: String,
     /// [`std::env::consts::OS`]: which sandbox dependencies are needed.
     pub os: &'static str,
+    /// poimen's data directory, where `poimen sandbox setup` keeps `srt`.
+    pub data_dir: Option<PathBuf>,
 }
 
 /// `poimen-server` next to the console, else on `path`.
@@ -92,7 +94,7 @@ pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
                 found: gui_path::resolve_program(name, &env.path).is_some(),
             })
             .collect(),
-        sandbox: sandbox::probe(env.os, &env.path, runner),
+        sandbox: sandbox::probe(env.os, env.data_dir.as_deref(), &env.path, runner),
     }
 }
 

@@ -95,6 +95,10 @@ pub struct ScheduleInfo {
     pub next_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<ScheduleResult>,
+    /// A gh-aw workflow with event triggers (#2193): the last event that fired one, in words.
+    /// Additive, no protocol step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triggered_by: Option<String>,
     /// A script of a machine (#1359): the due time no app has claimed yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_ms: Option<u64>,

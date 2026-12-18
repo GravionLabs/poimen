@@ -5,6 +5,20 @@ fn p(args: &[&str]) -> Result<Command, String> {
 }
 
 #[test]
+fn sandbox_setup_is_the_only_sandbox_command_and_stays_local() {
+    assert_eq!(p(&["sandbox", "setup"]), Ok(Command::SandboxSetup));
+    for bad in [
+        &["sandbox"][..],
+        &["sandbox", "remove"],
+        &["sandbox", "setup", "x"],
+    ] {
+        assert!(p(bad).is_err(), "{bad:?}");
+    }
+    let args = ["--machine", "box", "sandbox", "setup"].map(String::from);
+    assert!(parse_invocation(&args).is_err());
+}
+
+#[test]
 fn doctor_options() {
     let d = |json, bundle: Option<&str>| {
         Ok(Command::Doctor {

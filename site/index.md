@@ -44,8 +44,6 @@ features:
 
 *Poimen* (ποιμήν) is Greek for shepherd: `poimen-server`, bundled with the installers, keeps your terminals and agents running, and the desktop app and the `poimen` console are the windows you watch and steer them through.
 
-<Video name="app-tour" poster="sidebar-dark.png" light="sidebar-light.png" alt="The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below" caption="The poimen window: space cards on the left with working, waiting and done agents, and remote machines below (demo data, follows the site theme)." />
-
 ## A look around
 
 <Tabs>

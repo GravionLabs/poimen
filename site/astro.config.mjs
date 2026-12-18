@@ -63,6 +63,8 @@ export default defineConfig({
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       // Renders the Astro components that the plain Markdown pages name.
       components: { MarkdownContent: "./src/components/MarkdownContent.astro" },
+      // The home page gets the app tour as wide media in its hero.
+      routeMiddleware: "./src/route-data.ts",
       plugins: [
         helixStarlight({
           logo: "./public/logo.png",
