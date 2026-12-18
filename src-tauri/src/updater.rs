@@ -4,11 +4,11 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use poimen_client::protocol::{CHANNEL, Channel};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
+use tauri::ipc::Channel as IpcChannel;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Where a build gets its updates, fixed at build time by `POIMEN_UPDATES`: `on` (unset too) is the
@@ -73,12 +73,8 @@ pub fn enabled_here() -> bool {
 
 const DISABLED: &str = "This build does not update itself; install the next version by hand";
 
-/// The update found by the last check, waiting to be installed.
-#[derive(Default)]
-pub struct PendingUpdate(Mutex<Option<Update>>);
-
 /// A newer release than the running app (wire shape of `core/updater.ts`).
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     pub version: String,
@@ -87,50 +83,89 @@ pub struct UpdateInfo {
     pub date: Option<String>,
 }
 
+/// Where updates are looked up: the updater plugin, or a fake in the tests.
+trait ReleasePage {
+    type Release: Release;
+    /// The newer release the page offers now; `None` when poimen is up to date.
+    async fn latest(&self) -> Result<Option<Self::Release>, String>;
+}
+
+/// A newer release that can be installed.
+trait Release {
+    fn info(&self) -> UpdateInfo;
+    async fn install(self) -> Result<(), String>;
+}
+
+impl ReleasePage for AppHandle {
+    type Release = Update;
+
+    async fn latest(&self) -> Result<Option<Update>, String> {
+        self.updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+impl Release for Update {
+    fn info(&self) -> UpdateInfo {
+        UpdateInfo {
+            version: self.version.clone(),
+            current_version: self.current_version.clone(),
+            notes: self.body.clone(),
+            date: self.date.map(|d| d.to_string()),
+        }
+    }
+
+    async fn install(self) -> Result<(), String> {
+        self.download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Checks again and installs what the page offers now, never the result of an earlier check: its
+/// download URL may be gone or point at another release. `found` hears of that release (or of
+/// none) before the download starts. `true` when a release was installed.
+async fn install_latest<P: ReleasePage>(
+    page: &P,
+    found: impl FnOnce(Option<UpdateInfo>),
+) -> Result<bool, String> {
+    let release = page.latest().await?;
+    found(release.as_ref().map(Release::info));
+    let Some(release) = release else {
+        return Ok(false);
+    };
+    release.install().await?;
+    Ok(true)
+}
+
 /// Asks the release page whether a newer version exists; `None` when poimen is up to date.
 #[tauri::command]
-pub async fn update_check(
-    app: AppHandle,
-    pending: State<'_, PendingUpdate>,
-) -> Result<Option<UpdateInfo>, String> {
+pub async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
     if !enabled_here() {
         return Err(DISABLED.into());
     }
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
-        .check()
-        .await
-        .map_err(|e| e.to_string())?;
-    let info = update.as_ref().map(|u| UpdateInfo {
-        version: u.version.clone(),
-        current_version: u.current_version.clone(),
-        notes: u.body.clone(),
-        date: u.date.map(|d| d.to_string()),
-    });
-    *pending.0.lock().unwrap_or_else(|e| e.into_inner()) = update;
-    Ok(info)
+    Ok(app.latest().await?.as_ref().map(Release::info))
 }
 
-/// Downloads and installs the update of the last check, then restarts. A failure keeps the update
-/// pending, so the install can be retried without a new check.
+/// Downloads and installs the newest update, then restarts. The check is repeated first and its
+/// result sent over `found` (`null`: up to date, nothing is installed).
 #[tauri::command]
 pub async fn update_install(
     app: AppHandle,
-    pending: State<'_, PendingUpdate>,
+    found: IpcChannel<Option<UpdateInfo>>,
 ) -> Result<(), String> {
     if !enabled_here() {
         return Err(DISABLED.into());
     }
-    let update = pending.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let Some(update) = update else {
-        return Err("There is no update to install; check for updates first".into());
-    };
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
-    relaunch(&app)
+    let installed = install_latest(&app, |info| {
+        // A view that is gone does not stop the install.
+        let _ = found.send(info);
+    })
+    .await?;
+    if installed { relaunch(&app) } else { Ok(()) }
 }
 
 /// How to start the new version once this process has ended: a program and its arguments.
@@ -207,6 +242,9 @@ fn spawn_detached(plan: &Relaunch) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+    use std::rc::Rc;
 
     #[test]
     fn only_a_stable_build_with_updates_on_updates_itself() {
@@ -267,6 +305,107 @@ mod tests {
             relaunch_command(Path::new("/x/poimen.app/Contents/Other/poimen"), 1),
             None
         );
+    }
+
+    /// What one check of the [`FakePage`] answers: a version, up to date, or a failure.
+    type Offer = Result<Option<&'static str>, &'static str>;
+
+    /// A release page that answers the queued offers, one per check.
+    #[derive(Default)]
+    struct FakePage {
+        offers: RefCell<VecDeque<Offer>>,
+        fail_download: Cell<bool>,
+        downloads: Rc<RefCell<Vec<&'static str>>>,
+    }
+
+    struct FakeRelease {
+        version: &'static str,
+        fails: bool,
+        downloads: Rc<RefCell<Vec<&'static str>>>,
+    }
+
+    impl ReleasePage for FakePage {
+        type Release = FakeRelease;
+
+        async fn latest(&self) -> Result<Option<FakeRelease>, String> {
+            let offer = self.offers.borrow_mut().pop_front().expect("one check");
+            Ok(offer?.map(|version| FakeRelease {
+                version,
+                fails: self.fail_download.get(),
+                downloads: self.downloads.clone(),
+            }))
+        }
+    }
+
+    impl Release for FakeRelease {
+        fn info(&self) -> UpdateInfo {
+            UpdateInfo {
+                version: self.version.into(),
+                current_version: "0.72.0".into(),
+                notes: None,
+                date: None,
+            }
+        }
+
+        async fn install(self) -> Result<(), String> {
+            self.downloads.borrow_mut().push(self.version);
+            if self.fails {
+                Err("HTTP 404".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn page(offers: &[Offer]) -> FakePage {
+        FakePage {
+            offers: RefCell::new(offers.iter().copied().collect()),
+            ..FakePage::default()
+        }
+    }
+
+    /// Runs [`install_latest`]; the result and the version it reported before the download.
+    fn install(page: &FakePage) -> (Result<bool, String>, Option<Option<String>>) {
+        let mut reported = None;
+        let result = tauri::async_runtime::block_on(install_latest(page, |info| {
+            reported = Some(info.map(|i| i.version));
+        }));
+        (result, reported)
+    }
+
+    #[test]
+    fn a_release_published_after_the_check_is_the_one_installed() {
+        let page = page(&[Ok(Some("0.73.0")), Ok(Some("0.74.0"))]);
+        let first = tauri::async_runtime::block_on(page.latest()).unwrap();
+        assert_eq!(first.unwrap().info().version, "0.73.0");
+        let (result, reported) = install(&page);
+        assert_eq!(result, Ok(true));
+        assert_eq!(reported, Some(Some("0.74.0".into())));
+        assert_eq!(*page.downloads.borrow(), ["0.74.0"]);
+    }
+
+    #[test]
+    fn the_attempt_after_a_failed_download_checks_again() {
+        let page = page(&[Ok(Some("0.73.0")), Ok(Some("0.74.0"))]);
+        page.fail_download.set(true);
+        assert_eq!(install(&page).0, Err("HTTP 404".into()));
+        page.fail_download.set(false);
+        assert_eq!(install(&page).0, Ok(true));
+        assert_eq!(*page.downloads.borrow(), ["0.73.0", "0.74.0"]);
+    }
+
+    #[test]
+    fn nothing_is_installed_when_the_fresh_check_finds_no_update() {
+        let page = page(&[Ok(None)]);
+        assert_eq!(install(&page), (Ok(false), Some(None)));
+        assert!(page.downloads.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_failed_fresh_check_installs_nothing() {
+        let page = page(&[Err("offline")]);
+        assert_eq!(install(&page), (Err("offline".into()), None));
+        assert!(page.downloads.borrow().is_empty());
     }
 
     #[test]

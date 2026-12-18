@@ -207,14 +207,14 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 
 ## Machines, trust and the server
 
-<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log of poimen-server, and the hook and MCP state of Claude Code and Copilot CLI" caption="Settings > Backend > Server: the server, and the hooks and MCP entries of your agents (demo data)." />
+<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log of poimen-server, the switch Run terminals at a low CPU share and the terminal history options" caption="Settings > Backend > Server: the server and its terminal options (demo data)." />
 
 - `machines`: remote machines, an array of `{ "name", "ssh", "reposDir"?, "serverPath"? }`; see [Remote machines](/guide/remote-machines).
   - `name` is required and unique. `ssh` is the target as in `~/.ssh/config` (a `Host` alias or `user@host`, one word, not an option). `reposDir` is where repositories live on the machine, with `{owner}` and `{repo}` (default `~/Source/{owner}/{repo}`). Invalid entries warn and are skipped; the rest loads.
   - `serverPath` is set by poimen when it installed the server where a non-interactive ssh `PATH` does not find it (`$HOME/.local/bin/poimen-server`); the connection then calls that path.
 - `trustedProjects`: a repository root to the SHA-256 of the project file you trusted (`.poimen/config.json`, else the deprecated `.agents/herdr-layout.json`). The commands of a project file run only while its hash matches; a changed file revokes the trust. It is managed by the trust dialog and **Settings > Workspace > Trusted projects** (a *Revoke* button per root), and never exported or imported. `spaces.layout` needs no trust. See [The project file](/guide/project-file).
 - `terminalHistory`: `{ "enabled": true, "perTerminalMiB": 8, "totalMiB": 256 }`. The server writes what each terminal prints to a file in its state directory (readable only by you), so a terminal can show its output after a reboot. **This stores terminal output on disk, including anything secret that appears on screen.** Set `enabled` to `false` (or use **Settings > Backend > Server**) to stop writing; logs that exist stay until their terminal is closed. Closing a terminal removes its log, and the server removes logs without a terminal when it starts. When a log passes `perTerminalMiB` the oldest output is dropped; `totalMiB` limits all logs together. Changes apply to new output without a restart.
-- `console.prefix` and `console.keys`: the TUI keys, see [Console](/guide/console#configuration).
+- `console.prefix` and `console.keys`: the TUI keys, see [Terminal UI](/guide/tui#configuration).
 - `backend` and `herdr`: removed with the herdr backend. An old value is ignored and named once in a log line (`poimen: ignoring backend in config.json`), never an error.
 
 ## Phones

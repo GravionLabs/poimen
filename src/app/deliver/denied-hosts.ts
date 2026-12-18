@@ -18,6 +18,22 @@ export function deniedOf(rows: readonly RunEventRow[]): RunDenied[] {
 }
 
 /**
+ * Whether "Allow this host" can add the refused `host`: `valid_host` of poimen-core for a host as
+ * it is recorded (lowercase, no port), so an address, `localhost` or a dotless name is none.
+ */
+export function canBeAllowed(host: string): boolean {
+  const labels = host.split(".");
+  const last = labels.at(-1)!;
+  return (
+    host.length <= 253 &&
+    labels.length >= 2 &&
+    labels.every((l) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(l)) &&
+    !/^([0-9]+|0x[0-9a-f]*)$/.test(last) &&
+    last !== "localhost"
+  );
+}
+
+/**
  * The hosts a sandbox refused (#2165), each with "Allow this host", which adds it to the user's
  * list on the machine of the run; the next request passes. Either the rows of a run (`events`,
  * `machine`) or a `pane`, whose sandbox run is looked up among the runs of its repository.
@@ -92,6 +108,7 @@ export class DeniedHosts {
     );
   });
 
+  protected readonly canBeAllowed = canBeAllowed;
   protected readonly allowed = signal<ReadonlySet<string>>(new Set());
   protected readonly sending = signal(false);
   protected readonly error = signal("");

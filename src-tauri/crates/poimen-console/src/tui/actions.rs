@@ -19,7 +19,7 @@ use poimen_core::project::{self, Entries, Entry};
 use poimen_core::sandbox_profile;
 use poimen_core::settings;
 use poimen_core::task_start;
-use poimen_core::tasks::{self, TaskModes};
+use poimen_core::tasks;
 use poimen_core::trust::{self, Decision, Gate, Sources};
 use poimen_core::worktree::{self, Issue};
 use serde_json::Value;
@@ -289,11 +289,7 @@ pub fn run_entry(
 pub fn task_setup(dir: &str, home: Option<&Path>) -> (tasks::Resolved, Vec<Harness>) {
     let root = config_json(home);
     let mut warnings = Vec::new();
-    let user = root
-        .get("tasks")
-        .map(|v| settings::parse_tasks(v, "using the default agent mode", &mut warnings))
-        .map(|over| tasks::merge(&TaskModes::default(), &over))
-        .unwrap_or_default();
+    let user = tasks::user_modes(&root, &mut warnings);
     let harnesses = root
         .get("harnesses")
         .map(|v| harness::resolve(v, &mut warnings))
@@ -683,6 +679,23 @@ mod tests {
             .collect();
         assert_eq!(names, ["agent"]);
         assert!(resolved.note.is_some());
+    }
+
+    #[test]
+    fn a_users_own_mode_sandbox_replaces_the_default_as_in_the_app() {
+        use poimen_core::sandbox_profile::{Profile, resolve};
+        let t = Temp::new("task-sandbox");
+        let home = home_with(
+            &t,
+            r#"{"sandbox": {"profile": "worktree"},
+                "tasks": {"modes": [{"name": "agent", "sandbox": "none"}]}}"#,
+        );
+        let (resolved, _) = task_setup(&t.s(), Some(&home));
+        let mode = &resolved.modes.modes[0];
+        let settings = sandbox_profile::settings_of_home(Some(&home));
+        let profile = resolve(settings.profile, mode.sandbox, mode.project_sandbox);
+        assert_eq!(profile, Profile::None);
+        assert_eq!(resolved.modes, tasks::for_dir(Some(&home), &t.s()).modes);
     }
 
     #[test]

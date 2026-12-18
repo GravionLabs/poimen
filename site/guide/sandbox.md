@@ -4,7 +4,7 @@ title: Agent sandbox
 
 > **Experimental, and not in every release yet.** This page applies from the release that ships the sandbox. An earlier version has no profiles, and an agent there runs with all your rights. In 1.0 the sandbox is experimental: it carries none of the 1.0 compatibility promises, and its behavior may still change.
 
-An agent runs with your rights. Every `npm install`, build script, MCP server and hook it starts can write anywhere you can and reach any host. The permission prompts of a harness see the tool call, not what the started process does. A sandbox profile limits the agent process and everything it starts. It is meant for Claude Code and Copilot CLI, on your computer and on [remote machines](/guide/remote-machines), on Linux and macOS.
+An agent runs with your rights. Every `npm install`, build script, MCP server and hook it starts can write anywhere you can and reach any host. The permission prompts of a harness see the tool call, not what the started process does. A sandbox profile limits the agent process and everything it starts. It is meant for Claude Code and Copilot CLI, on your computer and on [remote machines](/guide/remote-machines), on Linux and macOS. It has been tried on Linux; **macOS is untested** so far, so what this page says about macOS may not hold there.
 
 ## The profiles
 
@@ -20,9 +20,9 @@ An agent runs with your rights. Every `npm install`, build script, MCP server an
 
 There are three places:
 
-- **Settings**: your default profile, `none` unless you change it.
+- **Settings**: your default profile (**Default sandbox profile**), `none` unless you change it.
 - **A task mode** (`tasks.modes[]`, see [Tasks and schedules](/guide/settings#tasks-and-schedules)): `sandbox` set to `none`, `worktree` or `offline`.
-- **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values.
+- **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values. A GitHub Agentic Workflow is not one: its `sandbox` key is gh-aw's and poimen does not read it (see [Triggered GitHub workflows](#triggered-github-workflows)).
 
 A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The same holds for the `sandbox:` of a script that belongs to a repository; only a script of your own can loosen your default. An agent that a sandboxed agent starts is never looser than its starter. The tab head and the space card of a running agent show its profile.
 
@@ -42,7 +42,7 @@ In `offline` the agent cannot fetch, push, call `gh` or download a package.
 
 ## Triggered GitHub workflows
 
-A [GitHub Agentic Workflow](/guide/agentic-workflows#schedules-and-github-events) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. To change that for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
+A [GitHub Agentic Workflow](/guide/agentic-workflows#schedules-and-github-events) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. The [Scripts tab](/guide/scripts#the-scripts-tab) shows the profile on a scheduled workflow. To change it for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
 
 ```json
 {
@@ -60,19 +60,19 @@ After a restart of the machine, the terminal of a sandboxed run stays read-only 
 
 ## Your own hosts
 
-Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or in the settings (`sandbox.hosts`) on the machine the agent runs on.
+Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or in **Your own hosts** under **Settings > Backend > Agents** (comma-separated, `sandbox.hosts`) on the machine the agent runs on.
 
 ```json
 { "sandbox": { "hosts": ["git.example.com", "*.artifactory.example.com"] } }
 ```
 
-An entry is a host name; `*.example.com` covers the hosts below a domain (the button adds exactly the refused host). The list applies to `worktree`, not to `offline`.
+An entry is a host name with at least one dot; `*.example.com` covers the hosts below a domain (at least two labels, so not `*.com`), and `:port` (`git.example.com:8443`) limits an entry to that port. IP addresses, `localhost` and names with `_` are no entries, so **Allow this host** refuses them. The button adds exactly the refused host and is not offered for a host that is no entry. The list applies to `worktree`, not to `offline`. Earlier versions let the button add dotless names, IP addresses and names with `_`: such a host is refused again, and the next settings save removes it, because the list takes host names only (`srt` refuses all of its settings over a dotless one).
 
 ## Refused hosts
 
-When the sandbox refuses a host, you get a run named **Sandbox: …** with one event per host and port (the profile is part of it). The Runs view shows it with **Allow this host**, which adds the host to your list. The Flow tab of the pane shows the same list over the graph. The next request passes, without a restart of the agent.
+When the sandbox refuses a host, you get a run named **Sandbox: …** with one event per host and port (the profile is part of it). The Runs view shows it with **Allow this host**, which adds the host to your list on the machine of the run. The Flow tab of the pane shows the same list over the graph. An `offline` run has no button: that profile reaches the harness API only. The next request passes, without a restart of the agent.
 
-The refused hosts are reported by the `srt` of poimen: its proxy decides every request of the sandbox. A proxy of your own (`HTTPS_PROXY`) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself; to reach a local service, list its address (`127.0.0.1`), although tools skip the proxy for loopback addresses. An `srt` you installed with npm restricts the same, but reports no refused hosts.
+The refused hosts are reported by the `srt` of poimen: its proxy decides every request of the sandbox. A proxy of your own (`HTTPS_PROXY`) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself, and your list takes no address of a local service. An `srt` you installed with npm restricts the same, but reports no refused hosts.
 
 <Screenshot src="run-events-dark.png" light="run-events-light.png" alt="The Events tab of a run, listing each event with its time, task, step and result" caption="The events of a run (demo data, without a refused host)." />
 

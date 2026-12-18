@@ -179,7 +179,6 @@ pub fn run() {
         builder
     };
     builder
-        .manage(updater::PendingUpdate::default())
         .manage(backend.clone())
         .manage::<GithubClient>(std::sync::Arc::new(github::Client::system(
             home_dir()

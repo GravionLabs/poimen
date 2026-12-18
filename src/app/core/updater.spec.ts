@@ -7,15 +7,22 @@ import { errorTitle, poimenUpdateBackend, Updater, type UpdateInfo } from "./upd
 
 const INFO: UpdateInfo = { version: "0.9.0", currentVersion: "0.8.0", notes: "Notes", date: null };
 
-function setup(answers: Record<string, () => unknown>, quitGuard?: QuitGuard) {
-  const invoke = vi.fn(async (command: string) => answers[command]?.());
+/** `update_install` finds what `update_check` answers, unless `fresh` says otherwise. */
+function setup(
+  answers: Record<string, () => unknown>,
+  quitGuard?: QuitGuard,
+  fresh: () => unknown = () => answers["update_check"]?.(),
+) {
+  const invoke = vi.fn(async (command: string, args?: { found: (info: unknown) => void }) => {
+    if (command === "update_install") args?.found(fresh());
+    return answers[command]?.();
+  });
+  // The channel is the callback itself.
+  const bridge = { invoke, channel: <T>(onMessage: T) => onMessage } as unknown as TauriBridge;
   const injector = Injector.create({
     providers: [
-      { provide: TauriBridge, useValue: { invoke } },
-      {
-        provide: HX_UPDATE_BACKEND,
-        useValue: poimenUpdateBackend({ invoke } as unknown as TauriBridge),
-      },
+      { provide: TauriBridge, useValue: bridge },
+      { provide: HX_UPDATE_BACKEND, useValue: poimenUpdateBackend(bridge) },
       { provide: QuitGuard, useValue: quitGuard },
       Updater,
     ],
@@ -31,11 +38,11 @@ describe("Updater", () => {
     const { updater, invoke } = setup({ update_check: () => INFO }, guard);
     await updater.check();
     await updater.install();
-    expect(invoke).not.toHaveBeenCalledWith("update_install");
+    expect(invoke).not.toHaveBeenCalledWith("update_install", expect.anything());
     expect(updater.state().kind).toBe("available");
     allow = true;
     await updater.install();
-    expect(invoke).toHaveBeenCalledWith("update_install");
+    expect(invoke).toHaveBeenCalledWith("update_install", expect.anything());
   });
 
   it("makes no call before the user asks", () => {
@@ -95,6 +102,42 @@ describe("Updater", () => {
     expect(invoke.mock.calls.filter(([c]) => c === "update_install")).toHaveLength(2);
   });
 
+  it("shows the newer version the install finds, also when its download fails", async () => {
+    const newer: UpdateInfo = { ...INFO, version: "0.10.0", notes: "Newer" };
+    let fail = true;
+    let during: unknown;
+    const { updater } = setup(
+      {
+        update_check: () => INFO,
+        update_install: () => {
+          during = updater.state();
+          if (fail) throw "HTTP 404";
+        },
+      },
+      undefined,
+      () => newer,
+    );
+    await updater.check();
+    await updater.install();
+    expect(updater.state()).toEqual({
+      kind: "error",
+      step: "install",
+      message: "HTTP 404",
+      info: newer,
+    });
+
+    fail = false;
+    await updater.install();
+    expect(during).toEqual({ kind: "installing", info: newer });
+  });
+
+  it("says it is up to date when the install finds no update", async () => {
+    const { updater } = setup({ update_check: () => INFO }, undefined, () => null);
+    await updater.check();
+    await updater.install();
+    expect(updater.state()).toEqual({ kind: "current" });
+  });
+
   it("does not install without a found update", async () => {
     const { updater, invoke } = setup({});
     await updater.install();
@@ -107,7 +150,10 @@ describe("Updater", () => {
       calls.push(command);
       return null;
     };
-    const backend = poimenUpdateBackend({ invoke } as unknown as TauriBridge);
+    const backend = poimenUpdateBackend({
+      invoke,
+      channel: () => null,
+    } as unknown as TauriBridge);
     await backend.relaunch();
     expect(calls).toEqual([]);
     await backend.check();

@@ -4,7 +4,7 @@ Self-update and the public site.
 Read before you touch these areas.
 Notes follow the rule in `AGENTS.md`, Areas.
 
-- `src-tauri/src/updater.rs`: self-update through `tauri-plugin-updater` (`update_check`, `update_install`; a failed install keeps the update pending; `enabled(CHANNEL, UPDATES)`: an rc build or `POIMEN_UPDATES=off` registers no plugin and hides the update item, the frontend reads `app_updates`).
+- `src-tauri/src/updater.rs`: self-update through `tauri-plugin-updater` (`update_check`, `update_install`; the install checks again and keeps no `Update` of the earlier check, whose URL can be gone; `enabled(CHANNEL, UPDATES)`: an rc build or `POIMEN_UPDATES=off` registers no plugin and hides the update item, the frontend reads `app_updates`).
   Only on a user click, no other network call; frontend `core/updater.ts` (`Updater` state over poimen's `HxUpdateBackend`, provided as `HX_UPDATE_BACKEND`; `HxUpdateService` and `HxStatusUpdate` are not used: the service drops the update after a failed install and reads version and channel synchronously; `angular.json` marks the plugin imports of helix's default backend external, no npm plugin is added) and the status bar (`hx-status-item` with `hxStatusPopover`); `main.ts` provides `provideHxAppInfo` from `app_version`/`app_channel` (`core/app-info.ts`); signing and flow in `docs/updater.md`.
 - `site/`: the public site on GitHub Pages (`https://gravionlabs.github.io/poimen/`), Astro Starlight with `@gravionlabs/helix-starlight`, a pnpm workspace member (excluded from the app's oxlint, ESLint and oxfmt).
   The ADRs of `docs/adr/` are not published there.
@@ -40,4 +40,6 @@ Notes follow the rule in `AGENTS.md`, Areas.
   The tape reaches that server only through `POIMEN_SOCKET` inherited by vhs's shell, so it runs `console-env.sh tui` (which refuses without it), never a bare `poimen`.
   The server and the TUI get a `HOME` of their own: the server reads layouts, trusted projects and harnesses from `~/.config/poimen`, and `--trust` would write the user's file.
   `demo-agent.sh` reports idle until the `tui` step creates the go file, so the schedule starts with the recording and not with vhs's slower browser start.
+  `pnpm screenshots:console` (`scripts/videos/console-stills.sh`) writes the committed stills `console-tui-*` (also the video's poster) and `console-cli-*` from a tape it generates per theme, Catppuccin Mocha for dark and Latte for light; redo them after a change of the TUI's look.
+  The CLI still answers the api agent's question with `poimen send`, so the tape types fast: the agent stops waiting after 8 s.
   A `server.shutdown` right after the space was created can leave a PTY host waiting for its orphan timeout; `stop` ends such a host by the pid in its log, and SIGTERM leaves its endpoint file behind, so count hosts by process, not by endpoint.
