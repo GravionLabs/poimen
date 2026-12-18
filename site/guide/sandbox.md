@@ -68,7 +68,7 @@ An entry is a host name or address, with an optional port; `*.example.com` cover
 
 When the sandbox refuses a host, you get a run named **Sandbox: …** with one event per host and port (the profile is part of it). The Runs view shows it with **Allow this host**, which adds the host to your list. The Flow tab of the pane shows the same list over the graph. The next request passes, without a restart of the agent.
 
-The refused hosts are collected by `poimen-server`: every request of the sandbox goes through a proxy it runs on a loopback port. A proxy of your own (`HTTPS_PROXY`, an `http://` address) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself; to reach a local service, list its address (`127.0.0.1`), although tools skip the proxy for loopback addresses.
+The refused hosts are reported by the `srt` of poimen: its proxy decides every request of the sandbox. A proxy of your own (`HTTPS_PROXY`) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself; to reach a local service, list its address (`127.0.0.1`), although tools skip the proxy for loopback addresses. An `srt` you installed with npm restricts the same, but reports no refused hosts.
 
 <Screenshot src="run-events-dark.png" light="run-events-light.png" alt="The Events tab of a run, listing each event with its time, task, step and result" caption="The events of a run (demo data, without a refused host)." />
 

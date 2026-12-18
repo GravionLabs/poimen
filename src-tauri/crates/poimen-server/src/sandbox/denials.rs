@@ -1,19 +1,21 @@
-//! The run file of the hosts a sandboxed process was refused (#2165): a run of its own, written by
-//! the server in the shared event directory (agent-events `jsonl-file`), with one `sandbox.denied`
-//! per host and port.
+//! The hosts a sandboxed process was refused (#2165). The sandbox engine appends them to a file
+//! outside the sandbox; [`DenialFeed`] reads it and writes a run of its own in the shared event
+//! directory (agent-events `jsonl-file`), with one `sandbox.denied` per host and port.
 //!
-//! A sandboxed process can write that directory, so the file is created new (never through a
-//! link it put there) and stays open.
+//! A sandboxed process can write that directory, so the run file is created new (never through a
+//! link it put there) and stays open. It can also have any host refused as often as it likes, so
+//! what is read of the engine's file is bounded per turn, per line and in all.
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use poimen_core::agent_events::RepoRef;
-use poimen_core::{git, notify};
+use poimen_core::{git, notify, sandbox_hosts};
 use poimen_protocol::files::utc_now;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The page every denial links to.
@@ -21,6 +23,109 @@ pub(super) const GUIDE: &str = "https://gravionlabs.github.io/poimen/guide/sandb
 
 /// A process that tries ever new hosts fills the file no further.
 const MAX_HOSTS: usize = 200;
+/// Read of the engine's file per turn, and in all.
+const MAX_TURN: usize = 16 * 1024;
+const MAX_READ: u64 = 256 * 1024;
+/// A longer line is no denial.
+const MAX_LINE: usize = 512;
+
+/// What a [`DenialFeed`] needs, also to go on after a server restart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DenialSpec {
+    /// The profile's name.
+    pub profile: String,
+    pub cwd: PathBuf,
+    /// Names the run of the denials.
+    pub title: String,
+    pub events_dir: Option<PathBuf>,
+    /// The engine's file.
+    pub file: PathBuf,
+    /// The bytes of it already read.
+    #[serde(default)]
+    pub read: u64,
+}
+
+#[derive(Deserialize)]
+struct Line {
+    denied: String,
+    port: u16,
+}
+
+/// The denials of one process: the engine's file and the run they become.
+pub(crate) struct DenialFeed {
+    pub(crate) spec: DenialSpec,
+    log: DenialLog,
+    /// The rest of a line longer than [`MAX_LINE`] is passed over.
+    skipping: bool,
+}
+
+impl DenialFeed {
+    pub(crate) fn new(spec: DenialSpec, terminal_id: &str) -> Self {
+        let log = DenialLog::new(
+            spec.events_dir.clone(),
+            spec.cwd.clone(),
+            spec.title.clone(),
+            spec.profile.clone(),
+            terminal_id.to_owned(),
+        );
+        Self {
+            spec,
+            log,
+            skipping: false,
+        }
+    }
+
+    /// Reads what the file gained, at most [`MAX_TURN`] bytes; whether anything was read.
+    pub(crate) fn poll(&mut self) -> bool {
+        let left = MAX_READ.saturating_sub(self.spec.read);
+        if left == 0 || self.log.seen.len() >= MAX_HOSTS {
+            return false;
+        }
+        let mut chunk = Vec::new();
+        let read = File::open(&self.spec.file).and_then(|mut file| {
+            file.seek(SeekFrom::Start(self.spec.read))?;
+            file.take(left.min(MAX_TURN as u64)).read_to_end(&mut chunk)
+        });
+        if read.is_err() {
+            // Nothing was refused yet.
+            return false;
+        }
+        // Whole lines only; a chunk that is all one line is too long for a denial.
+        let end = match chunk.iter().rposition(|b| *b == b'\n') {
+            Some(last) => last + 1,
+            None if chunk.len() > MAX_LINE => chunk.len(),
+            None => return false,
+        };
+        for line in chunk[..end].split_inclusive(|b| *b == b'\n') {
+            let whole = line.ends_with(b"\n");
+            let skipped = std::mem::replace(&mut self.skipping, !whole);
+            if whole && !skipped && line.len() <= MAX_LINE {
+                self.line(line);
+            }
+        }
+        self.spec.read += end as u64;
+        true
+    }
+
+    fn line(&mut self, line: &[u8]) {
+        let Ok(Line { denied, port }) = serde_json::from_slice(line) else {
+            return;
+        };
+        let Ok(host) = sandbox_hosts::valid_host(&denied) else {
+            return;
+        };
+        if let Err(e) = self.log.denied(&host, port) {
+            eprintln!("poimen-server: the denied host {host} was not recorded: {e}");
+        }
+    }
+
+    /// The process ended: what is left is read, the run finishes and the file goes.
+    pub(crate) fn finish(mut self) {
+        while self.poll() {}
+        self.log.finish();
+        let _ = std::fs::remove_file(&self.spec.file);
+    }
+}
 
 pub(super) struct DenialLog {
     dir: Option<PathBuf>,
@@ -29,7 +134,7 @@ pub(super) struct DenialLog {
     profile: String,
     /// The terminal of the process, which the Flow tab of its pane looks for. Not
     /// `poimen.terminal`: that would make this the run of the pane.
-    pub(super) terminal: String,
+    terminal: String,
     run: String,
     seq: u64,
     file: Option<File>,
@@ -37,13 +142,19 @@ pub(super) struct DenialLog {
 }
 
 impl DenialLog {
-    pub(super) fn new(dir: Option<PathBuf>, cwd: PathBuf, title: String, profile: String) -> Self {
+    fn new(
+        dir: Option<PathBuf>,
+        cwd: PathBuf,
+        title: String,
+        profile: String,
+        terminal: String,
+    ) -> Self {
         Self {
             dir,
             cwd,
             title,
             profile,
-            terminal: String::new(),
+            terminal,
             run: String::new(),
             seq: 0,
             file: None,
@@ -52,7 +163,7 @@ impl DenialLog {
     }
 
     /// Writes the denial of `host`:`port`, once per run.
-    pub(super) fn denied(&mut self, host: &str, port: u16) -> io::Result<()> {
+    fn denied(&mut self, host: &str, port: u16) -> io::Result<()> {
         if self.seen.len() >= MAX_HOSTS || !self.seen.insert((host.to_owned(), port)) {
             return Ok(());
         }
@@ -70,7 +181,7 @@ impl DenialLog {
     }
 
     /// Ends the run, when one was started.
-    pub(super) fn finish(&mut self) {
+    fn finish(&mut self) {
         if self.file.is_some() {
             let _ = self.write(json!({
                 "type": "run.finished", "tone": "neutral", "outcome": "succeeded",
@@ -131,3 +242,7 @@ impl DenialLog {
         file.write_all(format!("{event}\n").as_bytes())
     }
 }
+
+#[cfg(test)]
+#[path = "denials_tests.rs"]
+mod tests;

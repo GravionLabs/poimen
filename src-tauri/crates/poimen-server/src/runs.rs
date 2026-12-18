@@ -399,6 +399,8 @@ impl Shared {
     /// Reads what the run files of the spaces' repositories gained and sends it to the
     /// subscriptions with `run_events`; without one, the followed files are forgotten (#692).
     pub(crate) fn follow_runs(&self) {
+        // First what the sandboxes refused, which the server writes as run files itself (#2165).
+        self.follow_sandboxes();
         let wanted = || lock(&self.subscribers).iter().any(|s| s.runs);
         {
             // Under the lock, so a subscription that comes meanwhile is never cleared away.

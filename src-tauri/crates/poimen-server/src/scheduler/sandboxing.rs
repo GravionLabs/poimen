@@ -13,8 +13,9 @@ use poimen_protocol::TerminalStatus;
 use super::configured;
 use super::script_runs::ScriptDue;
 use crate::sandbox::{
-    self, Network, NetworkSpec, Profile, SandboxEngine, SandboxStart, SrtEngine, Wrapped,
+    self, DenialFeed, DenialSpec, Profile, SandboxEngine, SandboxStart, SrtEngine, Wrapped,
 };
+use crate::store;
 use crate::{Inner, Server, Shared, lock};
 
 #[derive(Default)]
@@ -23,22 +24,24 @@ pub(super) struct Sandboxes {
     engine: Option<Arc<dyn SandboxEngine>>,
     /// The files to remove once the terminal of a run ended, by terminal id.
     files: HashMap<String, Vec<PathBuf>>,
-    /// The proxy of a sandboxed process, by terminal id.
-    networks: HashMap<String, Arc<Network>>,
+    /// The refused hosts of a sandboxed process, by terminal id.
+    feeds: HashMap<String, DenialFeed>,
+    /// Where what brings a feed back after a restart lies.
+    dir: PathBuf,
 }
 
 impl fmt::Debug for Sandboxes {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Sandboxes")
             .field("files", &self.files)
-            .field("networks", &self.networks)
+            .field("feeds", &self.feeds.keys())
             .finish_non_exhaustive()
     }
 }
 
 impl Sandboxes {
-    /// Keeps what the start of `terminal_id` needs while it runs; `dir` gets what brings its
-    /// proxy back after a server restart.
+    /// Keeps what the start of `terminal_id` needs while it runs; `dir` gets what brings the
+    /// reading of its denials back after a server restart.
     pub(super) fn keep(&mut self, terminal_id: &str, wrapped: Option<Wrapped>, dir: &Path) {
         let Some(wrapped) = wrapped else {
             return;
@@ -46,11 +49,11 @@ impl Sandboxes {
         if !wrapped.files.is_empty() {
             self.files.insert(terminal_id.to_owned(), wrapped.files);
         }
-        if let Some(network) = wrapped.network {
-            if let Err(e) = network.persist(dir, terminal_id) {
-                eprintln!("poimen-server: a restart loses the sandbox proxy: {e}");
-            }
-            self.networks.insert(terminal_id.to_owned(), network);
+        if let Some(spec) = wrapped.denials {
+            dir.clone_into(&mut self.dir);
+            persist(dir, terminal_id, &spec);
+            let feed = DenialFeed::new(spec, terminal_id);
+            self.feeds.insert(terminal_id.to_owned(), feed);
         }
     }
 
@@ -58,42 +61,59 @@ impl Sandboxes {
         for file in self.files.remove(terminal_id).into_iter().flatten() {
             let _ = std::fs::remove_file(file);
         }
-        if let Some(network) = self.networks.remove(terminal_id) {
-            network.ended();
+        if let Some(feed) = self.feeds.remove(terminal_id) {
+            feed.finish();
+            let _ = std::fs::remove_file(state_file(&self.dir, terminal_id));
         }
     }
 
-    /// Starts the proxies of the sandboxed terminals that outlived the server, on their ports;
-    /// the files of the others are removed. Returns why one could not start.
-    fn restore(&mut self, dir: &Path, running: &[&str]) -> Vec<String> {
-        let mut failed = Vec::new();
+    /// Turns the denials the engines wrote since the last turn into events.
+    fn follow(&mut self) {
+        for (terminal_id, feed) in &mut self.feeds {
+            if feed.poll() {
+                persist(&self.dir, terminal_id, &feed.spec);
+            }
+        }
+    }
+
+    /// Reads on for the sandboxed terminals that outlived the server; the files of the others
+    /// are removed.
+    fn restore(&mut self, dir: &Path, running: &[&str]) {
+        dir.clone_into(&mut self.dir);
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = entry.file_name();
             let Some(id) = name
                 .to_str()
-                .and_then(|n| n.strip_prefix("net-")?.strip_suffix(".json"))
+                .and_then(|n| n.strip_prefix("denials-")?.strip_suffix(".json"))
             else {
                 continue;
             };
-            let spec = running
-                .contains(&id)
-                .then(|| std::fs::read(entry.path()).ok());
-            let spec = spec
-                .flatten()
-                .and_then(|text| serde_json::from_slice::<NetworkSpec>(&text).ok());
-            let Some(spec) = spec else {
-                let _ = std::fs::remove_file(entry.path());
-                continue;
-            };
-            match Network::start(spec) {
-                Ok(network) => {
-                    network.owns(entry.path(), id);
-                    self.networks.insert(id.to_owned(), Arc::new(network));
+            let spec = std::fs::read(entry.path()).ok();
+            let spec = spec.and_then(|text| serde_json::from_slice::<DenialSpec>(&text).ok());
+            match spec {
+                Some(spec) if running.contains(&id) => {
+                    let feed = DenialFeed::new(spec, id);
+                    self.feeds.insert(id.to_owned(), feed);
                 }
-                Err(e) => failed.push(format!("{id} has no network: {e}")),
+                spec => {
+                    let _ = spec.map(|s| std::fs::remove_file(s.file));
+                    let _ = std::fs::remove_file(entry.path());
+                }
             }
         }
-        failed
+    }
+}
+
+fn state_file(dir: &Path, terminal_id: &str) -> PathBuf {
+    dir.join(format!("denials-{terminal_id}.json"))
+}
+
+fn persist(dir: &Path, terminal_id: &str, spec: &DenialSpec) {
+    let written = std::fs::create_dir_all(dir)
+        .and_then(|()| serde_json::to_vec(spec).map_err(Into::into))
+        .and_then(|text| store::write_private(&state_file(dir, terminal_id), &text));
+    if let Err(e) = written {
+        eprintln!("poimen-server: a restart loses the refused hosts of {terminal_id}: {e}");
     }
 }
 
@@ -141,33 +161,17 @@ impl Shared {
             socket: &self.socket,
             events_dir: events_dir.as_deref(),
             write: locks.as_slice(),
-            proxy: None,
+            denials: None,
         };
-        let spec = NetworkSpec {
-            profile: profile.name().to_owned(),
-            allowed: sandbox::domains(&start),
-            user_hosts: profile == Profile::Worktree,
-            cwd: PathBuf::from(&due.root),
-            title: due.name.clone(),
-            home: self.home.clone(),
-            events_dir: events_dir.clone(),
-            port: 0,
+        let denials = self.sandbox_dir().join(format!("{id}.denials"));
+        let start = SandboxStart {
+            denials: Some(&denials),
+            ..start
         };
         let engine = lock(&self.inner).schedules.sandboxes.engine.clone();
         let engine = engine
             .unwrap_or_else(|| Arc::new(SrtEngine::system(self.home.clone(), self.sandbox_dir())));
-        let proxied = Network::start(spec)
-            .map_err(|e| format!("the sandbox proxy cannot start: {e}"))
-            .and_then(|network| {
-                let start = SandboxStart {
-                    proxy: Some(network.port()),
-                    ..start
-                };
-                let mut wrapped = sandbox::wrap(engine.as_ref(), &start)?;
-                wrapped.network = Some(Arc::new(network));
-                Ok(wrapped)
-            });
-        let mut wrapped = match proxied {
+        let mut wrapped = match sandbox::wrap(engine.as_ref(), &start) {
             Ok(wrapped) => wrapped,
             Err(reason) => {
                 self.log("server", &format!("{} not started: {reason}", due.path));
@@ -180,6 +184,14 @@ impl Shared {
                 });
             }
         };
+        wrapped.denials = Some(DenialSpec {
+            profile: profile.name().to_owned(),
+            cwd: PathBuf::from(&due.root),
+            title: due.name.clone(),
+            events_dir: events_dir.clone(),
+            file: denials,
+            read: 0,
+        });
         wrapped.files.extend(event.map(Path::to_owned));
         Some(wrapped)
     }
@@ -191,16 +203,19 @@ impl Shared {
         self.state_file.with_file_name("sandbox")
     }
 
-    /// After a restart: the proxies of the sandboxed terminals that are still running.
+    /// After a restart: reads the denials of the sandboxed terminals that still run.
     pub(crate) fn restore_sandboxes(&self, inner: &mut Inner) {
         let running: Vec<&str> = (inner.terminals.iter())
             .filter(|t| t.sandboxed && t.info.status == TerminalStatus::Running)
             .map(|t| t.info.id.as_str())
             .collect();
         let dir = self.sandbox_dir();
-        for failed in inner.schedules.sandboxes.restore(&dir, &running) {
-            self.log("server", &failed);
-        }
+        inner.schedules.sandboxes.restore(&dir, &running);
+    }
+
+    /// One turn of reading the denials of the sandboxed processes.
+    pub(crate) fn follow_sandboxes(&self) {
+        lock(&self.inner).schedules.sandboxes.follow();
     }
 }
 
@@ -223,35 +238,27 @@ mod tests {
     }
 
     #[test]
-    fn a_running_sandbox_gets_its_port_back_after_a_restart_and_an_ended_one_is_forgotten() {
+    fn a_running_sandbox_is_read_on_after_a_restart_and_an_ended_one_is_forgotten() {
         let dir = crate::test_dir::TestDir::new("sandbox-restore");
-        let spec = |title: &str| NetworkSpec {
+        let spec = |name: &str| DenialSpec {
             profile: "worktree".into(),
-            allowed: Vec::new(),
-            user_hosts: true,
             cwd: dir.to_path_buf(),
-            title: title.into(),
-            home: None,
+            title: name.into(),
             events_dir: None,
-            port: 0,
+            file: dir.join(name),
+            read: 7,
         };
-        let running = Network::start(spec("a")).unwrap();
-        running.persist(&dir, "t1").unwrap();
-        let port = running.port();
-        // The server stops: the proxy goes, its file stays.
-        drop(running);
-        let gone = Network::start(spec("b")).unwrap();
-        gone.persist(&dir, "t2").unwrap();
-
-        let mut sandboxes = Sandboxes::default();
-        // The old accept loop may still hold the port for a moment.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while !sandboxes.restore(&dir, &["t1"]).is_empty() {
-            assert!(std::time::Instant::now() < deadline, "the port stays taken");
-            std::thread::yield_now();
-            gone.persist(&dir, "t2").unwrap();
+        for id in ["t1", "t2"] {
+            std::fs::write(dir.join(id), "").unwrap();
+            persist(&dir, id, &spec(id));
         }
-        assert_eq!(sandboxes.networks["t1"].port(), port);
-        assert!(!dir.join("net-t2.json").exists());
+        let mut sandboxes = Sandboxes::default();
+        sandboxes.restore(&dir, &["t1"]);
+        assert_eq!(sandboxes.feeds["t1"].spec, spec("t1"));
+        assert!(!state_file(&dir, "t2").exists());
+        assert!(!dir.join("t2").exists());
+        sandboxes.ended("t1");
+        assert!(!state_file(&dir, "t1").exists());
+        assert!(!dir.join("t1").exists());
     }
 }

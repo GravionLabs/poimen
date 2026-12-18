@@ -1,13 +1,15 @@
 //! `srt` (`@anthropic-ai/sandbox-runtime`) as the sandbox engine: the settings file of a start
 //! and the command that reads it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use poimen_core::sandbox_runtime::{self, Missing};
+use poimen_core::settings::config_path;
 use poimen_core::{git, gui_path};
 use serde_json::{Value, json};
 
-use super::{SandboxEngine, SandboxStart, Wrapped, domains};
+use super::{Profile, SandboxEngine, SandboxStart, Wrapped};
 use crate::store;
 
 /// The programs `srt` needs on Linux, with the package that has each.
@@ -18,6 +20,13 @@ const LINUX_PROGRAMS: [(&str, &str); 3] = [
 ];
 /// Home directories no sandboxed process reads (ADR 0044).
 const SECRET_DIRS: [&str; 3] = [".ssh", ".aws", ".gnupg"];
+const REGISTRIES: [&str; 5] = [
+    "registry.npmjs.org",
+    "crates.io",
+    "index.crates.io",
+    "static.crates.io",
+    "api.nuget.org",
+];
 
 type FindSrt = dyn Fn() -> Result<PathBuf, Missing> + Send + Sync;
 type HasProgram = dyn Fn(&str, &str) -> bool + Send + Sync;
@@ -189,11 +198,6 @@ impl SrtEngine {
             "allowedDomains": domains(start),
             "deniedDomains": [],
         });
-        if let Some(port) = start.proxy {
-            // poimen's own proxy decides every request and reports the refused hosts.
-            network["httpProxyPort"] = json!(port);
-            network["socksProxyPort"] = json!(port);
-        }
         if self.os == "linux" {
             // seccomp cannot filter sockets by path, and the poimen socket is needed; single
             // sockets are hidden instead.
@@ -239,13 +243,23 @@ impl SandboxEngine for SrtEngine {
             "--".into(),
         ];
         argv.extend_from_slice(start.argv);
+        // An sccache server is not reachable from the sandbox's own network, and cargo
+        // takes an empty wrapper for none, also over its config file.
+        let mut env = BTreeMap::from([("RUSTC_WRAPPER".to_owned(), String::new())]);
+        // Read by poimen's own `srt` (`scripts/srt/entry.mjs`), which the command does not
+        // inherit; another `srt` of the version restricts the same and reports nothing.
+        if let Some(denials) = start.denials {
+            let text = |path: &Path| path.to_string_lossy().into_owned();
+            env.insert("POIMEN_SRT_DENIALS".to_owned(), text(denials));
+            if start.profile == Profile::Worktree {
+                env.insert("POIMEN_SRT_USER_HOSTS".to_owned(), text(&config_path(home)));
+            }
+        }
         Ok(Wrapped {
             argv,
-            // An sccache server is not reachable from the sandbox's own network, and cargo
-            // takes an empty wrapper for none, also over its config file.
-            env: [("RUSTC_WRAPPER".to_owned(), String::new())].into(),
+            env,
             files: vec![file],
-            network: None,
+            ..Wrapped::default()
         })
     }
 }
@@ -273,4 +287,62 @@ fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
     let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
     let common = canonical(&admin.join(common.trim()));
     common.join("objects").is_dir().then_some(common)
+}
+
+/// The hosts the profile reaches.
+fn domains(start: &SandboxStart<'_>) -> Vec<String> {
+    let api: &[&str] = match start.harness {
+        "claude" => &[
+            "api.anthropic.com",
+            "claude.ai",
+            "console.anthropic.com",
+            "platform.claude.com",
+            "statsig.anthropic.com",
+        ],
+        "codex" => &["api.openai.com", "auth.openai.com", "chatgpt.com"],
+        "copilot" => &["api.github.com", "github.com", "*.githubcopilot.com"],
+        "gemini" => &[
+            "generativelanguage.googleapis.com",
+            "cloudcode-pa.googleapis.com",
+            "oauth2.googleapis.com",
+        ],
+        "opencode" => &["api.anthropic.com", "api.openai.com", "opencode.ai"],
+        _ => &[],
+    };
+    let mut hosts: Vec<String> = api.iter().map(|h| (*h).to_owned()).collect();
+    if start.profile == Profile::Worktree {
+        let cwd = start.cwd.to_string_lossy();
+        let origin = git::origin_url(&cwd).and_then(|url| host_of(&url));
+        match origin.as_deref() {
+            Some("github.com") => hosts.extend(
+                ["github.com", "api.github.com", "*.githubusercontent.com"].map(str::to_owned),
+            ),
+            Some(host) => hosts.push(host.to_owned()),
+            None => {}
+        }
+        hosts.extend(REGISTRIES.map(str::to_owned));
+    }
+    let mut seen = std::collections::HashSet::new();
+    hosts.retain(|host| seen.insert(host.clone()));
+    hosts
+}
+
+/// The host of a remote URL (`https://h/o/r`, `ssh://git@h:22/o/r`, `git@h:o/r`); `None` for a
+/// local path.
+pub(super) fn host_of(url: &str) -> Option<String> {
+    let url = url.trim();
+    let authority = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split('/').next()?,
+        None => url
+            .split_once(':')
+            .map(|(a, _)| a)
+            .filter(|a| !a.contains('/'))?,
+    };
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    let valid = host.contains('.')
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    valid.then(|| host.to_ascii_lowercase())
 }

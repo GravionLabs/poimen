@@ -1,5 +1,5 @@
-// Compiles `srt` (`@anthropic-ai/sandbox-runtime`, ADR 0044) into one binary with `bun build --compile`, so no machine
-// needs Node. The version is the exact devDependency of package.json (Renovate updates it). Needs `pnpm install` and
+// Compiles `srt` (`scripts/srt/entry.mjs` over `@anthropic-ai/sandbox-runtime`, ADR 0044) into one binary with
+// `bun build --compile`, so no machine needs Node. The version is the exact devDependency of package.json (Renovate updates it). Needs `pnpm install` and
 // Bun >= 1.4 on the PATH; Bun cross-compiles, so any host builds any of the platforms.
 // Usage: node scripts/build-srt.mts <platform> <outfile>
 import { execFileSync } from "node:child_process";
@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const ENTRY = "node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js";
+export const ENTRY = "scripts/srt/entry.mjs";
 
 /** Platform of the release asset -> Bun target. x64 is `baseline`: it also runs on CPUs without AVX2. */
 const PLATFORMS: Record<string, string> = {

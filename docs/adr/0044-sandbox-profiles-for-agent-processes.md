@@ -1,6 +1,6 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the server's own proxy replaces `srt proxy`
+- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the proxy of the sandbox-runtime library inside poimen's own `srt` entry replaces `srt proxy` (owner decision 2026-12-18)
 - Date: 2026-12-18
 - Issues: #2159, #2160, #2162, #2203
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
@@ -32,8 +32,12 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - Linux runs with `allowAllUnixSockets: true`: seccomp cannot filter sockets by path, and poimen needs its own socket inside.
   Single sockets (Docker, ssh-agent) are hidden with `denyRead`.
   This also skips the seccomp layer, which fails under Ubuntu's AppArmor user namespace restriction; bubblewrap itself is covered by Ubuntu's `bwrap-userns-restrict` profile, so no system change is needed.
-- Network goes through a proxy of poimen-server on a loopback port per sandboxed process, which `srt` uses through `httpProxyPort` and `socksProxyPort`: the server applies the profile's allowlist and the user's hosts and writes every denied host as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
-  `srt proxy` with an external decider, decided first, is not used (amendment for #2165): it refuses every `CONNECT` it cannot terminate, so poimen would have to make a CA, have every tool in the sandbox trust it and read all HTTPS traffic of the agents, logins included; Go tools on macOS (`gh`) read no CA variable.
+- Network goes through the sandbox-runtime library's own proxy, inside poimen's `srt` binary: its entry (`scripts/srt/entry.mjs`) is the command line of `srt` with a callback the library asks about every host no rule allows.
+  The callback allows the user's hosts (`worktree` only, read anew for each request), refuses the rest and reports each refused host to poimen-server, which writes it as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
+  There is no TLS interception and no CA.
+  Neither `srt proxy` with an external decider nor a proxy of poimen-server is used (amendment for #2165, owner decision 2026-12-18): `srt proxy` refuses every `CONNECT` it cannot terminate, and an own proxy is security code of ours on the path of everything a sandbox sends.
+  The risk: the library API is not documented as stable; the version is pinned, and a test of the entry in a real sandbox catches a break on upgrade.
+  An `srt` of the pinned version from elsewhere (npm) restricts the same and reports no refused hosts.
   Credential injection (#2179) needs TLS termination for the hosts of its secrets and decides that again.
   Filesystem denials stay plain errors in the terminal on Linux; on macOS `srt` has a violation log, whether poimen can read it from the compiled binary is checked on the macOS run.
 

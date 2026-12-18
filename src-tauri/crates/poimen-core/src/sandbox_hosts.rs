@@ -1,42 +1,11 @@
-//! Which hosts a sandboxed agent reaches (ADR 0044): the allowlist of its profile and, in
-//! `worktree`, the user's own list (`sandbox.hosts` of `config.json`).
+//! The user's own hosts of a sandboxed agent (ADR 0044), `sandbox.hosts` of `config.json`,
+//! which the proxy of poimen's `srt` reads in `worktree` (`scripts/srt/denials.mjs`).
 
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::settings::{config_path, save_with, set_path_text};
-
-/// Whether one of `patterns` covers `host`. A pattern is a host, or `*.domain` for the hosts
-/// below a domain, each optionally with `:port`; without a port it covers every port.
-pub fn allows(patterns: &[String], host: &str, port: u16) -> bool {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    patterns.iter().any(|pattern| {
-        let pattern = pattern.trim().to_ascii_lowercase();
-        let (name, only) = split_port(&pattern);
-        if only.is_some_and(|only| only != port) {
-            return false;
-        }
-        match name.strip_prefix("*.") {
-            Some(domain) => host
-                .strip_suffix(domain)
-                .is_some_and(|sub| sub.ends_with('.')),
-            None => host == name,
-        }
-    })
-}
-
-/// `name:port` apart; an IPv6 address without brackets keeps its colons.
-fn split_port(pattern: &str) -> (&str, Option<u16>) {
-    if let Some(rest) = pattern.strip_prefix('[') {
-        let (name, port) = rest.split_once(']').unwrap_or((rest, ""));
-        return (name, port.strip_prefix(':').and_then(|p| p.parse().ok()));
-    }
-    match pattern.split_once(':') {
-        Some((name, port)) if !port.contains(':') => (name, port.parse().ok()),
-        _ => (pattern, None),
-    }
-}
 
 /// `host` as it goes into the user's list: a plain host name or address, never a pattern.
 pub fn valid_host(host: &str) -> Result<String, String> {
@@ -82,27 +51,6 @@ pub fn add_user_host(home: &Path, host: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
-
-    fn list(hosts: &[&str]) -> Vec<String> {
-        hosts.iter().map(|h| (*h).to_owned()).collect()
-    }
-
-    #[test]
-    fn a_host_is_covered_by_its_name_or_a_wildcard_of_its_domain() {
-        let patterns = list(&["api.anthropic.com", "*.githubcopilot.com", "git.corp:8443"]);
-        assert!(allows(&patterns, "API.anthropic.com.", 443));
-        assert!(allows(&patterns, "a.githubcopilot.com", 443));
-        assert!(allows(&patterns, "git.corp", 8443));
-        for (host, port) in [
-            ("evil.com", 443),
-            ("githubcopilot.com", 443),
-            ("evilgithubcopilot.com", 443),
-            ("api.anthropic.com.evil.com", 443),
-            ("git.corp", 443),
-        ] {
-            assert!(!allows(&patterns, host, port), "{host}:{port}");
-        }
-    }
 
     #[test]
     fn a_pattern_is_not_a_host_of_the_user() {
