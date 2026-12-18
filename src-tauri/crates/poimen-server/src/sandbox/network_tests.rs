@@ -150,6 +150,9 @@ fn an_allowed_connect_is_a_tunnel_and_socks_reaches_the_same_decider() {
     socks.extend(port.to_be_bytes());
     socks.extend(b"pong\n");
     assert!(send(&network, &socks).ends_with("pong\n"));
+    // No payload after a refused request: the proxy closes without reading it, and Windows
+    // answers unread data with a reset that loses the reply.
+    socks.truncate(socks.len() - b"pong\n".len());
     socks[7..11].copy_from_slice(&[10, 0, 0, 1]);
     assert_eq!(send(&network, &socks).as_bytes()[3], 2, "refused");
 }
