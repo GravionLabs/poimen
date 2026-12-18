@@ -273,8 +273,9 @@ export const DEVICES = [
 /** A pairing offer; its expiry is set when the demo answers. */
 export const PAIR_OFFER = {
   offer_id: "pair-1",
-  uri: "poimen-pair:v1?relay=wss%3A%2F%2Frelay.example.com&key=c2VydmVyLWtleQ&id=pair-1&secret=ZGVtbw&expires=0",
+  uri: "poimen-pair:v1?relay=wss%3A%2F%2Frelay.example.com&machine=66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925&key=c2VydmVyLWtleQ&id=pair-1&secret=ZGVtbw&expires=0",
   relay_url: "wss://relay.example.com",
+  machine_id: "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
   server_public_key: "c2VydmVyLWtleQ==",
 };
 

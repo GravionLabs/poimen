@@ -92,12 +92,15 @@ pub(crate) fn machine_key(server_key: &StaticKey) -> SigningKey {
     SigningKey::from_bytes(&seed)
 }
 
+/// The id under which a server with `server_key` registers at a relay.
+pub(crate) fn machine_id(server_key: &StaticKey) -> String {
+    poimen_relay::wire::machine_id(&machine_key(server_key).verifying_key().to_bytes())
+}
+
 impl DeviceLink {
     /// The id under which this server registers at a relay; a device connects to it there.
     pub fn relay_machine_id(&self) -> std::io::Result<String> {
-        let key = self.shared.devices.server_key()?;
-        let public = machine_key(&key).verifying_key().to_bytes();
-        Ok(poimen_relay::wire::machine_id(&public))
+        Ok(machine_id(&self.shared.devices.server_key()?))
     }
 }
 

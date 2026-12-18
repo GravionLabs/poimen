@@ -78,7 +78,12 @@ impl Machine {
         self.book
             .lock()
             .unwrap()
-            .issue("wss://relay.example", self.key.public(), NOW)
+            .issue(
+                "wss://relay.example",
+                &"a".repeat(64),
+                self.key.public(),
+                NOW,
+            )
             .unwrap()
     }
 

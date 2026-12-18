@@ -37,11 +37,14 @@ impl fmt::Debug for OfferSecret {
     }
 }
 
-/// An offer to pair one device: where to meet (the relay), whom to expect (the server's key),
-/// the one-time secret and until when it holds.
+/// An offer to pair one device: where to meet (the relay and the machine there), whom to expect
+/// (the server's key), the one-time secret and until when it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PairingOffer {
     pub relay_url: String,
+    /// The id the server registers under at the relay (`poimen_relay::wire::machine_id`): the
+    /// device names it to reach the machine, and cannot derive it from `server_key`.
+    pub machine_id: String,
     pub server_key: PublicKey,
     /// Sent in the clear in the first handshake message, so the server finds the secret.
     pub offer_id: String,
@@ -75,12 +78,13 @@ impl PairingOffer {
         now_ms >= self.expires_at
     }
 
-    /// `poimen-pair:v1?relay=…&key=…&id=…&secret=…&expires=…`; the key and the secret in
-    /// unpadded base64url, the relay URL percent-encoded.
+    /// `poimen-pair:v1?relay=…&machine=…&key=…&id=…&secret=…&expires=…`; the key and the
+    /// secret in unpadded base64url, the relay URL percent-encoded, the machine id in hex.
     pub fn to_uri(&self) -> String {
         format!(
-            "{URI_PREFIX}relay={}&key={}&id={}&secret={}&expires={}",
+            "{URI_PREFIX}relay={}&machine={}&key={}&id={}&secret={}&expires={}",
             percent_encode(&self.relay_url),
+            percent_encode(&self.machine_id),
             URL_SAFE_NO_PAD.encode(self.server_key.as_bytes()),
             percent_encode(&self.offer_id),
             URL_SAFE_NO_PAD.encode(self.secret.as_bytes()),
@@ -106,12 +110,16 @@ impl PairingOffer {
         }
         let mut take = |name: &'static str| fields.remove(name).ok_or(OfferError::Field(name));
         let relay_url = take("relay")?;
+        let machine_id = take("machine")?;
         let key = take("key")?;
         let offer_id = take("id")?;
         let secret = take("secret")?;
         let expires = take("expires")?;
         if relay_url.is_empty() || relay_url.chars().any(char::is_control) {
             return Err(OfferError::Field("relay"));
+        }
+        if !is_machine_id(&machine_id) {
+            return Err(OfferError::Field("machine"));
         }
         if !is_offer_id(&offer_id) {
             return Err(OfferError::Field("id"));
@@ -130,6 +138,7 @@ impl PairingOffer {
         let expires_at = expires.parse().map_err(|_| OfferError::Field("expires"))?;
         Ok(Self {
             relay_url,
+            machine_id,
             server_key,
             offer_id,
             secret,
@@ -140,7 +149,7 @@ impl PairingOffer {
 
 /// The static name of a known field, for an error; `"field"` for an unknown one.
 fn field_name(name: &str) -> &'static str {
-    ["relay", "key", "id", "secret", "expires"]
+    ["relay", "machine", "key", "id", "secret", "expires"]
         .into_iter()
         .find(|n| *n == name)
         .unwrap_or("field")
@@ -149,6 +158,14 @@ fn field_name(name: &str) -> &'static str {
 /// An offer id: what [`OfferBook::issue`] makes, 1 to 64 ASCII letters, digits or `-`.
 pub fn is_offer_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// A machine id of the relay: 64 lowercase hex digits, a SHA-256.
+fn is_machine_id(id: &str) -> bool {
+    id.len() == 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn percent_encode(text: &str) -> String {
@@ -192,6 +209,7 @@ impl OfferBook {
     pub fn issue(
         &mut self,
         relay_url: &str,
+        machine_id: &str,
         server_key: PublicKey,
         now_ms: u64,
     ) -> Result<PairingOffer, KeyError> {
@@ -199,6 +217,7 @@ impl OfferBook {
         let id = random_bytes::<8>()?;
         let offer = PairingOffer {
             relay_url: relay_url.to_string(),
+            machine_id: machine_id.to_string(),
             server_key,
             offer_id: format!(
                 "pair-{}",
@@ -240,9 +259,12 @@ impl OfferBook {
 mod tests {
     use super::*;
 
+    const MACHINE: &str = "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925";
+
     fn offer() -> PairingOffer {
         PairingOffer {
             relay_url: "wss://relay.example:8443/p?a=1&b=ä".into(),
+            machine_id: MACHINE.into(),
             server_key: PublicKey::from_bytes(&[9u8; 32]).unwrap(),
             offer_id: "pair-0123456789abcdef".into(),
             secret: OfferSecret([7u8; SECRET_LEN]),
@@ -256,7 +278,35 @@ mod tests {
         let uri = offer.to_uri();
         assert!(uri.starts_with("poimen-pair:v1?"), "{uri}");
         assert!(!uri.contains(' ') && !uri.contains("&b="), "{uri}");
+        assert!(uri.contains(&format!("&machine={MACHINE}&")), "{uri}");
         assert_eq!(PairingOffer::parse(&uri).unwrap(), offer);
+    }
+
+    #[test]
+    fn an_offer_without_a_valid_machine_id_is_refused() {
+        let uri = offer().to_uri();
+        let without: String = uri
+            .split('&')
+            .filter(|p| !p.starts_with("machine="))
+            .collect::<Vec<_>>()
+            .join("&");
+        assert_eq!(
+            PairingOffer::parse(&without),
+            Err(OfferError::Field("machine"))
+        );
+        for bad in [
+            "",
+            "abc",
+            MACHINE.to_uppercase().as_str(),
+            MACHINE.replace('6', "g").as_str(),
+        ] {
+            let uri = uri.replace(MACHINE, bad);
+            assert_eq!(
+                PairingOffer::parse(&uri),
+                Err(OfferError::Field("machine")),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
@@ -307,7 +357,9 @@ mod tests {
     #[test]
     fn a_taken_offer_is_gone() {
         let mut book = OfferBook::default();
-        let offer = book.issue("wss://r", offer().server_key, 1000).unwrap();
+        let offer = book
+            .issue("wss://r", MACHINE, offer().server_key, 1000)
+            .unwrap();
         assert_eq!(offer.expires_at, 1000 + OFFER_TTL_MS);
         assert!(is_offer_id(&offer.offer_id), "{}", offer.offer_id);
         assert_eq!(book.take(&offer.offer_id, 1001), Some(offer.secret));
@@ -317,7 +369,9 @@ mod tests {
     #[test]
     fn an_expired_offer_gives_no_secret_and_is_gone() {
         let mut book = OfferBook::default();
-        let offer = book.issue("wss://r", offer().server_key, 0).unwrap();
+        let offer = book
+            .issue("wss://r", MACHINE, offer().server_key, 0)
+            .unwrap();
         assert_eq!(book.take(&offer.offer_id, OFFER_TTL_MS), None);
         assert_eq!(book.take(&offer.offer_id, 1), None);
     }
@@ -325,7 +379,9 @@ mod tests {
     #[test]
     fn a_withdrawn_offer_gives_no_secret() {
         let mut book = OfferBook::default();
-        let offer = book.issue("wss://r", offer().server_key, 1000).unwrap();
+        let offer = book
+            .issue("wss://r", MACHINE, offer().server_key, 1000)
+            .unwrap();
         assert_eq!(book.expires_at(&offer.offer_id), Some(1000 + OFFER_TTL_MS));
         assert!(book.withdraw(&offer.offer_id));
         assert!(!book.withdraw(&offer.offer_id));
@@ -337,7 +393,9 @@ mod tests {
     fn an_offer_is_open_until_it_is_taken_or_ends() {
         let mut book = OfferBook::default();
         assert!(!book.has_open(0));
-        let offer = book.issue("wss://r", offer().server_key, 1000).unwrap();
+        let offer = book
+            .issue("wss://r", MACHINE, offer().server_key, 1000)
+            .unwrap();
         assert!(book.has_open(1000 + OFFER_TTL_MS - 1));
         assert!(!book.has_open(1000 + OFFER_TTL_MS));
         book.take(&offer.offer_id, 1001);
@@ -347,8 +405,12 @@ mod tests {
     #[test]
     fn two_offers_have_different_ids_and_secrets() {
         let mut book = OfferBook::default();
-        let a = book.issue("wss://r", offer().server_key, 0).unwrap();
-        let b = book.issue("wss://r", offer().server_key, 0).unwrap();
+        let a = book
+            .issue("wss://r", MACHINE, offer().server_key, 0)
+            .unwrap();
+        let b = book
+            .issue("wss://r", MACHINE, offer().server_key, 0)
+            .unwrap();
         assert_ne!(a.offer_id, b.offer_id);
         assert_ne!(a.secret, b.secret);
     }
