@@ -2,7 +2,7 @@
 
 Short answers to what people ask most, with links to the pages that say more.
 
-<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log path of poimen-server with the button Restart server, the terminal history options and the start of the table Agent hooks and MCP" caption="Many answers start in Settings > Backend > Server: the server, its log and the hooks of your agents (demo data, follows the site theme)." />
+<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log path of poimen-server with the button Restart server, the switch Run terminals at a low CPU share and the terminal history options" caption="Many answers start in Settings > Backend > Server: the server, its log and the hooks of your agents (demo data, follows the site theme)." />
 
 ## At a glance
 
