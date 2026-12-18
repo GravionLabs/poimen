@@ -97,6 +97,7 @@ describe("registered Backend pages", () => {
           "action:restart-server",
         ],
       ],
+      ["Terminals", ["toggle:low-priority"]],
       [
         "Terminal history",
         ["toggle:keep-history", "custom:history-per-terminal", "custom:history-total"],
@@ -181,7 +182,12 @@ describe("registered Backend pages", () => {
 
   it("renders the sections of the Server and Agents pages with their headings", () => {
     const { fixture, host } = setup("server");
-    expect(headings(host)).toEqual(["Server", "Terminal history", "Agent hooks and MCP"]);
+    expect(headings(host)).toEqual([
+      "Server",
+      "Terminals",
+      "Terminal history",
+      "Agent hooks and MCP",
+    ]);
     TestBed.inject(UiState).selectSettingsPage("agents");
     fixture.detectChanges();
     expect(headings(host)).toEqual([

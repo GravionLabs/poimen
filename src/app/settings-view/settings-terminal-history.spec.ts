@@ -132,3 +132,42 @@ describe("Server page terminal history", () => {
     await vi.waitFor(() => expect(toggleOf(host, KEEP).checked).toBe(true));
   });
 });
+
+describe("Server page low CPU share switch", () => {
+  const LABEL = "Run terminals at a low CPU share";
+
+  it("is on by default, or off when the setting is", () => {
+    const { fixture, host } = serverPage();
+    expect(itemOf(host, LABEL).textContent).toContain("new terminals");
+    expect(toggleOf(host, LABEL).checked).toBe(true);
+    TestBed.inject(SettingsStore)["_settings"].set({
+      ...DEFAULT_SETTINGS,
+      lowTerminalPriority: false,
+    });
+    fixture.detectChanges();
+    expect(toggleOf(host, LABEL).checked).toBe(false);
+  });
+
+  it("writes the setting when switched", () => {
+    const { fixture, host } = serverPage();
+    tauri.answer("set_terminal_priority", () => null);
+    const box = toggleOf(host, LABEL);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(tauri.calls("set_terminal_priority")).toEqual([{ low: false }]);
+  });
+
+  it("puts the switch back and shows the error when the write fails", async () => {
+    const { fixture, host } = serverPage();
+    tauri.answer("set_terminal_priority", () => Promise.reject(new Error("read-only")));
+    const box = toggleOf(host, LABEL);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain("read-only");
+      expect(toggleOf(host, LABEL).checked).toBe(true);
+    });
+  });
+});

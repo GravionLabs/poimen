@@ -1,16 +1,19 @@
 //! Writers and commands of the `agents` settings the app changes (`agents.keepAwake`,
-//! `agents.claude.classicRenderer`) and of `deliver.enabled`; the loader is `settings::resolve`.
+//! `agents.claude.classicRenderer`), of `deliver.enabled` and of `terminalPriority`; the loader is
+//! `settings::resolve`.
 
 use std::path::Path;
 
+use poimen_core::terminal_priority::TerminalPriority;
 use serde_json::Value;
 
 use crate::settings::Settings;
 
 /// The `agents` object of the config `root`; an invalid value warns and keeps the default.
 pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
-    // Applied by the server; read here for the warning about an invalid value.
-    poimen_core::terminal_priority::from_root(root, &mut s.warnings);
+    // Applied by the server; read here for the switch and the warning about an invalid value.
+    let priority = poimen_core::terminal_priority::from_root(root, &mut s.warnings);
+    s.low_terminal_priority = priority == TerminalPriority::Low;
     let Some(value) = root.get("agents") else {
         return;
     };
@@ -225,6 +228,19 @@ pub fn set_keep_awake(on: bool) -> Result<(), String> {
     save_keep_awake(&home, on)
 }
 
+/// Returns `text` with `terminalPriority` set, touching nothing else.
+pub fn set_terminal_priority_text(text: &str, low: bool) -> Result<String, String> {
+    let value = if low { r#""low""# } else { r#""normal""# };
+    poimen_core::settings::set_path_text(text, &["terminalPriority"], value)
+}
+
+/// Writes only `terminalPriority`; the server reads it from the file at each terminal start.
+#[tauri::command]
+pub fn set_terminal_priority(low: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| set_terminal_priority_text(text, low))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,6 +260,17 @@ mod tests {
         let out = set_keep_awake_text("{\"theme\": \"dark\"}", true).unwrap();
         assert!(rows(&out).keep_awake);
         assert!(out.contains("\"theme\""));
+    }
+
+    #[test]
+    fn terminal_priority_defaults_low_and_is_written_alone() {
+        assert!(resolve(None, || None).low_terminal_priority);
+        assert!(!rows(r#"{"terminalPriority":"normal"}"#).low_terminal_priority);
+        let out = set_terminal_priority_text(r#"{"theme": "dark"}"#, false).unwrap();
+        assert!(!rows(&out).low_terminal_priority);
+        assert!(out.contains("\"theme\""));
+        let back = set_terminal_priority_text(&out, true).unwrap();
+        assert!(rows(&back).low_terminal_priority);
     }
 
     #[test]
