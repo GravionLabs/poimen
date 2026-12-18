@@ -2,7 +2,9 @@
 //! workflow with `safe-outputs` (ADR 0038). The `agent-scripts` binary has no way to take the
 //! event of a run or an MCP server, its library has; the app starts this in a pane where it starts
 //! the runner otherwise. Output and exit codes are the runner's (ADR 0019). The safe outputs of
-//! the run go to the MCP server `poimen-server safe-outputs` (#1889).
+//! the run go to the MCP server `poimen-server safe-outputs` (#1889). The scheduler starts it with
+//! `--triggered` for a workflow with `safe-outputs` (#2200): the limits of a triggered run, and
+//! that one server.
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
@@ -32,8 +34,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let (script, rest) = args.split_first().ok_or("the script file is missing")?;
     let (mut hash, mut dir, mut event_file, mut run) = (None, None, None, None);
     let mut inputs = BTreeMap::new();
+    let mut triggered = false;
     for arg in rest {
-        if let Some(value) = arg.strip_prefix("--expect-sha256=") {
+        if arg == "--triggered" {
+            triggered = true;
+        } else if let Some(value) = arg.strip_prefix("--expect-sha256=") {
             hash = Some(value.to_owned());
         } else if let Some(value) = arg.strip_prefix("--dir=") {
             dir = Some(PathBuf::from(value));
@@ -55,6 +60,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             dir: dir.ok_or("--dir is missing")?,
             inputs,
             expect_sha256: Some(hash.ok_or("--expect-sha256 is missing")?),
+            triggered,
             ..Request::default()
         },
         event_file,
@@ -142,6 +148,37 @@ fn with_tools(mut claude: Harness, mcp_config: &str, declared: &[SafeOutputDecla
     claude
 }
 
+/// `claude` for a triggered run with the safe-output server (#2200, ADR 0040): the limits of the
+/// library stay, the empty MCP configuration is replaced by the one server and its declared tools
+/// are allowed. `--safe-mode` goes, it drops every MCP server, also one of `--mcp-config`; the
+/// other arguments and the environment the scheduler sets still keep the settings, memory files,
+/// hooks, plugins and MCP servers of the user and the repository out.
+fn with_triggered_tools(
+    mut claude: Harness,
+    mcp_config: &str,
+    declared: &[SafeOutputDeclared],
+) -> Result<Harness, String> {
+    // A definition without limits stays without, so the runner refuses it.
+    let Some(limits) = claude.triggered.as_mut() else {
+        return Ok(claude);
+    };
+    let value = limits
+        .args
+        .iter()
+        .position(|a| a == "--mcp-config")
+        .and_then(|i| limits.args.get_mut(i + 1))
+        .ok_or("the triggered run of claude has no --mcp-config to fill")?;
+    mcp_config.clone_into(value);
+    limits.args.retain(|a| a != "--safe-mode");
+    for output in declared {
+        limits.args.extend([
+            "--allowedTools".to_owned(),
+            format!("mcp__{}__{}", safe_outputs::SERVER_NAME, output.kind.tool()),
+        ]);
+    }
+    Ok(claude)
+}
+
 /// Registers the run with the server and returns the harness that gets its safe-output tools;
 /// `None` for a workflow without `safe-outputs` or with another harness than `claude`.
 fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harness>, String> {
@@ -171,11 +208,18 @@ fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harne
         declared: found.declared.clone(),
         unsupported: found.unsupported,
         items: Vec::new(),
+        dir: Some(dir.display().to_string()),
+        triggered: request.triggered,
+        ended_ms: None,
+        expired: false,
     };
     poimen_client::Client::new(&socket)
         .request("scripts.safe_outputs_start", serde_json::json!(registered))
         .map_err(|e| format!("the safe outputs cannot be collected: {e}"))?;
     let config = mcp_config(&exe, run, &dir, &socket);
+    if request.triggered {
+        return with_triggered_tools(claude, &config, &found.declared).map(Some);
+    }
     Ok(Some(with_tools(claude, &config, &found.declared)))
 }
 
@@ -365,8 +409,8 @@ mod tests {
             Some("--dir is missing")
         );
         assert_eq!(
-            parsed(&["a.md", "--triggered"]).as_deref(),
-            Some("unknown argument --triggered")
+            parsed(&["a.md", "--watch"]).as_deref(),
+            Some("unknown argument --watch")
         );
     }
 
@@ -471,6 +515,34 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_triggered_claude_keeps_its_limits_and_gets_only_the_safe_output_server() {
+        use poimen_protocol::SafeOutputKind::CreateIssue;
+        let with = with_triggered_tools(claude(), "{config}", &[declared(CreateIssue)]).unwrap();
+        // The whole list: an argument the library adds or drops is looked at here.
+        assert_eq!(
+            with.triggered.unwrap().args,
+            [
+                "--restricted",
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--mcp-config",
+                "{config}",
+                "--disable-slash-commands",
+                "--permission-mode",
+                "dontAsk",
+                "--permission-prompts",
+                "none",
+                "--output-format",
+                "json",
+                "--allowedTools",
+                "mcp__safeoutputs__create_issue",
+            ]
+        );
+        assert_eq!(with.isolate_args, claude().isolate_args);
     }
 
     #[test]

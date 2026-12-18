@@ -89,10 +89,10 @@
             A workflow's schedule stays off until you switch it on in the Scripts tab.
           </p>
         }
-        @if (schedule.safeOutputs) {
+        @if (schedule.safeOutputs && !script.remoteSpace) {
           <p class="hint" data-testid="schedule-safe-outputs">
-            A scheduled run of this workflow collects no safe outputs, so its results are not kept
-            for review. A run you start does collect them.
+            The one exception: it gets the safe-output tools of this workflow. They only collect
+            items, which wait up to 7 days for your approval; nothing is written to GitHub before.
           </p>
         }
         <dl class="tools">

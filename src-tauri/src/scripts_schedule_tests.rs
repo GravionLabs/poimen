@@ -390,7 +390,7 @@ fn a_workflow_with_a_schedule_asks_for_the_consent_and_records_the_worktree_prof
 }
 
 #[test]
-fn a_workflow_with_safe_outputs_says_its_triggered_run_collects_none() {
+fn a_workflow_with_safe_outputs_is_marked_for_the_consent() {
     let text = "---\non:\n  schedule: daily\nengine: claude\nsafe-outputs:\n  create-issue: {}\n---\nTidy.\n";
     let mut workflow =
         agent_scripts::gh_aw::parse(std::path::Path::new("/r/.github/workflows/w.md"), text)

@@ -44,12 +44,15 @@ Read before you touch the Scripts tab, the script editor or a script run.
   A pull request is committed in a private `GIT_INDEX_FILE` on `HEAD`, so the run's checkout and index stay untouched, and is pushed only when every push URL of `origin` (`git remote get-url --push --all`, so a `pushurl` or `pushInsteadOf` the agent may have set counts) is the item's repository.
   Its branch is the agent's name plus a suffix of the run and item: the agent's name alone could be `main`, and a plain push fast-forwards it.
   The `.github/workflows/` refusal is checked on the diff text for the preview and again on the tree that would be pushed, which is what holds whatever the text looks like.
-  Results live in the dialog only and are gone when it closes.
+  A result's link lives in the dialog only; that the item was applied or dropped is marked in the server first, so a preview opened again never writes it twice.
 - "Run on GitHub" and "Try in a scratch repository" (`core/gh-aw-cloud.ts`, `gh_aw_cloud.rs`) run no local file, so the trust of a workflow is not asked for them; their confirmation is the consent.
 - A trial runs in a new directory below poimen's state directory: `gh aw trial` writes `trials/` into its working directory, which must not be the repository.
   Outside a repository it needs `--logical-repo`, and its own directory holds only its result file.
   It runs in a pane, not through `Client::mutate`, because gh-aw asks questions there (its own confirmation, the Actions settings of a new trial repository).
 - The library reads no `on.schedule` of a workflow: every place that loads one for a schedule fills `triggers` with `gh_aw_schedule` first.
-  A scheduled run goes through the runner with `--triggered`, which starts no MCP server, so it collects no safe outputs.
+  A scheduled run goes through the runner with `--triggered`, which starts no MCP server; only a workflow with `safe-outputs` goes through `script-run`.
+  `claude --safe-mode` drops the servers of `--mcp-config` too (measured with 2.1.352), so that run has no `--safe-mode`.
+  Without it `--restricted`, `--setting-sources ""`, `--strict-mcp-config` and `--disable-slash-commands` still loaded no `CLAUDE.md` (also a nested one at a `Read`), auto memory, skill, agent, command, hook or `.mcp.json` of the user or the repository.
+  Check that again when the arguments of a triggered run change.
   The fuzzy times are picked by poimen's own seed, not gh-aw's hash, so they differ from the compiled workflow's.
 - gh-aw takes the trigger context only from an issue URL: for a pull request the trial runs without it.

@@ -535,13 +535,15 @@ app-lead-runs .blocked {
   color: var(--status-blocked);
 }
 
-/* Scheduled runs of the Runs view (#1000); global for the same reason as the lead runs. */
-app-schedule-runs ul {
+/* Scheduled runs (#1000) and safe outputs (#2200) of the Runs view; global for the same reason as the lead runs. */
+app-schedule-runs ul,
+app-safe-output-runs ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-app-schedule-runs li {
+app-schedule-runs li,
+app-safe-output-runs li {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -549,7 +551,8 @@ app-schedule-runs li {
   padding: var(--h-space-1) 0;
   font-size: var(--h-font-size-xs);
 }
-app-schedule-runs .hint {
+app-schedule-runs .hint,
+app-safe-output-runs .hint {
   color: var(--h-text-muted-color);
 }
 

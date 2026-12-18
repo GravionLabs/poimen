@@ -25,10 +25,6 @@ pub const SAFE_OUTPUTS_COLLECTED: &str =
 /// Said of a workflow with a schedule of a remote machine (#1890).
 pub const SCHEDULE_LOCAL_ONLY: &str = "on.schedule: scheduled only for a space of this machine";
 
-/// Said of a local workflow with a schedule and `safe-outputs`: a triggered run has no MCP server.
-pub const SAFE_OUTPUTS_NOT_SCHEDULED: &str =
-    "safe-outputs: a scheduled run collects none; only a run you start does";
-
 /// Why a run of a workflow that reads the issue or pull request does not start.
 pub const NEEDS_EVENT: &str = "reads ${{ github.* }} and runs only on an issue or pull request";
 

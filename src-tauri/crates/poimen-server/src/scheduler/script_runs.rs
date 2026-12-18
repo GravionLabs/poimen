@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
+use agent_scripts::format;
 use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{GRACE_MS, Schedules, Timing};
 use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
@@ -40,6 +41,8 @@ pub(super) struct Reading {
     name: String,
     /// The harness of the script; empty when it could not be read.
     harness: String,
+    /// A gh-aw workflow of `claude` with `safe-outputs`: `script-run` collects them (#2200).
+    safe_outputs: bool,
 }
 
 /// A run the sweep decided to start.
@@ -50,6 +53,7 @@ pub(super) struct ScriptDue {
     name: String,
     harness: String,
     due_ms: u64,
+    safe_outputs: bool,
 }
 
 impl ScriptDue {
@@ -72,6 +76,7 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
                 blocked: Some(reason),
                 name: fallback,
                 harness: String::new(),
+                safe_outputs: false,
             };
         }
     };
@@ -109,7 +114,11 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
     } else {
         script.name
     };
+    let safe_outputs = script.kind == format::Kind::GhAw
+        && script.harness == "claude"
+        && script.extra.contains_key("safe-outputs");
     Reading {
+        safe_outputs,
         sha256: reg.sha256.clone(),
         triggers: Some(triggers),
         github,
@@ -273,6 +282,7 @@ impl ScriptRegistration {
             sha256: self.sha256.clone(),
             name: reading.name,
             harness: reading.harness,
+            safe_outputs: reading.safe_outputs,
             due_ms,
         }
     }
@@ -440,15 +450,25 @@ impl Shared {
 
     /// Starts the runner as the process of a new terminal in its own tab of the root's space.
     fn start_script(self: &Arc<Self>, due: &ScriptDue) -> Result<(), String> {
-        let runner = self.script_runner()?;
+        // Only `poimen-server script-run` gives a run the safe-output tools (#2200).
+        let (runner, verb) = if due.safe_outputs {
+            let set = lock(&self.inner).schedules.runner.clone();
+            let server = match set {
+                Some(fake) => fake,
+                None => std::env::current_exe().map_err(|e| e.to_string())?,
+            };
+            (server, "script-run")
+        } else {
+            (self.script_runner()?, "run")
+        };
         if !Path::new(&due.root).is_dir() {
             return Err(format!("{} is not a directory", due.root));
         }
         let space_id = self.script_space(&due.root)?;
         let file = Path::new(&due.root).join(&due.path);
-        let command = vec![
+        let mut command = vec![
             runner.to_string_lossy().into_owned(),
-            "run".to_owned(),
+            verb.to_owned(),
             file.to_string_lossy().into_owned(),
             format!("--expect-sha256={}", due.sha256),
             "--triggered".to_owned(),
@@ -456,7 +476,17 @@ impl Shared {
         ];
         let now = self.clock_ms();
         // Read before the lock: the first read asks the login shell.
-        let path = gui_path::child_path();
+        let mut env = vec![("PATH".to_owned(), gui_path::child_path())];
+        if due.safe_outputs {
+            command.push(format!("--run={now}-{}", self.new_id("run")));
+            // Without `--safe-mode` (see `script_run.rs`), memory files stay off by these.
+            for off in [
+                "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+                "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+            ] {
+                env.push((off.to_owned(), "1".to_owned()));
+            }
+        }
         // Held until the run is recorded, so its exit cannot come first.
         let mut inner = lock(&self.inner);
         if inner.schedules.halted {
@@ -470,7 +500,7 @@ impl Shared {
                 name: Some(due.name.clone()),
                 cwd: Some(due.root.clone()),
                 command: Some(command),
-                env: [("PATH".to_owned(), path)].into(),
+                env: env.into_iter().collect(),
                 placement: Some(Placement::Panel),
                 ..TerminalCreate::default()
             },

@@ -78,6 +78,7 @@ fn item(id: u64, kind: SafeOutputKind) -> SafeOutputItem {
         labels: vec![],
         branch: None,
         diff: None,
+        done: false,
     }
 }
 
@@ -91,6 +92,10 @@ fn run_of(items: Vec<SafeOutputItem>) -> SafeOutputRun {
         declared: vec![],
         unsupported: vec!["update-issue".into()],
         items,
+        dir: None,
+        triggered: false,
+        ended_ms: None,
+        expired: false,
     }
 }
 
@@ -462,4 +467,43 @@ fn a_branch_that_exists_on_origin_is_not_overwritten() {
         git_ok(&repo.origin, &["rev-parse", "main"])
     );
     assert!(!gh.paths().iter().any(|p| p.contains("pulls")));
+}
+
+#[test]
+fn an_item_is_marked_taken_before_the_write_and_open_again_after_a_failed_one() {
+    let marks = std::cell::RefCell::new(Vec::new());
+    let mark = |done| {
+        marks.borrow_mut().push(done);
+        Ok(())
+    };
+    let ok: Result<u8, String> = claimed(&mark, || {
+        assert_eq!(*marks.borrow(), [true]);
+        Ok(1)
+    });
+    assert_eq!((ok, marks.take()), (Ok(1), vec![true]));
+    let failed: Result<u8, String> = claimed(&mark, || Err("gh".into()));
+    assert_eq!(
+        (failed, marks.take()),
+        (Err("gh".into()), vec![true, false])
+    );
+    // An expired preview: the server refuses the mark and nothing is written.
+    let refused: Result<u8, String> = claimed(&|_| Err("the preview expired".into()), || {
+        unreachable!("nothing is written")
+    });
+    assert_eq!(refused, Err("the preview expired".into()));
+}
+
+#[test]
+fn an_expired_run_is_not_applied_and_a_taken_item_is_not_shown() {
+    let gh = Gh::default();
+    let mut run = run_of(vec![item(1, SafeOutputKind::CreateIssue)]);
+    run.expired = true;
+    let applied = apply(&gh, &run, 1, Path::new("/r"), &|_| None);
+    assert_eq!(
+        applied,
+        Err("the preview expired: it was not approved within 7 days".into())
+    );
+    assert!(preview(run.clone()).expired);
+    run.items[0].done = true;
+    assert!(preview(run).items.is_empty());
 }

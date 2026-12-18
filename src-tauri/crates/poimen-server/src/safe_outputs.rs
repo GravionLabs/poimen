@@ -13,8 +13,8 @@ use std::process::Stdio;
 use poimen_client::{Client, ClientError};
 use poimen_core::gui_path;
 use poimen_protocol::{
-    SafeOutputAdd, SafeOutputDeclared, SafeOutputItem, SafeOutputKind, SafeOutputRun,
-    SafeOutputsList,
+    SafeOutputAdd, SafeOutputDeclared, SafeOutputItem, SafeOutputKind, SafeOutputResolve,
+    SafeOutputRun, SafeOutputsList,
 };
 use serde_json::{Map, Value, json};
 
@@ -24,11 +24,22 @@ pub const SERVER_NAME: &str = "safeoutputs";
 /// The server keeps the items of this many runs, the newest.
 pub const MAX_RUNS: usize = 100;
 
+/// An unapproved preview of a triggered run is discarded this long after the run ended (#2200).
+pub const EXPIRE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+
 /// The largest diff a `create_pull_request` keeps (gh-aw's default `max-patch-size`, 1024 KB).
 pub const MAX_DIFF: usize = 1024 * 1024;
 
 /// The longest title or body GitHub takes.
 const MAX_TEXT: usize = 65_536;
+
+/// Why an item was not resolved.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ResolveError {
+    NotFound,
+    /// Expired, or applied or dropped already.
+    Refused(String),
+}
 
 /// Why a call was not kept.
 #[derive(Debug, PartialEq, Eq)]
@@ -51,8 +62,15 @@ impl Store {
             return Err(format!("the run {} is registered already", run.run));
         }
         run.items.clear();
+        run.ended_ms = None;
+        run.expired = false;
         while self.runs.len() >= MAX_RUNS {
-            self.runs.pop_front();
+            // A run nobody waits for goes before an open preview.
+            let idle = self
+                .runs
+                .iter()
+                .position(|r| r.ended_ms.is_some() && r.items.iter().all(|i| i.done));
+            self.runs.remove(idle.unwrap_or(0));
         }
         self.runs.push_back(run);
         Ok(())
@@ -70,8 +88,67 @@ impl Store {
         Ok(item)
     }
 
-    /// One run, or all of them.
-    pub fn list(&self, run: Option<&str>) -> Vec<SafeOutputRun> {
+    /// The terminal `terminal_id` ended at `now`: the preview of its triggered run starts to age.
+    pub fn ended(&mut self, terminal_id: &str, now: u64) {
+        for run in &mut self.runs {
+            if run.terminal_id.as_deref() == Some(terminal_id) && run.ended_ms.is_none() {
+                run.ended_ms = Some(now);
+            }
+        }
+    }
+
+    /// The terminals of the triggered runs not noted as ended.
+    pub fn open_terminals(&self) -> Vec<String> {
+        self.runs
+            .iter()
+            .filter(|r| r.triggered && r.ended_ms.is_none())
+            .filter_map(|r| r.terminal_id.clone())
+            .collect()
+    }
+
+    /// Discards the items of the previews that are too old at `now`.
+    fn expire(&mut self, now: u64) {
+        for run in &mut self.runs {
+            let old = run
+                .ended_ms
+                .is_some_and(|ended| now >= ended.saturating_add(EXPIRE_MS));
+            if run.triggered && old && !run.items.is_empty() {
+                run.expired = run.items.iter().any(|i| !i.done);
+                run.items.clear();
+            }
+        }
+    }
+
+    /// Marks an item applied or dropped, or opens it again.
+    pub fn resolve(&mut self, params: &SafeOutputResolve, now: u64) -> Result<(), ResolveError> {
+        self.expire(now);
+        let run = self
+            .runs
+            .iter_mut()
+            .find(|r| r.run == params.run)
+            .ok_or(ResolveError::NotFound)?;
+        if run.expired {
+            return Err(ResolveError::Refused(
+                "the preview expired: it was not approved within 7 days".into(),
+            ));
+        }
+        let item = run
+            .items
+            .iter_mut()
+            .find(|i| i.id == params.item)
+            .ok_or(ResolveError::NotFound)?;
+        if params.done && item.done {
+            return Err(ResolveError::Refused(
+                "the item was applied or dropped already".into(),
+            ));
+        }
+        item.done = params.done;
+        Ok(())
+    }
+
+    /// One run, or all of them, as they are at `now`.
+    pub fn list(&mut self, run: Option<&str>, now: u64) -> Vec<SafeOutputRun> {
+        self.expire(now);
         self.runs
             .iter()
             .filter(|r| run.is_none_or(|id| r.run == id))
@@ -183,6 +260,7 @@ pub fn check(run: &SafeOutputRun, add: &SafeOutputAdd) -> Result<SafeOutputItem,
         labels: Vec::new(),
         branch: None,
         diff: None,
+        done: false,
     };
     match kind {
         SafeOutputKind::CreateIssue | SafeOutputKind::CreatePullRequest => {
@@ -358,6 +436,13 @@ pub fn serve(sink: &dyn Sink, input: impl BufRead, mut output: impl Write) -> io
 
 fn git(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
     gui_path::command("git")
+        // The agent writes in `dir`: no monitor or hook of the checkout runs for it.
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
         .args(args)
         .current_dir(dir)
         .stdin(Stdio::null())
@@ -368,7 +453,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
 /// `git diff` of `dir` against `HEAD`, the untracked files (not ignored) as new files. Reads only:
 /// the index is not touched.
 pub fn diff(dir: &Path) -> Result<String, String> {
-    let options = ["--no-color", "--no-ext-diff", "--binary"];
+    let options = ["--no-color", "--no-ext-diff", "--no-textconv", "--binary"];
     let tracked = git(dir, &[&["diff"][..], &options, &["HEAD", "--"]].concat())?;
     if !tracked.status.success() {
         let reason = String::from_utf8_lossy(&tracked.stderr);

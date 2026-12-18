@@ -51,7 +51,7 @@ pub struct ScheduleAsk {
     pub dropped: Vec<String>,
     /// Why the runner refuses a triggered run of the script's harness.
     pub refused: Option<String>,
-    /// A gh-aw workflow with `safe-outputs`: a triggered run collects none of them.
+    /// A gh-aw workflow with `safe-outputs`: a triggered run collects them for review.
     pub safe_outputs: bool,
 }
 
