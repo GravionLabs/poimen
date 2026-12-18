@@ -1,7 +1,8 @@
 //! Install or update `poimen-server` on a Linux or macOS machine after a confirmation (ADR 0013, #865),
 //! with the `poimen-pty-host` it starts its terminals in and the `agent-scripts` runner a script
 //! pane runs (ADR 0019, #1316), and the `poimen` console when the release archive holds it
-//! (#1018; an older archive installs the other three and leaves an existing console alone).
+//! (#1018), and `srt`, which wraps sandboxed agents (ADR 0044). An older archive holds neither of
+//! the last two: it installs the other three and leaves existing ones alone.
 //!
 //! Two phases, split by the user's confirmation:
 //!
@@ -34,7 +35,7 @@ const RELEASES: &str = "https://github.com/GravionLabs/poimen/releases/download"
 /// What ssh's output may fill in an error.
 const MAX_OUTPUT: usize = 4096;
 
-/// A bound on a downloaded asset (the archives are a few MiB).
+/// A bound on a downloaded asset (the archives are tens of MiB, mostly `srt`).
 const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
 
 /// The staging directory of an install, inside the target directory (same file system for `mv`).
@@ -43,6 +44,8 @@ const DIR: &str = "\"$HOME/.local/bin\"";
 
 /// The line the verify step prints before the console's `--version`, only when one is staged.
 const CONSOLE_MARKER: &str = "staged-console";
+/// The same for `srt`.
+const SRT_MARKER: &str = "staged-srt";
 
 /// The result of a command on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +143,8 @@ pub struct Plan {
     pub agent_scripts: String,
     /// The `poimen` console (`poimen-rc` on rc), installed when the archive holds it.
     pub console: String,
+    /// `srt` (`srt-rc` on rc), installed when the archive holds it.
+    pub srt: String,
     /// The `poimen-server` already on the machine's `PATH`, when there is one.
     pub existing: Option<String>,
     pub steps: Vec<PlanStep>,
@@ -207,6 +212,8 @@ struct Names {
     agent_scripts: String,
     /// Optional in the archive.
     console: String,
+    /// Optional in the archive.
+    srt: String,
 }
 
 impl Names {
@@ -216,6 +223,7 @@ impl Names {
             host: channel.named("poimen-pty-host"),
             agent_scripts: channel.named("agent-scripts"),
             console: channel.named("poimen"),
+            srt: channel.named("srt"),
         }
     }
 }
@@ -227,6 +235,7 @@ fn steps(names: &Names) -> Vec<PlanStep> {
         host,
         agent_scripts: scripts,
         console,
+        srt,
     } = names;
     vec![
         PlanStep {
@@ -243,14 +252,14 @@ fn steps(names: &Names) -> Vec<PlanStep> {
             id: "verify",
             label: "Check the staged binaries (--version)",
             command: format!(
-                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
+                "cd {STAGE} && chmod 755 {server} {host} {scripts} && ./{server} --version && ./{host} --version && ./{scripts} --version && if [ -e {srt} ]; then chmod 755 {srt} && echo {SRT_MARKER} && ./{srt} --version; fi && if [ -e {console} ]; then chmod 755 {console} && echo {CONSOLE_MARKER} && ./{console} --version; fi"
             ),
         },
         PlanStep {
             id: "move",
             label: "Move them into place",
             command: format!(
-                "{{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
+                "{{ [ ! -e {STAGE}/{srt} ] || mv -f {STAGE}/{srt} {DIR}/{srt}; }} && {{ [ ! -e {STAGE}/{console} ] || mv -f {STAGE}/{console} {DIR}/{console}; }} && mv -f {STAGE}/{scripts} {DIR}/{scripts} && mv -f {STAGE}/{host} {DIR}/{host} && mv -f {STAGE}/{server} {DIR}/{server} && rmdir {STAGE}"
             ),
         },
         PlanStep {
@@ -320,6 +329,7 @@ pub fn prepare(
         host: names.host,
         agent_scripts: names.agent_scripts,
         console: names.console,
+        srt: names.srt,
         existing,
     };
     Ok(Prepared {
@@ -413,8 +423,10 @@ pub fn run(
 }
 
 /// The staged server must report the app's version and protocol, the host its version, the
-/// runner a version of its own (the tag of the git dependency, not the app's). A staged console,
-/// announced by [`CONSOLE_MARKER`] after them, must report the app's version.
+/// runner a version of its own (the tag of the git dependency, not the app's). A staged `srt`,
+/// announced by [`SRT_MARKER`] after them, only has to run (the checksum covers its content, the
+/// release's smoke test its version). A staged console, announced by [`CONSOLE_MARKER`] last,
+/// must report the app's version.
 fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> {
     let mut lines = text.lines();
     let server = lines.next().unwrap_or("");
@@ -439,7 +451,17 @@ fn check_versions(text: &str, plan: &Plan, version: &str) -> Result<(), String> 
             plan.agent_scripts
         ));
     }
-    if lines.next() == Some(CONSOLE_MARKER) {
+    let mut marker = lines.next();
+    if marker == Some(SRT_MARKER) {
+        if lines.next().is_none_or(str::is_empty) {
+            return Err(format!(
+                "{} printed no version; the old files stay",
+                plan.srt
+            ));
+        }
+        marker = lines.next();
+    }
+    if marker == Some(CONSOLE_MARKER) {
         let console = lines.next().unwrap_or("");
         // The console calls itself `poimen` on every channel.
         if console != format!("poimen {version}") {

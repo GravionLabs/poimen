@@ -397,7 +397,7 @@ fn staged_binaries_of_another_version_or_protocol_are_never_moved() {
 fn the_install_expects_these_file_names_per_channel() {
     let names = |c| {
         let n = Names::of(c);
-        [n.server, n.host, n.agent_scripts, n.console]
+        [n.server, n.host, n.agent_scripts, n.console, n.srt]
     };
     assert_eq!(
         names(Channel::Stable),
@@ -405,7 +405,8 @@ fn the_install_expects_these_file_names_per_channel() {
             "poimen-server",
             "poimen-pty-host",
             "agent-scripts",
-            "poimen"
+            "poimen",
+            "srt"
         ]
     );
     assert_eq!(
@@ -414,7 +415,8 @@ fn the_install_expects_these_file_names_per_channel() {
             "poimen-server-rc",
             "poimen-pty-host-rc",
             "agent-scripts-rc",
-            "poimen-rc"
+            "poimen-rc",
+            "srt-rc"
         ]
     );
 }
@@ -470,7 +472,7 @@ fn a_staged_console_of_another_version_stops_the_install() {
 }
 
 /// The verify and move commands of the plan, run by a real `sh` on a temporary `HOME` with
-/// scripts as the staged binaries.
+/// scripts as the staged binaries. An older archive has neither the console nor `srt`.
 #[cfg(unix)]
 #[test]
 fn the_commands_install_with_and_without_a_console_in_the_archive() {
@@ -485,7 +487,7 @@ fn the_commands_install_with_and_without_a_console_in_the_archive() {
         std::fs::write(bin.join(&plan.console), "old").unwrap();
         let mut staged = vec![&plan.server, &plan.host, &plan.agent_scripts];
         if with_console {
-            staged.push(&plan.console);
+            staged.extend([&plan.console, &plan.srt]);
         }
         for name in &staged {
             let file = stage.join(name);
@@ -504,9 +506,34 @@ fn the_commands_install_with_and_without_a_console_in_the_archive() {
         assert_eq!(sh(2).contains(CONSOLE_MARKER), with_console);
         sh(3);
         assert!(!stage.exists());
+        assert_eq!(bin.join(&plan.srt).exists(), with_console);
         assert!(bin.join(&plan.server).exists());
         let console = std::fs::read_to_string(bin.join(&plan.console)).unwrap();
         assert_eq!(console != "old", with_console, "{console}");
+    }
+}
+
+#[test]
+fn a_staged_srt_has_to_run_and_the_console_after_it_is_still_checked() {
+    for (tail, installs) in [
+        (format!("{SRT_MARKER}\n0.0.83"), true),
+        (
+            format!("{SRT_MARKER}\n0.0.83\n{CONSOLE_MARKER}\npoimen {VERSION}"),
+            true,
+        ),
+        (
+            format!("{SRT_MARKER}\n0.0.83\n{CONSOLE_MARKER}\npoimen 0.17.0"),
+            false,
+        ),
+        (SRT_MARKER.to_owned(), false),
+    ] {
+        let remote = FakeRemote::new(vec![
+            ("uname", ok("Linux x86_64")),
+            ("--version", ok(&format!("{}\n{tail}", versions()))),
+        ]);
+        let p = prepared(&remote);
+        assert_eq!(run(&remote, &p, &|_| {}).is_ok(), installs, "{tail}");
+        assert_eq!(remote.calls().iter().any(|c| c.contains("mv -f")), installs);
     }
 }
 

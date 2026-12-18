@@ -45,6 +45,7 @@ const PLAN = {
   server: "poimen-server",
   host: "poimen-pty-host",
   agentScripts: "agent-scripts",
+  srt: "srt",
   console: "poimen",
   existing: null,
   steps: [
@@ -101,6 +102,7 @@ describe("Install server dialog", () => {
     expect(text).toContain("0.23.0 (stable)");
     expect(text).toContain("~/.local/bin/poimen-server");
     expect(text).toContain("~/.local/bin/agent-scripts");
+    expect(text).toContain("~/.local/bin/srt");
     expect(text).toContain("3.0 MiB");
     expect(el.querySelector(".commands")!.textContent).toContain("tar -xzf - -C stage");
     expect(el.querySelector(".confirm")!.textContent).toContain("Install on box");

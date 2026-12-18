@@ -10,7 +10,8 @@
 #                                   spctl --assess (Gatekeeper) and, when notarized, xcrun stapler validate.
 #   macos-signing.sh sign-binaries <dir>
 #                                   signs every file directly in <dir> (the binaries of a server archive) with the
-#                                   hardened runtime, verifies the signatures and notarizes a zip of them. Credentials
+#                                   hardened runtime (srt and srt-rc also with src-tauri/entitlements.plist: Bun
+#                                   compiles JavaScript at run time), verifies the signatures and notarizes a zip of them. Credentials
 #                                   as for `plan`: without them it warns and leaves the files as they are, with
 #                                   POIMEN_REQUIRE_SIGNING=true it fails. A bare binary cannot be stapled; Gatekeeper
 #                                   checks it online.
@@ -138,9 +139,15 @@ sign_binaries() {
   trap cleanup EXIT
   work=$(mktemp -d)
   import_certificate
+  local entitlements
   for bin in "${bins[@]}"; do
+    entitlements=()
+    case "${bin##*/}" in
+      srt | srt-rc) entitlements=(--entitlements "$(dirname "${BASH_SOURCE[0]}")/../src-tauri/entitlements.plist") ;;
+    esac
+    # ${a[@]+...}: the bash 3.2 of macOS calls an empty array unbound under `set -u`.
     codesign --force --options runtime --timestamp --keychain "$work/sign.keychain-db" \
-      --sign "$APPLE_SIGNING_IDENTITY" "$bin"
+      ${entitlements[@]+"${entitlements[@]}"} --sign "$APPLE_SIGNING_IDENTITY" "$bin"
   done
   for bin in "${bins[@]}"; do verify_binary "$bin"; done
   [[ "$method" != false ]] || return 0

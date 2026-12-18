@@ -4,7 +4,7 @@
 
 The macOS installer (`.dmg` and the `.app` inside it, Apple Silicon only) is signed with a Developer ID
 Application certificate and notarized by `release.yml` (#45). Tauri signs the app and its sidecars
-(`poimen-server`, `poimen-pty-host`, `poimen`, and the `-rc` variants) with the hardened runtime, which notarization
+(`poimen-server`, `poimen-pty-host`, `agent-scripts`, `poimen`, `srt`, and the `-rc` variants) with the hardened runtime (`srt` also with the JIT entitlements of `src-tauri/entitlements.plist`), which notarization
 requires; no entitlements file is needed because the binaries use no JIT, unsigned memory or library injection.
 This is separate from the updater key (see [updater.md](updater.md)).
 

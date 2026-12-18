@@ -1,8 +1,8 @@
 # The poimen-cli package (#519, #1177): the console and the server for Linux hosts without the app (ADR 0006). All
 # three binaries go to /usr/bin, because the server starts its terminals in the PTY host next to its own binary
-# (ADR 0009). Built by release.yml with nfpm; VERSION, ARCH (nfpm arch), BINARY, SERVER, PTY_HOST and the channel
-# names SERVER_NAME and PTY_HOST_NAME (poimen-server and poimen-pty-host, with -rc on the rc channel) come from the
-# environment. The app package ships /usr/bin/poimen too, so the two conflict. dpkg and rpm replace a file by
+# (ADR 0009). The server wraps sandboxed agents with srt (ADR 0044). Built by release.yml with nfpm; VERSION, ARCH
+# (nfpm arch), BINARY, SERVER, PTY_HOST, SRT and the channel names SERVER_NAME, PTY_HOST_NAME and SRT_NAME
+# (poimen-server, poimen-pty-host and srt, with -rc on the rc channel) come from the environment. The app package ships /usr/bin/poimen too, so the two conflict. dpkg and rpm replace a file by
 # renaming a new one over it, so an install over a running server leaves that process and its terminals alone
 # (ADR 0009); the package starts and stops nothing.
 name: poimen-cli
@@ -27,5 +27,9 @@ contents:
       mode: 0755
   - src: ${PTY_HOST}
     dst: /usr/bin/${PTY_HOST_NAME}
+    file_info:
+      mode: 0755
+  - src: ${SRT}
+    dst: /usr/bin/${SRT_NAME}
     file_info:
       mode: 0755

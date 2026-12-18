@@ -28,6 +28,8 @@ export interface InstallPlan {
   agentScripts: string;
   /** The `poimen` console, installed when the archive holds it. */
   console: string;
+  /** `srt` for sandboxed agents (ADR 0044), installed when the archive holds it. */
+  srt: string;
   existing: string | null;
   steps: InstallStep[];
 }
@@ -89,6 +91,7 @@ function parsePlan(raw: unknown): InstallPlan | null {
     host: s("host"),
     agentScripts: s("agentScripts"),
     console: s("console"),
+    srt: s("srt"),
     existing: typeof r["existing"] === "string" ? r["existing"] : null,
     steps,
   };

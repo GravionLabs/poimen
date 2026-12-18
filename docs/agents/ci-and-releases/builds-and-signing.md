@@ -8,6 +8,15 @@ Read before you touch sidecars, the server archive, the portable build or macOS 
 - `agent-scripts` is built from the tag in `Cargo.lock`, so a Renovate bump updates library and binary together.
 - For `pnpm tauri dev`, run `scripts/prepare-sidecar.sh --dev` once, or the app does not find `agent-scripts` beside it.
 
+## srt
+
+- A `bun build --compile` binary loads `bunfig.toml` (with `preload`) and `.env` of its working directory unless both are turned off at build time; `srt` starts in agent worktrees, so that would be code outside the sandbox.
+- `strip` turns it into plain Bun (`srt --version` then prints Bun's version): the AppImage is built with `NO_STRIP`.
+  `patchelf --set-rpath` does no harm.
+- It is a glibc binary (Bun's musl build does not run on glibc hosts), also in the otherwise static server archive.
+- It is no sidecar of `prepare-sidecar.mts`, so local, portable and organization builds need no Bun and have no `srt`; `release.yml` adds it with the `tauri.srt*.conf.json` overlays.
+- Tauri applies `bundle.macOS.entitlements` to every binary it signs, so the app and the other sidecars get the JIT entitlements `srt` needs.
+
 ## Portable build
 
 - `pnpm portable` is for local use only: no updater, no `PATH` entry, no hooks install, no `.app` bundle on macOS.
