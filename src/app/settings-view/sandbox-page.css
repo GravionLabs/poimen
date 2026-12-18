@@ -13,14 +13,8 @@ ul {
   align-self: stretch;
 }
 .row-item {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--h-space-1) var(--h-space-3);
-  padding: var(--h-space-2) 0;
-}
-.row-item + .row-item {
-  border-top: 1px solid var(--h-content-border-color);
+  padding-block: var(--h-space-2);
 }
 .name {
   font-weight: 600;
@@ -42,8 +36,4 @@ ul {
 }
 .wrap {
   overflow-wrap: anywhere;
-}
-h3 {
-  margin: var(--h-space-2) 0 0;
-  font-size: var(--h-font-size-md);
 }
