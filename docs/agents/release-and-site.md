@@ -12,12 +12,13 @@ Notes follow the rule in `AGENTS.md`, Areas.
   Download links are resolved client-side from the latest release (`site/downloads.ts`, tested).
   Workflow `.github/workflows/pages.yml`: dry-run build on pull requests touching the site or the lockfile, deploy on push to `main`, through `GravionLabs/ci` `pages.yml@v1`.
   The pages stay plain Markdown outside Starlight's docs folder and name `<Screenshot />`, `<Video />` and `<Downloads />` as tags (`site/src/lib/components.mts`).
+  Starlight's `<Tabs>` and `<TabItem label>` wrap Markdown: each opening and closing tag stands alone between blank lines, or Markdown does not render what they hold.
   The videos of `<Video />` are rendered in the Pages build into a gitignored `videos` folder of `site/public/`, never committed; without them it shows its poster screenshot.
   It starts by script, not by `autoplay`, because that attribute ignores `prefers-reduced-motion`.
   Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
   Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
   The theme's home hero has no image, and a change of the look goes to GravionLabs/helix, not into local CSS.
-  The home page (`site/index.md`) and `README.md` share the pitch: the hero line and tagline and the first six feature cards say what "Why poimen" says, in the same words; a change to one goes into the other.
+  The home page (`site/index.md`) and `README.md` share the pitch: the hero line and tagline say what the README says, and the six feature cards are the six points of "Why poimen", each cut to one line; a change to one goes into the other.
 - **Guide (#1898).**
   The guide follows the Nixe site: `site/guide/index.md` is a tour of the window, `site/guide-sidebar.ts` groups the pages (Start, Spaces and terminals, Agents, GitHub and runs, Elsewhere, Reference).
   `site/tests/guide.test.ts` fails when a page in `site/guide/` is missing from the sidebar or shows no `<Screenshot>`; `site/tests/screenshots.test.ts` fails when a picture is missing or has no light variant or alt text.

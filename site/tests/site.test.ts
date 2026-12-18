@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { partsOf, toPlaceholders } from "../src/lib/components.mts";
+import { nodesOf, partsOf, toPlaceholders } from "../src/lib/components.mts";
 import { headingId, siteLink } from "../src/lib/markdown.mts";
 import { pageId, routeOf, titleOf } from "../src/lib/pages.mts";
 
@@ -94,6 +94,33 @@ describe("component tags", () => {
   it("fail when a tag cannot be read", () => {
     expect(() => toPlaceholders('<Screenshot src="a.png">')).toThrow(/Screenshot/);
   });
+
+  it("group the Markdown between <Tabs> and <TabItem> into one tab group", () => {
+    const html = toPlaceholders(
+      '<p>a</p><Tabs>\n<TabItem label="One">\n<p>1</p><Screenshot src="1.png" /></TabItem>\n' +
+        '<TabItem label="Two"><p>2</p></TabItem></Tabs><p>b</p>',
+    );
+    expect(nodesOf(partsOf(html))).toEqual([
+      { html: "<p>a</p>" },
+      {
+        tabs: [
+          {
+            label: "One",
+            parts: [{ html: "\n<p>1</p>" }, { component: "Screenshot", props: { src: "1.png" } }, { html: "" }],
+          },
+          { label: "Two", parts: [{ html: "<p>2</p>" }] },
+        ],
+      },
+      { html: "<p>b</p>" },
+    ]);
+  });
+
+  it("fail on a tab group that is not closed or holds more than tab items", () => {
+    const nodes = (html: string) => nodesOf(partsOf(toPlaceholders(html)));
+    expect(() => nodes('<Tabs><TabItem label="One"></TabItem>')).toThrow(/not closed/);
+    expect(() => nodes("<Tabs><p>x</p></Tabs>")).toThrow(/only <TabItem>s/);
+    expect(() => nodes("<Tabs><TabItem></TabItem></Tabs>")).toThrow(/label/);
+  });
 });
 
 describe("the built site", () => {
@@ -151,12 +178,48 @@ describe("the built site", () => {
     );
   });
 
-  it("shows the hero and the feature cards, each leading to a page", () => {
+  it("shows the hero and the six feature cards, each leading to a page", () => {
     const home = read("index.html");
     expect(home).toContain("One window for all your AI coding agents");
     const links = [...home.matchAll(/<a class="VPFeature" href="\/poimen\/([^"#]+)"/g)];
-    expect(links.length).toBeGreaterThan(8);
+    expect(links).toHaveLength(6);
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
+  });
+
+  it("shows a look around as one tab group of six tabs with one screenshot each", () => {
+    const home = read("index.html");
+    const groups = home.split("<starlight-tabs").slice(1);
+    expect(groups).toHaveLength(1);
+    const group = groups[0]!.split("</starlight-tabs>")[0]!;
+    const labels = [...group.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]!.trim());
+    expect(labels).toEqual(["Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
+    const panels = group.split('role="tabpanel"').slice(1);
+    expect(panels).toHaveLength(6);
+    for (const panel of panels) {
+      expect(panel.match(/<figure class="shot/g)).toHaveLength(1);
+      expect(panel).toMatch(/class="shot-light"/);
+      expect(panel).toMatch(new RegExp(`href="${base}guide/`));
+    }
+  });
+
+  it("orders the home page: what it is, a look around, download, learn more", () => {
+    const home = read("index.html");
+    const at = (text: string) => {
+      const index = home.indexOf(text);
+      expect(index, text).toBeGreaterThan(-1);
+      return index;
+    };
+    const order = [
+      at('class="VPFeature"'),
+      at('id="what-is-poimen"'),
+      at("sidebar-dark.png"),
+      at('id="a-look-around"'),
+      at("<starlight-tabs"),
+      at('id="download"'),
+      at('href="/poimen/download#code-signing-policy"'),
+      at('id="learn-more"'),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it("renders the components of the pages", () => {
@@ -170,6 +233,6 @@ describe("the built site", () => {
     expect(read("guide/organization-build.html")).toMatch(/starlight-aside--caution[\s\S]{0,400}Experimental[\s\S]{0,400}has not yet run/);
     expect(read("guide/index.html")).toMatch(/organization-build"[^<]*>[\s\S]{0,300}Experimental/);
     expect(read("index.html")).toContain(`href="${base}download#code-signing-policy">Code signing policy</a>`);
-    for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
+    for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads|Tabs|TabItem)\b|data-props|data-close="/);
   });
 });

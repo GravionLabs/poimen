@@ -2,25 +2,29 @@
 // Starlight's content wrapper, with the components of the pages rendered in place of their
 // placeholders (`src/lib/components.mts`).
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
-import { partsOf } from "../lib/components.mts";
-import Downloads from "./Downloads.astro";
-import Screenshot from "./Screenshot.astro";
-import Video from "./Video.astro";
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import { nodesOf, partsOf } from "../lib/components.mts";
+import PagePart from "./PagePart.astro";
 
-const parts = partsOf(await Astro.slots.render("default"));
+const nodes = nodesOf(partsOf(await Astro.slots.render("default")));
 ---
 
 <Default>
   {
-    parts.map((part) => {
-      if ("html" in part) return <Fragment set:html={part.html} />;
-      if (part.component === "Downloads") return <Downloads />;
-      if (part.component === "Video") {
-        const { name = "", alt = "", poster = "", light, caption } = part.props;
-        return <Video name={name} alt={alt} poster={poster} light={light} caption={caption} />;
-      }
-      const { src = "", alt = "", light, caption } = part.props;
-      return <Screenshot src={src} alt={alt} light={light} caption={caption} />;
-    })
+    nodes.map((node) =>
+      "tabs" in node ? (
+        <Tabs>
+          {node.tabs.map((tab) => (
+            <TabItem label={tab.label}>
+              {tab.parts.map((part) => (
+                <PagePart part={part} />
+              ))}
+            </TabItem>
+          ))}
+        </Tabs>
+      ) : (
+        <PagePart part={node} />
+      ),
+    )
   }
 </Default>
