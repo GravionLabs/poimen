@@ -826,3 +826,84 @@ jobs:
           git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git commit -m "poimen $VERSION"
           git push "https://x-access-token:${GH_TOKEN}@github.com/GravionLabs/homebrew-tap.git" HEAD:main
+
+  # AUR (#2021): after a published stable release, PKGBUILD and .SRCINFO of poimen-bin (scripts/aur-pkgbuild.sh) with
+  # the SHA-256 of the amd64 .deb are pushed to the AUR with AUR_SSH_PRIVATE_KEY; without the secret the push is
+  # skipped with a notice. A beta dispatch is the dry run: it takes its own .deb artifact with the numeric part of
+  # its version and prints the PKGBUILD without pushing. An rc gets no package.
+  aur:
+    name: AUR package
+    needs: [release, prerelease, installers, publish]
+    if: ${{ !cancelled() && ((needs.release.outputs.version != '' && needs.publish.result == 'success') || (needs.prerelease.outputs.channel == 'beta' && needs.installers.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the release's SHA256SUMS and the beta artifact
+    env:
+      STABLE: ${{ needs.release.outputs.version }}
+      BETA: ${{ needs.prerelease.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Test the PKGBUILD script
+        run: bash scripts/aur-pkgbuild.test.sh
+
+      - name: Download the beta installers
+        if: ${{ env.BETA != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installers-x86_64-unknown-linux-gnu
+          path: beta
+
+      - name: Write the PKGBUILD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -n "$STABLE" ]; then
+            # The published release's SHA256SUMS (job checksums) lists the .deb by its bare name.
+            gh release download "v$STABLE" --pattern SHA256SUMS --dir sums --repo "$GITHUB_REPOSITORY"
+            sha="$(awk -v f="poimen_${STABLE}_amd64.deb" '$2 == f { print $1 }' sums/SHA256SUMS)"
+            version="$STABLE"
+          else
+            deb="$(find beta -name '*.deb' -print -quit)"
+            [ -n "$deb" ] || { echo "no .deb in the beta artifact" >&2; exit 1; }
+            sha="$(sha256sum "$deb" | cut -d' ' -f1)"
+            version="${BETA%%-*}"
+          fi
+          [ -n "$sha" ] || { echo "no checksum of the .deb" >&2; exit 1; }
+          bash scripts/aur-pkgbuild.sh "$version" "$sha" "$RUNNER_TEMP/aur-package"
+          cat "$RUNNER_TEMP/aur-package/PKGBUILD"
+
+      # The host key is the ed25519 key of aur.archlinux.org; its fingerprint is published on that site
+      # (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
+      - name: Push to the AUR
+        if: ${{ env.STABLE != '' }}
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo "::notice title=AUR push skipped::The secret AUR_SSH_PRIVATE_KEY is not set, so poimen-bin $STABLE was not pushed to the AUR."
+            exit 0
+          fi
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          (umask 077 && printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$ssh_dir/key")
+          echo "aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN" > "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh_dir/known_hosts"
+          git clone ssh://aur@aur.archlinux.org/poimen-bin.git aur
+          cp "$RUNNER_TEMP/aur-package/PKGBUILD" "$RUNNER_TEMP/aur-package/.SRCINFO" aur/
+          cd aur
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "the AUR already has $STABLE"
+            exit 0
+          fi
+          git diff --cached
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "poimen $STABLE"
+          # The AUR accepts only the branch master.
+          git push origin HEAD:master
