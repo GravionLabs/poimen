@@ -43,12 +43,22 @@ impl Fixture {
     }
 
     fn run(&self, scoping: &Scoping, timeout: Duration) -> Result<(), String> {
+        self.run_at(TerminalPriority::Low, scoping, timeout)
+    }
+
+    fn run_at(
+        &self,
+        priority: TerminalPriority,
+        scoping: &Scoping,
+        timeout: Duration,
+    ) -> Result<(), String> {
         let log = self.path("server.log");
         let target = Target {
             program: &self.host,
             terminal_id: "t1",
             log: &log,
             timeout,
+            priority,
         };
         let start = start_of_nothing(self.path("t1"));
         let mut child = run_binary(&target, scoping, &start, None)?;
@@ -92,6 +102,24 @@ fn a_host_is_started_through_systemd_run_in_a_unit_of_its_own() {
     );
     assert!(args.contains(&format!("--\n{}\n", fixture.host.display())));
     assert_eq!(fixture.read("server.log"), "");
+}
+
+#[test]
+fn the_priority_decides_the_weight_of_the_scope() {
+    for (priority, weighted) in [
+        (TerminalPriority::Low, true),
+        (TerminalPriority::Normal, false),
+    ] {
+        let fixture = Fixture::new();
+        // Records its arguments and fails, so the host starts directly.
+        let scoping = fixture.systemd_run("exit 1");
+        fixture.run_at(priority, &scoping, START_TIMEOUT).unwrap();
+
+        let args = fixture.read("args");
+        for property in ["--property=CPUWeight=20", "--property=IOWeight=20"] {
+            assert_eq!(args.lines().any(|a| a == property), weighted, "{args}");
+        }
+    }
 }
 
 #[test]

@@ -5,7 +5,9 @@
 
 use std::path::Path;
 
-use poimen_core::{budgets, limit_gate, repos, schedules, script_trust, settings, worktree_rule};
+use poimen_core::{
+    budgets, limit_gate, repos, schedules, script_trust, settings, terminal_priority, worktree_rule,
+};
 use serde_json::Value;
 
 use super::{TerminalSources, resolve_with};
@@ -52,6 +54,7 @@ fn read(config: &Value) -> (Vec<String>, Vec<String>) {
         format!("{:?}", limit_gate::signal(config, &mut warnings)),
         format!("{:?}", budgets::from_root(config, &mut warnings)),
         format!("{:?}", settings::hibernate_after_minutes(config)),
+        format!("{:?}", terminal_priority::from_root(config, &mut warnings)),
         format!("{:?}", worktree_rule::from_text(&text)),
         format!(
             "{:?}",
