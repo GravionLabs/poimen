@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.68.3] — 2026-12-18
+
+### Bug Fixes
+- **site**: The video setup takes the newest release whose assets are uploaded (#2192)
+
+
 ## [0.68.2] — 2026-12-18
 
 ### Bug Fixes
@@ -15,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **site**: Home page with the pitch of the README (#2170) (#2180)
 - **site**: Code signing policy on the download and home page (#2187) (#2188)
 - **site**: Guide to build poimen for your organization (#2076) (#2185)
+- Update CHANGELOG.md for v0.68.2 [skip ci]
 
 
 ## [0.68.1] — 2026-12-18
