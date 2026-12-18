@@ -10,7 +10,8 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use poimen_protocol::{CHANNEL, Channel};
 
@@ -19,6 +20,12 @@ use crate::release_download::{Fetch, RELEASES, expected_sum, sha256_hex};
 
 /// The version the release ships and the only one poimen uses.
 pub const PINNED_VERSION: &str = env!("POIMEN_SRT_VERSION");
+
+/// How long `srt --version` may take (an `srt` from npm starts `node`).
+const VERSION_LIMIT: Duration = Duration::from_secs(10);
+
+/// An install directory this old was left by a killed setup: no running one takes that long.
+const STALE_INSTALL: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Where a usable `srt` comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,18 +130,54 @@ pub fn data_dir() -> Option<PathBuf> {
 /// The real [`VersionOf`]: in `/`, so no file of a worktree plays a part, with `search_path` for
 /// an `srt` from npm, which starts `node`.
 pub fn run_version(program: &Path, search_path: &str) -> Result<String, String> {
-    let out = gui_path::command(program)
+    run_version_within(program, search_path, VERSION_LIMIT)
+}
+
+/// [`run_version`] that kills a program still running after `limit`.
+fn run_version_within(
+    program: &Path,
+    search_path: &str,
+    limit: Duration,
+) -> Result<String, String> {
+    let mut child = gui_path::command(program)
         .arg("--version")
         .env("PATH", search_path)
         .current_dir("/")
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        return Err(format!("{}: {why}", out.status));
+    let stdout = read_in_thread(child.stdout.take());
+    let stderr = read_in_thread(child.stderr.take());
+    // The pipes close when the program ends, so they are what is waited on.
+    let deadline = Instant::now() + limit;
+    let left = || deadline.saturating_duration_since(Instant::now());
+    let out = stdout.recv_timeout(left());
+    let err = stderr.recv_timeout(left());
+    let (Ok(out), Ok(err)) = (out, err) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("`--version` did not finish in time".into());
+    };
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        let why = String::from_utf8_lossy(&err).trim().to_owned();
+        return Err(format!("{status}: {why}"));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+fn read_in_thread(pipe: Option<impl io::Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        let _ = tx.send(bytes);
+    });
+    rx
 }
 
 fn check(path: PathBuf, source: Source, version_of: &VersionOf<'_>) -> Result<Srt, Missing> {
@@ -148,7 +191,7 @@ fn check(path: PathBuf, source: Source, version_of: &VersionOf<'_>) -> Result<Sr
     }
 }
 
-/// `<data_dir>/srt/<pinned version>/srt`, else the `srt` on `search_path` when it reports the
+/// `<data_dir>/srt/<pinned version>/srt`, else the first `srt` on `search_path` that reports the
 /// pinned version. When neither is usable, the reason is the download's if there is one.
 pub fn lookup(
     os: &str,
@@ -166,16 +209,21 @@ pub fn lookup(
     if let Some(Ok(srt)) = downloaded {
         return Ok(srt);
     }
+    let mut refused = downloaded.and_then(Result::err);
     // A relative entry would resolve inside whatever directory the caller is in.
-    let absolute = std::env::split_paths(search_path).filter(|d| d.is_absolute());
-    let absolute = std::env::join_paths(absolute).unwrap_or_default();
-    let on_path = gui_path::resolve_program("srt", &absolute.to_string_lossy())
-        .map(|p| check(p, Source::Path, version_of));
-    match (downloaded, on_path) {
-        (_, Some(Ok(srt))) => Ok(srt),
-        (Some(Err(why)), _) | (None, Some(Err(why))) => Err(why),
-        _ => Err(Missing::NotFound),
+    for dir in std::env::split_paths(search_path).filter(|d| d.is_absolute()) {
+        let program = dir.join("srt");
+        if !program.is_file() {
+            continue;
+        }
+        match check(program, Source::Path, version_of) {
+            Ok(srt) => return Ok(srt),
+            Err(why) => {
+                refused.get_or_insert(why);
+            }
+        }
     }
+    Err(refused.unwrap_or(Missing::NotFound))
 }
 
 /// [`lookup`] on this machine: what the server wraps agents with.
@@ -276,11 +324,29 @@ fn install(s: &Setup<'_>, root: &Path, archive: &[u8]) -> Result<PathBuf, String
     let stage = root.join(format!(".install-{}-{nanos}", std::process::id()));
     let failed = |what: &str, e: io::Error| format!("cannot {what} below {}: {e}", root.display());
     std::fs::create_dir_all(root).map_err(|e| failed("create the directory", e))?;
+    remove_stale_installs(root, nanos);
     std::fs::create_dir(&stage).map_err(|e| failed("create a temporary directory", e))?;
     let result = stage_and_move(s, root, &stage, archive);
     // Best effort: what is left is a hidden directory that no lookup reads.
     let _ = std::fs::remove_dir_all(&stage);
     result
+}
+
+/// Removes the `.install-<pid>-<nanos>` directories that killed setups left in `root`.
+fn remove_stale_installs(root: &Path, now_nanos: u128) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let started = name
+            .strip_prefix(".install-")
+            .and_then(|rest| rest.split_once('-'))
+            .and_then(|(_, nanos)| nanos.parse::<u128>().ok());
+        if started.is_some_and(|at| now_nanos.saturating_sub(at) > STALE_INSTALL.as_nanos()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn stage_and_move(
@@ -294,13 +360,14 @@ fn stage_and_move(
     let failed = |what: &str, e: io::Error| format!("cannot {what}: {e}");
     std::fs::write(&file, archive).map_err(|e| failed("write the archive", e))?;
     std::fs::create_dir(&unpacked).map_err(|e| failed("create the unpack directory", e))?;
-    let tar = gui_path::resolve_program("tar", s.search_path).ok_or("tar is not on the PATH")?;
+    let path = gui_path::absolute_entries(s.search_path);
+    let tar = gui_path::resolve_program("tar", &path).ok_or("tar is not on the PATH")?;
     let out = gui_path::command(&tar)
         .arg("-xzf")
         .arg(&file)
         .arg("-C")
         .arg(&unpacked)
-        .env("PATH", s.search_path)
+        .env("PATH", &path)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| failed("run tar", e))?;

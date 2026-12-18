@@ -133,6 +133,7 @@ fn the_platforms_are_those_of_the_release_assets() {
     assert_eq!(platform("windows", "x86_64"), None);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_data_dir_follows_xdg_and_the_channel() {
     let dir = |xdg: Option<&str>, channel| {
@@ -162,6 +163,7 @@ fn the_download_of_the_pinned_version_comes_before_the_path() {
     assert_eq!((srt.path, srt.source), (path, Source::DataDir));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_srt_counts_only_with_the_pinned_version() {
     let f = Fixture::new();
@@ -179,6 +181,7 @@ fn a_path_srt_counts_only_with_the_pinned_version() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn missing_names_why() {
     let f = Fixture::new();
@@ -199,6 +202,7 @@ fn a_relative_path_entry_is_not_searched() {
     assert_eq!(found, Err(Missing::NotFound));
 }
 
+#[cfg(unix)]
 #[test]
 fn setup_downloads_checks_installs_and_removes_other_versions() {
     let f = Fixture::new();
@@ -220,12 +224,9 @@ fn setup_downloads_checks_installs_and_removes_other_versions() {
         ]
     );
     assert_eq!(f.lookup().unwrap().path, target);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&target).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o755);
-    }
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(&target).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
     let entries: Vec<_> = std::fs::read_dir(f.root())
         .unwrap()
         .map(|e| e.unwrap().file_name())
@@ -233,6 +234,7 @@ fn setup_downloads_checks_installs_and_removes_other_versions() {
     assert_eq!(entries, [PINNED_VERSION]);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_broken_download_is_replaced() {
     let f = Fixture::new();
@@ -242,6 +244,7 @@ fn a_broken_download_is_replaced() {
     assert_eq!(f.lookup().unwrap().source, Source::DataDir);
 }
 
+#[cfg(unix)]
 #[test]
 fn setup_with_a_matching_path_srt_downloads_nothing() {
     let f = Fixture::new();
@@ -278,6 +281,7 @@ fn an_asset_missing_from_the_sums_is_not_downloaded() {
     assert_eq!(release.urls.lock().unwrap().len(), 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_download_that_does_not_run_leaves_nothing_and_keeps_the_old_version() {
     for (name, content, why) in [
@@ -296,6 +300,16 @@ fn a_download_that_does_not_run_leaves_nothing_and_keeps_the_old_version() {
         assert!(old.is_file());
         assert_eq!(std::fs::read_dir(f.root()).unwrap().count(), 1);
     }
+}
+
+#[test]
+fn windows_has_no_srt_even_with_one_there() {
+    let f = Fixture::new();
+    f.downloaded(PINNED_VERSION, PINNED_VERSION);
+    f.on_path(PINNED_VERSION);
+    let found = lookup("windows", Some(&f.data()), &f.search_path(), &version_of);
+    assert_eq!(found, Err(Missing::Unsupported));
+    assert!(Missing::Unsupported.reason(false).contains("not available"));
 }
 
 #[test]
@@ -325,4 +339,54 @@ fn a_beta_has_nothing_to_download() {
     .unwrap_err();
     assert!(error.contains("beta"), "{error}");
     assert!(release.urls.lock().unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_later_path_entry_with_the_pinned_version_is_used() {
+    let f = Fixture::new();
+    f.on_path("0.0.1");
+    let later = f.dir.path().join("later");
+    std::fs::create_dir(&later).unwrap();
+    std::fs::write(later.join("srt"), PINNED_VERSION).unwrap();
+    let path = format!("{}:{}", f.search_path(), later.display());
+    let srt = lookup("linux", None, &path, &version_of).unwrap();
+    assert_eq!((srt.path, srt.source), (later.join("srt"), Source::Path));
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_entries_are_dropped_from_the_path_of_tar_and_curl() {
+    assert_eq!(
+        gui_path::absolute_entries("bin:/usr/bin:.::/bin"),
+        "/usr/bin:/bin"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_install_directory_of_a_killed_setup_is_removed_by_the_next() {
+    let f = Fixture::new();
+    let stale = f.root().join(".install-1-0");
+    let running = f.root().join(format!(".install-1-{}", u128::MAX));
+    std::fs::create_dir_all(&stale).unwrap();
+    std::fs::create_dir(&running).unwrap();
+    f.setup(&f.release("srt", PINNED_VERSION)).unwrap();
+    assert!(!stale.exists());
+    assert!(running.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_srt_that_hangs_on_version_is_killed() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let program = f.on_path("#!/bin/sh\nexec tail -f /dev/null\n");
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    let why = run_version_within(
+        &program,
+        &f.search_path(),
+        std::time::Duration::from_millis(100),
+    );
+    assert_eq!(why, Err("`--version` did not finish in time".into()));
 }

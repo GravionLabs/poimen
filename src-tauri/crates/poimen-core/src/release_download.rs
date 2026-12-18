@@ -24,8 +24,8 @@ pub struct Curl;
 
 impl Fetch for Curl {
     fn get(&self, url: &str) -> Result<Vec<u8>, String> {
-        let program = gui_path::resolve_program("curl", &gui_path::child_path())
-            .ok_or("curl is not on the PATH")?;
+        let path = gui_path::absolute_entries(&gui_path::child_path());
+        let program = gui_path::resolve_program("curl", &path).ok_or("curl is not on the PATH")?;
         let out = gui_path::command(&program)
             .args([
                 "--fail",
@@ -43,7 +43,7 @@ impl Fetch for Curl {
                 "--",
                 url,
             ])
-            .env("PATH", gui_path::child_path())
+            .env("PATH", &path)
             .stdin(Stdio::null())
             .output()
             .map_err(|e| e.to_string())?;
