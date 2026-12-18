@@ -1,6 +1,6 @@
 # Runs
 
-The Runs item of the activity bar shows the agent runs of the repositories behind your spaces: deliver loops that work through a milestone, and any other tool that writes agent events. poimen only reads them here; the only runs it writes are those of the [MCP tools](/guide/mcp) `record_run` and `report_done`.
+The Runs item of the activity bar shows the agent runs of the repositories behind your spaces: deliver loops that work through a milestone, and any other tool that writes agent events. poimen only reads them here; the only runs it writes are those of the [MCP tools](/guide/mcp) `record_run` and `report_done`, and the **Sandbox: …** runs of the hosts the [agent sandbox](/guide/sandbox#refused-hosts) refused (experimental), where **Allow this host** adds one to your list.
 
 <Screenshot src="runs-dark.png" light="runs-light.png" alt="The Runs view: a milestone with its progress, the run working on issue 1109 and a gate that needs you" caption="The Runs view: the milestone, the running loop with its current task and what needs you (demo data)." />
 

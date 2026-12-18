@@ -40,7 +40,7 @@ A new space of this repository then gets an agent pane with a test pane on its r
 | `teardown` | A command that runs in a worktree before **Clean up merged tasks** removes it, and from *Project: Run teardown* in the palette |
 | `commands[]` | Palette entries *Project: &lt;name&gt;*: `name` (unique), `command` and `target`. `terminal` opens a tab named after the entry and types the command; `agent` sends the command as a prompt to the space's agent |
 | `presets[]` | Palette entries *Preset: &lt;name&gt;*: a `name` and `panes[]` or `tabs[]` as in `layout`. The preset adds its tabs at the end of the focused space |
-| `tasks` | Task modes of this repository (`modes[]`) and the worktree folder (`worktreeDir`), as `tasks` in your own config. A project mode replaces your mode of the same name |
+| `tasks` | Task modes of this repository (`modes[]`) and the worktree folder (`worktreeDir`), as `tasks` in your own config. A project mode replaces your mode of the same name; its `sandbox` can only make the [sandbox profile](/guide/sandbox) stricter (experimental) |
 | `github.agentActions[]` | [Agent actions](/guide/github#agent-actions) for issues and pull requests, merged by `id` over yours and the built-in ones. `"disabled": true` removes one |
 | `github.leadingLabels[]` | The [level labels](/guide/github#levels-and-label-icons) of this repository, as `github.leadingLabels` in your own config. It replaces your list; needs no trust |
 | `github.labelIcons[]` | Icons and tones of labels, as `github.labelIcons` in your own config. An entry replaces yours of the same label; needs no trust |

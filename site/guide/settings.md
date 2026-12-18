@@ -207,7 +207,7 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 
 ## Machines, trust and the server
 
-<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log of poimen-server, and the hook and MCP state of Claude Code and Copilot CLI" caption="Settings > Backend > Server: the server, and the hooks and MCP entries of your agents (demo data)." />
+<Screenshot src="settings-server-dark.png" light="settings-server-light.png" alt="Settings, Backend, Server: the version, state, socket and log of poimen-server, the switch Run terminals at a low CPU share and the terminal history options" caption="Settings > Backend > Server: the server and its terminal options (demo data)." />
 
 - `machines`: remote machines, an array of `{ "name", "ssh", "reposDir"?, "serverPath"? }`; see [Remote machines](/guide/remote-machines).
   - `name` is required and unique. `ssh` is the target as in `~/.ssh/config` (a `Host` alias or `user@host`, one word, not an option). `reposDir` is where repositories live on the machine, with `{owner}` and `{repo}` (default `~/Source/{owner}/{repo}`). Invalid entries warn and are skipped; the rest loads.
