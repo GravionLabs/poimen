@@ -185,6 +185,21 @@ fn an_issue_gets_the_title_prefix_once_and_the_declared_labels() {
 }
 
 #[test]
+fn a_title_too_long_with_its_prefix_is_refused() {
+    let mut issue = declared(CreateIssue);
+    issue.title_prefix = Some("[ai] ".into());
+    let sink = Local::new(run_of(vec![issue], None));
+    let title = "x".repeat(MAX_TEXT);
+    let result = call(&sink, "create_issue", json!({"title": title}));
+    assert_eq!(result["isError"], true);
+    assert_eq!(
+        result["content"][0]["text"],
+        "title with its prefix is longer than 65536 characters"
+    );
+    assert!(sink.store.borrow_mut().list(None, 0)[0].items.is_empty());
+}
+
+#[test]
 fn labels_outside_allowed_are_refused() {
     let mut labels = declared(AddLabels);
     labels.allowed = vec!["bug".into(), "triage".into()];
