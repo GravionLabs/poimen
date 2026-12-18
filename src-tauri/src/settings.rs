@@ -245,11 +245,11 @@ pub struct Settings {
     pub file_links_open: FileLinksOpen,
     #[serde(flatten)]
     pub runs: runs_setting::RunsSettings,
-    /// `agents.silentAfter`: minutes of `working` without an agent report before the server marks
-    /// the agent silent; `0` is off (default 10, #898).
+    /// `agents.silentAfter`: minutes of silent `working` before a mark; `0` is off (default 10).
     pub silent_after: u64,
     /// `terminalHistory`: whether the server logs terminal output to disk and the limits (#1196).
     pub terminal_history: poimen_core::terminal_history::TerminalHistory,
+    pub low_terminal_priority: bool,
     pub notify: poimen_core::notify::Notify,
     /// The home directory `~` stands for; set by `load` so the frontend can compare spellings.
     pub home: Option<String>,
@@ -308,6 +308,7 @@ impl Default for Settings {
             remove_finished_worktrees: true,
             deliver_enabled: None,
             terminal_history: Default::default(),
+            low_terminal_priority: true,
             pane_editor_placement: Default::default(),
             file_links_open: Default::default(),
             runs: Default::default(),
@@ -333,8 +334,7 @@ pub(crate) fn hex_color(value: &str) -> Option<String> {
         .then(|| format!("#{hex}"))
 }
 
-/// Resolves the settings from the file contents. `read_ghostty` is only called when the
-/// `terminal.ghostty` flag is set.
+/// Resolves the settings file; `read_ghostty` is called only with `terminal.ghostty` set.
 pub fn resolve(json: Option<&str>, read_ghostty: impl FnOnce() -> Option<String>) -> Settings {
     resolve_with(json, &terminal_import::ghostty_only(read_ghostty))
 }

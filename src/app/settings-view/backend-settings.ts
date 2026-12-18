@@ -74,6 +74,7 @@ export interface BackendValues {
   readonly logPath: () => string;
   readonly restartServer: () => void;
   readonly keepHistory: Toggle;
+  readonly lowPriority: Toggle;
   readonly classicRenderer: Toggle;
   readonly keepAwake: Toggle;
   readonly worktreeStarts: Toggle;
@@ -159,6 +160,22 @@ export function backendPages(
           severity: "secondary",
           keywords: ["Restart server"],
           run: values.restartServer,
+        },
+      ],
+    },
+    {
+      id: "terminals",
+      title: "Terminals",
+      items: [
+        {
+          id: "low-priority",
+          kind: "toggle",
+          label: "Run terminals at a low CPU share",
+          description:
+            "Applies to new terminals. It only acts when the machine is busy: then agents and " +
+            "builds in terminals give way to the rest of the desktop.",
+          keywords: ["CPU", "priority", "load"],
+          ...values.lowPriority,
         },
       ],
     },
@@ -412,6 +429,10 @@ export class BackendSettings {
             ...this.settings().terminalHistory,
             enabled,
           })),
+      },
+      lowPriority: {
+        get: () => this.settings().lowTerminalPriority,
+        set: (on) => this.store.setLowTerminalPriority(on),
       },
       classicRenderer: {
         get: () => this.settings().claudeClassicRenderer,
