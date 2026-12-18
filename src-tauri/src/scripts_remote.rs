@@ -223,14 +223,30 @@ pub fn prepare(
     })
 }
 
-/// What the trust dialog shows of the read `read` whose trust is `state`, with its schedule.
-pub fn ask_of(read: &ScriptReadResult, state: ScriptTrust) -> Ask {
-    let script = &read.script;
-    let text = if read.frontmatter.is_empty() {
+/// `argv` under the sandbox profile of the machine's project script, with this computer's
+/// default (ADR 0044).
+pub(crate) fn sandboxed(read: &ScriptReadResult, argv: Vec<String>) -> Result<Vec<String>, String> {
+    let file = Path::new(&read.root).join(&read.script.path);
+    let text = ask_text(read).into_bytes();
+    match agent_scripts::dir::load_bytes(&file, text) {
+        Ok(Ok(script)) => super::run::sandboxed(crate::home_dir().as_deref(), &script, true, argv),
+        _ => Err(format!("{}: the script cannot be read", read.script.name)),
+    }
+}
+
+/// The file of the read, as it was.
+fn ask_text(read: &ScriptReadResult) -> String {
+    if read.frontmatter.is_empty() {
         read.prompt.clone()
     } else {
         format!("---\n{}---\n{}", read.frontmatter, read.prompt)
-    };
+    }
+}
+
+/// What the trust dialog shows of the read `read` whose trust is `state`, with its schedule.
+pub fn ask_of(read: &ScriptReadResult, state: ScriptTrust) -> Ask {
+    let script = &read.script;
+    let text = ask_text(read);
     Ask {
         name: script.name.clone(),
         path: on_machine(&read.root, &script.path),
@@ -323,6 +339,7 @@ pub async fn scripts_remote_run(
         match prepare(&machine, &read, &dir, &trusted_store(), &request)? {
             Prepared::Ask(ask) => Ok(Outcome::Ask(ask)),
             Prepared::Ready { name, argv, trust } => {
+                let argv = sandboxed(&read, argv)?;
                 let schedule_error = if trust {
                     store_trust(&machine, &read, request.schedule)?
                 } else {

@@ -124,6 +124,8 @@ pub struct Schedule {
     pub enabled: bool,
     /// The command of the mode.
     pub command: CommandSpec,
+    /// The sandbox profile of the mode (ADR 0044).
+    pub sandbox: Option<crate::sandbox_profile::Profile>,
 }
 
 /// The schedules of a user config with the limits that hold for all of them.
@@ -331,6 +333,7 @@ fn entry(value: &Value, modes: &TaskModes, home: Option<&Path>) -> Result<Schedu
         precheck,
         enabled,
         command,
+        sandbox: mode.sandbox,
     })
 }
 

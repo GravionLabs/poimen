@@ -177,6 +177,30 @@ pub fn set_claude_classic_renderer(on: bool) -> Result<(), String> {
     save_claude_classic_renderer(&home, on)
 }
 
+/// Returns `text` with `sandbox.profile` and `sandbox.hosts` set, touching nothing else.
+pub fn set_sandbox_text(text: &str, profile: &str, hosts: &[String]) -> Result<String, String> {
+    use poimen_core::settings::set_path_text;
+    let list = serde_json::to_string(hosts).map_err(|e| e.to_string())?;
+    let name = serde_json::json!(profile).to_string();
+    let text = set_path_text(text, &["sandbox", "profile"], &name)?;
+    set_path_text(&text, &["sandbox", "hosts"], &list)
+}
+
+/// Writes only `sandbox` (ADR 0044); an unknown profile or an invalid host is refused.
+#[tauri::command]
+pub fn set_sandbox(profile: String, hosts: Vec<String>) -> Result<(), String> {
+    let mut warnings = Vec::new();
+    let config = serde_json::json!({"sandbox": {"profile": profile, "hosts": hosts}});
+    let checked = poimen_core::sandbox_profile::parse(&config, &mut warnings);
+    if let Some(warning) = warnings.into_iter().next() {
+        return Err(warning);
+    }
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    poimen_core::settings::save_with(&home, |text| {
+        set_sandbox_text(text, checked.profile.name(), &checked.hosts)
+    })
+}
+
 /// Returns `text` with `terminalHistory` set (#1196), touching nothing else.
 pub fn set_terminal_history_text(
     text: &str,

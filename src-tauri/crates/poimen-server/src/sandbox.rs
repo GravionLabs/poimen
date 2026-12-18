@@ -6,38 +6,8 @@ mod srt;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub use poimen_core::sandbox_profile::Profile;
 pub use srt::SrtEngine;
-
-/// What an agent process may do (ADR 0044).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Profile {
-    /// As the user: nothing is wrapped.
-    None,
-    /// Writes in its worktree, temp, its account and the package caches.
-    Worktree,
-    /// As `Worktree`; the network reaches the harness API only.
-    Offline,
-}
-
-impl Profile {
-    /// The profile named `name` in a config; `None` for an unknown name.
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "none" => Some(Profile::None),
-            "worktree" => Some(Profile::Worktree),
-            "offline" => Some(Profile::Offline),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::None => "none",
-            Profile::Worktree => "worktree",
-            Profile::Offline => "offline",
-        }
-    }
-}
 
 /// A process to start under a profile.
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +27,8 @@ pub struct SandboxStart<'a> {
     pub events_dir: Option<&'a Path>,
     /// Further directories the process must write to.
     pub write: &'a [PathBuf],
+    /// The user's own hosts, reached in `worktree`.
+    pub hosts: &'a [String],
 }
 
 /// What to start instead.
@@ -67,6 +39,8 @@ pub struct Wrapped {
     pub env: BTreeMap<String, String>,
     /// The engine's files of this start, removed once the process ended.
     pub files: Vec<PathBuf>,
+    /// What the process runs under.
+    pub profile: Profile,
 }
 
 pub trait SandboxEngine: Send + Sync {
@@ -82,7 +56,10 @@ pub fn wrap(engine: &dyn SandboxEngine, start: &SandboxStart<'_>) -> Result<Wrap
             argv: start.argv.to_vec(),
             ..Wrapped::default()
         }),
-        Profile::Worktree | Profile::Offline => engine.wrap(start),
+        Profile::Worktree | Profile::Offline => engine.wrap(start).map(|wrapped| Wrapped {
+            profile: start.profile,
+            ..wrapped
+        }),
     }
 }
 

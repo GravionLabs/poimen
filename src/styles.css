@@ -349,6 +349,14 @@ app-tab-head .spinner {
   color: var(--status-working);
 }
 
+/* The sandbox profile of an agent (ADR 0044), in the tab head and the space card. */
+.sandbox-mark {
+  flex: none;
+  font-size: var(--h-font-size-xs);
+  line-height: 1.4;
+  opacity: 0.75;
+}
+
 /* Why the worktree of a finished worker stays (#1556). */
 app-tab-head .kept {
   color: var(--status-warning);

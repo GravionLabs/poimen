@@ -165,6 +165,7 @@ describe("parseSettings", () => {
       explorerShowHidden: false,
       claudeClassicRenderer: false,
       keepAwake: false,
+      sandbox: { profile: "none", hosts: [] },
       githubHosts: [],
       removeFinishedWorktrees: true,
       deliverEnabled: null,
@@ -237,6 +238,10 @@ describe("parseSettings", () => {
     expect(parseSettings({ removeFinishedWorktrees: false }).removeFinishedWorktrees).toBe(false);
     expect(parseSettings({ keepAwake: true }).keepAwake).toBe(true);
     expect(parseSettings({ keepAwake: "yes" }).keepAwake).toBe(false);
+    expect(parseSettings({}).sandbox).toEqual({ profile: "none", hosts: [] });
+    const sandbox = { profile: "offline", hosts: ["ghes.example.com"] };
+    expect(parseSettings({ sandbox }).sandbox).toEqual(sandbox);
+    expect(parseSettings({ sandbox: { profile: "strict" } }).sandbox.profile).toBe("none");
   });
 
   it("reads the cloud run interval, at least 30 s, else the default of 60", () => {

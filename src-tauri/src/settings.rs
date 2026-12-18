@@ -73,7 +73,7 @@ impl Serialize for SoundSetting {
 
 #[path = "settings_explorer.rs"]
 mod explorer;
-use explorer::resolve_explorer;
+use explorer::{is_root_path, is_windows_absolute, resolve_explorer};
 #[path = "settings_file_links.rs"]
 mod file_links;
 #[path = "settings_legacy.rs"]
@@ -204,6 +204,8 @@ pub struct Settings {
     pub trusted_projects: BTreeMap<String, String>,
     /// The task modes (`tasks`); the default is one `agent` mode.
     pub tasks: crate::tasks::TaskModes,
+    /// `sandbox`: the default profile of agent processes and the user's own hosts (ADR 0044).
+    pub sandbox: poimen_core::sandbox_profile::Settings,
     /// The agent harnesses (`harnesses`); the defaults are `claude` and `copilot`.
     pub harnesses: Vec<crate::harness::Harness>,
     /// The accounts per agent (`accounts`, ADR 0031, #1351): a name and a directory, never a token.
@@ -290,6 +292,7 @@ impl Default for Settings {
             space_templates: Vec::new(),
             trusted_projects: BTreeMap::new(),
             tasks: crate::tasks::TaskModes::default(),
+            sandbox: Default::default(),
             harnesses: crate::harness::default_harnesses(),
             accounts: Vec::new(),
             agent_actions: Vec::new(),
@@ -424,6 +427,7 @@ pub fn resolve_with(json: Option<&str>, sources: &dyn TerminalSources) -> Settin
         s.space_templates = parse_space_templates(value, &mut s.warnings);
     }
     resolve_layout_names(&root, &mut s);
+    s.sandbox = poimen_core::sandbox_profile::parse(&root, &mut s.warnings);
     if let Some(value) = root.get("tasks") {
         crate::schedules::resolve_tasks(value, &mut s);
     }
@@ -658,21 +662,6 @@ pub fn set_space_templates_text(text: &str, templates: &Value) -> Result<String,
         return Err(format!("spaceTemplates: {}", warnings.join("; ")));
     }
     set_key_text(text, "spaceTemplates", &templates.to_string())
-}
-
-/// A Windows absolute path: drive letter, colon, separator (`C:\x`, `c:/x`).
-fn is_windows_absolute(path: &str) -> bool {
-    let b = path.as_bytes();
-    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
-}
-
-/// An explorer root as stored: absolute (`/srv`, `C:\x`, `C:/x`), `~`, or below it (`~/x`, `~\x`).
-fn is_root_path(path: &str) -> bool {
-    path == "~"
-        || path.starts_with("~/")
-        || path.starts_with("~\\")
-        || path.starts_with('/')
-        || is_windows_absolute(path)
 }
 
 /// Writes a path below `home` as `~` or `~/…`; other paths stay as they are. With a Windows home

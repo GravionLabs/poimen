@@ -118,6 +118,8 @@ export interface Settings {
   githubHosts: string[];
   /** `agents.keepAwake`: the server keeps the machine awake while an agent works (#987). */
   keepAwake: boolean;
+  /** `sandbox`: the default profile of agents and the user's own hosts (ADR 0044). */
+  sandbox: SandboxSettings;
   /** Lines of scrollback xterm.js keeps (`terminal.scrollback`). */
   scrollback: number;
   /** `spaces.layout`: the pane layout of a new space; `null` uses the built-in default. */
@@ -207,6 +209,22 @@ export function nextTheme(theme: ThemeSetting): ThemeSetting {
   return theme === "system" ? "light" : theme === "light" ? "dark" : "system";
 }
 
+export const SANDBOX_PROFILES = ["none", "worktree", "offline"] as const;
+export type SandboxProfile = (typeof SANDBOX_PROFILES)[number];
+
+export interface SandboxSettings {
+  profile: SandboxProfile;
+  hosts: string[];
+}
+
+function parseSandbox(value: unknown): SandboxSettings {
+  const r = value as Partial<SandboxSettings> | null | undefined;
+  return {
+    profile: SANDBOX_PROFILES.find((p) => p === r?.profile) ?? "none",
+    hosts: Array.isArray(r?.hosts) ? r.hosts.filter((h) => typeof h === "string") : [],
+  };
+}
+
 /** Whether the app runs on Windows (the webview reports `Win32`). */
 export function isWindows(): boolean {
   return typeof navigator !== "undefined" && /Win/i.test(navigator.platform);
@@ -258,6 +276,7 @@ export const DEFAULT_SETTINGS: Settings = {
   explorerShowHidden: false,
   claudeClassicRenderer: false,
   keepAwake: false,
+  sandbox: { profile: "none", hosts: [] },
   githubHosts: [],
   removeFinishedWorktrees: true,
   deliverEnabled: null,
@@ -351,6 +370,7 @@ export function parseSettings(raw: unknown): Settings {
     explorerShowHidden: r["explorerShowHidden"] === true,
     claudeClassicRenderer: r["claudeClassicRenderer"] === true,
     keepAwake: r["keepAwake"] === true,
+    sandbox: parseSandbox(r["sandbox"]),
     githubHosts: Array.isArray(r["githubHosts"])
       ? r["githubHosts"].filter((h): h is string => typeof h === "string")
       : [],
@@ -510,6 +530,14 @@ export class SettingsStore {
   async setGithubHosts(githubHosts: string[]): Promise<void> {
     await this.write({ githubHosts }, "the GitHub hosts", "set_github_hosts", {
       hosts: githubHosts,
+    });
+  }
+
+  /** Writes `sandbox` of config.json; the backend refuses an invalid host name. */
+  async setSandbox(sandbox: SandboxSettings): Promise<boolean> {
+    return this.write({ sandbox }, "the sandbox settings", "set_sandbox", {
+      profile: sandbox.profile,
+      hosts: sandbox.hosts,
     });
   }
 

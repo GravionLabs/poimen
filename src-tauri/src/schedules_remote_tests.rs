@@ -534,3 +534,17 @@ fn only_the_scripts_of_the_asked_machine_are_registered_ones() {
         [("/r".to_owned(), "b.md".to_owned())]
     );
 }
+
+#[test]
+fn a_scheduled_run_of_a_sandboxed_script_starts_under_its_profile() {
+    let machine = Machine {
+        read: Ok(script_read(HASH, &format!("{TRIGGERS}sandbox: worktree\n"))),
+        ..Machine::new()
+    };
+    start(&machine, &due(), HASH).unwrap();
+    let argv = machine.started.borrow()[0].2.join(" ");
+    assert!(
+        argv.contains("sandbox-run") && argv.contains("--triggered"),
+        "{argv}"
+    );
+}

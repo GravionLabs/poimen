@@ -150,7 +150,23 @@ pub fn command_line_with_env(
     args: &[String],
     kind: ShellKind,
 ) -> Option<String> {
-    let line = command_line(program, args, kind)?;
+    command_line_under(env, "", program, args, kind)
+}
+
+/// [`command_line_with_env`] with `under` in front of the program: the `sandbox-run` line of a
+/// profile ([`poimen_core::sandbox_profile::line_prefix`], ADR 0044), empty for none. `None`
+/// also for a shell that cannot run it, so nothing starts unsandboxed instead.
+pub fn command_line_under(
+    env: &BTreeMap<String, String>,
+    under: &str,
+    program: &str,
+    args: &[String],
+    kind: ShellKind,
+) -> Option<String> {
+    if !under.is_empty() && kind != ShellKind::Posix {
+        return None;
+    }
+    let line = format!("{under}{}", command_line(program, args, kind)?);
     if env.is_empty() {
         return Some(line);
     }
@@ -297,6 +313,19 @@ impl Client {
         args: &[String],
         timeout: Duration,
     ) -> Result<AgentInfo, AgentError> {
+        self.start_agent_under(terminal_id, env, "", program, args, timeout)
+    }
+
+    /// [`Client::start_agent_in`] with the agent under a sandbox ([`command_line_under`]).
+    pub fn start_agent_under(
+        &self,
+        terminal_id: &str,
+        env: &BTreeMap<String, String>,
+        under: &str,
+        program: &str,
+        args: &[String],
+        timeout: Duration,
+    ) -> Result<AgentInfo, AgentError> {
         let terminal = self.find_terminal(terminal_id)?;
         if terminal.agent.is_some() {
             return Err(AgentError::AlreadyRunning);
@@ -305,8 +334,8 @@ impl Client {
             .program
             .as_deref()
             .map_or(ShellKind::Posix, ShellKind::of);
-        let line =
-            command_line_with_env(env, program, args, kind).ok_or(AgentError::UnsupportedShell)?;
+        let line = command_line_under(env, under, program, args, kind)
+            .ok_or(AgentError::UnsupportedShell)?;
         self.input(terminal_id, &format!("{line}\r"))?;
         let deadline = Instant::now() + timeout;
         loop {
@@ -344,6 +373,18 @@ impl Client {
         program: &str,
         args: &[String],
     ) -> Result<(), AgentError> {
+        self.start_unreported_under(terminal_id, env, "", program, args)
+    }
+
+    /// [`Client::start_unreported_in`] with the agent under a sandbox ([`command_line_under`]).
+    pub fn start_unreported_under(
+        &self,
+        terminal_id: &str,
+        env: &BTreeMap<String, String>,
+        under: &str,
+        program: &str,
+        args: &[String],
+    ) -> Result<(), AgentError> {
         let terminal = self.find_terminal(terminal_id)?;
         if terminal.agent.is_some() {
             return Err(AgentError::AlreadyRunning);
@@ -352,8 +393,8 @@ impl Client {
             .program
             .as_deref()
             .map_or(ShellKind::Posix, ShellKind::of);
-        let line =
-            command_line_with_env(env, program, args, kind).ok_or(AgentError::UnsupportedShell)?;
+        let line = command_line_under(env, under, program, args, kind)
+            .ok_or(AgentError::UnsupportedShell)?;
         self.input(terminal_id, &format!("{line}\r"))?;
         Ok(())
     }

@@ -358,6 +358,7 @@ fn start(side: &dyn MachineSide, due: &Due, sha256: &str) -> Result<String, Stri
         .as_deref()
         .ok_or_else(|| format!("agent-scripts was not found on {}", due.machine))?;
     let argv = triggered_argv(runner, &due.root, &due.path, sha256);
+    let argv = crate::scripts::remote::sandboxed(&read, argv)?;
     side.start(&space, &due.root, &read.script.name, &argv)
 }
 

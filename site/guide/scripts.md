@@ -2,6 +2,8 @@
 
 An agent script is a Markdown file that describes one headless agent run: the harness and model, the tools it may use, its inputs, where the output goes and a timeout in the frontmatter, and the prompt below.
 
+The frontmatter may name `sandbox: none`, `worktree` or `offline` (experimental), the [sandbox profile](/guide/sandbox) of the run. A script of a repository only makes your default profile stricter; a script of your own replaces it.
+
 ## The Scripts tab
 
 *Scripts* in the activity bar lists the scripts of the focused space and your own:

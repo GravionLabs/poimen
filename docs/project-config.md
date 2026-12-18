@@ -61,6 +61,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   other value is a warning and counts as `"start"`.
 - `teardown`: a command. It runs in the worktree through your shell (`$SHELL -lc`; on Windows `pwsh`, else `powershell.exe`, with `-NoProfile -Command`) before "Clean up merged tasks" removes a worktree (and before "Clean up task…" removes the worktrees of a multi-repo task, where a failing teardown keeps the whole task), and from the palette entry "Project: Run teardown" (in the directory of the focused space). Timeout 5 minutes, output capped at 1 MB. A failing or timed-out teardown stops the removal of that worktree and shows its output; it does not run when a space closes. In an untrusted project it does not run; the cleanup then asks whether to remove without it.
 - `tasks`: task modes of this repository, same schema as `tasks` in the user `config.json`
+  A mode may name `sandbox` (`none`, `worktree` or `offline`, ADR 0044, experimental); here it only makes the profile of your settings or your mode stricter.
   (`modes[]`, `worktreeDir`). They merge by `name` over the user's modes (a project mode replaces
   the user's mode of the same name, new ones are added) and `worktreeDir` (default `.worktrees`,
   see "Worktree folder" in the spaces guide; a tool that scans from the repository root without ignore

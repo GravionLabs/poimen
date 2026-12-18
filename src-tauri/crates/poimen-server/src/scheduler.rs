@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use poimen_core::sandbox_profile;
 use poimen_core::schedules::{self, GRACE_MS, Schedule, Schedules};
 use poimen_core::settings::config_path;
 use poimen_core::tasks::{self, Cmd, CommandSpec, TaskVars};
@@ -42,7 +43,7 @@ use scripts::Registrations;
 pub(crate) use scripts::ScriptRegistration;
 
 use crate::{
-    ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal,
+    ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal_as,
     type_commands,
 };
 
@@ -567,12 +568,27 @@ impl Shared {
         let now = self.clock_ms();
         // Read before the lock: the first read asks the login shell.
         let path = gui_path::child_path();
+        let settings = sandbox_profile::settings_of_home(self.home.as_deref());
+        let profile = sandbox_profile::resolve(settings.profile, s.sandbox, None);
+        let program = command
+            .first()
+            .map_or(String::new(), |c| pty::program_name(c));
+        let sandboxed = (profile != sandbox_profile::Profile::None).then(|| {
+            let run = sandboxing::Run {
+                cwd: &s.dir,
+                harness: &program,
+                label: &s.key,
+                hosts: &settings.hosts,
+                event: None,
+            };
+            self.wrap_run(profile, &command, &path, &run)
+        });
         // Held until the run is recorded, so its exit cannot come first.
         let mut inner = lock(&self.inner);
         if inner.schedules.halted {
             return Err("the server is shutting down".into());
         }
-        let terminal = spawn_terminal(
+        let terminal = spawn_terminal_as(
             self,
             &mut inner,
             TerminalCreate {
@@ -583,8 +599,11 @@ impl Shared {
                 env: [("PATH".to_owned(), path)].into(),
                 ..TerminalCreate::default()
             },
+            sandboxed.as_ref(),
         )
         .map_err(|(_, message)| message)?;
+        let files = sandboxed.map(|w| w.files).unwrap_or_default();
+        inner.schedules.sandboxes.keep(&terminal.id, files);
         inner.schedules.starting.remove(&s.key);
         let state = &mut inner.schedules;
         if let Some(entry) = state.entries.get_mut(&s.key) {

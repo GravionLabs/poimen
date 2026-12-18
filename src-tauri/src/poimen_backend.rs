@@ -27,7 +27,7 @@ use crate::backend::{
     StreamRequest,
 };
 use answers::{applied, laid_out, trust_answer};
-use snapshot_terminal::{number, snapshot_terminal, tabs_of};
+use snapshot_terminal::{default_name, number, snapshot_terminal, tabs_of};
 use stream_closed::{closed_silently, controller_held, history_ended, lost};
 use streams::Stream;
 mod agent_start;
@@ -291,15 +291,6 @@ fn snap_status(status: AgentStatus) -> snap::AgentStatus {
     }
 }
 
-/// The name of a terminal without a label: the last segment of its directory.
-fn default_name(cwd: &str) -> String {
-    cwd.trim_end_matches('/')
-        .rsplit('/')
-        .find(|s| !s.is_empty())
-        .unwrap_or("terminal")
-        .to_owned()
-}
-
 /// The trust question of the server, for the dialog.
 /// A stream record for an event of an attached connection; `None` for events that are not
 /// stream records. `Closed` is always the last one.
@@ -561,8 +552,9 @@ impl Backend for PoimenBackend {
         name: Option<&str>,
         args: &[String],
         account: Option<&crate::backend::AccountChoice>,
+        under: &str,
     ) -> Result<(), String> {
-        agent_start::start(self, terminal_id, kind, args, account)?;
+        agent_start::start(self, terminal_id, kind, args, account, under)?;
         match name.map(str::trim).filter(|n| !n.is_empty()) {
             Some(name) => self.agent_rename(terminal_id, Some(name)),
             None => Ok(()),
@@ -2100,7 +2092,9 @@ mod tests {
     #[test]
     fn a_prompt_to_an_agent_started_without_hooks_is_typed() {
         let (backend, log, _dir) = agent_backend("prompt-unreported", None);
-        backend.agent_start("t1", "aider", None, &[], None).unwrap();
+        backend
+            .agent_start("t1", "aider", None, &[], None, "")
+            .unwrap();
         lock(&log).clear();
         let outcome = backend.agent_prompt("t1", "hi");
         assert!(
@@ -2124,7 +2118,7 @@ mod tests {
     fn starting_in_a_terminal_that_has_an_agent_is_refused_untouched() {
         let (backend, log, _dir) = agent_backend("start-busy", Some("idle"));
         let err = backend
-            .agent_start("t1", "claude", None, &[], None)
+            .agent_start("t1", "claude", None, &[], None, "")
             .unwrap_err();
         assert!(err.contains("already has an agent"));
         assert!(!typed(&log));

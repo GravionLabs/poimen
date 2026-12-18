@@ -5,6 +5,7 @@
 
 use std::process::ExitCode;
 
+mod sandbox_run;
 mod script_run;
 
 use poimen_server::{
@@ -20,6 +21,8 @@ usage:
   poimen-server report tokens|clear|agent|limits
   poimen-server script-run <file> --expect-sha256=<hash> --dir=<dir> [--event-file=<file>] [--run=<id>] [--input=<k>=<v>]
                                      run a gh-aw workflow on an issue or pull request
+  poimen-server sandbox-run --profile=worktree|offline --harness=<id> [--allow-host=<host>] -- <program> [args]
+                                     run an agent in a sandbox (ADR 0044)
   poimen-server safe-outputs --run=<id> --dir=<dir> --socket=<path>
                                      the MCP server of a run's safe outputs (started by script-run)
   poimen-server hook claude
@@ -47,7 +50,9 @@ fn mode(args: &[String]) -> Mode {
         Some("--version") => Mode::Version,
         Some("--help" | "-h") => Mode::Help,
         Some("stdio") if args.len() == 1 => Mode::Stdio,
-        Some("hook" | "report" | "integration" | "script-run" | "safe-outputs") => Mode::Subcommand,
+        Some("hook" | "report" | "integration" | "script-run" | "safe-outputs" | "sandbox-run") => {
+            Mode::Subcommand
+        }
         Some(_) => Mode::Unknown,
     }
 }
@@ -105,6 +110,7 @@ fn subcommand(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("script-run") => ExitCode::from(script_run::run(&args[1..])),
+        Some("sandbox-run") => ExitCode::from(sandbox_run::run(&args[1..])),
         Some("safe-outputs") => ExitCode::from(safe_outputs::run(&args[1..])),
         Some("report") => ExitCode::from(report::run(
             &args[1..],
@@ -196,6 +202,7 @@ mod tests {
             "integration",
             "script-run",
             "safe-outputs",
+            "sandbox-run",
         ] {
             assert_eq!(mode(&args(&[sub, "x"])), Mode::Subcommand, "{sub}");
         }

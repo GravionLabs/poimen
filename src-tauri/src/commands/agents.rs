@@ -2,7 +2,7 @@
 
 use tauri::State;
 
-use poimen_core::{agent_actions, git, trust};
+use poimen_core::{agent_actions, git, sandbox_profile, trust};
 
 use crate::commands::settings::get_settings;
 use crate::{Shared, SharedMachines, on_routed};
@@ -19,11 +19,13 @@ pub(crate) async fn agent_start(
     args: Vec<String>,
     account: Option<crate::backend::AccountChoice>,
 ) -> Result<(), String> {
+    let sandbox = get_settings().sandbox;
+    let under = sandbox_profile::line_prefix(sandbox.profile, &kind, &sandbox.hosts);
     on_routed(
         backend.inner(),
         machines.inner(),
         &terminal_id,
-        move |b, id| b.agent_start(id, &kind, name.as_deref(), &args, account.as_ref()),
+        move |b, id| b.agent_start(id, &kind, name.as_deref(), &args, account.as_ref(), &under),
     )
     .await
 }
