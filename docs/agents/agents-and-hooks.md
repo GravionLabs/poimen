@@ -17,3 +17,4 @@ Read the topic file before you touch its topic.
 Read the ADRs that bind your change before you make it; the topic files name those of one topic.
 
 - [ADR 0042](../adr/0042-own-backend-one-poimen-binary-and-built-in-github-views-and-harnesses.md): GitHub views and agent harnesses native in poimen, no herdr plugins.
+- [ADR 0044](../adr/0044-sandbox-profiles-for-agent-processes.md): sandbox profiles (`none`, `worktree`, `offline`) for agent processes through `srt`.
