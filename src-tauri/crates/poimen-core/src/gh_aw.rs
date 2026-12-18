@@ -25,6 +25,10 @@ pub const SAFE_OUTPUTS_COLLECTED: &str =
 /// Said of a workflow with a schedule of a remote machine (#1890).
 pub const SCHEDULE_LOCAL_ONLY: &str = "on.schedule: scheduled only for a space of this machine";
 
+/// Said of a workflow with event triggers of a remote machine (#2193).
+pub const EVENTS_LOCAL_ONLY: &str =
+    "on: events of GitHub start runs only for a space of this machine";
+
 /// Why a run of a workflow that reads the issue or pull request does not start.
 pub const NEEDS_EVENT: &str = "reads ${{ github.* }} and runs only on an issue or pull request";
 

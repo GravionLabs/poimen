@@ -3,8 +3,8 @@
 //! event of a run or an MCP server, its library has; the app starts this in a pane where it starts
 //! the runner otherwise. Output and exit codes are the runner's (ADR 0019). The safe outputs of
 //! the run go to the MCP server `poimen-server safe-outputs` (#1889). The scheduler starts it with
-//! `--triggered` for a workflow with `safe-outputs` (#2200): the limits of a triggered run, and
-//! that one server.
+//! `--triggered` for a workflow with `safe-outputs` (#2200) and for an event of GitHub (#2193):
+//! the limits of a triggered run, and the safe-output server for a workflow with `safe-outputs`.
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};

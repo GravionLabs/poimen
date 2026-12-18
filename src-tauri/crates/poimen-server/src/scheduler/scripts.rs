@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 use agent_scripts::{dir, expand, format, harness};
+use poimen_core::gh_aw_events::{self, EventTrigger};
 use poimen_core::gh_aw_schedule;
+use poimen_core::github::repo_of;
 use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{Schedules, Timing, script_path};
 use poimen_core::script_trust::TrustedScripts;
@@ -49,6 +51,12 @@ pub(crate) struct ScriptRegistration {
     /// The GitHub triggers of a bot as of that read, each with its position (#1843).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) github: Vec<super::github::StoredGithub>,
+    /// The position of the event triggers of a gh-aw workflow that is switched on (#2193).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) events: Option<super::events::StoredEvents>,
+    /// The last event that fired a trigger, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_trigger: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last: Option<ScheduleResult>,
     /// The triggered runs, newest last.
@@ -147,6 +155,7 @@ pub(super) fn register(shared: &Shared, params: ScheduleRegister) -> ApiResult {
             triggers: Vec::new(),
             // Nothing from before the new consent starts a run.
             github: Vec::new(),
+            events: None,
             ..kept
         },
     );
@@ -229,12 +238,6 @@ pub(super) fn script_reason(script: &format::Script) -> Option<String> {
             "the input {name} is required and has no default; nobody gives it to a scheduled run"
         ));
     }
-    if expand::placeholders(&script.prompt)
-        .iter()
-        .any(|p| expand::EVENT_EXPRESSIONS.contains(p))
-    {
-        return Some(poimen_core::gh_aw::NEEDS_EVENT.to_owned());
-    }
     let output = script.output.path.as_deref().unwrap_or_default();
     if let Some(used) = expand::placeholders(&script.prompt)
         .into_iter()
@@ -256,10 +259,20 @@ pub(super) fn script_reason(script: &format::Script) -> Option<String> {
     }
 }
 
-/// A trigger of a script: a schedule, or a GitHub trigger of a bot (#1842) or why it is none.
+/// Why a schedule or a bot's trigger does not run a script: it has no issue or pull request.
+pub(super) fn event_reason(script: &format::Script) -> Option<String> {
+    expand::placeholders(&script.prompt)
+        .iter()
+        .any(|p| expand::EVENT_EXPRESSIONS.contains(p))
+        .then(|| poimen_core::gh_aw::NEEDS_EVENT.to_owned())
+}
+
+/// A trigger of a script: a schedule, a GitHub trigger of a bot (#1842) or an event of a gh-aw
+/// workflow (#2193), or why it is none.
 pub(super) enum AnyTrigger {
     Cron(Box<Trigger>),
     Github(Result<GithubTrigger, String>),
+    Event(Result<EventTrigger, String>),
 }
 
 /// The triggers of `script` in their order.
@@ -271,6 +284,12 @@ pub(super) fn triggers(script: &format::Script) -> Vec<AnyTrigger> {
         .map(|(i, value)| {
             // The YAML value of `agent-scripts`, read as JSON.
             let value = serde_json::to_value(value).unwrap_or(Value::Null);
+            let event = (script.kind == format::Kind::GhAw)
+                .then(|| gh_aw_events::parse(i, &value))
+                .flatten();
+            if let Some(event) = event {
+                return AnyTrigger::Event(event);
+            }
             match github_triggers::parse(i, &value) {
                 Some(github) => AnyTrigger::Github(github),
                 None => AnyTrigger::Cron(Box::new(trigger(i, &value))),
@@ -301,6 +320,39 @@ fn github_info(
     } else {
         Some(github_triggers::BOTS_ONLY.to_owned())
     };
+    let text = trigger.text();
+    ScheduleInfo {
+        key: format!("{}|github|{text}", base.key),
+        github: Some(text),
+        reason,
+        ..base
+    }
+}
+
+/// The entry of an event trigger of a gh-aw workflow; as `github_info`.
+fn event_info(
+    reg: &ScriptRegistration,
+    blocked: Option<&String>,
+    trigger: Result<EventTrigger, String>,
+    base: ScheduleInfo,
+) -> ScheduleInfo {
+    let trigger = match trigger {
+        Ok(trigger) => trigger,
+        Err(e) => {
+            return ScheduleInfo {
+                key: format!("{}|github|{e}", base.key),
+                github: Some("an event of GitHub".to_owned()),
+                reason: Some(e),
+                ..base
+            };
+        }
+    };
+    let reason = blocked.cloned().or_else(|| match &reg.events {
+        Some(events) => events.error(),
+        None => repo_of(Path::new(&reg.root))
+            .is_none()
+            .then(|| "the repository has no GitHub remote".to_owned()),
+    });
     let text = trigger.text();
     ScheduleInfo {
         key: format!("{}|github|{text}", base.key),
@@ -346,6 +398,7 @@ pub(super) fn infos(
     // run once.
     if let Some(first) = out.first_mut() {
         first.runs = reg.runs.clone();
+        first.triggered_by = reg.last_trigger.clone();
     }
     out
 }
@@ -368,16 +421,23 @@ fn infos_of(
     }
     let blocked = script_reason(&script);
     let after = reg.handled_ms.max(now);
+    let needs_event = event_reason(&script);
     triggers(&script)
         .into_iter()
         .map(|t| {
             let t = match t {
                 AnyTrigger::Cron(t) => t,
                 AnyTrigger::Github(t) => {
-                    return github_info(reg, blocked.as_ref(), t, info("", "", None, None));
+                    let blocked = blocked.as_ref().or(needs_event.as_ref());
+                    return github_info(reg, blocked, t, info("", "", None, None));
+                }
+                AnyTrigger::Event(t) => {
+                    return event_info(reg, blocked.as_ref(), t, info("", "", None, None));
                 }
             };
-            let reason = blocked.clone().or_else(|| t.timing.as_ref().err().cloned());
+            let reason = (blocked.clone())
+                .or_else(|| needs_event.clone())
+                .or_else(|| t.timing.as_ref().err().cloned());
             let next_ms = match &t.timing {
                 Ok(timing) if enabled && !config.paused && reason.is_none() => {
                     timing.next_after(after)
@@ -436,7 +496,9 @@ pub(super) fn read(
         }
         Ok(Ok(mut script)) => {
             if script.kind == format::Kind::GhAw {
-                script.triggers = gh_aw_schedule::of(script.extra.get("on"), &script.file);
+                let on = script.extra.get("on");
+                script.triggers = gh_aw_schedule::of(on, &script.file);
+                script.triggers.extend(gh_aw_events::of(on, &script.file));
             }
             Ok(script)
         }

@@ -297,7 +297,10 @@ Without a consented GitHub trigger `gh` is never called.
 The first poll only records the newest event.
 A missing `gh`, no login, no network or a rate limit starts nothing and lengthens the wait.
 
-**Excluded:** webhooks (they need an open port or a hosted relay), a file watch (a bot writes into its own home) and comment events (anyone who can comment could start an agent at will).
+**Excluded:** webhooks (they need an open port or a hosted relay), a file watch (a bot writes into its own home) and, for scripts and bots, comment events (anyone who can comment could start an agent at will).
+
+**Event triggers of gh-aw workflows** (`slash_command`, `label_command`, `issues`, `pull_request`) are polled the same way, comments included, while the user has switched the workflow on.
+Only an event whose author or actor (for an assignment the assigner) is no bot and has write access to the repository starts a run; `on.roles` narrows that, never widens it.
 
 ### Limits and consent
 

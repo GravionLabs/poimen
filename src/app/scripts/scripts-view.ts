@@ -87,6 +87,8 @@ export interface ScriptScheduleView {
   sandbox?: string | null;
   /** The GitHub triggers that do not run, beside a schedule that does (#1842). */
   github: readonly string[];
+  /** The last event that fired a trigger of a gh-aw workflow (#2193). */
+  triggeredBy?: string | null;
   /** The tools a triggered run drops, named. */
   dropped: string | null;
 }
@@ -468,6 +470,7 @@ export class ScriptsView {
       },
       reason,
       github: row.githubReason ? [row.githubReason] : view.github,
+      triggeredBy: state?.triggeredBy ? `Last trigger: ${state.triggeredBy}` : null,
       dropped,
     };
   }

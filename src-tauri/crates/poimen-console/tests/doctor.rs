@@ -11,6 +11,7 @@ use poimen_client::Client;
 use poimen_console::doctor::bundle;
 use poimen_console::doctor::collect::{Env, Runner, collect};
 use poimen_console::doctor::{self, Inputs, Status};
+use poimen_core::sandbox_runtime::PINNED_VERSION;
 use poimen_server::{Config, PtyHost, Server};
 
 struct Fixture {
@@ -81,6 +82,7 @@ impl Runner for Fake {
         match program.file_name().and_then(|n| n.to_str()) {
             Some("bwrap") => return Ok(format!("bubblewrap {}\n", self.bwrap)),
             // The test run of the sandbox, with the settings poimen uses on Linux.
+            Some("srt") if args == ["--version"] => return Ok(format!("{PINNED_VERSION}\n")),
             Some("srt") => {
                 let ["--settings", settings, "-c", "true"] = args else {
                     return Err(format!("unexpected {args:?}"));
@@ -132,6 +134,7 @@ fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inpu
         path: bin.display().to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         os,
+        data_dir: Some(f.dir.join("data")),
     };
     collect(&env, fake)
 }
@@ -309,4 +312,25 @@ fn macos_needs_only_srt_and_windows_has_no_sandbox_checks() {
     );
     let i = inputs_on(&f, "windows", &["srt"], &fake("installed"));
     assert!(sandbox_checks(&doctor::report(&i, true)).is_empty());
+}
+
+#[test]
+fn a_missing_srt_names_the_setup_command_and_the_one_it_installed_counts() {
+    let f = fixture("sandbox-srt", false);
+    let r = doctor::report(&inputs_on(&f, "macos", &["git"], &fake("installed")), true);
+    let srt = r.checks.iter().find(|c| c.id == "sandbox-srt").unwrap();
+    assert_eq!(srt.status, Status::Warning);
+    assert!(
+        srt.detail.contains("poimen sandbox setup"),
+        "{}",
+        srt.detail
+    );
+
+    let dir = f.dir.join("data").join("srt").join(PINNED_VERSION);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("srt"), "").unwrap();
+    let r = doctor::report(&inputs_on(&f, "macos", &["git"], &fake("installed")), true);
+    let srt = r.checks.iter().find(|c| c.id == "sandbox-srt").unwrap();
+    assert_eq!(srt.status, Status::Ok, "{}", srt.detail);
+    assert!(srt.detail.contains("installed by poimen"), "{}", srt.detail);
 }

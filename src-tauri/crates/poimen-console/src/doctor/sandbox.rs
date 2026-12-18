@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use poimen_core::gui_path;
+use poimen_core::sandbox_runtime::{self, Missing, PINNED_VERSION, Source, Srt};
 
 use super::collect::Runner;
 use super::{Check, Status, check, is_older};
@@ -20,10 +21,10 @@ pub enum Probe {
     /// No sandbox on this system: no checks.
     Unsupported,
     Macos {
-        srt: bool,
+        srt: Result<Srt, Missing>,
     },
     Linux {
-        srt: bool,
+        srt: Result<Srt, Missing>,
         /// `None`: not on `PATH`; else the version `bwrap --version` printed, or why it failed.
         bwrap: Option<Result<String, String>>,
         socat: bool,
@@ -33,12 +34,17 @@ pub enum Probe {
     },
 }
 
-/// Looks for the dependencies on `path` and, when all are there, runs `srt` once.
-pub fn probe(os: &str, path: &str, runner: &dyn Runner) -> Probe {
+/// Looks for `srt` as the server does and for the other dependencies on `path`; when all are
+/// there, runs `srt` once.
+pub fn probe(os: &str, data_dir: Option<&Path>, path: &str, runner: &dyn Runner) -> Probe {
     let find = |name: &str| gui_path::resolve_program(name, path);
-    let srt = find("srt");
+    let srt = || {
+        sandbox_runtime::lookup(os, data_dir, path, &|program| {
+            runner.run(program, &["--version"])
+        })
+    };
     match os {
-        "macos" => Probe::Macos { srt: srt.is_some() },
+        "macos" => Probe::Macos { srt: srt() },
         "linux" => {
             let bwrap = find("bwrap").map(|p| {
                 runner.run(&p, &["--version"]).map(|out| {
@@ -51,12 +57,14 @@ pub fn probe(os: &str, path: &str, runner: &dyn Runner) -> Probe {
             let socat = find("socat").is_some();
             let rg = find("rg").is_some();
             let usable = matches!(&bwrap, Some(Ok(v)) if !is_older(v, MIN_BWRAP));
+            let srt = srt();
             let run = srt
-                .as_deref()
+                .as_ref()
+                .ok()
                 .filter(|_| usable && socat && rg)
-                .map(|srt| test_run(srt, runner));
+                .map(|srt| test_run(&srt.path, runner));
             Probe::Linux {
-                srt: srt.is_some(),
+                srt,
                 bwrap,
                 socat,
                 rg,
@@ -109,12 +117,29 @@ fn found(id: &str, is_there: bool, missing: &str) -> Check {
     }
 }
 
-fn srt_check(srt: bool) -> Check {
-    found(
-        "sandbox-srt",
-        srt,
-        "install: npm install -g @anthropic-ai/sandbox-runtime",
-    )
+fn srt_check(srt: &Result<Srt, Missing>, paths: bool) -> Check {
+    let id = "sandbox-srt";
+    match srt {
+        Ok(srt) => {
+            let source = match srt.source {
+                Source::DataDir => "installed by poimen",
+                Source::Path => "found on the login-shell PATH",
+            };
+            check(
+                id,
+                Status::Ok,
+                format!("version {PINNED_VERSION}, {source}"),
+            )
+        }
+        Err(why) => check(
+            id,
+            Status::Warning,
+            format!(
+                "{}; the sandbox needs version {PINNED_VERSION}; install: poimen sandbox setup",
+                why.reason(paths)
+            ),
+        ),
+    }
 }
 
 fn bwrap_check(bwrap: &Option<Result<String, String>>) -> Check {
@@ -167,7 +192,7 @@ fn run_check(run: &Option<Result<(), String>>, paths: bool) -> Check {
 pub fn checks(probe: &Probe, paths: bool) -> Vec<Check> {
     match probe {
         Probe::Unsupported => Vec::new(),
-        Probe::Macos { srt } => vec![srt_check(*srt)],
+        Probe::Macos { srt } => vec![srt_check(srt, paths)],
         Probe::Linux {
             srt,
             bwrap,
@@ -175,7 +200,7 @@ pub fn checks(probe: &Probe, paths: bool) -> Vec<Check> {
             rg,
             run,
         } => vec![
-            srt_check(*srt),
+            srt_check(srt, paths),
             bwrap_check(bwrap),
             found("sandbox-socat", *socat, &install("socat")),
             found("sandbox-rg", *rg, &install("ripgrep")),

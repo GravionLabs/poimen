@@ -12,19 +12,21 @@ use std::sync::Arc;
 use std::thread;
 
 use agent_scripts::format;
+use poimen_core::gh_aw_events::EventTrigger;
+use poimen_core::github::{Repo, repo_of};
 use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{GRACE_MS, Schedules, Timing};
 use poimen_core::script_trust::{TrustedScripts, trusted_scripts};
 use poimen_core::{gui_path, limit_gate};
 use poimen_protocol::{
-    DEFAULT_ACCOUNT, Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, Space,
-    TerminalCreate,
+    DEFAULT_ACCOUNT, Event, Placement, ScheduleOutcome, ScheduleResult, ScheduleRun, ScriptEvent,
+    Space, TerminalCreate,
 };
 
 use super::alerts::{Alerts, Subject};
 use super::scripts::{self, AnyTrigger, ScriptRegistration, StoredTrigger};
 use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
-use crate::{Shared, lock, spawn_terminal};
+use crate::{Shared, lock, spawn_terminal, store};
 
 /// What a read of the script file at a sweep found.
 pub(super) struct Reading {
@@ -35,14 +37,39 @@ pub(super) struct Reading {
     triggers: Option<Vec<StoredTrigger>>,
     /// The GitHub triggers of the read when the script is a bot's (#1843).
     github: Vec<GithubTrigger>,
-    /// Why a due time starts nothing.
-    blocked: Option<String>,
+    /// Why nothing of the script starts.
+    pub(super) blocked: Option<String>,
+    /// Why a due time or a bot's trigger starts nothing: it has no issue or pull request.
+    needs_event: Option<String>,
+    /// The event triggers of a gh-aw workflow (#2193) and the repository they watch.
+    pub(super) events: Vec<EventTrigger>,
+    pub(super) repo: Option<Repo>,
+    pub(super) prompt: String,
     /// The name of the script, for its terminal.
     name: String,
     /// The harness of the script; empty when it could not be read.
     harness: String,
     /// A gh-aw workflow of `claude` with `safe-outputs`: `script-run` collects them (#2200).
     safe_outputs: bool,
+}
+
+impl Reading {
+    /// What [`ScriptRegistration::due`] needs, for a run of one of several events.
+    pub(super) fn for_run(&self) -> Self {
+        Self {
+            sha256: self.sha256.clone(),
+            triggers: None,
+            github: Vec::new(),
+            blocked: None,
+            needs_event: None,
+            events: Vec::new(),
+            repo: None,
+            prompt: String::new(),
+            name: self.name.clone(),
+            harness: self.harness.clone(),
+            safe_outputs: self.safe_outputs,
+        }
+    }
 }
 
 /// A run the sweep decided to start.
@@ -54,6 +81,8 @@ pub(super) struct ScriptDue {
     harness: String,
     due_ms: u64,
     safe_outputs: bool,
+    /// The issue or pull request of an event trigger.
+    pub(super) event: Option<ScriptEvent>,
 }
 
 impl ScriptDue {
@@ -74,6 +103,10 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
                 triggers: None,
                 github: Vec::new(),
                 blocked: Some(reason),
+                needs_event: None,
+                events: Vec::new(),
+                repo: None,
+                prompt: String::new(),
                 name: fallback,
                 harness: String::new(),
                 safe_outputs: false,
@@ -84,6 +117,8 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
     let invalid = parsed.iter().find_map(|t| match t {
         AnyTrigger::Cron(t) => t.timing.as_ref().err().cloned(),
         AnyTrigger::Github(t) => t.as_ref().err().cloned(),
+        // An event trigger that cannot be used leaves the others alone.
+        AnyTrigger::Event(_) => None,
     });
     let blocked = if parsed.is_empty() {
         Some("the script has no triggers".to_owned())
@@ -93,6 +128,7 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
             .or_else(|| scripts::script_reason(&script))
     };
     let mut github = Vec::new();
+    let mut events = Vec::new();
     let bot = github_triggers::is_bot_home(Path::new(&reg.root));
     let triggers = parsed
         .into_iter()
@@ -106,9 +142,19 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
                 github.push(t);
                 None
             }
+            AnyTrigger::Event(Ok(t)) => {
+                events.push(t);
+                None
+            }
             _ => None,
         })
         .collect();
+    // Asked from git once; a changed remote counts after a switch off and on.
+    let repo = (!events.is_empty()).then(|| {
+        let known = reg.events.as_ref().map(|e| e.repo());
+        known.or_else(|| repo_of(Path::new(&reg.root)))
+    });
+    let needs_event = scripts::event_reason(&script);
     let name = if script.name.is_empty() {
         fallback
     } else {
@@ -123,6 +169,10 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
         triggers: Some(triggers),
         github,
         blocked,
+        needs_event,
+        events,
+        repo: repo.flatten(),
+        prompt: script.prompt,
         name,
         harness: script.harness,
     }
@@ -213,7 +263,12 @@ impl ScriptRegistration {
             *changed = true;
         }
         if self.off {
+            // Nothing is polled, and what happens meanwhile is not caught up.
+            *changed |= self.events.take().is_some();
             return None;
+        }
+        if reading.triggers.is_some() {
+            *changed |= self.sync_events(reading.repo.as_ref(), &reading.events);
         }
         let timings: Vec<Timing> = self
             .triggers
@@ -259,19 +314,37 @@ impl ScriptRegistration {
         now: u64,
         busy: bool,
     ) -> Option<String> {
-        let day = now.saturating_sub(DAY_MS);
-        let today = self.runs.iter().filter(|r| r.started_ms > day).count();
+        let today = self.runs_of_the_day(now);
         if config.paused {
             Some("paused".to_owned())
         } else if reading.blocked.is_some() {
             reading.blocked.clone()
-        } else if busy {
+        } else if reading.needs_event.is_some() {
+            reading.needs_event.clone()
+        } else {
+            self.limit_reached(config, today, busy)
+        }
+    }
+
+    /// Why the limits of a triggered run do not let one start now.
+    pub(super) fn limit_reached(
+        &self,
+        config: &Schedules,
+        today: usize,
+        busy: bool,
+    ) -> Option<String> {
+        if busy {
             Some("the last run is still running".to_owned())
         } else if today >= config.max_runs_per_day as usize {
             Some("the limit of runs per day is reached".to_owned())
         } else {
             None
         }
+    }
+
+    pub(super) fn runs_of_the_day(&self, now: u64) -> usize {
+        let day = now.saturating_sub(DAY_MS);
+        self.runs.iter().filter(|r| r.started_ms > day).count()
     }
 
     /// The run of the due time `due_ms`.
@@ -284,6 +357,7 @@ impl ScriptRegistration {
             harness: reading.harness,
             safe_outputs: reading.safe_outputs,
             due_ms,
+            event: None,
         }
     }
 }
@@ -448,32 +522,53 @@ impl Shared {
         Ok(id)
     }
 
-    /// Starts the runner as the process of a new terminal in its own tab of the root's space.
-    fn start_script(self: &Arc<Self>, due: &ScriptDue) -> Result<(), String> {
-        // Only `poimen-server script-run` gives a run the safe-output tools (#2200).
-        let (runner, verb) = if due.safe_outputs {
+    /// Writes the event of a run to a private file beside `server.json`; `script-run` removes it
+    /// once read.
+    fn event_file(&self, event: &ScriptEvent) -> Result<PathBuf, String> {
+        let failed = |e: std::io::Error| format!("the event of the run cannot be written: {e}");
+        let dir = self.state_file.with_file_name("script-events");
+        std::fs::create_dir_all(&dir).map_err(failed)?;
+        let file = dir.join(format!("{}.json", self.new_id("event")));
+        let json = serde_json::to_vec(event).map_err(|e| e.to_string())?;
+        store::write_private(&file, &json).map_err(failed)?;
+        Ok(file)
+    }
+
+    /// The command of a run: the runner, or `poimen-server script-run` for an event, which it
+    /// takes, or for a workflow with `safe-outputs`, whose tools only it gives (#2200).
+    fn run_command(&self, due: &ScriptDue) -> Result<(Vec<String>, Option<PathBuf>), String> {
+        let (program, verb) = if due.event.is_some() || due.safe_outputs {
             let set = lock(&self.inner).schedules.runner.clone();
-            let server = match set {
+            let program = match set {
                 Some(fake) => fake,
                 None => std::env::current_exe().map_err(|e| e.to_string())?,
             };
-            (server, "script-run")
+            (program, "script-run")
         } else {
             (self.script_runner()?, "run")
         };
-        if !Path::new(&due.root).is_dir() {
-            return Err(format!("{} is not a directory", due.root));
-        }
-        let space_id = self.script_space(&due.root)?;
+        let event = due.event.as_ref().map(|e| self.event_file(e)).transpose()?;
         let file = Path::new(&due.root).join(&due.path);
         let mut command = vec![
-            runner.to_string_lossy().into_owned(),
+            program.to_string_lossy().into_owned(),
             verb.to_owned(),
             file.to_string_lossy().into_owned(),
             format!("--expect-sha256={}", due.sha256),
             "--triggered".to_owned(),
             format!("--dir={}", due.root),
         ];
+        let arg = |f: &PathBuf| format!("--event-file={}", f.to_string_lossy());
+        command.extend(event.as_ref().map(arg));
+        Ok((command, event))
+    }
+
+    /// Starts the runner as the process of a new terminal in its own tab of the root's space.
+    fn start_script(self: &Arc<Self>, due: &ScriptDue) -> Result<(), String> {
+        if !Path::new(&due.root).is_dir() {
+            return Err(format!("{} is not a directory", due.root));
+        }
+        let space_id = self.script_space(&due.root)?;
+        let (mut command, event) = self.run_command(due)?;
         let now = self.clock_ms();
         // Read before the lock: the first read asks the login shell.
         let mut env = vec![("PATH".to_owned(), gui_path::child_path())];
@@ -505,7 +600,13 @@ impl Shared {
                 ..TerminalCreate::default()
             },
         )
-        .map_err(|(_, message)| message)?;
+        .map_err(|(_, message)| {
+            // Nothing reads it: the text of the item does not stay.
+            if let Some(file) = &event {
+                let _ = std::fs::remove_file(file);
+            }
+            message
+        })?;
         let state = &mut inner.schedules;
         state.starting.remove(&due.key());
         if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {

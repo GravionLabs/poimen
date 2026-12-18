@@ -12,6 +12,7 @@ use std::path::Path;
 
 use agent_scripts::{dir, format, harness};
 use poimen_client::protocol::{ScheduleKind, ScheduleList};
+use poimen_core::gh_aw_events;
 use poimen_core::gh_aw_schedule;
 use poimen_core::github_triggers;
 use poimen_core::schedules::{Timing, script_path};
@@ -31,7 +32,8 @@ use super::run::Ask;
 pub struct TriggerAsk {
     pub cron: String,
     pub timezone: String,
-    /// A GitHub trigger in words (#1842); `cron` and `timezone` are then empty.
+    /// A GitHub trigger (#1842) or an event trigger of a gh-aw workflow (#2193) in words; `cron`
+    /// and `timezone` are then empty.
     pub github: Option<String>,
     /// The next due time (milliseconds); `None` when the trigger cannot be read or never matches.
     pub next_ms: Option<u64>,
@@ -55,10 +57,13 @@ pub struct ScheduleAsk {
     pub safe_outputs: bool,
 }
 
-/// The `on.schedule` of a gh-aw workflow as the triggers of its script (#1890).
+/// The `on.schedule` (#1890) and the event triggers (#2193) of a gh-aw workflow as the triggers
+/// of its script.
 pub fn with_gh_aw_triggers(script: &mut format::Script) {
     if script.kind == format::Kind::GhAw {
-        script.triggers = gh_aw_schedule::of(script.extra.get("on"), &script.file);
+        let on = script.extra.get("on");
+        script.triggers = gh_aw_schedule::of(on, &script.file);
+        script.triggers.extend(gh_aw_events::of(on, &script.file));
     }
 }
 
@@ -70,6 +75,21 @@ fn tool_name(entry: &str) -> &str {
 /// The trigger `value` of the frontmatter, `{schedule, timezone}`, with its next due time after
 /// `now_ms`, or a GitHub trigger, which `no_github` says why it never starts a run.
 fn trigger(i: usize, value: &Value, now_ms: u64, no_github: Option<&str>) -> TriggerAsk {
+    // Only the script of a gh-aw workflow gets these entries from poimen; in an agent script the
+    // server does not read them.
+    if let Some(event) = gh_aw_events::parse(i, value) {
+        let (github, error) = match event {
+            Ok(t) => (Some(t.text()), None),
+            Err(e) => (None, Some(e)),
+        };
+        return TriggerAsk {
+            cron: String::new(),
+            timezone: String::new(),
+            github,
+            next_ms: None,
+            error,
+        };
+    }
     if let Some(github) = github_triggers::parse(i, value) {
         let (github, error) = match github {
             Ok(t) => (Some(t.text()), no_github.map(str::to_owned)),

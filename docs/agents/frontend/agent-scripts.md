@@ -49,10 +49,14 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - A trial runs in a new directory below poimen's state directory: `gh aw trial` writes `trials/` into its working directory, which must not be the repository.
   Outside a repository it needs `--logical-repo`, and its own directory holds only its result file.
   It runs in a pane, not through `Client::mutate`, because gh-aw asks questions there (its own confirmation, the Actions settings of a new trial repository).
-- The library reads no `on.schedule` of a workflow: every place that loads one for a schedule fills `triggers` with `gh_aw_schedule` first.
-  A scheduled run goes through the runner with `--triggered`, which starts no MCP server; only a workflow with `safe-outputs` goes through `script-run`.
+- The library reads no `on` of a workflow: every place that loads one for its triggers fills `triggers` with `gh_aw_schedule` and `gh_aw_events` first.
+  A scheduled run goes through the runner with `--triggered`, which starts no MCP server; only a workflow with `safe-outputs` or an event goes through `script-run`.
   `claude --safe-mode` drops the servers of `--mcp-config` too (measured with 2.1.352), so that run has no `--safe-mode`.
   Without it `--restricted`, `--setting-sources ""`, `--strict-mcp-config` and `--disable-slash-commands` still loaded no `CLAUDE.md` or `AGENTS.md` (also nested ones at a `Read`), auto memory, skill, agent, command, hook, plugin or `.mcp.json` of the user or the repository.
   Check that again when the arguments of a triggered run change.
   The fuzzy times are picked by poimen's own seed, not gh-aw's hash, so they differ from the compiled workflow's.
+- Event triggers require write access of the actor because the text of the issue or comment goes into the prompt of an unattended agent on the user's machine.
+  An event run takes `poimen-server script-run`, since the `agent-scripts` binary cannot take an event.
+- The library computes `needs.activation.outputs.text` from title and body only, so a comment is given as the body when the prompt reads neither.
+  A prompt that reads them too does not get the comment.
 - gh-aw takes the trigger context only from an issue URL: for a pull request the trial runs without it.

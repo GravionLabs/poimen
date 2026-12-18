@@ -80,13 +80,15 @@
         </ul>
         <p class="hint" data-testid="schedule-statement">
           Trusted with its schedule, this script runs without a user action, also while poimen is
-          closed, as long as poimen-server runs. A scheduled run has limited tools: it reads files
+          closed, as long as poimen-server runs. A triggered run has limited tools: it reads files
           and writes only inside its directory, without a shell, network or MCP tools, even when the
           script lists them.
         </p>
         @if (script.path.includes(".github")) {
           <p class="hint" data-testid="schedule-off">
-            A workflow's schedule stays off until you switch it on in the Scripts tab.
+            A workflow's triggers stay off until you switch it on in the Scripts tab. An event of
+            GitHub starts a run only for a user with write access to the repository; the run reads
+            the text of the issue, pull request or comment.
           </p>
         }
         @if (schedule.safeOutputs && !script.remoteSpace) {
