@@ -89,6 +89,12 @@
             A workflow's schedule stays off until you switch it on in the Scripts tab.
           </p>
         }
+        @if (schedule.safeOutputs) {
+          <p class="hint" data-testid="schedule-safe-outputs">
+            A scheduled run of this workflow collects no safe outputs, so its results are not kept
+            for review. A run you start does collect them.
+          </p>
+        }
         <dl class="tools">
           <dt>Tools of a scheduled run</dt>
           <dd data-testid="schedule-tools">

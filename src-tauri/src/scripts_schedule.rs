@@ -51,6 +51,8 @@ pub struct ScheduleAsk {
     pub dropped: Vec<String>,
     /// Why the runner refuses a triggered run of the script's harness.
     pub refused: Option<String>,
+    /// A gh-aw workflow with `safe-outputs`: a triggered run collects none of them.
+    pub safe_outputs: bool,
 }
 
 /// The `on.schedule` of a gh-aw workflow as the triggers of its script (#1890).
@@ -152,11 +154,14 @@ pub fn schedule_ask(
         })
     };
     let (tools, dropped) = script.tools.iter().cloned().partition(|t| kept(t));
+    let safe_outputs =
+        script.kind == format::Kind::GhAw && script.extra.get("safe-outputs").is_some();
     Some(ScheduleAsk {
         triggers,
         tools,
         dropped,
         refused,
+        safe_outputs,
     })
 }
 

@@ -102,6 +102,8 @@ export interface ScheduleAsk {
   dropped: readonly string[];
   /** Why the runner refuses a triggered run of the script's harness. */
   refused: string | null;
+  /** A gh-aw workflow with `safe-outputs`: a scheduled run collects none of them. */
+  safeOutputs: boolean;
 }
 
 /** What the trust dialog of a script shows: one read of the file, whose hash a yes stores. */

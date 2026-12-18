@@ -158,6 +158,7 @@ const SCHEDULE = {
   tools: ["Read", "Edit(docs/**)"],
   dropped: ["Bash", "WebFetch"],
   refused: null,
+  safeOutputs: false,
 };
 const timed = (more = {}) => ask({ schedule: SCHEDULE, trusted: false, ...more });
 
@@ -175,6 +176,18 @@ describe("TrustDialog for a script with triggers (#1357)", () => {
     expect(text("schedule-dropped")).toBe("Bash, WebFetch");
     expect(root.querySelector(".manual")?.textContent).toContain("Trust for manual runs only");
     expect(root.querySelector(".confirm")?.textContent).toContain("Trust, schedule and run");
+  });
+
+  it("says a scheduled run of a workflow with safe-outputs collects none", async () => {
+    const { root } = await setup(() => timed({ schedule: { ...SCHEDULE, safeOutputs: true } }));
+    const text = root.querySelector("[data-testid=schedule-safe-outputs]")?.textContent ?? "";
+    expect(text).toContain("A scheduled run of this workflow collects no safe outputs");
+    expect(text).toContain("A run you start does collect them");
+  });
+
+  it("shows no safe-outputs line for a script without safe-outputs", async () => {
+    const { root } = await setup(() => timed());
+    expect(root.querySelector("[data-testid=schedule-safe-outputs]")).toBeNull();
   });
 
   it("names each GitHub trigger in words before the consent (#1842)", async () => {

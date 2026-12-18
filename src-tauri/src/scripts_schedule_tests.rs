@@ -388,3 +388,23 @@ fn a_workflow_with_a_schedule_asks_for_the_consent_and_records_the_worktree_prof
     );
     assert_eq!(row.sandbox.as_deref(), Some("worktree"));
 }
+
+#[test]
+fn a_workflow_with_safe_outputs_says_its_triggered_run_collects_none() {
+    let text = "---\non:\n  schedule: daily\nengine: claude\nsafe-outputs:\n  create-issue: {}\n---\nTidy.\n";
+    let mut workflow =
+        agent_scripts::gh_aw::parse(std::path::Path::new("/r/.github/workflows/w.md"), text)
+            .unwrap();
+    with_gh_aw_triggers(&mut workflow);
+    let claude = harness::builtins().remove(0);
+    let ask = schedule_ask(&workflow, Ok(claude), NEW_YEAR, None).unwrap();
+    assert!(ask.safe_outputs);
+
+    let plain = schedule_ask(
+        &script(TIMED),
+        Ok(harness::builtins().remove(0)),
+        NEW_YEAR,
+        None,
+    );
+    assert!(!plain.unwrap().safe_outputs);
+}
