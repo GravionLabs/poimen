@@ -121,6 +121,17 @@ check "sign-binaries notarizes the zip with the API key" called "^xcrun notaryto
 check "sign-binaries deletes its keychain" deletes_keychain
 check "sign-binaries leaves no file behind" no_files_left
 
+check "sign-binaries gives no entitlements to other binaries" not_called "entitlements"
+
+# srt (ADR 0044) is compiled JavaScript: under the hardened runtime it needs the JIT entitlements.
+dir=$(mktemp -d "$tmp/srt.XXXXXX")
+mkdir -p "$dir/bin" "$dir/scratch"
+touch "$dir/bin/srt"
+: > "$dir/calls.log"
+env -i PATH="$tmp/stubs:$PATH" TMPDIR="$dir/scratch" CALLS="$dir/calls.log" "${bincert[@]}" "${apikey[@]}" \
+  bash "$script" sign-binaries "$dir/bin" > "$dir/out.log" 2>&1
+check "sign-binaries signs srt with the entitlements" called "^codesign --force .*--entitlements .*scripts/srt-entitlements.plist .*/srt$"
+
 sign_binaries "${bincert[@]}" "${appleid[@]}"
 check "sign-binaries, Apple ID: passes" test "$code" = 0
 check "sign-binaries notarizes with the Apple ID" called "^xcrun notarytool submit .*--apple-id a@b.c --password pw --team-id T --wait"

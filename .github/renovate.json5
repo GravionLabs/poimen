@@ -55,6 +55,8 @@
       // Packages the repository pins to an exact version (no range in package.json) keep it.
       matchManagers: ["npm"],
       matchPackageNames: [
+        // Compiled into the `srt` binary of the release (scripts/build-srt.mts, ADR 0044).
+        "@anthropic-ai/sandbox-runtime",
         "@codemirror/**",
         "@lezer/highlight",
         "@dagrejs/dagre",

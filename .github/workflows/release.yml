@@ -588,14 +588,99 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # srt, which wraps sandboxed agents (ADR 0044), compiled per platform and attached on its own as
+  # srt-<platform>.tar.gz with the license texts of srt and Bun: no package and no server archive holds it. The macOS
+  # binaries are signed and notarized like the server's. A beta has no release: workflow artifacts.
+  srt:
+    name: srt (${{ matrix.platforms }})
+    needs: [test, release, prerelease]
+    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # upload the assets to the release
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `run` is the platform of the runner: its asset is smoke tested.
+          - { os: ubuntu-24.04, platforms: linux-x64, run: linux-x64 }
+          - { os: ubuntu-24.04-arm, platforms: linux-arm64, run: linux-arm64 }
+          - { os: macos-latest, platforms: macos-arm64 macos-x64, run: macos-arm64 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ (needs.release.outputs.version || needs.prerelease.outputs.release-id) && format('v{0}', needs.release.outputs.version || needs.prerelease.outputs.version) || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-srt
+
+      - name: Build
+        env:
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          set -euo pipefail
+          for platform in $PLATFORMS; do node scripts/build-srt.mts "$platform" "build/$platform/srt"; done
+
+      # The only step that sees the Apple secrets (docs/releasing.md), as in server-macos.
+      - name: Sign and notarize the binaries
+        if: ${{ runner.os == 'macOS' }}
+        env:
+          POIMEN_REQUIRE_SIGNING: ${{ needs.release.outputs.version != '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_CONTENT && format('{0}/apple-api-key.p8', runner.temp) || '' }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APPLE_API_KEY_PATH" ]; then
+            trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+            (umask 077 && printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$APPLE_API_KEY_PATH")
+          fi
+          for dir in build/*; do bash scripts/macos-signing.sh sign-binaries "$dir"; done
+
+      - name: Package and smoke test
+        env:
+          PLATFORMS: ${{ matrix.platforms }}
+          RUN_PLATFORM: ${{ matrix.run }}
+        run: |
+          set -euo pipefail
+          for platform in $PLATFORMS; do node scripts/package-srt.mts "build/$platform/srt" "dist/srt-$platform.tar.gz"; done
+          # After signing: the hardened runtime must not stop the binary. A failure keeps the draft release unpublished.
+          node scripts/smoke-srt.mts "dist/srt-$RUN_PLATFORM.tar.gz"
+
+      - name: Attach to the release
+        if: ${{ needs.release.outputs.release-id || needs.prerelease.outputs.release-id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+        run: gh release upload "$TAG" dist/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Upload the beta archive
+        if: ${{ !(needs.release.outputs.release-id || needs.prerelease.outputs.release-id) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: srt-${{ matrix.run }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   # SHA256SUMS over the attached installers and update archives, and a build provenance attestation over the same
   # files (#522): `gh attestation verify <file> --repo GravionLabs/poimen` shows that a download was built by this
   # workflow from the tag. The macOS installer is signed (#45); this also covers the files with no platform signature (Linux packages, archives, the Windows installers). Runs only when every
   # installer was attached (a partial release gets no SHA256SUMS) and never for a beta (no release).
   checksums:
     name: Checksums and provenance
-    needs: [release, prerelease, installers, server-linux, server-macos, cli]
-    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt]
+    if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && needs.srt.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write # download the assets, upload SHA256SUMS
@@ -634,7 +719,7 @@ jobs:
   # never downloadable. Publishes only when every asset job and the checksums succeeded.
   publish:
     name: Publish the release
-    needs: [release, prerelease, installers, server-linux, server-macos, cli, checksums]
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
     if: ${{ !cancelled() && needs.checksums.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
     permissions:
