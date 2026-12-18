@@ -88,7 +88,7 @@ fn an_agent_process_is_dropped_from_its_tree_but_not_its_children() {
         proc: Proc {
             ppid,
             rss_kb: 0,
-            cpu: 0.0,
+            cpu_seconds: 0.0,
         },
         command: command.to_owned(),
     };

@@ -55,6 +55,8 @@ fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
             break;
         }
     }
+    // Leaves a CPU reading at least 500 ms old, so that the first list has a value.
+    client.terminal_processes(&running).unwrap();
     let list = client.list_terminals(None).unwrap();
     let find = |id: &str| list.iter().find(|t| t.id == id).unwrap().clone();
     let (r, e) = (find(&running), find(&exited));
@@ -67,6 +69,7 @@ fn a_running_terminal_lists_its_memory_and_an_exited_one_does_not() {
     };
     assert_eq!(r.memory_kind, Some(kind));
     assert_eq!(e.memory_kind, None);
+    // The unit tests cover the values.
     assert!(r.cpu_percent.is_some(), "{r:?}");
     assert_eq!(e.cpu_percent, None);
 }
