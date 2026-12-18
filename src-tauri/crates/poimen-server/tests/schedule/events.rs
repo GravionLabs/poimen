@@ -131,7 +131,10 @@ fn a_command_of_a_writer_starts_one_triggered_run_with_the_event() {
         sha256_hex(WORKFLOW),
         d.repo()
     );
-    let file = log[0].strip_prefix(&start).expect(&log[0]);
+    let rest = log[0].strip_prefix(&start).expect(&log[0]);
+    // The workflow has `safe-outputs`, so the run collects them under its own id (#2200).
+    let (file, run) = rest.split_once(" --run=").expect(rest);
+    assert!(!run.is_empty(), "{rest}");
     let event: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     assert_eq!(
         event,

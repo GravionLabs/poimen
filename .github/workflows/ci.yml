@@ -166,7 +166,7 @@ jobs:
           # Ubuntu 24.04 keeps bubblewrap from the user namespaces it needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           version=$(node -p 'require("./package.json").devDependencies["@anthropic-ai/sandbox-runtime"]')
-          npm install --global "@anthropic-ai/sandbox-runtime@$version"
+          npm install --global --ignore-scripts "@anthropic-ai/sandbox-runtime@$version"
           echo "POIMEN_REQUIRE_SANDBOX=1" >> "$GITHUB_ENV"
       # cargo fmt --check covers the whole workspace (the app crate too); clippy -D warnings and test (--locked) run
       # for the server crates only, with the toolchain of rust-toolchain.toml.

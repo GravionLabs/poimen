@@ -52,6 +52,8 @@ A [GitHub Agentic Workflow](/guide/scripts) that poimen starts on a schedule or 
 
 Where the profile cannot be used (no `srt`, a missing dependency, Windows), the run's terminal says why, the run fails and the agent does not start.
 
+After a restart of the machine, the terminal of a sandboxed run stays read-only history: poimen does not resume its agent session, so nothing of the run starts again outside the sandbox.
+
 ## Your own hosts
 
 Add the hosts your work needs in the settings, for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.

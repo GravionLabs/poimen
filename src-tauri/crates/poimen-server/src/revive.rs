@@ -193,6 +193,7 @@ impl Shared {
             self.publish(records_event(entry));
         }
         entry.stream.exited(exit_code);
+        crate::scripts::terminal_ended(self, terminal_id, self.clock_ms());
         self.publish(Event::TerminalExited {
             terminal_id: terminal_id.to_string(),
             exit_code,

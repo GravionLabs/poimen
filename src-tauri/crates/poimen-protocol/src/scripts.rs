@@ -218,6 +218,9 @@ pub struct SafeOutputItem {
     /// `create_pull_request`: `git diff` of the run's directory at the call, untracked files too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
+    /// The user applied or dropped it; it cannot be applied again (#2200).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
 }
 
 /// A local gh-aw run with safe outputs and the items it collected so far.
@@ -243,6 +246,18 @@ pub struct SafeOutputRun {
     pub unsupported: Vec<String>,
     #[serde(default)]
     pub items: Vec<SafeOutputItem>,
+    /// The directory of the run, where an approved pull request is committed (#2200).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// Started by a trigger: its preview expires (#2200).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub triggered: bool,
+    /// When the run's terminal ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_ms: Option<u64>,
+    /// Items not approved within 7 days of the end were discarded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expired: bool,
 }
 
 /// Params of `scripts.safe_output_add`: a tool call of the run's safe-output server.
@@ -263,6 +278,15 @@ pub struct SafeOutputAdd {
 pub struct SafeOutputsList {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+}
+
+/// Params of `scripts.safe_output_resolve`: marks an item applied or dropped before the app
+/// writes it (`done`), or opens it again after a failed write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeOutputResolve {
+    pub run: String,
+    pub item: u64,
+    pub done: bool,
 }
 
 #[cfg(test)]
@@ -405,6 +429,22 @@ mod tests {
             Some(SafeOutputKind::AddComment)
         );
         assert_eq!(SafeOutputKind::of_tool("update_issue"), None);
+    }
+
+    #[test]
+    fn the_resolve_of_an_item_and_a_triggered_run_parse() {
+        let text = r#"{"run":"r1","item":2,"done":true}"#;
+        let resolve: SafeOutputResolve = serde_json::from_str(text).unwrap();
+        assert_eq!((resolve.item, resolve.done), (2, true));
+        assert_eq!(serde_json::to_string(&resolve).unwrap(), text);
+        let text = r#"{"run":"r","workflow":"w","dir":"/r","triggered":true,"ended_ms":5,
+            "expired":true,"items":[{"id":1,"kind":"create_issue","done":true}]}"#;
+        let run: SafeOutputRun = serde_json::from_str(text).unwrap();
+        assert!(run.triggered && run.expired && run.items[0].done);
+        assert_eq!((run.dir.as_deref(), run.ended_ms), (Some("/r"), Some(5)));
+        // A server before these fields: a run started by hand.
+        let older: SafeOutputRun = serde_json::from_str(r#"{"run":"r","workflow":"w"}"#).unwrap();
+        assert!(!older.triggered && !older.expired && older.ended_ms.is_none());
     }
 
     #[test]

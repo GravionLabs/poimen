@@ -96,3 +96,21 @@ fn a_workflow_whose_sandbox_is_not_available_says_so_and_does_not_run() {
     assert!(screen.contains(line), "{screen:?}");
     assert!(d.runner_log().is_empty(), "the agent did not start");
 }
+
+#[test]
+fn the_stored_terminal_of_a_sandboxed_run_says_so() {
+    let d = Dirs::new();
+    d.hold(true);
+    let path = workflow(&d, None);
+    d.at(BEFORE);
+    let env = d.start();
+    env.register(&path, WORKFLOW).unwrap();
+    env.tick(BEFORE);
+    env.tick(env.only().next_ms.expect("a next due time"));
+    env.until(|info| !info.runs.is_empty());
+    let text = std::fs::read_to_string(d.root.join("state/server.json")).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(state["terminals"][0]["sandboxed"], true);
+    d.hold(false);
+    env.finished(1);
+}

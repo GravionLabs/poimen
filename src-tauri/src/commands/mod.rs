@@ -211,6 +211,7 @@ commands! {
         scripts::remote::scripts_remote_trust_ask,
         scripts::run::scripts_run,
         scripts::safe_outputs::scripts_safe_output_apply,
+        scripts::safe_outputs::scripts_safe_output_drop,
         scripts::run::scripts_safe_outputs,
         scripts::safe_outputs::scripts_safe_outputs_preview,
         scripts::edit::scripts_save,

@@ -92,10 +92,7 @@ impl SrtEngine {
         let top = git::toplevel(&cwd.to_string_lossy()).map(PathBuf::from);
         let dir = canonical(&top.unwrap_or_else(|| cwd.to_owned()));
         if canonical(home).starts_with(&dir) {
-            return Err(format!(
-                "{} holds the home directory, which must stay read-only",
-                dir.display()
-            ));
+            return Err(holds_home(&dir));
         }
         Ok(dir)
     }
@@ -181,6 +178,18 @@ impl SrtEngine {
             }
             write.push(cache);
         }
+        // These come partly from the environment: none may open the home directory.
+        let home_dir = canonical(home);
+        // The fixed `/tmp` is left out: it is in every profile.
+        let mut chosen = write.iter().filter(|d| *d != Path::new("/tmp"));
+        if let Some(dir) = chosen.find(|d| home_dir.starts_with(canonical(d))) {
+            return Err(holds_home(dir));
+        }
+        if worktree.join(".git").is_dir() {
+            // Not left to `srt`'s own list: `config` also names the host of the next run.
+            deny_write.push(worktree.join(".git/hooks"));
+            deny_write.push(worktree.join(".git/config"));
+        }
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
         let mut network = json!({
@@ -240,6 +249,13 @@ impl SandboxEngine for SrtEngine {
             files: vec![file],
         })
     }
+}
+
+fn holds_home(dir: &Path) -> String {
+    format!(
+        "{} holds the home directory, which must stay read-only",
+        dir.display()
+    )
 }
 
 fn canonical(path: &Path) -> PathBuf {

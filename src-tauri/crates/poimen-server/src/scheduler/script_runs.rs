@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
+use agent_scripts::format;
 use poimen_core::gh_aw_events::EventTrigger;
 use poimen_core::github::{Repo, repo_of};
 use poimen_core::github_triggers::{self, GithubTrigger};
@@ -48,6 +49,8 @@ pub(super) struct Reading {
     name: String,
     /// The harness of the script; empty when it could not be read.
     harness: String,
+    /// A gh-aw workflow of `claude` with `safe-outputs`: `script-run` collects them (#2200).
+    safe_outputs: bool,
 }
 
 impl Reading {
@@ -64,6 +67,7 @@ impl Reading {
             prompt: String::new(),
             name: self.name.clone(),
             harness: self.harness.clone(),
+            safe_outputs: self.safe_outputs,
         }
     }
 }
@@ -76,6 +80,7 @@ pub(super) struct ScriptDue {
     name: String,
     pub(super) harness: String,
     due_ms: u64,
+    safe_outputs: bool,
     /// The issue or pull request of an event trigger.
     pub(super) event: Option<ScriptEvent>,
 }
@@ -104,6 +109,7 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
                 prompt: String::new(),
                 name: fallback,
                 harness: String::new(),
+                safe_outputs: false,
             };
         }
     };
@@ -154,7 +160,11 @@ pub(super) fn reading(reg: &ScriptRegistration, trusted: &TrustedScripts) -> Rea
     } else {
         script.name
     };
+    let safe_outputs = script.kind == format::Kind::GhAw
+        && script.harness == "claude"
+        && script.extra.contains_key("safe-outputs");
     Reading {
+        safe_outputs,
         sha256: reg.sha256.clone(),
         triggers: Some(triggers),
         github,
@@ -345,6 +355,7 @@ impl ScriptRegistration {
             sha256: self.sha256.clone(),
             name: reading.name,
             harness: reading.harness,
+            safe_outputs: reading.safe_outputs,
             due_ms,
             event: None,
         }
@@ -523,20 +534,20 @@ impl Shared {
         Ok(file)
     }
 
-    /// The command of a run: the runner, or for an event `poimen-server script-run`, which takes
-    /// the issue or pull request.
+    /// The command of a run: the runner, or `poimen-server script-run` for an event, which it
+    /// takes, or for a workflow with `safe-outputs`, whose tools only it gives (#2200).
     fn run_command(&self, due: &ScriptDue) -> Result<(Vec<String>, Option<PathBuf>), String> {
-        let (program, verb, event) = match &due.event {
-            None => (self.script_runner()?, "run", None),
-            Some(event) => {
-                let set = lock(&self.inner).schedules.runner.clone();
-                let program = match set {
-                    Some(fake) => fake,
-                    None => std::env::current_exe().map_err(|e| e.to_string())?,
-                };
-                (program, "script-run", Some(self.event_file(event)?))
-            }
+        let (program, verb) = if due.event.is_some() || due.safe_outputs {
+            let set = lock(&self.inner).schedules.runner.clone();
+            let program = match set {
+                Some(fake) => fake,
+                None => std::env::current_exe().map_err(|e| e.to_string())?,
+            };
+            (program, "script-run")
+        } else {
+            (self.script_runner()?, "run")
         };
+        let event = due.event.as_ref().map(|e| self.event_file(e)).transpose()?;
         let file = Path::new(&due.root).join(&due.path);
         let mut command = vec![
             program.to_string_lossy().into_owned(),
@@ -557,11 +568,21 @@ impl Shared {
             return Err(format!("{} is not a directory", due.root));
         }
         let space_id = self.script_space(&due.root)?;
-        let (command, event) = self.run_command(due)?;
+        let (mut command, event) = self.run_command(due)?;
         let now = self.clock_ms();
         // Read before the lock: the first read asks the login shell.
-        let path = gui_path::child_path();
-        let sandboxed = self.sandboxed(due, &command, &path, event.as_deref());
+        let mut env = vec![("PATH".to_owned(), gui_path::child_path())];
+        if due.safe_outputs {
+            command.push(format!("--run={now}-{}", self.new_id("run")));
+            // Without `--safe-mode` (see `script_run.rs`), memory files stay off by these.
+            for off in [
+                "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+                "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+            ] {
+                env.push((off.to_owned(), "1".to_owned()));
+            }
+        }
+        let sandboxed = self.sandboxed(due, &command, &env[0].1, event.as_deref());
         // Held until the run is recorded, so its exit cannot come first.
         let mut inner = lock(&self.inner);
         if inner.schedules.halted {
@@ -575,15 +596,16 @@ impl Shared {
                 name: Some(due.name.clone()),
                 cwd: Some(due.root.clone()),
                 command: Some(command),
-                env: [("PATH".to_owned(), path)].into(),
+                env: env.into_iter().collect(),
                 placement: Some(Placement::Panel),
                 ..TerminalCreate::default()
             },
             sandboxed.as_ref(),
         )
         .map_err(|(_, message)| {
-            // Nothing reads it: the text of the item does not stay.
-            if let Some(file) = &event {
+            // Nothing reads them: the sandbox settings and the text of the item do not stay.
+            let files = sandboxed.iter().flat_map(|w| &w.files);
+            for file in files.chain(&event) {
                 let _ = std::fs::remove_file(file);
             }
             message

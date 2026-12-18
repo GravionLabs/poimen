@@ -314,3 +314,24 @@ fn the_git_host_comes_from_every_form_of_a_remote() {
         assert_eq!(host_of(url).as_deref(), host, "{url}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_cache_that_holds_the_home_directory_is_refused() {
+    let mut d = Dirs::new();
+    let home = d.path("home");
+    d.env.insert("NUGET_PACKAGES".to_owned(), home);
+    let refused = d.wrap(&d.engine("linux"), Profile::Worktree, "repo");
+    assert!(refused.unwrap_err().contains("holds the home directory"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_main_checkout_keeps_its_git_hooks_and_config_read_only() {
+    let d = Dirs::new();
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
+    assert_eq!(
+        strings(&settings["filesystem"]["denyWrite"]),
+        [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
+    );
+}

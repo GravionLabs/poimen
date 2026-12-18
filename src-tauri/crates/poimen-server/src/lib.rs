@@ -70,7 +70,7 @@ mod stream;
 mod tab_ops;
 mod tokens;
 use records::records_event;
-use tab_ops::{drop_terminal, publish_all};
+use tab_ops::{close_entry, drop_terminal, publish_all};
 use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
@@ -192,6 +192,8 @@ struct TerminalEntry {
     records: records::Records,
     /// Who set which token and until when; `info.tokens` is the visible name-to-value view.
     tokens: Vec<TokenEntry>,
+    /// The process runs in a sandbox ([`store::StoredTerminal::sandboxed`]).
+    sandboxed: bool,
     /// A resume of the hibernated agent is under way (#904); not persisted, never two at once.
     resuming: bool,
     /// When input last reached the terminal through `terminal.input` (#988), in ms; in memory,
@@ -254,6 +256,7 @@ impl TerminalEntry {
             hook_agent: self.hook_agent.clone(),
             agent_seq: self.agent_seq,
             records: self.records.raw().to_vec(),
+            sandboxed: self.sandboxed,
             hibernated: self.info.hibernated.clone(),
             started_by: self.info.started_by.clone(),
             run: self.info.run.clone(),
@@ -1370,6 +1373,7 @@ fn spawn_terminal_as(
         hook_agent: None,
         records: records::Records::default(),
         tokens: Vec::new(),
+        sandboxed: wrapped.is_some(),
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
@@ -1411,21 +1415,6 @@ fn terminal_close(shared: &Shared, p: TerminalClose) -> ApiResult {
     publish_all(shared, events);
     shared.persist(&inner);
     Ok(json!({}))
-}
-
-/// Ends a terminal taken out of the list: its attachments, its process, `terminal.closed`. The
-/// caller removes its leaf.
-fn close_entry(shared: &Shared, entry: TerminalEntry) {
-    entry.stream.closed();
-    if let Some(host) = entry.host {
-        host.kill();
-    }
-    // The terminal is gone: so is what it printed (#1196).
-    shared.history.remove(&entry.info.id);
-    shared.publish(Event::TerminalClosed {
-        terminal_id: entry.info.id,
-        space_id: entry.info.space_id,
-    });
 }
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {

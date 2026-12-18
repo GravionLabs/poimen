@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use poimen_core::agent_events::shared_dir_here;
+use poimen_core::schedules::{Schedules, is_workflow};
 
 use super::configured;
 use super::script_runs::ScriptDue;
@@ -43,6 +44,13 @@ impl Sandboxes {
     }
 }
 
+/// The profile of the workflow; `config` is `None` when it cannot be read.
+fn profile_of(config: Option<Schedules>, root: &str, path: &str) -> Profile {
+    let config = config.unwrap_or_default();
+    // The config reader left an unknown name out, so the default is the fallback.
+    Profile::parse(config.sandbox(root, path)).unwrap_or(Profile::Worktree)
+}
+
 impl Shared {
     /// What the run `due` starts instead of `command`; `None` when it is not sandboxed. `event`
     /// is the run's event file, which the sandboxed process cannot remove itself. A profile that
@@ -54,13 +62,11 @@ impl Shared {
         search_path: &str,
         event: Option<&Path>,
     ) -> Option<Wrapped> {
-        if !due.path.starts_with(".github/workflows/") {
+        if !is_workflow(&due.path) {
             return None;
         }
-        let config = configured(self.home.as_deref()).unwrap_or_default();
-        let name = config.sandbox(&due.root, &due.path);
-        // The config reader left an unknown name out, so the default is the fallback.
-        let profile = Profile::parse(name).unwrap_or(Profile::Worktree);
+        let config = configured(self.home.as_deref());
+        let profile = profile_of(config, &due.root, &due.path);
         if profile == Profile::None {
             return None;
         }
@@ -111,5 +117,16 @@ impl Server {
     #[doc(hidden)]
     pub fn set_sandbox_engine(&self, engine: Arc<dyn SandboxEngine>) {
         lock(&self.shared.inner).schedules.sandboxes.engine = Some(engine);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_config_that_cannot_be_read_still_gives_worktree() {
+        let workflow = ".github/workflows/a.md";
+        assert_eq!(profile_of(None, "/r", workflow), Profile::Worktree);
     }
 }

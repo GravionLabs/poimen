@@ -17,6 +17,8 @@ mod github;
 mod limit_gate;
 #[path = "schedule/remote.rs"]
 mod remote;
+#[path = "schedule/safe_outputs.rs"]
+mod safe_outputs;
 #[path = "schedule/sandbox.rs"]
 mod sandbox;
 #[path = "schedule/script_runs.rs"]

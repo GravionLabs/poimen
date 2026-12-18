@@ -1,0 +1,297 @@
+use super::*;
+use poimen_protocol::Channel;
+use poimen_protocol::files::{state_file_from, windows_state_file_from};
+
+use poimen_protocol::{Node, SplitDirection};
+
+fn space(id: &str) -> Space {
+    Space {
+        id: id.into(),
+        name: "n".into(),
+        cwd: "/x".into(),
+        ..Default::default()
+    }
+}
+
+pub(super) fn layout(spaces: &[&str]) -> Layout {
+    Layout::new(spaces.iter().map(|id| space(id)).collect(), Vec::new())
+}
+
+/// The state file path in a fresh directory; keep the guard, it removes the directory on drop.
+pub(super) fn temp(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("poimen-store-{name}-"))
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("server.json");
+    (dir, path)
+}
+
+#[cfg(unix)]
+#[test]
+fn the_state_file_is_0600_and_a_new_directory_0700() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, _) = temp("modes");
+    let path = dir.path().join("fresh").join("server.json");
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&path), 0o600);
+    assert_eq!(mode(path.parent().unwrap()), 0o700);
+}
+
+#[test]
+fn save_then_load_round_trips_spaces_tabs_trees_and_the_counter() {
+    let (_dir, path) = temp("rt");
+    let mut saved = layout(&["s1", "s4"]);
+    saved.spaces[0].tabs = vec!["tab5".into()];
+    saved.spaces[0].active_tab = Some("tab5".into());
+    saved.tabs.push(Tab {
+        tab_id: "tab5".into(),
+        space_id: "s1".into(),
+        name: "dev".into(),
+        root: Node::Split {
+            split_id: "split7".into(),
+            direction: SplitDirection::Down,
+            ratio: 0.3,
+            children: Box::new([Node::terminal("t2"), Node::terminal("t6")]),
+        },
+        active_terminal: "t6".into(),
+        parent: None,
+        place: None,
+    });
+    save(&path, &saved, 40, Vec::new(), Vec::new(), &[]).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.layout, saved);
+    assert_eq!(loaded.next_id, 40);
+}
+
+fn stored(id: &str) -> StoredTerminal {
+    StoredTerminal {
+        id: id.into(),
+        space_id: "s1".into(),
+        name: "agent".into(),
+        cwd: "/w".into(),
+        program: Some("zsh".into()),
+        args: vec!["-l".into()],
+        cols: 120,
+        rows: 40,
+        endpoint: PathBuf::from(format!("/run/u/poimen/hosts/{id}")),
+        seq: 812,
+        agent: Some(AgentInfo {
+            reported_at: Some(1_700_000_005_000),
+            status_since: Some(1_700_000_000_000),
+            silent_since: Some(1_700_000_600_000),
+            status: poimen_protocol::AgentStatus::Blocked,
+            agent: Some("claude".into()),
+            session_id: Some("abc".into()),
+            model: Some("claude-opus-5-5".into()),
+            message: Some("Allow Bash?".into()),
+            message_at: Some(1_700_000_000_000),
+            progress: Some(40),
+            kind: Some("permission".into()),
+            tone: Some("warning".into()),
+            title: Some("build".into()),
+            ..Default::default()
+        }),
+        osc: false,
+        hook_agent: None,
+        records: vec![poimen_protocol::ChildRecord {
+            id: "run/a".into(),
+            status: poimen_protocol::AgentStatus::Working,
+            app: Some("codex".into()),
+            message: None,
+            message_at: None,
+            progress: Some(5),
+            kind: None,
+            tone: Some("warning".into()),
+            title: None,
+        }],
+        agent_seq: Some(17),
+        sandboxed: true,
+        hibernated: Some(poimen_protocol::Hibernated {
+            agent: "claude".into(),
+            session_id: "abc".into(),
+            since: 1_700_000_100_000,
+        }),
+        started_by: Some("t0".into()),
+        run: Some("M001".into()),
+        task: Some("744".into()),
+        report: None,
+        dispatch: Some("d1".into()),
+        account: Some("work".into()),
+        last_agent: Some(LastAgent {
+            agent: "claude".into(),
+            session_id: "abc".into(),
+            cwd: "/w".into(),
+        }),
+        tokens: vec![StoredToken {
+            name: "deliver_step".into(),
+            value: "review".into(),
+            source: "deliver".into(),
+            expires_at_ms: Some(1_700_000_060_000),
+        }],
+    }
+}
+
+#[test]
+fn the_terminal_list_round_trips_with_endpoint_seq_status_and_tokens() {
+    let (_dir, path) = temp("terms");
+    save(
+        &path,
+        &layout(&["s1"]),
+        20,
+        vec![stored("t9")],
+        Vec::new(),
+        &[],
+    )
+    .unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.terminals, vec![stored("t9")]);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("\"endpoint\": \"/run/u/poimen/hosts/t9\""),
+        "{text}"
+    );
+    assert!(text.contains("\"agent_seq\": 17"), "{text}");
+    assert!(text.contains("\"reported_at\": 1700000005000"), "{text}");
+    assert!(text.contains("\"status_since\": 1700000000000"), "{text}");
+}
+
+#[test]
+fn a_file_without_terminals_has_no_terminal_key_and_loads_an_empty_list() {
+    let (_dir, path) = temp("noterms");
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    assert!(!fs::read_to_string(&path).unwrap().contains("terminals"));
+    assert!(load(&path).unwrap().terminals.is_empty());
+}
+
+#[test]
+fn stored_terminal_ids_are_never_given_again() {
+    let (_dir, path) = temp("termids");
+    fs::write(
+        &path,
+        r#"{"spaces":[{"id":"s1","name":"a","cwd":"/x"}],"terminals":[{"id":"t41","space_id":"s1","name":"sh","cwd":"/x","cols":80,"rows":24,"endpoint":"/e/t41"}]}"#,
+    )
+    .unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.next_id, 42);
+    // Fields a server before #604 never wrote take their defaults.
+    assert_eq!(loaded.terminals[0].seq, 0);
+    assert_eq!(loaded.terminals[0].agent, None);
+    assert!(loaded.terminals[0].tokens.is_empty());
+}
+
+#[test]
+fn a_protocol_3_file_loads_its_spaces_without_tabs() {
+    let (_dir, path) = temp("v3");
+    fs::write(
+        &path,
+        r#"{"spaces":[{"id":"s1","name":"api","cwd":"/x"},{"id":"s3","name":"b","cwd":"/y"}]}"#,
+    )
+    .unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.layout.spaces.len(), 2);
+    assert!(loaded.layout.spaces.iter().all(|s| s.tabs.is_empty()));
+    assert!(loaded.layout.tabs.is_empty());
+    assert_eq!(loaded.next_id, 4);
+}
+
+#[test]
+fn ids_continue_after_the_highest_persisted() {
+    assert_eq!(next_id([]), 1);
+    assert_eq!(next_id(["s2", "s9", "weird", "tab12x"]), 10);
+    assert_eq!(next_id(["s2", "tab11", "split14"]), 15);
+}
+
+#[test]
+fn the_persisted_counter_wins_over_the_ids_left_in_the_file() {
+    // A split that was dropped took its id with it; the counter still remembers it.
+    let (_dir, path) = temp("counter");
+    save(&path, &layout(&["s1"]), 30, Vec::new(), Vec::new(), &[]).unwrap();
+    assert_eq!(load(&path).unwrap().next_id, 30);
+    save(&path, &layout(&["s50"]), 30, Vec::new(), Vec::new(), &[]).unwrap();
+    assert_eq!(load(&path).unwrap().next_id, 51);
+}
+
+#[test]
+fn state_file_precedence() {
+    let stable = Channel::Stable;
+    assert_eq!(
+        state_file_from(
+            Some("/d".into()),
+            Some("/x".into()),
+            Some("/h".into()),
+            stable
+        ),
+        PathBuf::from("/d/server.json")
+    );
+    assert_eq!(
+        state_file_from(None, Some("/x".into()), Some("/h".into()), stable),
+        PathBuf::from("/x/poimen/server.json")
+    );
+    assert_eq!(
+        state_file_from(None, Some("".into()), Some("/h".into()), stable),
+        PathBuf::from("/h/.local/state/poimen/server.json")
+    );
+}
+
+#[test]
+fn the_rc_channel_keeps_its_own_state_file() {
+    let rc = Channel::Rc;
+    assert_eq!(
+        state_file_from(None, Some("/x".into()), Some("/h".into()), rc),
+        PathBuf::from("/x/poimen-rc/server.json")
+    );
+    assert_eq!(
+        state_file_from(None, None, Some("/h".into()), rc),
+        PathBuf::from("/h/.local/state/poimen-rc/server.json")
+    );
+    // An explicit state dir is taken as it is.
+    assert_eq!(
+        state_file_from(Some("/d".into()), None, None, rc),
+        PathBuf::from("/d/server.json")
+    );
+}
+
+#[test]
+fn windows_state_file_precedence() {
+    let local = PathBuf::from(r"C:\Users\u\AppData\Local");
+    let home = PathBuf::from(r"C:\Users\u");
+    let stable = Channel::Stable;
+    assert_eq!(
+        windows_state_file_from(
+            Some(r"D:\s".into()),
+            Some(local.clone().into()),
+            Some(home.clone()),
+            stable
+        ),
+        PathBuf::from(r"D:\s").join("server.json")
+    );
+    assert_eq!(
+        windows_state_file_from(
+            Some("".into()),
+            Some(local.clone().into()),
+            Some(home.clone()),
+            stable
+        ),
+        local.join("poimen-server").join("server.json")
+    );
+    assert_eq!(
+        windows_state_file_from(None, None, Some(home.clone()), stable),
+        home.join("AppData")
+            .join("Local")
+            .join("poimen-server")
+            .join("server.json")
+    );
+    assert_eq!(
+        windows_state_file_from(None, Some(local.clone().into()), None, Channel::Rc),
+        local.join("poimen-server-rc").join("server.json")
+    );
+    assert_eq!(
+        windows_state_file_from(None, None, Some(home.clone()), Channel::Rc),
+        home.join("AppData")
+            .join("Local")
+            .join("poimen-server-rc")
+            .join("server.json")
+    );
+}

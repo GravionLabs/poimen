@@ -102,7 +102,7 @@ export interface ScheduleAsk {
   dropped: readonly string[];
   /** Why the runner refuses a triggered run of the script's harness. */
   refused: string | null;
-  /** A gh-aw workflow with `safe-outputs`: a triggered run collects none of them. */
+  /** A gh-aw workflow with `safe-outputs`: a scheduled run collects them for review. */
   safeOutputs: boolean;
 }
 
