@@ -3,7 +3,8 @@
 //! event of a run or an MCP server, its library has; the app starts this in a pane where it starts
 //! the runner otherwise. Output and exit codes are the runner's (ADR 0019). The safe outputs of
 //! the run go to the MCP server `poimen-server safe-outputs` (#1889). The scheduler starts it with
-//! `--triggered` for an event of GitHub (#2193): the limits of a triggered run, no safe outputs.
+//! `--triggered` for a workflow with `safe-outputs` (#2200) and for an event of GitHub (#2193):
+//! the limits of a triggered run, and the safe-output server for a workflow with `safe-outputs`.
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
@@ -147,11 +148,41 @@ fn with_tools(mut claude: Harness, mcp_config: &str, declared: &[SafeOutputDecla
     claude
 }
 
+/// `claude` for a triggered run with the safe-output server (#2200, ADR 0040): the limits of the
+/// library stay, the empty MCP configuration is replaced by the one server and its declared tools
+/// are allowed. `--safe-mode` goes, it drops every MCP server, also one of `--mcp-config`; the
+/// other arguments and the environment the scheduler sets still keep the settings, memory files,
+/// hooks, plugins and MCP servers of the user and the repository out.
+fn with_triggered_tools(
+    mut claude: Harness,
+    mcp_config: &str,
+    declared: &[SafeOutputDeclared],
+) -> Result<Harness, String> {
+    // A definition without limits stays without, so the runner refuses it.
+    let Some(limits) = claude.triggered.as_mut() else {
+        return Ok(claude);
+    };
+    let value = limits
+        .args
+        .iter()
+        .position(|a| a == "--mcp-config")
+        .and_then(|i| limits.args.get_mut(i + 1))
+        .ok_or("the triggered run of claude has no --mcp-config to fill")?;
+    mcp_config.clone_into(value);
+    limits.args.retain(|a| a != "--safe-mode");
+    for output in declared {
+        limits.args.extend([
+            "--allowedTools".to_owned(),
+            format!("mcp__{}__{}", safe_outputs::SERVER_NAME, output.kind.tool()),
+        ]);
+    }
+    Ok(claude)
+}
+
 /// Registers the run with the server and returns the harness that gets its safe-output tools;
 /// `None` for a workflow without `safe-outputs` or with another harness than `claude`.
 fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harness>, String> {
-    // A triggered run collects none (#2200).
-    let Some((script, value)) = with_safe_outputs(request).filter(|_| !request.triggered) else {
+    let Some((script, value)) = with_safe_outputs(request) else {
         return Ok(None);
     };
     if script.harness != "claude" {
@@ -177,11 +208,18 @@ fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harne
         declared: found.declared.clone(),
         unsupported: found.unsupported,
         items: Vec::new(),
+        dir: Some(dir.display().to_string()),
+        triggered: request.triggered,
+        ended_ms: None,
+        expired: false,
     };
     poimen_client::Client::new(&socket)
         .request("scripts.safe_outputs_start", serde_json::json!(registered))
         .map_err(|e| format!("the safe outputs cannot be collected: {e}"))?;
     let config = mcp_config(&exe, run, &dir, &socket);
+    if request.triggered {
+        return with_triggered_tools(claude, &config, &found.declared).map(Some);
+    }
     Ok(Some(with_tools(claude, &config, &found.declared)))
 }
 
@@ -249,6 +287,16 @@ fn exit_code(outcome: &Outcome, signal: usize) -> u8 {
     }
 }
 
+/// The line `agent-scripts run` prints for the tools a triggered run left out.
+fn dropped_line(tools: &[String]) -> Option<String> {
+    (!tools.is_empty()).then(|| {
+        format!(
+            "warning: not given to a triggered run: {}",
+            tools.join(", ")
+        )
+    })
+}
+
 fn print(outcome: &Outcome) {
     let mut stderr = std::io::stderr();
     for warning in &outcome.warnings {
@@ -270,6 +318,9 @@ fn print(outcome: &Outcome) {
         let _ = writeln!(stdout);
     }
     let _ = stdout.flush();
+    if let Some(line) = dropped_line(&outcome.record.dropped_tools) {
+        let _ = writeln!(stderr, "{}", clean(&line));
+    }
     if outcome.record.status != Status::Ok {
         let status = outcome.record.status.as_str();
         let line = match &outcome.reason {
@@ -360,6 +411,15 @@ mod tests {
     }
 
     #[test]
+    fn the_tools_a_triggered_run_left_out_are_named() {
+        assert_eq!(
+            dropped_line(&args(&["Bash", "WebFetch"])).as_deref(),
+            Some("warning: not given to a triggered run: Bash, WebFetch")
+        );
+        assert_eq!(dropped_line(&[]), None);
+    }
+
+    #[test]
     fn a_run_without_a_hash_or_with_an_unknown_argument_does_not_start() {
         let parsed = |list: &[&str]| parse(&args(list)).err();
         assert_eq!(
@@ -387,22 +447,6 @@ mod tests {
         .unwrap();
         assert_eq!(request.event, None);
         assert_eq!(run.as_deref(), Some("20261217-a-1"));
-    }
-
-    #[test]
-    fn a_triggered_run_keeps_the_limits_and_collects_no_safe_outputs() {
-        let (request, _) = request(&args(&[
-            "/r/a.md",
-            "--expect-sha256=ab",
-            "--dir=/r",
-            "--triggered",
-        ]))
-        .unwrap();
-        assert!(request.triggered);
-        assert_eq!(
-            safe_output_host(&request, None).map(|h| h.is_some()),
-            Ok(false)
-        );
     }
 
     fn declared(kind: poimen_protocol::SafeOutputKind) -> SafeOutputDeclared {
@@ -493,6 +537,34 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_triggered_claude_keeps_its_limits_and_gets_only_the_safe_output_server() {
+        use poimen_protocol::SafeOutputKind::CreateIssue;
+        let with = with_triggered_tools(claude(), "{config}", &[declared(CreateIssue)]).unwrap();
+        // The whole list: an argument the library adds or drops is looked at here.
+        assert_eq!(
+            with.triggered.unwrap().args,
+            [
+                "--restricted",
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--mcp-config",
+                "{config}",
+                "--disable-slash-commands",
+                "--permission-mode",
+                "dontAsk",
+                "--permission-prompts",
+                "none",
+                "--output-format",
+                "json",
+                "--allowedTools",
+                "mcp__safeoutputs__create_issue",
+            ]
+        );
+        assert_eq!(with.isolate_args, claude().isolate_args);
     }
 
     #[test]

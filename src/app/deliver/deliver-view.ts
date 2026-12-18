@@ -70,6 +70,7 @@ import { Icon } from "../ui/icon/icon";
 import { delayedBusy } from "../ui/loading/delayed";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { LeadRuns } from "./lead-runs";
+import { SafeOutputRuns } from "./safe-output-runs";
 import { ScheduleRuns } from "./schedule-runs";
 import { RunControls } from "./run-controls";
 import { Schedules } from "../core/schedules";
@@ -124,6 +125,7 @@ export function lineCounts(line: TimelineLine): string[] {
     LeadRuns,
     CloudRunsList,
     ScheduleRuns,
+    SafeOutputRuns,
     RunControls,
     HxMessage,
     Icon,
