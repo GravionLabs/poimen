@@ -5,6 +5,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.68.1] — 2026-12-18
+
+### Documentation
+- **guide**: Paired devices in the settings, label icons and leading labels (#2169)
+- **adr**: Accept the 1.0 scope ADR and renumber it to 0043 (#2158)
+- **adr**: Sandbox profiles for agent processes (#2161)
+
+
 ## [0.68.0] — 2026-12-17
 
 ### Documentation
@@ -15,6 +23,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Consolidate the ADRs on agents started without asking: grant, worktree workers, other spaces (#2145) (#2154)
 - **adr**: Consolidate the early backend, console and GitHub views ADRs, with herdr as history (#2146) (#2155)
 - **adr**: 1.0 scope and release gate from own use (#2156)
+- Update CHANGELOG.md for v0.68.0 [skip ci]
 
 
 ### Features
