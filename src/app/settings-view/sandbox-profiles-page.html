@@ -69,13 +69,15 @@
           <td class="wrap">{{ w.root }}</td>
           <td class="wrap">{{ w.path }}</td>
           <td>
-            <hx-select
-              size="small"
-              [ariaLabel]="'Sandbox profile of ' + w.path + ' in ' + w.root"
-              [options]="profiles"
-              [value]="w.profile"
-              (valueChange)="setWorkflow(w, $event)"
-            />
+            <hx-field>
+              <hx-select
+                size="small"
+                [ariaLabel]="'Sandbox profile of ' + w.path + ' in ' + w.root"
+                [options]="profiles"
+                [value]="w.profile"
+                (valueChange)="setWorkflow(w, $event)"
+              />
+            </hx-field>
           </td>
         </tr>
       }
