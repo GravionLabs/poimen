@@ -11,8 +11,9 @@ import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { SandboxSetup, THIS_COMPUTER } from "../core/sandbox-setup";
 
 /**
- * The sandbox line of this computer or of one machine: whether `srt` is set up, its version, and
- * "Set up sandbox" when it is missing or has another version (ADR 0044).
+ * The sandbox line of this computer or of one machine: whether `srt` is set up and its version
+ * (ADR 0044). With `actions`, "Set up sandbox" when it is missing and "Update sandbox" when it has
+ * another version.
  */
 @Component({
   selector: "app-sandbox-status",
@@ -42,6 +43,12 @@ export class SandboxStatusLine implements OnInit {
   @Input() set machine(value: string) {
     this.name.set(value);
   }
+  private readonly offersSetup = signal(true);
+  /** `false`: the state alone (the Machines page). */
+  @Input() set actions(value: boolean) {
+    this.offersSetup.set(value);
+  }
+  protected readonly canSetUp = this.offersSetup.asReadonly();
   protected readonly entry = computed(() => this.sandbox.entries()[this.name()]);
   protected readonly label = computed(() => this.name() || "this computer");
 

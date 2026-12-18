@@ -26,11 +26,14 @@ pub struct Status {
     pub path: Option<String>,
     /// Why there is none.
     pub reason: Option<String>,
+    /// There is an `srt` of another version: the setup is an update.
+    pub outdated: bool,
 }
 
 impl Status {
     /// Of the lookup of `sandbox_runtime`.
     pub fn of(found: Result<sandbox_runtime::Srt, Missing>) -> Self {
+        let outdated = matches!(found, Err(Missing::WrongVersion { .. }));
         let (state, path, reason) = match found {
             Ok(srt) => ("ready", Some(srt.path.display().to_string()), None),
             Err(Missing::Unsupported) => (
@@ -45,6 +48,7 @@ impl Status {
             version: PINNED_VERSION,
             path,
             reason,
+            outdated,
         }
     }
 }
@@ -151,6 +155,7 @@ pub fn status(remote: &dyn Remote, machine: &MachineConfig) -> Result<Status, St
             version: PINNED_VERSION,
             path: None,
             reason: Some(why),
+            outdated: false,
         }),
         Err(why) => Err(why),
     }

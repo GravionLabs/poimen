@@ -60,6 +60,7 @@ mod remote_transcripts;
 mod repo_groups;
 mod repo_roots_commands;
 mod sandbox_install;
+mod sandbox_sources;
 mod schedules;
 mod schemes;
 mod scripts;

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } f
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { runsOfSpace } from "../bottom-panel/run-events";
 import { splitId } from "../core/qualified-id";
+import { checkHost } from "../core/sandbox-hosts";
 import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { Deliver } from "./deliver";
@@ -18,19 +19,11 @@ export function deniedOf(rows: readonly RunEventRow[]): RunDenied[] {
 }
 
 /**
- * Whether "Allow this host" can add the refused `host`: `valid_host` of poimen-core for a host as
- * it is recorded (lowercase, no port), so an address, `localhost` or a dotless name is none.
+ * Whether "Allow this host" can add the refused `host`: a host as it is recorded (lowercase, no
+ * port), so an address, `localhost` or a dotless name is none.
  */
 export function canBeAllowed(host: string): boolean {
-  const labels = host.split(".");
-  const last = labels.at(-1)!;
-  return (
-    host.length <= 253 &&
-    labels.length >= 2 &&
-    labels.every((l) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(l)) &&
-    !/^([0-9]+|0x[0-9a-f]*)$/.test(last) &&
-    last !== "localhost"
-  );
+  return !host.startsWith("*.") && checkHost(host).host === host;
 }
 
 /**

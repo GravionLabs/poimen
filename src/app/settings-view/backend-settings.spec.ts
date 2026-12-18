@@ -28,8 +28,6 @@ afterEach(() => TestBed.resetTestingModule());
 
 function setup(page: string) {
   tauri.reset();
-  tauri.answer("sandbox_status", () => ({ state: "ready", version: "0.0.83" }));
-  tauri.answer("sandbox_checks", () => []);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [{ provide: UI_STORAGE, useValue: null }, provideAppearanceSettings()],
@@ -109,7 +107,6 @@ describe("registered Backend pages", () => {
     expect(shape("agents")).toEqual([
       ["Harnesses", ["custom:harnesses"]],
       ["Models", ["custom:models"]],
-      ["Sandbox", ["custom:sandbox"]],
       [
         "",
         [
@@ -143,7 +140,7 @@ describe("registered Backend pages", () => {
     const sources: Record<string, string> = {
       // The install button names its action in hooks-offer.ts.
       server: read(own, "settings-view/backend-settings.ts", "core/hooks-offer.ts"),
-      agents: read(own, "settings-view/sandbox-settings.html"),
+      agents: read(own),
       notifications: read("settings-view/notifications-page.html"),
       machines: read("machines-page/machines-page.html", "machines-page/machines-page.ts"),
       accounts: read("settings-view/accounts-editor.html"),
@@ -196,7 +193,6 @@ describe("registered Backend pages", () => {
     expect(headings(host)).toEqual([
       "Harnesses",
       "Models",
-      "Sandbox",
       "Agent actions",
       "GitHub Enterprise Server",
       "Label icons",

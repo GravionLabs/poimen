@@ -1,0 +1,39 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--h-space-3);
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows {
+  align-self: stretch;
+}
+.row-item {
+  flex-wrap: wrap;
+  padding-block: var(--h-space-2);
+}
+.name {
+  font-weight: 600;
+}
+.detail {
+  opacity: 0.7;
+  overflow-wrap: anywhere;
+}
+.add-host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+  align-self: stretch;
+}
+.add-host hx-field {
+  flex: 1;
+  max-width: 420px;
+}
+.wrap {
+  overflow-wrap: anywhere;
+}

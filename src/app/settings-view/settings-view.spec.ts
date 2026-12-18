@@ -271,6 +271,10 @@ describe("SettingsView categories", () => {
       "Phones",
       "Agents",
       "Accounts",
+      "Sandbox",
+      "Setup",
+      "Profiles",
+      "Hosts",
       "General",
       "Export & import",
       "Setup",
@@ -534,7 +538,7 @@ describe("SettingsView categories", () => {
     expect(titles(host)).toEqual([]);
     expect(host.textContent).toContain("No settings match.");
     type(fixture, host, "");
-    expect(titles(host)).toHaveLength(24);
+    expect(titles(host)).toHaveLength(28);
   });
 
   it("has a Notifications page for the notify hooks (#1017), without system notification switches", () => {
@@ -545,11 +549,18 @@ describe("SettingsView categories", () => {
   it.each([
     ["color-scheme", "Appearance & Behavior › Appearance"],
     ["herdr", "Backend › Server"],
+    ["sandbox", "Sandbox › Setup"],
     ["space-layout", "Workspace › Layouts"],
   ])("opens the retired page %s as its replacement and keeps the stored id", (id, shown) => {
     const { host } = setup(undefined, undefined, id);
     expect(crumb(host)).toBe(shown);
     expect(TestBed.inject(UiState).settingsPage()).toBe(id);
+  });
+
+  it.each(["sandbox", "srt", "hosts", "profile"])("finds the Sandbox group by %s", (query) => {
+    const { fixture, host } = setup();
+    type(fixture, host, query);
+    expect(titles(host)).toContain("Sandbox");
   });
 
   it("expands collapsed groups while searching", () => {
