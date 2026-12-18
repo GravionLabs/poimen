@@ -17,29 +17,42 @@ hero:
       variant: secondary
 vpHero:
   name: poimen
-  text: A desktop window for your terminal agents
-  tagline: Watch and steer your AI coding agent sessions with editor tabs, menus and a status sidebar. poimen-server keeps the herd, poimen is the window you watch it through.
+  text: One window for all your AI coding agents
+  tagline: Run Claude Code, Copilot CLI and friends side by side, see who needs you, review their work, and never lose a terminal.
 features:
-  - title: Spaces sidebar
-    details: Every space with its terminals, agent status, branch and worktree, filterable by name, agent or branch.
-    link: /guide/spaces
-  - title: Live terminals in tabs
-    details: A pane opens as an editor tab with a real terminal, shells in a panel below. Closing a tab never closes the pane or its agent.
+  - title: Terminals survive
+    details: Close the app, update it, let it crash, your agents keep running and you reattach. Closing a tab never closes the pane or its agent.
     link: /guide/terminals
+  - title: Remote machines
+    details: Spaces and agents of another computer next to yours, over SSH, no open port.
+    link: /guide/remote-machines
+  - title: One server, two clients
+    details: The desktop app and the poimen console see the same terminals.
+    link: /guide/console
+  - title: Agents lead agents
+    details: An MCP server lets an agent start, watch and prompt others, with grants and usage-limit pauses.
+    link: /guide/mcp
+  - title: Any harness
+    details: Claude Code, GitHub Copilot CLI, Gemini CLI, opencode or your own command.
+    link: /guide/agents
+  - title: Review like a PR
+    details: Diff, line comments back to the agent, commit and push; GitHub and Azure DevOps views.
+    link: /guide/changes
   - title: Agent status and attention
     details: Blocked and done agents ring on their tab and sidebar row, with unread counts, notifications and a dock badge. The agent board sorts every agent by what it needs.
     link: /guide/agent-board
+  - title: Spaces sidebar
+    details: Every space with its terminals, agent status, branch and worktree, filterable by name, agent or branch.
+    link: /guide/spaces
   - title: Files and editor
     details: The files, changes and checks of a space in a side panel, and an editor beside each agent's pane.
     link: /guide/files
-  - title: Review like a pull request
-    details: The diff of an agent's work with line comments that go back to the agent as one prompt, review findings, commit and push.
-    link: /guide/changes
   - title: Space board
     details: Your spaces as cards in lanes such as Todo, In progress and In review, moved by drag and drop.
     link: /guide/board
   - title: Subagents and Flow
     details: Read-only view of the subagents of Claude Code and GitHub Copilot CLI, and the run drawn as a graph.
+    link: /guide/agents#subagents-and-the-flow-tab
   - title: GitHub and tasks
     details: Pull requests, issues and milestones in one tab. Start a task from an issue in its own worktree with an agent, also over several repositories.
     link: /guide/github
@@ -49,21 +62,11 @@ features:
   - title: Accounts and limits
     details: An account per agent provider, the usage limits in the status bar, and agents that pause at a limit instead of failing.
     link: /guide/accounts-and-limits
-  - title: Remote machines
-    details: Spaces and agents of another computer next to yours, over ssh, without an open port.
-    link: /guide/remote-machines
-  - title: Console and MCP
-    details: The same terminals from a shell or a phone with the poimen TUI and CLI, and an MCP server so agents can lead other agents.
-    link: /guide/mcp
-  - title: Color schemes
-    details: Bundled and imported WezTerm color schemes, light and dark, with a chrome derived from the scheme.
 ---
 
 ## What is poimen
 
-*Poimen* (ποιμήν) is Greek for shepherd. `poimen-server` runs your terminals and AI coding agents as persistent terminals that outlive the app. poimen is a desktop app (Tauri, with an Angular frontend) that shows those terminals the way an editor shows files: a sidebar of spaces, tabs for the panes, a status bar, a command palette and menus.
-
-poimen does not keep any pane state of its own. `poimen-server`, bundled with the installers, is the backend and the only source of truth: poimen reads its snapshots and events and attaches to its terminals. Closing poimen only closes the view; the terminals and their agents keep running.
+*Poimen* (ποιμήν) is Greek for shepherd: `poimen-server` keeps the herd, poimen is the window you watch it through. The server, bundled with the installers, runs your terminals and agents and is the only source of truth; the desktop app and the `poimen` console only show and steer them. Nothing else to install.
 
 <Video name="app-tour" poster="sidebar-dark.png" light="sidebar-light.png" alt="The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below" caption="The poimen window: space cards on the left with working, waiting and done agents, and remote machines below (demo data, follows the site theme)." />
 
@@ -71,7 +74,7 @@ poimen does not keep any pane state of its own. `poimen-server`, bundled with th
 
 <Downloads />
 
-See [Download](/download) for the installers per platform and how to verify them. New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
+See [Download](/download) for the installers per platform and how to verify them, and the [Code signing policy](/download#code-signing-policy). New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
 
 ## A look around
 

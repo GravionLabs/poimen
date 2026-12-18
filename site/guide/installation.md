@@ -118,7 +118,7 @@ The tokens are in `config.json` in plain text (the file is yours alone; do not e
 
 ## Build from source
 
-Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development), which also builds a portable app without an installer.
+Needs Rust 1.99.1, Node.js 26 and pnpm. See "Development" in [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development), which also builds a portable app without an installer. Inside an organization without access to the public package sources, see [Build poimen for your organization](/guide/organization-build).
 
 ## First start
 

@@ -36,6 +36,7 @@ const BUILT = [
   "guide/mcp.html",
   "guide/multi-repo.html",
   "guide/objective-runs.html",
+  "guide/organization-build.html",
   "guide/project-file.html",
   "guide/remote-machines.html",
   "guide/runs.html",
@@ -151,7 +152,7 @@ describe("the built site", () => {
 
   it("shows the hero and the feature cards, each leading to a page", () => {
     const home = read("index.html");
-    expect(home).toContain("A desktop window for your terminal agents");
+    expect(home).toContain("One window for all your AI coding agents");
     const links = [...home.matchAll(/<a class="VPFeature" href="\/poimen\/([^"#]+)"/g)];
     expect(links.length).toBeGreaterThan(8);
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
@@ -159,9 +160,13 @@ describe("the built site", () => {
 
   it("renders the components of the pages", () => {
     const home = read("index.html");
-    expect(home).toContain(`src="${base}screenshots/sidebar-dark.png"`);
-    expect(home).toContain(`src="${base}screenshots/sidebar-light.png"`);
+    // The app tour is a <video> with posters when the Pages build rendered the videos, and the
+    // posters as <Screenshot> images in a local build without them (Video.astro).
+    expect(home).toMatch(new RegExp(`(src|poster)="${base}screenshots/sidebar-dark\\.png"`));
+    expect(home).toMatch(new RegExp(`(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`));
     expect(read("download.html")).toContain('data-platform="windows"');
+    expect(read("download.html")).toContain('id="code-signing-policy"');
+    expect(read("index.html")).toContain(`href="${base}download#code-signing-policy">Code signing policy</a>`);
     for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
   });
 });

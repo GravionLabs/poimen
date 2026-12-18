@@ -57,6 +57,7 @@ export function createPoimenDemo(): DemoBackend {
     snapshot: SNAPSHOT,
     get_settings: {
       ...DEFAULT_SETTINGS,
+      githubHosts: ["ghe.example.com"],
       home: HOME,
       theme: "system",
       accounts: [{ agent: "claude", name: "work", dir: "~/.claude-work" }],
