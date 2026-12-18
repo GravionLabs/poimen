@@ -2,7 +2,8 @@
 //! workflow with `safe-outputs` (ADR 0038). The `agent-scripts` binary has no way to take the
 //! event of a run or an MCP server, its library has; the app starts this in a pane where it starts
 //! the runner otherwise. Output and exit codes are the runner's (ADR 0019). The safe outputs of
-//! the run go to the MCP server `poimen-server safe-outputs` (#1889).
+//! the run go to the MCP server `poimen-server safe-outputs` (#1889). The scheduler starts it with
+//! `--triggered` for an event of GitHub (#2193): the limits of a triggered run, no safe outputs.
 
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
@@ -32,8 +33,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let (script, rest) = args.split_first().ok_or("the script file is missing")?;
     let (mut hash, mut dir, mut event_file, mut run) = (None, None, None, None);
     let mut inputs = BTreeMap::new();
+    let mut triggered = false;
     for arg in rest {
-        if let Some(value) = arg.strip_prefix("--expect-sha256=") {
+        if arg == "--triggered" {
+            triggered = true;
+        } else if let Some(value) = arg.strip_prefix("--expect-sha256=") {
             hash = Some(value.to_owned());
         } else if let Some(value) = arg.strip_prefix("--dir=") {
             dir = Some(PathBuf::from(value));
@@ -55,6 +59,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             dir: dir.ok_or("--dir is missing")?,
             inputs,
             expect_sha256: Some(hash.ok_or("--expect-sha256 is missing")?),
+            triggered,
             ..Request::default()
         },
         event_file,
@@ -145,7 +150,8 @@ fn with_tools(mut claude: Harness, mcp_config: &str, declared: &[SafeOutputDecla
 /// Registers the run with the server and returns the harness that gets its safe-output tools;
 /// `None` for a workflow without `safe-outputs` or with another harness than `claude`.
 fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harness>, String> {
-    let Some((script, value)) = with_safe_outputs(request) else {
+    // A triggered run collects none (#2200).
+    let Some((script, value)) = with_safe_outputs(request).filter(|_| !request.triggered) else {
         return Ok(None);
     };
     if script.harness != "claude" {
@@ -365,8 +371,8 @@ mod tests {
             Some("--dir is missing")
         );
         assert_eq!(
-            parsed(&["a.md", "--triggered"]).as_deref(),
-            Some("unknown argument --triggered")
+            parsed(&["a.md", "--watch"]).as_deref(),
+            Some("unknown argument --watch")
         );
     }
 
@@ -381,6 +387,22 @@ mod tests {
         .unwrap();
         assert_eq!(request.event, None);
         assert_eq!(run.as_deref(), Some("20261217-a-1"));
+    }
+
+    #[test]
+    fn a_triggered_run_keeps_the_limits_and_collects_no_safe_outputs() {
+        let (request, _) = request(&args(&[
+            "/r/a.md",
+            "--expect-sha256=ab",
+            "--dir=/r",
+            "--triggered",
+        ]))
+        .unwrap();
+        assert!(request.triggered);
+        assert_eq!(
+            safe_output_host(&request, None).map(|h| h.is_some()),
+            Ok(false)
+        );
     }
 
     fn declared(kind: poimen_protocol::SafeOutputKind) -> SafeOutputDeclared {

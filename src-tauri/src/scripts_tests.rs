@@ -390,7 +390,16 @@ fn the_project_list_has_the_gh_aw_workflows_with_their_trust_and_notices() {
         [
             "Runs locally: no network firewall and no threat detection of GitHub Agentic Workflows",
             "safe-outputs: collected as items of the run for review; nothing is written to GitHub",
+            "safe-outputs: a triggered run collects none; only a run you start does",
         ]
     );
+    // `on.issues` is an event trigger (#2193), so the schedule waits for the consent.
+    assert_eq!(
+        row.triggers,
+        [
+            "github when an issue is opened, closed, reopened, labeled, unlabeled, assigned, unassigned"
+        ]
+    );
+    assert!(row.needs_schedule_consent);
     assert!(list.project[0].notices.is_empty());
 }

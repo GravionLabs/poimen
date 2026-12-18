@@ -181,7 +181,7 @@ describe("TrustDialog for a script with triggers (#1357)", () => {
   it("says a scheduled run of a workflow with safe-outputs collects none", async () => {
     const { root } = await setup(() => timed({ schedule: { ...SCHEDULE, safeOutputs: true } }));
     const text = root.querySelector("[data-testid=schedule-safe-outputs]")?.textContent ?? "";
-    expect(text).toContain("A scheduled run of this workflow collects no safe outputs");
+    expect(text).toContain("A triggered run of this workflow collects no safe outputs");
     expect(text).toContain("A run you start does collect them");
   });
 

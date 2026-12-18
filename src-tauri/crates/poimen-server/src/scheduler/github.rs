@@ -26,12 +26,12 @@ use super::scripts::ScriptRegistration;
 use super::{configured, inbox};
 use crate::{Server, Shared, lock};
 
-const POLL_MS: u64 = 5 * 60 * 1000;
+pub(super) const POLL_MS: u64 = 5 * 60 * 1000;
 const MAX_WAIT_MS: u64 = 60 * 60 * 1000;
 /// What one request asks for, the most GitHub gives.
-const PAGE: usize = 100;
+pub(super) const PAGE: usize = 100;
 /// The pages of issue events read in one poll; events beyond them are lost.
-const MAX_PAGES: usize = 10;
+pub(super) const MAX_PAGES: usize = 10;
 /// The handled runs of a `ci_failed` trigger kept one by one.
 const KEEP_SEEN: usize = 3 * PAGE;
 
@@ -64,21 +64,21 @@ struct Position {
 
 /// When a trigger is polled next.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Poll {
+pub(super) struct Poll {
     next_ms: u64,
     /// 0 before the first poll.
     wait_ms: u64,
     /// Why the last poll failed.
-    error: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 impl Poll {
-    fn due(&self, now: u64) -> bool {
+    pub(super) fn due(&self, now: u64) -> bool {
         // Further away than the wait: the clock went backwards.
         now >= self.next_ms || self.next_ms - now > self.wait_ms
     }
 
-    fn done(&mut self, now: u64, error: Option<String>) {
+    pub(super) fn done(&mut self, now: u64, error: Option<String>) {
         self.wait_ms = match error {
             Some(_) => (self.wait_ms.max(POLL_MS) * 2).min(MAX_WAIT_MS),
             None => POLL_MS,
@@ -150,17 +150,16 @@ impl Runner for Gh {
     }
 }
 
-fn get(client: &Client<Gh>, path: String) -> Result<Value, GhError> {
+pub(super) fn get(client: &Client<Gh>, host: &str, path: String) -> Result<Value, GhError> {
     // Not from or into a cache: the answer has bodies of issues, which stay off the disk.
-    // Bot triggers name `owner/name` without a host: they run against github.com.
-    let text = client.read_fresh(GITHUB_COM, &["api".to_owned(), path])?;
+    let text = client.read_fresh(host, &["api".to_owned(), path])?;
     serde_json::from_str(&text).map_err(|e| GhError::Other {
         message: format!("the answer cannot be read: {e}"),
     })
 }
 
 /// The items of an answer; another shape is an error and not "nothing new".
-fn items(value: Option<&Value>) -> Result<&[Value], GhError> {
+pub(super) fn items(value: Option<&Value>) -> Result<&[Value], GhError> {
     value
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -169,7 +168,7 @@ fn items(value: Option<&Value>) -> Result<&[Value], GhError> {
         })
 }
 
-fn id_of(value: &Value) -> Option<u64> {
+pub(super) fn id_of(value: &Value) -> Option<u64> {
     value.get("id").and_then(Value::as_u64)
 }
 
@@ -188,8 +187,10 @@ fn ask(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, GhError> {
 
 fn failed_runs(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, GhError> {
     let repo = &trigger.repo;
+    // Bot triggers name `owner/name` without a host: they run against github.com.
     let body = get(
         client,
+        GITHUB_COM,
         format!(
             "repos/{repo}/actions/runs?status=failure&exclude_pull_requests=true&per_page={PAGE}"
         ),
@@ -246,6 +247,7 @@ fn labeled(client: &Client<Gh>, trigger: &StoredGithub, label: &str) -> Result<A
         // Newest first.
         let body = get(
             client,
+            GITHUB_COM,
             format!("repos/{repo}/issues/events?per_page={PAGE}&page={page}"),
         )?;
         let list = items(Some(&body))?;
@@ -286,7 +288,7 @@ fn labeled(client: &Client<Gh>, trigger: &StoredGithub, label: &str) -> Result<A
     Ok(Answer { position, events })
 }
 
-fn error_text(repo: &str, e: GhError) -> String {
+pub(super) fn error_text(repo: &str, e: GhError) -> String {
     match e {
         GhError::GhMissing => "gh is not installed".into(),
         GhError::NotLoggedIn { .. } => "gh is not logged in to GitHub".into(),
@@ -382,7 +384,7 @@ struct Current {
 }
 
 /// Ends the poll also when its thread panics.
-struct Polling(Arc<Shared>);
+pub(super) struct Polling(pub(super) Arc<Shared>);
 
 impl Drop for Polling {
     fn drop(&mut self) {
@@ -391,7 +393,7 @@ impl Drop for Polling {
 }
 
 impl Shared {
-    fn trusted(&self) -> TrustedScripts {
+    pub(super) fn trusted(&self) -> TrustedScripts {
         let home = self.home.as_deref();
         home.map(trusted_scripts).unwrap_or_default()
     }

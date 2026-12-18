@@ -20,6 +20,7 @@ pub mod copilot_quota;
 pub mod detect;
 pub mod finished_worktree;
 pub mod gh_aw;
+pub mod gh_aw_events;
 pub mod gh_aw_runs;
 pub mod gh_aw_schedule;
 pub mod git;

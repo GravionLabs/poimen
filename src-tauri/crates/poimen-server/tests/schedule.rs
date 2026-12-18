@@ -4,10 +4,13 @@
 //! Unix-only like `agent.rs`: the fake command is a shell script. The schedules of agent scripts
 //! are in `schedule/scripts.rs` (registration, #1096) and `schedule/script_runs.rs` (firing with a
 //! fake `agent-scripts` runner, #1597); the handoff of a machine's script to an app is in
-//! `schedule/remote.rs` (#1359); the GitHub triggers of bots are in `schedule/github.rs` (#1843).
+//! `schedule/remote.rs` (#1359); the GitHub triggers of bots are in `schedule/github.rs` (#1843),
+//! the event triggers of gh-aw workflows in `schedule/events.rs` (#2193).
 #![cfg(unix)]
 #![allow(clippy::disallowed_methods)] // Unix-only test: no console window to hide.
 
+#[path = "schedule/events.rs"]
+mod events;
 #[path = "schedule/github.rs"]
 mod github;
 #[path = "schedule/limit_gate.rs"]
