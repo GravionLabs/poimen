@@ -27,6 +27,7 @@ fn run_of(declared: Vec<SafeOutputDeclared>, number: Option<u64>) -> SafeOutputR
         triggered: false,
         ended_ms: None,
         expired: false,
+        lost: false,
     }
 }
 
@@ -39,7 +40,7 @@ struct Local {
 impl Local {
     fn new(run: SafeOutputRun) -> Local {
         let mut store = Store::default();
-        store.start(run).unwrap();
+        store.start(run, 0).unwrap();
         Local {
             store: RefCell::new(store),
             diff: "diff --git a/x b/x\n",
@@ -61,7 +62,7 @@ impl Sink for Local {
             arguments,
             diff: Some(self.diff.into()),
         };
-        self.store.borrow_mut().add(&add).map_err(|e| match e {
+        self.store.borrow_mut().add(&add, 0).map_err(|e| match e {
             AddError::Refused(message) => message,
             AddError::NoRun => "no run".into(),
         })
@@ -290,10 +291,10 @@ fn a_missing_title_or_a_wrong_argument_type_is_a_tool_error() {
 fn the_store_refuses_a_second_start_an_unknown_run_and_keeps_the_newest_runs() {
     let mut store = Store::default();
     store
-        .start(run_of(vec![declared(CreateIssue)], None))
+        .start(run_of(vec![declared(CreateIssue)], None), 0)
         .unwrap();
     assert_eq!(
-        store.start(run_of(Vec::new(), None)),
+        store.start(run_of(Vec::new(), None), 0),
         Err("the run run-1 is registered already".into())
     );
     let add = SafeOutputAdd {
@@ -302,11 +303,11 @@ fn the_store_refuses_a_second_start_an_unknown_run_and_keeps_the_newest_runs() {
         arguments: json!({"title": "T"}),
         diff: None,
     };
-    assert_eq!(store.add(&add), Err(AddError::NoRun));
+    assert_eq!(store.add(&add, 0), Err(AddError::NoRun));
     for n in 0..MAX_RUNS {
         let mut run = run_of(Vec::new(), None);
         run.run = format!("r{n}");
-        store.start(run).unwrap();
+        store.start(run, 0).unwrap();
     }
     let runs = store.list(None, 0);
     assert_eq!(runs.len(), MAX_RUNS);
@@ -383,14 +384,17 @@ fn triggered_store() -> Store {
     run.triggered = true;
     run.terminal_id = Some("t1".into());
     let mut store = Store::default();
-    store.start(run).unwrap();
+    store.start(run, 0).unwrap();
     store
-        .add(&SafeOutputAdd {
-            run: "run-1".into(),
-            tool: "create_issue".into(),
-            arguments: json!({"title": "T"}),
-            diff: None,
-        })
+        .add(
+            &SafeOutputAdd {
+                run: "run-1".into(),
+                tool: "create_issue".into(),
+                arguments: json!({"title": "T"}),
+                diff: None,
+            },
+            0,
+        )
         .unwrap();
     store
 }
@@ -444,14 +448,17 @@ fn an_item_is_taken_once_and_a_local_run_does_not_expire() {
     let mut local = run_of(vec![declared(CreateIssue)], None);
     local.terminal_id = Some("t1".into());
     let mut store = Store::default();
-    store.start(local).unwrap();
+    store.start(local, 0).unwrap();
     store
-        .add(&SafeOutputAdd {
-            run: "run-1".into(),
-            tool: "create_issue".into(),
-            arguments: json!({"title": "T"}),
-            diff: None,
-        })
+        .add(
+            &SafeOutputAdd {
+                run: "run-1".into(),
+                tool: "create_issue".into(),
+                arguments: json!({"title": "T"}),
+                diff: None,
+            },
+            0,
+        )
         .unwrap();
     store.ended("t1", 0);
     assert_eq!(store.list(None, EXPIRE_MS)[0].items.len(), 1);
@@ -464,12 +471,12 @@ fn a_full_store_drops_an_ended_run_without_open_items_before_a_preview() {
     let mut idle = run_of(Vec::new(), None);
     idle.run = "idle".into();
     idle.terminal_id = Some("t2".into());
-    store.start(idle).unwrap();
+    store.start(idle, 0).unwrap();
     store.ended("t2", 0);
     for n in 2..=MAX_RUNS {
         let mut run = run_of(Vec::new(), None);
         run.run = format!("r{n}");
-        store.start(run).unwrap();
+        store.start(run, 0).unwrap();
     }
     assert!(store.list(Some("idle"), 0).is_empty());
     assert_eq!(store.list(Some("run-1"), 0).len(), 1);

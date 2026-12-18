@@ -96,6 +96,7 @@ fn run_of(items: Vec<SafeOutputItem>) -> SafeOutputRun {
         triggered: false,
         ended_ms: None,
         expired: false,
+        lost: false,
     }
 }
 

@@ -19,6 +19,7 @@ use poimen_core::github_triggers;
 use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
 use poimen_core::trust::sha256_hex;
+use poimen_protocol::TerminalStatus;
 use poimen_protocol::{
     self as proto, ErrorCode, Event, Request, SafeOutputAdd, SafeOutputResolve, SafeOutputRun,
     SafeOutputsList, ScriptInfo, ScriptInputInfo, ScriptListing, ScriptReadResult, ScriptsList,
@@ -26,7 +27,7 @@ use poimen_protocol::{
 };
 use serde_json::json;
 
-use crate::{ApiResult, Shared, lock, parsed, safe_outputs};
+use crate::{ApiResult, Inner, Shared, lock, parsed, safe_outputs};
 
 /// The running watches of `.agents/scripts/`, by repository root, and the safe outputs of the
 /// local gh-aw runs (#1889).
@@ -36,6 +37,37 @@ pub(crate) struct State {
     safe_outputs: Mutex<safe_outputs::Store>,
 }
 
+impl State {
+    /// With the previews kept beside `state_file` (#2217).
+    pub(crate) fn load(state_file: &Path) -> Self {
+        let dir = state_file.with_file_name("safe-outputs");
+        Self {
+            watches: Mutex::default(),
+            safe_outputs: Mutex::new(safe_outputs::Store::load(dir)),
+        }
+    }
+}
+
+/// Ends the restored runs without a running terminal; call once the terminals are adopted.
+pub(crate) fn restored(shared: &Shared, inner: &Inner) {
+    let mut store = lock(&shared.scripts.safe_outputs);
+    store.restored(|id| {
+        let running = |t: &crate::TerminalEntry| t.info.status != TerminalStatus::Exited;
+        inner
+            .terminals
+            .iter()
+            .any(|t| t.info.id == id && running(t))
+    });
+    log_warnings(shared, &mut store);
+}
+
+/// Logs what the store could not write.
+fn log_warnings(shared: &Shared, store: &mut safe_outputs::Store) {
+    for warning in store.take_warnings() {
+        shared.log("safe outputs", &warning);
+    }
+}
+
 /// The `scripts.*` methods.
 pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
     match request.method.as_str() {
@@ -43,15 +75,19 @@ pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
         "scripts.read" => read(parsed(request)?, shared),
         "scripts.safe_outputs_start" => {
             let run: SafeOutputRun = parsed(request)?;
+            let now = shared.clock_ms();
             let mut store = lock(&shared.scripts.safe_outputs);
-            store.start(run).map_err(|e| (ErrorCode::Conflict, e))?;
+            let started = store.start(run, now);
+            log_warnings(shared, &mut store);
+            started.map_err(|e| (ErrorCode::Conflict, e))?;
             Ok(json!({}))
         }
         "scripts.safe_output_add" => {
             let add: SafeOutputAdd = parsed(request)?;
+            let now = shared.clock_ms();
             let item = {
                 let mut store = lock(&shared.scripts.safe_outputs);
-                store.add(&add).map_err(|e| match e {
+                store.add(&add, now).map_err(|e| match e {
                     safe_outputs::AddError::NoRun => {
                         (ErrorCode::NotFound, format!("unknown run {}", add.run))
                     }
@@ -71,14 +107,18 @@ pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
             end_lost_safe_outputs(shared);
             let now = shared.clock_ms();
             let mut store = lock(&shared.scripts.safe_outputs);
-            Ok(json!(store.list(params.run.as_deref(), now)))
+            let runs = store.list(params.run.as_deref(), now);
+            log_warnings(shared, &mut store);
+            Ok(json!(runs))
         }
         "scripts.safe_output_resolve" => {
             let params: SafeOutputResolve = parsed(request)?;
             end_lost_safe_outputs(shared);
             let now = shared.clock_ms();
             let mut store = lock(&shared.scripts.safe_outputs);
-            store.resolve(&params, now).map_err(|e| match e {
+            let resolved = store.resolve(&params, now);
+            log_warnings(shared, &mut store);
+            resolved.map_err(|e| match e {
                 safe_outputs::ResolveError::NotFound => (
                     ErrorCode::NotFound,
                     format!("the run {} has no item {}", params.run, params.item),
@@ -93,7 +133,9 @@ pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
 
 /// The terminal of a run exited or is closed: called where the server notes either.
 pub(crate) fn terminal_ended(shared: &Shared, terminal_id: &str, now: u64) {
-    lock(&shared.scripts.safe_outputs).ended(terminal_id, now);
+    let mut store = lock(&shared.scripts.safe_outputs);
+    store.ended(terminal_id, now);
+    log_warnings(shared, &mut store);
 }
 
 /// Ends the runs that registered when their terminal was gone already.
@@ -103,9 +145,10 @@ fn end_lost_safe_outputs(shared: &Shared) {
         let inner = lock(&shared.inner);
         open.into_iter()
             .filter(|id| {
-                !inner.terminals.iter().any(|t| {
-                    t.info.id == *id && t.info.status != poimen_protocol::TerminalStatus::Exited
-                })
+                !inner
+                    .terminals
+                    .iter()
+                    .any(|t| t.info.id == *id && t.info.status != TerminalStatus::Exited)
             })
             .collect()
     };

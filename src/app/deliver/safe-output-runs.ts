@@ -4,7 +4,7 @@ import { SafeOutputRuns as Waiting } from "../core/safe-output-runs";
 
 /**
  * "Safe outputs" of the Runs view (#2200): the previews of triggered gh-aw runs that wait for
- * approval, and those that expired. Its list styles are in `src/styles.css`, with the scheduled
+ * approval, and those that expired or were lost. Its list styles are in `src/styles.css`, with the scheduled
  * runs'.
  */
 @Component({

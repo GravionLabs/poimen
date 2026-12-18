@@ -3,7 +3,7 @@
 //! `poimen mcp`, ADR 0012). It lists exactly the declared outputs under gh-aw's tool names and
 //! hands each call to the running server, which checks it against the declaration and keeps it as
 //! an item of the run ([`Store`]). Nothing is written to GitHub here: the preview and the apply
-//! are the app's.
+//! are the app's. The previews of triggered runs are also kept on disk (#2217).
 
 use std::collections::VecDeque;
 use std::io::{self, BufRead, Write};
@@ -17,6 +17,8 @@ use poimen_protocol::{
     SafeOutputRun, SafeOutputsList,
 };
 use serde_json::{Map, Value, json};
+
+mod disk;
 
 /// The name of the MCP server; its tools are `mcp__safeoutputs__<tool>` for the harness.
 pub const SERVER_NAME: &str = "safeoutputs";
@@ -49,50 +51,146 @@ pub enum AddError {
     Refused(String),
 }
 
-/// The runs with safe outputs of this server process, oldest first.
+/// The runs with safe outputs, oldest first: those of this server process and the previews of
+/// triggered runs kept by earlier ones.
 #[derive(Debug, Default)]
 pub struct Store {
-    runs: VecDeque<SafeOutputRun>,
+    runs: VecDeque<Entry>,
+    /// Where the previews of triggered runs are kept; `None`: in memory only.
+    dir: Option<PathBuf>,
+    /// What to log.
+    warnings: Vec<String>,
+}
+
+#[derive(Debug)]
+struct Entry {
+    run: SafeOutputRun,
+    created_ms: u64,
+    /// The last write of the file: never later than the run's end while that is not noted.
+    saved_ms: u64,
 }
 
 impl Store {
+    /// The previews kept in `dir`. Call [`Store::restored`] once the terminals are known.
+    pub fn load(dir: PathBuf) -> Self {
+        let (runs, warnings) = disk::load(&dir);
+        Self {
+            runs: runs.into(),
+            dir: Some(dir),
+            warnings,
+        }
+    }
+
+    /// Ends the restored runs whose terminal no longer runs: the end was not noted, so their
+    /// previews age from the last write, not from the restart.
+    pub fn restored(&mut self, running: impl Fn(&str) -> bool) {
+        for index in 0..self.runs.len() {
+            let Entry { run, saved_ms, .. } = &mut self.runs[index];
+            let saved = *saved_ms;
+            if run.lost
+                || run.ended_ms.is_some()
+                || run.terminal_id.as_deref().is_some_and(&running)
+            {
+                continue;
+            }
+            run.ended_ms = Some(saved);
+            self.save_or_warn(index, saved);
+        }
+    }
+
+    pub fn take_warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.warnings)
+    }
+
+    /// Writes the preview of a triggered run; other runs are not kept.
+    fn save(&mut self, index: usize, now: u64) -> io::Result<()> {
+        let entry = &mut self.runs[index];
+        let Some(dir) = &self.dir else {
+            return Ok(());
+        };
+        if entry.run.triggered && !entry.run.lost {
+            disk::write(dir, entry, now)?;
+            entry.saved_ms = now;
+        }
+        Ok(())
+    }
+
+    fn save_or_warn(&mut self, index: usize, now: u64) {
+        if let Err(e) = self.save(index, now) {
+            let run = &self.runs[index].run.run;
+            self.warnings
+                .push(format!("the preview {run} could not be saved: {e}"));
+        }
+    }
+
+    fn remove_file(&mut self, run: &str) {
+        if let Some(dir) = &self.dir
+            && let Err(e) = disk::remove(dir, run)
+        {
+            self.warnings
+                .push(format!("the preview {run} stays on disk: {e}"));
+        }
+    }
+
     /// Registers a run before its harness starts; it begins without items.
-    pub fn start(&mut self, mut run: SafeOutputRun) -> Result<(), String> {
-        if self.runs.iter().any(|r| r.run == run.run) {
+    pub fn start(&mut self, mut run: SafeOutputRun, now: u64) -> Result<(), String> {
+        if self.runs.iter().any(|e| e.run.run == run.run) {
             return Err(format!("the run {} is registered already", run.run));
         }
         run.items.clear();
         run.ended_ms = None;
         run.expired = false;
-        while self.runs.len() >= MAX_RUNS {
-            // A run nobody waits for goes before an open preview.
+        run.lost = false;
+        self.runs.push_back(Entry {
+            run,
+            created_ms: now,
+            saved_ms: now,
+        });
+        if let Err(e) = self.save(self.runs.len() - 1, now) {
+            self.runs.pop_back();
+            return Err(format!("the preview of the run cannot be kept: {e}"));
+        }
+        while self.runs.len() > MAX_RUNS {
+            // A run nobody waits for goes before an open preview; never the new one.
+            let older = self.runs.len() - 1;
             let idle = self
                 .runs
                 .iter()
-                .position(|r| r.ended_ms.is_some() && r.items.iter().all(|i| i.done));
-            self.runs.remove(idle.unwrap_or(0));
+                .take(older)
+                .position(|e| e.run.ended_ms.is_some() && e.run.items.iter().all(|i| i.done));
+            if let Some(gone) = self.runs.remove(idle.unwrap_or(0)) {
+                self.remove_file(&gone.run.run);
+            }
         }
-        self.runs.push_back(run);
         Ok(())
     }
 
     /// Checks one call of the run and keeps it as an item.
-    pub fn add(&mut self, add: &SafeOutputAdd) -> Result<SafeOutputItem, AddError> {
-        let run = self
+    pub fn add(&mut self, add: &SafeOutputAdd, now: u64) -> Result<SafeOutputItem, AddError> {
+        let index = self
             .runs
-            .iter_mut()
-            .find(|r| r.run == add.run)
+            .iter()
+            .position(|e| e.run.run == add.run && !e.run.lost && !e.run.expired)
             .ok_or(AddError::NoRun)?;
+        let run = &mut self.runs[index].run;
         let item = check(run, add).map_err(AddError::Refused)?;
         run.items.push(item.clone());
+        if let Err(e) = self.save(index, now) {
+            self.runs[index].run.items.pop();
+            return Err(AddError::Refused(format!(
+                "the output could not be kept: {e}"
+            )));
+        }
         Ok(item)
     }
 
     /// The terminal `terminal_id` ended at `now`: the preview of its triggered run starts to age.
     pub fn ended(&mut self, terminal_id: &str, now: u64) {
-        for run in &mut self.runs {
+        for index in 0..self.runs.len() {
+            let run = &mut self.runs[index].run;
             if run.terminal_id.as_deref() == Some(terminal_id) && run.ended_ms.is_none() {
                 run.ended_ms = Some(now);
+                self.save_or_warn(index, now);
             }
         }
     }
@@ -101,48 +199,82 @@ impl Store {
     pub fn open_terminals(&self) -> Vec<String> {
         self.runs
             .iter()
+            .map(|e| &e.run)
             .filter(|r| r.triggered && r.ended_ms.is_none())
             .filter_map(|r| r.terminal_id.clone())
             .collect()
     }
 
-    /// Discards the items of the previews that are too old at `now`.
+    /// Discards the items of the previews that are too old at `now`. A triggered run, also an
+    /// expired or lost one, is forgotten one period later.
     fn expire(&mut self, now: u64) {
-        for run in &mut self.runs {
-            let old = run
-                .ended_ms
-                .is_some_and(|ended| now >= ended.saturating_add(EXPIRE_MS));
-            if run.triggered && old && !run.items.is_empty() {
+        let after = |since: u64, periods: u64| now >= since.saturating_add(periods * EXPIRE_MS);
+        let mut index = 0;
+        while index < self.runs.len() {
+            let Entry { run, saved_ms, .. } = &mut self.runs[index];
+            let ended = run.ended_ms.filter(|_| run.triggered);
+            if (run.lost && after(*saved_ms, 1)) || ended.is_some_and(|e| after(e, 2)) {
+                if let Some(gone) = self.runs.remove(index) {
+                    self.remove_file(&gone.run.run);
+                }
+                continue;
+            }
+            if ended.is_some_and(|e| after(e, 1)) && !run.items.is_empty() {
                 run.expired = run.items.iter().any(|i| !i.done);
                 run.items.clear();
+                if let Err(e) = self.save(index, now) {
+                    // Better no file than one that still holds the items.
+                    let id = self.runs[index].run.run.clone();
+                    self.warnings
+                        .push(format!("the preview {id} could not be saved: {e}"));
+                    self.remove_file(&id);
+                }
             }
+            index += 1;
         }
     }
 
-    /// Marks an item applied or dropped, or opens it again.
+    /// Marks an item applied or dropped, or opens it again. An item counts as taken only once
+    /// that is on disk.
     pub fn resolve(&mut self, params: &SafeOutputResolve, now: u64) -> Result<(), ResolveError> {
         self.expire(now);
-        let run = self
+        let index = self
             .runs
-            .iter_mut()
-            .find(|r| r.run == params.run)
+            .iter()
+            .position(|e| e.run.run == params.run)
             .ok_or(ResolveError::NotFound)?;
+        let run = &mut self.runs[index].run;
+        if run.lost {
+            return Err(ResolveError::Refused(
+                "the preview was lost: its stored file cannot be read".into(),
+            ));
+        }
         if run.expired {
             return Err(ResolveError::Refused(
                 "the preview expired: it was not approved within 7 days".into(),
             ));
         }
-        let item = run
+        let position = run
             .items
-            .iter_mut()
-            .find(|i| i.id == params.item)
+            .iter()
+            .position(|i| i.id == params.item)
             .ok_or(ResolveError::NotFound)?;
-        if params.done && item.done {
+        let before = run.items[position].done;
+        if params.done && before {
             return Err(ResolveError::Refused(
                 "the item was applied or dropped already".into(),
             ));
         }
-        item.done = params.done;
+        run.items[position].done = params.done;
+        if !params.done {
+            // Unsaved, it stays taken after a restart.
+            self.save_or_warn(index, now);
+        } else if let Err(e) = self.save(index, now) {
+            self.runs[index].run.items[position].done = before;
+            return Err(ResolveError::Refused(format!(
+                "it could not be recorded, so nothing is written: {e}"
+            )));
+        }
         Ok(())
     }
 
@@ -151,6 +283,7 @@ impl Store {
         self.expire(now);
         self.runs
             .iter()
+            .map(|e| &e.run)
             .filter(|r| run.is_none_or(|id| r.run == id))
             .cloned()
             .collect()
@@ -277,6 +410,9 @@ pub fn check(run: &SafeOutputRun, add: &SafeOutputAdd) -> Result<SafeOutputItem,
             if kind == SafeOutputKind::CreatePullRequest {
                 item.branch = text(args, "branch", false)?;
                 let diff = add.diff.clone().unwrap_or_default();
+                if diff.len() > MAX_DIFF {
+                    return Err(too_large());
+                }
                 if diff.trim().is_empty() {
                     return Err("create_pull_request: the run's directory has no changes".into());
                 }
@@ -450,6 +586,13 @@ fn git(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
         .map_err(|e| format!("git: {e}"))
 }
 
+fn too_large() -> String {
+    format!(
+        "create_pull_request: the changes are larger than {} KiB",
+        MAX_DIFF / 1024
+    )
+}
+
 /// `git diff` of `dir` against `HEAD`, the untracked files (not ignored) as new files. Reads only:
 /// the index is not touched.
 pub fn diff(dir: &Path) -> Result<String, String> {
@@ -477,10 +620,7 @@ pub fn diff(dir: &Path) -> Result<String, String> {
         }
     }
     if out.len() > MAX_DIFF {
-        return Err(format!(
-            "create_pull_request: the changes are larger than {} KiB",
-            MAX_DIFF / 1024
-        ));
+        return Err(too_large());
     }
     Ok(out)
 }
