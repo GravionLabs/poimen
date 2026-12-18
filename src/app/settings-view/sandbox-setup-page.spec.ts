@@ -184,7 +184,8 @@ describe("sandbox status on the Machines page", () => {
       expect(el.textContent).toContain("is not set up");
       expect(el.textContent).toContain("is out of date");
     });
-    expect(el.querySelector("button.set-up")).toBeNull();
+    expect(button(el, "Set up sandbox on this computer")).toBeUndefined();
+    expect(button(el, "Update sandbox on box")).toBeUndefined();
     el.querySelector<HTMLButtonElement>("button.sandbox-setup-link")!.click();
     expect(TestBed.inject(UiState).settingsPage()).toBe("sandbox-setup");
   });
