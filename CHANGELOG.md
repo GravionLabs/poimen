@@ -5,6 +5,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.75.0] — 2026-12-18
+
+### Documentation
+- Guide to self-host the relay and pair a phone (#2002) (#2262)
+
+
+### Features
+- **settings**: A Sandbox settings group with Setup, Profiles and Hosts (#2257) (#2261)
+
+
 ## [0.74.2] — 2026-12-18
 
 ### Bug Fixes
@@ -17,6 +27,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **site**: A guide page for the TUI with the console video (#2244) (#2245)
 - **guide**: Check the guide and screenshots against the agent sandbox Feature (#2173) (#2255)
+- Update CHANGELOG.md for v0.74.2 [skip ci]
 
 
 ## [0.74.1] — 2026-12-18
