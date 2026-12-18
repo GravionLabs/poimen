@@ -17,6 +17,7 @@ Notes follow the rule in `AGENTS.md`, Areas.
   Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
   Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
   The theme's home hero has no image, and a change of the look goes to GravionLabs/helix, not into local CSS.
+  The home page (`site/index.md`) and `README.md` share the pitch: the hero line and tagline and the first six feature cards say what "Why poimen" says, in the same words; a change to one goes into the other.
 - **Guide (#1898).**
   The guide follows the Nixe site: `site/guide/index.md` is a tour of the window, `site/guide-sidebar.ts` groups the pages (Start, Spaces and terminals, Agents, GitHub and runs, Elsewhere, Reference).
   `site/tests/guide.test.ts` fails when a page in `site/guide/` is missing from the sidebar or shows no `<Screenshot>`; `site/tests/screenshots.test.ts` fails when a picture is missing or has no light variant or alt text.
