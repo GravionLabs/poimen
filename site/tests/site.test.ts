@@ -36,6 +36,7 @@ const BUILT = [
   "guide/mcp.html",
   "guide/multi-repo.html",
   "guide/objective-runs.html",
+  "guide/organization-build.html",
   "guide/project-file.html",
   "guide/remote-machines.html",
   "guide/runs.html",

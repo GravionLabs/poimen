@@ -96,6 +96,7 @@ server socket, settings and hooks) and does not update itself:
 ## Turning the self-update off (`POIMEN_UPDATES`)
 
 `POIMEN_UPDATES` is read at build time. Allowed values: `on` (also unset or empty, the default) and `off`; any other value fails the build. With `off` the build registers no updater plugin, `update_check` and `update_install` return an error, and the status bar has no **Check for updates** (the frontend reads `app_updates`). The channel stays as it is: `POIMEN_UPDATES=off pnpm portable` is still the stable app with its names, server, settings and hooks, unlike `POIMEN_CHANNEL=rc`. An rc build never updates itself, whatever the value.
+How an organization builds such an app from its own copy: `docs/organization-build/README.md` and the guide page `site/guide/organization-build.md`.
 
 ## Limits
 
