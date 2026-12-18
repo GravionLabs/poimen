@@ -1,6 +1,6 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Proposed
+- Status: Accepted (owner decision 2026-12-18)
 - Date: 2026-12-18
 - Issues: #2159, #2160
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
@@ -33,6 +33,8 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - Network goes through `srt proxy` with poimen-server as the external decider: the server applies the profile's allowlist and writes every denied host as a run event, shown in the Runs view.
   Filesystem denials stay plain errors in the terminal on Linux; on macOS `srt` has a violation log, whether poimen can read it from the compiled binary is checked on the macOS run.
 
+- `srt` sits behind one narrow interface in poimen-server ("start this argv with profile X, report denials"); profiles, settings and the UI know nothing of `srt`, so the engine can be replaced (Landlock, Seatbelt, containers) without touching them.
+
 ### Profiles
 
 | Profile    | Write                                                                                                         | Network                                                                |
@@ -44,6 +46,8 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - Every profile except `none` denies reading `~/.ssh`, `~/.aws` and `~/.gnupg`.
 - `gh` and git over HTTPS keep their credentials; the sandbox protects the machine, not against data leaving through an allowed host.
 - `sccache`: the `worktree` profile first tries to allow its cache directory and its local server port (untested); where that fails, the server unsets `RUSTC_WRAPPER` for the sandboxed process.
+- Secrets from 1Password reach a sandboxed agent only through the credential injection of `srt`: poimen-server resolves them with `op` outside the sandbox, and the proxy sets them into requests to their hosts (#2179); `op` and the 1Password SSH agent are not reachable inside.
+- Open: commit signing in a sandbox profile; the agent cannot reach a signing agent such as `op-ssh-sign`.
 - The user adds own hosts (a GitHub Enterprise Server, an Artifactory) in the settings; they apply to `worktree`.
 
 ### Where a profile is chosen
@@ -55,14 +59,14 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 ### Platforms in 1.0
 
 - Linux and macOS, experimental (ADR 0043).
-- Windows follows 1.0 (see Consequences); on Windows the setting is shown as unavailable.
+- Windows follows 1.0 through WSL2 (Feature #2175): poimen-server in a WSL distribution is a Linux machine (ADR 0035), and the profiles there also hide `/mnt`, `/run/WSL` and `WSL_INTEROP`, so a sandboxed agent cannot start Windows programs while interop stays on for the user's own shells (1Password). Native Windows waits until `srt` leaves alpha there; on native Windows the setting is shown as unavailable.
 
 ## Consequences
 
 - An agent with `worktree` cannot damage files outside its worktree or reach hosts off the list; a build that needs a new host fails until the user adds it, and the Runs view says which host.
 - poimen ships and updates one more binary per platform.
 - Tools that need a socket or a port outside the profile (Docker, an ssh-agent push, a local database) do not work in `worktree`; the user picks `none` for such a mode.
-- Windows needs more than wrapping, so it comes after 1.0:
+- Native Windows needs more than wrapping, which is why WSL comes first:
   - `srt` runs the process under a separate `srt-sandbox` account after a one-time elevated `srt windows-install` (one UAC prompt).
   - poimen's named pipe admits only SYSTEM and its owner, so its DACL must also admit the sandbox account.
   - Tools on the Windows TLS stack (Schannel) fail inside: `cargo`, `dotnet restore`/NuGet, PowerShell web calls, `winget`.
@@ -73,6 +77,10 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 ## Alternatives
 
 - **The Rust crate `sandbox-runtime`**: no Node needed, but a one-person port with no change since January; not fit for a security boundary.
+- **An own engine in poimen-server**: Landlock (Linux, kernel ≥ 5.13, crate `landlock`), Seatbelt profiles (macOS) and an own proxy with a domain allowlist. No bubblewrap, no user namespaces, no Bun or Node; but more work, Landlock filters TCP ports and not domains, and the security code is ours to keep. Kept open through the narrow interface above.
+- **`crabpot`** (Rust rewrite of `srt`, started 2026-10): too young for a security boundary.
+- **firejail, nsjail, minijail**: Linux only; firejail runs setuid root and has had several vulnerabilities.
+- **Native Windows with `srt` instead of WSL**: alpha, a separate account with firewall filters (an IT approval on managed machines), a wider named pipe ACL, and tools on Schannel (`cargo`, NuGet) fail inside.
 - **`srt` from npm on each machine**: needs Node on every remote machine and a second install step.
 - **Only the harnesses' own sandboxes** (Claude Code sandboxed Bash, Copilot CLI `/sandbox`): differ per harness, do not cover MCP servers and hooks the same way, and poimen cannot report what they block.
 - **Containers or VMs for every agent**: strongest isolation, but images, startup time and setup per repository; kept for unattended runs after 1.0.
