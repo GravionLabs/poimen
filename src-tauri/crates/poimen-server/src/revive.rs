@@ -95,6 +95,7 @@ impl Shared {
                 locale_set: host::locale_set(|name| std::env::var(name).ok()),
                 events_dir: events_dir.as_deref(),
                 env: &env,
+                priority: self.terminal_priority(),
             },
             output_to(&entry.stream),
             exit_to(self, terminal_id),

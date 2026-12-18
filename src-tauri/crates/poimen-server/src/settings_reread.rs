@@ -1,7 +1,9 @@
-//! The user config values the server reads again while it runs: `agents.silentAfter` (#898)
-//! and `terminalHistory` (#1196).
+//! The user config values the server reads again while it runs: `agents.silentAfter` (#898),
+//! `terminalHistory` (#1196) and `terminalPriority`.
 
 use std::time::{Duration, Instant};
+
+use poimen_core::terminal_priority::{self, TerminalPriority};
 
 use crate::{SETTINGS_REREAD, Shared, history, lock};
 
@@ -9,6 +11,16 @@ use crate::{SETTINGS_REREAD, Shared, history, lock};
 const HISTORY_REREAD: Duration = Duration::from_secs(2);
 
 impl Shared {
+    /// The `terminalPriority` setting, read now: it applies to the terminal about to start.
+    pub(crate) fn terminal_priority(&self) -> TerminalPriority {
+        self.home
+            .as_deref()
+            .and_then(|home| std::fs::read_to_string(poimen_core::settings::config_path(home)).ok())
+            .map_or_else(TerminalPriority::default, |t| {
+                terminal_priority::from_text(&t)
+            })
+    }
+
     /// The `agents.silentAfter` setting in minutes, read from the user config at most every 30 s
     /// (#898); without a home it is the default.
     pub(crate) fn silent_after(&self, now: Instant) -> u64 {

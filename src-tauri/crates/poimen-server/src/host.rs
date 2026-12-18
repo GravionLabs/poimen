@@ -131,6 +131,8 @@ pub(crate) struct Spec<'a> {
     /// The request's extra variables; applied before POIMEN_SOCKET and POIMEN_TERMINAL_ID, which
     /// they cannot override.
     pub env: &'a std::collections::BTreeMap<String, String>,
+    /// The `terminalPriority` setting at this start.
+    pub priority: poimen_core::terminal_priority::TerminalPriority,
 }
 
 /// The endpoint of the host of `terminal_id`: `hosts/<id>` next to the server's socket (shorter
