@@ -369,6 +369,9 @@
       @for (g of s.github; track $index) {
         <p class="hint" data-testid="schedule-github">{{ g }}</p>
       }
+      @if (s.sandbox; as p) {
+        <p class="hint" data-testid="schedule-sandbox">{{ p }}</p>
+      }
       @if (s.dropped; as d) {
         <p class="hint" data-testid="schedule-dropped">{{ d }}</p>
       }

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 use agent_scripts::{dir, expand, format, harness};
+use poimen_core::gh_aw_schedule;
 use poimen_core::github_triggers::{self, GithubTrigger};
 use poimen_core::schedules::{Schedules, Timing, script_path};
 use poimen_core::script_trust::TrustedScripts;
@@ -203,6 +204,8 @@ pub(super) fn trigger(i: usize, value: &Value) -> Trigger {
     };
     let (cron, timezone) = (text("schedule"), text("timezone"));
     let timing = match (&cron, &timezone) {
+        // A gh-aw schedule that is none of the known forms (#1890).
+        _ if value.get("error").is_some() => Err(text("error").unwrap_or_default()),
         (Some(cron), Some(timezone)) => Timing::parse(cron, timezone),
         (None, _) => Err("schedule must be a non-empty string".into()),
         (_, None) => Err("timezone must be a non-empty string".into()),
@@ -225,6 +228,12 @@ pub(super) fn script_reason(script: &format::Script) -> Option<String> {
         return Some(format!(
             "the input {name} is required and has no default; nobody gives it to a scheduled run"
         ));
+    }
+    if expand::placeholders(&script.prompt)
+        .iter()
+        .any(|p| expand::EVENT_EXPRESSIONS.contains(p))
+    {
+        return Some(poimen_core::gh_aw::NEEDS_EVENT.to_owned());
     }
     let output = script.output.path.as_deref().unwrap_or_default();
     if let Some(used) = expand::placeholders(&script.prompt)
@@ -425,6 +434,11 @@ pub(super) fn read(
                 .join("; ");
             Err(format!("the script is invalid: {errors}"))
         }
-        Ok(Ok(script)) => Ok(script),
+        Ok(Ok(mut script)) => {
+            if script.kind == format::Kind::GhAw {
+                script.triggers = gh_aw_schedule::of(script.extra.get("on"), &script.file);
+            }
+            Ok(script)
+        }
     }
 }

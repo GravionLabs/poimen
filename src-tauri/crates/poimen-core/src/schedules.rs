@@ -2,7 +2,8 @@
 //! ADR 0020): parsing, the due times of a cron expression in a time zone, and the in-place edits
 //! of the settings page. The timer itself is `poimen-server`'s. Only the user config is read: a
 //! project file cannot define or change a schedule. `triggers.disabledScripts` switches off the
-//! schedule of a registered agent script (#1096).
+//! schedule of a registered agent script (#1096); that of a gh-aw workflow is off until
+//! `triggers.enabledWorkflows` switches it on (#1890).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -22,6 +23,11 @@ pub const GRACE_MS: u64 = 12 * 60 * 60 * 1000;
 /// `triggers.maxRunsPerDay` without a value.
 pub const DEFAULT_MAX_RUNS_PER_DAY: u32 = 24;
 const MAX_RUNS_PER_DAY: u64 = 96;
+/// The sandbox profile (ADR 0044) of a triggered gh-aw run without a `triggers.workflowSandbox`.
+pub const DEFAULT_WORKFLOW_SANDBOX: &str = "worktree";
+const SANDBOX_PROFILES: [&str; 3] = ["none", DEFAULT_WORKFLOW_SANDBOX, "offline"];
+/// Where gh-aw workflows lie, relative to the repository root.
+const WORKFLOWS: &str = ".github/workflows/";
 /// The placeholders that need an issue; a scheduled command has none.
 const ISSUE_PLACEHOLDERS: &[&str] = &["nr", "title", "url", "branch"];
 
@@ -121,15 +127,32 @@ pub struct Schedules {
     /// `triggers.disabledScripts`: repository root to the script paths (relative, `/` separated)
     /// whose schedules are switched off.
     pub disabled_scripts: BTreeMap<String, BTreeSet<String>>,
+    /// `triggers.enabledWorkflows`: as `disabled_scripts`, the gh-aw workflows switched on.
+    pub enabled_workflows: BTreeMap<String, BTreeSet<String>>,
+    /// `triggers.workflowSandbox`: root to workflow path to sandbox profile.
+    pub workflow_sandbox: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Schedules {
     /// Whether the schedule of the script `path` (relative to `root`) is switched on.
     pub fn script_enabled(&self, root: &str, path: &str) -> bool {
-        !self
-            .disabled_scripts
+        let path = script_path(path);
+        let listed = |roots: &BTreeMap<String, BTreeSet<String>>| {
+            roots.get(root).is_some_and(|paths| paths.contains(&path))
+        };
+        if path.starts_with(WORKFLOWS) {
+            listed(&self.enabled_workflows)
+        } else {
+            !listed(&self.disabled_scripts)
+        }
+    }
+
+    /// The sandbox profile of the workflow `path` (relative to `root`).
+    pub fn sandbox(&self, root: &str, path: &str) -> &str {
+        self.workflow_sandbox
             .get(root)
-            .is_some_and(|paths| paths.contains(&script_path(path)))
+            .and_then(|paths| paths.get(&script_path(path)))
+            .map_or(DEFAULT_WORKFLOW_SANDBOX, String::as_str)
     }
 }
 
@@ -140,22 +163,23 @@ pub fn script_path(path: &str) -> String {
     path.strip_prefix("./").unwrap_or(&path).to_owned()
 }
 
-/// `triggers.disabledScripts`: an object of repository roots to arrays of script paths. What is
-/// not of that shape warns and is left out.
-fn disabled_scripts(
+/// `triggers.disabledScripts` or `enabledWorkflows` (`name`): an object of repository roots to
+/// arrays of script paths. What is not of that shape warns and is left out.
+fn script_lists(
+    name: &str,
     value: &Value,
     home: Option<&Path>,
     warnings: &mut Vec<String>,
 ) -> BTreeMap<String, BTreeSet<String>> {
     let mut out = BTreeMap::new();
     let Some(roots) = value.as_object() else {
-        warnings.push("triggers.disabledScripts must be an object; ignored".into());
+        warnings.push(format!("triggers.{name} must be an object; ignored"));
         return out;
     };
     for (root, paths) in roots {
         let Some(items) = paths.as_array() else {
             warnings.push(format!(
-                "triggers.disabledScripts.{root} must be an array of script paths; ignored"
+                "triggers.{name}.{root} must be an array of script paths; ignored"
             ));
             continue;
         };
@@ -166,13 +190,48 @@ fn disabled_scripts(
                     set.insert(path);
                 }
                 None => warnings.push(format!(
-                    "triggers.disabledScripts.{root}: {item} is not a script path; ignored"
+                    "triggers.{name}.{root}: {item} is not a script path; ignored"
                 )),
             }
         }
         out.entry(expand_home(root.trim(), home))
             .or_insert_with(BTreeSet::new)
             .extend(set);
+    }
+    out
+}
+
+/// `triggers.workflowSandbox`; an unknown profile warns and leaves the default.
+fn workflow_sandbox(
+    value: &Value,
+    home: Option<&Path>,
+    warnings: &mut Vec<String>,
+) -> BTreeMap<String, BTreeMap<String, String>> {
+    let mut out: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let Some(roots) = value.as_object() else {
+        warnings.push("triggers.workflowSandbox must be an object; ignored".into());
+        return out;
+    };
+    for (root, paths) in roots {
+        let Some(paths) = paths.as_object() else {
+            warnings.push(format!(
+                "triggers.workflowSandbox.{root} must be an object; ignored"
+            ));
+            continue;
+        };
+        for (path, profile) in paths {
+            match profile.as_str().filter(|p| SANDBOX_PROFILES.contains(p)) {
+                Some(profile) => {
+                    out.entry(expand_home(root.trim(), home))
+                        .or_default()
+                        .insert(script_path(path), profile.to_owned());
+                }
+                None => warnings.push(format!(
+                    "triggers.workflowSandbox.{root}.{path} must be none, worktree or offline; \
+                     using {DEFAULT_WORKFLOW_SANDBOX}"
+                )),
+            }
+        }
     }
     out
 }
@@ -303,7 +362,13 @@ pub fn parse(root: &Value, home: Option<&Path>, warnings: &mut Vec<String>) -> S
                 }
             }
             if let Some(v) = triggers.get("disabledScripts") {
-                out.disabled_scripts = disabled_scripts(v, home, warnings);
+                out.disabled_scripts = script_lists("disabledScripts", v, home, warnings);
+            }
+            if let Some(v) = triggers.get("enabledWorkflows") {
+                out.enabled_workflows = script_lists("enabledWorkflows", v, home, warnings);
+            }
+            if let Some(v) = triggers.get("workflowSandbox") {
+                out.workflow_sandbox = workflow_sandbox(v, home, warnings);
             }
         }
         Some(_) => {
@@ -357,8 +422,8 @@ pub fn set_enabled_text(
 }
 
 /// The config `text` with the schedule of the script `path` (relative to `root`) switched on or
-/// off in `triggers.disabledScripts` (#1358); the script file and every other key stay as they
-/// are. A root written as `~/…` is matched by its expansion; a root left without a path is removed.
+/// off in `triggers.disabledScripts` (#1358), that of a gh-aw workflow in
+/// `triggers.enabledWorkflows` (#1890); the script file and every other key stay as they are. A root written as `~/…` is matched by its expansion; a root left without a path is removed.
 pub fn set_script_enabled_text(
     text: &str,
     home: Option<&Path>,
@@ -372,10 +437,15 @@ pub fn set_script_enabled_text(
     if path.is_empty() {
         return Err("the script path is empty".into());
     }
-    let mut roots = match config.pointer("/triggers/disabledScripts") {
+    let (list, listed) = if path.starts_with(WORKFLOWS) {
+        ("enabledWorkflows", enabled)
+    } else {
+        ("disabledScripts", !enabled)
+    };
+    let mut roots = match config.pointer(&format!("/triggers/{list}")) {
         None => serde_json::Map::new(),
         Some(Value::Object(roots)) => roots.clone(),
-        Some(_) => return Err("triggers.disabledScripts in config.json is not an object".into()),
+        Some(_) => return Err(format!("triggers.{list} in config.json is not an object")),
     };
     let wanted = expand_home(root.trim(), home);
     let name = roots
@@ -386,10 +456,10 @@ pub fn set_script_enabled_text(
     let mut paths: Vec<Value> = match roots.get(&name) {
         None => Vec::new(),
         Some(Value::Array(items)) => items.clone(),
-        Some(_) => return Err(format!("triggers.disabledScripts.{name} is not an array")),
+        Some(_) => return Err(format!("triggers.{list}.{name} is not an array")),
     };
     paths.retain(|p| p.as_str().map(script_path).as_deref() != Some(path.as_str()));
-    if !enabled {
+    if listed {
         paths.push(Value::String(path));
     }
     if paths.is_empty() {
@@ -398,7 +468,7 @@ pub fn set_script_enabled_text(
         roots.insert(name, Value::Array(paths));
     }
     let value = serde_json::to_string_pretty(&Value::Object(roots)).map_err(|e| e.to_string())?;
-    set_path_text(text, &["triggers", "disabledScripts"], &value)
+    set_path_text(text, &["triggers", list], &value)
 }
 
 /// The config `text` with the global pause `triggers.paused` set.

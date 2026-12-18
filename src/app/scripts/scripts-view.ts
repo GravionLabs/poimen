@@ -64,6 +64,13 @@ import { LoadingRows } from "../ui/loading/loading-rows";
 import { ScriptEditor } from "./script-editor";
 import { ScriptEditorState } from "./script-editor-state";
 
+/** Why a workflow that is switched off is not scheduled (#1890). */
+function workflowOffReason(row: ScriptRow): string {
+  return row.compiled
+    ? "it also runs on GitHub (compiled lock file), so it is not triggered here unless you switch it on"
+    : "off until you switch it on";
+}
+
 /** What the row of a script with `triggers` shows of its schedule (#1358). */
 export interface ScriptScheduleView {
   next: string;
@@ -76,6 +83,8 @@ export interface ScriptScheduleView {
   switch: { root: string; path: string; enabled: boolean } | null;
   /** Why the script is not scheduled. */
   reason: string | null;
+  /** A scheduled gh-aw workflow: its recorded sandbox profile. */
+  sandbox?: string | null;
   /** The GitHub triggers that do not run, beside a schedule that does (#1842). */
   github: readonly string[];
   /** The tools a triggered run drops, named. */
@@ -422,19 +431,24 @@ export class ScriptsView {
     const projectDir = this.list()?.projectDir;
     if (!projectDir) return null;
     const root = projectDir.replace(PROJECT_SCRIPTS, "");
-    const path = `.agents/scripts/${row.fileName}`;
+    // A gh-aw workflow (#1890) is off until the user switches it on.
+    const path = `${row.ghAw ? ".github/workflows" : ".agents/scripts"}/${row.fileName}`;
     const machine = this.machine();
     const state = this.scheduleStates().get(scriptScheduleKey(machine, root, path));
     const paused = this.scheduleList.list().paused;
     let reason: string | null = null;
     if (row.trust === "untrusted" || row.trust === "changed") reason = "waiting for trust";
     else if (row.needsScheduleConsent) reason = "needs consent";
+    else if (row.ghAw && !state?.enabled) reason = workflowOffReason(row);
     else if (state?.reason) reason = state.reason;
     else if (!state) reason = "not registered with the server yet";
     else if (paused) reason = "paused: all schedules are paused";
-    const view = state ?? { root, path, enabled: true, cron: [], github: [] };
+    const view = state ?? { root, path, enabled: !row.ghAw, cron: [], github: [] };
     const last = state?.last;
     return {
+      sandbox: row.sandbox
+        ? `Sandbox profile: ${row.sandbox}. Not applied yet; a triggered run has limited tools.`
+        : null,
       next:
         reason && !paused
           ? "Not scheduled"

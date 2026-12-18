@@ -473,7 +473,7 @@ describe("ScriptRuns", () => {
     });
 
     it("passes the schedule consent of the dialog to the machine's run (#1599)", async () => {
-      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null, safeOutputs: false };
       tauri.answer("scripts_remote_run", (a) =>
         a?.["trustedHash"] === "h1"
           ? { status: "started", terminalId: "box::t7", name: "review" }
@@ -486,7 +486,7 @@ describe("ScriptRuns", () => {
     });
 
     it("reviews the schedule of a machine's script there and stores the consent there (#1599)", async () => {
-      const schedule = { triggers: [], tools: [], dropped: [], refused: null };
+      const schedule = { triggers: [], tools: [], dropped: [], refused: null, safeOutputs: false };
       tauri.answer("scripts_remote_trust_ask", () => ({ ...asks({ schedule }), trusted: true }));
       tauri.answer("scripts_remote_trust", () => ({ status: "trusted" }));
       await runs.askSchedule(row(), "/srv/app", "box::s1");

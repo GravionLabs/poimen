@@ -303,3 +303,32 @@ fn a_script_switch_matches_a_root_written_with_a_home_and_refuses_a_bad_shape() 
     );
     assert!(set_script_enabled_text("{}", None, "/r", " ", false).is_err());
 }
+
+#[test]
+fn a_workflow_is_off_until_it_is_switched_on_and_has_the_worktree_profile() {
+    let path = ".github/workflows/triage.md";
+    let (s, _) = parsed(&json!({}));
+    assert!(!s.script_enabled("/r", path));
+    assert_eq!(s.sandbox("/r", path), "worktree");
+
+    let on = set_script_enabled_text("{}", None, "/r", path, true).unwrap();
+    let (s, warnings) = parsed(&serde_json::from_str(&on).unwrap());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(s.script_enabled("/r", path));
+    assert!(!s.script_enabled("/other", path));
+
+    let off = set_script_enabled_text(&on, None, "/r", path, false).unwrap();
+    let (s, _) = parsed(&serde_json::from_str(&off).unwrap());
+    assert!(!s.script_enabled("/r", path));
+}
+
+#[test]
+fn a_workflow_sandbox_is_read_per_workflow_and_an_unknown_one_warns() {
+    let (s, warnings) = parsed(&json!({"triggers": {"workflowSandbox": {"/r": {
+        ".github/workflows/a.md": "none",
+        ".github/workflows/b.md": "open",
+    }}}}));
+    assert_eq!(s.sandbox("/r", ".github/workflows/a.md"), "none");
+    assert_eq!(s.sandbox("/r", ".github/workflows/b.md"), "worktree");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+}
