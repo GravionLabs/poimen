@@ -3,8 +3,10 @@
 poimen updates itself from the latest GitHub release. It checks only when the user clicks
 **Check for updates** (status bar, next to the running version); it makes no other network call.
 If a newer version exists, the status bar shows **Update available**; clicking it shows the release
-notes and **Install and restart** in a popover above the status bar (Escape or a click outside closes it), which downloads, verifies and installs the update, then
-restarts poimen.
+notes and **Install and restart** in a popover above the status bar (Escape or a click outside closes it), which checks again, downloads, verifies and installs the newest update, then
+restarts poimen. The version installed can therefore be newer than the one first shown; the status
+bar names it. If the second check finds no update, nothing is installed and the status bar says
+**Up to date**.
 
 Terminals are not touched: `poimen-server` keeps them running, so closing or restarting poimen never closes a terminal or pane. On Windows a running `.exe` cannot be replaced, so poimen never starts the installed `poimen-server.exe` itself: it starts a copy under `%LOCALAPPDATA%\poimen-server\bin\<version>\`, and the installer can replace the installed file while that copy runs. The new version starts its own copy only when no server answers; the old server keeps running (and keeps the terminals) until it is stopped. Copies of other versions are removed when they are not running.
 
@@ -49,8 +51,8 @@ marked as running.
 The header names the failed step and shows the error text (select it to copy):
 
 - **Update check failed**: the check itself did not work. **Try again** repeats it.
-- **Update failed**: the update was found but could not be installed. It stays available, so
-  **Install and restart** can be clicked again without a new check.
+- **Update failed**: the update was found but could not be installed. It stays offered, and
+  **Install and restart** checks again before the next download.
 
 Common causes: no network connection; the release has no package for this platform; the download
 was removed from the release; the signature does not match the public key.

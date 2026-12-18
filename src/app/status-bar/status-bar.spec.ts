@@ -189,6 +189,14 @@ describe("mode button", () => {
     );
   });
 
+  it("names the version being installed", () => {
+    const { root } = render("control", null, true, null, null, {
+      kind: "installing",
+      info: { version: "1.2.4", notes: null, date: null },
+    });
+    expect(root.textContent).toContain("Installing poimen 1.2.4");
+  });
+
   describe("schedule hint", () => {
     // Local times, so the text does not depend on the time zone of the test run.
     const now = new Date(2026, 0, 10, 8, 0).getTime();

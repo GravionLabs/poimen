@@ -12,14 +12,28 @@ export interface UpdateInfo {
 }
 
 /**
+ * `install` checks again before it downloads and tells `onFound` what it found: the release it
+ * installs, or `null` when the app is current (nothing is installed then).
+ */
+export interface PoimenUpdateBackend extends HxUpdateBackend {
+  install(
+    onProgress?: (percent: number | null) => void,
+    onFound?: (info: UpdateInfo | null) => void,
+  ): Promise<void>;
+}
+
+/**
  * poimen's update backend (#932): the commands `update_check` and `update_install` instead of the
  * JS updater plugin. `update_install` installs and restarts in one command, so `relaunch` has
  * nothing left to do.
  */
-export function poimenUpdateBackend(bridge: TauriBridge): HxUpdateBackend {
+export function poimenUpdateBackend(bridge: TauriBridge): PoimenUpdateBackend {
   return {
     check: () => bridge.invoke<UpdateInfo | null>("update_check"),
-    install: () => bridge.invoke<void>("update_install"),
+    install: (_onProgress, onFound) =>
+      bridge.invoke<void>("update_install", {
+        found: bridge.channel<UpdateInfo | null>((info) => onFound?.(info)),
+      }),
     relaunch: () => Promise.resolve(),
   };
 }
@@ -39,7 +53,7 @@ export type UpdateState =
   | { kind: "current" }
   | { kind: "available"; info: UpdateInfo }
   | { kind: "installing"; info: UpdateInfo }
-  /** `info` is the update that stays available after a failed install; `null` after a failed check. */
+  /** `info` is the update offered again after a failed install; `null` after a failed check. */
   | { kind: "error"; step: UpdateStep; message: string; info: UpdateInfo | null };
 
 /**
@@ -65,11 +79,12 @@ function errorText(error: unknown): string {
  * used: after a failed install it drops the found update (a retry would need a new check) and it
  * reads version and channel synchronously. It only talks to the network when the user asks
  * (`check`); `install` downloads, verifies, installs and restarts (the app does not come back
- * from a successful install). After a failed install the update stays available for a retry.
+ * from a successful install). The install checks again, so it may find a newer release than the
+ * one shown, or none. After a failed install the update stays offered; a retry checks again.
  */
 @Injectable({ providedIn: "root" })
 export class Updater {
-  private readonly backend = inject(HX_UPDATE_BACKEND);
+  private readonly backend = inject(HX_UPDATE_BACKEND) as PoimenUpdateBackend;
   private readonly quitGuard = inject(QuitGuard, { optional: true });
   private readonly _state = signal<UpdateState>({ kind: "idle" });
   readonly state = this._state.asReadonly();
@@ -93,10 +108,17 @@ export class Updater {
     // The install restarts the app.
     if (this.quitGuard && !(await this.quitGuard.confirm())) return;
     this._state.set({ kind: "installing", info });
+    // Held in an object: TypeScript's narrowing does not see the callback's writes.
+    const fresh: { info: UpdateInfo | null } = { info };
     try {
-      await this.backend.install();
+      await this.backend.install(undefined, (found) => {
+        fresh.info = found;
+        if (found) this._state.set({ kind: "installing", info: found });
+      });
+      if (!fresh.info) this._state.set({ kind: "current" });
     } catch (error) {
-      this._state.set({ kind: "error", step: "install", message: errorText(error), info });
+      const message = errorText(error);
+      this._state.set({ kind: "error", step: "install", message, info: fresh.info });
     }
   }
 
