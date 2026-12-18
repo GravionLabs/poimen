@@ -49,7 +49,8 @@ export const guideSidebar = [
     label: "Elsewhere",
     items: [
       { label: "Remote machines", link: "/guide/remote-machines" },
-      { label: "Console (TUI and CLI)", link: "/guide/console" },
+      { label: "Terminal UI (TUI)", link: "/guide/tui" },
+      { label: "Console: setup and CLI", link: "/guide/console" },
     ],
   },
   {

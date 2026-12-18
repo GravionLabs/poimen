@@ -46,6 +46,7 @@ const BUILT = [
   "guide/shortcuts.html",
   "guide/spaces.html",
   "guide/terminals.html",
+  "guide/tui.html",
   "index.html",
   "public/examples/scripts/cleanup-merged-branches.html",
 ];
@@ -208,15 +209,21 @@ describe("the built site", () => {
     expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
   });
 
-  it("shows a look around as one tab group: six tabs with one screenshot each", () => {
+  it("shows a look around as one tab group: six tabs with one screenshot each, then the console video", () => {
     const home = read("index.html");
     const groups = home.split("<starlight-tabs").slice(1);
     expect(groups).toHaveLength(1);
     const group = groups[0]!.split("</starlight-tabs>")[0]!;
     const labels = [...group.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]!.trim());
-    expect(labels).toEqual(["Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
+    expect(labels).toEqual(["Spaces", "Agent status", "Files", "Flow", "Review", "Board", "Console"]);
     const panels = group.split('role="tabpanel"').slice(1);
+    const console = panels.pop()!;
     expect(panels).toHaveLength(6);
+    // The console video when the Pages build rendered it, else its poster screenshot.
+    expect(console).toMatch(/<figure class="(clip|shot)/);
+    expect(console).toContain("console-tui-dark.png");
+    expect(console).toContain("console-tui-light.png");
+    expect(console).toMatch(new RegExp(`href="${base}guide/tui"`));
     for (const panel of panels) {
       expect(panel.match(/<figure class="shot/g)).toHaveLength(1);
       expect(panel).toMatch(/class="shot-light"/);

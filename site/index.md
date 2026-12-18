@@ -101,6 +101,14 @@ The space board shows your spaces as cards in lanes of a status you choose, such
 
 </TabItem>
 
+<TabItem label="Console">
+
+`poimen` in any terminal opens the same spaces and agents as a full-screen text UI, over ssh, on a server without a desktop or from a phone; `poimen <command>` steers them from scripts. See [Terminal UI](/guide/tui) and [the CLI](/guide/console#the-cli).
+
+<Video name="console" poster="console-tui-dark.png" light="console-tui-light.png" alt="The poimen TUI with the space demo-api: the sidebar lists the agents api blocked on a permission, docs and tests working, and the three panes show their output" caption="Three demo agents in the TUI: one asks a permission that is answered in its pane (demo agents, follows the site theme until it plays)." />
+
+</TabItem>
+
 </Tabs>
 
 ## Download
