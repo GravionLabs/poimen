@@ -265,7 +265,7 @@
         }
         @case ("installing") {
           <hx-status-item slot="end" [announce]="true" class="update"
-            >Installing the update…</hx-status-item
+            >Installing poimen {{ $any(update()).info.version }}…</hx-status-item
           >
         }
         @case ("error") {

@@ -4,7 +4,7 @@ Self-update and the public site.
 Read before you touch these areas.
 Notes follow the rule in `AGENTS.md`, Areas.
 
-- `src-tauri/src/updater.rs`: self-update through `tauri-plugin-updater` (`update_check`, `update_install`; a failed install keeps the update pending; `enabled(CHANNEL, UPDATES)`: an rc build or `POIMEN_UPDATES=off` registers no plugin and hides the update item, the frontend reads `app_updates`).
+- `src-tauri/src/updater.rs`: self-update through `tauri-plugin-updater` (`update_check`, `update_install`; the install checks again and keeps no `Update` of the earlier check, whose URL can be gone; `enabled(CHANNEL, UPDATES)`: an rc build or `POIMEN_UPDATES=off` registers no plugin and hides the update item, the frontend reads `app_updates`).
   Only on a user click, no other network call; frontend `core/updater.ts` (`Updater` state over poimen's `HxUpdateBackend`, provided as `HX_UPDATE_BACKEND`; `HxUpdateService` and `HxStatusUpdate` are not used: the service drops the update after a failed install and reads version and channel synchronously; `angular.json` marks the plugin imports of helix's default backend external, no npm plugin is added) and the status bar (`hx-status-item` with `hxStatusPopover`); `main.ts` provides `provideHxAppInfo` from `app_version`/`app_channel` (`core/app-info.ts`); signing and flow in `docs/updater.md`.
 - `site/`: the public site on GitHub Pages (`https://gravionlabs.github.io/poimen/`), Astro Starlight with `@gravionlabs/helix-starlight`, a pnpm workspace member (excluded from the app's oxlint, ESLint and oxfmt).
   The ADRs of `docs/adr/` are not published there.
