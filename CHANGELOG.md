@@ -5,12 +5,32 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.68.3] — 2026-12-18
+
+### Bug Fixes
+- **site**: The video setup takes the newest release whose assets are uploaded (#2192)
+
+
+## [0.68.2] — 2026-12-18
+
+### Bug Fixes
+- **site**: The home page test accepts the app tour as a video with posters (#2186)
+
+
+### Documentation
+- **site**: Home page with the pitch of the README (#2170) (#2180)
+- **site**: Code signing policy on the download and home page (#2187) (#2188)
+- **site**: Guide to build poimen for your organization (#2076) (#2185)
+- Update CHANGELOG.md for v0.68.2 [skip ci]
+
+
 ## [0.68.1] — 2026-12-18
 
 ### Documentation
 - **guide**: Paired devices in the settings, label icons and leading labels (#2169)
 - **adr**: Accept the 1.0 scope ADR and renumber it to 0043 (#2158)
 - **adr**: Sandbox profiles for agent processes (#2161)
+- Update CHANGELOG.md for v0.68.1 [skip ci]
 
 
 ## [0.68.0] — 2026-12-17
