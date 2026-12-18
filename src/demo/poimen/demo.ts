@@ -191,6 +191,8 @@ export function createPoimenDemo(): DemoBackend {
     limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),
     scripts_read: (args) => scriptFile(text(args, "file")),
+    scripts_safe_outputs: () => [],
+    scripts_safe_output_drop: () => null,
     scripts_safe_outputs_preview: () => SAFE_OUTPUTS,
     scripts_safe_output_apply: (args) => ({
       url: `https://github.com/GravionLabs/poimen/issues/2111#item-${String(args?.["item"])}`,

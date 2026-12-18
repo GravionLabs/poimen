@@ -6,10 +6,13 @@
 //! `.github/workflows/` (gh-aw's protected files), before anything is written.
 
 use crate::changes_git::run_git_env;
+use poimen_client::ClientError;
 use poimen_core::gh_aw::LOCAL_RUN;
 use poimen_core::github::{Output, Runner, SystemRunner};
 use poimen_core::trust::sha256_hex;
-use poimen_protocol::{SafeOutputItem, SafeOutputKind, SafeOutputRun, SafeOutputsList};
+use poimen_protocol::{
+    ErrorCode, SafeOutputItem, SafeOutputKind, SafeOutputResolve, SafeOutputRun, SafeOutputsList,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io;
@@ -24,6 +27,15 @@ pub const PROTECTED: &str =
 /// Longest a git step of a pull request may take; a push to a slow remote included.
 const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// The run may have written hooks or a hook manager's configuration into the checkout: no git step
+/// of an apply runs any.
+const NO_HOOKS: [&str; 4] = [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+];
+
 /// What the preview of a run shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +48,9 @@ pub struct Preview {
     pub notice: String,
     /// The outputs of the workflow poimen does not apply.
     pub unsupported: Vec<String>,
+    /// Not approved within 7 days: nothing of it can be applied.
+    pub expired: bool,
+    /// The items neither applied nor dropped.
     pub items: Vec<PreviewItem>,
 }
 
@@ -62,6 +77,7 @@ pub fn preview(run: SafeOutputRun) -> Preview {
     let items = run
         .items
         .into_iter()
+        .filter(|item| !item.done)
         .map(|item| PreviewItem {
             refused: checked(&item).err(),
             item,
@@ -74,6 +90,7 @@ pub fn preview(run: SafeOutputRun) -> Preview {
         number: run.number,
         notice: LOCAL_RUN.to_owned(),
         unsupported: run.unsupported,
+        expired: run.expired,
         items,
     }
 }
@@ -179,6 +196,9 @@ pub fn apply<R: Runner>(
     dir: &Path,
     origin_repository: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Applied, String> {
+    if run.expired {
+        return Err("the preview expired: it was not approved within 7 days".into());
+    }
     let item = run
         .items
         .iter()
@@ -241,6 +261,7 @@ pub fn branch_name(asked: Option<&str>, run: &str, id: u64) -> String {
 fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
     let out = crate::gui_path::command("git")
         .args(["-C", dir])
+        .args(NO_HOOKS)
         .args(args)
         .envs(env.iter().copied())
         .stdin(std::process::Stdio::null())
@@ -255,7 +276,8 @@ fn git(dir: &str, args: &[&str], env: &[(&str, &str)]) -> Result<String, String>
 
 /// A git step that reaches `origin`: no prompts, a deadline.
 fn git_remote(dir: &str, args: &[&str]) -> Result<String, String> {
-    run_git_env(dir, args, GIT_TIMEOUT, "git step", &[])
+    let args = [&NO_HOOKS[..], args].concat();
+    run_git_env(dir, &args, GIT_TIMEOUT, "git step", &[])
 }
 
 /// Commits the item's diff on `HEAD` of `dir` in a private index and pushes it as the new branch
@@ -394,6 +416,57 @@ fn fetch(b: &dyn crate::backend::Backend, run: &str) -> Result<SafeOutputRun, St
         .ok_or_else(|| format!("poimen-server has no run {run}"))
 }
 
+/// Marks the item in `poimen-server` applied or dropped, or opens it again. A server before #2200
+/// has no such request and no triggered runs: nothing to mark there.
+fn resolve(
+    b: &dyn crate::backend::Backend,
+    run: &str,
+    item: u64,
+    done: bool,
+) -> Result<(), String> {
+    let client = b
+        .agent_client()
+        .ok_or("this backend has no poimen-server")?;
+    let params = serde_json::to_value(SafeOutputResolve {
+        run: run.to_owned(),
+        item,
+        done,
+    })
+    .map_err(|e| e.to_string())?;
+    match client.request("scripts.safe_output_resolve", params) {
+        Ok(_) => Ok(()),
+        Err(ClientError::Server {
+            code: ErrorCode::UnknownMethod,
+            ..
+        }) => Ok(()),
+        Err(ClientError::Server { message, .. }) => Err(message),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Runs `write` for an item the server marks as taken first, so that no item is written twice and
+/// none of an expired preview at all; a failed write opens it again.
+pub fn claimed<T>(
+    mark: &dyn Fn(bool) -> Result<(), String>,
+    write: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    mark(true)?;
+    write().inspect_err(|_| {
+        // Best effort: the error of the write is the one to show.
+        let _ = mark(false);
+    })
+}
+
+/// Drops the item `item` of the run `run`: it is not written.
+#[tauri::command]
+pub async fn scripts_safe_output_drop(
+    backend: State<'_, crate::Shared>,
+    run: String,
+    item: u64,
+) -> Result<(), String> {
+    crate::on_backend(backend.inner(), move |b| resolve(b, &run, item, true)).await
+}
+
 /// The preview of the local gh-aw run `run`: its items, why one would be refused, and what the
 /// local run did not have.
 #[tauri::command]
@@ -420,7 +493,9 @@ pub async fn scripts_safe_output_apply(
                 .filter(|r| poimen_core::github::is_github_com(&r.host))
                 .map(|r| format!("{}/{}", r.owner, r.name))
         };
-        apply(&SystemRunner, &found, item, Path::new(&dir), &origin)
+        claimed(&|done| resolve(b, &run, item, done), || {
+            apply(&SystemRunner, &found, item, Path::new(&dir), &origin)
+        })
     })
     .await
 }

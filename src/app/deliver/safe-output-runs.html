@@ -1,0 +1,32 @@
+@if (waiting.runs().length > 0) {
+  <section class="section" data-testid="safe-output-runs" aria-labelledby="runs-safe-outputs">
+    <h2 id="runs-safe-outputs" class="section-title">Safe outputs</h2>
+    <ul aria-labelledby="runs-safe-outputs">
+      @for (r of waiting.runs(); track r.run) {
+        <li>
+          <strong>{{ r.name }}</strong>
+          <span class="hint">{{ r.dir }}</span>
+          @if (r.expired) {
+            <hx-tag severity="secondary">expired</hx-tag>
+            <span class="hint">Not approved within 7 days: discarded, nothing was written.</span>
+          } @else {
+            <hx-tag severity="warn">{{ r.open }} to approve</hx-tag>
+            @if (r.ended) {
+              <button
+                type="button"
+                hx-button
+                variant="text"
+                size="small"
+                (click)="waiting.review(r.run, r.dir)"
+              >
+                Review
+              </button>
+            } @else {
+              <span class="hint">running</span>
+            }
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}

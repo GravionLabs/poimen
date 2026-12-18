@@ -20,8 +20,9 @@ use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
 use poimen_core::trust::sha256_hex;
 use poimen_protocol::{
-    self as proto, ErrorCode, Event, Request, SafeOutputAdd, SafeOutputRun, SafeOutputsList,
-    ScriptInfo, ScriptInputInfo, ScriptListing, ScriptReadResult, ScriptsList, ScriptsRead,
+    self as proto, ErrorCode, Event, Request, SafeOutputAdd, SafeOutputResolve, SafeOutputRun,
+    SafeOutputsList, ScriptInfo, ScriptInputInfo, ScriptListing, ScriptReadResult, ScriptsList,
+    ScriptsRead,
 };
 use serde_json::json;
 
@@ -67,11 +68,50 @@ pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
         }
         "scripts.safe_outputs_list" => {
             let params: SafeOutputsList = parsed(request)?;
-            Ok(json!(
-                lock(&shared.scripts.safe_outputs).list(params.run.as_deref())
-            ))
+            end_lost_safe_outputs(shared);
+            let now = shared.clock_ms();
+            let mut store = lock(&shared.scripts.safe_outputs);
+            Ok(json!(store.list(params.run.as_deref(), now)))
+        }
+        "scripts.safe_output_resolve" => {
+            let params: SafeOutputResolve = parsed(request)?;
+            end_lost_safe_outputs(shared);
+            let now = shared.clock_ms();
+            let mut store = lock(&shared.scripts.safe_outputs);
+            store.resolve(&params, now).map_err(|e| match e {
+                safe_outputs::ResolveError::NotFound => (
+                    ErrorCode::NotFound,
+                    format!("the run {} has no item {}", params.run, params.item),
+                ),
+                safe_outputs::ResolveError::Refused(message) => (ErrorCode::Conflict, message),
+            })?;
+            Ok(json!({}))
         }
         other => Err((ErrorCode::UnknownMethod, format!("unknown method {other}"))),
+    }
+}
+
+/// The terminal of a run exited or is closed: called where the server notes either.
+pub(crate) fn terminal_ended(shared: &Shared, terminal_id: &str, now: u64) {
+    lock(&shared.scripts.safe_outputs).ended(terminal_id, now);
+}
+
+/// Ends the runs that registered when their terminal was gone already.
+fn end_lost_safe_outputs(shared: &Shared) {
+    let open = lock(&shared.scripts.safe_outputs).open_terminals();
+    let lost: Vec<String> = {
+        let inner = lock(&shared.inner);
+        open.into_iter()
+            .filter(|id| {
+                !inner.terminals.iter().any(|t| {
+                    t.info.id == *id && t.info.status != poimen_protocol::TerminalStatus::Exited
+                })
+            })
+            .collect()
+    };
+    let now = shared.clock_ms();
+    for id in lost {
+        terminal_ended(shared, &id, now);
     }
 }
 
