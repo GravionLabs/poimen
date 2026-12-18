@@ -64,6 +64,10 @@ Its output is the four lines of `run.started`, `task.started`, `task.finished` a
 
 **Scheduled runs** lists the runs `poimen-server` started for your `schedules` ([Settings](/guide/settings#tasks-and-schedules)), marked *schedule*, newest first, with their outcome, exit code and *Show terminal* while the terminal exists. Failed and skipped scheduled runs also go to the notification center, including those from while the app was closed: one entry per failed run, and one per schedule and reason for skips, with a count. There is no toast.
 
+## Safe outputs
+
+**Safe outputs** lists the [gh-aw workflow](/guide/agentic-workflows#schedules-and-github-events) runs started by a schedule or a GitHub event whose safe outputs wait for your approval: the workflow, its directory, how many items are to approve, and *Review* once the run has ended. A preview not approved within 7 days is shown as *expired*, one that cannot be read as *lost*; nothing was written for either.
+
 ## Status bar and notifications
 
 The status bar shows `▶ M5 7/19` per running loop (`▶ 2 runs` for several; a click opens the tab) and turns into a warning (`⚠`) when an item is blocked, paused or needs you, or a run failed. Attentions of runs also appear in the notification center. A run linked to a terminal keeps its pane `working` between turns, so the sidebar does not say `done` while the loop still works.
