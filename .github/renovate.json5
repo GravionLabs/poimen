@@ -1,6 +1,6 @@
-// Renovate keeps npm packages (root and site/), Cargo crates (src-tauri) and GitHub Actions current: one grouped pull
-// request a week against release/next (majors apart), gated by CI, merged by a person (no automerge). See
-// docs/agents/ci-and-releases/dependencies-and-security.md.
+// Renovate keeps npm packages (root and site/), Cargo crates (src-tauri) and GitHub Actions current: at most two grouped
+// pull requests a week against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
+// See docs/agents/ci-and-releases/dependencies-and-security.md.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // github>GravionLabs/ci: 7 days minimum release age (security fixes exempt), third-party actions pinned to commit SHAs.
@@ -72,7 +72,7 @@
       rangeStrategy: "pin",
     },
     {
-      // Majors get their own pull requests, labelled, and a person decides.
+      // Majors come in their own grouped pull request (`all major dependencies`), labelled, and a person decides.
       matchUpdateTypes: ["major"],
       addLabels: ["major"],
     },
