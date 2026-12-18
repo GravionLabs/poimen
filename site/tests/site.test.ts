@@ -1,5 +1,11 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -57,7 +63,9 @@ describe("pages", () => {
   });
 
   it("takes the title from the first heading", () => {
-    expect(titleOf("# The `poimen` window\n\n## Not this")).toBe("The poimen window");
+    expect(titleOf("# The `poimen` window\n\n## Not this")).toBe(
+      "The poimen window",
+    );
     expect(titleOf("## Only a section")).toBeUndefined();
   });
 
@@ -81,7 +89,9 @@ describe("pages", () => {
 
 describe("component tags", () => {
   it("become placeholders that carry their attributes", () => {
-    const html = toPlaceholders('<p>a</p><Screenshot src="a.png" alt="1 > 0, \'x\'" /><p>b</p>');
+    const html = toPlaceholders(
+      '<p>a</p><Screenshot src="a.png" alt="1 > 0, \'x\'" /><p>b</p>',
+    );
     expect(partsOf(html)).toEqual([
       { html: "<p>a</p>" },
       { component: "Screenshot", props: { src: "a.png", alt: "1 > 0, 'x'" } },
@@ -90,7 +100,9 @@ describe("component tags", () => {
   });
 
   it("fail when a tag cannot be read", () => {
-    expect(() => toPlaceholders('<Screenshot src="a.png">')).toThrow(/Screenshot/);
+    expect(() => toPlaceholders('<Screenshot src="a.png">')).toThrow(
+      /Screenshot/,
+    );
   });
 });
 
@@ -103,13 +115,25 @@ describe("the built site", () => {
     out = mkdtempSync(join(tmpdir(), "site-"));
     // Vitest sets Vite's variables for its own run; the build must not inherit them.
     const env = { ...process.env, SITE_BASE: base, NODE_ENV: "production" };
-    for (const name of ["BASE_URL", "MODE", "DEV", "PROD", "SSR", "TEST", "VITEST"]) {
+    for (const name of [
+      "BASE_URL",
+      "MODE",
+      "DEV",
+      "PROD",
+      "SSR",
+      "TEST",
+      "VITEST",
+    ]) {
       delete (env as Record<string, string | undefined>)[name];
     }
-    await promisify(execFile)(process.execPath, [astro, "build", "--outDir", out], {
-      cwd: site,
-      env,
-    });
+    await promisify(execFile)(
+      process.execPath,
+      [astro, "build", "--outDir", out],
+      {
+        cwd: site,
+        env,
+      },
+    );
   }, 180_000);
 
   afterAll(() => rmSync(out, { recursive: true, force: true }));
@@ -136,11 +160,15 @@ describe("the built site", () => {
     expect(page).toContain(`href="${base}guide/terminals"`);
     expect(page).toContain(`href="${base}download"`);
     expect(page).not.toMatch(/href="\/poimen\/[^"]*\.html/);
-    expect(page).toContain("https://github.com/GravionLabs/poimen/edit/main/site/guide/spaces.md");
+    expect(page).toContain(
+      "https://github.com/GravionLabs/poimen/edit/main/site/guide/spaces.md",
+    );
   });
 
   it("puts the links written as HTML below the base", () => {
-    expect(read("guide/scripts.html")).toContain(`href="${base}examples/git-cleanup-merged"`);
+    expect(read("guide/scripts.html")).toContain(
+      `href="${base}examples/git-cleanup-merged"`,
+    );
   });
 
   it("keeps the anchor of a heading with an option", () => {
@@ -152,7 +180,9 @@ describe("the built site", () => {
   it("shows the hero and the feature cards, each leading to a page", () => {
     const home = read("index.html");
     expect(home).toContain("A desktop window for your terminal agents");
-    const links = [...home.matchAll(/<a class="VPFeature" href="\/poimen\/([^"#]+)"/g)];
+    const links = [
+      ...home.matchAll(/<a class="VPFeature" href="\/poimen\/([^"#]+)"/g),
+    ];
     expect(links.length).toBeGreaterThan(8);
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
   });
@@ -161,9 +191,16 @@ describe("the built site", () => {
     const home = read("index.html");
     // The app tour is a <video> with posters when the Pages build rendered the videos, and the
     // posters as <Screenshot> images in a local build without them (Video.astro).
-    expect(home).toMatch(new RegExp(`(src|poster)="${base}screenshots/sidebar-dark\\.png"`));
-    expect(home).toMatch(new RegExp(`(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`));
+    expect(home).toMatch(
+      new RegExp(`(src|poster)="${base}screenshots/sidebar-dark\\.png"`),
+    );
+    expect(home).toMatch(
+      new RegExp(
+        `(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`,
+      ),
+    );
     expect(read("download.html")).toContain('data-platform="windows"');
-    for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
+    for (const file of BUILT)
+      expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
   });
 });
