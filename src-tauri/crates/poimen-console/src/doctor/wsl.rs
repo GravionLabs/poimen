@@ -294,6 +294,7 @@ pub fn checks(probe: Option<&Probe>, paths: bool) -> Vec<Check> {
     }
 }
 
-#[cfg(test)]
+// WSL is Linux; the tests build fake executables with Unix permissions.
+#[cfg(all(test, unix))]
 #[path = "wsl_tests.rs"]
 mod tests;
