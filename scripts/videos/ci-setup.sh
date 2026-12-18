@@ -48,13 +48,22 @@ verify "$vhs_sha256" "$work/$vhs_tar"
 tar -xzf "$work/$vhs_tar" -C "$work"
 install -m 755 "$work/vhs_${vhs_version}_Linux_x86_64/vhs" "$bin/vhs"
 
-# The latest release: its tag from the redirect of /releases/latest (no API token needed).
-latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")
-tag=${latest##*/}
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ci-setup.sh: no release tag in $latest" >&2; exit 1; }
-server_tar=poimen-server-${tag#v}-x86_64-unknown-linux-musl.tar.gz
-fetch "https://github.com/$repo/releases/download/$tag/$server_tar" "$work/$server_tar"
-fetch "https://github.com/$repo/releases/download/$tag/SHA256SUMS" "$work/SHA256SUMS"
+# The newest stable release whose assets are uploaded (no API token needed). A release that is being built
+# can already be public as Latest with no assets yet (#2191), so tags are tried newest first until one has
+# the server archive and SHA256SUMS.
+found=
+for tag in $(git ls-remote --tags --refs "https://github.com/$repo.git" 'v*' | sed 's#.*refs/tags/##' |
+  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -rV | head -n 5); do
+  server_tar=poimen-server-${tag#v}-x86_64-unknown-linux-musl.tar.gz
+  if fetch "https://github.com/$repo/releases/download/$tag/SHA256SUMS" "$work/SHA256SUMS" 2>/dev/null &&
+    fetch "https://github.com/$repo/releases/download/$tag/$server_tar" "$work/$server_tar" 2>/dev/null; then
+    found=$tag
+    break
+  fi
+  echo "ci-setup.sh: $tag has no $server_tar or SHA256SUMS yet, trying the release before" >&2
+done
+[[ -n $found ]] || { echo "ci-setup.sh: none of the five newest releases has its assets" >&2; exit 1; }
+tag=$found
 (cd "$work" && grep " $server_tar\$" SHA256SUMS | sha256sum -c --quiet -) ||
   { echo "ci-setup.sh: $server_tar does not match SHA256SUMS of $tag" >&2; exit 1; }
 # poimen-server finds poimen-pty-host only next to itself, so both land in the same directory.
