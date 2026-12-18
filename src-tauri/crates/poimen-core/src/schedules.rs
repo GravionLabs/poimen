@@ -484,6 +484,56 @@ pub fn set_script_enabled_text(
     set_path_text(text, &["triggers", list], &value)
 }
 
+/// The config `text` with the sandbox `profile` of the triggered runs of the workflow `path`
+/// (relative to `root`) in `triggers.workflowSandbox`; every other key stays as it is. A root
+/// written as `~/…` is matched by its expansion.
+pub fn set_workflow_sandbox_text(
+    text: &str,
+    home: Option<&Path>,
+    root: &str,
+    path: &str,
+    profile: &str,
+) -> Result<String, String> {
+    if !SANDBOX_PROFILES.contains(&profile) {
+        return Err("the sandbox profile must be none, worktree or offline".into());
+    }
+    let config: Value =
+        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+    let path = script_path(path);
+    if root.trim().is_empty() || !is_workflow(&path) {
+        return Err("not a workflow of a repository".into());
+    }
+    let mut roots = match config.pointer("/triggers/workflowSandbox") {
+        None => serde_json::Map::new(),
+        Some(Value::Object(roots)) => roots.clone(),
+        Some(_) => return Err("triggers.workflowSandbox in config.json is not an object".into()),
+    };
+    let wanted = expand_home(root.trim(), home);
+    let names: Vec<String> = roots
+        .keys()
+        .filter(|k| expand_home(k.trim(), home) == wanted)
+        .cloned()
+        .collect();
+    let name = names.first().cloned().unwrap_or(wanted);
+    // Every spelling of the root: a second one would be merged over this entry when read.
+    for other in names.iter().chain(std::iter::once(&name)) {
+        match roots.get_mut(other) {
+            None => {}
+            Some(Value::Object(paths)) => paths.retain(|p, _| script_path(p) != path),
+            Some(_) => return Err(format!("triggers.workflowSandbox.{other} is not an object")),
+        }
+    }
+    if let Some(paths) = roots
+        .entry(name)
+        .or_insert_with(|| Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+    {
+        paths.insert(path, Value::from(profile));
+    }
+    let value = serde_json::to_string_pretty(&Value::Object(roots)).map_err(|e| e.to_string())?;
+    set_path_text(text, &["triggers", "workflowSandbox"], &value)
+}
+
 /// The config `text` with the global pause `triggers.paused` set.
 pub fn set_paused_text(text: &str, paused: bool) -> Result<String, String> {
     set_path_text(text, &["triggers", "paused"], &paused.to_string())

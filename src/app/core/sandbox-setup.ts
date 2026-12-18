@@ -10,6 +10,8 @@ export interface SandboxStatus {
   version: string;
   path: string | null;
   reason: string | null;
+  /** An `srt` of another version is there: the setup updates it. */
+  outdated: boolean;
 }
 
 /** The key of this computer; a machine is keyed by its name, which is never empty. */
@@ -52,6 +54,7 @@ function parseStatus(raw: unknown): SandboxStatus | null {
     version: typeof r.version === "string" ? r.version : "",
     path: typeof r.path === "string" ? r.path : null,
     reason: typeof r.reason === "string" ? r.reason : null,
+    outdated: r.outdated === true,
   };
 }
 

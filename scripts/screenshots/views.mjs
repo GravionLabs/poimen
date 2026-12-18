@@ -337,6 +337,15 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-sandbox",
+    run: async (page) => {
+      await ready(page);
+      await button(page, "Settings").click();
+      await page.getByText("Setup", { exact: true }).first().click();
+      await page.getByText("sandbox-bwrap").waitFor();
+    },
+  },
+  {
     name: "machines",
     run: async (page) => {
       await ready(page);

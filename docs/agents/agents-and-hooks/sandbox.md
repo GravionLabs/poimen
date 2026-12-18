@@ -14,7 +14,7 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - The proxy lives in the `srt` process, so a server restart does not cut a sandbox off; only the reading of its denials is picked up again, from `denials-<terminal>.json`.
 - An agent typed as `sandbox-run` is not started by the server: `sandbox-run` reads its denials and writes the run itself, so its `jsonl-file.pid` is that process.
 - `srt` refuses its whole settings file over one bad `allowedDomains` entry (a dotless name, `*.com`), so the user's hosts pass `valid_host` on the way in.
-  The entry reads `config.json` itself for each request, so it repeats the rules; `scripts/srt/host-entries.json` keeps both the same.
+  The entry reads `config.json` itself for each request, so it repeats the rules, and the Hosts page repeats them to say why an entry is refused; `scripts/srt/host-entries.json` keeps all three the same.
 - On Linux without `allowAllUnixSockets`, `apply-seccomp` fails under Ubuntu's user namespace restriction.
 - A sandboxed process writes the event directory: the run file of the denials is created new (no link is followed) and stays open.
   A sandboxed process can also write a forged denial; "Allow this host" adds only the host it shows.

@@ -5,7 +5,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
 import { tauri } from "../core/tauri.mock";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
-import { MachinesPage } from "./machines-page";
+import { MachinesPage } from "../machines-page/machines-page";
+import { UiState } from "../core/ui-state";
+import { SandboxSetupPage } from "./sandbox-setup-page";
 
 vi.mock("@tauri-apps/api/core", async () => ({
   invoke: (await import("../core/tauri.mock")).tauri.invoke,
@@ -24,7 +26,11 @@ const connected = { ...box, state: "connected", serverVersion: "1" };
 
 const ready = { state: "ready", version: "0.0.83", path: "/d/srt", reason: null };
 const missing = { state: "missing", version: "0.0.83", path: null, reason: "not found" };
-const wrong = { ...missing, reason: "srt /usr/bin/srt is version 0.0.1, not 0.0.83" };
+const wrong = {
+  ...missing,
+  reason: "srt /usr/bin/srt is version 0.0.1, not 0.0.83",
+  outdated: true,
+};
 const windows = {
   ...missing,
   state: "unsupported",
@@ -62,7 +68,10 @@ async function setup(here: unknown, there: unknown = ready) {
   tauri.answer("machine_sandbox_run", () => undefined);
   tauri.answer("machine_sandbox_cancel", () => undefined);
   TestBed.resetTestingModule();
-  const fixture = TestBed.createComponent(MachinesPage);
+  TestBed.overrideComponent(SandboxSetupPage, {
+    set: { styleUrl: undefined, styleUrls: undefined },
+  });
+  const fixture = TestBed.createComponent(SandboxSetupPage);
   await TestBed.inject(Machines).refresh();
   const settle = async () => {
     fixture.detectChanges();
@@ -74,11 +83,8 @@ async function setup(here: unknown, there: unknown = ready) {
   await settle();
   const el = fixture.nativeElement as HTMLElement;
   // The parts of the page, found by what the user reads.
-  const here_ = () =>
-    Array.from(el.querySelectorAll<HTMLElement>("div")).find((d) =>
-      d.textContent?.trim().startsWith("This computer"),
-    )!;
-  const row = () => el.querySelector<HTMLElement>("li")!;
+  const here_ = () => el.querySelectorAll<HTMLElement>("li")[0]!;
+  const row = () => el.querySelectorAll<HTMLElement>("li")[1]!;
   const click = async (parent: HTMLElement, name: string) => {
     button(parent, name)!.click();
     await settle();
@@ -94,12 +100,12 @@ describe("sandbox of this computer", () => {
   });
 
   it.each([
-    ["missing", missing, "not found"],
-    ["of a wrong version", wrong, "is version 0.0.1"],
-  ])("offers the setup when srt is %s and runs it at once", async (_, status, reason) => {
+    ["Set up", "missing", missing, "not found"],
+    ["Update", "of another version", wrong, "is version 0.0.1"],
+  ])("offers %s when srt is %s and runs it at once", async (verb, _, status, reason) => {
     const { here, click } = await setup(status);
     expect(here().textContent).toContain(reason);
-    await click(here(), "Set up sandbox on this computer");
+    await click(here(), `${verb} sandbox on this computer`);
     expect(tauri.calls("sandbox_setup")).toHaveLength(1);
     expect(here().textContent).toContain("srt 0.0.83 is set up");
   });
@@ -160,5 +166,27 @@ describe("sandbox of a machine", () => {
     await click(row(), "Set up sandbox on box");
     expect(el.querySelector("dialog")!.textContent).toContain("nothing was sent");
     expect(button(el, "Set up on box")).toBeUndefined();
+  });
+});
+
+describe("sandbox status on the Machines page", () => {
+  it("shows the state without a setup button and links to Sandbox > Setup", async () => {
+    tauri.reset();
+    tauri.answer("list_machines", () => [connected]);
+    tauri.answer("sandbox_status", () => missing);
+    tauri.answer("machine_sandbox_status", () => wrong);
+    TestBed.resetTestingModule();
+    const fixture = TestBed.createComponent(MachinesPage);
+    await TestBed.inject(Machines).refresh();
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.textContent).toContain("is not set up");
+      expect(el.textContent).toContain("is out of date");
+    });
+    expect(button(el, "Set up sandbox on this computer")).toBeUndefined();
+    expect(button(el, "Update sandbox on box")).toBeUndefined();
+    el.querySelector<HTMLButtonElement>("button.sandbox-setup-link")!.click();
+    expect(TestBed.inject(UiState).settingsPage()).toBe("sandbox-setup");
   });
 });

@@ -1,0 +1,91 @@
+@if (writeError(); as why) {
+  <hx-message severity="error" size="small">{{ why }}</hx-message>
+}
+<hx-field
+  label="Default sandbox profile"
+  hint="What an agent and everything it starts may write and reach. A project file can only make it stricter."
+>
+  <hx-select
+    size="small"
+    ariaLabel="Default sandbox profile"
+    name="sandbox-profile"
+    [options]="profiles"
+    [value]="settings().sandbox.profile"
+    (valueChange)="setProfile($event)"
+  />
+</hx-field>
+@if (readError()) {
+  <hx-message severity="error" size="small">{{ readError() }}</hx-message>
+}
+<h3>Task modes and agent scripts with a profile</h3>
+@if (uses().length) {
+  <table class="grid sandbox-uses" aria-label="Task modes and agent scripts with a profile">
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Kind</th>
+        <th scope="col">Profile</th>
+        <th scope="col">Source</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (u of uses(); track $index) {
+        <tr>
+          <td>
+            <strong>{{ u.name }}</strong>
+          </td>
+          <td>{{ u.kind === "mode" ? "task mode" : "agent script" }}</td>
+          <td>{{ u.profile }}</td>
+          <td class="wrap">{{ u.source }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+} @else {
+  <p class="detail">None: every start gets the default profile.</p>
+}
+<p class="hint">
+  Edit them in config.json, the project file or the script. A project file and a script of a
+  repository only make the profile stricter.
+</p>
+<h3>Triggered GitHub workflows</h3>
+@if (workflowError()) {
+  <hx-message severity="error" size="small" data-testid="workflow-error">{{
+    workflowError()
+  }}</hx-message>
+}
+@if (workflows().length) {
+  <table class="grid sandbox-workflows" aria-label="Triggered GitHub workflows">
+    <thead>
+      <tr>
+        <th scope="col">Repository</th>
+        <th scope="col">Workflow</th>
+        <th scope="col">Profile of triggered runs</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (w of workflows(); track w.root + "/" + w.path) {
+        <tr>
+          <td class="wrap">{{ w.root }}</td>
+          <td class="wrap">{{ w.path }}</td>
+          <td>
+            <hx-field>
+              <hx-select
+                size="small"
+                [ariaLabel]="'Sandbox profile of ' + w.path + ' in ' + w.root"
+                [options]="profiles"
+                [value]="w.profile"
+                (valueChange)="setWorkflow(w, $event)"
+              />
+            </hx-field>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+} @else {
+  <p class="detail">
+    No workflow with triggers in the open repositories. Without an entry, a triggered run gets
+    worktree.
+  </p>
+}

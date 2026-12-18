@@ -127,7 +127,32 @@ export function createPoimenDemo(): DemoBackend {
       { id: "sandbox-bwrap", ok: true, detail: "version 0.11.1" },
     ],
     set_sandbox: null,
-    sandbox_status: { state: "ready", version: "0.0.83", path: null, reason: null },
+    set_workflow_sandbox: null,
+    sandbox_sources: {
+      uses: [
+        { kind: "mode", name: "agent", profile: "worktree", source: "your config" },
+        {
+          kind: "script",
+          name: "review",
+          profile: "offline",
+          source: `project script ${HOME}/code/poimen/.agents/scripts/review.md`,
+        },
+      ],
+      workflows: [
+        {
+          root: `${HOME}/code/poimen`,
+          path: ".github/workflows/issue-triage.md",
+          profile: "worktree",
+        },
+      ],
+    },
+    sandbox_status: {
+      state: "ready",
+      version: "0.0.83",
+      path: null,
+      reason: null,
+      outdated: false,
+    },
     sandbox_setup: { state: "ready", version: "0.0.83", path: null, reason: null },
     machine_sandbox_status: { state: "ready", version: "0.0.83", path: null, reason: null },
     machine_sandbox_plan: null,

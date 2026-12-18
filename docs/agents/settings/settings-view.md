@@ -14,6 +14,7 @@ Read before you touch the settings tab, add a setting or change a settings page.
 
 - A simple switch is a `toggle` item that saves on change; a failed write puts it back and shows the error in the page.
 - Lists and editors are `custom` items with their own Save button.
+  A list whose Add and Remove each make one validated write (Sandbox > Hosts) saves per entry: there is no draft to lose, and a Save button would only add a step.
 - A number whose intermediate values do harm is a `custom` item with a native input that saves on `change`.
   A `hx-input-number` saves every key and clamps to `min`, so typing a new history limit would drop history down to the first digit.
 - The Agents page holds the switch `agents.crossSpaceStarts` of ADR 0041; its agent limit is labelled "agents started without asking".

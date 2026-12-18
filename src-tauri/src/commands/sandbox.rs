@@ -1,5 +1,6 @@
 //! The sandbox commands: whether this computer or a machine has `srt`, and its setup (ADR 0044).
 
+use crate::sandbox_sources;
 use std::sync::Arc;
 
 use tauri::{Emitter, State};
@@ -64,6 +65,24 @@ pub(crate) async fn sandbox_checks() -> Result<Vec<sandbox_checks::Check>, Strin
         let os = std::env::consts::OS;
         let probe = sandbox_checks::probe(os, data_dir.as_deref(), &path, &run);
         Ok(sandbox_checks::checks(&probe, true))
+    })
+    .await
+}
+
+/// The task modes, agent scripts and triggered gh-aw workflows with a sandbox profile, of the
+/// user and of the repositories of `dirs`.
+#[tauri::command]
+pub(crate) async fn sandbox_sources(dirs: Vec<String>) -> Result<sandbox_sources::Sources, String> {
+    blocking(move || {
+        let home = crate::home_dir().ok_or("the home directory is not known")?;
+        let settings = crate::commands::settings::get_settings();
+        Ok(sandbox_sources::collect(
+            &home,
+            agent_scripts::dir::user_scripts_dir().as_deref(),
+            &dirs,
+            &settings.tasks,
+            &settings.trusted_projects,
+        ))
     })
     .await
 }

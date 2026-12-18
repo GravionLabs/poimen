@@ -3,7 +3,7 @@ import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { SandboxSetup } from "../core/sandbox-setup";
 import { planScript, sizeText } from "../core/server-install";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { INSTALL_DIALOG_STYLES } from "./install-dialog-styles";
+import { INSTALL_DIALOG_STYLES } from "../machines-page/install-dialog-styles";
 
 const ICON = { pending: "·", running: "…", ok: "✓", failed: "✕" } as const;
 

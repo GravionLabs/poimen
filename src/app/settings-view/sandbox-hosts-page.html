@@ -1,0 +1,56 @@
+@if (writeError(); as why) {
+  <hx-message severity="error" size="small">{{ why }}</hx-message>
+}
+<p class="hint">
+  Reached in worktree besides the harness, git and package hosts, for example ghes.example.com or
+  *.jfrog.io.
+</p>
+<form class="add-host" (submit)="add($event)">
+  <hx-field label="Host" [error]="refusal() || null">
+    <input
+      hx-input
+      size="small"
+      class="sandbox-host"
+      placeholder="ghes.example.com"
+      [value]="draft()"
+      (input)="edit($event)"
+    />
+  </hx-field>
+  <button type="submit" hx-button size="small" class="add">Add host</button>
+</form>
+@if (hosts().length) {
+  <ul class="rows" aria-label="Your own hosts">
+    @for (l of listed(); track l.entry) {
+      @let h = l.entry;
+      <li class="row-item">
+        <span class="wrap">{{ h }}</span>
+        @if (l.reason; as reason) {
+          <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+        }
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="text"
+          severity="secondary"
+          class="remove"
+          [attr.aria-label]="'Remove ' + h"
+          (click)="remove(h)"
+        >
+          Remove
+        </button>
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="detail">No host of your own.</p>
+}
+<h3>Refused recently</h3>
+@for (r of refused(); track r.machine) {
+  @if (r.machine) {
+    <p class="name">On {{ r.machine }}</p>
+  }
+  <app-denied-hosts [events]="r.events" [machine]="r.machine" />
+} @empty {
+  <p class="detail">No sandbox refused a host.</p>
+}

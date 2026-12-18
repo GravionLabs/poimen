@@ -29,7 +29,6 @@ import { SettingsStore } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { SandboxSetupDialog } from "./sandbox-setup-dialog";
 import { SandboxStatusLine } from "./sandbox-status";
 import { ServerInstallDialog } from "./server-install-dialog";
 
@@ -109,7 +108,6 @@ export function checkLabel(id: string): string {
     HxTag,
     HxMessage,
     MachineForm,
-    SandboxSetupDialog,
     SandboxStatusLine,
     ServerInstallDialog,
   ],

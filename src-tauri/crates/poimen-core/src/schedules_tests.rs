@@ -345,3 +345,25 @@ fn a_workflow_is_one_however_its_path_is_written() {
     }
     assert!(!is_workflow("scripts/.github/workflows/a.md"));
 }
+
+#[test]
+fn a_workflow_sandbox_is_written_alone_under_the_spelling_of_the_root() {
+    let text = r#"{"theme":"dark","triggers":{"paused":true,"workflowSandbox":{"~/repo":{"./.github/workflows/a.md":"none"}}}}"#;
+    let path = ".github/workflows/a.md";
+    let home = home();
+    let out = set_workflow_sandbox_text(text, Some(&home), &repo(), path, "offline").unwrap();
+    let config: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(config["theme"], "dark");
+    assert_eq!(config["triggers"]["paused"], true);
+    assert_eq!(
+        config["triggers"]["workflowSandbox"],
+        json!({"~/repo": {(path): "offline"}})
+    );
+    let added = set_workflow_sandbox_text("{}", None, "/r", path, "none").unwrap();
+    let (s, _) = parsed(&serde_json::from_str(&added).unwrap());
+    assert_eq!(s.sandbox("/r", path), "none");
+    assert!(set_workflow_sandbox_text("{}", None, "/r", path, "open").is_err());
+    assert!(set_workflow_sandbox_text("{}", None, "/r", "a.md", "none").is_err());
+    let broken = r#"{"triggers":{"workflowSandbox":[]}}"#;
+    assert!(set_workflow_sandbox_text(broken, None, "/r", path, "none").is_err());
+}
