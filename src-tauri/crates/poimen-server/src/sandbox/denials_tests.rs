@@ -129,3 +129,13 @@ fn nothing_more_is_read_after_the_limit_of_the_file() {
     assert!((MAX_READ - MAX_LINE as u64..=MAX_READ).contains(&feed.spec.read));
     assert_eq!(denied(&dir), ["a.test"]);
 }
+
+#[test]
+fn a_follower_reads_what_is_left_and_finishes_the_run_when_dropped() {
+    let dir = TestDir::new("sandbox-denials-follow");
+    let spec = feed(&dir).spec;
+    append(&dir, &line("late.test"));
+    drop(follow(spec, "t1"));
+    assert_eq!(denied(&dir), ["late.test"]);
+    assert!(run_file(&dir).contains("run.finished"));
+}

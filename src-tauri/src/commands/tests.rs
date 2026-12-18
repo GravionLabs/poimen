@@ -190,6 +190,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "set_remove_finished_worktrees",
     "set_repo_colors",
     "set_repo_groups",
+    "set_sandbox",
     "set_schedule_enabled",
     "set_schedules_paused",
     "set_script_schedule_enabled",

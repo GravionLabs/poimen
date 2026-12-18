@@ -207,6 +207,13 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hibernated: Option<Hibernated>,
     },
+    /// The sandbox profile of a terminal changed (`terminal.report_sandbox`, ADR 0044).
+    #[serde(rename = "terminal.sandbox_changed")]
+    TerminalSandboxChanged {
+        terminal_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
+    },
     /// Resuming a hibernated agent failed (#904): the hibernation ended and the shell stays.
     #[serde(rename = "terminal.resume_failed")]
     TerminalResumeFailed { terminal_id: String, reason: String },

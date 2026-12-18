@@ -33,7 +33,7 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
   Single sockets (Docker, ssh-agent) are hidden with `denyRead`.
   This also skips the seccomp layer, which fails under Ubuntu's AppArmor user namespace restriction; bubblewrap itself is covered by Ubuntu's `bwrap-userns-restrict` profile, so no system change is needed.
 - Network goes through the sandbox-runtime library's own proxy, inside poimen's `srt` binary: its entry (`scripts/srt/entry.mjs`) is the command line of `srt` with a callback the library asks about every host no rule allows.
-  The callback allows the user's hosts (`worktree` only, read anew for each request), refuses the rest and reports each refused host to poimen-server, which writes it as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
+  The callback allows the user's hosts (`worktree` only, read anew for each request), refuses the rest and reports each refused host to the `poimen-server` process that started it (the server, or `sandbox-run` in a terminal), which writes it as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
   There is no TLS interception and no CA.
   Neither `srt proxy` with an external decider nor a proxy of poimen-server is used (amendment for #2165, owner decision 2026-12-18): `srt proxy` refuses every `CONNECT` it cannot terminate, and an own proxy is security code of ours on the path of everything a sandbox sends.
   The risk: the library API is not documented as stable; the version is pinned, and a test of the entry in a real sandbox catches a break on upgrade.

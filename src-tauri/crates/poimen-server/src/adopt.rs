@@ -137,6 +137,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
             report: t.report.clone(),
             dispatch: t.dispatch.clone(),
             account: t.account.clone(),
+            sandbox: None,
             paused: None,
             // Kept, so a program's status is not taken for a hook agent's (#1314).
             agent_source: (t.osc && agent_kept).then(|| "osc7501".to_string()),
@@ -260,6 +261,7 @@ fn adopted(
             report: t.report,
             dispatch: t.dispatch,
             account: t.account,
+            sandbox: t.sandbox,
             paused: None,
             agent_source: t.agent.as_ref().map(|a| {
                 if t.osc {

@@ -3,7 +3,7 @@
 use poimen_client::protocol::{Space, SpaceList, Tab, Terminal};
 use poimen_core::snapshot as snap;
 
-use super::{default_name, snap_status, status_of, worker};
+use super::{snap_status, status_of, worker};
 
 /// A server terminal in the snapshot: `agent` (`claude`, `copilot`) and `agent_session.value` only when known.
 pub(super) fn snapshot_terminal(
@@ -30,6 +30,7 @@ pub(super) fn snapshot_terminal(
         paused: terminal.paused.clone(),
         started_by: terminal.started_by.clone(),
         account: terminal.account.clone(),
+        sandbox: terminal.sandbox.clone(),
         run: terminal.run.clone(),
         task: terminal.task.clone(),
         agent_message_at: message.as_ref().and(agent.and_then(|a| a.message_at)),
@@ -103,4 +104,13 @@ pub(super) fn tabs_of<'a>(layout: &'a SpaceList, space: &Space) -> Vec<&'a Tab> 
         }
     }
     ordered
+}
+
+/// The name of a terminal without a label: the last segment of its directory.
+pub(super) fn default_name(cwd: &str) -> String {
+    cwd.trim_end_matches('/')
+        .rsplit('/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("terminal")
+        .to_owned()
 }

@@ -10,6 +10,7 @@ use poimen_client::protocol::{
 };
 use poimen_client::{Client, ClientError};
 use poimen_core::harness::{self, Reach};
+use poimen_core::sandbox_profile::{self, Profile};
 use poimen_core::task_reach;
 use serde_json::{Value, json};
 
@@ -240,6 +241,7 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
     }
     // In a multi-repo task the agent gets the task's worktrees outside its cwd (ADR 0029).
     let reach = task_reach::reach_of(Path::new(&terminal.cwd));
+    let under = sandbox_line(client, env, &argv, worktree.as_ref(), repository.as_deref());
     let started = prompt
         .map(|p| report::dispatched(client, &terminal.id, p, "\n\n"))
         .transpose()
@@ -251,13 +253,14 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             let (program, rest) = argv
                 .split_first()
                 .ok_or_else(|| Fail::Tool(format!("harness `{id}` has no command")))?;
+            let none = Default::default();
             if unreported {
                 client
-                    .start_unreported(&terminal.id, program, rest)
+                    .start_unreported_under(&terminal.id, &none, &under, program, rest)
                     .map(|()| (None, dispatch))
             } else {
                 client
-                    .start_agent(&terminal.id, program, rest, START_WAIT)
+                    .start_agent_under(&terminal.id, &none, &under, program, rest, START_WAIT)
                     .map(|agent| (Some(agent), dispatch))
             }
             .map_err(agent_error)
@@ -316,6 +319,41 @@ pub(super) fn start_agent(client: &Client, env: &Env, args: &Value) -> Result<Va
             Err(e)
         }
     }
+}
+
+/// The `sandbox-run` line of the start (ADR 0044): the settings' default or the mode of the
+/// worktree's issue, never looser than the caller's own sandbox.
+fn sandbox_line(
+    client: &Client,
+    env: &Env,
+    argv: &[String],
+    worktree: Option<&WorktreeSpec>,
+    repository: Option<&str>,
+) -> String {
+    let settings = sandbox_profile::settings_of_home(env.home.as_deref());
+    let mode = match (worktree, repository) {
+        (Some(WorktreeSpec::Issue { mode, .. }), Some(dir)) => {
+            let modes = poimen_core::tasks::for_dir(env.home.as_deref(), dir).modes;
+            modes.modes.into_iter().find(|m| &m.name == mode)
+        }
+        _ => None,
+    };
+    let own = mode.as_ref().and_then(|m| m.sandbox);
+    let profile = sandbox_profile::resolve(
+        settings.profile,
+        own,
+        mode.as_ref().and_then(|m| m.project_sandbox),
+    );
+    let caller = env
+        .terminal_id
+        .and_then(|caller| {
+            let terminals = client.list_terminals(None).ok()?;
+            terminals.into_iter().find(|t| t.id == caller)?.sandbox
+        })
+        .and_then(|name| Profile::parse(&name))
+        .unwrap_or_default();
+    let program = argv.first().map_or("", String::as_str);
+    sandbox_profile::line_prefix(profile.max(caller), program, &settings.hosts)
 }
 
 /// Adds the space made for a covered worktree start to the grant that covered it; when the server

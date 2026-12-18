@@ -43,17 +43,18 @@ pub(super) fn start(
     kind: &str,
     args: &[String],
     account: Option<&AccountChoice>,
+    under: &str,
 ) -> Result<(), String> {
     let env = account_env(backend, terminal_id, kind, account)?;
     let client = &backend.client;
     // Only a kind with hooks reports `SessionStart`; any other would time out although it runs.
     let started = if poimen_protocol::HOOK_KINDS.contains(&kind) {
         client
-            .start_agent_in(terminal_id, &env, kind, args, agent::START_TIMEOUT)
+            .start_agent_under(terminal_id, &env, under, kind, args, agent::START_TIMEOUT)
             .map(drop)
     } else {
         client
-            .start_unreported_in(terminal_id, &env, kind, args)
+            .start_unreported_under(terminal_id, &env, under, kind, args)
             .map(|()| {
                 lock(&backend.unreported).insert(terminal_id.to_owned());
             })

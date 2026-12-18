@@ -38,6 +38,7 @@ pub mod integration;
 pub mod limits;
 mod lock_file;
 pub mod log;
+mod lookups;
 pub mod mcp_config;
 mod memory;
 mod notify;
@@ -165,6 +166,8 @@ impl From<io::Error> for StartError {
     }
 }
 
+use lookups::{invalid, now_millis, tab_json, terminal_mut};
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -264,6 +267,7 @@ impl TerminalEntry {
             report: self.info.report.clone(),
             dispatch: self.info.dispatch.clone(),
             account: self.info.account.clone(),
+            sandbox: self.info.sandbox.clone(),
             last_agent: self.last_agent.clone(),
             tokens,
         })
@@ -948,6 +952,7 @@ fn dispatch(
         "terminal.report_agent" => limits::report_agent(shared, parsed(request)?),
         "terminal.report_model" => shared.terminal_report_model(parsed(request)?),
         "terminal.set_account" => shared.set_account(parsed(request)?),
+        "terminal.report_sandbox" => shared.report_sandbox(parsed(request)?),
         m if reports::METHODS.contains(&m) => reports::dispatch(m, shared, request),
         "terminal.report_tokens" => terminal_report_tokens(shared, parsed(request)?),
         "terminal.clear_tokens" => terminal_clear_tokens(shared, parsed(request)?),
@@ -1287,6 +1292,11 @@ fn spawn_terminal_as(
     };
     env.extend(poimen_core::project::dir_env(space_dir, &space.name));
     env.extend(wrapped.into_iter().flat_map(|w| w.env.clone()));
+    // What a typed `sandbox-run` line names (ADR 0044).
+    if let Ok(exe) = std::env::current_exe() {
+        let exe = exe.to_string_lossy().into_owned();
+        env.insert(poimen_core::sandbox_profile::ENV_SERVER.to_owned(), exe);
+    }
     let command = match p.command {
         Some(c) if c.is_empty() || c[0].is_empty() => {
             return Err((ErrorCode::InvalidParams, "command must not be empty".into()));
@@ -1360,6 +1370,9 @@ fn spawn_terminal_as(
         listening_ports: None,
         from_history: false,
         account: None,
+        sandbox: wrapped
+            .filter(|w| w.profile != sandbox::Profile::None)
+            .map(|w| w.profile.name().to_owned()),
         paused: None,
     };
     inner.terminals.push(TerminalEntry {
@@ -1385,29 +1398,4 @@ fn spawn_terminal_as(
     });
     resources::start(shared);
     Ok(info)
-}
-
-fn terminal_mut<'a>(
-    inner: &'a mut Inner,
-    id: &str,
-) -> Result<&'a mut TerminalEntry, (ErrorCode, String)> {
-    inner
-        .terminals
-        .iter_mut()
-        .find(|t| t.info.id == id)
-        .ok_or_else(|| not_found("terminal", id))
-}
-
-fn invalid(message: impl Into<String>) -> (ErrorCode, String) {
-    (ErrorCode::InvalidParams, message.into())
-}
-
-fn tab_json(inner: &Inner, tab_id: &str) -> Value {
-    json!(inner.layout.tab(tab_id).ok())
-}
-
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }

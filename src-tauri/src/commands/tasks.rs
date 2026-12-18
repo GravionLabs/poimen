@@ -25,6 +25,7 @@ pub(crate) async fn task_plan(
         task_start::plan(
             &resolved.modes,
             &settings.harnesses,
+            &settings.sandbox,
             std::path::Path::new(&repo_dir),
             &repo,
             &issue,

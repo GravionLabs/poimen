@@ -17,6 +17,15 @@
 @if (pane.machine; as machine) {
   <app-icon class="remote" name="remote" [size]="12" [label]="machine" />
 }
+@if (pane.sandbox; as profile) {
+  <span
+    class="sandbox-mark"
+    role="img"
+    [attr.aria-label]="'Sandbox profile ' + profile"
+    [hx-tooltip]="'Sandbox profile ' + profile"
+    >sandbox: {{ profile }}</span
+  >
+}
 @if (kept; as reason) {
   <app-icon class="kept" name="warning" [size]="12" [label]="reason" />
 }

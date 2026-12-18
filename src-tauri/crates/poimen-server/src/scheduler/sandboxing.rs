@@ -1,5 +1,7 @@
 //! The sandbox of the runs the server starts on its own (ADR 0044): a triggered gh-aw run gets
-//! the profile of `triggers.workflowSandbox`, `worktree` without an entry.
+//! the profile of `triggers.workflowSandbox`, `worktree` without an entry;
+//! an agent script and a scheduled command of a task mode get theirs from the settings, the
+//! script or the mode.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -7,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use poimen_core::agent_events::shared_dir_here;
+use poimen_core::sandbox_profile;
 use poimen_core::schedules::{Schedules, is_workflow};
 use poimen_protocol::TerminalStatus;
 
@@ -117,6 +120,37 @@ fn persist(dir: &Path, terminal_id: &str, spec: &DenialSpec) {
     }
 }
 
+/// A run the server starts itself.
+pub(super) struct Run<'a> {
+    pub(super) cwd: &'a str,
+    pub(super) harness: &'a str,
+    /// What the log names.
+    pub(super) label: &'a str,
+    /// What the run of the refused hosts is called.
+    pub(super) title: &'a str,
+    pub(super) hosts: &'a [String],
+    /// The event file of a triggered run.
+    pub(super) event: Option<&'a Path>,
+}
+
+/// The profile of the agent script at `path` of `root`: the frontmatter's `sandbox` over the
+/// settings' default (a repository's script only tightens). An unreadable script gives the
+/// default: the runner refuses it.
+fn script_profile(default: Profile, root: &str, path: &str) -> Result<Profile, String> {
+    let file = Path::new(root).join(path);
+    let script = std::fs::read(&file)
+        .ok()
+        .and_then(|bytes| agent_scripts::dir::load_bytes(&file, bytes).ok()?.ok());
+    let declared = script.as_ref().and_then(|s| s.extra.get("sandbox"));
+    let in_repository = Path::new(path).is_relative();
+    match declared {
+        None => Ok(default),
+        Some(value) => {
+            sandbox_profile::of_script(default, value.as_str().or(Some("")), in_repository)
+        }
+    }
+}
+
 /// The profile of the workflow; `config` is `None` when it cannot be read.
 fn profile_of(config: Option<Schedules>, root: &str, path: &str) -> Profile {
     let config = config.unwrap_or_default();
@@ -135,65 +169,88 @@ impl Shared {
         search_path: &str,
         event: Option<&Path>,
     ) -> Option<Wrapped> {
-        if !is_workflow(&due.path) {
-            return None;
+        let settings = sandbox_profile::settings_of_home(self.home.as_deref());
+        let profile = if is_workflow(&due.path) {
+            let config = configured(self.home.as_deref());
+            Ok(profile_of(config, &due.root, &due.path))
+        } else {
+            script_profile(settings.profile, &due.root, &due.path)
+        };
+        let harness = match due.harness.as_str() {
+            "" => "claude",
+            harness => harness,
+        };
+        let run = Run {
+            cwd: &due.root,
+            harness,
+            label: &due.path,
+            title: &due.name,
+            hosts: &settings.hosts,
+            event,
+        };
+        match profile {
+            Ok(Profile::None) => None,
+            Ok(profile) => Some(self.wrap_run(profile, command, search_path, &run)),
+            Err(reason) => Some(self.refused(Profile::Offline, &reason, &run)),
         }
-        let config = configured(self.home.as_deref());
-        let profile = profile_of(config, &due.root, &due.path);
-        if profile == Profile::None {
-            return None;
+    }
+
+    fn refused(&self, profile: Profile, reason: &str, run: &Run<'_>) -> Wrapped {
+        self.log("server", &format!("{} not started: {reason}", run.label));
+        if let Some(file) = run.event {
+            let _ = std::fs::remove_file(file);
         }
+        Wrapped {
+            argv: sandbox::refusal(std::env::consts::OS, profile, reason),
+            ..Wrapped::default()
+        }
+    }
+
+    /// `command` wrapped for `profile`; where the profile is not available, a command that says
+    /// why.
+    pub(super) fn wrap_run(
+        &self,
+        profile: Profile,
+        command: &[String],
+        search_path: &str,
+        run: &Run<'_>,
+    ) -> Wrapped {
         let events_dir = lock(&self.events_dir).clone().or_else(shared_dir_here);
         // The run lock of `agent-scripts`.
         let locks = agent_scripts::dir::state_dir().map(|dir| dir.join("locks"));
         let env = BTreeMap::from([("PATH".to_owned(), search_path.to_owned())]);
         let id = self.new_id("sandbox");
+        let denials = self.sandbox_dir().join(format!("{id}.denials"));
         let start = SandboxStart {
             profile,
             id: &id,
             argv: command,
-            cwd: Path::new(&due.root),
+            cwd: Path::new(run.cwd),
             env: &env,
-            harness: match due.harness.as_str() {
-                "" => "claude",
-                harness => harness,
-            },
+            harness: run.harness,
             socket: &self.socket,
             events_dir: events_dir.as_deref(),
             write: locks.as_slice(),
-            denials: None,
-        };
-        let denials = self.sandbox_dir().join(format!("{id}.denials"));
-        let start = SandboxStart {
+            hosts: run.hosts,
             denials: Some(&denials),
-            ..start
         };
         let engine = lock(&self.inner).schedules.sandboxes.engine.clone();
         let engine = engine
             .unwrap_or_else(|| Arc::new(SrtEngine::system(self.home.clone(), self.sandbox_dir())));
         let mut wrapped = match sandbox::wrap(engine.as_ref(), &start) {
             Ok(wrapped) => wrapped,
-            Err(reason) => {
-                self.log("server", &format!("{} not started: {reason}", due.path));
-                if let Some(file) = event {
-                    let _ = std::fs::remove_file(file);
-                }
-                return Some(Wrapped {
-                    argv: sandbox::refusal(std::env::consts::OS, profile, &reason),
-                    ..Wrapped::default()
-                });
-            }
+            Err(reason) => return self.refused(profile, &reason, run),
         };
         wrapped.denials = Some(DenialSpec {
             profile: profile.name().to_owned(),
-            cwd: PathBuf::from(&due.root),
-            title: due.name.clone(),
+            cwd: PathBuf::from(run.cwd),
+            title: run.title.to_owned(),
             events_dir: events_dir.clone(),
             file: denials,
             read: 0,
         });
-        wrapped.files.extend(event.map(Path::to_owned));
-        Some(wrapped)
+        wrapped.files.extend(run.event.map(Path::to_owned));
+        wrapped
     }
 }
 
@@ -260,5 +317,30 @@ mod tests {
         sandboxes.ended("t1");
         assert!(!state_file(&dir, "t1").exists());
         assert!(!dir.join("t1").exists());
+    }
+
+    #[test]
+    fn a_triggered_script_of_a_repository_never_loosens_the_default() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let root = dir.path().to_str().expect("utf-8");
+        let write = |sandbox: &str| {
+            let text = format!("---\nname: a\n{sandbox}---\nLook.\n");
+            std::fs::write(dir.path().join("a.md"), text).expect("written");
+        };
+        for (frontmatter, default, want) in [
+            ("", Profile::None, Profile::None),
+            ("", Profile::Worktree, Profile::Worktree),
+            ("sandbox: offline\n", Profile::None, Profile::Offline),
+            ("sandbox: none\n", Profile::Worktree, Profile::Worktree),
+        ] {
+            write(frontmatter);
+            assert_eq!(
+                script_profile(default, root, "a.md"),
+                Ok(want),
+                "{frontmatter}"
+            );
+        }
+        write("sandbox: [1]\n");
+        assert!(script_profile(Profile::None, root, "a.md").is_err());
     }
 }

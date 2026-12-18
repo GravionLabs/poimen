@@ -253,6 +253,7 @@ impl Backend for FakeBackend {
         name: Option<&str>,
         args: &[String],
         account: Option<&crate::backend::AccountChoice>,
+        _under: &str,
     ) -> Result<(), String> {
         self.record(format!(
             "agent_start {terminal_id} {kind} {} {}{}",

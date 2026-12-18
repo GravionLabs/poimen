@@ -62,6 +62,7 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
             events_dir: None,
             write: &[],
             denials: None,
+            hosts: &[],
         },
     )
     .unwrap();

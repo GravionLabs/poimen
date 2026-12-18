@@ -10,7 +10,9 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use poimen_core::agent_events::RepoRef;
 use poimen_core::{git, notify, sandbox_hosts};
@@ -240,6 +242,34 @@ impl DenialLog {
         event["ts"] = json!(utc_now());
         event["run"] = json!(self.run);
         file.write_all(format!("{event}\n").as_bytes())
+    }
+}
+
+/// How often a [`Follower`] reads.
+const FOLLOW: Duration = Duration::from_millis(500);
+
+/// Reads the denials of one process on a thread of its own, for a process the server did not
+/// start itself (`sandbox-run`); dropping it reads what is left and finishes the run.
+pub struct Follower(Option<(Sender<()>, JoinHandle<()>)>);
+
+pub fn follow(spec: DenialSpec, terminal_id: &str) -> Follower {
+    let mut feed = DenialFeed::new(spec, terminal_id);
+    let (stop, stopped) = mpsc::channel::<()>();
+    let thread = thread::spawn(move || {
+        while stopped.recv_timeout(FOLLOW) == Err(RecvTimeoutError::Timeout) {
+            feed.poll();
+        }
+        feed.finish();
+    });
+    Follower(Some((stop, thread)))
+}
+
+impl Drop for Follower {
+    fn drop(&mut self) {
+        if let Some((stop, thread)) = self.0.take() {
+            drop(stop);
+            let _ = thread.join();
+        }
     }
 }
 

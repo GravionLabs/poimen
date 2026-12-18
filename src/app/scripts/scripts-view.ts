@@ -449,7 +449,7 @@ export class ScriptsView {
     const last = state?.last;
     return {
       sandbox: row.sandbox
-        ? `Sandbox profile: ${row.sandbox}. Not applied yet; a triggered run has limited tools.`
+        ? `Sandbox profile: ${row.sandbox}. A triggered run also has limited tools.`
         : null,
       next:
         reason && !paused

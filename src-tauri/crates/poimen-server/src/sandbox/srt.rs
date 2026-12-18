@@ -259,6 +259,7 @@ impl SandboxEngine for SrtEngine {
             argv,
             env,
             files: vec![file],
+            profile: start.profile,
             ..Wrapped::default()
         })
     }
@@ -321,6 +322,7 @@ fn domains(start: &SandboxStart<'_>) -> Vec<String> {
             None => {}
         }
         hosts.extend(REGISTRIES.map(str::to_owned));
+        hosts.extend(start.hosts.iter().cloned());
     }
     let mut seen = std::collections::HashSet::new();
     hosts.retain(|host| seen.insert(host.clone()));
