@@ -171,6 +171,7 @@ describe("parseSettings", () => {
       deliverEnabled: null,
       palette: { scripts: true, skills: true, hidden: {} },
       terminalHistory: { enabled: true, perTerminalMib: 8, totalMib: 256 },
+      lowTerminalPriority: true,
       notify: {
         blocked: { command: null, url: null },
         done: { command: null, url: null },

@@ -19,6 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use poimen_core::systemd_scope::{booted, find, scope_args, unit_name};
+use poimen_core::terminal_priority::TerminalPriority;
 
 use super::spawn_breaking_away;
 use crate::gui_path;
@@ -45,7 +46,7 @@ pub fn launch<T>(
     mut start: impl FnMut(&Path, &[OsString]) -> io::Result<T>,
 ) -> io::Result<(T, Start)> {
     if booted && let Some(run) = systemd_run {
-        let args = scope_args(program, unit, "poimen-server");
+        let args = scope_args(program, unit, "poimen-server", TerminalPriority::Normal);
         if let Ok(child) = start(run, &args) {
             return Ok((child, Start::Scoped));
         }
@@ -148,7 +149,8 @@ mod tests {
             scope_args(
                 Path::new("/opt/poimen-server"),
                 "poimen-server-7",
-                "poimen-server"
+                "poimen-server",
+                TerminalPriority::Normal
             )
         );
     }

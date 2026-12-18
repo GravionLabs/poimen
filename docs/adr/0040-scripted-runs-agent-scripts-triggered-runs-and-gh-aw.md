@@ -2,7 +2,7 @@
 
 - Status: Proposed; "There is no sandbox" superseded in part by [ADR 0044](0044-sandbox-profiles-for-agent-processes.md) (sandbox profiles for agent processes)
 - Date: 2026-12-17
-- Issues: #2144
+- Issues: #2144, #2217
 - Supersedes: [ADR 0016](0016-poimen-hosts-the-sessions-of-scripted-runs.md)
 - Supersedes: [ADR 0017](0017-script-environment-for-runs.md)
 - Supersedes: [ADR 0019](0019-agent-scripts-format-and-runner.md)

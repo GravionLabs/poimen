@@ -192,6 +192,7 @@ export function createPoimenDemo(): DemoBackend {
     gh_aw_cloud_trial: () => ({ status: "extensionMissing" }),
     github_aw_runs: () => CLOUD_RUNS,
     set_deliver_enabled: () => null,
+    set_terminal_priority: () => null,
     limits_release: () => null,
     limits_start_gate: () => null,
     scripts_list: (args) => scriptList(args?.["dir"] === POIMEN),

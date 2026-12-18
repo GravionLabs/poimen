@@ -277,6 +277,7 @@ commands! {
         settings::set_terminal_font_family,
         settings::set_terminal_font_size,
         agent_settings::set_terminal_history,
+        agent_settings::set_terminal_priority,
         settings::set_theme,
         settings::set_ui_font_family,
         settings::set_ui_font_size,

@@ -162,6 +162,8 @@ export interface Settings {
   cloudPollSeconds: number;
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
+  /** `terminalPriority` is `low`: new terminals yield the CPU and the disk when it is busy. */
+  lowTerminalPriority: boolean;
   notify: NotifySettings;
   /** The home directory `~` stands for; `null` until the backend knows it. */
   home: string | null;
@@ -297,6 +299,7 @@ export const DEFAULT_SETTINGS: Settings = {
   repoColors: {},
   pinnedScripts: {},
   terminalHistory: DEFAULT_TERMINAL_HISTORY,
+  lowTerminalPriority: true,
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
   needsYouLabels: ["needs-decision", "interactive", "release-test"],
@@ -400,6 +403,7 @@ export function parseSettings(raw: unknown): Settings {
     repoColors: parseRepoColors(r["repoColors"]),
     pinnedScripts: parsePinnedScripts(r["pinnedScripts"]),
     terminalHistory: parseTerminalHistory(r["terminalHistory"]),
+    lowTerminalPriority: r["lowTerminalPriority"] !== false,
     paneEditorPlacement: r["paneEditorPlacement"] === "same-group" ? "same-group" : "beside",
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",
     needsYouLabels: parseLabels(r["needsYouLabels"]),
@@ -544,6 +548,13 @@ export class SettingsStore {
   /** Writes `agents.keepAwake` of config.json; the server reads it and holds or releases. */
   async setKeepAwake(keepAwake: boolean): Promise<void> {
     await this.write({ keepAwake }, "the keep awake option", "set_keep_awake", { on: keepAwake });
+  }
+
+  /** Writes `terminalPriority` of config.json; it applies to terminals started later. */
+  async setLowTerminalPriority(lowTerminalPriority: boolean): Promise<void> {
+    await this.write({ lowTerminalPriority }, "the terminal priority", "set_terminal_priority", {
+      low: lowTerminalPriority,
+    });
   }
 
   /**

@@ -42,7 +42,7 @@ In `offline` the agent cannot fetch, push, call `gh` or download a package.
 
 ## Triggered GitHub workflows
 
-A [GitHub Agentic Workflow](/guide/scripts) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. To change that for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
+A [GitHub Agentic Workflow](/guide/agentic-workflows#schedules-and-github-events) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. To change that for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
 
 ```json
 {

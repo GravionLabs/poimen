@@ -62,6 +62,18 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision", "interactive", "release-test"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**.
 - `paneEditor.placement`: where *Open editor* of a pane puts the [pane editor](/guide/files#the-pane-editor): `beside` (default), in the editor group to the right of the pane's group (split off when there is none), or `same-group`, in the pane's group. Not offered for a pane on a remote machine.
 
+## CPU share of terminals
+
+Agents and builds can use every core and make the rest of the desktop slow. By default poimen therefore starts terminals, and everything run in them, at a low share. The switch **Run terminals at a low CPU share** under **Settings > Backend > Server** turns this off.
+
+- `terminalPriority`: `"low"` (default) or `"normal"`. A change applies to terminals started afterwards; running terminals keep what they started with.
+
+It acts only when the machine is busy: on an idle machine a terminal gets all it asks for. How it works depends on the system of the machine that runs the terminal:
+
+- **Linux** (with systemd): each terminal's scope gets a CPU and I/O weight of 20 instead of the default 100. A server started in an SSH session creates no such scopes, so its terminals keep the normal share.
+- **macOS**: the terminal runs at nice 10.
+- **Windows**: the terminal runs in the *Below normal* priority class.
+
 ## Spaces and the sidebar
 
 ### Layouts
@@ -147,6 +159,7 @@ The view has two panes like the JetBrains settings: a category tree on the left 
   - The command runs as the process of a new terminal in the space of `dir` (created with your layout when there is none), with your rights; its exit code is the result.
   - A run missed while the server was down is caught up once when it is at most 12 hours old, and a schedule never runs twice at once. `triggers.maxRunsPerDay` (1 to 96, default 24) limits the starts per schedule in 24 hours, and `triggers.paused` stops all of them.
   - `triggers.disabledScripts` (a repository root to a list of script paths relative to it) switches off the schedule of an [agent script](/guide/scripts). A project script trusted with the schedule consent runs at its `triggers` under the same limits, as `agent-scripts run --triggered` in a new terminal of its repository's space (a new space with only that terminal when there is none); the runner's exit code is the result.
+  - A [gh-aw workflow](/guide/agentic-workflows#schedules-and-github-events) is the other way round: it is off until `triggers.enabledWorkflows` (the same shape) lists it. `triggers.workflowSandbox` sets the [sandbox profile](/guide/sandbox#triggered-github-workflows) of its triggered runs.
   - Only your `config.json` is read: `schedules` in a project file is ignored with a warning. The server is not started at login.
   - Example: `{"tasks": {"modes": [{"name": "deliver", "command": ["deliver-loop"], "worktree": false}]}, "schedules": [{"cron": "0 22 * * 1-5", "timezone": "Europe/Zurich", "dir": "~/Source/me/app", "mode": "deliver"}]}`.
   - The Runs view lists the runs of your schedules, see [Runs](/guide/runs#scheduled-runs).

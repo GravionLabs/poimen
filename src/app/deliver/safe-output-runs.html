@@ -8,7 +8,9 @@
           <span class="hint">{{ r.dir }}</span>
           @if (r.lost) {
             <hx-tag severity="danger">lost</hx-tag>
-            <span class="hint">The stored preview cannot be read: nothing was written.</span>
+            <span class="hint"
+              >The stored preview cannot be read: its open items cannot be applied.</span
+            >
           } @else if (r.expired) {
             <hx-tag severity="secondary">expired</hx-tag>
             <span class="hint">Not approved within 7 days: discarded, nothing was written.</span>

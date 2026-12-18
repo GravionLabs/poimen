@@ -17,7 +17,8 @@ Notes follow the rule in `AGENTS.md`, Areas.
   It starts by script, not by `autoplay`, because that attribute ignores `prefers-reduced-motion`.
   Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
   Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
-  The home hero shows the app icon (`hero.image`); the app tour is the first tab of "A look around", because beside the hero text the theme gives wide media only about half the content width, too small to read the window.
+  The home hero shows the app icon (`hero.image`); the app tour is the first block of the page content, below the hero and its feature cards, because beside the hero text (about half the content width) and inside a tab the window is too small to read.
+  The splash page is 72rem wide at most, so the 1280×800 recording needs no larger size.
   A change of the look goes to GravionLabs/helix, not into local CSS.
   The home page (`site/index.md`) and `README.md` share the pitch: the hero line and tagline say what the README says, and the six feature cards are the six points of "Why poimen", each cut to one line; a change to one goes into the other.
 - **Guide (#1898).**
