@@ -7,6 +7,7 @@ use agent_scripts::dir::{self, Entry, Source};
 use agent_scripts::expand;
 use agent_scripts::format::Kind;
 use poimen_core::gh_aw;
+use poimen_core::gh_aw_events;
 use poimen_core::github_triggers;
 use poimen_core::script_trust::{
     ScriptTrust, TrustedScripts, schedule_consent, script_trust, trusted_scripts,
@@ -143,6 +144,10 @@ fn row(entry: Entry) -> ScriptRow {
                 .iter()
                 .map(|t| {
                     let github = serde_json::to_value(t).ok();
+                    let event = github.as_ref().filter(|_| is_gh_aw);
+                    if let Some(text) = event.and_then(gh_aw_events::list_text) {
+                        return text;
+                    }
                     if let Some(text) = github.as_ref().and_then(github_triggers::list_text) {
                         return text;
                     }

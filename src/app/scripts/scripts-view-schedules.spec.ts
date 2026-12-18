@@ -62,7 +62,7 @@ const list: ScriptList = {
   errors: [],
 };
 
-async function render() {
+async function render(extra: object[] = []) {
   TestBed.configureTestingModule({
     providers: [
       { provide: UI_STORAGE, useValue: { getItem: () => null, setItem: () => {} } },
@@ -112,6 +112,7 @@ async function render() {
         path: WORKFLOW,
         enabled: false,
       },
+      ...extra,
     ],
   }));
   await TestBed.inject(Machines).refresh();
@@ -149,5 +150,30 @@ describe("ScriptsView, gh-aw schedules", () => {
     expect(tauri.calls("set_script_schedule_enabled")).toEqual([
       { root: "/work/app", path: WORKFLOW, enabled: true },
     ]);
+  });
+
+  it("shows the event trigger, why it does not run and the last event that fired it", async () => {
+    const { find } = await render([
+      {
+        key: `script|/work/app|${WORKFLOW}|github|when /nightly is written on an issue`,
+        kind: "script",
+        cron: "",
+        timezone: "",
+        github: "when /nightly is written on an issue",
+        reason: "the repository has no GitHub remote",
+        triggered_by: "/nightly on issue #7 by alice",
+        dir: "/work/app",
+        mode: WORKFLOW,
+        root: "/work/app",
+        path: WORKFLOW,
+        enabled: false,
+      },
+    ]);
+    expect(find("schedule-github")!.textContent).toContain(
+      "when /nightly is written on an issue: the repository has no GitHub remote",
+    );
+    expect(find("schedule-triggered")!.textContent!.trim()).toBe(
+      "Last trigger: /nightly on issue #7 by alice",
+    );
   });
 });

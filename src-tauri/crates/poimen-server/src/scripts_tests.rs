@@ -151,10 +151,11 @@ fn the_listing_has_the_gh_aw_workflows_after_the_scripts_and_skips_plain_markdow
         triage.notices
     );
     assert_eq!(
-        triage.notices.last().map(String::as_str),
-        Some(
-            "safe-outputs: not collected yet; the run gets no safe-output tools and writes nothing to GitHub"
-        )
+        triage.notices[triage.notices.len() - 2..],
+        [
+            "safe-outputs: not collected yet; the run gets no safe-output tools and writes nothing to GitHub",
+            "on: events of GitHub start runs only for a space of this machine",
+        ]
     );
 }
 

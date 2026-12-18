@@ -32,14 +32,19 @@ type Hook = Box<dyn FnOnce() + Send>;
 pub(super) struct FakeGh {
     runs: Mutex<Vec<Value>>,
     events: Mutex<Vec<Value>>,
+    /// The new issues and pull requests, and the comments (`events.rs`).
+    pub(super) issues: Mutex<Vec<Value>>,
+    pub(super) comments: Mutex<Vec<Value>>,
     failure: Mutex<Option<Failure>>,
+    /// Calls of a path with this part fail.
+    broken: Mutex<Option<&'static str>>,
     calls: Mutex<Vec<String>>,
     /// Runs once, in the middle of the next call.
     hook: Mutex<Option<Hook>>,
 }
 
 impl FakeGh {
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 
@@ -47,12 +52,16 @@ impl FakeGh {
         self.runs.lock().unwrap().insert(0, run);
     }
 
-    fn event(&self, event: Value) {
+    pub(super) fn event(&self, event: Value) {
         self.events.lock().unwrap().insert(0, event);
     }
 
     fn fail(&self, failure: Option<Failure>) {
         *self.failure.lock().unwrap() = failure;
+    }
+
+    pub(super) fn break_path(&self, part: Option<&'static str>) {
+        *self.broken.lock().unwrap() = part;
     }
 
     fn during_next_call(&self, hook: impl FnOnce() + Send + 'static) {
@@ -79,6 +88,10 @@ impl Runner for Gh {
             Some(Failure::Stderr(text)) => return Ok(output(1, String::new(), text)),
             None => {}
         }
+        let broken = *self.0.broken.lock().unwrap();
+        if broken.is_some_and(|part| args.iter().any(|a| a.contains(part))) {
+            return Ok(output(1, String::new(), "gh: Server Error (HTTP 500)"));
+        }
         let runs = "repos/o/r/actions/runs?status=failure&exclude_pull_requests=true&per_page=100";
         let events = "repos/o/r/issues/events?per_page=100&page=";
         let body = match args {
@@ -97,6 +110,10 @@ impl Runner for Gh {
                         .collect::<Vec<_>>()
                 )
             }
+            [api, path] if api == "api" => match self.0.other(path) {
+                Some(body) => body,
+                None => panic!("an unexpected path of gh: {path}"),
+            },
             other => panic!("an unexpected call of gh: {other:?}"),
         };
         Ok(output(0, body.to_string(), ""))
@@ -159,7 +176,7 @@ impl Dirs {
 
 impl Env<'_> {
     /// Sets the clock and waits for the end of the poll that is then due.
-    fn poll(&self, ms: u64) {
+    pub(super) fn poll(&self, ms: u64) {
         self.tick(ms);
         let deadline = Instant::now() + LONG;
         while (self.polling)() {
@@ -169,12 +186,12 @@ impl Env<'_> {
     }
 
     /// The first row of the bot: it has the runs.
-    fn bot(&self) -> ScheduleInfo {
+    pub(super) fn bot(&self) -> ScheduleInfo {
         self.list().schedules.remove(0)
     }
 
     /// Waits for the end of the bot's run number `n` (from 1).
-    fn bot_ran(&self, n: usize) -> ScheduleInfo {
+    pub(super) fn bot_ran(&self, n: usize) -> ScheduleInfo {
         let deadline = Instant::now() + LONG;
         loop {
             let info = self.bot();

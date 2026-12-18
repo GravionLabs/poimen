@@ -8,7 +8,7 @@
 //! Agent script schedules (#1096) are registered by the app (`schedule.register`) and listed here
 //! (`scripts.rs`); `script_runs.rs` fires them (#1597). The scripts of remote machines are
 //! handed to an app at their due times (`remote.rs`, #1359). The GitHub triggers of bots are polled
-//! (`github.rs`, #1843).
+//! (`github.rs`, #1843), and so are the events of gh-aw workflows (`events.rs`, #2193).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod events;
 mod github;
 mod inbox;
 mod remote;
@@ -453,6 +454,7 @@ impl Shared {
         self.sweep_scripts(&config, now);
         self.sweep_remote(&config, now);
         self.sweep_github(now);
+        self.sweep_events(now);
     }
 
     /// Prechecks and starts a due run, and records why when it does not start.

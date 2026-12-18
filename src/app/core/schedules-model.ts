@@ -41,6 +41,8 @@ export interface Schedule {
   reason?: string;
   next_ms?: number;
   last?: ScheduleResult;
+  /** A gh-aw workflow with event triggers (#2193): the last event that fired one, in words. */
+  triggered_by?: string;
   runs?: ScheduleRun[];
 }
 
@@ -140,6 +142,8 @@ export interface ScriptScheduleState {
   cron: string[];
   /** Its GitHub triggers in words, each with why it does not run unless `reason` says it. */
   github: string[];
+  /** The last event that fired a trigger of a gh-aw workflow (#2193). */
+  triggeredBy?: string;
 }
 
 /** The GitHub triggers of `rows` in words (#1842), with the reasons other than `said`. */
@@ -163,6 +167,7 @@ export function scriptScheduleStates(list: ScheduleList): ScriptScheduleState[] 
       github: [],
     };
     if (s.cron) state.cron.push(`${s.cron} ${s.timezone}`);
+    if (s.triggered_by) state.triggeredBy = s.triggered_by;
     // A GitHub trigger that does not run leaves the script's schedule alone.
     if (s.github) github.set(key, [...(github.get(key) ?? []), s]);
     else state.reason ??= s.reason;
