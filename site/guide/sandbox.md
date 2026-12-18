@@ -66,7 +66,7 @@ Add the hosts your work needs, for example a GitHub Enterprise Server or an Arti
 { "sandbox": { "hosts": ["git.example.com", "*.artifactory.example.com"] } }
 ```
 
-An entry is a host name; `*.example.com` covers the hosts below a domain (the button adds exactly the refused host). The list applies to `worktree`, not to `offline`.
+An entry is a host name with at least one dot; `*.example.com` covers the hosts below a domain (at least two labels, so not `*.com`), and `:port` (`git.example.com:8443`) limits an entry to that port. IP addresses, `localhost` and names with `_` are no entries, so **Allow this host** refuses them. The button adds exactly the refused host. The list applies to `worktree`, not to `offline`.
 
 ## Refused hosts
 

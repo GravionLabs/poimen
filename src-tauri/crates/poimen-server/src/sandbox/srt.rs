@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use poimen_core::sandbox_hosts::valid_host;
 use poimen_core::sandbox_runtime::{self, Missing};
 use poimen_core::settings::config_path;
 use poimen_core::{git, gui_path};
@@ -322,7 +323,9 @@ fn domains(start: &SandboxStart<'_>) -> Vec<String> {
             None => {}
         }
         hosts.extend(REGISTRIES.map(str::to_owned));
-        hosts.extend(start.hosts.iter().cloned());
+        // `--allow-host` can be typed by hand, and one bad entry makes `srt` refuse all.
+        let own = start.hosts.iter().filter_map(|h| valid_host(h).ok());
+        hosts.extend(own);
     }
     let mut seen = std::collections::HashSet::new();
     hosts.retain(|host| seen.insert(host.clone()));

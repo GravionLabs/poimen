@@ -5,17 +5,36 @@ import fs from "node:fs";
 export const MAX_HOSTS = 200;
 
 /**
- * Whether one of `patterns` covers `host`: a host, or `*.domain` for the hosts below a domain, each optionally with
- * `:port`. The same rules as `allows` in poimen-core's sandbox_hosts.rs.
+ * One entry of `sandbox.hosts`, or null when it is none. The same rules as `valid_host` in poimen-core's
+ * sandbox_hosts.rs; host-entries.json is the table of both.
  */
+export function hostEntry(entry) {
+  // ASCII only: `toLowerCase` turns the Kelvin sign into a `k`.
+  const text = String(entry)
+    .trim()
+    .replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const parts = /^(\*\.)?([a-z0-9.-]+?)\.?(?::([1-9][0-9]{0,4}))?$/.exec(text);
+  if (!parts) return null;
+  const [, wildcard = "", name, port] = parts;
+  const labels = name.split(".");
+  const valid =
+    name.length <= 253 &&
+    labels.length >= 2 &&
+    labels.every((l) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(l)) &&
+    !/^([0-9]+|0x[0-9a-f]*)$/.test(labels.at(-1)) &&
+    labels.at(-1) !== "localhost" &&
+    (port === undefined || Number(port) <= 65535);
+  return valid
+    ? { wildcard: wildcard !== "", name, port: port === undefined ? undefined : Number(port) }
+    : null;
+}
+
+/** Whether one of `patterns` covers `host` and `port`; what is no entry covers nothing. */
 export function allows(patterns, host, port) {
-  return patterns.some((entry) => {
-    const pattern = String(entry).trim().toLowerCase();
-    // `[v6]:port`, `name:port`, or a name or a bare IPv6 address.
-    const parts = /^\[([^\]]*)\](?::(\d+))?$/.exec(pattern) ?? /^([^:]*):(\d+)$/.exec(pattern);
-    const name = parts ? parts[1] : pattern;
-    if (parts?.[2] !== undefined && Number(parts[2]) !== port) return false;
-    return name.startsWith("*.") ? host.endsWith(name.slice(1)) : host === name;
+  return patterns.some((text) => {
+    const entry = hostEntry(text);
+    if (!entry || (entry.port !== undefined && entry.port !== port)) return false;
+    return entry.wildcard ? host.endsWith(`.${entry.name}`) : host === entry.name;
   });
 }
 

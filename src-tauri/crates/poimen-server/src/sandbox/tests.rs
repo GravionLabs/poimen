@@ -387,3 +387,34 @@ fn the_engine_tells_srt_where_the_refused_hosts_go_and_offline_gets_no_user_host
         );
     }
 }
+
+#[test]
+fn only_valid_hosts_of_the_user_reach_srt() {
+    let fixture = Dirs::new();
+    let argv = ["claude".to_owned()];
+    let hosts = ["*.com", "localhost", "nodot", "Git.Example.com:8443"].map(str::to_owned);
+    let wrapped = wrap(
+        &fixture.engine("linux"),
+        &SandboxStart {
+            profile: Profile::Worktree,
+            id: "s3",
+            argv: &argv,
+            cwd: &fixture.root.join("repo"),
+            env: &fixture.env,
+            harness: "none",
+            socket: Path::new("/run/poimen/server.sock"),
+            events_dir: None,
+            write: &[],
+            hosts: &hosts,
+            denials: None,
+        },
+    )
+    .unwrap();
+    let settings: Value =
+        serde_json::from_slice(&std::fs::read(&wrapped.files[0]).unwrap()).unwrap();
+    let domains = strings(&settings["network"]["allowedDomains"]);
+    assert!(domains.contains(&"git.example.com:8443"), "{domains:?}");
+    for bad in &hosts {
+        assert!(!domains.contains(&bad.as_str()), "{domains:?}");
+    }
+}
