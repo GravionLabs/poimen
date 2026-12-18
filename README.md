@@ -48,7 +48,7 @@ poimen            # the same spaces and agents in your terminal
 poimen doctor     # check the setup
 ```
 
-More in the [console guide](https://gravionlabs.github.io/poimen/guide/console) and the [MCP guide](https://gravionlabs.github.io/poimen/guide/mcp).
+More in the [TUI guide](https://gravionlabs.github.io/poimen/guide/tui), the [console setup and CLI](https://gravionlabs.github.io/poimen/guide/console) and the [MCP guide](https://gravionlabs.github.io/poimen/guide/mcp).
 
 ## Contributing
 

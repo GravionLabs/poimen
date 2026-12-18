@@ -28,7 +28,7 @@ Desktop apps with a worktree per task: Orca, Conductor, Emdash, Paradev (formerl
 
 | Tool | Worktree per task | Terminals survive an app restart | Remote machines | Console or TUI | MCP for agents | Agent CLIs | Phone |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| poimen | Yes ([GitHub and tasks](/guide/github)) | Yes, `poimen-server` owns them ([Terminals](/guide/terminals)) | Over ssh, no open port ([Remote machines](/guide/remote-machines)) | TUI and CLI ([Console](/guide/console)) | Yes ([MCP server](/guide/mcp)) | Claude Code, Copilot CLI, Gemini CLI and opencode report status; any CLI as a harness ([Agents](/guide/agents)) | The TUI over any ssh client; no app yet ([Console](/guide/console#attach-from-a-phone)) |
+| poimen | Yes ([GitHub and tasks](/guide/github)) | Yes, `poimen-server` owns them ([Terminals](/guide/terminals)) | Over ssh, no open port ([Remote machines](/guide/remote-machines)) | TUI and CLI ([TUI](/guide/tui), [CLI](/guide/console#the-cli)) | Yes ([MCP server](/guide/mcp)) | Claude Code, Copilot CLI, Gemini CLI and opencode report status; any CLI as a harness ([Agents](/guide/agents)) | The TUI over any ssh client; no app yet ([TUI](/guide/tui#attach-from-a-phone)) |
 | Orca | Yes [^orca-readme] | Unknown for the desktop; agents keep running on a Remote Orca Server [^orca-ways] | SSH hosts, Remote Orca Server, cloud VM per worktree [^orca-ways] | Orca CLI [^orca-readme] | Unknown; agents use the Orca CLI [^orca-readme] | Any CLI agent [^orca-readme] | iOS and Android app [^orca-mobile] |
 | Conductor | Yes [^conductor-docs] | Unknown | Cloud workspaces (Pro) [^conductor-cloud] | Unknown; Conductor API (Pro) [^conductor-cloud] | Unknown | Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity [^conductor-docs] | iOS listed [^conductor-home]; "coming soon" in the Cloud FAQ [^conductor-cloud] |
 | herdr | Unknown | Yes while its server runs; after a server restart the layout returns and supported agents resume [^herdr-readme] [^herdr-session] | SSH machines in one list [^herdr-readme] | Is a TUI; CLI and socket API [^herdr-readme] | Unknown; agents use the CLI and socket API [^herdr-readme] | Claude Code, Codex, Cursor, OpenCode, Grok and others [^herdr-readme] | iPhone, iPad and Android app [^herdr-home] |
@@ -42,7 +42,7 @@ Desktop apps with a worktree per task: Orca, Conductor, Emdash, Paradev (formerl
 
 poimen is young and has gaps. Another tool may suit you better when:
 
-- **You want a phone app today.** poimen has none yet; you reach your agents through the [TUI over ssh](/guide/console#attach-from-a-phone). Orca, herdr, Paradev and T3 Code have iOS and Android apps.
+- **You want a phone app today.** poimen has none yet; you reach your agents through the [TUI over ssh](/guide/tui#attach-from-a-phone). Orca, herdr, Paradev and T3 Code have iOS and Android apps.
 - **You work on a Mac with Claude Code only and want cloud sandboxes.** Conductor is a Mac app built for that, with cloud workspaces on its paid plans.
 - **You want a cloud VM per task.** Orca, Paradev, Conductor and cmux offer cloud machines; poimen runs agents on your own machines only.
 - **You live in the terminal and want no desktop app.** herdr, cmux (macOS) or Claude Squad stay in the terminal. poimen's [TUI](/guide/console) covers the same terminals, but its worktree tasks, review and runs are in the desktop app.

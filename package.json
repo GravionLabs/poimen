@@ -27,6 +27,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "videos:app": "node scripts/videos.mjs app",
     "videos:console": "bash scripts/videos/console.sh",
+    "screenshots:console": "bash scripts/videos/console-stills.sh",
     "e2e": "playwright test"
   },
   "dependencies": {
