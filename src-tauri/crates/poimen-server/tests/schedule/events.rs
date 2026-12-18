@@ -49,7 +49,7 @@ fn comment(id: u64, login: &str, body: &str) -> Value {
 
 impl Dirs {
     /// The repository with its GitHub remote and the consented workflow, switched on or not.
-    fn workflow_on_github(&self, on: bool) -> String {
+    fn workflow_on_github(&self, on: bool, text: &str) -> String {
         std::fs::create_dir_all(self.root.join("repo")).unwrap();
         for args in [
             &["init", "-q"][..],
@@ -62,13 +62,13 @@ impl Dirs {
                 .unwrap();
             assert!(status.success());
         }
-        let path = self.workflow("triage.md", WORKFLOW);
+        let path = self.workflow("triage.md", text);
         let enabled = if on {
             json!({"enabledWorkflows": {self.repo(): [path]}})
         } else {
             json!({})
         };
-        self.trusting(&[(&path, WORKFLOW)], enabled);
+        self.trusting(&[(&path, text)], enabled);
         path
     }
 }
@@ -76,7 +76,7 @@ impl Dirs {
 #[test]
 fn a_command_of_a_writer_starts_one_triggered_run_with_the_event() {
     let d = Dirs::new();
-    let path = d.workflow_on_github(true);
+    let path = d.workflow_on_github(true, WORKFLOW);
     d.gh.comments
         .lock()
         .unwrap()
@@ -144,7 +144,7 @@ fn a_command_of_a_writer_starts_one_triggered_run_with_the_event() {
 #[test]
 fn a_workflow_that_is_off_is_not_polled() {
     let d = Dirs::new();
-    let path = d.workflow_on_github(false);
+    let path = d.workflow_on_github(false, WORKFLOW);
     d.at(NINE);
     let env = d.start();
     env.register(&path, WORKFLOW).unwrap();
@@ -152,4 +152,93 @@ fn a_workflow_that_is_off_is_not_polled() {
     env.poll(NINE + POLL);
     assert!(d.gh.calls().is_empty());
     assert!(!env.bot().enabled);
+}
+
+const ON_ISSUES: &str = "---\non:\n  issues:\nengine: claude\n---\n\
+                         Look at ${{ github.event.issue.number }}\n";
+
+/// `assigner` assigned the writer `boss`; GitHub names the assignee as the `actor`.
+fn assigned(id: u64, assigner: &str, kind: &str) -> Value {
+    let boss = json!({"login": "boss", "type": "User"});
+    json!({
+        "id": id, "event": "assigned", "created_at": AT, "issue": issue(),
+        "actor": boss, "assignee": boss, "assigner": {"login": assigner, "type": kind},
+    })
+}
+
+#[test]
+fn an_assignment_needs_the_write_access_of_who_assigned() {
+    let d = Dirs::new();
+    let path = d.workflow_on_github(true, ON_ISSUES);
+    d.at(NINE);
+    let env = d.start();
+    env.register(&path, ON_ISSUES).unwrap();
+    env.poll(NINE);
+
+    d.gh.event(assigned(1, "guest", "User"));
+    d.gh.event(assigned(2, "robot", "Bot"));
+    env.poll(NINE + POLL);
+    let info = env.bot();
+    assert!(info.runs.is_empty(), "{info:?}");
+    assert_eq!(
+        info.triggered_by.as_deref(),
+        Some("issue #7 assigned by guest: not run, guest has no write access")
+    );
+
+    d.gh.event(assigned(3, "boss", "User"));
+    env.poll(NINE + 2 * POLL);
+    assert_eq!(
+        env.bot_ran(1).triggered_by.as_deref(),
+        Some("issue #7 assigned by boss")
+    );
+}
+
+#[test]
+fn a_failed_access_check_starts_nothing_and_the_event_stays() {
+    let d = Dirs::new();
+    let path = d.workflow_on_github(true, WORKFLOW);
+    d.at(NINE);
+    let env = d.start();
+    env.register(&path, WORKFLOW).unwrap();
+    env.poll(NINE);
+    d.gh.comments
+        .lock()
+        .unwrap()
+        .push(comment(1, "boss", "/triage"));
+    d.gh.break_path(Some("/permission"));
+    env.poll(NINE + POLL);
+    assert!(env.bot().runs.is_empty());
+
+    d.gh.break_path(None);
+    // Past the longer wait after a failure.
+    env.poll(NINE + 6 * POLL);
+    env.bot_ran(1);
+    drop(env);
+
+    // The handled position is kept over a restart.
+    let env = d.start();
+    env.poll(NINE + 12 * POLL);
+    assert_eq!(env.bot().runs.len(), 1);
+}
+
+#[test]
+fn a_command_behind_more_actors_than_one_poll_checks_waits_for_the_next() {
+    let d = Dirs::new();
+    let path = d.workflow_on_github(true, WORKFLOW);
+    d.at(NINE);
+    let env = d.start();
+    env.register(&path, WORKFLOW).unwrap();
+    env.poll(NINE);
+    for id in 1..=10 {
+        let guest = comment(id, &format!("guest{id}"), "/triage");
+        d.gh.comments.lock().unwrap().insert(0, guest);
+    }
+    d.gh.comments
+        .lock()
+        .unwrap()
+        .insert(0, comment(11, "boss", "/triage"));
+    env.poll(NINE + POLL);
+    assert!(env.bot().runs.is_empty());
+    env.poll(NINE + 2 * POLL);
+    env.bot_ran(1);
 }

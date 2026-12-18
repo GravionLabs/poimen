@@ -38,6 +38,16 @@ const PULL_TYPES: [&str; 8] = [
 const PULL_DEFAULT: [&str; 2] = ["opened", "reopened"];
 /// The roles of gh-aw's `on.roles` that can start a local run: write access or more.
 const WRITERS: [&str; 3] = ["admin", "maintain", "write"];
+/// Keys of `on` that hold back a run of GitHub and that a local run does not apply.
+const GATES: [&str; 7] = [
+    "manual-approval",
+    "skip-author-associations",
+    "skip-if-check-failing",
+    "skip-if-match",
+    "skip-if-no-match",
+    "skip-roles",
+    "stop-after",
+];
 
 /// Where a slash command or a label command is listened for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -312,6 +322,7 @@ fn entries(on: &Value, file: &Path) -> Vec<Value> {
         _ => return Vec::new(),
     };
     let roles = roles(map.get("roles"));
+    let gate = GATES.iter().find(|g| map.contains_key(**g));
     let mut out = Vec::new();
     for (key, value) in &map {
         let kind = match key.as_str() {
@@ -324,7 +335,9 @@ fn entries(on: &Value, file: &Path) -> Vec<Value> {
             _ => continue,
         };
         let kind = kind.and_then(|kind| {
-            if roles.is_empty() {
+            if let Some(gate) = gate {
+                Err(format!("on.{gate} is not applied by a local run"))
+            } else if roles.is_empty() {
                 Err("on.roles names no role with write access".into())
             } else {
                 Ok(kind)
@@ -547,7 +560,8 @@ fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
 
-fn at_ms(value: &Value) -> Option<u64> {
+/// The time of a timestamp of GitHub.
+pub fn at_ms(value: &Value) -> Option<u64> {
     let at: jiff::Timestamp = value.as_str()?.parse().ok()?;
     u64::try_from(at.as_millisecond()).ok()
 }
@@ -599,17 +613,23 @@ pub fn commented(comment: &Value, issue: &Value) -> Option<Happened> {
     )
 }
 
-/// An entry of `repos/{repo}/issues/events`.
+/// An entry of `repos/{repo}/issues/events`. Of `assigned` and `unassigned` GitHub's `actor` is the
+/// assignee: who did it is `assigner`, and an entry without one is nobody's.
 pub fn acted(event: &Value) -> Option<Happened> {
+    let name = event["event"].as_str()?;
+    let by = match name {
+        "assigned" | "unassigned" => &event["assigner"],
+        _ => &event["actor"],
+    };
     let action = Action::Did {
-        action: event["event"].as_str()?.to_owned(),
+        action: name.to_owned(),
         label: event["label"]["name"].as_str().map(str::to_owned),
     };
     happened(
         event["id"].as_u64()?,
         &event["created_at"],
         action,
-        &event["actor"],
+        by,
         &event["issue"],
     )
 }

@@ -26,7 +26,8 @@ use super::script_runs::{self, Reading, ScriptDue};
 use super::scripts::ScriptRegistration;
 use crate::{Shared, lock};
 
-/// The actors whose access one poll asks for.
+/// The actors whose access one poll asks for; the events from the first one past it wait for the
+/// next poll.
 const MAX_ACTORS: usize = 10;
 
 /// The repository a workflow watches and what of it is handled.
@@ -79,6 +80,18 @@ struct Fired {
     text: String,
     /// The actor has write access.
     allowed: bool,
+}
+
+impl Position {
+    /// Takes `event` and every later one of its source back: the next poll reads them again.
+    fn hold(&mut self, event: &Happened) {
+        let position = match event.action {
+            Action::Opened => &mut self.opened,
+            Action::Comment(_) => &mut self.comments,
+            Action::Did { .. } => &mut self.actions,
+        };
+        *position = (*position).min(event.id.saturating_sub(1));
+    }
 }
 
 struct Answer {
@@ -159,13 +172,22 @@ fn happenings(
                 .as_str()
                 .and_then(|u| u.rsplit('/').next())
                 .and_then(|n| n.parse::<u64>().ok());
-            let (true, true, Some(number)) = (known, command, number) else {
+            // A comment that starts nothing must not fail the poll over its issue.
+            let by_bot = comment["user"]["type"] == "Bot";
+            let recent = gh_aw_events::at_ms(&comment["created_at"])
+                .is_some_and(|at| now.saturating_sub(at) <= GRACE_MS);
+            let (true, true, Some(number)) = (known, command && recent && !by_bot, number) else {
                 continue;
             };
             let issue = match issues.entry(number) {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(new) => {
-                    new.insert(get(client, host, format!("repos/{slug}/issues/{number}"))?)
+                    match get(client, host, format!("repos/{slug}/issues/{number}")) {
+                        Ok(issue) => new.insert(issue),
+                        // Deleted or moved since the comment.
+                        Err(GhError::NotFound) => continue,
+                        Err(e) => return Err(e),
+                    }
                 }
             };
             found.extend(gh_aw_events::commented(comment, issue).filter(fresh));
@@ -218,10 +240,11 @@ fn ask(
     let sources = triggers
         .iter()
         .fold(Sources::default(), |s, t| s.or(t.sources()));
-    let (position, found) = happenings(client, &repo, sources, &stored.position, now)?;
+    let (mut position, found) = happenings(client, &repo, sources, &stored.position, now)?;
     let mut actors: BTreeMap<String, (String, String)> = BTreeMap::new();
     let mut fired = Vec::new();
-    for event in found {
+    let mut found = found.into_iter();
+    for event in found.by_ref() {
         let matched: Vec<(&EventTrigger, String)> = (triggers.iter())
             .filter_map(|t| Some((t, t.matches(&event)?)))
             .collect();
@@ -230,7 +253,8 @@ fn ask(
         };
         if !actors.contains_key(&event.actor) {
             if actors.len() >= MAX_ACTORS {
-                continue;
+                position.hold(&event);
+                break;
             }
             let found = access(client, &repo, &event.actor)?;
             actors.insert(event.actor.clone(), found);
@@ -242,6 +266,8 @@ fn ask(
             event,
         });
     }
+    // What the loop did not reach.
+    found.for_each(|event| position.hold(&event));
     Ok(Answer { position, fired })
 }
 

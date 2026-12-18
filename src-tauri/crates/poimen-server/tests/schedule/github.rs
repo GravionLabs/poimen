@@ -36,6 +36,8 @@ pub(super) struct FakeGh {
     pub(super) issues: Mutex<Vec<Value>>,
     pub(super) comments: Mutex<Vec<Value>>,
     failure: Mutex<Option<Failure>>,
+    /// Calls of a path with this part fail.
+    broken: Mutex<Option<&'static str>>,
     calls: Mutex<Vec<String>>,
     /// Runs once, in the middle of the next call.
     hook: Mutex<Option<Hook>>,
@@ -56,6 +58,10 @@ impl FakeGh {
 
     fn fail(&self, failure: Option<Failure>) {
         *self.failure.lock().unwrap() = failure;
+    }
+
+    pub(super) fn break_path(&self, part: Option<&'static str>) {
+        *self.broken.lock().unwrap() = part;
     }
 
     fn during_next_call(&self, hook: impl FnOnce() + Send + 'static) {
@@ -81,6 +87,10 @@ impl Runner for Gh {
             Some(Failure::Missing) => return Err(io::ErrorKind::NotFound.into()),
             Some(Failure::Stderr(text)) => return Ok(output(1, String::new(), text)),
             None => {}
+        }
+        let broken = *self.0.broken.lock().unwrap();
+        if broken.is_some_and(|part| args.iter().any(|a| a.contains(part))) {
+            return Ok(output(1, String::new(), "gh: Server Error (HTTP 500)"));
         }
         let runs = "repos/o/r/actions/runs?status=failure&exclude_pull_requests=true&per_page=100";
         let events = "repos/o/r/issues/events?per_page=100&page=";

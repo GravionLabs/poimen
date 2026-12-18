@@ -191,3 +191,27 @@ fn the_entries_of_github_are_read_with_their_actor_and_time() {
     assert!(opened(&bot).unwrap().bot);
     assert_eq!(opened(&json!({"number": 1})), None);
 }
+
+#[test]
+fn an_assignment_is_by_the_assigner_not_the_assignee() {
+    for action in ["assigned", "unassigned"] {
+        let mut event = json!({"id": 9, "event": action, "created_at": "2026-01-10T09:00:00Z",
+                               "actor": {"login": "alice"}, "assignee": {"login": "alice"},
+                               "assigner": {"login": "robot[bot]", "type": "Bot"},
+                               "issue": issue(false)});
+        let by = acted(&event).unwrap();
+        assert_eq!((by.actor.as_str(), by.bot), ("robot[bot]", true));
+        event.as_object_mut().unwrap().remove("assigner");
+        assert_eq!(acted(&event), None, "{action} by nobody");
+    }
+}
+
+#[test]
+fn a_gate_that_is_not_applied_switches_the_event_triggers_off() {
+    for gate in GATES {
+        let mut on = json!({"issues": null});
+        on[gate] = json!("x");
+        let error = read(on).remove(0).unwrap_err();
+        assert!(error.contains(gate), "{error}");
+    }
+}
