@@ -7,6 +7,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [0.74.0] — 2026-12-18
 
+### Documentation
+- Update CHANGELOG.md for v0.74.0 [skip ci]
+
+
 ### Features
 - **settings**: Low CPU share switch on the settings page and in the guide (#2230) (#2237)
 - **server**: Terminals at a lower priority on macOS and Windows (#2229) (#2240)
