@@ -17,7 +17,9 @@ Notes follow the rule in `AGENTS.md`, Areas.
   It starts by script, not by `autoplay`, because that attribute ignores `prefers-reduced-motion`.
   Published addresses have no trailing slash and no `.html`; `site/tests/site.test.ts` lists them.
   Pitfalls: `build.format: "file"` writes `.html` into every link; Vitest's `BASE_URL` leaks into an Astro build started from a test.
-  The theme's home hero has no image, and a change of the look goes to GravionLabs/helix, not into local CSS.
+  The app tour is not in `site/index.md`: the route middleware `site/src/route-data.ts` sets it as the home hero's `hero.image.html`, which the theme renders as wide media; the html is not content, so the script that starts the videos is loaded by `MarkdownContent.astro`, not by `Video.astro`.
+  Starlight gives the home page the id `""`, so the middleware matches its file `index.md`.
+  A change of the look goes to GravionLabs/helix, not into local CSS.
   The home page (`site/index.md`) and `README.md` share the pitch: the hero line and tagline say what the README says, and the six feature cards are the six points of "Why poimen", each cut to one line; a change to one goes into the other.
 - **Guide (#1898).**
   The guide follows the Nixe site: `site/guide/index.md` is a tour of the window, `site/guide-sidebar.ts` groups the pages (Start, Spaces and terminals, Agents, GitHub and runs, Elsewhere, Reference).
