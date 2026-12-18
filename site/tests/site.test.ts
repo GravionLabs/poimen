@@ -186,38 +186,28 @@ describe("the built site", () => {
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
   });
 
-  it("plays the app tour in the hero, and no longer in the body", () => {
+  it("shows the app icon in the hero, not the app tour", () => {
     const home = read("index.html");
-    const hero = /<div class="VPHero[^"]*has-media[^"]*"[\s\S]*?<div class="media"[^>]*>([\s\S]*?)<\/div>/.exec(home)?.[1];
-    expect(hero, "the hero has wide media").toBeDefined();
-    const shot = (file: string) => `${base}screenshots/${file}`;
-    if (hero!.includes("<video")) {
-      // The Pages build rendered the videos: one video with both posters and the base-prefixed sources.
-      expect(hero).toMatch(/<video class="clip-video" muted loop playsinline[^>]*aria-label="The poimen window/);
-      expect(hero).toContain(`poster="${shot("sidebar-dark.png")}"`);
-      expect(hero).toContain(`data-poster-light="${shot("sidebar-light.png")}"`);
-      expect(hero).toMatch(new RegExp(`<source src="${base}videos/app-tour\\.(webm|mp4)"`));
-      expect(hero).not.toMatch(/\bautoplay\b/);
-    } else {
-      // A local build without videos: the dark and the light poster, each hidden in the other theme.
-      expect(hero).toContain(`<img class="light:sl-hidden" src="${shot("sidebar-dark.png")}" alt="The poimen window`);
-      expect(hero).toContain(`<img class="dark:sl-hidden" src="${shot("sidebar-light.png")}" alt="The poimen window`);
-    }
-    const body = home.slice(home.indexOf('id="what-is-poimen"'));
-    expect(body).not.toMatch(/sidebar-(dark|light)\.png|app-tour|<video/);
-    // The script that starts the hero video is on the page.
-    expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
+    const hero = /<div class="VPHero[^"]*has-image[^"]*"[\s\S]*?<div class="image"[^>]*>([\s\S]*?)<\/div>/.exec(home)?.[1];
+    expect(hero, "the hero has an image").toBeDefined();
+    expect(hero).toMatch(/<img[^>]*alt="The poimen app icon"/);
+    expect(home).not.toContain("has-media");
   });
 
-  it("shows a look around as one tab group of six tabs with one screenshot each", () => {
+  it("shows a look around as one tab group: the app tour, then six tabs with one screenshot each", () => {
     const home = read("index.html");
     const groups = home.split("<starlight-tabs").slice(1);
     expect(groups).toHaveLength(1);
     const group = groups[0]!.split("</starlight-tabs>")[0]!;
     const labels = [...group.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]!.trim());
-    expect(labels).toEqual(["Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
-    const panels = group.split('role="tabpanel"').slice(1);
+    expect(labels).toEqual(["Overview", "Spaces", "Agent status", "Files", "Flow", "Review", "Board"]);
+    const [overview, ...panels] = group.split('role="tabpanel"').slice(1);
     expect(panels).toHaveLength(6);
+    // The app tour: the video when the Pages build rendered it, else its poster screenshot.
+    expect(overview).toMatch(/<figure class="(clip|shot)/);
+    expect(overview).toContain("sidebar-dark.png");
+    expect(overview).toContain("sidebar-light.png");
+    expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
     for (const panel of panels) {
       expect(panel.match(/<figure class="shot/g)).toHaveLength(1);
       expect(panel).toMatch(/class="shot-light"/);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { partsOf, toPlaceholders } from "../src/lib/components.mts";
-import { APP_TOUR, clipVideoHtml, heroMediaHtml, videoSources } from "../src/lib/videos.mts";
+import { clipVideoHtml, videoSources } from "../src/lib/videos.mts";
 
 const site = join(import.meta.dirname, "..");
 const pages = readdirSync(site, { recursive: true, encoding: "utf8" })
@@ -15,15 +15,6 @@ const videoTags = (page: string) => readFileSync(join(site, page), "utf8").match
 
 // The videos are rendered in the Pages build and never committed: only the posters must exist.
 describe("videos of the pages", () => {
-  it("the app tour of the home hero has an alt text and a dark and a light poster that exist", () => {
-    expect(APP_TOUR.alt).not.toBe("");
-    for (const poster of [APP_TOUR.poster, APP_TOUR.light!]) {
-      expect(existsSync(join(site, "public/screenshots", poster)), poster).toBe(true);
-    }
-    // The hero shows it (src/route-data.ts), the body of the home page no longer.
-    expect(videoTags("index.md")).toEqual([]);
-  });
-
   it.each(pages)("%s gives every video a name, an alt text and a dark and a light poster that exist", (page) => {
     for (const tag of videoTags(page)) {
       expect(tag).toMatch(/\bname="[\w-]+"/);
@@ -74,11 +65,6 @@ describe("videoSources", () => {
 
 describe("the markup of a video", () => {
   const clip = { name: "tour", alt: 'A "tour" <of> the window', poster: "a-dark.png", light: "a-light.png" };
-  let dir: string | undefined;
-  afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-    dir = undefined;
-  });
 
   it("is a muted, looping video below the base, started by script, with the light poster as data", () => {
     const html = clipVideoHtml("/poimen", [{ file: "tour.webm", type: "video/webm" }], clip);
@@ -87,17 +73,5 @@ describe("the markup of a video", () => {
         ' poster="/poimen/screenshots/a-dark.png" data-poster-light="/poimen/screenshots/a-light.png">' +
         '<source src="/poimen/videos/tour.webm" type="video/webm"></video>',
     );
-  });
-
-  it("in the hero is the video when it was rendered, else the dark and the light poster", () => {
-    dir = mkdtempSync(join(tmpdir(), "site-public-"));
-    const publicDir = pathToFileURL(`${dir}/`);
-    expect(heroMediaHtml(publicDir, "", clip)).toBe(
-      '<img class="light:sl-hidden" src="/screenshots/a-dark.png" alt="A &quot;tour&quot; &lt;of&gt; the window">' +
-        '<img class="dark:sl-hidden" src="/screenshots/a-light.png" alt="A &quot;tour&quot; &lt;of&gt; the window">',
-    );
-    mkdirSync(join(dir, "videos"));
-    writeFileSync(join(dir, "videos", "tour.mp4"), "");
-    expect(heroMediaHtml(publicDir, "", clip)).toMatch(/^<video class="clip-video"[^>]*><source src="\/videos\/tour\.mp4" type="video\/mp4"><\/video>$/);
   });
 });
