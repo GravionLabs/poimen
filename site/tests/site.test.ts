@@ -167,6 +167,8 @@ describe("the built site", () => {
     expect(home).toMatch(new RegExp(`(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`));
     expect(read("download.html")).toContain('data-platform="windows"');
     expect(read("download.html")).toContain('id="code-signing-policy"');
+    expect(read("guide/organization-build.html")).toMatch(/starlight-aside--caution[\s\S]{0,400}Experimental[\s\S]{0,400}has not yet run/);
+    expect(read("guide/index.html")).toMatch(/organization-build"[^<]*>[\s\S]{0,300}Experimental/);
     expect(read("index.html")).toContain(`href="${base}download#code-signing-policy">Code signing policy</a>`);
     for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
   });

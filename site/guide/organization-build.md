@@ -2,6 +2,9 @@
 title: Build poimen for your organization
 ---
 
+> [!WARNING]
+> **Experimental.** This build is documented and its parts are tested, but it has not yet run against a real JFrog Artifactory or a GitHub Enterprise Server copy. The check follows in [#2206](https://github.com/GravionLabs/poimen/issues/2206); please [open an issue](https://github.com/GravionLabs/poimen/issues/new/choose) for what fails.
+
 When your machines may not reach github.com, crates.io or the npm registry, build poimen yourself: the code comes from a copy on GitHub Enterprise Server, and packages, crates and toolchains come from a JFrog Artifactory. The result is the same stable app as the release, without the self-update.
 
 The example files for this build are in [`docs/organization-build/`](https://github.com/GravionLabs/poimen/tree/main/docs/organization-build) of the repository. Every host in them is a `<placeholder>`; replace it with yours.

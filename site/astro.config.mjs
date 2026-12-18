@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
 import starlight from "@astrojs/starlight";
 import helixStarlight from "@gravionlabs/helix-starlight";
+import { remarkGithubAlerts } from "@gravionlabs/helix-starlight/remark";
 import { defineConfig } from "astro/config";
 import starlightLinksValidator from "starlight-links-validator";
 import { guideSidebar } from "./guide-sidebar.ts";
@@ -42,8 +43,12 @@ export default defineConfig({
   build: { format: "preserve" },
   trailingSlash: "never",
   markdown: {
-    // Astro 7 defaults to Sätteri; remark plugins need the unified processor.
-    processor: unified({ remarkPlugins: [[remarkSitePages, { base }]], smartypants: false }),
+    // Astro 7 defaults to Sätteri; remark plugins need the unified processor. Starlight's own
+    // `:::note` asides do not reach these pages; GitHub alerts (`> [!WARNING]`) are the asides.
+    processor: unified({
+      remarkPlugins: [remarkGithubAlerts, [remarkSitePages, { base }]],
+      smartypants: false,
+    }),
   },
   integrations: [
     guideIndex,
