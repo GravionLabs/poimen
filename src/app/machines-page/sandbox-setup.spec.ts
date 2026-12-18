@@ -46,6 +46,12 @@ const PLAN = {
   ],
 };
 
+/** A button by its accessible name (`aria-label`, else its text). */
+const button = (parent: HTMLElement, name: string) =>
+  Array.from(parent.querySelectorAll<HTMLButtonElement>("button")).find(
+    (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
+  );
+
 async function setup(here: unknown, there: unknown = ready) {
   tauri.reset();
   tauri.answer("list_machines", () => [connected]);
@@ -67,10 +73,14 @@ async function setup(here: unknown, there: unknown = ready) {
   };
   await settle();
   const el = fixture.nativeElement as HTMLElement;
-  const here_ = () => el.querySelector<HTMLElement>(".this-computer")!;
-  const row = () => el.querySelector<HTMLElement>(".machine")!;
-  const click = async (parent: HTMLElement, selector: string) => {
-    parent.querySelector<HTMLButtonElement>(selector)!.click();
+  // The parts of the page, found by what the user reads.
+  const here_ = () =>
+    Array.from(el.querySelectorAll<HTMLElement>("div")).find((d) =>
+      d.textContent?.trim().startsWith("This computer"),
+    )!;
+  const row = () => el.querySelector<HTMLElement>("li")!;
+  const click = async (parent: HTMLElement, name: string) => {
+    button(parent, name)!.click();
     await settle();
   };
   return { el, here: here_, row, click, settle };
@@ -80,7 +90,7 @@ describe("sandbox of this computer", () => {
   it("shows the version that is set up and offers nothing", async () => {
     const { here } = await setup(ready);
     expect(here().textContent).toContain("srt 0.0.83 is set up");
-    expect(here().querySelector(".set-up")).toBeNull();
+    expect(button(here(), "Set up sandbox on this computer")).toBeUndefined();
   });
 
   it.each([
@@ -89,7 +99,7 @@ describe("sandbox of this computer", () => {
   ])("offers the setup when srt is %s and runs it at once", async (_, status, reason) => {
     const { here, click } = await setup(status);
     expect(here().textContent).toContain(reason);
-    await click(here(), ".set-up");
+    await click(here(), "Set up sandbox on this computer");
     expect(tauri.calls("sandbox_setup")).toHaveLength(1);
     expect(here().textContent).toContain("srt 0.0.83 is set up");
   });
@@ -97,7 +107,7 @@ describe("sandbox of this computer", () => {
   it("says that Windows has no sandbox and offers nothing", async () => {
     const { here } = await setup(windows);
     expect(here().textContent).toContain("not available on Windows");
-    expect(here().querySelector(".set-up")).toBeNull();
+    expect(button(here(), "Set up sandbox on this computer")).toBeUndefined();
   });
 
   it("shows why the setup failed and keeps the offer", async () => {
@@ -105,9 +115,9 @@ describe("sandbox of this computer", () => {
     tauri.answer("sandbox_setup", () => {
       throw "download failed";
     });
-    await click(here(), ".set-up");
+    await click(here(), "Set up sandbox on this computer");
     expect(here().textContent).toContain("download failed");
-    expect(here().querySelector(".set-up")).not.toBeNull();
+    expect(button(here(), "Set up sandbox on this computer")).toBeDefined();
   });
 });
 
@@ -120,13 +130,13 @@ describe("sandbox of a machine", () => {
 
   it("plans first, writes only after the confirmation and reads the machine again", async () => {
     const { el, row, click } = await setup(ready, missing);
-    await click(row(), ".set-up");
+    await click(row(), "Set up sandbox on box");
     expectFocusInside(el);
     expect(el.textContent).toContain("Set up sandbox on box?");
     expect(el.textContent).toContain(PLAN.sha256);
     expect(tauri.calls("machine_sandbox_run")).toEqual([]);
     tauri.answer("machine_sandbox_status", () => ready);
-    await click(el, "dialog .confirm");
+    await click(el, "Set up on box");
     expect(tauri.calls("machine_sandbox_run")).toEqual([{ name: "box" }]);
     expect(el.textContent).toContain("srt is set up on box.");
     expect(row().textContent).toContain("srt 0.0.83 is set up");
@@ -134,7 +144,7 @@ describe("sandbox of a machine", () => {
 
   it("drops the plan on Escape", async () => {
     const { el, row, click, settle } = await setup(ready, missing);
-    await click(row(), ".set-up");
+    await click(row(), "Set up sandbox on box");
     press("Escape");
     await settle();
     expect(el.querySelector("dialog")).toBeNull();
@@ -147,8 +157,8 @@ describe("sandbox of a machine", () => {
     tauri.answer("machine_sandbox_plan", () => {
       throw "there is no srt for this machine; nothing was sent";
     });
-    await click(row(), ".set-up");
+    await click(row(), "Set up sandbox on box");
     expect(el.querySelector("dialog")!.textContent).toContain("nothing was sent");
-    expect(el.querySelector("dialog .confirm")).toBeNull();
+    expect(button(el, "Set up on box")).toBeUndefined();
   });
 });
