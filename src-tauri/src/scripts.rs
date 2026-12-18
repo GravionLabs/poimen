@@ -188,9 +188,6 @@ fn row(entry: Entry) -> ScriptRow {
                     safe_outputs.as_ref(),
                     gh_aw::Place::Local,
                 );
-                if safe_outputs.is_some() && !triggers.is_empty() {
-                    notices.push(gh_aw::SAFE_OUTPUTS_NOT_SCHEDULED.to_owned());
-                }
             }
             (s.file, s.description, Some(s.harness), triggers, Vec::new())
         }

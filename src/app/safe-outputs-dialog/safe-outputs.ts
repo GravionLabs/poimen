@@ -30,6 +30,8 @@ export interface SafeOutputPreview {
   notice: string;
   /** The outputs of the workflow poimen does not apply. */
   unsupported: string[];
+  /** A triggered run not approved within 7 days: nothing can be applied. */
+  expired?: boolean;
   items: SafeOutputItem[];
 }
 
@@ -73,6 +75,8 @@ export class SafeOutputs {
 
   /** Reads the items of `run` and shows them; a run without items shows nothing. */
   async show(run: string, dir: string): Promise<void> {
+    // Asked for twice (a notification, then the Runs view): it is shown or waiting already.
+    if ([this._open(), ...this.waiting].some((o) => o?.preview.run === run)) return;
     let preview: SafeOutputPreview;
     try {
       preview = await this.bridge.invoke<SafeOutputPreview>("scripts_safe_outputs_preview", {
@@ -81,6 +85,9 @@ export class SafeOutputs {
     } catch (err) {
       this.spaces.fail(`Safe outputs of ${run} could not be read: ${errorText(err)}`);
       return;
+    }
+    if (preview.expired) {
+      this.spaces.notify("Safe outputs: the preview expired, nothing can be applied");
     }
     if (preview.items.length === 0) return;
     const states = Object.fromEntries(
@@ -113,12 +120,17 @@ export class SafeOutputs {
     this.set(open.preview.run, id, next);
   }
 
-  /** Drops the item `id`: it is not written. */
-  drop(id: number): void {
+  /** Drops the item `id`: it is not written, also not from a preview opened again. */
+  async drop(id: number): Promise<void> {
     const open = this._open();
     const state = open?.states[id]?.state;
-    if (open && (state === "open" || state === "failed")) {
-      this.set(open.preview.run, id, { state: "dropped" });
+    if (!open || (state !== "open" && state !== "failed")) return;
+    const { run } = open.preview;
+    this.set(run, id, { state: "dropped" });
+    try {
+      await this.bridge.invoke("scripts_safe_output_drop", { run, item: id });
+    } catch (err) {
+      this.set(run, id, { state: "failed", error: errorText(err) });
     }
   }
 

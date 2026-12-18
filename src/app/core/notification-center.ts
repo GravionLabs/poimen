@@ -24,6 +24,8 @@ export interface NotificationEntry {
   skips?: { key: string; reason?: string; alertId: number; count: number; earlier: number };
   /** Set for the result of the checks of a pull request (#995); a failed one offers `fix-checks`. */
   checks?: CheckResult;
+  /** Set for a waiting preview of a triggered run (#2200): a click opens it. */
+  safeOutputs?: { run: string; dir: string };
   /** Set for news of a cloud run: what a click opens in the browser. */
   url?: string;
 }
@@ -181,6 +183,25 @@ export class NotificationCenter {
         url: n.url,
       };
     });
+    this.entries.update((list) => prependCapped(list, added));
+  }
+
+  /** Records the previews of triggered runs that wait for approval (#2200). */
+  recordSafeOutputs(
+    runs: readonly { run: string; name: string; dir: string; open: number }[],
+    now: number,
+  ): void {
+    if (runs.length === 0) return;
+    const added = runs.map((r): NotificationEntry => ({
+      id: this.nextId++,
+      paneId: "",
+      label: r.name,
+      status: "blocked",
+      message: `${r.name}: ${r.open} safe output${r.open === 1 ? "" : "s"} to approve`,
+      time: now,
+      read: false,
+      safeOutputs: { run: r.run, dir: r.dir },
+    }));
     this.entries.update((list) => prependCapped(list, added));
   }
 

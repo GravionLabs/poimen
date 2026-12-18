@@ -1,5 +1,6 @@
-import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
+import { DestroyRef, Injectable, Injector, computed, inject, signal } from "@angular/core";
 import { NotificationCenter } from "./notification-center";
+import { SafeOutputRuns } from "./safe-output-runs";
 import { ScriptSchedules } from "./script-schedules";
 import {
   activeSchedules,
@@ -24,6 +25,7 @@ export class Schedules {
   private readonly bridge = inject(TauriBridge);
   private readonly center = inject(NotificationCenter);
   private readonly scripts = inject(ScriptSchedules);
+  private readonly injector = inject(Injector);
   private reading: Promise<void> | undefined;
   private readonly _list = signal<ScheduleList>({ paused: false, schedules: [] });
   private readonly _error = signal<string | null>(null);
@@ -60,6 +62,7 @@ export class Schedules {
   follow(store: Pick<SpacesStore, "onSessionStart">, owner: DestroyRef): void {
     owner.onDestroy(store.onSessionStart(() => void this.readAlerts()));
     this.scripts.follow(store, owner);
+    this.injector.get(SafeOutputRuns).follow(owner);
     this.watch(owner);
   }
 

@@ -29,10 +29,6 @@ pub const SCHEDULE_LOCAL_ONLY: &str = "on.schedule: scheduled only for a space o
 pub const EVENTS_LOCAL_ONLY: &str =
     "on: events of GitHub start runs only for a space of this machine";
 
-/// Said of a local workflow with triggers and `safe-outputs`: a triggered run has no MCP server.
-pub const SAFE_OUTPUTS_NOT_SCHEDULED: &str =
-    "safe-outputs: a triggered run collects none; only a run you start does";
-
 /// Why a run of a workflow that reads the issue or pull request does not start.
 pub const NEEDS_EVENT: &str = "reads ${{ github.* }} and runs only on an issue or pull request";
 

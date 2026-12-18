@@ -1,5 +1,5 @@
-//! The small tab requests: `tab.create`, `tab.rename`, `tab.move`, `tab.resize_split`, `tab.focus` and `tab.close`, and two helpers that
-//! publish events and drop a terminal that has no leaf.
+//! The small tab requests: `tab.create`, `tab.rename`, `tab.move`, `tab.resize_split`, `tab.focus` and `tab.close`, and the helpers that
+//! publish events, end a closed terminal and drop one that has no leaf.
 
 use serde_json::json;
 
@@ -9,8 +9,8 @@ use poimen_protocol::{
 };
 
 use crate::{
-    ApiResult, Inner, Shared, close_entry, invalid, lock, not_found, require_name, spawn_terminal,
-    tab_json, terminal_mut,
+    ApiResult, Inner, Shared, TerminalEntry, invalid, lock, not_found, require_name, scripts,
+    spawn_terminal, tab_json, terminal_mut,
 };
 use poimen_protocol::{ErrorCode, Event, Terminal, TerminalStatus};
 
@@ -63,6 +63,22 @@ pub(crate) fn publish_all(shared: &Shared, events: Vec<Event>) {
     for event in events {
         shared.publish(event);
     }
+}
+
+/// Ends a terminal taken out of the list: its attachments, its process, `terminal.closed`. The
+/// caller removes its leaf.
+pub(crate) fn close_entry(shared: &Shared, entry: TerminalEntry) {
+    scripts::terminal_ended(shared, &entry.info.id, shared.clock_ms());
+    entry.stream.closed();
+    if let Some(host) = entry.host {
+        host.kill();
+    }
+    // The terminal is gone: so is what it printed (#1196).
+    shared.history.remove(&entry.info.id);
+    shared.publish(Event::TerminalClosed {
+        terminal_id: entry.info.id,
+        space_id: entry.info.space_id,
+    });
 }
 
 /// Closes a terminal that is not in any leaf yet (`terminal.closed`).

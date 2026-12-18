@@ -5,6 +5,7 @@ import { NotificationCenter, type NotificationEntry } from "../core/notification
 import { PrWatch } from "../core/pr-watch";
 import { TauriBridge } from "../core/tauri";
 import { isGithubUrl } from "../github/pulls";
+import { SafeOutputs } from "../safe-outputs-dialog/safe-outputs";
 
 /** Local time of day of a notification. */
 export function notificationTime(time: number): string {
@@ -42,7 +43,10 @@ export class Notifications {
 
   protected choose(entry: NotificationEntry): void {
     this.center.markRead(entry.id);
-    if (entry.url) {
+    if (entry.safeOutputs) {
+      const { run, dir } = entry.safeOutputs;
+      void this.injector.get(SafeOutputs).show(run, dir);
+    } else if (entry.url) {
       if (isGithubUrl(entry.url)) void this.injector.get(TauriBridge).openUrl(entry.url);
     } else if (entry.deliver) this.runChosen.emit(entry.deliver);
     else if (entry.paneId) this.paneChosen.emit(entry.paneId);

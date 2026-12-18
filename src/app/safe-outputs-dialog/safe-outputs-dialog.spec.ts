@@ -81,6 +81,7 @@ async function setup(apply: (args: Record<string, unknown>) => unknown) {
   });
   bridge.invoke.mockImplementation(async (command: string, args: Record<string, unknown>) => {
     if (command === "scripts_safe_outputs_preview") return PREVIEW;
+    if (command === "scripts_safe_output_drop") return undefined;
     if (command === "scripts_safe_output_apply") return apply(args);
     throw new Error(`unexpected ${command}`);
   });
@@ -153,6 +154,8 @@ describe("SafeOutputsDialog", () => {
     expect(item(2).textContent).toContain("dropped");
     expect(buttons(item(2), APPROVE)).toEqual([]);
     expect(applies()).toEqual([]);
+    // The server is told, so a preview opened again does not offer it (#2200).
+    expect(bridge.invoke).toHaveBeenCalledWith("scripts_safe_output_drop", { run: "r1", item: 2 });
   });
 
   it("shows the error of a failed apply on the item and lets it be tried again", async () => {
