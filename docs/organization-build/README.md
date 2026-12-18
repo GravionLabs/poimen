@@ -1,5 +1,7 @@
 # Building poimen inside an organization
 
+**Experimental:** this build has not yet run against a real JFrog Artifactory or a GitHub Enterprise Server copy; the check follows in #2206.
+
 These files are examples for a build that reaches no public host: packages, crates and toolchains come from a JFrog Artifactory, and the code comes from a copy on GitHub Enterprise Server.
 None of them is active in this repository.
 Copy each one to the place its first comment names and replace the `<placeholders>`.
