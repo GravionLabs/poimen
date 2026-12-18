@@ -5,10 +5,23 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.73.0] — 2026-12-18
+
+### Documentation
+- **site**: Show the app tour video large below the home hero (#2231) (#2233)
+- **guide**: Check the guide and screenshots against the gh-aw Feature (#2172) (#2234)
+
+
+### Features
+- **server**: Low CPU and I/O weight on the systemd scopes of terminals, with a setting (#2228) (#2235)
+- **scripts**: Keep previews of triggered gh-aw runs across a server restart (#2217) (#2232)
+
+
 ## [0.72.0] — 2026-12-18
 
 ### Documentation
 - **site**: App icon in the home hero, app tour as the first look-around tab (#2222) (#2223)
+- Update CHANGELOG.md for v0.72.0 [skip ci]
 
 
 ### Features
