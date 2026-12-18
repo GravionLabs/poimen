@@ -25,6 +25,8 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - A sandboxed terminal is neither hibernated nor revived: the resume types the bare harness command.
   A sandboxed process can report the end of its own sandbox over the socket, like every other session operation.
 - A gh-aw workflow's frontmatter `sandbox:` is gh-aw's own key; only an agent script's is read as a profile.
-- In WSL, Windows programs start through the interop handler of `binfmt_misc`, which the sandbox cannot block; hiding `/mnt` (the programs), `/run/WSL` (its sockets) and `WSL_INTEROP` takes away what it needs, so interop stays on for the user's own shells.
+- In WSL, Windows programs start through the interop handler of `binfmt_misc`, which the sandbox cannot block; hiding what the handler needs keeps interop on for the user's own shells.
+  Windows drives are read from `/proc/self/mounts`, since `[automount] root` or an `fstab` entry puts them outside `/mnt`.
   `WSL_INTEROP` is unset by `env -u` inside the sandbox: the engine's variables are only set on top, and an empty value is not unset.
-  A worktree under `/mnt` is refused there, since the hidden drive would take it away from the agent.
+  No write path may lie under a hidden drive: `srt` binds write paths back over its `denyRead` tmpfs.
+  Hiding `/mnt` also hides `/mnt/wslg`, so GUI programs (X11, Wayland, Pulse) do not work in the sandbox.

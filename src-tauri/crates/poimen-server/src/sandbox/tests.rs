@@ -52,7 +52,7 @@ impl Dirs {
             srt: Box::new(|| Ok(PathBuf::from("/opt/srt"))),
             has_program: Box::new(|_, _| true),
             var: Box::new(|name| (name == "SSH_AUTH_SOCK").then(|| "/run/agent.sock".to_owned())),
-            wsl: false,
+            windows: Default::default(),
         }
     }
 
