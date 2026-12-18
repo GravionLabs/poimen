@@ -108,6 +108,9 @@ pub(crate) struct StoredTerminal {
     /// `args` do not name: a new process for it would run unsandboxed, so none is started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) sandboxed: bool,
+    /// The profile it runs under ([`poimen_protocol::Terminal::sandbox`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sandbox: Option<String>,
     /// The agent was hibernated (ADR 0014, #903); it survives a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) hibernated: Option<poimen_protocol::Hibernated>,

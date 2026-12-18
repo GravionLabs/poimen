@@ -217,7 +217,7 @@ fn an_account_is_set_on_the_server_and_its_env_typed_with_the_agent() {
         name: "work".into(),
     };
     backend
-        .agent_start("t1", "aider", None, &[], Some(&work))
+        .agent_start("t1", "aider", None, &[], Some(&work), "")
         .unwrap();
     assert_eq!(
         params_of(&log, "terminal.set_account"),
@@ -249,12 +249,14 @@ fn an_account_on_a_server_without_accounts_is_refused_and_nothing_is_typed() {
         name: "work".into(),
     };
     let err = backend
-        .agent_start("t1", "aider", None, &[], Some(&work))
+        .agent_start("t1", "aider", None, &[], Some(&work), "")
         .unwrap_err();
     assert!(err.contains("restart it"), "{err}");
     assert!(!lock(&log).iter().any(|l| l.starts_with("terminal.input")));
     // Without an account the older server is fine.
-    backend.agent_start("t1", "aider", None, &[], None).unwrap();
+    backend
+        .agent_start("t1", "aider", None, &[], None, "")
+        .unwrap();
     assert_eq!(params_of(&log, "terminal.input")["data"], "aider\r");
 }
 
@@ -280,7 +282,7 @@ fn an_account_is_cleared_again_when_the_shell_cannot_take_the_start() {
         name: "work".into(),
     };
     let err = backend
-        .agent_start("t1", "claude", None, &[], Some(&work))
+        .agent_start("t1", "claude", None, &[], Some(&work), "")
         .unwrap_err();
     assert!(err.contains("cmd.exe"), "{err}");
     let set: Vec<String> = lock(&log)

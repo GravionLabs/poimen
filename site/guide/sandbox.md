@@ -24,7 +24,11 @@ There are three places:
 - **A task mode** (`tasks.modes[]`, see [Tasks and schedules](/guide/settings#tasks-and-schedules)): `sandbox` set to `none`, `worktree` or `offline`.
 - **An [agent script](/guide/scripts)**: `sandbox:` in its frontmatter, with the same values.
 
-A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The tab head and the space card of a running agent show its profile.
+A [project file](/guide/project-file) can only make a profile stricter (`none`, then `worktree`, then `offline`), never looser. The same holds for the `sandbox:` of a script that belongs to a repository; only a script of your own can loosen your default. An agent that a sandboxed agent starts is never looser than its starter. The tab head and the space card of a running agent show its profile.
+
+The setting is under **Settings > Backend > Agents**, with the checks of `poimen doctor` for this computer. For an agent on a [remote machine](/guide/remote-machines), the app passes this computer's default and hosts; scripts and schedules the machine's server starts on its own use that machine's settings file.
+
+poimen starts a sandboxed agent by typing `"$POIMEN_SERVER" sandbox-run … -- <command>` into its terminal, so it needs a POSIX shell (bash, zsh, fish). A terminal opened before an update of poimen has no `POIMEN_SERVER`: the line fails and the agent does not start. Open a new terminal. A sandboxed agent is not [hibernated](/guide/agents), and after a restart of the machine its terminal stays read-only history.
 
 Which one for which mode:
 
@@ -56,7 +60,7 @@ After a restart of the machine, the terminal of a sandboxed run stays read-only 
 
 ## Your own hosts
 
-Add the hosts your work needs in the settings, for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.
+Add the hosts your work needs in the settings (`sandbox.hosts`), for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.
 
 When the sandbox refuses a host, the run gets an event with the host, the port and the profile. The Runs view and the Flow tab show it with **Allow this host**, which adds it to your list. The next request passes, without a restart of the agent.
 

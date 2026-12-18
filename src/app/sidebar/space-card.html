@@ -236,6 +236,15 @@
         [tabbable]="d.row.pane.terminal_id === stopSignal()"
       />
     }
+    @if (d.row.pane.sandbox; as profile) {
+      <span
+        class="sandbox-mark"
+        role="img"
+        [attr.aria-label]="'Sandbox profile ' + profile"
+        [hx-tooltip]="'Sandbox profile ' + profile"
+        >sandbox: {{ profile }}</span
+      >
+    }
     @if (d.row.pane.paused) {
       <app-pause-icon [pane]="d.row.pane" />
     }

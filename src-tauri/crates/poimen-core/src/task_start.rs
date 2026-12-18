@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use crate::harness::Harness;
+use crate::sandbox_profile::{self, Profile};
 use crate::task_reach;
-use crate::tasks::{TaskModes, TaskVars, expand_mode};
+use crate::tasks::{Cmd, TaskModes, TaskVars, expand_mode, shell_quote};
 use crate::worktree::Issue;
 use serde::Serialize;
 
@@ -50,6 +51,7 @@ pub fn space_label(nr: u64, title: &str) -> String {
 pub fn plan(
     modes: &TaskModes,
     harnesses: &[Harness],
+    sandbox: &sandbox_profile::Settings,
     dir: &Path,
     repo: &str,
     issue: &Issue,
@@ -63,13 +65,38 @@ pub fn plan(
     let mut vars = TaskVars::new(issue.nr, &issue.title, &issue.url, repo);
     vars.repos = task_reach::repos_of(dir);
     let expanded = expand_mode(found, &modes.worktree_dir, vars, harnesses)?;
+    let profile = sandbox_profile::resolve(sandbox.profile, found.sandbox, found.project_sandbox);
+    let line = expanded.command.line();
+    let command = match (&expanded.command, profile) {
+        (_, Profile::None) => line,
+        (cmd, _) => {
+            let argv = cmd.argv();
+            let harness = found.harness.clone().or_else(|| program_of(&argv));
+            let prefix = sandbox_profile::line_prefix(
+                profile,
+                harness.as_deref().unwrap_or("unknown"),
+                &sandbox.hosts,
+            );
+            // A shell line needs a shell inside the sandbox.
+            match cmd {
+                Cmd::Shell(_) => format!("{prefix}sh -c {}", shell_quote(&line)),
+                Cmd::Argv(_) => format!("{prefix}{line}"),
+            }
+        }
+    };
     Ok(Plan {
         worktree: found.worktree,
-        command: expanded.command.line(),
+        command,
         argv: expanded.command.argv(),
         label: space_label(issue.nr, &issue.title),
         tab: format!("#{} {}", issue.nr, found.name),
     })
+}
+
+/// The program name of `argv`, which names the harness for the sandbox.
+fn program_of(argv: &[String]) -> Option<String> {
+    let path = Path::new(argv.first()?);
+    Some(path.file_stem()?.to_str()?.to_owned())
 }
 
 #[cfg(test)]
@@ -90,6 +117,7 @@ mod tests {
         let plan = plan(
             &TaskModes::default(),
             &default_harnesses(),
+            &Default::default(),
             Path::new("/nonexistent/app"),
             "app",
             &issue("feat: Add picker"),
@@ -137,6 +165,7 @@ mod tests {
             let plan = plan(
                 &TaskModes::default(),
                 &default_harnesses(),
+                &Default::default(),
                 dir,
                 "api",
                 &issue("feat: Add picker"),
@@ -160,10 +189,46 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_prefixes_the_typed_command_and_leaves_the_argv() {
+        let mut modes = TaskModes::default();
+        let start = |modes: &TaskModes, default| {
+            let settings = sandbox_profile::Settings {
+                profile: default,
+                hosts: Vec::new(),
+            };
+            plan(
+                modes,
+                &default_harnesses(),
+                &settings,
+                Path::new("/nonexistent/app"),
+                "app",
+                &issue("x"),
+                "agent",
+            )
+            .unwrap()
+        };
+        let plain = start(&modes, Profile::None);
+        assert!(plain.command.starts_with("claude "));
+        let wrapped = start(&modes, Profile::Worktree);
+        let prefix = "\"$POIMEN_SERVER\" sandbox-run --profile=worktree --harness=claude -- ";
+        assert_eq!(wrapped.command, format!("{prefix}{}", plain.command));
+        assert_eq!(wrapped.argv, plain.argv);
+        modes.modes[0].sandbox = Some(Profile::None);
+        assert_eq!(start(&modes, Profile::Worktree).command, plain.command);
+        modes.modes[0].project_sandbox = Some(Profile::Offline);
+        assert!(
+            start(&modes, Profile::Worktree)
+                .command
+                .contains("--profile=offline ")
+        );
+    }
+
+    #[test]
     fn an_unknown_mode_is_an_error() {
         let err = plan(
             &TaskModes::default(),
             &default_harnesses(),
+            &Default::default(),
             Path::new("/nonexistent/app"),
             "app",
             &issue("x"),

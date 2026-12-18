@@ -209,6 +209,9 @@ pub struct Terminal {
     /// The account the agent was started with (ADR 0031, #1351), named in the tab tooltip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The sandbox profile the agent runs under (ADR 0044), in the tab head and space card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<String>,
     /// The agent-events run and its task the session belongs to (#744, read by #745).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,

@@ -9,6 +9,7 @@ use super::schedule::{ScheduleAsk, schedule_of, with_gh_aw_triggers};
 use super::text;
 use agent_scripts::dir;
 use poimen_core::github::SystemRunner;
+use poimen_core::sandbox_profile;
 use poimen_core::script_trust::{ScriptTrust, TrustedScripts, script_trust, trust_script};
 use poimen_core::trust::sha256_hex;
 use poimen_protocol::{SafeOutputRun, SafeOutputsList, ScriptEvent};
@@ -137,6 +138,32 @@ fn run_id(name: &str) -> String {
         .collect();
     let n = RUNS.fetch_add(1, Ordering::Relaxed);
     format!("{stamp}-{name}-{}-{n}", std::process::id())
+}
+
+/// `argv` under the sandbox profile of the script (ADR 0044): the settings' default, with the
+/// frontmatter's `sandbox` over it (a repository's script only tightens). A gh-aw workflow's own
+/// `sandbox` key is gh-aw's, not ours.
+pub fn sandboxed(
+    home: Option<&Path>,
+    script: &agent_scripts::format::Script,
+    in_repository: bool,
+    argv: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let settings = sandbox_profile::settings_of_home(home);
+    let declared = match script.kind {
+        agent_scripts::format::Kind::GhAw => None,
+        _ => script.extra.get("sandbox"),
+    };
+    let declared = declared.map(|v| v.as_str().unwrap_or_default());
+    let profile = sandbox_profile::of_script(settings.profile, declared, in_repository)
+        .map_err(|e| format!("{}: {e}", script.name))?;
+    let harness = &script.harness;
+    Ok(sandbox_profile::wrap_argv(
+        profile,
+        harness,
+        &settings.hosts,
+        argv,
+    ))
 }
 
 /// The arguments of `agent-scripts run` for the script at `path` whose content has `hash`.
@@ -368,6 +395,7 @@ pub fn prepare(
             event_argv(&program, &path, &hash, dir, &inputs, file, run)
         }
     };
+    let argv = sandboxed(home, &script, found.trust.is_some(), argv)?;
     Ok(Prepared::Ready {
         name: script.name,
         argv,

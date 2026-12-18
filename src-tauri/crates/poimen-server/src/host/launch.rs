@@ -10,6 +10,54 @@ use super::*;
 #[path = "launch_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "launch_priority_tests.rs"]
+mod priority_tests;
+
+/// The flags the host is created with on Windows: `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`,
+/// plus `BELOW_NORMAL_PRIORITY_CLASS` at low priority, which its children inherit.
+#[cfg(any(test, windows))]
+fn creation_flags(priority: TerminalPriority) -> u32 {
+    let flags = 0x0000_0200 | 0x0800_0000;
+    match priority {
+        TerminalPriority::Low => flags | 0x0000_4000,
+        TerminalPriority::Normal => flags,
+    }
+}
+
+/// The nice value the host gets on macOS; `None` leaves the server's. Not a background QoS,
+/// which would keep builds on the efficiency cores even without load.
+#[cfg(any(test, target_os = "macos"))]
+fn nice_value(priority: TerminalPriority) -> Option<i32> {
+    match priority {
+        TerminalPriority::Low => Some(10),
+        TerminalPriority::Normal => None,
+    }
+}
+
+/// Renices the host, which has one process yet: it starts its command only after the start line,
+/// so the command inherits the value. Not a `pre_exec`, which needs `unsafe`. A failure leaves
+/// the host at normal priority and is logged once per server.
+#[cfg(target_os = "macos")]
+fn lower_priority(pid: u32, target: &Target<'_>) {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let Some(nice) = nice_value(target.priority) else {
+        return;
+    };
+    let pid = i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw);
+    if let Err(e) = rustix::process::setpriority_process(pid, nice)
+        && !SAID.swap(true, Ordering::SeqCst)
+    {
+        crate::log::line(
+            target.log,
+            "host",
+            &format!("hosts run at normal priority: could not set nice {nice}: {e}"),
+        );
+    }
+}
+
 /// Creates the private `hosts` directory and removes a stale entry at the endpoint (a host of an
 /// earlier server that ended); a host that still answers there is an error.
 pub(super) fn prepare_endpoint(endpoint: &Path) -> Result<(), String> {
@@ -68,7 +116,7 @@ struct Target<'a> {
     /// The server's `server.log`.
     log: &'a Path,
     timeout: Duration,
-    /// The weight of the scope.
+    /// The weight of the scope, the nice value or the priority class.
     priority: TerminalPriority,
 }
 
@@ -105,7 +153,7 @@ fn run_binary(
                 target.priority,
             ));
             let log = stderr.as_ref().and_then(|f| f.try_clone().ok());
-            match run_host(command, start, log, target.timeout) {
+            match run_host(command, start, log, target) {
                 Ok(child) => return Ok(child),
                 Err(Failure {
                     message,
@@ -115,7 +163,7 @@ fn run_binary(
             }
         }
     };
-    let child = run_host(Command::new(target.program), start, stderr, target.timeout)
+    let child = run_host(Command::new(target.program), start, stderr, target)
         .map_err(|failure| failure.message)?;
     if let Some(why) = why
         && !scoping.said.swap(true, Ordering::SeqCst)
@@ -137,7 +185,7 @@ fn run_host(
     mut command: std::process::Command,
     start: &HostStart,
     stderr: Option<std::fs::File>,
-    timeout: Duration,
+    target: &Target<'_>,
 ) -> Result<std::process::Child, Failure> {
     use std::process::Stdio;
     command
@@ -154,8 +202,7 @@ fn run_host(
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-        command.creation_flags(0x0000_0200 | 0x0800_0000);
+        command.creation_flags(creation_flags(target.priority));
     }
     let mut child = command.spawn().map_err(|e| Failure {
         message: format!(
@@ -164,6 +211,9 @@ fn run_host(
         ),
         silent: true,
     })?;
+    // Before the start line: see `lower_priority`.
+    #[cfg(target_os = "macos")]
+    lower_priority(child.id(), target);
     let fail = |child: &mut std::process::Child, message: String, silent: bool| {
         let _ = child.kill();
         let _ = child.wait();
@@ -183,11 +233,14 @@ fn run_host(
     thread::spawn(move || {
         let _ = tx.send(first_line(stdout));
     });
-    let line = match rx.recv_timeout(timeout) {
+    let line = match rx.recv_timeout(target.timeout) {
         Ok(Ok(line)) => line,
         Ok(Err(e)) => return fail(&mut child, format!("the host did not answer: {e}"), true),
         Err(_) => {
-            let message = format!("the host did not answer within {} s", timeout.as_secs());
+            let message = format!(
+                "the host did not answer within {} s",
+                target.timeout.as_secs()
+            );
             // A `systemd-run` that still waits for the user manager has not run the host; a
             // host that is only slow may have started the command, which must not run twice.
             let silent = still_systemd_run(child.id());

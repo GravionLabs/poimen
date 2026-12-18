@@ -247,6 +247,7 @@ impl SandboxEngine for SrtEngine {
             // takes an empty wrapper for none, also over its config file.
             env: [("RUSTC_WRAPPER".to_owned(), String::new())].into(),
             files: vec![file],
+            profile: start.profile,
         })
     }
 }
@@ -308,6 +309,7 @@ fn domains(start: &SandboxStart<'_>) -> Vec<String> {
             None => {}
         }
         hosts.extend(REGISTRIES.map(str::to_owned));
+        hosts.extend(start.hosts.iter().cloned());
     }
     let mut seen = std::collections::HashSet::new();
     hosts.retain(|host| seen.insert(host.clone()));

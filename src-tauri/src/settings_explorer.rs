@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::{Settings, is_root_path};
+use super::Settings;
 
 /// `explorer.roots` (non-empty list of absolute or `~` paths) and `explorer.showHidden`; invalid
 /// entries warn and keep the default.
@@ -42,6 +42,21 @@ pub(super) fn resolve_explorer(value: &Value, s: &mut Settings) {
             .warnings
             .push("explorer.showHidden must be true or false".into()),
     }
+}
+
+/// A Windows absolute path: drive letter, colon, separator (`C:\x`, `c:/x`).
+pub(super) fn is_windows_absolute(path: &str) -> bool {
+    let b = path.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+}
+
+/// An explorer root as stored: absolute (`/srv`, `C:\x`, `C:/x`), `~`, or below it (`~/x`, `~\x`).
+pub(super) fn is_root_path(path: &str) -> bool {
+    path == "~"
+        || path.starts_with("~/")
+        || path.starts_with("~\\")
+        || path.starts_with('/')
+        || is_windows_absolute(path)
 }
 
 #[cfg(test)]

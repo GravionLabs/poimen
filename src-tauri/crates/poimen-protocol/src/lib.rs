@@ -24,10 +24,14 @@ pub mod host;
 pub mod lead;
 mod limits;
 mod machine_check;
+mod private_dir;
 mod question;
 mod repo_list;
+#[cfg(unix)]
+pub use private_dir::{check_private_dir, current_uid};
 pub mod report;
 mod run_command;
+pub mod sandbox;
 mod schedule;
 mod scripts;
 mod space_create;
@@ -213,63 +217,6 @@ fn user_dir_name(user: Option<String>, channel: Channel) -> String {
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| "user".into());
     format!("{}-{user}", channel.named("poimen"))
-}
-
-/// The effective user id of this process, read as the owner of a file created now (std has no
-/// safe uid getter and this crate forbids `unsafe`).
-#[cfg(unix)]
-pub fn current_uid() -> std::io::Result<u32> {
-    use std::os::unix::fs::MetadataExt;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    // Threads of one process may probe within the same clock tick (macOS: microseconds).
-    static PROBE: AtomicU64 = AtomicU64::new(0);
-    let probe = std::env::temp_dir().join(format!(
-        "poimen-uid-{}-{}-{}",
-        std::process::id(),
-        PROBE.fetch_add(1, Ordering::Relaxed),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
-    ));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)?;
-    let uid = file.metadata().map(|m| m.uid());
-    drop(file);
-    let _ = std::fs::remove_file(&probe);
-    uid
-}
-
-/// Checks that `dir` is a real directory (not a symlink) owned by the current user with no
-/// group/other permission bits. With `fix`, a directory we own but with loose bits is chmod 0700;
-/// a symlink, a foreign owner or loose bits without `fix` give `PermissionDenied`. A missing
-/// directory is `NotFound`.
-#[cfg(unix)]
-pub fn check_private_dir(dir: &std::path::Path, fix: bool) -> std::io::Result<()> {
-    use std::io::{Error, ErrorKind};
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
-
-    let deny = |why: &str| {
-        Error::new(
-            ErrorKind::PermissionDenied,
-            format!("{} {why}", dir.display()),
-        )
-    };
-    let meta = std::fs::symlink_metadata(dir)?;
-    if !meta.file_type().is_dir() {
-        return Err(deny("is not a real directory"));
-    }
-    if meta.uid() != current_uid()? {
-        return Err(deny("is owned by another user"));
-    }
-    if meta.mode() & 0o077 != 0 {
-        if !fix {
-            return Err(deny("is accessible by group or others"));
-        }
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }
 
 /// A request line. `id` is echoed in the response; any string the client picks.
@@ -596,6 +543,10 @@ pub struct Terminal {
     /// absent, `terminal.attach` is read-only. Absent (false) otherwise and from older servers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_history: bool,
+    /// The sandbox profile (ADR 0044) the terminal's agent runs under, `worktree` or `offline`.
+    /// Absent: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<String>,
     /// The account the agent was started with (`terminal.set_account`, ADR 0031, #1351); a hibernation resume uses it. Absent: the default directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
