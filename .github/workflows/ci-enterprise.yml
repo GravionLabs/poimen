@@ -1,5 +1,6 @@
 name: CI (enterprise copy)
 
+# Experimental: not yet run on a GitHub Enterprise Server copy; the check follows in #2206.
 # Checks and a portable build for a copy of poimen on GitHub Enterprise Server that cannot reach github.com (#2078).
 # On github.com every job is skipped (`github.server_url`). The copy disables the public workflows once, because their
 # actions and reusable workflows live on github.com; the disabled state survives every later push:
