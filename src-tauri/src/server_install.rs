@@ -18,24 +18,18 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::process::Stdio;
 use std::sync::Mutex;
 
 use poimen_client::protocol::{CHANNEL, Channel, PROTOCOL_VERSION};
-use poimen_core::gui_path;
+pub use poimen_core::release_download::{Curl, Fetch, expected_sum};
+use poimen_core::release_download::{RELEASES, hex};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::machines::MachineConfig;
 
-/// The repository whose releases carry the server archives.
-const RELEASES: &str = "https://github.com/GravionLabs/poimen/releases/download";
-
 /// What ssh's output may fill in an error.
 const MAX_OUTPUT: usize = 4096;
-
-/// A bound on a downloaded asset (the archives are a few MiB).
-const MAX_DOWNLOAD: usize = 128 * 1024 * 1024;
 
 /// The staging directory of an install, inside the target directory (same file system for `mv`).
 const STAGE: &str = "\"$HOME/.local/bin/.poimen-install\"";
@@ -57,11 +51,6 @@ pub trait Remote: Send + Sync {
     fn run(&self, target: &str, command: &str, input: Option<&[u8]>) -> io::Result<Out>;
 }
 
-/// Downloads a public release asset.
-pub trait Fetch: Send + Sync {
-    fn get(&self, url: &str) -> Result<Vec<u8>, String>;
-}
-
 fn join_output(stdout: &[u8], stderr: &[u8]) -> String {
     let text = [stdout, stderr]
         .iter()
@@ -70,42 +59,6 @@ fn join_output(stdout: &[u8], stderr: &[u8]) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     text.chars().take(MAX_OUTPUT).collect()
-}
-
-/// `curl` from the login-shell `PATH`: https only, redirects followed, no credential.
-pub struct Curl;
-
-impl Fetch for Curl {
-    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
-        let program = gui_path::resolve_program("curl", &gui_path::child_path())
-            .ok_or("curl is not on the PATH")?;
-        let out = gui_path::command(&program)
-            .args([
-                "--fail",
-                "--silent",
-                "--show-error",
-                "--location",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--max-time",
-                "300",
-                "--max-filesize",
-                &MAX_DOWNLOAD.to_string(),
-                "--",
-                url,
-            ])
-            .env("PATH", gui_path::child_path())
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-            return Err(format!("download of {url} failed: {why}"));
-        }
-        Ok(out.stdout)
-    }
 }
 
 /// One step of the install, as the dialog lists it.
@@ -174,24 +127,6 @@ pub fn target_of(uname: &str) -> Result<&'static str, String> {
             uname.trim()
         )),
     }
-}
-
-/// The hex digest of `name` in the text of a `SHA256SUMS` file (`<hex>  <name>`, `*` allowed).
-pub fn expected_sum(sums: &str, name: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let (hash, file) = line.trim().split_once(char::is_whitespace)?;
-        let file = file.trim().trim_start_matches('*');
-        (file == name && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()))
-            .then(|| hash.to_ascii_lowercase())
-    })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
 }
 
 /// `'text'` for `sh`.

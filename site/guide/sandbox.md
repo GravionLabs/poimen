@@ -58,6 +58,16 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 - **Secrets from 1Password**: `op` does not work inside. Handing secrets to a sandboxed agent follows after 1.0.
 - **Plugins**: they have their own sandbox, which this setting does not change.
 
+## Set up `srt`
+
+The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine:
+
+```sh
+poimen sandbox setup
+```
+
+poimen uses the `srt` it already downloaded, or an `srt` on your `PATH` with exactly the version this poimen expects. Otherwise it downloads `srt-<platform>.tar.gz` from the release of your poimen version, checks it against the release's `SHA256SUMS` before unpacking and keeps it in `~/.local/share/poimen/srt/` (below `XDG_DATA_HOME` when that is set). Older versions there are removed. The Linux builds need glibc; on a musl system install `@anthropic-ai/sandbox-runtime` with npm in the expected version, which `poimen doctor` names.
+
 ## Linux dependencies
 
 On Linux the sandbox needs `bubblewrap` (0.5 or later), `socat` and `ripgrep`. Install all three:
@@ -68,7 +78,7 @@ sudo dnf install bubblewrap socat ripgrep      # Fedora
 sudo pacman -S bubblewrap socat ripgrep        # Arch
 ```
 
-The rest comes with poimen, and no Node is needed. macOS needs nothing extra. `poimen doctor` checks the dependencies and names the install command for what is missing.
+No Node is needed. macOS needs none of the three. `poimen doctor` checks the dependencies and names the install command for what is missing.
 
 ## Windows
 

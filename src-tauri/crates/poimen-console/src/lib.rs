@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod keys;
 pub mod mcp;
 pub mod remote;
+pub mod sandbox_setup;
 pub mod server_start;
 pub mod session;
 pub mod session_run;
