@@ -18,7 +18,8 @@ use poimen_protocol::{
     TerminalResourcesResult, TerminalStatus,
 };
 
-use crate::processes::{Row, list, pss_bytes, read_rows};
+use crate::memory::{Loads, max_load};
+use crate::processes::{Row, list, pss_bytes, read_loads};
 use crate::{ApiResult, Inner, Shared, lock, not_found, now_millis};
 
 /// How often the sampler reads the process table.
@@ -51,7 +52,11 @@ impl History {
             } else {
                 MemoryKind::Rss
             },
-            cpu_percent: processes.iter().map(|p| p.cpu_percent).sum(),
+            cpu_percent: processes
+                .iter()
+                .map(|p| p.cpu_percent)
+                .sum::<f64>()
+                .min(max_load()),
         };
         if self
             .memory_peak
@@ -145,10 +150,11 @@ impl Sampler {
         at_ms: u64,
         roots: &[(String, u32)],
         rows: &HashMap<u32, Row>,
+        loads: &Loads,
         pss: impl Fn(u32) -> Option<u64>,
     ) {
         for (id, pid) in roots {
-            let processes = list(rows, *pid, &pss);
+            let processes = list(rows, loads, *pid, &pss);
             if !processes.is_empty() {
                 self.terminals
                     .entry(id.clone())
@@ -209,8 +215,8 @@ fn run(shared: &Weak<Shared>) {
             roots
         };
         // The table is read without a lock: `ps` may take a moment.
-        if let Some(rows) = read_rows() {
-            lock(&shared.resources).record(now_millis(), &roots, &rows, pss_bytes);
+        if let Some((rows, loads)) = read_loads(&shared.processes) {
+            lock(&shared.resources).record(now_millis(), &roots, &rows, &loads, pss_bytes);
         }
         drop(shared);
         // A park, not a sleep: an early wake only samples sooner.

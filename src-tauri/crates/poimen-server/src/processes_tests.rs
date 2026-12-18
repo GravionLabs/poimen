@@ -1,6 +1,12 @@
 use super::*;
+use std::cell::Cell;
+use std::time::Duration;
 
-const PS: &str = "    1     0  1000  0.0 init\n   10     1   200  1.5 zsh\n   11    10   300 40,2 /usr/local/bin/node\n   12    11    50  0.4 tmux: server\n   20     1   999 99.0 other\nbad line\n   30     1   100 1.0\n";
+const PS: &str = "    1     0  1000  0:00 init\n   10     1   200  0:01 zsh\n   11    10   300 0:40,20 /usr/local/bin/node\n   12    11    50  0:00.40 tmux: server\n   20     1   999 1:39 other\nbad line\n   30     1   100 0:01\n";
+
+fn loads() -> Loads {
+    Loads::from([(11, 40.2)])
+}
 
 #[test]
 fn parses_the_command_after_the_numbers() {
@@ -8,7 +14,7 @@ fn parses_the_command_after_the_numbers() {
     assert_eq!(rows.len(), 5);
     assert_eq!(rows[&10].command, "zsh");
     assert_eq!(rows[&11].command, "node");
-    assert_eq!(rows[&11].proc.cpu, 40.2);
+    assert!((rows[&11].proc.cpu_seconds - 40.2).abs() < 1e-9);
     assert_eq!(rows[&12].command, "tmux: server");
     assert!(
         !rows.contains_key(&30),
@@ -19,7 +25,7 @@ fn parses_the_command_after_the_numbers() {
 #[test]
 fn lists_the_tree_root_first_with_rss_where_no_pss_is_read() {
     let rows = parse(PS);
-    let list = list(&rows, 10, |_| None);
+    let list = list(&rows, &loads(), 10, |_| None);
     let pids: Vec<u32> = list.iter().map(|p| p.pid).collect();
     assert_eq!(pids[0], 10);
     let mut sorted = pids.clone();
@@ -42,7 +48,7 @@ fn lists_the_tree_root_first_with_rss_where_no_pss_is_read() {
 #[test]
 fn the_pss_wins_where_it_is_read() {
     let rows = parse(PS);
-    let list = list(&rows, 10, |pid| (pid == 12).then_some(7 * 1024));
+    let list = list(&rows, &loads(), 10, |pid| (pid == 12).then_some(7 * 1024));
     let tmux = list.iter().find(|p| p.pid == 12).unwrap();
     assert_eq!(
         (tmux.memory_bytes, tmux.memory_kind),
@@ -57,7 +63,7 @@ fn the_pss_wins_where_it_is_read() {
 
 #[test]
 fn an_unknown_root_lists_nothing() {
-    assert!(list(&parse(PS), 99, |_| None).is_empty());
+    assert!(list(&parse(PS), &loads(), 99, |_| None).is_empty());
 }
 
 #[test]
@@ -73,8 +79,39 @@ fn reads_the_pss_line_of_smaps_rollup() {
 fn the_real_table_and_pss_of_this_process() {
     let rows = read_rows().expect("ps");
     let me = std::process::id();
-    let list = list(&rows, me, pss_bytes);
+    let list = list(&rows, &loads(), me, pss_bytes);
     assert_eq!(list[0].pid, me);
     assert!(list[0].memory_bytes > 0);
     assert_eq!(list[0].memory_kind, MemoryKind::Pss);
+}
+
+#[test]
+fn a_request_without_a_recent_record_reads_twice() {
+    let cache = Mutex::default();
+    let clock = Cell::new(Instant::now());
+    // One request whose reads give these CPU times: the load, and how many reads and pauses.
+    let request = |times: &[&str]| {
+        let (mut reads, mut waits) = (0, 0);
+        let got = measure(
+            &cache,
+            || clock.get(),
+            || {
+                let time = times[reads];
+                reads += 1;
+                Some(parse(&format!("10 1 200 {time} zsh\n")))
+            },
+            || {
+                waits += 1;
+                clock.set(clock.get() + MIN_INTERVAL);
+            },
+        );
+        (got.unwrap().1[&10].round(), reads, waits)
+    };
+    assert_eq!(request(&["0:00", "0:00.10"]), (20.0, 2, 1));
+    // A recent record: one read, against the last one.
+    clock.set(clock.get() + Duration::from_secs(10));
+    assert_eq!(request(&["0:01.10"]), (10.0, 1, 0));
+    // An old one: two reads again.
+    clock.set(clock.get() + crate::memory::MAX_AGE);
+    assert_eq!(request(&["0:09", "0:09"]), (0.0, 2, 1));
 }

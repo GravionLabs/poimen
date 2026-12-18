@@ -1,14 +1,17 @@
 //! Memory (#971) and CPU load (#1607) per terminal: the child of a PTY host and its
 //! descendants.
 //!
-//! One `ps -A -o pid=,ppid=,rss=,%cpu=` run (Linux procps, macOS) gives the process table; it is
+//! One `ps -A -o pid=,ppid=,rss=,time=` run (Linux procps, macOS) gives the process table; on Linux
+//! the CPU time comes from `/proc/<pid>/stat`, which `ps` only gives in whole seconds. It is
 //! kept for [`MAX_AGE`] and read again only by a request after that, never by a poll. On Linux the
 //! memory is the sum of PSS (#1606) from `/proc/<pid>/smaps_rollup` of the tree's processes, read
 //! once per table and kept with it; a process whose file cannot be read counts with its RSS.
 //! Elsewhere it is the sum of RSS. Windows has no such command: the values stay absent there.
+//! The CPU load is the CPU time a process used between two reads ([`CpuRecord`]).
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use poimen_core::gui_path;
@@ -19,38 +22,117 @@ use crate::{ApiResult, Shared, lock, ports};
 /// How old the process table may be before `terminal.list` reads it again.
 pub(crate) const MAX_AGE: Duration = Duration::from_secs(30);
 
+/// The shortest interval a load is computed over: a shorter one is mostly the granularity of the
+/// CPU times. It is also the gap between the two reads of a request without a recent record.
+pub(crate) const MIN_INTERVAL: Duration = Duration::from_millis(500);
+
 /// One row of the process table.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Proc {
     pub ppid: u32,
     /// Resident kilobytes.
     pub rss_kb: u64,
-    /// `%cpu` of `ps`: percent of one core (procps: over the process's lifetime; macOS: decayed
-    /// over the last minute).
-    pub cpu: f64,
+    /// CPU time the process has used since it started, in seconds.
+    pub cpu_seconds: f64,
 }
 
 /// `pid` to its row.
 pub(crate) type Table = HashMap<u32, Proc>;
+
+/// The load of each process of a table read, percent of one core.
+pub(crate) type Loads = HashMap<u32, f64>;
+
+/// The CPU time of every process at one read.
+struct Reading {
+    at: Instant,
+    seconds: HashMap<u32, f64>,
+}
+
+/// The one record of CPU times, updated by the full table reads of `terminal.list`,
+/// `terminal.processes` and the history sampler. It keeps the last two readings, so that reads
+/// closer than [`MIN_INTERVAL`] still have an older one to compare with.
+#[derive(Default)]
+pub(crate) struct CpuRecord {
+    previous: Option<Reading>,
+    last: Option<Reading>,
+}
+
+impl CpuRecord {
+    /// Whether the last reading is at most [`MAX_AGE`] old at `now`.
+    pub fn is_recent(&self, now: Instant) -> bool {
+        self.last
+            .as_ref()
+            .is_some_and(|r| now.saturating_duration_since(r.at) < MAX_AGE)
+    }
+
+    /// The load of each `(pid, cpu_seconds)` of a read at `now`: the CPU time since the newest
+    /// reading at least [`MIN_INTERVAL`] old, over the time since it. A pid missing from that
+    /// reading (or one whose time went down: the pid was reused) counts with all its CPU time.
+    /// `None` without such a reading. The read becomes the last one unless it follows the last
+    /// one too closely.
+    pub fn loads(
+        &mut self,
+        now: Instant,
+        cpu: impl IntoIterator<Item = (u32, f64)>,
+    ) -> Option<Loads> {
+        let seconds: HashMap<u32, f64> = cpu.into_iter().collect();
+        let apart = |r: &Reading| now.saturating_duration_since(r.at) >= MIN_INTERVAL;
+        let base = [&self.last, &self.previous]
+            .into_iter()
+            .flatten()
+            .find(|r| apart(r));
+        let loads = base.map(|base| {
+            let interval = now.saturating_duration_since(base.at).as_secs_f64();
+            seconds
+                .iter()
+                .map(|(pid, &total)| {
+                    let then = base.seconds.get(pid).copied().unwrap_or(0.0);
+                    let used = if total < then { total } else { total - then };
+                    (*pid, (used / interval * 100.0).min(max_load()))
+                })
+                .collect()
+        });
+        if self.last.as_ref().is_none_or(apart) {
+            self.previous = self.last.replace(Reading { at: now, seconds });
+        }
+        loads
+    }
+}
+
+/// The highest load there is: every logical core busy, in percent of one core.
+pub(crate) fn max_load() -> f64 {
+    static CORES: OnceLock<u32> = OnceLock::new();
+    let cores = *CORES.get_or_init(|| {
+        std::thread::available_parallelism()
+            .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX))
+    });
+    f64::from(cores) * 100.0
+}
 
 /// The process table and when it was read, with the PSS (kilobytes) of the processes a list
 /// asked for since then (`None`: the process's PSS cannot be read).
 #[derive(Default)]
 pub(crate) struct Cache {
     read: Option<(Instant, Option<Table>)>,
+    /// The loads of the current table; `None` before there is a reading to compare with.
+    loads: Option<Loads>,
+    /// The CPU times the loads are computed against, also those of the other table reads.
+    pub cpu: CpuRecord,
     pss: HashMap<u32, Option<u64>>,
 }
 
 impl Cache {
     /// The table, read again when it is older than [`MAX_AGE`] at `now`. `None` where it cannot
     /// be read; that answer is cached as well, so a missing `ps` is not retried at every list.
-    /// A new table drops the PSS values of the old one.
+    /// A new table drops the PSS values of the old one and goes into [`Cache::cpu`].
     pub fn table(&mut self, now: Instant, read: impl FnOnce() -> Option<Table>) -> Option<&Table> {
         let fresh =
             matches!(&self.read, Some((at, _)) if now.saturating_duration_since(*at) < MAX_AGE);
         if !fresh {
             self.read = Some((now, read()));
             self.pss.clear();
+            let table = self.read.as_ref().and_then(|(_, t)| t.as_ref());
+            self.loads = table.and_then(|t| self.cpu.loads(now, cpu_times(t)));
         }
         self.current()
     }
@@ -58,6 +140,12 @@ impl Cache {
     /// The table last read, without reading it again.
     pub fn current(&self) -> Option<&Table> {
         self.read.as_ref().and_then(|(_, t)| t.as_ref())
+    }
+
+    /// The CPU load of `root` and its descendants in the current table; `None` without a table,
+    /// a reading to compare it with or `root` in it.
+    pub fn tree_cpu(&self, root: u32) -> Option<u32> {
+        tree_cpu(self.current()?, self.loads.as_ref()?, root)
     }
 
     /// The memory of `root` and its descendants in the current table: the sum of PSS, `pss`
@@ -129,10 +217,7 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
                     let memory = pid.and_then(|pid| cache.tree_memory(pid, read_pss));
                     info.memory_bytes = memory.map(|(bytes, _)| bytes);
                     info.memory_kind = memory.map(|(_, kind)| kind);
-                    info.cpu_percent = cache
-                        .current()
-                        .zip(pid)
-                        .and_then(|(t, pid)| tree_cpu(t, pid));
+                    info.cpu_percent = pid.and_then(|pid| cache.tree_cpu(pid));
                     info.listening_ports = ports
                         .as_ref()
                         .zip(pid)
@@ -154,12 +239,67 @@ pub(crate) fn read_table() -> Option<Table> {
         return None;
     }
     let out = gui_path::command("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss=,%cpu="])
+        .args(["-A", "-o", "pid=,ppid=,rss=,time="])
         .output()
         .ok()?;
-    out.status
-        .success()
-        .then(|| parse(&String::from_utf8_lossy(&out.stdout)))
+    out.status.success().then(|| {
+        let mut table = parse(&String::from_utf8_lossy(&out.stdout));
+        for (pid, row) in &mut table {
+            row.cpu_seconds = read_cpu_seconds(*pid).unwrap_or(row.cpu_seconds);
+        }
+        table
+    })
+}
+
+/// The `(pid, cpu_seconds)` of a table.
+fn cpu_times(table: &Table) -> impl Iterator<Item = (u32, f64)> {
+    table.iter().map(|(pid, row)| (*pid, row.cpu_seconds))
+}
+
+/// The CPU time of `pid` from `/proc` on Linux; `None` elsewhere and where it cannot be read.
+pub(crate) fn read_cpu_seconds(pid: u32) -> Option<f64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    cpu_seconds_in(Path::new("/proc"), pid, clock_ticks())
+}
+
+/// `utime + stime` of `<proc>/<pid>/stat` in seconds. The fields are counted behind the command
+/// name, which may hold spaces and parentheses.
+pub(crate) fn cpu_seconds_in(proc: &Path, pid: u32, ticks: f64) -> Option<f64> {
+    let text = std::fs::read_to_string(proc.join(pid.to_string()).join("stat")).ok()?;
+    let mut f = text.rsplit_once(')')?.1.split_whitespace().skip(11);
+    let utime: u32 = f.next()?.parse().ok()?;
+    let stime: u32 = f.next()?.parse().ok()?;
+    Some((f64::from(utime) + f64::from(stime)) / ticks)
+}
+
+/// The clock ticks per second of `/proc` (`getconf CLK_TCK`), asked once; 100 where that fails.
+fn clock_ticks() -> f64 {
+    static TICKS: OnceLock<f64> = OnceLock::new();
+    *TICKS.get_or_init(|| {
+        gui_path::command("getconf")
+            .arg("CLK_TCK")
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8_lossy(&out.stdout).trim().parse().ok())
+            .filter(|t: &f64| *t > 0.0)
+            .unwrap_or(100.0)
+    })
+}
+
+/// The `time` of `ps`, `[[dd-]hh:]mm:ss[.cc]` (macOS gives hundredths, minutes past 59), in
+/// seconds.
+pub(crate) fn parse_time(text: &str) -> Option<f64> {
+    let (days, clock) = match text.split_once('-') {
+        Some((days, clock)) => (days.parse::<u32>().ok()?, clock),
+        None => (0, text),
+    };
+    let clock = clock.split(':').try_fold(0.0, |total, part| {
+        let value = part.replace(',', ".").parse::<f64>().ok()?;
+        (value.is_finite() && value >= 0.0).then_some(total * 60.0 + value)
+    })?;
+    Some(f64::from(days) * 86_400.0 + clock)
 }
 
 /// The PSS of `pid` in kilobytes on Linux; `None` elsewhere and where it cannot be read.
@@ -182,7 +322,7 @@ pub(crate) fn pss_in(proc: &Path, pid: u32) -> Option<u64> {
     })
 }
 
-/// Parses `pid ppid rss %cpu` lines (rss in kilobytes, `%cpu` with a point or a comma);
+/// Parses `pid ppid rss time` lines (rss in kilobytes, `time` as [`parse_time`] reads it);
 /// lines that do not fit are skipped.
 pub(crate) fn parse(text: &str) -> Table {
     text.lines()
@@ -191,16 +331,25 @@ pub(crate) fn parse(text: &str) -> Table {
             let pid = f.next()?.parse::<u32>().ok()?;
             let ppid = f.next()?.parse::<u32>().ok()?;
             let rss_kb = f.next()?.parse::<u64>().ok()?;
-            let cpu = f.next()?.replace(',', ".").parse::<f64>().ok()?;
-            (cpu.is_finite() && cpu >= 0.0).then_some((pid, Proc { ppid, rss_kb, cpu }))
+            let cpu_seconds = parse_time(f.next()?)?;
+            let row = Proc {
+                ppid,
+                rss_kb,
+                cpu_seconds,
+            };
+            Some((pid, row))
         })
         .collect()
 }
 
-/// The CPU load of `root` and all its descendants in percent of one core, rounded; `None` when
-/// `root` is not in the table.
-pub(crate) fn tree_cpu(table: &Table, root: u32) -> Option<u32> {
-    let total: f64 = tree(table, root)?.iter().map(|pid| table[pid].cpu).sum();
+/// The CPU load of `root` and all its descendants in percent of one core, rounded and at most
+/// [`max_load`]; `None` when `root` is not in the table.
+pub(crate) fn tree_cpu(table: &Table, loads: &Loads, root: u32) -> Option<u32> {
+    let total: f64 = tree(table, root)?
+        .iter()
+        .filter_map(|pid| loads.get(pid))
+        .sum();
+    let total = total.min(max_load());
     // Saturating float-to-int cast; the sum is finite and not negative.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Some(total.round() as u32)
@@ -231,7 +380,7 @@ pub(crate) fn tree(table: &Table, root: u32) -> Option<Vec<u32>> {
 mod tests {
     use super::*;
 
-    const PS: &str = "    1     0  1000  0.0\n  10     1   200  1.5\n  11    10   300 40.2\n  12    11    50  0,4\n  20     1   999 99.0\nbad line\n  30     1   100\n";
+    const PS: &str = "    1     0  1000  0:00\n  10     1   200  0:01.50\n  11    10   300 1:40.20\n  12    11    50  0:00,40\n  20     1   999 99:00.00\nbad line\n  30     1   100\n";
 
     /// A cache holding the table of `ps`.
     fn cache(ps: &str) -> Cache {
@@ -258,27 +407,118 @@ mod tests {
         assert_eq!(Cache::default().tree_memory(10, NO_PSS), None);
     }
 
-    #[test]
-    fn sums_the_cpu_of_the_child_and_its_descendants_only() {
-        let t = parse(PS);
-        assert_eq!(t[&12].cpu, 0.4);
-        assert_eq!(tree_cpu(&t, 10), Some(42));
-        assert_eq!(tree_cpu(&t, 12), Some(0));
-        assert_eq!(tree_cpu(&t, 20), Some(99));
-        assert_eq!(tree_cpu(&t, 99), None);
+    /// The loads of two reads of `(pid, cpu_seconds)`, `secs` apart.
+    fn loads(then: &[(u32, f64)], now: &[(u32, f64)], secs: u64) -> Loads {
+        let mut record = CpuRecord::default();
+        let start = Instant::now();
+        assert!(record.loads(start, then.iter().copied()).is_none());
+        let later = start + Duration::from_secs(secs);
+        record.loads(later, now.iter().copied()).unwrap()
     }
 
     #[test]
-    fn a_row_without_a_valid_cpu_is_skipped() {
-        let t = parse("1 0 10 abc\n2 0 10 -1.0\n3 0 10 NaN\n4 0 10 0.0\n");
+    fn a_new_process_counts_its_cpu_time_over_the_interval() {
+        // It has just started: a lifetime `%cpu` would be far above 100.
+        let l = loads(&[(1, 0.0)], &[(1, 0.0), (2, 0.1)], 30);
+        assert!((l[&2] - 1.0 / 3.0).abs() < 1e-9, "{l:?}");
+    }
+
+    #[test]
+    fn the_load_is_the_cpu_time_between_the_reads() {
+        let l = loads(&[(1, 100.0), (2, 50.0)], &[(1, 105.0), (2, 0.5)], 10);
+        assert!((l[&1] - 50.0).abs() < 1e-9, "{l:?}");
+        assert!((l[&2] - 5.0).abs() < 1e-9, "a reused pid: {l:?}");
+    }
+
+    #[test]
+    fn reads_too_close_together_compare_with_an_older_one() {
+        let mut record = CpuRecord::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        record.loads(at(0), [(1, 0.0)]);
+        assert!(record.loads(at(1), [(1, 0.01)]).is_none());
+        let second = record.loads(at(1_000), [(1, 0.5)]).unwrap();
+        assert!((second[&1] - 50.0).abs() < 1e-9, "{second:?}");
+        // 1 ms later: still against the first reading, not the one just taken.
+        let third = record.loads(at(1_001), [(1, 0.5)]).unwrap();
+        assert!((third[&1] - 0.5 / 1.001 * 100.0).abs() < 1e-9, "{third:?}");
+    }
+
+    #[test]
+    fn sums_the_cpu_of_the_child_and_its_descendants_only() {
+        let t = parse(PS);
+        assert!((t[&12].cpu_seconds - 0.4).abs() < 1e-9);
+        let l = Loads::from([(10, 1.5), (11, 40.2), (12, 0.4), (20, 99.0)]);
+        assert_eq!(tree_cpu(&t, &l, 10), Some(42));
+        assert_eq!(tree_cpu(&t, &l, 12), Some(0));
+        assert_eq!(tree_cpu(&t, &l, 20), Some(99));
+        assert_eq!(tree_cpu(&t, &l, 99), None);
+    }
+
+    #[test]
+    fn a_tree_of_new_short_processes_reads_their_cpu_time_only() {
+        let ps: String = (2..22).map(|pid| format!("{pid} 1 10 0:00.50\n")).collect();
+        let t = parse(&format!("1 0 10 0:00\n{ps}"));
+        let now: Vec<(u32, f64)> = cpu_times(&t).collect();
+        let l = loads(&[(1, 0.0)], &now, 30);
+        // 10 s of CPU in 30 s.
+        let got = tree_cpu(&t, &l, 1).unwrap();
+        assert_eq!(got, 33);
+        assert!(f64::from(got) <= max_load());
+    }
+
+    #[test]
+    fn a_tree_is_clamped_to_all_cores() {
+        let t = parse("1 0 10 0:00\n2 1 10 0:00\n");
+        let l = Loads::from([(1, max_load()), (2, max_load())]);
+        let got = tree_cpu(&t, &l, 1).unwrap();
+        assert!((f64::from(got) - max_load()).abs() < 1e-9, "{got}");
+    }
+
+    #[test]
+    fn the_first_table_has_no_cpu_value() {
+        let mut c = Cache::default();
+        let start = Instant::now();
+        c.table(start, || Some(parse(PS)));
+        assert_eq!(c.tree_cpu(10), None);
+        c.table(start + MAX_AGE, || Some(parse(PS)));
+        assert_eq!(c.tree_cpu(10), Some(0));
+    }
+
+    #[test]
+    fn parses_the_time_of_ps() {
+        let near = |text, want: f64| (parse_time(text).unwrap() - want).abs() < 1e-9;
+        assert!(near("0:01.50", 1.5));
+        assert!(near("123:45.67", 123.0 * 60.0 + 45.67));
+        assert!(near("1-02:03:04", 93_784.0));
+        for bad in ["abc", "-1.0", "NaN"] {
+            assert_eq!(parse_time(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_the_cpu_time_of_stat_behind_the_command_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("7")).unwrap();
+        let stat = "7 (a) b) S 1 7 7 0 -1 0 0 0 0 0 150 50 0 0 20 0 1 0 100\n";
+        std::fs::write(dir.path().join("7/stat"), stat).unwrap();
+        let got = cpu_seconds_in(dir.path(), 7, 100.0).unwrap();
+        assert!((got - 2.0).abs() < 1e-9, "{got}");
+        assert_eq!(cpu_seconds_in(dir.path(), 8, 100.0), None);
+    }
+
+    #[test]
+    fn a_row_without_a_valid_cpu_time_is_skipped() {
+        let t = parse("1 0 10 abc\n2 0 10 -1.0\n3 0 10 NaN\n4 0 10 0:00\n");
         assert_eq!(t.keys().copied().collect::<Vec<_>>(), vec![4]);
     }
 
     #[test]
     fn a_cycle_is_counted_once() {
-        let mut c = cache("1 2 10 1.0\n2 1 20 2.0\n");
+        let mut c = cache("1 2 10 0:00\n2 1 20 0:00\n");
         assert_eq!(c.tree_memory(1, NO_PSS), Some((30 * 1024, MemoryKind::Rss)));
-        assert_eq!(tree_cpu(c.current().unwrap(), 1), Some(3));
+        let l = Loads::from([(1, 1.0), (2, 2.0)]);
+        assert_eq!(tree_cpu(c.current().unwrap(), &l, 1), Some(3));
     }
 
     /// A fake `/proc` with a `smaps_rollup` for each `(pid, pss kilobytes)`.
@@ -320,7 +560,8 @@ mod tests {
         let mut c = Cache::default();
         let mut reads = 0;
         for secs in [0, 10, 31] {
-            c.table(start + Duration::from_secs(secs), || Some(parse(PS)));
+            let now = start + Duration::from_secs(secs);
+            c.table(now, || Some(parse(PS)));
             c.tree_memory(12, |_| {
                 reads += 1;
                 Some(1)
@@ -365,6 +606,8 @@ mod tests {
             MemoryKind::Rss
         };
         assert_eq!(kind, want);
-        assert!(tree_cpu(cache.current().unwrap(), std::process::id()).is_some());
+        if cfg!(target_os = "linux") {
+            assert!(read_cpu_seconds(std::process::id()).is_some());
+        }
     }
 }

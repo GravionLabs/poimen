@@ -582,8 +582,8 @@ pub struct Terminal {
     /// value. Absent from older servers, which read it as `rss`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_kind: Option<MemoryKind>,
-    /// The CPU load of the child of the terminal's host and its descendants in percent of one core, summed over the tree and rounded (#1607): `%cpu` of the
-    /// same `ps` table as `memory_bytes`, only in `terminal.list`, read at most every 30 s. Absent where it cannot be read (Windows, an exited terminal, an older server).
+    /// The CPU load of the child of the terminal's host and its descendants in percent of one core, summed over the tree and rounded (#1607): the CPU time
+    /// used between two reads of the process table divided by the time between them, at most the logical cores times 100. Only in `terminal.list`, read at most every 30 s. Absent before an earlier read and where it cannot be read (Windows, an exited terminal, an older server).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_percent: Option<u32>,
     /// The TCP ports the child of the terminal's host and its descendants listen on, sorted

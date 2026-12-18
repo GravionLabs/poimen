@@ -1,6 +1,21 @@
 use super::*;
 use crate::processes::parse;
 
+/// A fake table: the number behind the RSS is the load of the row in these tests.
+fn table(ps: &str) -> (HashMap<u32, Row>, Loads) {
+    let rows = parse(ps);
+    let loads = rows
+        .iter()
+        .map(|(pid, row)| (*pid, row.proc.cpu_seconds))
+        .collect();
+    (rows, loads)
+}
+
+fn record(s: &mut Sampler, at_ms: u64, roots: &[(String, u32)], ps: &str) {
+    let (rows, loads) = table(ps);
+    s.record(at_ms, roots, &rows, &loads, NO_PSS);
+}
+
 /// A fake process table: terminal `a` has the child 10 with 11 and 12 below it, terminal `b`
 /// the child 20.
 const PS: &str = "    1     0  1000  0.0 init\n   10     1   200  1.5 zsh\n   11    10   300 40.0 node\n   12    11    50  0.5 rg\n   13    10    80  2.0 git\n   20     1   999 99.0 vim\n";
@@ -25,14 +40,14 @@ fn round(
         return false;
     }
     *reads += 1;
-    sampler.record(at_ms, roots, &parse(ps), NO_PSS);
+    record(sampler, at_ms, roots, ps);
     true
 }
 
 #[test]
 fn a_sample_sums_the_tree_of_each_terminal() {
     let mut s = Sampler::default();
-    s.record(1_000, &roots(), &parse(PS), NO_PSS);
+    record(&mut s, 1_000, &roots(), PS);
     let a = s.result("a");
     assert_eq!(a.samples.len(), 1);
     let sample = &a.samples[0];
@@ -48,7 +63,10 @@ fn a_sample_sums_the_tree_of_each_terminal() {
 #[test]
 fn pss_counts_where_it_is_read() {
     let mut s = Sampler::default();
-    s.record(0, &roots(), &parse(PS), |pid| (pid == 11).then_some(4096));
+    let (rows, loads) = table(PS);
+    s.record(0, &roots(), &rows, &loads, |pid| {
+        (pid == 11).then_some(4096)
+    });
     let sample = &s.result("a").samples[0];
     assert_eq!(sample.memory_kind, MemoryKind::Pss);
     assert_eq!(sample.memory_bytes, 4096 + (200 + 50 + 80) * 1024);
@@ -58,7 +76,7 @@ fn pss_counts_where_it_is_read() {
 fn the_ring_keeps_the_last_capacity_samples() {
     let mut s = Sampler::default();
     for i in 0..(CAPACITY as u64 + 5) {
-        s.record(i * 10_000, &roots(), &parse(PS), NO_PSS);
+        record(&mut s, i * 10_000, &roots(), PS);
     }
     let samples = s.result("a").samples;
     assert_eq!(samples.len(), CAPACITY);
@@ -71,9 +89,9 @@ fn the_memory_peak_stays_with_its_time_and_three_largest_processes() {
     let mut s = Sampler::default();
     let high = "   10     1   200  1.0 zsh\n   11    10  9000  1.0 node\n   12    11   700  1.0 rg\n   13    10   100  1.0 git\n   14    10    10  1.0 cat\n";
     let low = "   10     1   200  1.0 zsh\n   11    10   300  1.0 node\n";
-    s.record(1_000, &roots(), &parse(low), NO_PSS);
-    s.record(2_000, &roots(), &parse(high), NO_PSS);
-    s.record(3_000, &roots(), &parse(low), NO_PSS);
+    record(&mut s, 1_000, &roots(), low);
+    record(&mut s, 2_000, &roots(), high);
+    record(&mut s, 3_000, &roots(), low);
     let peak = s.result("a").memory_peak.unwrap();
     assert_eq!(peak.sample.at_ms, 2_000);
     assert_eq!(
@@ -83,7 +101,7 @@ fn the_memory_peak_stays_with_its_time_and_three_largest_processes() {
     let pids: Vec<u32> = peak.processes.iter().map(|p| p.pid).collect();
     assert_eq!(pids, vec![11, 12, 10]);
     // An equal height later is the last peak.
-    s.record(4_000, &roots(), &parse(high), NO_PSS);
+    record(&mut s, 4_000, &roots(), high);
     assert_eq!(s.result("a").memory_peak.unwrap().sample.at_ms, 4_000);
 }
 
@@ -92,8 +110,8 @@ fn the_cpu_peak_is_kept_apart_from_the_memory_peak() {
     let mut s = Sampler::default();
     let busy = "   10     1   100 80.0 zsh\n   11    10   100  5.0 node\n   12    10   100 50.0 cargo\n   13    10   100  1.0 rg\n";
     let big = "   10     1  5000  0.0 zsh\n";
-    s.record(1_000, &roots(), &parse(busy), NO_PSS);
-    s.record(2_000, &roots(), &parse(big), NO_PSS);
+    record(&mut s, 1_000, &roots(), busy);
+    record(&mut s, 2_000, &roots(), big);
     let a = s.result("a");
     let cpu = a.cpu_peak.unwrap();
     assert_eq!(cpu.sample.at_ms, 1_000);
@@ -138,16 +156,27 @@ fn an_idle_terminal_gets_no_sample_while_another_one_is_sampled() {
 #[test]
 fn a_child_missing_from_the_table_records_nothing() {
     let mut s = Sampler::default();
-    s.record(0, &[("a".into(), 77)], &parse(PS), NO_PSS);
+    record(&mut s, 0, &[("a".into(), 77)], PS);
     assert!(s.result("a").samples.is_empty());
 }
 
 #[test]
 fn the_history_of_a_closed_terminal_is_dropped() {
     let mut s = Sampler::default();
-    s.record(0, &roots(), &parse(PS), NO_PSS);
+    record(&mut s, 0, &roots(), PS);
     let known: HashSet<&str> = ["b"].into();
     assert!(s.keep_running(&[("b".into(), 20)], &known));
     assert!(s.result("a").samples.is_empty());
     assert_eq!(s.result("b").samples.len(), 1);
+}
+
+#[test]
+fn the_cpu_of_a_sample_is_at_most_all_cores() {
+    let mut s = Sampler::default();
+    let (rows, _) = table(PS);
+    let loads = rows.keys().map(|pid| (*pid, max_load())).collect();
+    s.record(0, &roots(), &rows, &loads, NO_PSS);
+    let a = s.result("a");
+    assert!(a.samples[0].cpu_percent <= max_load());
+    assert!(a.cpu_peak.unwrap().sample.cpu_percent <= max_load());
 }

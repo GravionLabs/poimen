@@ -32,8 +32,8 @@ pub struct TerminalProcess {
     pub command: String,
     pub memory_bytes: u64,
     pub memory_kind: MemoryKind,
-    /// Percent of one core, as `ps` `%cpu` gives it (procps: the average over the process's
-    /// lifetime; macOS: a decayed recent load).
+    /// Percent of one core: the CPU time used between two reads of the process table divided by
+    /// the time between them.
     pub cpu_percent: f64,
 }
 
