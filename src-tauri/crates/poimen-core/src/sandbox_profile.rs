@@ -1,6 +1,8 @@
 //! Sandbox profiles (ADR 0044): their names, the user's settings (`sandbox` in `config.json`) and
 //! which profile a start gets.
 
+use crate::sandbox_hosts::valid_host;
+
 /// What an agent process may do, ordered from the loosest to the strictest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,17 +51,6 @@ pub struct Settings {
     pub hosts: Vec<String>,
 }
 
-/// A host name, or `*.` and a host name; it goes into a command line and the allowlist.
-fn is_host(host: &str) -> bool {
-    let name = host.strip_prefix("*.").unwrap_or(host);
-    name.contains('.')
-        && !name.starts_with(['.', '-'])
-        && !name.ends_with('.')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-}
-
 /// The settings of the user config; invalid parts warn and keep the default.
 pub fn parse(config: &serde_json::Value, warnings: &mut Vec<String>) -> Settings {
     let mut out = Settings::default();
@@ -85,8 +76,8 @@ pub fn parse(config: &serde_json::Value, warnings: &mut Vec<String>) -> Settings
         }
     };
     for entry in hosts {
-        match entry.as_str().map(|h| h.trim().to_ascii_lowercase()) {
-            Some(host) if is_host(&host) => {
+        match entry.as_str().and_then(|h| valid_host(h).ok()) {
+            Some(host) => {
                 if !out.hosts.contains(&host) {
                     out.hosts.push(host);
                 }
@@ -141,7 +132,7 @@ fn run_args(profile: Profile, harness: &str, hosts: &[String]) -> Vec<String> {
         format!("--harness={harness}"),
     ];
     if profile == Profile::Worktree {
-        let hosts = hosts.iter().filter(|h| is_host(h));
+        let hosts = hosts.iter().filter_map(|h| valid_host(h).ok());
         args.extend(hosts.map(|h| format!("--allow-host={h}")));
     }
     args.push("--".into());

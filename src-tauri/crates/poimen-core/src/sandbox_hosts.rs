@@ -5,43 +5,68 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::settings::{config_path, save_with, set_path_text};
+use crate::settings::{save_with, set_path_text};
 
-/// `host` as it goes into the user's list: a plain host name or address, never a pattern.
-pub fn valid_host(host: &str) -> Result<String, String> {
-    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    let name = host
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c));
-    if host.is_empty() || host.len() > 253 || !name {
-        return Err(format!("not a host name: {host:?}"));
+/// One entry of `sandbox.hosts` in the form it is stored and matched: a host name or `*.domain`,
+/// each optionally with `:port`. A name has two labels or more (`srt` refuses its whole settings
+/// over a dotless one) and is neither an IP address nor under `localhost`.
+///
+/// The only reader of the rules in Rust. `hostEntry` in `scripts/srt/denials.mjs` repeats them;
+/// `scripts/srt/host-entries.json` is the table of both.
+pub fn valid_host(entry: &str) -> Result<String, String> {
+    canonical(entry).ok_or_else(|| format!("not a host name: {entry:?}"))
+}
+
+fn canonical(entry: &str) -> Option<String> {
+    let entry = entry.trim().to_ascii_lowercase();
+    let (host, port) = match entry.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (entry.as_str(), None),
+    };
+    if let Some(port) = port {
+        let digits = port.bytes().all(|b| b.is_ascii_digit()) && !port.starts_with('0');
+        if !digits || port.parse::<u16>().is_err() {
+            return None;
+        }
     }
-    Ok(host)
+    let host = host.strip_suffix('.').unwrap_or(host);
+    let name = host.strip_prefix("*.").unwrap_or(host);
+    let label = |l: &str| {
+        (1..=63).contains(&l.len())
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    let last = name.rsplit('.').next()?;
+    // A last label that is a number makes the whole an IPv4 address to a resolver.
+    let number = last.bytes().all(|b| b.is_ascii_digit())
+        || last
+            .strip_prefix("0x")
+            .is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    let valid = name.len() <= 253
+        && name.contains('.')
+        && name.split('.').all(label)
+        && !number
+        && last != "localhost";
+    valid.then(|| match port {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
 }
 
-/// The user's own hosts of the config file under `home`; a missing or invalid file gives none.
-pub fn user_hosts(home: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(config_path(home)).unwrap_or_default();
-    serde_json::from_str::<Value>(&text).map_or_else(|_| Vec::new(), |root| hosts_of(&root))
-}
-
-fn hosts_of(root: &Value) -> Vec<String> {
-    let list = root.pointer("/sandbox/hosts").and_then(Value::as_array);
-    let strings = list.into_iter().flatten().filter_map(Value::as_str);
-    strings.map(str::to_owned).collect()
-}
-
-/// Adds `host` to the user's list, keeping the rest of the file.
+/// Adds `host` to the user's list, keeping the rest of the file and of the list.
 pub fn add_user_host(home: &Path, host: &str) -> Result<(), String> {
     let host = valid_host(host)?;
     save_with(home, |text| {
         let root: Value = serde_json::from_str(text)
             .map_err(|e| format!("config.json is not valid JSON: {e}"))?;
-        let mut hosts = hosts_of(&root);
-        if hosts.contains(&host) {
+        let list = root.pointer("/sandbox/hosts").and_then(Value::as_array);
+        let mut hosts = list.cloned().unwrap_or_default();
+        let same = |v: &Value| v.as_str().and_then(canonical).as_ref() == Some(&host);
+        if hosts.iter().any(same) {
             return Ok(text.to_owned());
         }
-        hosts.push(host.clone());
+        hosts.push(Value::from(host.as_str()));
         let list = serde_json::to_string(&hosts).map_err(|e| e.to_string())?;
         set_path_text(text, &["sandbox", "hosts"], &list)
     })
@@ -50,26 +75,44 @@ pub fn add_user_host(home: &Path, host: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sandbox_profile::settings_of_home;
+    use crate::settings::config_path;
     use crate::test_dir::TestDir;
 
-    #[test]
-    fn a_pattern_is_not_a_host_of_the_user() {
-        for bad in ["*", "*.com", "a b", "", "https://x.com", "x.com/y"] {
-            assert!(valid_host(bad).is_err(), "{bad}");
-        }
-        assert_eq!(valid_host(" Git.Corp. ").unwrap(), "git.corp");
+    #[derive(serde::Deserialize)]
+    struct Table {
+        valid: Vec<(String, String)>,
+        invalid: Vec<String>,
     }
 
     #[test]
-    fn an_added_host_is_in_the_list_once_and_other_keys_stay() {
+    fn the_shared_table_of_entries() {
+        let text = include_str!("../../../../scripts/srt/host-entries.json");
+        let table: Table = serde_json::from_str(text).unwrap();
+        for (entry, canonical) in table.valid {
+            assert_eq!(valid_host(&entry), Ok(canonical), "{entry}");
+        }
+        for entry in table.invalid {
+            assert!(valid_host(&entry).is_err(), "{entry}");
+        }
+    }
+
+    #[test]
+    fn an_added_host_is_read_by_the_settings_once_and_the_rest_stays() {
         let home = TestDir::new("poimen-sandbox-hosts-");
-        assert!(user_hosts(&home).is_empty());
         std::fs::create_dir_all(config_path(&home).parent().unwrap()).unwrap();
-        std::fs::write(config_path(&home), r#"{"github":{"hosts":["g"]}}"#).unwrap();
-        add_user_host(&home, "git.corp").unwrap();
-        add_user_host(&home, "git.corp").unwrap();
-        assert_eq!(user_hosts(&home), ["git.corp"]);
+        let config = r#"{"github":{"hosts":["g"]},"sandbox":{"hosts":["nodot"]}}"#;
+        std::fs::write(config_path(&home), config).unwrap();
+        add_user_host(&home, "Git.Corp.example.").unwrap();
+        add_user_host(&home, "git.corp.example").unwrap();
+        add_user_host(&home, "git.corp.example:8443").unwrap();
+        let read = settings_of_home(Some(&home)).hosts;
+        assert_eq!(read, ["git.corp.example", "git.corp.example:8443"]);
         let text = std::fs::read_to_string(config_path(&home)).unwrap();
         assert!(text.contains(r#""github":{"hosts":["g"]}"#), "{text}");
+        assert!(
+            text.contains(r#"["nodot","git.corp.example","git.corp.example:8443"]"#),
+            "{text}"
+        );
     }
 }

@@ -194,14 +194,19 @@ pub fn set_sandbox_text(text: &str, profile: &str, hosts: &[String]) -> Result<S
 /// Writes only `sandbox` (ADR 0044); an unknown profile or an invalid host is refused.
 #[tauri::command]
 pub fn set_sandbox(profile: String, hosts: Vec<String>) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    save_sandbox(&home, &profile, &hosts)
+}
+
+/// Writes `sandbox` below `home`, like `save_theme`.
+pub fn save_sandbox(home: &Path, profile: &str, hosts: &[String]) -> Result<(), String> {
     let mut warnings = Vec::new();
     let config = serde_json::json!({"sandbox": {"profile": profile, "hosts": hosts}});
     let checked = poimen_core::sandbox_profile::parse(&config, &mut warnings);
     if let Some(warning) = warnings.into_iter().next() {
         return Err(warning);
     }
-    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
-    poimen_core::settings::save_with(&home, |text| {
+    poimen_core::settings::save_with(home, |text| {
         set_sandbox_text(text, checked.profile.name(), &checked.hosts)
     })
 }
@@ -453,5 +458,19 @@ mod tests {
         assert_eq!(p.invalid.len(), 1);
         assert_eq!(p.invalid[0].path, "terminalHistory.perTerminalMiB");
         assert!(!after.contains_key("terminalHistory"));
+    }
+
+    #[test]
+    fn an_allowed_host_is_still_allowed_after_the_settings_are_saved() {
+        use poimen_core::sandbox_profile::settings_of_home;
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        poimen_core::settings::save_with(home, |_| Ok("{}".into())).unwrap();
+        poimen_core::sandbox_hosts::add_user_host(home, "Git.Example.com.").unwrap();
+        poimen_core::sandbox_hosts::add_user_host(home, "git.example.com:8443").unwrap();
+        let shown = settings_of_home(Some(home)).hosts;
+        save_sandbox(home, "worktree", &shown).unwrap();
+        let saved = settings_of_home(Some(home)).hosts;
+        assert_eq!(saved, ["git.example.com", "git.example.com:8443"]);
     }
 }

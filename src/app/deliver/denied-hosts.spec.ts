@@ -4,7 +4,8 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../core/tauri.mock";
 import type { Terminal } from "../core/snapshot";
-import { DeniedHosts, deniedOf } from "./denied-hosts";
+import table from "../../../scripts/srt/host-entries.json";
+import { DeniedHosts, canBeAllowed, deniedOf } from "./denied-hosts";
 import { Deliver } from "./deliver";
 import { parseStatus } from "./deliver-status";
 import { eventRows } from "./run-wire";
@@ -57,6 +58,29 @@ describe("DeniedHosts", () => {
     const { el, all } = await render();
     expect(el.querySelectorAll("li")).toHaveLength(2);
     expect(all("allow-host")).toHaveLength(1);
+  });
+
+  it("does not offer to allow a host the list would refuse", async () => {
+    const refused = ["127.0.0.1", "::1", "localhost", "nexus"];
+    const fixture = TestBed.createComponent(DeniedHosts);
+    fixture.componentInstance.events = eventRows(
+      refused.map((host) => ({
+        type: "sandbox.denied",
+        denied: { host, port: 443, profile: "worktree" },
+      })),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('[data-testid="not-allowable"]')).toHaveLength(refused.length);
+    expect(el.querySelector('[data-testid="allow-host"]')).toBeNull();
+  });
+
+  it("judges a plain host as the shared table of entries does", () => {
+    for (const [entry, canonical] of table.valid) {
+      if (entry === canonical && !/[*:]/.test(entry!)) expect(canBeAllowed(entry!)).toBe(true);
+    }
+    for (const entry of table.invalid) expect(canBeAllowed(entry), entry).toBe(false);
   });
 
   it("adds the host on the machine of the run", async () => {

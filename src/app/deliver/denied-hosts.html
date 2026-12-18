@@ -5,6 +5,8 @@
         <span>{{ d.host }}:{{ d.port }} refused by the {{ d.profile }} sandbox</span>
         @if (allowed().has(d.host)) {
           <span class="hint" data-testid="allowed">Allowed</span>
+        } @else if (d.profile === "worktree" && !canBeAllowed(d.host)) {
+          <span class="hint" data-testid="not-allowable">Not a host name your list takes</span>
         } @else if (d.profile === "worktree") {
           <button
             type="button"

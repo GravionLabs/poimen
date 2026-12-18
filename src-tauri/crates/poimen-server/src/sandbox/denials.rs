@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use poimen_core::agent_events::RepoRef;
-use poimen_core::{git, notify, sandbox_hosts};
+use poimen_core::{git, notify};
 use poimen_protocol::files::utc_now;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -113,7 +113,7 @@ impl DenialFeed {
         let Ok(Line { denied, port }) = serde_json::from_slice(line) else {
             return;
         };
-        let Ok(host) = sandbox_hosts::valid_host(&denied) else {
+        let Some(host) = recordable(&denied) else {
             return;
         };
         if let Err(e) = self.log.denied(&host, port) {
@@ -127,6 +127,16 @@ impl DenialFeed {
         self.log.finish();
         let _ = std::fs::remove_file(&self.spec.file);
     }
+}
+
+/// A refused host as it is recorded. Unlike an entry of `sandbox.hosts` it may be anything a
+/// request can name: an address, `localhost`, a dotless name.
+fn recordable(host: &str) -> Option<String> {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let name = host
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b".-_:".contains(&b));
+    (name && !host.is_empty() && host.len() <= 253).then_some(host)
 }
 
 pub(super) struct DenialLog {

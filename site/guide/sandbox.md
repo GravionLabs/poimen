@@ -66,13 +66,13 @@ Add the hosts your work needs, for example a GitHub Enterprise Server or an Arti
 { "sandbox": { "hosts": ["git.example.com", "*.artifactory.example.com"] } }
 ```
 
-An entry is a host name; `*.example.com` covers the hosts below a domain (the button adds exactly the refused host). The list applies to `worktree`, not to `offline`.
+An entry is a host name with at least one dot; `*.example.com` covers the hosts below a domain (at least two labels, so not `*.com`), and `:port` (`git.example.com:8443`) limits an entry to that port. IP addresses, `localhost` and names with `_` are no entries, so **Allow this host** refuses them. The button adds exactly the refused host and is not offered for a host that is no entry. The list applies to `worktree`, not to `offline`. Earlier versions let the button add dotless names, IP addresses and names with `_`: such a host is refused again, and the next settings save removes it, because the list takes host names only (`srt` refuses all of its settings over a dotless one).
 
 ## Refused hosts
 
 When the sandbox refuses a host, you get a run named **Sandbox: …** with one event per host and port (the profile is part of it). The Runs view shows it with **Allow this host**, which adds the host to your list. The Flow tab of the pane shows the same list over the graph. The next request passes, without a restart of the agent.
 
-The refused hosts are reported by the `srt` of poimen: its proxy decides every request of the sandbox. A proxy of your own (`HTTPS_PROXY`) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself; to reach a local service, list its address (`127.0.0.1`), although tools skip the proxy for loopback addresses. An `srt` you installed with npm restricts the same, but reports no refused hosts.
+The refused hosts are reported by the `srt` of poimen: its proxy decides every request of the sandbox. A proxy of your own (`HTTPS_PROXY`) is used behind it, except for the hosts of `NO_PROXY`. A name never leads to your computer itself, and your list takes no address of a local service. An `srt` you installed with npm restricts the same, but reports no refused hosts.
 
 <Screenshot src="run-events-dark.png" light="run-events-light.png" alt="The Events tab of a run, listing each event with its time, task, step and result" caption="The events of a run (demo data, without a refused host)." />
 
