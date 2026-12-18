@@ -30,6 +30,7 @@ import { UiState } from "../core/ui-state";
 import { WorktreeRuleSetting } from "../core/worktree-rule-setting";
 import { MachinesPage } from "../machines-page/machines-page";
 import { AccountsEditor } from "./accounts-editor";
+import { SandboxSettingsSection } from "./sandbox-settings";
 import { DevicesSettings } from "./devices-settings";
 import { type IconUse, labelIconWarnings } from "./label-icon-warnings";
 import { NotificationsPage } from "./notifications-page";
@@ -49,6 +50,7 @@ export interface BackendTemplates {
   readonly cloudPoll: TemplateRef<unknown>;
   readonly hooks: TemplateRef<unknown>;
   readonly harnesses: TemplateRef<unknown>;
+  readonly sandbox: TemplateRef<unknown>;
   readonly models: TemplateRef<unknown>;
   readonly agentActions: TemplateRef<unknown>;
   readonly githubHosts: TemplateRef<unknown>;
@@ -204,6 +206,11 @@ export function backendPages(
       "Resume arguments",
     ]),
     block("models", "Models", "models", ["Harness"]),
+    block("sandbox", "Sandbox", "sandbox", [
+      "Default sandbox profile",
+      "Your own hosts",
+      "Experimental",
+    ]),
     {
       id: "options",
       items: [
@@ -335,6 +342,7 @@ export function backendPages(
   selector: "app-backend-settings",
   imports: [
     AccountsEditor,
+    SandboxSettingsSection,
     DevicesSettings,
     HxButton,
     HxField,
@@ -381,6 +389,8 @@ export class BackendSettings {
   private labelIconsTemplate!: TemplateRef<unknown>;
   @ViewChild("hookTable", { static: true })
   private hooksTemplate!: TemplateRef<unknown>;
+  @ViewChild("sandboxSettings", { static: true })
+  private sandboxTemplate!: TemplateRef<unknown>;
   @ViewChild("harnessTable", { static: true })
   private harnessesTemplate!: TemplateRef<unknown>;
   @ViewChild("modelTable", { static: true })
@@ -523,6 +533,7 @@ export class BackendSettings {
       cloudPoll: this.cloudPollTemplate,
       hooks: this.hooksTemplate,
       harnesses: this.harnessesTemplate,
+      sandbox: this.sandboxTemplate,
       models: this.modelsTemplate,
       githubHosts: this.githubHostsTemplate,
       labelIcons: this.labelIconsTemplate,

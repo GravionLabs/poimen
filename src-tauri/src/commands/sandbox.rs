@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use tauri::{Emitter, State};
 
+use poimen_core::sandbox_checks;
 use poimen_core::sandbox_runtime::{self, Setup};
 
 use crate::sandbox_install::{self, Status};
@@ -38,6 +39,31 @@ pub(crate) async fn sandbox_setup() -> Result<Status, String> {
             version_of: &|program| sandbox_runtime::run_version(program, &path),
         })?;
         Ok(Status::of(sandbox_runtime::find()))
+    })
+    .await
+}
+
+/// The sandbox checks of `poimen doctor` for this computer; none where there is no sandbox.
+#[tauri::command]
+pub(crate) async fn sandbox_checks() -> Result<Vec<sandbox_checks::Check>, String> {
+    blocking(|| {
+        let path = gui_path::child_path();
+        let run = |program: &std::path::Path, args: &[&str]| {
+            let mut command = poimen_core::gui_path::command(program);
+            command.args(args);
+            if !cfg!(windows) {
+                command.env("PATH", &path);
+            }
+            let output = command.output().map_err(|e| e.to_string())?;
+            match output.status.success() {
+                true => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
+                false => Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+            }
+        };
+        let data_dir = sandbox_runtime::data_dir();
+        let os = std::env::consts::OS;
+        let probe = sandbox_checks::probe(os, data_dir.as_deref(), &path, &run);
+        Ok(sandbox_checks::checks(&probe, true))
     })
     .await
 }

@@ -38,6 +38,10 @@
                 ]
               },
               "worktree": { "type": "boolean", "default": true },
+              "sandbox": {
+                "enum": ["none", "worktree", "offline"],
+                "description": "Sandbox profile of the agent (ADR 0044, experimental). In a project file it only makes the user's profile stricter."
+              },
               "branch": { "type": "string", "default": "{type}/{nr}-{slug}" },
               "cleanup": {
                 "oneOf": [

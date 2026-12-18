@@ -224,6 +224,8 @@ export interface Terminal extends SessionLink, Pausable {
   focused?: boolean;
   /** The machine of a remote terminal (#280). */
   machine?: string;
+  /** The sandbox profile the agent runs under (poimen backend, ADR 0044): `worktree` or `offline`. */
+  sandbox?: string;
   /** The account the agent was started with (poimen backend, ADR 0031, #1351). */
   account?: string;
 }
@@ -918,12 +920,7 @@ export const TRANSCRIPT_AGENTS_LABEL = HOOK_AGENTS.filter((a) => a.transcripts)
   .map((a) => a.name)
   .join(" and ");
 
-/**
- * Empty-state text of the Output panel and the Flow tab for `pane`; `subject` names the view
- * (`Subagent output`, `The flow`). `block` is why the pane's machine cannot be asked
- * (`machineBlock`); it comes first. It tells apart a pane without a known agent, a known agent
- * that has not reported its session yet, and a session whose transcript is not found yet.
- */
+/** Empty-state text of the Output panel and the Flow tab for `pane`; `subject` names the view (`Subagent output`, `The flow`). `block` is why the pane's machine cannot be asked (`machineBlock`); it comes first. It tells apart a pane without a known agent, a known agent that has not reported its session yet, and a session whose transcript is not found yet. */
 export function transcriptEmptyText(
   pane: Terminal | undefined,
   subject: string,

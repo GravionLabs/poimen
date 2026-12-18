@@ -668,3 +668,28 @@ fn stop_hook(env: &Env, id: &str) {
         .unwrap();
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn a_sandboxed_agent_shows_its_profile_and_is_never_hibernated() {
+    let env = Env::new("sandboxed", Some(ON));
+    let id = env.done_agent();
+    let report = |profile: Option<&str>| {
+        env.client
+            .request(
+                "terminal.report_sandbox",
+                serde_json::json!({"terminal_id": id, "profile": profile}),
+            )
+            .unwrap();
+    };
+    report(Some("worktree"));
+    assert_eq!(env.terminal(&id).sandbox.as_deref(), Some("worktree"));
+    assert!(env.state_text().contains(r#""sandboxed": true"#));
+
+    (env.sweep)(now_ms() + 31 * MINUTE_MS);
+    assert_eq!(env.terminal(&id).hibernated, None);
+
+    report(None);
+    assert_eq!(env.terminal(&id).sandbox, None);
+    (env.sweep)(now_ms() + 31 * MINUTE_MS);
+    assert!(env.terminal(&id).hibernated.is_some());
+}

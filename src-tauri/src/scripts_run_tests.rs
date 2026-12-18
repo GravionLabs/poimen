@@ -700,3 +700,37 @@ fn a_workflow_without_safe_outputs_and_an_agent_script_run_as_before() {
     let (argv, run) = ready(&f, Place::Project, request("plain.md"));
     assert_eq!((argv[0].as_str(), run), (RUNNER, None));
 }
+
+#[test]
+fn a_script_with_a_sandbox_key_runs_under_it_and_a_repository_script_never_loosens() {
+    let f = fixture("sandbox");
+    std::fs::create_dir_all(f.home.join(".config/poimen")).unwrap();
+    std::fs::write(
+        f.home.join(".config/poimen/config.json"),
+        r#"{"sandbox":{"profile":"worktree"}}"#,
+    )
+    .unwrap();
+    f.user("plain.md", "---\nsandbox: none\n---\nPrompt.\n");
+    let own = argv_of(f.prepare(Place::User, request("plain.md")));
+    assert_eq!(own[0], RUNNER, "the user's own script chooses");
+
+    f.project("plain.md", "---\nsandbox: none\n---\nPrompt.\n");
+    let Ok(Prepared::Ask(ask)) = f.prepare(Place::Project, request("plain.md")) else {
+        panic!("expected a question");
+    };
+    let trusted = Request {
+        trusted_hash: Some(ask.hash),
+        ..request("plain.md")
+    };
+    let argv = argv_of(f.prepare(Place::Project, trusted));
+    assert_eq!(
+        argv[4..8],
+        [
+            "sandbox-run",
+            "--profile=worktree",
+            "--harness=claude",
+            "--"
+        ]
+    );
+    assert_eq!(argv[8], RUNNER);
+}

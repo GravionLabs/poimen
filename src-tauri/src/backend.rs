@@ -359,7 +359,8 @@ pub trait Backend: Send + Sync {
         Err("this backend does not hold prompt drafts".into())
     }
     /// Starts the agent `kind` in the terminal; with `account` the harness's account directory
-    /// is set for the agent (ADR 0031, #1351).
+    /// is set for the agent (ADR 0031, #1351). `under` is the `sandbox-run` line in front of the
+    /// command, empty without a sandbox (ADR 0044).
     fn agent_start(
         &self,
         terminal_id: &str,
@@ -367,6 +368,7 @@ pub trait Backend: Send + Sync {
         name: Option<&str>,
         args: &[String],
         account: Option<&AccountChoice>,
+        under: &str,
     ) -> Result<(), String>;
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String>;
     fn agent_prompt(&self, target: &str, text: &str) -> PromptOutcome;

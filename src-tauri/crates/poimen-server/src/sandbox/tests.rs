@@ -68,6 +68,7 @@ impl Dirs {
                 socket: Path::new("/run/poimen/server.sock"),
                 events_dir: Some(&events),
                 write: &[],
+                hosts: &["artifactory.example.com".to_owned()],
             },
         )
     }
@@ -173,11 +174,27 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
                 "github.com", "api.github.com", "*.githubusercontent.com",
                 "registry.npmjs.org", "crates.io", "index.crates.io",
                 "static.crates.io", "api.nuget.org",
+                "artifactory.example.com",
             ],
             "deniedDomains": [],
             "allowAllUnixSockets": true,
         })
     );
+}
+
+#[test]
+fn the_users_hosts_are_reached_in_worktree_only() {
+    let dirs = Dirs::new();
+    let engine = dirs.engine("linux");
+    for (profile, listed) in [(Profile::Worktree, true), (Profile::Offline, false)] {
+        let settings = dirs.settings(&engine, profile, "repo");
+        let hosts = strings(&settings["network"]["allowedDomains"]);
+        assert_eq!(
+            hosts.contains(&"artifactory.example.com"),
+            listed,
+            "{profile:?}"
+        );
+    }
 }
 
 #[test]

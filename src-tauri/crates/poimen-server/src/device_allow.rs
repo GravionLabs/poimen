@@ -73,6 +73,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::AgentWrote { .. }
         | Event::TerminalRecordsChanged { .. }
         | Event::TerminalHibernatedChanged { .. }
+        | Event::TerminalSandboxChanged { .. }
         | Event::TerminalResumeFailed { .. }
         | Event::ScriptsChanged { .. }
         | Event::SafeOutputAdded { .. }

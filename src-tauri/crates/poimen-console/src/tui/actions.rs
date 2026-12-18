@@ -16,6 +16,7 @@ use poimen_core::github::{self, GhError, OpenIssue};
 use poimen_core::harness::{self, Harness};
 use poimen_core::layout::SplitDirection as CoreDirection;
 use poimen_core::project::{self, Entries, Entry};
+use poimen_core::sandbox_profile;
 use poimen_core::settings;
 use poimen_core::task_start;
 use poimen_core::tasks::{self, TaskModes};
@@ -339,6 +340,7 @@ pub fn prepare_task(
     let plan = task_start::plan(
         &resolved.modes,
         &harnesses,
+        &sandbox_profile::settings_of_home(home),
         Path::new(dir),
         &repo,
         issue,

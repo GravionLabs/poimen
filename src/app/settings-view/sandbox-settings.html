@@ -1,0 +1,57 @@
+<div>
+  <hx-tag severity="secondary">experimental</hx-tag>
+</div>
+@if (unavailable()) {
+  <hx-message severity="info" size="small">The sandbox is not available on Windows.</hx-message>
+}
+<hx-field
+  label="Default sandbox profile"
+  hint="What an agent and everything it starts may write and reach. A project file can only make it stricter."
+>
+  <hx-select
+    size="small"
+    ariaLabel="Default sandbox profile"
+    name="sandbox-profile"
+    [options]="profiles"
+    [value]="settings().sandbox.profile"
+    [disabled]="unavailable()"
+    (valueChange)="setProfile($event)"
+  />
+</hx-field>
+<hx-field
+  label="Your own hosts"
+  hint="Reached in worktree besides the harness, git and package hosts, for example ghes.example.com or *.jfrog.io; comma-separated."
+>
+  <input
+    hx-input
+    size="small"
+    class="sandbox-hosts"
+    [value]="settings().sandbox.hosts.join(', ')"
+    [disabled]="unavailable()"
+    (change)="setHosts($event)"
+  />
+</hx-field>
+<app-sandbox-status />
+@if (checks().length) {
+  <ul aria-label="Sandbox checks">
+    @for (check of checks(); track check.id) {
+      <li>
+        <hx-tag [severity]="check.ok ? 'success' : 'warn'">{{
+          check.ok ? "ok" : "warning"
+        }}</hx-tag>
+        {{ check.id }} <span class="check-detail">{{ check.detail }}</span>
+      </li>
+    }
+  </ul>
+}
+<button
+  type="button"
+  hx-button
+  size="small"
+  variant="text"
+  severity="secondary"
+  class="guide"
+  (click)="openGuide()"
+>
+  Open the sandbox guide
+</button>
