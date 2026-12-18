@@ -8,6 +8,7 @@ Read the topic file before you touch its topic; the topic files name the ADRs of
 - `remote-machines/connections.md`: before you touch machine settings, the ssh connection, reconnect, connection sharing, failure hints or the relay client.
 - `remote-machines/remote-spaces.md`: before you touch actions on remote spaces, their ids, events, runs, or pasted and dropped files.
 - `remote-machines/scripts-and-schedules.md`: before you touch agent scripts or scheduled runs of a remote space.
+- `remote-machines/phone-app.md`: before you touch `mobile/`, the phone app, its pairing or its sessions through the relay.
 
 ## Decisions
 

@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CRATES_DIR = "src-tauri/crates/";
 const APP_CRATE = "poimen-app";
+/** The phone app's crate: outside `src-tauri`, a member of its workspace. */
+const MOBILE_DIR = "mobile/src-tauri/";
+const MOBILE_CRATE = "poimen-mobile";
 
 export function loadRules(file = path.join(root, "scripts", "changed-paths.json")) {
   const json = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -25,18 +28,22 @@ export function loadRules(file = path.join(root, "scripts", "changed-paths.json"
 const matches = (patterns, files) => files.some((f) => patterns.some((re) => re.test(f)));
 
 /** Crate name -> names of the workspace crates it depends on (path dependencies). */
-export function crateDeps(cratesRoot = path.join(root, "src-tauri", "crates")) {
+export function crateDeps(
+  cratesRoot = path.join(root, "src-tauri", "crates"),
+  mobileManifest = path.join(root, MOBILE_DIR, "Cargo.toml"),
+) {
+  const pathDeps = (manifest) =>
+    [...fs.readFileSync(manifest, "utf8").matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map(
+      (m) => m[1],
+    );
   const deps = new Map();
   for (const name of fs.readdirSync(cratesRoot)) {
     const manifest = path.join(cratesRoot, name, "Cargo.toml");
     if (!fs.existsSync(manifest)) continue;
-    const text = fs.readFileSync(manifest, "utf8");
-    deps.set(
-      name,
-      [...text.matchAll(/^(poimen-[\w-]+)\s*=\s*\{[^}]*path\s*=/gm)].map((m) => m[1]),
-    );
+    deps.set(name, pathDeps(manifest));
   }
   deps.set(APP_CRATE, [...deps.keys()]);
+  if (fs.existsSync(mobileManifest)) deps.set(MOBILE_CRATE, pathDeps(mobileManifest));
   return deps;
 }
 
@@ -49,6 +56,8 @@ export function selectCrates(files, rules, deps) {
     if (f.startsWith(CRATES_DIR)) {
       const name = f.slice(CRATES_DIR.length).split("/")[0];
       if (deps.has(name)) changed.add(name);
+    } else if (f.startsWith(MOBILE_DIR)) {
+      if (deps.has(MOBILE_CRATE)) changed.add(MOBILE_CRATE);
     } else if (f.startsWith("src-tauri/")) changed.add(APP_CRATE);
   }
   let grew = true;

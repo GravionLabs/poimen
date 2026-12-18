@@ -1,0 +1,30 @@
+@if (pairing()) {
+<app-pairing-view (closed)="closePairing()" />
+} @else {
+<main class="home">
+  <h1>Machines</h1>
+  @if (loadError(); as message) {
+  <hx-message severity="error">{{ message }}</hx-message>
+  <button
+    hx-button
+    type="button"
+    variant="outlined"
+    severity="secondary"
+    class="retry"
+    (click)="refresh()"
+  >
+    Retry
+  </button>
+  } @else if (machines(); as list) { @if (list.length === 0) {
+  <p class="empty">No machine is paired yet. Pair one to see it here.</p>
+  } @else {
+  <app-machine-list [machines]="list" />
+  }
+  <button hx-button type="button" class="pair" (click)="pairing.set(true)">
+    Pair with a machine
+  </button>
+  } @else {
+  <hx-progress-spinner />
+  }
+</main>
+}

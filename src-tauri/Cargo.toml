@@ -12,8 +12,9 @@ edition = "2024"
 default-run = "poimen-app"
 
 [workspace]
-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
-default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
+# `../mobile/src-tauri` is the phone app: in the workspace, so its tests run here and it shares the lockfile.
+members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link", "../mobile/src-tauri"]
+default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link", "../mobile/src-tauri"]
 
 [workspace.package]
 # The one version of the app and the poimen-* crates; release.yml rewrites this line.
