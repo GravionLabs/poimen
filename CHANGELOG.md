@@ -5,10 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.71.0] — 2026-12-18
+
+### Features
+- **scripts**: Safe outputs of triggered gh-aw runs as a preview to approve (#2200) (#2215)
+- **server**: Start agent processes under srt by sandbox profile (#2163) (#2220)
+
+
 ## [0.70.0] — 2026-12-18
 
 ### Documentation
 - **site**: App tour video in the home hero (#2209) (#2216)
+- Update CHANGELOG.md for v0.70.0 [skip ci]
 
 
 ### Features
