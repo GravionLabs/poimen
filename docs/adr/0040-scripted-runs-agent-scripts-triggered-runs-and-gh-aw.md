@@ -390,7 +390,7 @@ A gh-aw file is read as an agent script.
   A finished run is cached by its run id and not read again.
   They are read-only entries of the Runs view, marked as cloud; they are not agent-events runs and are not written into `run.events`.
 - **Not reproduced locally:** gh-aw's network firewall and threat detection; the app says so on each local run.
-- Running the compiled workflow with `act` is not decided here; the spike #1893 decides it.
+- **`act`:** running the compiled workflow with it is not planned: `act` rejects the unchanged `.lock.yml` and no flag fixes that (spike #1893, [finding](../agents/agents-and-hooks/gh-aw-act.md)).
 
 ### Which source Flow and Events show
 
