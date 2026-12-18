@@ -57,7 +57,7 @@ The relay is one static binary for Linux. Download `poimen-relay-<version>-x86_6
 
 4. Check the first line of its output: `poimen-relay: listening on 0.0.0.0:443 (TLS)`, or `(plain, TLS from a proxy)`.
 
-The relay keeps nothing on disk and has no state to back up; a restart only makes machines and phones connect again. It logs events to stderr (`machine 1a2b3c4d registered`, `device refused: unknown machine`), never a payload. Run it under your service manager, for example a systemd unit with `ExecStart=` as above and `Restart=always`.
+The relay keeps nothing on disk and has no state to back up; a restart only makes machines and phones connect again. It logs events to stderr (`machine 1a2b3c4d5e6f registered`, `device refused: unknown machine`), never a payload. Run it under your service manager, for example a systemd unit with `ExecStart=` as above and `Restart=always`.
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ The server reads the setting every 2 seconds, so no restart is needed. It connec
 
 Pairing is per machine: a phone paired with your computer does not reach a remote machine until you pair it there too.
 
-1. On your computer open **Settings > Backend > Phones** and click **Pair a phone**. On a machine without the app run `poimen devices pair` (over ssh: `ssh -t host poimen devices pair`).
+1. On your computer open **Settings > Backend > Phones** and click **Pair a phone**. On a machine without the app run `poimen devices pair` (over ssh: `ssh -t host .local/bin/poimen devices pair`).
 2. Scan the QR code with the poimen app on the phone. The code works once and expires after a few minutes; it holds a one-time secret, so do not share it.
 3. poimen shows the phone's name and a check code. Confirm only if the phone shows the same code; otherwise reject.
 
@@ -101,7 +101,7 @@ Pairing is per machine: a phone paired with your computer does not reach a remot
 A phone is paired with each machine on its own, so revoke it on **every machine** it was paired with. The relay's help is not needed: the server refuses the phone's key from then on and ends its connection at once.
 
 - On your computer: **Settings > Backend > Phones**, **Revoke** next to the phone.
-- On every other machine: `ssh host poimen devices list`, then `ssh host poimen devices revoke <id|name>`. Use the id when several phones share a name.
+- On every other machine: `ssh host .local/bin/poimen devices list`, then `ssh host .local/bin/poimen devices revoke <id|name>`. Use the id when several phones share a name. A command over ssh often does not have `~/.local/bin`, where **Install** of the app puts `poimen`, on its `PATH`; with a package install write `poimen` instead.
 
 The relay's access token is not on the phone, so a lost phone gives nobody access to the relay. Change the token only when a machine's copy may have leaked: write a new one into the relay's token file, restart the relay and update the token file on every machine.
 
@@ -120,12 +120,13 @@ There are no push notifications yet: the phone notifies only while the app holds
 
 ## When something goes wrong
 
-The machine's side logs to `server.log` (see [Where are the logs?](/guide/faq#where-are-the-logs)), the relay to its stderr.
+The machine's side logs to `server.log` (see [Where are the logs?](/guide/faq#where-are-the-logs)), the relay to its stderr. The server checks its `relay` setting only while a phone is paired or a pairing code is open, so its messages appear only then.
 
 | What you see | What to do |
 | --- | --- |
 | **Pair a phone** is disabled, "Set the relay URL first." | Enter the relay URL in **Settings > Backend > Phones**. |
-| `server.log`: `no access token, the relay is off` | Add `relay.tokenFile`; the file must exist, not be empty and have mode `600`. |
+| `server.log`: `relay.tokenFile must be the absolute or ~/ path of the access token file; the relay is off` | Add `relay.tokenFile` as an absolute or `~/` path; a relative path is refused too. |
+| `server.log`: `no access token, the relay is off` | The token file must exist, not be empty and be readable only by you (`chmod 600`). |
 | `server.log`: `relay.url must be a wss:// URL` | Use `wss://`; `ws://` works only to a loopback address. |
 | Relay log: `machine refused: access token refused` | The machine's token file differs from the relay's; copy it again. |
 | Relay log: `device refused: unknown machine` | The machine is not connected to the relay: check its `relay` setting and `server.log`. |
