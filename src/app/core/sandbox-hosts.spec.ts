@@ -22,6 +22,8 @@ describe("checkHost", () => {
     ["localhost", "localhost"],
     ["nexus", "needs a dot"],
     ["a.example.com:0", "port"],
+    ["*.com", "wildcard needs two labels"],
+    ["*", "wildcard needs two labels"],
   ])("says why %s is refused", (entry, reason) => {
     expect(checkHost(entry).reason).toContain(reason);
   });

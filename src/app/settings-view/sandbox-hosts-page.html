@@ -20,9 +20,13 @@
 </form>
 @if (hosts().length) {
   <ul class="rows" aria-label="Your own hosts">
-    @for (h of hosts(); track h) {
+    @for (l of listed(); track l.entry) {
+      @let h = l.entry;
       <li class="row-item">
         <span class="wrap">{{ h }}</span>
+        @if (l.reason; as reason) {
+          <hx-message class="error" severity="error" size="small">{{ reason }}</hx-message>
+        }
         <button
           type="button"
           hx-button

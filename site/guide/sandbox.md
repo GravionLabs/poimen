@@ -60,7 +60,7 @@ After a restart of the machine, the terminal of a sandboxed run stays read-only 
 
 ## Your own hosts
 
-Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or under **Settings > Sandbox > Hosts** (`sandbox.hosts`), one entry at a time, on the machine the agent runs on. That page also lists the hosts refused recently.
+Add the hosts your work needs, for example a GitHub Enterprise Server or an Artifactory: with **Allow this host** on a refused one, or under **Settings > Sandbox > Hosts** (`sandbox.hosts`), one entry at a time, on the machine the agent runs on. That page also lists the hosts refused recently, and marks an entry of the list that is not a valid host with the reason: remove it, or every write of the sandbox settings fails.
 
 ```json
 { "sandbox": { "hosts": ["git.example.com", "*.artifactory.example.com"] } }

@@ -69,6 +69,7 @@ describe("settings page styles", () => {
       "keyboard",
       "machines",
       "sandbox-profiles",
+      "sandbox-hosts",
     ]);
   });
 });

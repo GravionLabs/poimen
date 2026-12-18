@@ -25,6 +25,10 @@ export class SandboxHostsPage {
   private readonly deliver = inject(Deliver);
 
   protected readonly hosts = computed(() => this.store.settings().sandbox.hosts);
+  /** Each entry with the reason `save_sandbox` refuses it, so the user sees what to remove. */
+  protected readonly listed = computed(() =>
+    this.hosts().map((entry) => ({ entry, reason: checkHost(entry).reason })),
+  );
   protected readonly writeError = this.store.writeError;
   protected readonly draft = signal("");
   protected readonly refusal = signal("");
@@ -51,7 +55,8 @@ export class SandboxHostsPage {
     event.preventDefault();
     const { host, reason } = checkHost(this.draft());
     if (host === undefined) return this.refusal.set(reason);
-    if (this.hosts().includes(host)) return this.refusal.set(`${host} is in the list already.`);
+    if (this.hosts().some((h) => checkHost(h).host === host))
+      return this.refusal.set(`${host} is in the list already.`);
     // A failed write leaves the input, for another try.
     if (await this.write([...this.hosts(), host])) this.draft.set("");
   }

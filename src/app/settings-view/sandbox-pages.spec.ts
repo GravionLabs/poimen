@@ -31,9 +31,14 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 
 function render<T>(page: Type<T>, hosts: string[] = []) {
-  TestBed.overrideComponent(page, { set: { styleUrl: undefined, styleUrls: undefined } });
+  TestBed.overrideComponent(page, {
+    set: { styleUrl: undefined, styleUrls: undefined },
+  });
   const store = TestBed.inject(SettingsStore);
-  store["_settings"].set({ ...DEFAULT_SETTINGS, sandbox: { profile: "none", hosts } });
+  store["_settings"].set({
+    ...DEFAULT_SETTINGS,
+    sandbox: { profile: "none", hosts },
+  });
   const fixture = TestBed.createComponent(page);
   const host = fixture.nativeElement as HTMLElement;
   const until = (expected: () => void) =>
@@ -48,9 +53,16 @@ function render<T>(page: Type<T>, hosts: string[] = []) {
 describe("Sandbox > Setup", () => {
   it("shows the doctor checks and the experimental mark, and opens the guide", async () => {
     tauri.answer("list_machines", () => []);
-    tauri.answer("sandbox_status", () => ({ state: "unsupported", reason: "not here" }));
+    tauri.answer("sandbox_status", () => ({
+      state: "unsupported",
+      reason: "not here",
+    }));
     tauri.answer("sandbox_checks", () => [
-      { id: "sandbox-socat", ok: false, detail: "not found on the login-shell PATH" },
+      {
+        id: "sandbox-socat",
+        ok: false,
+        detail: "not found on the login-shell PATH",
+      },
     ]);
     const { host, until } = render(SandboxSetupPage);
     const open = vi.spyOn(TestBed.inject(TauriBridge), "openUrl").mockResolvedValue();
@@ -64,7 +76,14 @@ describe("Sandbox > Setup", () => {
 });
 
 const SOURCES = {
-  uses: [{ kind: "script", name: "review", profile: "offline", source: "your script /s/r.md" }],
+  uses: [
+    {
+      kind: "script",
+      name: "review",
+      profile: "offline",
+      source: "your script /s/r.md",
+    },
+  ],
   workflows: [{ root: "/r", path: ".github/workflows/a.md", profile: "worktree" }],
 };
 
@@ -96,6 +115,19 @@ describe("Sandbox > Profiles", () => {
         { root: "/r", path: ".github/workflows/a.md", profile: "none" },
       ]),
     );
+  });
+
+  it("puts the default profile back and shows the error of a failed write", async () => {
+    tauri.answer("sandbox_sources", () => SOURCES);
+    tauri.answer("set_sandbox", () => {
+      throw "config.json is read-only";
+    });
+    const { fixture, host, until } = render(SandboxProfilesPage);
+    await until(() => expect(host.textContent).toContain("your script /s/r.md"));
+    const before = shown(selects(host)[0]!);
+    await choose(selects(host)[0]!, "offline: the harness API only", () => fixture.detectChanges());
+    await until(() => expect(host.textContent).toContain("config.json is read-only"));
+    expect(shown(selects(host)[0]!)).toBe(before);
   });
 
   it("puts the value back and shows the error of a failed write", async () => {
@@ -132,13 +164,32 @@ describe("Sandbox > Hosts", () => {
     );
     await until(() => expect(host.textContent).toContain("ghes.example.com"));
     host.querySelector<HTMLButtonElement>('[aria-label="Remove a.example.com"]')!.click();
-    expect(tauri.calls("set_sandbox")[1]).toEqual({ profile: "none", hosts: ["ghes.example.com"] });
+    expect(tauri.calls("set_sandbox")[1]).toEqual({
+      profile: "none",
+      hosts: ["ghes.example.com"],
+    });
   });
 
   it("says why an entry is refused and writes nothing", async () => {
     const { host, until } = render(SandboxHostsPage);
     enter(host, "127.0.0.1");
     await until(() => expect(host.textContent).toContain("An IP address is not taken."));
+    expect(tauri.calls("set_sandbox")).toEqual([]);
+  });
+
+  it("marks a listed entry that is not a valid host with its reason", () => {
+    const { host } = render(SandboxHostsPage, ["a.example.com", "nodot"]);
+    const rows = host.querySelectorAll('[aria-label="Your own hosts"] li');
+    expect(rows[0]!.textContent).not.toContain("needs a dot");
+    expect(rows[1]!.textContent).toContain("The name needs a dot");
+  });
+
+  it("refuses an entry whose stored form is in the list already", async () => {
+    const { host, until } = render(SandboxHostsPage, ["Git.Corp.example"]);
+    enter(host, "git.corp.example");
+    await until(() =>
+      expect(host.textContent).toContain("git.corp.example is in the list already."),
+    );
     expect(tauri.calls("set_sandbox")).toEqual([]);
   });
 

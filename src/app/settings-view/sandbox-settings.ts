@@ -38,7 +38,7 @@ export function sandboxPages(templates: () => SandboxTemplates): HxSettingsPage[
       true,
       ["Sandbox profile", "Default sandbox profile", "Task modes", "Agent scripts", "Workflows"],
     ],
-    ["hosts", "Hosts", false, ["Sandbox hosts", "Your own hosts", "Refused", "Allow this host"]],
+    ["hosts", "Hosts", true, ["Sandbox hosts", "Your own hosts", "Refused", "Allow this host"]],
   ];
   return pages.map(([key, title, wide, keywords], order) => ({
     id: `sandbox-${key}`,
