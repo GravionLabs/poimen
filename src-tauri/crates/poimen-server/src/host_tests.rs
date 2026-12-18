@@ -47,6 +47,7 @@ fn spec<'a>(command: &'a [String], term: Option<&'a str>) -> Spec<'a> {
         locale_set: false,
         events_dir: None,
         env: &NO_ENV,
+        priority: Default::default(),
     }
 }
 

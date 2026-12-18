@@ -9,6 +9,8 @@ use crate::settings::Settings;
 
 /// The `agents` object of the config `root`; an invalid value warns and keeps the default.
 pub(crate) fn resolve_agents(root: &Value, s: &mut Settings) {
+    // Applied by the server; read here for the warning about an invalid value.
+    poimen_core::terminal_priority::from_root(root, &mut s.warnings);
     let Some(value) = root.get("agents") else {
         return;
     };

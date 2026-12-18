@@ -68,6 +68,8 @@ struct Entry {
     created_ms: u64,
     /// The last write of the file: never later than the run's end while that is not noted.
     saved_ms: u64,
+    /// Lost only to this version: a newer one wrote the file, which therefore stays.
+    newer: bool,
 }
 
 impl Store {
@@ -105,6 +107,10 @@ impl Store {
     /// Writes the preview of a triggered run; other runs are not kept.
     fn save(&mut self, index: usize, now: u64) -> io::Result<()> {
         let entry = &mut self.runs[index];
+        // A clock set back must not make a file that the next load refuses.
+        let now = now
+            .max(entry.created_ms)
+            .max(entry.run.ended_ms.unwrap_or(0));
         let Some(dir) = &self.dir else {
             return Ok(());
         };
@@ -145,6 +151,7 @@ impl Store {
             run,
             created_ms: now,
             saved_ms: now,
+            newer: false,
         });
         if let Err(e) = self.save(self.runs.len() - 1, now) {
             self.runs.pop_back();
@@ -158,7 +165,9 @@ impl Store {
                 .iter()
                 .take(older)
                 .position(|e| e.run.ended_ms.is_some() && e.run.items.iter().all(|i| i.done));
-            if let Some(gone) = self.runs.remove(idle.unwrap_or(0)) {
+            if let Some(gone) = self.runs.remove(idle.unwrap_or(0))
+                && !gone.newer
+            {
                 self.remove_file(&gone.run.run);
             }
         }
@@ -206,14 +215,19 @@ impl Store {
     }
 
     /// Discards the items of the previews that are too old at `now`. A triggered run, also an
-    /// expired or lost one, is forgotten one period later.
+    /// expired or lost one, is forgotten one period later; the file of a newer version stays.
     fn expire(&mut self, now: u64) {
         let after = |since: u64, periods: u64| now >= since.saturating_add(periods * EXPIRE_MS);
         let mut index = 0;
         while index < self.runs.len() {
-            let Entry { run, saved_ms, .. } = &mut self.runs[index];
+            let Entry {
+                run,
+                saved_ms,
+                newer,
+                ..
+            } = &mut self.runs[index];
             let ended = run.ended_ms.filter(|_| run.triggered);
-            if (run.lost && after(*saved_ms, 1)) || ended.is_some_and(|e| after(e, 2)) {
+            if (run.lost && !*newer && after(*saved_ms, 1)) || ended.is_some_and(|e| after(e, 2)) {
                 if let Some(gone) = self.runs.remove(index) {
                     self.remove_file(&gone.run.run);
                 }
@@ -398,7 +412,13 @@ pub fn check(run: &SafeOutputRun, add: &SafeOutputAdd) -> Result<SafeOutputItem,
     match kind {
         SafeOutputKind::CreateIssue | SafeOutputKind::CreatePullRequest => {
             let title = text(args, "title", true)?.unwrap_or_default();
-            item.title = Some(prefixed(declared, title));
+            let title = prefixed(declared, title);
+            if title.chars().count() > MAX_TEXT {
+                return Err(format!(
+                    "title with its prefix is longer than {MAX_TEXT} characters"
+                ));
+            }
+            item.title = Some(title);
             item.body = Some(text(args, "body", false)?.unwrap_or_default());
             let mut all = declared.labels.clone();
             all.extend(

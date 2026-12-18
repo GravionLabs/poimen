@@ -1306,7 +1306,6 @@ fn spawn_terminal_as(
         .unwrap_or_else(|| pty::program_name(&command[0]));
     let stream = fresh_stream(shared, &id, cols, rows);
     let term = std::env::var("TERM").ok();
-    let locale_set = host::locale_set(|name| std::env::var(name).ok());
     let events_dir = lock(&shared.events_dir).clone();
     let spawned = host::start(
         &shared.pty_host,
@@ -1319,9 +1318,10 @@ fn spawn_terminal_as(
             cols,
             rows,
             term: term.as_deref(),
-            locale_set,
+            locale_set: host::locale_set(|name| std::env::var(name).ok()),
             events_dir: events_dir.as_deref(),
             env: &env,
+            priority: shared.terminal_priority(),
         },
         output_to(&stream),
         exit_to(shared, &id),
