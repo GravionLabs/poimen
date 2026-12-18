@@ -5,6 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.70.0] — 2026-12-18
+
+### Documentation
+- **site**: App tour video in the home hero (#2209) (#2216)
+
+
+### Features
+- **sandbox**: Shared srt lookup and verified download with poimen sandbox setup (#2203) (#2212)
+- **scripts**: Gh-aw event triggers through the bot polling (#2193) (#2213)
+
+
 ## [0.69.0] — 2026-12-18
 
 ### Bug Fixes
@@ -15,6 +26,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **guide**: The agent sandbox, marked experimental (#2167) (#2197)
 - **site**: Mark the organization build as experimental (#2207) (#2210)
 - **site**: Home page with six cards, tabs and the download at the end (#2208) (#2211)
+- Update CHANGELOG.md for v0.69.0 [skip ci]
 
 
 ### Features
