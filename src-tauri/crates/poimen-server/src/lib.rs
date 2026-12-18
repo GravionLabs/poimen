@@ -759,6 +759,7 @@ impl Server {
             socket: config.socket,
             history,
             history_read: Mutex::new(None),
+            scripts: scripts::State::load(&config.state_file),
             state_file: config.state_file,
             scrollback: config.scrollback,
             home: config.home,
@@ -780,7 +781,6 @@ impl Server {
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             server_lock: Mutex::new(lock_file),
-            scripts: scripts::State::default(),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
         shared.refresh_history(Instant::now());

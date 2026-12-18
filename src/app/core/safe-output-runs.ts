@@ -15,6 +15,8 @@ export interface SafeOutputRunInfo {
   triggered?: boolean;
   ended_ms?: number;
   expired?: boolean;
+  /** The stored preview cannot be read (#2217); it has no items and no workflow. */
+  lost?: boolean;
   items?: { id: number; done?: boolean }[];
 }
 
@@ -27,23 +29,25 @@ export interface WaitingRun {
   /** The items neither applied nor dropped. */
   open: number;
   expired: boolean;
+  lost: boolean;
   /** Its terminal ended: the preview is complete. */
   ended: boolean;
 }
 
-/** The triggered runs with something to show: open items, or an expired preview. */
+/** The triggered runs with something to show: open items, or a preview that expired or was lost. */
 export function waitingRuns(runs: readonly SafeOutputRunInfo[]): WaitingRun[] {
   return runs
     .filter((r) => r.triggered === true)
     .map((r) => ({
       run: r.run,
-      name: r.workflow.split(/[\\/]/).pop() ?? r.workflow,
+      name: r.workflow.split(/[\\/]/).pop() || r.run,
       dir: r.dir ?? "",
       open: (r.items ?? []).filter((i) => !i.done).length,
       expired: r.expired === true,
+      lost: r.lost === true,
       ended: r.ended_ms !== undefined,
     }))
-    .filter((r) => r.expired || r.open > 0)
+    .filter((r) => r.lost || r.expired || r.open > 0)
     .reverse();
 }
 

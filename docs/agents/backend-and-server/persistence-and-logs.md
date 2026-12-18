@@ -7,6 +7,9 @@ Read before you touch `server.json`, its backup or the server and host logs.
 - `tab.*` and `space.changed` events are published under the same lock as the terminal change.
 - A save is synced and keeps `server.json.bak`.
   A load falls back to the backup, sets an unreadable file aside, and refuses a newer `version` instead of dropping what it does not know.
+- The previews of triggered gh-aw runs are files of their own, one per run, so a damaged one costs one preview and `server.json` stays small.
+  They can lead to writes on GitHub, so reading fails closed, also on a field this version does not know: add one only with a new format version.
+  A run whose end was not noted (reboot) ages from its last write, which is never later than the end.
 - Every runtime message of the server goes to `server.log` through `Shared::log`, not `eprintln!`, so that it also reaches the log file.
   Usage errors of the CLI stay on stderr.
 - A host's log is removed when its terminal exits and kept when the host vanished.

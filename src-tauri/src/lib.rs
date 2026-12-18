@@ -59,6 +59,7 @@ mod remote_source;
 mod remote_transcripts;
 mod repo_groups;
 mod repo_roots_commands;
+mod sandbox_install;
 mod schedules;
 mod schemes;
 mod scripts;
@@ -219,6 +220,7 @@ pub fn run() {
         .manage(terminal_colors::TerminalColors::default())
         .manage(SharedMachines::default())
         .manage(std::sync::Arc::new(server_install::Pending::default()))
+        .manage(std::sync::Arc::new(sandbox_install::Pending::default()))
         .manage(std::sync::Arc::new(machines::RemoteStreams::default()))
         .manage(std::sync::Arc::new(remote_runs::RemoteRuns::default()))
         .manage(schedules::remote::shared())

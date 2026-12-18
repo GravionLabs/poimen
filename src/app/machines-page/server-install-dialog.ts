@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
 import { ServerInstall, planScript, sizeText } from "../core/server-install";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { INSTALL_DIALOG_STYLES } from "./install-dialog-styles";
 
 const ICON = { pending: "·", running: "…", ok: "✓", failed: "✕" } as const;
 
@@ -16,48 +17,7 @@ const ICON = { pending: "·", running: "…", ok: "✓", failed: "✕" } as cons
   imports: [DialogShell, HxButton, HxMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./server-install-dialog.html",
-  styles: `
-    .facts {
-      display: grid;
-      grid-template-columns: max-content 1fr;
-      gap: 4px 12px;
-      margin: 0 0 8px;
-    }
-    .facts dt {
-      font-weight: 600;
-    }
-    .facts dd {
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    .commands,
-    .output {
-      margin: 0;
-      padding: 4px 8px;
-      overflow-x: auto;
-      user-select: all;
-      border: 1px solid var(--h-content-border-color);
-      border-radius: 4px;
-    }
-    .steps {
-      list-style: none;
-      padding: 0;
-      margin: 8px 0;
-    }
-    [data-status="ok"] {
-      color: var(--status-done);
-    }
-    [data-status="failed"] {
-      color: var(--status-error);
-    }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  `,
+  styles: INSTALL_DIALOG_STYLES,
 })
 export class ServerInstallDialog {
   protected readonly install = inject(ServerInstall);

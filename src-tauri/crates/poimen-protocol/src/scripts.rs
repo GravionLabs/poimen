@@ -258,6 +258,9 @@ pub struct SafeOutputRun {
     /// Items not approved within 7 days of the end were discarded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub expired: bool,
+    /// The stored preview of a triggered run cannot be read; it has no items (#2217).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
 }
 
 /// Params of `scripts.safe_output_add`: a tool call of the run's safe-output server.

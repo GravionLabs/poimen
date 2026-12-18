@@ -6,7 +6,10 @@
         <li>
           <strong>{{ r.name }}</strong>
           <span class="hint">{{ r.dir }}</span>
-          @if (r.expired) {
+          @if (r.lost) {
+            <hx-tag severity="danger">lost</hx-tag>
+            <span class="hint">The stored preview cannot be read: nothing was written.</span>
+          } @else if (r.expired) {
             <hx-tag severity="secondary">expired</hx-tag>
             <span class="hint">Not approved within 7 days: discarded, nothing was written.</span>
           } @else {

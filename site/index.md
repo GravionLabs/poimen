@@ -5,6 +5,9 @@ head:
   - tag: title
     content: poimen
 hero:
+  image:
+    file: ./src/assets/icon.png
+    alt: The poimen app icon
   actions:
     - text: Download
       link: /download
@@ -47,6 +50,14 @@ features:
 ## A look around
 
 <Tabs>
+
+<TabItem label="Overview">
+
+One window for every space: the sidebar shows each space as a card with its agents and their status, so you see at a glance who is working, who waits for you and who is done; remote machines are listed below. See the [guide](/guide/).
+
+<Video name="app-tour" poster="sidebar-dark.png" light="sidebar-light.png" alt="The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below" caption="The poimen window: space cards on the left with working, waiting and done agents, and remote machines below (demo data, follows the site theme)." />
+
+</TabItem>
 
 <TabItem label="Spaces">
 

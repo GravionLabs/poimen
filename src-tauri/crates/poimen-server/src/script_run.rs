@@ -212,6 +212,7 @@ fn safe_output_host(request: &Request, run: Option<&str>) -> Result<Option<Harne
         triggered: request.triggered,
         ended_ms: None,
         expired: false,
+        lost: false,
     };
     poimen_client::Client::new(&socket)
         .request("scripts.safe_outputs_start", serde_json::json!(registered))

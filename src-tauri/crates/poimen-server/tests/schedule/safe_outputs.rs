@@ -116,3 +116,34 @@ fn a_scheduled_workflow_collects_its_safe_outputs_until_the_preview_expires() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_preview_survives_a_restart_and_a_damaged_one_is_lost() {
+    let d = Dirs::new();
+    let path = scheduled(&d);
+    let env = d.start();
+    env.tick(BEFORE);
+    env.register(&path, WORKFLOW).unwrap();
+    env.tick(NINE);
+    env.finished(1);
+    let before = runs(&env);
+    assert_eq!(before[0].ended_ms, Some(NINE));
+    assert_eq!(before[0].items.len(), 1);
+    drop(env);
+
+    d.at(NINE + 60_000);
+    let env = d.start();
+    assert_eq!(runs(&env), before);
+    drop(env);
+
+    let file = d.root.join("state/safe-outputs").join(&before[0].run);
+    std::fs::write(file.with_extension("json"), "{").unwrap();
+    let env = d.start();
+    let lost = runs(&env).remove(0);
+    assert!(lost.lost && lost.items.is_empty(), "{lost:?}");
+    let params = json!({"run": lost.run, "item": 1, "done": true});
+    match env.client.request("scripts.safe_output_resolve", params) {
+        Err(ClientError::Server { code, .. }) => assert_eq!(code, ErrorCode::Conflict),
+        other => panic!("{other:?}"),
+    }
+}
