@@ -186,6 +186,29 @@ describe("the built site", () => {
     for (const [, link] of links) expect(BUILT).toContain(`${link}.html`);
   });
 
+  it("plays the app tour in the hero, and no longer in the body", () => {
+    const home = read("index.html");
+    const hero = /<div class="VPHero[^"]*has-media[^"]*"[\s\S]*?<div class="media"[^>]*>([\s\S]*?)<\/div>/.exec(home)?.[1];
+    expect(hero, "the hero has wide media").toBeDefined();
+    const shot = (file: string) => `${base}screenshots/${file}`;
+    if (hero!.includes("<video")) {
+      // The Pages build rendered the videos: one video with both posters and the base-prefixed sources.
+      expect(hero).toMatch(/<video class="clip-video" muted loop playsinline[^>]*aria-label="The poimen window/);
+      expect(hero).toContain(`poster="${shot("sidebar-dark.png")}"`);
+      expect(hero).toContain(`data-poster-light="${shot("sidebar-light.png")}"`);
+      expect(hero).toMatch(new RegExp(`<source src="${base}videos/app-tour\\.(webm|mp4)"`));
+      expect(hero).not.toMatch(/\bautoplay\b/);
+    } else {
+      // A local build without videos: the dark and the light poster, each hidden in the other theme.
+      expect(hero).toContain(`<img class="light:sl-hidden" src="${shot("sidebar-dark.png")}" alt="The poimen window`);
+      expect(hero).toContain(`<img class="dark:sl-hidden" src="${shot("sidebar-light.png")}" alt="The poimen window`);
+    }
+    const body = home.slice(home.indexOf('id="what-is-poimen"'));
+    expect(body).not.toMatch(/sidebar-(dark|light)\.png|app-tour|<video/);
+    // The script that starts the hero video is on the page.
+    expect(home).toMatch(/<script type="module">[^<]*prefers-reduced-motion[^<]*video\.clip-video/);
+  });
+
   it("shows a look around as one tab group of six tabs with one screenshot each", () => {
     const home = read("index.html");
     const groups = home.split("<starlight-tabs").slice(1);
@@ -212,7 +235,6 @@ describe("the built site", () => {
     const order = [
       at('class="VPFeature"'),
       at('id="what-is-poimen"'),
-      at("sidebar-dark.png"),
       at('id="a-look-around"'),
       at("<starlight-tabs"),
       at('id="download"'),
@@ -223,11 +245,6 @@ describe("the built site", () => {
   });
 
   it("renders the components of the pages", () => {
-    const home = read("index.html");
-    // The app tour is a <video> with posters when the Pages build rendered the videos, and the
-    // posters as <Screenshot> images in a local build without them (Video.astro).
-    expect(home).toMatch(new RegExp(`(src|poster)="${base}screenshots/sidebar-dark\\.png"`));
-    expect(home).toMatch(new RegExp(`(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`));
     expect(read("download.html")).toContain('data-platform="windows"');
     expect(read("download.html")).toContain('id="code-signing-policy"');
     expect(read("guide/organization-build.html")).toMatch(/starlight-aside--caution[\s\S]{0,400}Experimental[\s\S]{0,400}has not yet run/);

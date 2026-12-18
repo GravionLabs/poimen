@@ -2,9 +2,10 @@
 // A looping, muted video of `public/videos/<name>.webm|.mp4` with the screenshot of the same view as
 // poster (`poster` and its light variant `light`, files in site/public/screenshots, as in
 // `Screenshot.astro`). The videos are rendered in the Pages build; without them the poster is shown
-// alone. It plays on its own only when the user allows motion.
+// alone. It plays on its own only when the user allows motion (`clip-video.ts`, started by
+// `MarkdownContent.astro`).
 import { publicDir } from "astro:config/server";
-import { videoSources } from "../lib/videos.mts";
+import { clipVideoHtml, videoSources } from "../lib/videos.mts";
 import Screenshot from "./Screenshot.astro";
 
 interface Props {
@@ -24,47 +25,18 @@ const sources = videoSources(publicDir, name);
     <Screenshot src={poster} alt={alt} light={light} caption={caption} />
   ) : (
     <figure class="clip not-content">
-      <video
-        class="clip-video"
-        muted
-        loop
-        playsinline
-        preload="metadata"
-        aria-label={alt}
-        poster={`${prefix}/screenshots/${poster}`}
-        data-poster-light={light && `${prefix}/screenshots/${light}`}
-      >
-        {sources.map((s) => (
-          <source src={`${prefix}/videos/${s.file}`} type={s.type} />
-        ))}
-      </video>
+      <Fragment set:html={clipVideoHtml(prefix, sources, { name, alt, poster, light })} />
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
   )
 }
 
-<script>
-  // `autoplay` cannot follow `prefers-reduced-motion`, so the video starts here; with reduced
-  // motion it keeps its poster and gets controls to start it by hand.
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const light = document.documentElement.dataset["theme"] === "light";
-  for (const video of document.querySelectorAll<HTMLVideoElement>("video.clip-video")) {
-    const lightPoster = video.dataset["posterLight"];
-    if (light && lightPoster) video.poster = lightPoster;
-    if (reduced) {
-      video.controls = true;
-    } else {
-      video.autoplay = true;
-      void video.play().catch(() => {});
-    }
-  }
-</script>
-
 <style>
   .clip {
     margin: 24px 0;
   }
-  video {
+  /* the video is set as html, which Astro does not scope */
+  .clip :global(video) {
     display: block;
     width: 100%;
     height: auto;

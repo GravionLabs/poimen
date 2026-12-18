@@ -28,3 +28,8 @@ const nodes = nodesOf(partsOf(await Astro.slots.render("default")));
     )
   }
 </Default>
+
+<script>
+  // Starts the videos of the page, also the app tour in the home hero, which is not in the content.
+  import "../lib/clip-video.ts";
+</script>
