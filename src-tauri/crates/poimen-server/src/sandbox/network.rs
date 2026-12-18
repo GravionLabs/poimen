@@ -213,15 +213,10 @@ impl Drop for Network {
 
 fn accept(listener: &TcpListener, policy: &Arc<Policy>, stopped: &AtomicBool) {
     let open = Arc::new(AtomicUsize::new(0));
-    for stream in listener.incoming() {
+    for stream in listener.incoming().flatten() {
         if stopped.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(stream) = stream else {
-            // Out of descriptors: not a busy loop.
-            thread::sleep(Duration::from_millis(100));
-            continue;
-        };
         if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
             open.fetch_sub(1, Ordering::SeqCst);
             continue;
