@@ -71,10 +71,28 @@ fn programs(f: &Fixture, names: &[&str]) {
 /// Answers `integration status` and `--version` like the real programs.
 struct Fake {
     hooks: &'static str,
+    bwrap: &'static str,
+    /// The stderr of a failing `srt` test run.
+    srt_error: Option<&'static str>,
 }
 
 impl Runner for Fake {
-    fn run(&self, _program: &Path, args: &[&str]) -> Result<String, String> {
+    fn run(&self, program: &Path, args: &[&str]) -> Result<String, String> {
+        match program.file_name().and_then(|n| n.to_str()) {
+            Some("bwrap") => return Ok(format!("bubblewrap {}\n", self.bwrap)),
+            // The test run of the sandbox, with the settings poimen uses on Linux.
+            Some("srt") => {
+                let ["--settings", settings, "-c", "true"] = args else {
+                    return Err(format!("unexpected {args:?}"));
+                };
+                let text = std::fs::read_to_string(settings).map_err(|e| e.to_string())?;
+                if !text.contains("\"allowAllUnixSockets\":true") {
+                    return Err("apply-seccomp: Permission denied".into());
+                }
+                return self.srt_error.map_or(Ok(String::new()), |e| Err(e.into()));
+            }
+            _ => {}
+        }
         match args {
             ["--version"] => Ok("poimen-pty-host 0.0.0 (host protocol 1)\n".into()),
             ["integration", "status", _] => Ok(format!("{}\nmcp: installed\n", self.hooks)),
@@ -83,16 +101,29 @@ impl Runner for Fake {
     }
 }
 
+const ALL: [&str; 9] = [
+    "gh", "git", "claude", "copilot", "gemini", "codex", "opencode", "socat", "rg",
+];
+
+fn fake(hooks: &'static str) -> Fake {
+    Fake {
+        hooks,
+        bwrap: "0.11.1",
+        srt_error: None,
+    }
+}
+
 fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
-    let bin = f.dir.join("bin");
     let server = poimen_protocol::CHANNEL.server_program(false);
     let host = poimen_protocol::CHANNEL.host_program(false);
-    programs(
-        f,
-        &[
-            &server, &host, "gh", "git", "claude", "copilot", "gemini", "codex", "opencode",
-        ],
-    );
+    let mut names = vec![server.as_str(), host.as_str(), "bwrap", "srt"];
+    names.extend(ALL);
+    inputs_on(f, "linux", &names, &fake(hooks))
+}
+
+fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inputs {
+    let bin = f.dir.join("bin");
+    programs(f, names);
     let env = Env {
         client: &f.client,
         state_file: f.state_file.clone(),
@@ -100,8 +131,9 @@ fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
         console: Some(bin.join("poimen")),
         path: bin.display().to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
+        os,
     };
-    collect(&env, &Fake { hooks })
+    collect(&env, fake)
 }
 
 fn status(r: &doctor::Report, id: &str) -> Status {
@@ -185,4 +217,96 @@ fn the_bundle_holds_no_directory_or_name_and_is_private_and_never_overwritten() 
         std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&out).unwrap().permissions());
     assert_eq!(mode & 0o777, 0o600);
     assert!(bundle::write(&out, &value).is_err());
+}
+
+fn sandbox_checks(r: &doctor::Report) -> Vec<(&str, Status)> {
+    r.checks
+        .iter()
+        .filter(|c| c.id.starts_with("sandbox-"))
+        .map(|c| (c.id.as_str(), c.status))
+        .collect()
+}
+
+#[test]
+fn the_sandbox_dependencies_are_all_ok_after_a_test_run_of_srt() {
+    let f = fixture("sandbox-ok", false);
+    let r = doctor::report(&inputs(&f, "installed"), true);
+    assert_eq!(
+        sandbox_checks(&r),
+        [
+            ("sandbox-srt", Status::Ok),
+            ("sandbox-bwrap", Status::Ok),
+            ("sandbox-socat", Status::Ok),
+            ("sandbox-rg", Status::Ok),
+            ("sandbox-userns", Status::Ok),
+        ]
+    );
+}
+
+#[test]
+fn a_missing_sandbox_dependency_names_the_install_commands_and_exits_zero() {
+    let f = fixture("sandbox-missing", false);
+    let i = inputs_on(&f, "linux", &["git"], &fake("installed"));
+    let r = doctor::report(&i, true);
+    for (id, status) in sandbox_checks(&r) {
+        assert_eq!(status, Status::Warning, "{id}");
+    }
+    for (id, package) in [
+        ("sandbox-bwrap", "bubblewrap"),
+        ("sandbox-socat", "socat"),
+        ("sandbox-rg", "ripgrep"),
+    ] {
+        let detail = &r.checks.iter().find(|c| c.id == id).unwrap().detail;
+        for command in ["apt install", "dnf install", "pacman -S"] {
+            assert!(detail.contains(&format!("{command} {package}")), "{detail}");
+        }
+    }
+    let userns = r.checks.iter().find(|c| c.id == "sandbox-userns").unwrap();
+    assert!(userns.detail.starts_with("not tested"), "{}", userns.detail);
+    assert_eq!(r.exit_code(), 0);
+}
+
+#[test]
+fn an_old_bubblewrap_is_a_warning_and_is_not_test_run() {
+    let f = fixture("sandbox-old", false);
+    let mut names = vec!["bwrap", "srt"];
+    names.extend(ALL);
+    let old = Fake {
+        bwrap: "0.4.1",
+        ..fake("installed")
+    };
+    let r = doctor::report(&inputs_on(&f, "linux", &names, &old), true);
+    assert_eq!(status(&r, "sandbox-bwrap"), Status::Warning);
+    assert_eq!(status(&r, "sandbox-userns"), Status::Warning);
+    let bwrap = r.checks.iter().find(|c| c.id == "sandbox-bwrap").unwrap();
+    assert!(bwrap.detail.contains("0.4.1"), "{}", bwrap.detail);
+    assert!(bwrap.detail.contains("apt install"), "{}", bwrap.detail);
+}
+
+#[test]
+fn a_failed_test_run_says_why_but_not_in_the_bundle() {
+    let f = fixture("sandbox-userns", false);
+    let mut names = vec!["bwrap", "srt"];
+    names.extend(ALL);
+    let broken = Fake {
+        srt_error: Some("bwrap: setting up uid map: Permission denied /home/secret"),
+        ..fake("installed")
+    };
+    let i = inputs_on(&f, "linux", &names, &broken);
+    let r = doctor::report(&i, true);
+    assert_eq!(status(&r, "sandbox-userns"), Status::Warning);
+    assert!(r.to_text().contains("setting up uid map"));
+    assert!(!doctor::report(&i, false).to_text().contains("secret"));
+}
+
+#[test]
+fn macos_needs_only_srt_and_windows_has_no_sandbox_checks() {
+    let f = fixture("sandbox-os", false);
+    let i = inputs_on(&f, "macos", &["srt"], &fake("installed"));
+    assert_eq!(
+        sandbox_checks(&doctor::report(&i, true)),
+        [("sandbox-srt", Status::Ok)]
+    );
+    let i = inputs_on(&f, "windows", &["srt"], &fake("installed"));
+    assert!(sandbox_checks(&doctor::report(&i, true)).is_empty());
 }

@@ -62,6 +62,10 @@ pub struct ScriptRow {
     pub notices: Vec<String>,
     /// The prompt reads `${{ github.* }}`: a run needs an issue or pull request.
     pub needs_event: bool,
+    /// A gh-aw workflow with a schedule: the sandbox profile of its triggered runs
+    /// (`triggers.workflowSandbox`, ADR 0044).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<String>,
     /// Why the workflow does not run on an issue; `None` when it can.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue_refusal: Option<String>,
@@ -131,7 +135,8 @@ fn row(entry: Entry) -> ScriptRow {
     let (mut uses_file, mut uses_selection) = (false, false);
     let mut dropped_tools = Vec::new();
     let (file, description, harness, triggers, errors) = match entry.script {
-        Ok(s) => {
+        Ok(mut s) => {
+            schedule::with_gh_aw_triggers(&mut s);
             // `{ schedule, timezone }` (ADR 0020); the library keeps the entries as written.
             let triggers: Vec<String> = s
                 .triggers
@@ -178,6 +183,9 @@ fn row(entry: Entry) -> ScriptRow {
                     safe_outputs.as_ref(),
                     gh_aw::Place::Local,
                 );
+                if safe_outputs.is_some() && !triggers.is_empty() {
+                    notices.push(gh_aw::SAFE_OUTPUTS_NOT_SCHEDULED.to_owned());
+                }
             }
             (s.file, s.description, Some(s.harness), triggers, Vec::new())
         }
@@ -210,6 +218,7 @@ fn row(entry: Entry) -> ScriptRow {
         gh_aw: is_gh_aw,
         notices,
         needs_event,
+        sandbox: None,
         issue_refusal,
         pull_refusal,
     }
@@ -295,14 +304,40 @@ pub async fn scripts_list(dir: Option<String>) -> Result<ScriptList, String> {
         let trusted = std::env::home_dir()
             .map(|home| trusted_scripts(&home))
             .unwrap_or_default();
-        list_scripts(
+        let mut list = list_scripts(
             dir.as_deref().map(Path::new),
             dir::user_scripts_dir().as_deref(),
             &trusted,
-        )
+        );
+        if let Some(home) = std::env::home_dir() {
+            record_sandboxes(&mut list, &home);
+        }
+        list
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Sets the sandbox profile the user config under `home` records for each scheduled workflow.
+pub fn record_sandboxes(list: &mut ScriptList, home: &Path) {
+    let config = std::fs::read_to_string(poimen_core::settings::config_path(home))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let schedules = poimen_core::schedules::parse(&config, Some(home), &mut Vec::new());
+    // `<root>/.agents/scripts`.
+    let Some(root) = (list.project_dir.as_deref())
+        .and_then(|d| Path::new(d).ancestors().nth(2))
+        .map(text)
+    else {
+        return;
+    };
+    for script in list.project.iter_mut() {
+        if script.gh_aw && !script.triggers.is_empty() {
+            let path = format!("{}/{}", dir::GH_AW_WORKFLOWS, script.file_name);
+            script.sandbox = Some(schedules.sandbox(&root, &path).to_owned());
+        }
+    }
 }
 
 /// The script directories of `space_dir` and the user.

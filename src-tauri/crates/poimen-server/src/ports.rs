@@ -65,7 +65,7 @@ pub(crate) fn read_ports(roots: &[u32]) -> Option<Ports> {
     if roots.is_empty() {
         return Some(Ports::new());
     }
-    let rows = crate::processes::read_rows()?;
+    let rows = crate::processes::ps_rows()?;
     let table: memory::Table = rows.iter().map(|(pid, row)| (*pid, row.proc)).collect();
     let trees: Vec<(u32, Vec<u32>)> = roots
         .iter()

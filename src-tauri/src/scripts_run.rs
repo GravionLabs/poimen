@@ -5,7 +5,7 @@
 //! argv, never through a shell.
 
 use super::edit::{Place, Places, target};
-use super::schedule::{ScheduleAsk, schedule_of};
+use super::schedule::{ScheduleAsk, schedule_of, with_gh_aw_triggers};
 use super::text;
 use agent_scripts::dir;
 use poimen_core::github::SystemRunner;
@@ -260,7 +260,7 @@ pub fn prepare(
     let found = target(places, place, &request.file)?;
     let bytes = std::fs::read(&found.path).map_err(|e| format!("{}: {e}", found.path.display()))?;
     let hash = sha256_hex(&bytes);
-    let script = match dir::load_bytes(&found.path, bytes.clone()).map_err(|e| e.to_string())? {
+    let mut script = match dir::load_bytes(&found.path, bytes.clone()).map_err(|e| e.to_string())? {
         Ok(script) => script,
         Err(invalid) => {
             let reasons: Vec<String> = invalid.errors.iter().map(ToString::to_string).collect();
@@ -271,6 +271,7 @@ pub fn prepare(
             ));
         }
     };
+    with_gh_aw_triggers(&mut script);
     let used = agent_scripts::expand::placeholders(&script.prompt);
     // A local run collects the safe outputs; only `poimen-server` gives it their tools.
     let safe_outputs = script.kind == agent_scripts::format::Kind::GhAw

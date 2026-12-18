@@ -1,8 +1,8 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Accepted (owner decision 2026-12-18)
+- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages
 - Date: 2026-12-18
-- Issues: #2159, #2160
+- Issues: #2159, #2160, #2162, #2203
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
 - Builds on: [ADR 0031](0031-accounts-per-agent-provider.md) (account config dirs), [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md) (plugins keep their own sandbox)
 
@@ -24,7 +24,9 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 ### Mechanism
 
 - poimen-server wraps the command of an agent process with `srt` when the resolved profile is not `none`; the wrapped process and all its children are sandboxed.
-- poimen ships `srt` as a single binary built with `bun build --compile`, released with poimen like the `poimen-relay` binaries, so no Node is needed on any machine.
+- The release builds `srt` as a single binary with `bun build --compile` and publishes it as a separate asset per platform, covered by `SHA256SUMS` and the attestation, so no Node is needed on any machine.
+  It is not in the packages or the `poimen-server` archive: each binary carries the Bun runtime (about 50 MB compressed), which would double every package for a feature that is off by default (owner decision 2026-12-18).
+  The setup action "Set up sandbox" (in the setting, in `poimen doctor` and per remote machine) uses an `srt` on PATH whose version matches the pinned one, and otherwise downloads the asset of the running poimen version, checks it against `SHA256SUMS` and keeps it in poimen's data directory.
   The version is pinned and updated by Renovate like other dependencies.
 - macOS: Seatbelt. Linux: bubblewrap, `socat` and `ripgrep` (all three needed; `poimen doctor` checks them).
 - Linux runs with `allowAllUnixSockets: true`: seccomp cannot filter sockets by path, and poimen needs its own socket inside.
@@ -64,7 +66,7 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 ## Consequences
 
 - An agent with `worktree` cannot damage files outside its worktree or reach hosts off the list; a build that needs a new host fails until the user adds it, and the Runs view says which host.
-- poimen ships and updates one more binary per platform.
+- poimen builds and publishes one more binary per platform; the first use of a profile other than `none` on a machine needs a download, or a matching `srt` on PATH.
 - Tools that need a socket or a port outside the profile (Docker, an ssh-agent push, a local database) do not work in `worktree`; the user picks `none` for such a mode.
 - Native Windows needs more than wrapping, which is why WSL comes first:
   - `srt` runs the process under a separate `srt-sandbox` account after a one-time elevated `srt windows-install` (one UAC prompt).
@@ -81,7 +83,8 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - **`crabpot`** (Rust rewrite of `srt`, started 2026-10): too young for a security boundary.
 - **firejail, nsjail, minijail**: Linux only; firejail runs setuid root and has had several vulnerabilities.
 - **Native Windows with `srt` instead of WSL**: alpha, a separate account with firewall filters (an IT approval on managed machines), a wider named pipe ACL, and tools on Schannel (`cargo`, NuGet) fail inside.
-- **`srt` from npm on each machine**: needs Node on every remote machine and a second install step.
+- **`srt` from npm on each machine**: needs Node on every machine and resolves its dependencies at install time; an `srt` from npm on PATH is still used when its version matches.
+- **`srt` in every package and server archive**: works offline from the start, but adds about 50 MB compressed to each package and needs JIT entitlements inside the signed macOS app.
 - **Only the harnesses' own sandboxes** (Claude Code sandboxed Bash, Copilot CLI `/sandbox`): differ per harness, do not cover MCP servers and hooks the same way, and poimen cannot report what they block.
 - **Containers or VMs for every agent**: strongest isolation, but images, startup time and setup per repository; kept for unattended runs after 1.0.
 - **Seccomp with path-based socket rules on Linux**: not possible; seccomp sees no paths.

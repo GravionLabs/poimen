@@ -10,7 +10,8 @@
 #                                   spctl --assess (Gatekeeper) and, when notarized, xcrun stapler validate.
 #   macos-signing.sh sign-binaries <dir>
 #                                   signs every file directly in <dir> (the binaries of a server archive) with the
-#                                   hardened runtime, verifies the signatures and notarizes a zip of them. Credentials
+#                                   hardened runtime (a file called srt also with srt-entitlements.plist: Bun compiles
+#                                   JavaScript at run time), verifies the signatures and notarizes a zip of them. Credentials
 #                                   as for `plan`: without them it warns and leaves the files as they are, with
 #                                   POIMEN_REQUIRE_SIGNING=true it fails. A bare binary cannot be stapled; Gatekeeper
 #                                   checks it online.
@@ -123,6 +124,16 @@ notarize() { # <apple-id|api-key> <zip>
   fi
 }
 
+sign_one() { # <binary>: needs the keychain of import_certificate
+  local entitlements=()
+  if [[ "${1##*/}" == srt ]]; then
+    entitlements=(--entitlements "$(dirname "${BASH_SOURCE[0]}")/srt-entitlements.plist")
+  fi
+  # ${a[@]+...}: the bash 3.2 of macOS calls an empty array unbound under `set -u`.
+  codesign --force --options runtime --timestamp --keychain "$work/sign.keychain-db" \
+    ${entitlements[@]+"${entitlements[@]}"} --sign "$APPLE_SIGNING_IDENTITY" "$1"
+}
+
 sign_binaries() {
   local dir=${1:?usage: sign-binaries <dir>} planned method bin
   local bins=()
@@ -138,10 +149,7 @@ sign_binaries() {
   trap cleanup EXIT
   work=$(mktemp -d)
   import_certificate
-  for bin in "${bins[@]}"; do
-    codesign --force --options runtime --timestamp --keychain "$work/sign.keychain-db" \
-      --sign "$APPLE_SIGNING_IDENTITY" "$bin"
-  done
+  for bin in "${bins[@]}"; do sign_one "$bin"; done
   for bin in "${bins[@]}"; do verify_binary "$bin"; done
   [[ "$method" != false ]] || return 0
   zip -q -j "$work/binaries.zip" "${bins[@]}"

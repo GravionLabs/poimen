@@ -1,14 +1,18 @@
 //! `terminal.processes` (#1608): the processes of a terminal's tree with pid, parent, command,
-//! memory and CPU load. One `ps -A -o pid=,ppid=,rss=,%cpu=,comm=` run per request, no cache and no
-//! background work; on Linux the memory is the PSS of `/proc/<pid>/smaps_rollup` where it can be
+//! memory and CPU load. One `ps -A -o pid=,ppid=,rss=,time=,comm=` run per request, no cache and no
+//! background work (two runs, [`MIN_INTERVAL`] apart, without a recent CPU record). On Linux the
+//! CPU time comes from `/proc/<pid>/stat`; on Linux the memory is the PSS of `/proc/<pid>/smaps_rollup` where it can be
 //! read, else the RSS of `ps`. Windows has no such command: the list stays empty there.
 
 use std::collections::HashMap;
+use std::sync::Mutex;
+use std::thread;
+use std::time::Instant;
 
 use poimen_core::gui_path;
 use poimen_protocol::{MemoryKind, TerminalProcess, TerminalProcesses, TerminalStatus};
 
-use crate::memory::{Proc, Table, tree};
+use crate::memory::{Cache, Loads, MIN_INTERVAL, Proc, Table, parse_time, read_cpu_seconds, tree};
 use crate::{ApiResult, Shared, lock, not_found};
 
 /// One row of the `ps` table with its command name.
@@ -33,16 +37,59 @@ pub(crate) fn terminal_processes(shared: &Shared, p: TerminalProcesses) -> ApiRe
     };
     // The table is read without the lock: `ps` may take a moment.
     let processes = pid
-        .zip(read_rows())
-        .map(|(pid, rows)| list(&rows, pid, pss_bytes))
+        .and_then(|pid| {
+            let (rows, loads) = read_loads(&shared.processes)?;
+            Some(list(&rows, &loads, pid, pss_bytes))
+        })
         .unwrap_or_default();
     Ok(serde_json::json!({ "processes": processes }))
 }
 
+/// The table and the load of each process, computed with the shared record of
+/// `cache`.
+pub(crate) fn read_loads(cache: &Mutex<Cache>) -> Option<(HashMap<u32, Row>, Loads)> {
+    measure(cache, Instant::now, read_rows, || {
+        // A park may wake early, and the two reads need the whole interval between them.
+        let end = Instant::now() + MIN_INTERVAL;
+        while let Some(left) = end.checked_duration_since(Instant::now()) {
+            thread::park_timeout(left);
+        }
+    })
+}
+
+/// [`read_loads`] with its clock, table and pause: a second read after `wait` when the record is
+/// missing or older than [`crate::memory::MAX_AGE`], or gives no loads yet. The cache is locked
+/// over each read and its record, not over the pause.
+pub(crate) fn measure(
+    cache: &Mutex<Cache>,
+    now: impl Fn() -> Instant,
+    mut read: impl FnMut() -> Option<HashMap<u32, Row>>,
+    wait: impl FnOnce(),
+) -> Option<(HashMap<u32, Row>, Loads)> {
+    // The rows, their loads and whether those are against a recent reading.
+    let mut take = || {
+        let mut cache = lock(cache);
+        let at = now();
+        let recent = cache.cpu.is_recent(at);
+        let rows = read()?;
+        let cpu = rows.iter().map(|(pid, row)| (*pid, row.proc.cpu_seconds));
+        let loads = cache.cpu.loads(at, cpu);
+        Some((rows, loads, recent))
+    };
+    let (rows, loads, recent) = take()?;
+    if let Some(loads) = loads.filter(|_| recent) {
+        return Some((rows, loads));
+    }
+    wait();
+    let (rows, loads, _) = take()?;
+    Some((rows, loads.unwrap_or_default()))
+}
+
 /// The processes of `root`'s tree, `root` first; the memory from `pss` where it gives a value,
-/// else the RSS of the row. Empty when `root` is not in `rows`.
+/// else the RSS of the row, and the CPU load from `loads`. Empty when `root` is not in `rows`.
 pub(crate) fn list(
     rows: &HashMap<u32, Row>,
+    loads: &Loads,
     root: u32,
     pss: impl Fn(u32) -> Option<u64>,
 ) -> Vec<TerminalProcess> {
@@ -62,19 +109,29 @@ pub(crate) fn list(
                 command: row.command.clone(),
                 memory_bytes,
                 memory_kind,
-                cpu_percent: row.proc.cpu,
+                cpu_percent: loads.get(&pid).copied().unwrap_or(0.0),
             }
         })
         .collect()
 }
 
-/// Runs `ps` and parses it; `None` when it is missing or fails.
+/// The rows of [`ps_rows`] with the CPU time of `/proc` where there is one.
 pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
+    let mut rows = ps_rows()?;
+    for (pid, row) in &mut rows {
+        row.proc.cpu_seconds = read_cpu_seconds(*pid).unwrap_or(row.proc.cpu_seconds);
+    }
+    Some(rows)
+}
+
+/// Runs `ps` and parses it; `None` when it is missing or fails. For callers without a use for
+/// the CPU time.
+pub(crate) fn ps_rows() -> Option<HashMap<u32, Row>> {
     if cfg!(windows) {
         return None;
     }
     let out = gui_path::command("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss=,%cpu=,comm="])
+        .args(["-A", "-o", "pid=,ppid=,rss=,time=,comm="])
         .output()
         .ok()?;
     out.status
@@ -82,7 +139,7 @@ pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
         .then(|| parse(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// Parses `pid ppid rss %cpu comm` lines as [`crate::memory::parse`] does, the command being the
+/// Parses `pid ppid rss time comm` lines as [`crate::memory::parse`] does, the command being the
 /// rest of the line (it may hold spaces); a path (macOS gives one) becomes its file name. Lines
 /// that do not fit are skipped.
 pub(crate) fn parse(text: &str) -> HashMap<u32, Row> {
@@ -93,14 +150,18 @@ pub(crate) fn parse(text: &str) -> HashMap<u32, Row> {
             let pid = pid.parse::<u32>().ok()?;
             let ppid = ppid.parse::<u32>().ok()?;
             let rss_kb = rss.parse::<u64>().ok()?;
-            let cpu = cpu.replace(',', ".").parse::<f64>().ok()?;
+            let cpu_seconds = parse_time(cpu)?;
             let command = if command.starts_with('/') {
                 command.rsplit('/').next().unwrap_or(command)
             } else {
                 command
             };
-            (cpu.is_finite() && cpu >= 0.0 && !command.is_empty()).then(|| {
-                let proc = Proc { ppid, rss_kb, cpu };
+            (!command.is_empty()).then(|| {
+                let proc = Proc {
+                    ppid,
+                    rss_kb,
+                    cpu_seconds,
+                };
                 let command = command.to_owned();
                 (pid, Row { proc, command })
             })

@@ -56,6 +56,8 @@ export interface ScriptTrustRequest extends ScriptAsk {
   /** The space directory and the file name of the project script. */
   dir: string;
   file: string;
+  /** A gh-aw workflow of `.github/workflows/`; else a script of `.agents/scripts/`. */
+  place?: "workflows";
   /** The qualified space of a machine's script (#1599): the trust is stored for that machine. */
   remoteSpace?: string;
 }
@@ -247,7 +249,7 @@ export class ScriptRuns {
    * ("Schedule needs consent"): no run follows the answer.
    */
   async askSchedule(
-    row: Pick<ScriptRow, "name" | "fileName">,
+    row: Pick<ScriptRow, "name" | "fileName" | "ghAw">,
     dir: string,
     spaceId?: string,
   ): Promise<void> {
@@ -255,16 +257,21 @@ export class ScriptRuns {
     const remoteSpace =
       spaceId !== undefined && splitId(spaceId).machine !== undefined ? spaceId : undefined;
     const where = remoteSpace === undefined ? {} : { remoteSpace };
+    const place: { place?: "workflows" } = row.ghAw ? { place: "workflows" } : {};
     try {
       const ask =
         remoteSpace === undefined
-          ? await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", { dir, file: row.fileName })
+          ? await this.bridge.invoke<ScriptAsk>("scripts_trust_ask", {
+              dir,
+              file: row.fileName,
+              ...place,
+            })
           : await this.bridge.invoke<ScriptAsk>("scripts_remote_trust_ask", {
               spaceId: remoteSpace,
               dir,
               file: row.fileName,
             });
-      this._trust.set({ ...ask, run: null, dir, file: row.fileName, ...where });
+      this._trust.set({ ...ask, run: null, dir, file: row.fileName, ...where, ...place });
     } catch (err) {
       this.spaces.fail(`Script: ${row.name}: ${errorText(err)}`);
     }
@@ -273,6 +280,7 @@ export class ScriptRuns {
   private async storeTrust(request: ScriptTrustRequest, schedule: boolean): Promise<void> {
     const { dir, file, hash, name, remoteSpace } = request;
     const where = remoteSpace === undefined ? {} : { remoteSpace };
+    const place: { place?: "workflows" } = request.place ? { place: request.place } : {};
     let outcome: ScriptTrustOutcome;
     try {
       outcome =
@@ -282,6 +290,7 @@ export class ScriptRuns {
               file,
               hash,
               schedule,
+              ...place,
             })
           : await this.bridge.invoke<ScriptTrustOutcome>("scripts_remote_trust", {
               spaceId: remoteSpace,
@@ -295,7 +304,7 @@ export class ScriptRuns {
       return;
     }
     if (outcome.status === "ask") {
-      this._trust.set({ ...outcome, run: null, dir, file, ...where });
+      this._trust.set({ ...outcome, run: null, dir, file, ...where, ...place });
       return;
     }
     this.reportSchedule(name, outcome.scheduleError);

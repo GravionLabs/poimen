@@ -21,7 +21,8 @@ pub struct ResourceSample {
     pub at_ms: u64,
     pub memory_bytes: u64,
     pub memory_kind: MemoryKind,
-    /// The sum of the tree's `ps` `%cpu`, percent of one core.
+    /// The load of the tree between two reads of the process table, percent of one core, at most
+    /// the logical cores times 100.
     pub cpu_percent: f64,
 }
 

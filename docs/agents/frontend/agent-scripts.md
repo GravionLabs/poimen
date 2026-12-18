@@ -49,4 +49,7 @@ Read before you touch the Scripts tab, the script editor or a script run.
 - A trial runs in a new directory below poimen's state directory: `gh aw trial` writes `trials/` into its working directory, which must not be the repository.
   Outside a repository it needs `--logical-repo`, and its own directory holds only its result file.
   It runs in a pane, not through `Client::mutate`, because gh-aw asks questions there (its own confirmation, the Actions settings of a new trial repository).
+- The library reads no `on.schedule` of a workflow: every place that loads one for a schedule fills `triggers` with `gh_aw_schedule` first.
+  A scheduled run goes through the runner with `--triggered`, which starts no MCP server, so it collects no safe outputs.
+  The fuzzy times are picked by poimen's own seed, not gh-aw's hash, so they differ from the compiled workflow's.
 - gh-aw takes the trigger context only from an issue URL: for a pull request the trial runs without it.

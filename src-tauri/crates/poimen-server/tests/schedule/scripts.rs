@@ -21,6 +21,14 @@ impl Dirs {
         format!(".agents/scripts/{name}")
     }
 
+    /// Writes the gh-aw workflow `name` of the repository; its relative path.
+    pub(super) fn workflow(&self, name: &str, text: &str) -> String {
+        let workflows = self.root.join("repo/.github/workflows");
+        std::fs::create_dir_all(&workflows).unwrap();
+        std::fs::write(workflows.join(name), text).unwrap();
+        format!(".github/workflows/{name}")
+    }
+
     /// Makes the repository a git checkout (the server only looks for `.git`).
     pub(super) fn git(&self) {
         std::fs::create_dir_all(self.root.join("repo/.git")).unwrap();

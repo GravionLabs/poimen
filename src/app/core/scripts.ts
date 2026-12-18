@@ -47,6 +47,8 @@ export interface ScriptRow {
   ghAw?: boolean;
   /** A gh-aw workflow with its compiled lock file, which GitHub Actions runs. */
   compiled?: boolean;
+  /** A gh-aw workflow with a schedule: the sandbox profile recorded for its triggered runs. */
+  sandbox?: string;
   /** What a local run of the workflow does not do: the library's warnings, then poimen's own. */
   notices?: readonly string[];
   /** The prompt reads `${{ github.* }}`: a run needs an issue or pull request. */
@@ -100,6 +102,8 @@ export interface ScheduleAsk {
   dropped: readonly string[];
   /** Why the runner refuses a triggered run of the script's harness. */
   refused: string | null;
+  /** A gh-aw workflow with `safe-outputs`: a scheduled run collects none of them. */
+  safeOutputs: boolean;
 }
 
 /** What the trust dialog of a script shows: one read of the file, whose hash a yes stores. */

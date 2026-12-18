@@ -25,6 +25,10 @@ After an update the old server still runs and is `outdated`. When a restart lose
 
 A host is not replaced by an update, so a terminal keeps the host version it started with; a fix to the host applies to terminals started after the update. The host version of a running terminal is the `version` of its `hello` message (host protocol in `docs/protocol.md`); the version of an installed host is `poimen-pty-host --version`, and a host running from a copy shows its version in the directory name of its path (`ps`, Task Manager).
 
+## The sandbox runtime (`srt`)
+
+`srt` ([ADR 0044](adr/0044-sandbox-profiles-for-agent-processes.md)) is in no package and not in the SSH server archive, so an update does not bring it. Each release attaches it for Linux and macOS (x64, arm64) as `srt-<platform>.tar.gz`, covered by `SHA256SUMS` and the attestation.
+
 ## The script runner (`agent-scripts`)
 
 The `agent-scripts` runner (ADR 0019) ships next to `poimen-server` in every package (`agent-scripts-rc` on the RC) and in the SSH server archive; a script pane runs it, the app finds it beside its own executable first, then on `PATH`. It is the binary of the tag poimen's `agent-scripts` dependency pins, so an update brings the runner of the new version; `agent-scripts --version` shows the runner's own version, not poimen's.
