@@ -11,6 +11,7 @@ import {
   HxSelect,
 } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
+import { DeniedHosts } from "./denied-hosts";
 import { cardKey, outcomeText, type Attention, type GroupRun } from "./deliver-status";
 import { RunCommands, controlsOf, outcomeLabel, outcomeOf, type Sent } from "./run-commands";
 
@@ -32,6 +33,7 @@ interface Shown {
   selector: "app-run-controls",
   imports: [
     NgTemplateOutlet,
+    DeniedHosts,
     DialogShell,
     HxButton,
     HxField,

@@ -11,7 +11,7 @@ use poimen_client::Client;
 use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile::{ENV_SANDBOXED, Profile};
 use poimen_protocol::sandbox::TerminalReportSandbox;
-use poimen_server::sandbox::{self, SandboxStart, SrtEngine};
+use poimen_server::sandbox::{self, DenialSpec, SandboxStart, SrtEngine};
 
 /// The exit code of a command that was not started.
 const NOT_STARTED: u8 = 126;
@@ -92,12 +92,13 @@ fn start(args: &[String]) -> Result<u8, String> {
     let cwd = std::env::current_dir().map_err(|e| failed(e.to_string()))?;
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
     let settings = poimen_server::state_file_path().with_file_name("sandbox");
+    let id = format!("sandbox-run-{}", std::process::id());
+    let denials = settings.join(format!("{id}.denials"));
     let engine = SrtEngine::system(home.map(PathBuf::from), settings);
     let events = std::env::var_os("AGENT_EVENTS_DIR").map(PathBuf::from);
     let events = events.or_else(shared_dir_here);
     // The run lock of `agent-scripts`.
     let locks = agent_scripts::dir::state_dir().map(|dir| dir.join("locks"));
-    let id = format!("sandbox-run-{}", std::process::id());
     let wrapped = sandbox::wrap(
         &engine,
         &SandboxStart {
@@ -111,13 +112,25 @@ fn start(args: &[String]) -> Result<u8, String> {
             events_dir: events.as_deref(),
             write: locks.as_slice(),
             hosts: &args.hosts,
+            denials: Some(&denials),
         },
     )
     .map_err(failed)?;
+    // The hosts it is refused become a run of the terminal (#2165).
+    let spec = DenialSpec {
+        profile: args.profile.name().to_owned(),
+        cwd: cwd.clone(),
+        title: args.harness.clone(),
+        events_dir: events.clone(),
+        file: denials.clone(),
+        read: 0,
+    };
+    let follower = sandbox::follow(spec, terminal.as_deref().unwrap_or_default());
     // Without the mark, the server could resume the agent unsandboxed.
     let code = report(Some(args.profile))
         .map_err(|e| failed(format!("poimen-server cannot record it (restart it): {e}")))
         .and_then(|()| wait(&wrapped.argv, &wrapped.env, true).map_err(failed));
+    drop(follower);
     for file in &wrapped.files {
         let _ = std::fs::remove_file(file);
     }

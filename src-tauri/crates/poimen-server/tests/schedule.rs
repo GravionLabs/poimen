@@ -163,6 +163,8 @@ impl Dirs {
         server.set_clock(move || clock.load(Ordering::SeqCst));
         server.set_script_runner(self.root.join("runner"));
         server.set_sandbox_engine(self.sandbox.clone());
+        // Never the event directory of this machine.
+        server.set_events_dir(Some(self.root.join("events")));
         server.set_limit_source(self.usage.clone());
         server.set_github_runner(github::Gh(self.gh.clone()));
         let polling = Box::new(server.github_polling());

@@ -57,6 +57,7 @@ pub mod repos;
 pub mod row_tokens;
 pub mod run_commands;
 pub mod sandbox_checks;
+pub mod sandbox_hosts;
 pub mod sandbox_profile;
 pub mod sandbox_runtime;
 pub mod schedules;

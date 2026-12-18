@@ -578,6 +578,7 @@ impl Shared {
                 cwd: &s.dir,
                 harness: &program,
                 label: &s.key,
+                title: &s.mode,
                 hosts: &settings.hosts,
                 event: None,
             };
@@ -602,8 +603,11 @@ impl Shared {
             sandboxed.as_ref(),
         )
         .map_err(|(_, message)| message)?;
-        let files = sandboxed.map(|w| w.files).unwrap_or_default();
-        inner.schedules.sandboxes.keep(&terminal.id, files);
+        let dir = self.sandbox_dir();
+        inner
+            .schedules
+            .sandboxes
+            .keep(&terminal.id, sandboxed, &dir);
         inner.schedules.starting.remove(&s.key);
         let state = &mut inner.schedules;
         if let Some(entry) = state.entries.get_mut(&s.key) {

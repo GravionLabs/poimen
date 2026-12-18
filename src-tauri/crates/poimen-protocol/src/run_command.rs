@@ -46,6 +46,14 @@ pub struct RunCommandResult {
     pub id: String,
 }
 
+/// `sandbox.allow` (#2165): adds a host a sandbox refused to the user's list (`sandbox.hosts`
+/// of the server's `config.json`, ADR 0044); the next request to it passes. Answers `{}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxAllow {
+    /// A host name or address, never a pattern.
+    pub host: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +96,13 @@ mod tests {
     fn the_result_carries_the_command_id() {
         let r: RunCommandResult = serde_json::from_value(json!({"id":"c1","later":1})).unwrap();
         assert_eq!(serde_json::to_value(&r).unwrap(), json!({"id":"c1"}));
+    }
+
+    #[test]
+    fn sandbox_allow_parses_and_round_trips() {
+        let wire = serde_json::json!({"host": "git.corp"});
+        let p: super::SandboxAllow = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(p.host, "git.corp");
+        assert_eq!(serde_json::to_value(p).unwrap(), wire);
     }
 }

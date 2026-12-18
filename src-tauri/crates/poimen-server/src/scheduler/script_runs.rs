@@ -77,7 +77,7 @@ pub(super) struct ScriptDue {
     pub(super) root: String,
     pub(super) path: String,
     sha256: String,
-    name: String,
+    pub(super) name: String,
     pub(super) harness: String,
     due_ms: u64,
     safe_outputs: bool,
@@ -610,9 +610,9 @@ impl Shared {
             }
             message
         })?;
+        let dir = self.sandbox_dir();
         let state = &mut inner.schedules;
-        let files = sandboxed.map(|w| w.files).unwrap_or_default();
-        state.sandboxes.keep(&terminal.id, files);
+        state.sandboxes.keep(&terminal.id, sandboxed, &dir);
         state.starting.remove(&due.key());
         if let Some(reg) = state.scripts.get_mut(&(due.root.clone(), due.path.clone())) {
             reg.runs.push(ScheduleRun {
