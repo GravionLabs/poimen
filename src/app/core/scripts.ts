@@ -47,6 +47,8 @@ export interface ScriptRow {
   ghAw?: boolean;
   /** A gh-aw workflow with its compiled lock file, which GitHub Actions runs. */
   compiled?: boolean;
+  /** A gh-aw workflow with a schedule: the sandbox profile recorded for its triggered runs. */
+  sandbox?: string;
   /** What a local run of the workflow does not do: the library's warnings, then poimen's own. */
   notices?: readonly string[];
   /** The prompt reads `${{ github.* }}`: a run needs an issue or pull request. */

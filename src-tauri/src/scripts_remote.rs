@@ -88,6 +88,7 @@ fn row(info: ScriptInfo, root: &str, trust: ScriptTrust, consented: bool) -> Scr
         compiled: false,
         notices: info.notices,
         needs_event: info.needs_event,
+        sandbox: None,
         // A workflow runs on an issue or pull request in a space of this machine only.
         issue_refusal: None,
         pull_refusal: None,

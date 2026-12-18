@@ -12,6 +12,7 @@ use std::path::Path;
 
 use agent_scripts::{dir, format, harness};
 use poimen_client::protocol::{ScheduleKind, ScheduleList};
+use poimen_core::gh_aw_schedule;
 use poimen_core::github_triggers;
 use poimen_core::schedules::{Timing, script_path};
 use poimen_core::script_trust::{
@@ -52,6 +53,13 @@ pub struct ScheduleAsk {
     pub refused: Option<String>,
 }
 
+/// The `on.schedule` of a gh-aw workflow as the triggers of its script (#1890).
+pub fn with_gh_aw_triggers(script: &mut format::Script) {
+    if script.kind == format::Kind::GhAw {
+        script.triggers = gh_aw_schedule::of(script.extra.get("on"), &script.file);
+    }
+}
+
 /// The name of a tool entry: the part before its `(` (ADR 0019).
 fn tool_name(entry: &str) -> &str {
     entry.split_once('(').map_or(entry, |(name, _)| name)
@@ -85,6 +93,10 @@ fn trigger(i: usize, value: &Value, now_ms: u64, no_github: Option<&str>) -> Tri
         (Some(cron), Some(timezone)) => Timing::parse(cron, timezone),
         (None, _) => Err("schedule must be a non-empty string".into()),
         (_, None) => Err("timezone must be a non-empty string".into()),
+    };
+    let timing = match text("error") {
+        Some(error) => Err(error),
+        None => timing,
     };
     let (next_ms, error) = match timing {
         Ok(timing) => (timing.next_after(now_ms), None),
@@ -315,14 +327,20 @@ pub enum TrustOutcome {
 type Read = (Ask, Vec<u8>, (String, String));
 
 /// One read of the project script `file` with what the trust dialog shows of it.
-fn read_ask(places: &Places, store: &TrustedScripts, file: &str) -> Result<Read, String> {
-    let found = target(places, Place::Project, file)?;
+fn read_ask(
+    places: &Places,
+    store: &TrustedScripts,
+    place: Place,
+    file: &str,
+) -> Result<Read, String> {
+    let found = target(places, place, file)?;
     let key = found.trust.ok_or("not a project script")?;
     let bytes = std::fs::read(&found.path).map_err(|e| format!("{}: {e}", found.path.display()))?;
-    let script = match dir::load_bytes(&found.path, bytes.clone()).map_err(|e| e.to_string())? {
+    let mut script = match dir::load_bytes(&found.path, bytes.clone()).map_err(|e| e.to_string())? {
         Ok(script) => script,
         Err(_) => return Err(format!("{file} is not a valid script")),
     };
+    with_gh_aw_triggers(&mut script);
     let state = script_trust(store, &key.0, &key.1, &bytes);
     let ask = Ask {
         name: script.name.clone(),
@@ -338,8 +356,13 @@ fn read_ask(places: &Places, store: &TrustedScripts, file: &str) -> Result<Read,
 
 /// What the trust dialog shows of the project script `file`, opened from the Scripts tab ("Schedule
 /// needs consent"). Read only.
-pub fn ask_trust(places: &Places, store: &TrustedScripts, file: &str) -> Result<Ask, String> {
-    read_ask(places, store, file).map(|(ask, _, _)| ask)
+pub fn ask_trust(
+    places: &Places,
+    store: &TrustedScripts,
+    place: Place,
+    file: &str,
+) -> Result<Ask, String> {
+    read_ask(places, store, place, file).map(|(ask, _, _)| ask)
 }
 
 /// Stores the trust the dialog of the Scripts tab answered: the content whose hash is `hash`, with
@@ -348,11 +371,12 @@ pub fn ask_trust(places: &Places, store: &TrustedScripts, file: &str) -> Result<
 pub fn answer_trust(
     places: &Places,
     home: &Path,
+    place: Place,
     file: &str,
     hash: &str,
     schedule: bool,
 ) -> Result<Result<(String, String), Ask>, String> {
-    let (ask, bytes, (root, path)) = read_ask(places, &trusted_scripts(home), file)?;
+    let (ask, bytes, (root, path)) = read_ask(places, &trusted_scripts(home), place, file)?;
     if ask.hash != hash {
         return Ok(Err(ask));
     }
@@ -363,9 +387,14 @@ pub fn answer_trust(
 
 /// The trust dialog of the project script `file` of the space directory `dir`, without a run.
 #[tauri::command]
-pub async fn scripts_trust_ask(dir: String, file: String) -> Result<Ask, String> {
+pub async fn scripts_trust_ask(
+    dir: String,
+    file: String,
+    place: Option<Place>,
+) -> Result<Ask, String> {
     with_places(Some(dir), move |places, home| {
-        ask_trust(places, &trusted_scripts(home), &file)
+        let place = place.unwrap_or(Place::Project);
+        ask_trust(places, &trusted_scripts(home), place, &file)
     })
     .await
 }
@@ -378,14 +407,18 @@ pub async fn scripts_trust(
     file: String,
     hash: String,
     schedule: bool,
+    place: Option<Place>,
 ) -> Result<TrustOutcome, String> {
     with_places(Some(dir), move |places, home| {
-        Ok(match answer_trust(places, home, &file, &hash, schedule)? {
-            Ok((root, path)) => TrustOutcome::Trusted {
-                schedule_error: sync_local(home, &root, &path).err(),
+        let place = place.unwrap_or(Place::Project);
+        Ok(
+            match answer_trust(places, home, place, &file, &hash, schedule)? {
+                Ok((root, path)) => TrustOutcome::Trusted {
+                    schedule_error: sync_local(home, &root, &path).err(),
+                },
+                Err(ask) => TrustOutcome::Ask(ask),
             },
-            Err(ask) => TrustOutcome::Ask(ask),
-        })
+        )
     })
     .await
 }

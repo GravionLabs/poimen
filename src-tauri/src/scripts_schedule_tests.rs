@@ -160,7 +160,13 @@ fn the_dialog_names_a_github_trigger_and_says_when_the_repository_is_no_bot() {
     );
     f.project("bot.md", &text);
     let triggers = || {
-        let ask = ask_trust(&f.places(), &trusted_scripts(&f.home), "bot.md").unwrap();
+        let ask = ask_trust(
+            &f.places(),
+            &trusted_scripts(&f.home),
+            Place::Project,
+            "bot.md",
+        )
+        .unwrap();
         ask.schedule.unwrap().triggers
     };
     let labeled = |error: Option<&str>| TriggerAsk {
@@ -267,27 +273,55 @@ fn the_trust_of_the_tab_stores_the_consent_only_when_asked_and_only_for_that_con
     let f = fixture("tab");
     let root = f.root();
     let path = f.project("a.md", TIMED);
-    let ask = ask_trust(&f.places(), &trusted_scripts(&f.home), "a.md").unwrap();
+    let ask = ask_trust(
+        &f.places(),
+        &trusted_scripts(&f.home),
+        Place::Project,
+        "a.md",
+    )
+    .unwrap();
     assert!(!ask.trusted && !ask.changed);
     assert!(ask.schedule.is_some());
 
     // Trust for manual runs only: a plain hash, no consent.
-    let stored = answer_trust(&f.places(), &f.home, "a.md", &ask.hash, false).unwrap();
+    let stored = answer_trust(
+        &f.places(),
+        &f.home,
+        Place::Project,
+        "a.md",
+        &ask.hash,
+        false,
+    )
+    .unwrap();
     assert_eq!(stored, Ok((root.clone(), path.clone())));
     let store = trusted_scripts(&f.home);
     assert!(!store[&root][&path].schedule);
-    let again = ask_trust(&f.places(), &store, "a.md").unwrap();
+    let again = ask_trust(&f.places(), &store, Place::Project, "a.md").unwrap();
     assert!(again.trusted);
 
     // With the consent.
-    answer_trust(&f.places(), &f.home, "a.md", &ask.hash, true)
-        .unwrap()
-        .unwrap();
+    answer_trust(
+        &f.places(),
+        &f.home,
+        Place::Project,
+        "a.md",
+        &ask.hash,
+        true,
+    )
+    .unwrap()
+    .unwrap();
     assert!(trusted_scripts(&f.home)[&root][&path].schedule);
 
     // The file changed after the dialog: nothing is stored, the new read is asked.
     f.project("a.md", &TIMED.replace("Tidy.", "Tidy more."));
-    let Ok(Err(ask)) = answer_trust(&f.places(), &f.home, "a.md", &ask.hash, true) else {
+    let Ok(Err(ask)) = answer_trust(
+        &f.places(),
+        &f.home,
+        Place::Project,
+        "a.md",
+        &ask.hash,
+        true,
+    ) else {
         panic!("expected a question");
     };
     assert!(ask.changed && ask.text.contains("Tidy more."));
@@ -302,9 +336,16 @@ fn a_script_without_triggers_gets_no_consent() {
     let f = fixture("plain");
     let root = f.root();
     let path = f.project("p.md", PLAIN);
-    answer_trust(&f.places(), &f.home, "p.md", &Fixture::hash(PLAIN), true)
-        .unwrap()
-        .unwrap();
+    answer_trust(
+        &f.places(),
+        &f.home,
+        Place::Project,
+        "p.md",
+        &Fixture::hash(PLAIN),
+        true,
+    )
+    .unwrap()
+    .unwrap();
     assert!(!trusted_scripts(&f.home)[&root][&path].schedule);
 }
 
@@ -315,4 +356,35 @@ fn the_roots_of_the_space_directories_are_their_repositories() {
     std::fs::create_dir_all(&sub).unwrap();
     let dirs = [super::super::text(&sub), f.root(), String::new()];
     assert_eq!(roots_of(&dirs), [f.root()]);
+}
+
+const WORKFLOW: &str = "---\non:\n  schedule: daily\nengine: claude\n---\nTidy.\n";
+
+#[test]
+fn a_workflow_with_a_schedule_asks_for_the_consent_and_records_the_worktree_profile() {
+    let f = fixture("workflow");
+    let workflows = f.repo.join(".github/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    std::fs::write(workflows.join("w.md"), WORKFLOW).unwrap();
+    let places = f.places();
+    let store = trusted_scripts(&f.home);
+    let ask = ask_trust(&places, &store, Place::Workflows, "w.md").unwrap();
+    let triggers = ask.schedule.unwrap().triggers;
+    assert_eq!(triggers.len(), 1);
+    assert_eq!(triggers[0].error, None);
+    assert!(triggers[0].next_ms.is_some());
+    answer_trust(&places, &f.home, Place::Workflows, "w.md", &ask.hash, true)
+        .unwrap()
+        .unwrap();
+    assert!(trusted_scripts(&f.home)[&f.root()][".github/workflows/w.md"].schedule);
+
+    let mut list = super::super::list_scripts(Some(&f.repo), None, &trusted_scripts(&f.home));
+    super::super::record_sandboxes(&mut list, &f.home);
+    let row = &list.project[0];
+    assert!(!row.needs_schedule_consent);
+    assert_eq!(
+        row.triggers,
+        [format!("schedule {} (UTC)", triggers[0].cron)]
+    );
+    assert_eq!(row.sandbox.as_deref(), Some("worktree"));
 }

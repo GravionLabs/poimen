@@ -283,3 +283,53 @@ fn a_run_starts_in_the_existing_space_of_the_root() {
     let terminal = env.terminal(&info.runs[0].terminal_id).unwrap();
     assert_eq!(terminal.space_id, space_id);
 }
+
+#[test]
+fn a_gh_aw_schedule_runs_only_once_the_workflow_is_switched_on() {
+    let d = Dirs::new();
+    d.git();
+    let text = "---\non:\n  schedule:\n    - cron: \"0 9 * * *\"\nengine: claude\n---\nTidy.\n";
+    let path = d.workflow("triage.md", text);
+    d.trusting(&[(&path, text)], json!({}));
+    let env = registered(&d, &path, text);
+    env.tick(NINE);
+    let info = env.only();
+    assert!(!info.enabled);
+    assert_eq!((info.cron.as_str(), info.next_ms), ("0 9 * * *", None));
+    assert!(info.runs.is_empty());
+
+    d.trusting(
+        &[(&path, text)],
+        json!({"enabledWorkflows": {d.repo(): [path.clone()]}}),
+    );
+    env.tick(NINE + MINUTE);
+    assert!(env.only().runs.is_empty(), "nothing is caught up");
+    env.tick(NINE + DAY);
+    env.finished(1);
+    let file = format!("{}/{path}", d.repo());
+    assert!(d.runner_log()[0].starts_with(&format!("run {file} ")));
+    assert!(d.runner_log()[0].contains("--triggered"));
+}
+
+#[test]
+fn a_gh_aw_schedule_that_reads_the_event_or_is_unknown_says_why() {
+    let d = Dirs::new();
+    d.git();
+    let event =
+        "---\non:\n  schedule: daily\nengine: claude\n---\nRead ${{ github.repository }}.\n";
+    let unknown = "---\non:\n  schedule: every 5h\nengine: claude\n---\nTidy.\n";
+    let event_path = d.workflow("event.md", event);
+    let unknown_path = d.workflow("unknown.md", unknown);
+    d.trusting(&[(&event_path, event), (&unknown_path, unknown)], json!({}));
+    let env = registered(&d, &event_path, event);
+    env.register(&unknown_path, unknown).unwrap();
+    let reasons: Vec<String> = env
+        .list()
+        .schedules
+        .into_iter()
+        .filter_map(|s| s.reason)
+        .collect();
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    assert!(reasons[0].contains("github.*"), "{reasons:?}");
+    assert!(reasons[1].contains("every 5h"), "{reasons:?}");
+}

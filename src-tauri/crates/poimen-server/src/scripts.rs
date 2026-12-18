@@ -13,6 +13,7 @@ use agent_scripts::dir::{self, GH_AW_WORKFLOWS, Loaded, PROJECT_SCRIPTS};
 use agent_scripts::format::Kind;
 use agent_scripts::{expand, format, gh_aw};
 use poimen_core::gh_aw as host_gh_aw;
+use poimen_core::gh_aw_schedule;
 use poimen_core::github_triggers;
 use poimen_core::script_runner;
 use poimen_core::script_watch::{self, Handle};
@@ -170,6 +171,12 @@ fn info(loaded: Loaded, sha256: String) -> ScriptInfo {
         ),
         _ => Vec::new(),
     };
+    let mut notices = notices;
+    if let (Ok(s), true) = (&loaded, gh_aw)
+        && !gh_aw_schedule::of::<_, serde_json::Value>(s.extra.get("on"), &s.file).is_empty()
+    {
+        notices.push(host_gh_aw::SCHEDULE_LOCAL_ONLY.to_owned());
+    }
     let needs_event = match &loaded {
         Ok(s) => expand::placeholders(&s.prompt)
             .iter()

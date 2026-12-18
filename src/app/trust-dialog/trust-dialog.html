@@ -84,6 +84,11 @@
           and writes only inside its directory, without a shell, network or MCP tools, even when the
           script lists them.
         </p>
+        @if (script.path.includes(".github")) {
+          <p class="hint" data-testid="schedule-off">
+            A workflow's schedule stays off until you switch it on in the Scripts tab.
+          </p>
+        }
         <dl class="tools">
           <dt>Tools of a scheduled run</dt>
           <dd data-testid="schedule-tools">

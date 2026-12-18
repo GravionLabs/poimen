@@ -11,6 +11,7 @@ Read before you touch the Schedules page, the schedule of a script or `mcp.skill
 ## Script schedules
 
 - The switch of a script schedule is `triggers.disabledScripts` in the user config; the script file is never touched.
+- A gh-aw workflow is opt-in instead (`triggers.enabledWorkflows`), so that one which also runs on GitHub never runs twice by default.
 - A remote space's scripts show no schedule row, only a hint.
 
 ## MCP skills
