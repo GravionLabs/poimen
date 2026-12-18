@@ -19,6 +19,8 @@ beforeAll(() => {
 });
 afterEach(() => TestBed.resetTestingModule());
 
+const SANDBOX = { state: "ready", version: "0.0.83", path: null, reason: null };
+
 const box = { name: "box", ssh: "box", reposDir: "~/Source/{owner}/{repo}" };
 
 const RESULT = {
@@ -35,6 +37,8 @@ async function setup(machines: unknown[] = [{ ...box, state: "connected", server
   tauri.reset();
   tauri.answer("list_machines", () => machines);
   tauri.answer("machine_check", () => RESULT);
+  tauri.answer("sandbox_status", () => SANDBOX);
+  tauri.answer("machine_sandbox_status", () => SANDBOX);
   TestBed.resetTestingModule();
   const fixture = TestBed.createComponent(MachinesPage);
   await TestBed.inject(Machines).refresh();

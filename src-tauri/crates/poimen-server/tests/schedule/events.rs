@@ -114,8 +114,11 @@ fn a_command_of_a_writer_starts_one_triggered_run_with_the_event() {
         .lock()
         .unwrap()
         .insert(0, comment(3, "boss", "/triage now"));
+    // The run stays while its event file is read.
+    std::fs::write(d.root.join("hold"), "").unwrap();
     env.poll(NINE + 3 * POLL);
-    let info = env.bot_ran(1);
+    env.until(|_| d.runner_log().len() == 1);
+    let info = env.bot();
     assert_eq!(
         info.triggered_by.as_deref(),
         Some("/triage on issue #7 by boss")
@@ -138,6 +141,11 @@ fn a_command_of_a_writer_starts_one_triggered_run_with_the_event() {
         json!({"kind": "issue", "number": 7, "title": "", "body": "/triage now",
                "url": "https://github.com/o/r/issues/7", "repository": "o/r", "actor": "boss"})
     );
+
+    // Nothing is left of the event once the run ended, whoever could remove it in between.
+    std::fs::remove_file(d.root.join("hold")).unwrap();
+    env.until(|_| env.bot().runs[0].outcome != ScheduleOutcome::Running);
+    assert!(!Path::new(file).exists());
 
     // The same comment again is handled.
     env.poll(NINE + 4 * POLL);

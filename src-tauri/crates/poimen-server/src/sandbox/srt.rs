@@ -1,0 +1,335 @@
+//! `srt` (`@anthropic-ai/sandbox-runtime`) as the sandbox engine: the settings file of a start
+//! and the command that reads it.
+
+use std::path::{Path, PathBuf};
+
+use poimen_core::sandbox_runtime::{self, Missing};
+use poimen_core::{git, gui_path};
+use serde_json::{Value, json};
+
+use super::{Profile, SandboxEngine, SandboxStart, Wrapped};
+use crate::store;
+
+/// The programs `srt` needs on Linux, with the package that has each.
+const LINUX_PROGRAMS: [(&str, &str); 3] = [
+    ("bwrap", "bubblewrap"),
+    ("socat", "socat"),
+    ("rg", "ripgrep"),
+];
+/// Home directories no sandboxed process reads (ADR 0044).
+const SECRET_DIRS: [&str; 3] = [".ssh", ".aws", ".gnupg"];
+const REGISTRIES: [&str; 5] = [
+    "registry.npmjs.org",
+    "crates.io",
+    "index.crates.io",
+    "static.crates.io",
+    "api.nuget.org",
+];
+
+type FindSrt = dyn Fn() -> Result<PathBuf, Missing> + Send + Sync;
+type HasProgram = dyn Fn(&str, &str) -> bool + Send + Sync;
+type Var = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+/// `srt` with what it reads of the machine; tests replace each.
+pub struct SrtEngine {
+    /// [`std::env::consts::OS`].
+    pub os: &'static str,
+    pub home: Option<PathBuf>,
+    /// Where the settings files go; no sandboxed process may write there.
+    pub settings_dir: PathBuf,
+    /// The `srt` to run ([`sandbox_runtime::find`]).
+    pub srt: Box<FindSrt>,
+    /// Whether the program (first argument) is on the search path (second).
+    pub has_program: Box<HasProgram>,
+    /// A variable of the server's environment.
+    pub var: Box<Var>,
+}
+
+impl SrtEngine {
+    /// The engine of this machine.
+    pub fn system(home: Option<PathBuf>, settings_dir: PathBuf) -> Self {
+        Self {
+            os: std::env::consts::OS,
+            home,
+            settings_dir,
+            srt: Box::new(|| sandbox_runtime::find().map(|srt| srt.path)),
+            has_program: Box::new(|program, path| {
+                gui_path::resolve_program(program, path).is_some()
+            }),
+            var: Box::new(|name| std::env::var(name).ok()),
+        }
+    }
+
+    /// The variable the process will see: the start's, else the server's.
+    fn var(&self, start: &SandboxStart<'_>, name: &str) -> Option<String> {
+        let own = start.env.get(name).cloned();
+        own.or_else(|| (self.var)(name))
+            .filter(|value| !value.is_empty())
+    }
+
+    fn require_dependencies(&self, start: &SandboxStart<'_>) -> Result<(), String> {
+        if self.os != "linux" {
+            return Ok(());
+        }
+        let path = self.var(start, "PATH").unwrap_or_else(gui_path::child_path);
+        let missing: Vec<&str> = LINUX_PROGRAMS
+            .iter()
+            .filter(|(program, _)| !(self.has_program)(program, &path))
+            .map(|(_, package)| *package)
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "missing {} (see `poimen doctor`)",
+            missing.join(", ")
+        ))
+    }
+
+    /// The directory the agent works in: its worktree, else `cwd`. Refused when writing it
+    /// would open the whole home directory.
+    fn worktree(&self, cwd: &Path, home: &Path) -> Result<PathBuf, String> {
+        let top = git::toplevel(&cwd.to_string_lossy()).map(PathBuf::from);
+        let dir = canonical(&top.unwrap_or_else(|| cwd.to_owned()));
+        if canonical(home).starts_with(&dir) {
+            return Err(holds_home(&dir));
+        }
+        Ok(dir)
+    }
+
+    /// The directories of the harness's login: the account's (ADR 0031), else the default ones.
+    fn account_dirs(&self, start: &SandboxStart<'_>, home: &Path) -> Vec<PathBuf> {
+        let (variable, defaults): (&str, &[&str]) = match start.harness {
+            "claude" => ("CLAUDE_CONFIG_DIR", &[".claude", ".claude.json"]),
+            "codex" => ("CODEX_HOME", &[".codex"]),
+            "copilot" => ("COPILOT_HOME", &[".copilot"]),
+            "gemini" => ("", &[".gemini"]),
+            "opencode" => ("", &[".config/opencode", ".local/share/opencode"]),
+            _ => ("", &[]),
+        };
+        match self.var(start, variable) {
+            Some(dir) => vec![PathBuf::from(dir)],
+            None => defaults.iter().map(|d| home.join(d)).collect(),
+        }
+    }
+
+    /// The package caches of cargo, npm and NuGet.
+    fn caches(&self, start: &SandboxStart<'_>, home: &Path) -> Vec<PathBuf> {
+        let dir = |name: &str, fallback: &str| {
+            self.var(start, name)
+                .map_or_else(|| home.join(fallback), PathBuf::from)
+        };
+        let cargo = dir("CARGO_HOME", ".cargo");
+        vec![
+            cargo.join("registry"),
+            cargo.join("git"),
+            dir("npm_config_cache", ".npm"),
+            dir("NUGET_PACKAGES", ".nuget/packages"),
+            home.join(".local/share/NuGet"),
+        ]
+    }
+
+    /// The sockets that reach outside the sandbox: Docker and the SSH agent.
+    fn hidden_sockets(&self, start: &SandboxStart<'_>) -> Vec<PathBuf> {
+        let mut sockets = vec![
+            PathBuf::from("/var/run/docker.sock"),
+            PathBuf::from("/run/docker.sock"),
+        ];
+        if let Some(dir) = self.var(start, "XDG_RUNTIME_DIR") {
+            sockets.push(Path::new(&dir).join("docker.sock"));
+        }
+        let docker = self.var(start, "DOCKER_HOST");
+        sockets.extend(
+            docker
+                .as_deref()
+                .and_then(|host| host.strip_prefix("unix://"))
+                .map(PathBuf::from),
+        );
+        sockets.extend(self.var(start, "SSH_AUTH_SOCK").map(PathBuf::from));
+        sockets
+    }
+
+    fn settings(&self, start: &SandboxStart<'_>, home: &Path) -> Result<Value, String> {
+        let worktree = self.worktree(start.cwd, home)?;
+        let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
+        write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
+        let mut deny_write = Vec::new();
+        if let Some(common) = linked_git_dir(&worktree) {
+            // As `srt` does for a repository inside the worktree: no code that runs outside.
+            deny_write.push(common.join("hooks"));
+            deny_write.push(common.join("config"));
+            write.push(common);
+        }
+        let mut owned = self.account_dirs(start, home);
+        owned.extend(start.events_dir.map(Path::to_owned));
+        owned.extend(start.write.iter().cloned());
+        // `srt` leaves out what does not exist, so the directories are made first.
+        for dir in &owned {
+            let file = dir.extension().is_some_and(|e| e == "json");
+            if !file {
+                std::fs::create_dir_all(dir)
+                    .map_err(|e| format!("{} cannot be created: {e}", dir.display()))?;
+            }
+        }
+        write.append(&mut owned);
+        for cache in self.caches(start, home) {
+            if cache.parent().is_some_and(Path::is_dir) {
+                let _ = std::fs::create_dir_all(&cache);
+            }
+            write.push(cache);
+        }
+        // These come partly from the environment: none may open the home directory.
+        let home_dir = canonical(home);
+        // The fixed `/tmp` is left out: it is in every profile.
+        let mut chosen = write.iter().filter(|d| *d != Path::new("/tmp"));
+        if let Some(dir) = chosen.find(|d| home_dir.starts_with(canonical(d))) {
+            return Err(holds_home(dir));
+        }
+        if worktree.join(".git").is_dir() {
+            // Not left to `srt`'s own list: `config` also names the host of the next run.
+            deny_write.push(worktree.join(".git/hooks"));
+            deny_write.push(worktree.join(".git/config"));
+        }
+
+        let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
+        let mut network = json!({
+            "allowedDomains": domains(start),
+            "deniedDomains": [],
+        });
+        if self.os == "linux" {
+            // seccomp cannot filter sockets by path, and the poimen socket is needed; single
+            // sockets are hidden instead.
+            network["allowAllUnixSockets"] = json!(true);
+            deny_read.extend(self.hidden_sockets(start));
+        } else {
+            network["allowUnixSockets"] = json!([start.socket]);
+        }
+        Ok(json!({
+            "network": network,
+            "filesystem": {
+                "denyRead": deny_read,
+                "allowWrite": write,
+                "denyWrite": deny_write,
+            },
+        }))
+    }
+}
+
+impl SandboxEngine for SrtEngine {
+    fn wrap(&self, start: &SandboxStart<'_>) -> Result<Wrapped, String> {
+        if self.os == "windows" {
+            return Err(Missing::Unsupported.to_string());
+        }
+        let srt = (self.srt)().map_err(|why| match why {
+            Missing::Unsupported => why.to_string(),
+            _ => format!("srt: {why}; run `poimen sandbox setup`"),
+        })?;
+        self.require_dependencies(start)?;
+        let home = self
+            .home
+            .as_deref()
+            .ok_or("the home directory is not known")?;
+        let settings = self.settings(start, home)?;
+        let file = self.settings_dir.join(format!("{}.json", start.id));
+        std::fs::create_dir_all(&self.settings_dir)
+            .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
+            .map_err(|e| format!("the sandbox settings cannot be written: {e}"))?;
+        let mut argv = vec![
+            srt.to_string_lossy().into_owned(),
+            "--settings".into(),
+            file.to_string_lossy().into_owned(),
+            "--".into(),
+        ];
+        argv.extend_from_slice(start.argv);
+        Ok(Wrapped {
+            argv,
+            // An sccache server is not reachable from the sandbox's own network, and cargo
+            // takes an empty wrapper for none, also over its config file.
+            env: [("RUSTC_WRAPPER".to_owned(), String::new())].into(),
+            files: vec![file],
+        })
+    }
+}
+
+fn holds_home(dir: &Path) -> String {
+    format!(
+        "{} holds the home directory, which must stay read-only",
+        dir.display()
+    )
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_owned())
+}
+
+/// The common git directory of a linked worktree, which commits write to. A sandboxed process can
+/// rewrite the worktree's `.git` file, so the directory counts only when it points back here.
+fn linked_git_dir(worktree: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let admin = worktree.join(link.strip_prefix("gitdir:")?.trim());
+    let back = std::fs::read_to_string(admin.join("gitdir")).ok()?;
+    if canonical(&admin.join(back.trim())) != canonical(&worktree.join(".git")) {
+        return None;
+    }
+    let common = std::fs::read_to_string(admin.join("commondir")).ok()?;
+    let common = canonical(&admin.join(common.trim()));
+    common.join("objects").is_dir().then_some(common)
+}
+
+/// The hosts the profile reaches.
+fn domains(start: &SandboxStart<'_>) -> Vec<String> {
+    let api: &[&str] = match start.harness {
+        "claude" => &[
+            "api.anthropic.com",
+            "claude.ai",
+            "console.anthropic.com",
+            "platform.claude.com",
+            "statsig.anthropic.com",
+        ],
+        "codex" => &["api.openai.com", "auth.openai.com", "chatgpt.com"],
+        "copilot" => &["api.github.com", "github.com", "*.githubcopilot.com"],
+        "gemini" => &[
+            "generativelanguage.googleapis.com",
+            "cloudcode-pa.googleapis.com",
+            "oauth2.googleapis.com",
+        ],
+        "opencode" => &["api.anthropic.com", "api.openai.com", "opencode.ai"],
+        _ => &[],
+    };
+    let mut hosts: Vec<String> = api.iter().map(|h| (*h).to_owned()).collect();
+    if start.profile == Profile::Worktree {
+        let cwd = start.cwd.to_string_lossy();
+        let origin = git::origin_url(&cwd).and_then(|url| host_of(&url));
+        match origin.as_deref() {
+            Some("github.com") => hosts.extend(
+                ["github.com", "api.github.com", "*.githubusercontent.com"].map(str::to_owned),
+            ),
+            Some(host) => hosts.push(host.to_owned()),
+            None => {}
+        }
+        hosts.extend(REGISTRIES.map(str::to_owned));
+    }
+    let mut seen = std::collections::HashSet::new();
+    hosts.retain(|host| seen.insert(host.clone()));
+    hosts
+}
+
+/// The host of a remote URL (`https://h/o/r`, `ssh://git@h:22/o/r`, `git@h:o/r`); `None` for a
+/// local path.
+pub(super) fn host_of(url: &str) -> Option<String> {
+    let url = url.trim();
+    let authority = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split('/').next()?,
+        None => url
+            .split_once(':')
+            .map(|(a, _)| a)
+            .filter(|a| !a.contains('/'))?,
+    };
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    let valid = host.contains('.')
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    valid.then(|| host.to_ascii_lowercase())
+}

@@ -1,0 +1,50 @@
+@if (entry(); as e) {
+  @if (e.busy) {
+    <span class="detail" role="status">{{
+      e.busy === "installing"
+        ? "Sandbox: downloading and checking srt…"
+        : "Sandbox: looking for srt…"
+    }}</span>
+  } @else if (e.status; as s) {
+    @switch (s.state) {
+      @case ("ready") {
+        <span class="detail">Sandbox: srt {{ s.version }} is set up</span>
+      }
+      @case ("unsupported") {
+        <span class="detail">Sandbox: {{ s.reason }}</span>
+      }
+      @default {
+        <span class="detail">Sandbox: srt {{ s.version }} is not set up ({{ s.reason }})</span>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          class="set-up"
+          [attr.aria-label]="'Set up sandbox on ' + label()"
+          (click)="setUp()"
+        >
+          {{ name() ? "Set up sandbox…" : "Set up sandbox" }}
+        </button>
+      }
+    }
+  }
+  @if (e.error) {
+    <hx-message class="sandbox-error" severity="error" size="small"
+      >Sandbox: {{ e.error }}</hx-message
+    >
+    <button
+      type="button"
+      hx-button
+      size="small"
+      variant="text"
+      severity="secondary"
+      class="retry"
+      [attr.aria-label]="'Check the sandbox of ' + label() + ' again'"
+      (click)="retry()"
+    >
+      Check again
+    </button>
+  }
+}

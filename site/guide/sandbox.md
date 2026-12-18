@@ -36,6 +36,24 @@ Which one for which mode:
 
 In `offline` the agent cannot fetch, push, call `gh` or download a package.
 
+## Triggered GitHub workflows
+
+A [GitHub Agentic Workflow](/guide/scripts) that poimen starts on a schedule or on a GitHub event runs in `worktree` by default. To change that for one workflow, name it under `triggers.workflowSandbox` in your [settings file](/guide/settings): repository folder, then workflow path, then the profile.
+
+```json
+{
+  "triggers": {
+    "workflowSandbox": {
+      "/home/me/code/app": { ".github/workflows/triage.md": "offline" }
+    }
+  }
+}
+```
+
+Where the profile cannot be used (no `srt`, a missing dependency, Windows), the run's terminal says why, the run fails and the agent does not start.
+
+After a restart of the machine, the terminal of a sandboxed run stays read-only history: poimen does not resume its agent session, so nothing of the run starts again outside the sandbox.
+
 ## Your own hosts
 
 Add the hosts your work needs in the settings, for example a GitHub Enterprise Server or an Artifactory. The list applies to `worktree`, not to `offline`.
@@ -60,7 +78,11 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 
 ## Set up `srt`
 
-The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine:
+The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine.
+
+In the app, the **Machines** settings page shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing or has another version. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+
+In a terminal:
 
 ```sh
 poimen sandbox setup
@@ -93,4 +115,4 @@ Windows is not supported in 1.0, and the setting is shown as unavailable there. 
 | Writing a file outside the worktree fails          | That is the profile. Work inside the worktree, or use `none` for this mode                                        |
 | Docker or a local database is not reachable        | Use `none` for this mode                                                                                          |
 | `git push` fails over SSH                          | Switch the remote to HTTPS                                                                                        |
-| A Rust build is slow because `sccache` is not used | When poimen cannot open the `sccache` folder and port, it unsets `RUSTC_WRAPPER` and the build runs without the cache |
+| A Rust build is slow because `sccache` is not used | In a profile the build runs without `sccache`: poimen empties `RUSTC_WRAPPER`, because the cache is not reachable |

@@ -105,7 +105,12 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         .clone()
         .filter(|a| matches!(a.status, AgentStatus::Idle | AgentStatus::Done));
     let agent_kept = agent.is_some();
-    let hibernated = t.hibernated.clone().or_else(|| resumable(shared, t));
+    // A new process of a sandboxed terminal would be its bare command (ADR 0044): it stays
+    // read-only history.
+    let hibernated = match t.sandboxed {
+        true => None,
+        false => t.hibernated.clone().or_else(|| resumable(shared, t)),
+    };
     Some(TerminalEntry {
         info: Terminal {
             id: t.id.clone(),
@@ -151,6 +156,7 @@ fn ended(shared: &Arc<Shared>, t: &store::StoredTerminal) -> Option<TerminalEntr
         hook_agent: None,
         records: records::Records::default(),
         tokens: Vec::new(),
+        sandboxed: t.sandboxed,
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
@@ -278,6 +284,7 @@ fn adopted(
         hook_agent: t.hook_agent.clone(),
         records,
         tokens,
+        sandboxed: t.sandboxed,
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,

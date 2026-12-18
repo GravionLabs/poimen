@@ -263,6 +263,44 @@ pub enum Outcome {
     },
 }
 
+/// The asset of `platform` from the release `release`, checked against its `SHA256SUMS`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Download {
+    pub asset: String,
+    pub url: String,
+    pub sha256: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The only download of `srt`: [`setup`] installs it here, the app copies it to a remote machine.
+pub fn download(fetch: &dyn Fetch, release: &str, platform: &str) -> Result<Download, String> {
+    if release.contains("-beta") {
+        return Err(format!(
+            "poimen {release} is a beta build without a release, so there is no srt to download; \
+             install version {PINNED_VERSION} of @anthropic-ai/sandbox-runtime with npm"
+        ));
+    }
+    let asset = format!("srt-{platform}.tar.gz");
+    let base = format!("{RELEASES}/v{release}");
+    let sums = fetch.get(&format!("{base}/SHA256SUMS"))?;
+    let expected = expected_sum(&String::from_utf8_lossy(&sums), &asset)
+        .ok_or_else(|| format!("SHA256SUMS of v{release} lists no {asset}"))?;
+    let url = format!("{base}/{asset}");
+    let bytes = fetch.get(&url)?;
+    let sha256 = sha256_hex(&bytes);
+    if sha256 != expected {
+        return Err(format!(
+            "{asset} does not match SHA256SUMS (expected {expected}, got {sha256})"
+        ));
+    }
+    Ok(Download {
+        asset,
+        url,
+        sha256,
+        bytes,
+    })
+}
+
 /// Uses the `srt` [`lookup`] finds, else downloads the asset of the running release, checks it
 /// against `SHA256SUMS` and only then unpacks and installs it. A failure leaves nothing behind.
 pub fn setup(s: &Setup<'_>) -> Result<Outcome, String> {
@@ -278,30 +316,12 @@ pub fn setup(s: &Setup<'_>) -> Result<Outcome, String> {
         Err(_) => {}
     }
     let platform = platform(s.os, s.arch).ok_or_else(unavailable)?;
-    let release = s.release;
-    if release.contains("-beta") {
-        return Err(format!(
-            "poimen {release} is a beta build without a release, so there is no srt to download; \
-             install version {PINNED_VERSION} of @anthropic-ai/sandbox-runtime with npm"
-        ));
-    }
     let data_dir = s
         .data_dir
         .ok_or("there is no data directory: HOME is not set")?;
-
-    let asset = format!("srt-{platform}.tar.gz");
-    let base = format!("{RELEASES}/v{release}");
-    let sums = s.fetch.get(&format!("{base}/SHA256SUMS"))?;
-    let expected = expected_sum(&String::from_utf8_lossy(&sums), &asset)
-        .ok_or_else(|| format!("SHA256SUMS of v{release} lists no {asset}"))?;
-    let archive = s.fetch.get(&format!("{base}/{asset}"))?;
-    let actual = sha256_hex(&archive);
-    if actual != expected {
-        return Err(format!(
-            "{asset} does not match SHA256SUMS (expected {expected}, got {actual}); \
-             nothing was installed"
-        ));
-    }
+    let archive = download(s.fetch, s.release, platform)
+        .map_err(|why| format!("{why}; nothing was installed"))?
+        .bytes;
 
     let root = data_dir.join("srt");
     let installed = install(s, &root, &archive);

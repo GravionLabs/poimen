@@ -1,0 +1,93 @@
+@if (sandbox.dialog(); as d) {
+  <app-dialog-shell
+    size="lg"
+    [heading]="'Set up sandbox on ' + d.machine + '?'"
+    label="Set up sandbox"
+    [cancelDefault]="true"
+    (cancelled)="sandbox.cancel()"
+  >
+    @if (d.phase === "planning") {
+      <p class="hint progress" role="status">
+        Reading {{ d.machine }} and downloading srt… Nothing is changed on the machine.
+      </p>
+    }
+    @if (d.plan; as p) {
+      <dl class="facts">
+        <dt>Machine</dt>
+        <dd>{{ d.machine }} ({{ p.ssh }})</dd>
+        <dt>Version</dt>
+        <dd>srt {{ p.version }}</dd>
+        <dt>Target path</dt>
+        <dd>
+          <code>{{ p.dir }}/{{ p.version }}/srt</code>; other versions there are removed
+        </dd>
+        <dt>Archive</dt>
+        <dd>
+          <code>{{ p.archive }}</code> ({{ size(p.size) }}), SHA-256 checked against the release:
+          <code>{{ p.sha256 }}</code>
+        </dd>
+        <dt>From</dt>
+        <dd>
+          <code>{{ p.origin }}</code>
+        </dd>
+      </dl>
+      @if (d.phase === "confirm") {
+        <p class="hint">These commands run on {{ d.machine }} over ssh, in this order:</p>
+        <pre class="commands"><code>{{ script(p) }}</code></pre>
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="text"
+          severity="secondary"
+          class="copy"
+          (click)="copy(script(p))"
+        >
+          {{ copied() ? "Copied" : "Copy commands" }}
+        </button>
+      }
+      <ol class="steps" aria-label="Steps">
+        @for (step of d.steps; track step.id) {
+          <li [attr.data-status]="step.status">
+            <span aria-hidden="true">{{ icon(step.status) }}</span>
+            {{ step.label }}
+            <span class="sr-only">{{ step.status }}</span>
+            @if (step.status === "failed" && step.output) {
+              <pre class="output"><code>{{ step.output }}</code></pre>
+            }
+          </li>
+        }
+      </ol>
+    }
+    @if (d.phase === "done") {
+      <p class="hint" role="status">srt is set up on {{ d.machine }}.</p>
+    }
+    @if (d.error; as e) {
+      <hx-message class="error" severity="error" size="small">{{ e }}</hx-message>
+    }
+    <div class="dialog-buttons">
+      <button
+        type="button"
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        class="cancel"
+        [disabled]="d.phase === 'running'"
+        (click)="sandbox.cancel()"
+      >
+        {{ d.phase === "done" || d.phase === "failed" ? "Close" : "Cancel" }}
+      </button>
+      @if (d.phase === "planning" || d.phase === "confirm") {
+        <button
+          type="button"
+          hx-button
+          class="confirm"
+          [disabled]="d.phase !== 'confirm'"
+          (click)="sandbox.confirm()"
+        >
+          Set up on {{ d.machine }}
+        </button>
+      }
+    </div>
+  </app-dialog-shell>
+}
