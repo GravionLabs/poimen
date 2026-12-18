@@ -32,14 +32,6 @@ export interface Clip {
   light?: string | undefined;
 }
 
-/** The app tour of the home hero (`src/route-data.ts`). */
-export const APP_TOUR: Clip = {
-  name: "app-tour",
-  poster: "sidebar-dark.png",
-  light: "sidebar-light.png",
-  alt: "The poimen window with the Spaces sidebar as cards: poimen working, billing-api waiting for permission, docs done and infra idle, each with its panes and agent status, and two remote machines below",
-};
-
 const escape = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -55,16 +47,4 @@ export function clipVideoHtml(prefix: string, sources: VideoSource[], clip: Clip
     `<video class="clip-video" muted loop playsinline preload="metadata" aria-label="${escape(clip.alt)}"` +
     ` poster="${escape(`${prefix}/screenshots/${clip.poster}`)}"${light}>${tags.join("")}</video>`
   );
-}
-
-/**
- * The media of the home hero: the video of `clip`, or without rendered videos its dark and light
- * posters, each hidden in the other theme (Starlight's `light:sl-hidden` and `dark:sl-hidden`).
- */
-export function heroMediaHtml(publicDir: URL, prefix: string, clip: Clip): string {
-  const sources = videoSources(publicDir, clip.name);
-  if (sources.length > 0) return clipVideoHtml(prefix, sources, clip);
-  const img = (file: string, hiddenIn?: string) =>
-    `<img${hiddenIn ? ` class="${hiddenIn}:sl-hidden"` : ""} src="${escape(`${prefix}/screenshots/${file}`)}" alt="${escape(clip.alt)}">`;
-  return clip.light ? img(clip.poster, "light") + img(clip.light, "dark") : img(clip.poster);
 }
