@@ -74,7 +74,7 @@ features:
 
 <Downloads />
 
-See [Download](/download) for the installers per platform and how to verify them. New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
+See [Download](/download) for the installers per platform and how to verify them, and the [Code signing policy](/download#code-signing-policy). New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
 
 ## A look around
 
