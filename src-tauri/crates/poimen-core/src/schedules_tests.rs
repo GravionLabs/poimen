@@ -332,3 +332,16 @@ fn a_workflow_sandbox_is_read_per_workflow_and_an_unknown_one_warns() {
     assert_eq!(s.sandbox("/r", ".github/workflows/b.md"), "worktree");
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
+
+#[test]
+fn a_workflow_is_one_however_its_path_is_written() {
+    for path in [
+        ".github/workflows/a.md",
+        "././.github/workflows/a.md",
+        ".github//workflows/a.md",
+        r".\.github\workflows\a.md",
+    ] {
+        assert!(is_workflow(path), "{path}");
+    }
+    assert!(!is_workflow("scripts/.github/workflows/a.md"));
+}

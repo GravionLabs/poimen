@@ -16,6 +16,7 @@ pub mod claude_hold;
 pub mod codex;
 // The tests include `test-support/server_dir.rs`, which names this crate.
 extern crate self as poimen_server;
+mod config;
 mod confirm;
 mod connection;
 use connection::{Attachment, ConnectionContext};
@@ -54,6 +55,7 @@ mod resources;
 mod revive;
 mod runs;
 pub mod safe_outputs;
+pub mod sandbox;
 mod scheduler;
 mod scripts;
 mod settings_reread;
@@ -89,6 +91,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use typing::{Kind, Typing, type_commands};
 
+pub use config::Config;
 pub use devices::DeviceLink;
 use emulator::Colors;
 use poimen_core::agent_events::{self, RepoCache};
@@ -96,8 +99,8 @@ use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
     EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceCreated,
-    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalClose, TerminalCreate, TerminalDetach,
-    TerminalInput, TerminalReportAgent, TerminalResize, TerminalStatus,
+    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalCreate, TerminalDetach, TerminalInput,
+    TerminalReportAgent, TerminalResize, TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -117,22 +120,6 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 use adopt::{exit_to, fresh_stream, output_to};
 use poimen_client::transport::{self, Conn, Entry, Listener};
-
-/// Where the server listens and keeps its spaces.
-#[derive(Debug, Clone)]
-pub struct Config {
-    pub socket: PathBuf,
-    pub state_file: PathBuf,
-    /// The terminal history logs, one file per terminal (#973); default next to `state_file`.
-    pub history_dir: PathBuf,
-    /// Lines of scrollback kept per terminal for the attach snapshot.
-    pub scrollback: usize,
-    /// The user's home: its `~/.config/poimen/config.json` gives `space.create` the `trustedProjects`,
-    /// `spaceTemplates`, `spaces.layout` and `harnesses` (and takes `trustedProjects`); `None`: none.
-    pub home: Option<PathBuf>,
-    /// How a new terminal's `poimen-pty-host` starts (ADR 0009): the binary beside the server, or in-process in tests.
-    pub pty_host: PtyHost,
-}
 
 impl Config {
     /// The paths of this user (`POIMEN_SOCKET`, `POIMEN_STATE_DIR` override the defaults) and
@@ -205,6 +192,8 @@ struct TerminalEntry {
     records: records::Records,
     /// Who set which token and until when; `info.tokens` is the visible name-to-value view.
     tokens: Vec<TokenEntry>,
+    /// The process runs in a sandbox ([`store::StoredTerminal::sandboxed`]).
+    sandboxed: bool,
     /// A resume of the hibernated agent is under way (#904); not persisted, never two at once.
     resuming: bool,
     /// When input last reached the terminal through `terminal.input` (#988), in ms; in memory,
@@ -267,6 +256,7 @@ impl TerminalEntry {
             hook_agent: self.hook_agent.clone(),
             agent_seq: self.agent_seq,
             records: self.records.raw().to_vec(),
+            sandboxed: self.sandboxed,
             hibernated: self.info.hibernated.clone(),
             started_by: self.info.started_by.clone(),
             run: self.info.run.clone(),
@@ -945,7 +935,7 @@ fn dispatch(
         "terminal.create" => terminal_create(shared, parsed(request)?),
         "terminal.rename" => tab_ops::terminal_rename(shared, parsed(request)?),
         "terminal.mark_seen" => agent_state::mark_seen(shared, parsed(request)?),
-        "terminal.close" => terminal_close(shared, parsed(request)?),
+        "terminal.close" => tab_ops::terminal_close(shared, parsed(request)?),
         "tab.create" => tab_ops::tab_create(shared, parsed(request)?),
         "tab.rename" => tab_ops::tab_rename(shared, parsed(request)?),
         "tab.close" => tab_ops::tab_close(shared, parsed(request)?),
@@ -1273,6 +1263,17 @@ fn spawn_terminal(
     inner: &mut Inner,
     p: TerminalCreate,
 ) -> Result<Terminal, (ErrorCode, String)> {
+    spawn_terminal_as(shared, inner, p, None)
+}
+
+/// [`spawn_terminal`] whose host starts `wrapped` in place of the command; the terminal still
+/// names the command.
+fn spawn_terminal_as(
+    shared: &Arc<Shared>,
+    inner: &mut Inner,
+    p: TerminalCreate,
+    wrapped: Option<&sandbox::Wrapped>,
+) -> Result<Terminal, (ErrorCode, String)> {
     let space = inner.layout.space(&p.space_id)?;
     let cwd = p.cwd.clone().unwrap_or_else(|| space.cwd.clone());
     // `POIMEN_ROOT_PATH`, `POIMEN_WORKTREE_PATH` and `POIMEN_SPACE` for every terminal of a space
@@ -1285,6 +1286,7 @@ fn spawn_terminal(
         &space.cwd
     };
     env.extend(poimen_core::project::dir_env(space_dir, &space.name));
+    env.extend(wrapped.into_iter().flat_map(|w| w.env.clone()));
     let command = match p.command {
         Some(c) if c.is_empty() || c[0].is_empty() => {
             return Err((ErrorCode::InvalidParams, "command must not be empty".into()));
@@ -1312,7 +1314,7 @@ fn spawn_terminal(
             terminal_id: &id,
             log: &log::path(&shared.state_file),
             socket: &shared.socket,
-            command: &command,
+            command: wrapped.map_or(command.as_slice(), |w| &w.argv),
             cwd: &cwd,
             cols,
             rows,
@@ -1371,6 +1373,7 @@ fn spawn_terminal(
         hook_agent: None,
         records: records::Records::default(),
         tokens: Vec::new(),
+        sandboxed: wrapped.is_some(),
         resuming: false,
         last_input_ms: None,
         last_typed_ms: None,
@@ -1397,21 +1400,6 @@ fn terminal_mut<'a>(
 
 fn invalid(message: impl Into<String>) -> (ErrorCode, String) {
     (ErrorCode::InvalidParams, message.into())
-}
-
-fn terminal_close(shared: &Shared, p: TerminalClose) -> ApiResult {
-    let mut inner = lock(&shared.inner);
-    let index = inner
-        .terminals
-        .iter()
-        .position(|t| t.info.id == p.terminal_id)
-        .ok_or_else(|| not_found("terminal", &p.terminal_id))?;
-    let entry = inner.terminals.remove(index);
-    close_entry(shared, entry);
-    let events = inner.layout.remove_terminal(&p.terminal_id);
-    publish_all(shared, events);
-    shared.persist(&inner);
-    Ok(json!({}))
 }
 
 fn tab_json(inner: &Inner, tab_id: &str) -> Value {
