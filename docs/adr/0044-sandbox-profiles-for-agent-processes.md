@@ -1,6 +1,6 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages
+- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the server's own proxy replaces `srt proxy`
 - Date: 2026-12-18
 - Issues: #2159, #2160, #2162, #2203
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
@@ -32,7 +32,9 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 - Linux runs with `allowAllUnixSockets: true`: seccomp cannot filter sockets by path, and poimen needs its own socket inside.
   Single sockets (Docker, ssh-agent) are hidden with `denyRead`.
   This also skips the seccomp layer, which fails under Ubuntu's AppArmor user namespace restriction; bubblewrap itself is covered by Ubuntu's `bwrap-userns-restrict` profile, so no system change is needed.
-- Network goes through `srt proxy` with poimen-server as the external decider: the server applies the profile's allowlist and writes every denied host as a run event, shown in the Runs view.
+- Network goes through a proxy of poimen-server on a loopback port per sandboxed process, which `srt` uses through `httpProxyPort` and `socksProxyPort`: the server applies the profile's allowlist and the user's hosts and writes every denied host as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
+  `srt proxy` with an external decider, decided first, is not used (amendment for #2165): it refuses every `CONNECT` it cannot terminate, so poimen would have to make a CA, have every tool in the sandbox trust it and read all HTTPS traffic of the agents, logins included; Go tools on macOS (`gh`) read no CA variable.
+  Credential injection (#2179) needs TLS termination for the hosts of its secrets and decides that again.
   Filesystem denials stay plain errors in the terminal on Linux; on macOS `srt` has a violation log, whether poimen can read it from the compiled binary is checked on the macOS run.
 
 - `srt` sits behind one narrow interface in poimen-server ("start this argv with profile X, report denials"); profiles, settings and the UI know nothing of `srt`, so the engine can be replaced (Landlock, Seatbelt, containers) without touching them.

@@ -122,9 +122,24 @@ export function createPoimenDemo(): DemoBackend {
       "acme/infra": "not-cloned",
     },
     machine_check: MACHINE_CHECK,
-    sandbox_status: { state: "ready", version: "0.0.83", path: null, reason: null },
-    sandbox_setup: { state: "ready", version: "0.0.83", path: null, reason: null },
-    machine_sandbox_status: { state: "ready", version: "0.0.83", path: null, reason: null },
+    sandbox_status: {
+      state: "ready",
+      version: "0.0.83",
+      path: null,
+      reason: null,
+    },
+    sandbox_setup: {
+      state: "ready",
+      version: "0.0.83",
+      path: null,
+      reason: null,
+    },
+    machine_sandbox_status: {
+      state: "ready",
+      version: "0.0.83",
+      path: null,
+      reason: null,
+    },
     machine_sandbox_plan: null,
     machine_sandbox_run: null,
     machine_sandbox_cancel: null,
@@ -145,7 +160,10 @@ export function createPoimenDemo(): DemoBackend {
     azure_work_items: { projects: [] },
     scripts_watch: null,
     bots_home_dir: HOME,
-    bots_create: { dir: `${HOME}/poimen-bots/build-watcher`, file: "build-watcher.md" },
+    bots_create: {
+      dir: `${HOME}/poimen-bots/build-watcher`,
+      file: "build-watcher.md",
+    },
     scripts_schedules_reconcile: null,
     scripts_unwatch: null,
     changes_pr_state: {
@@ -160,7 +178,10 @@ export function createPoimenDemo(): DemoBackend {
   const POIMEN = `${HOME}/code/poimen`;
   backend.answer({
     // The offer expires five minutes after it was asked for, as the server's does.
-    device_pair_start: () => ({ ...PAIR_OFFER, expires_at: Date.now() + 5 * 60_000 }),
+    device_pair_start: () => ({
+      ...PAIR_OFFER,
+      expires_at: Date.now() + 5 * 60_000,
+    }),
     // The changed device itself, as the command answers it.
     device_set: (args) => ({
       ...(DEVICES.find((d) => d.id === args?.["id"]) ?? DEVICES[0]),
@@ -173,15 +194,26 @@ export function createPoimenDemo(): DemoBackend {
             {
               account: "default",
               readings: [
-                { window: "five_hour", utilization: 0.38, resetsAt: "2026-11-21T13:00:00Z" },
-                { window: "seven_day", utilization: 0.21, resetsAt: "2026-11-25T09:00:00Z" },
+                {
+                  window: "five_hour",
+                  utilization: 0.38,
+                  resetsAt: "2026-11-21T13:00:00Z",
+                },
+                {
+                  window: "seven_day",
+                  utilization: 0.21,
+                  resetsAt: "2026-11-25T09:00:00Z",
+                },
               ],
             },
           ],
     }),
     deliver_available: () => true,
     gh_aw_cloud_cancel: () => null,
-    gh_aw_cloud_info: () => ({ repo: "GravionLabs/poimen", trialRepo: "octocat/gh-aw-trial" }),
+    gh_aw_cloud_info: () => ({
+      repo: "GravionLabs/poimen",
+      trialRepo: "octocat/gh-aw-trial",
+    }),
     gh_aw_cloud_result: () => null,
     gh_aw_cloud_run: () => ({ status: "started", url: null }),
     gh_aw_cloud_trial: () => ({ status: "extensionMissing" }),
@@ -290,6 +322,7 @@ export function createPoimenDemo(): DemoBackend {
       return dirs.filter((d) => d === root);
     },
     deliver_run_command: () => "demo-command",
+    sandbox_allow_host: () => null,
     repo_list: (args) => ({
       path: args?.["path"],
       provider: "github",

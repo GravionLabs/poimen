@@ -12,8 +12,9 @@
 //! every [`POLL`] (a `stat` per directory and file; no watcher dependency, nothing runs without
 //! such a client) and keeps the events of the recent files, so a new subscription gets them from
 //! the start before it follows ([`Runs::replay`]). Without one the kept events are dropped.
-//! Read-only: the server never writes, moves or deletes an event file. `run.command` (#1600)
-//! writes a command file beside one ([`run_command`]).
+//! Read-only: this reader never writes, moves or deletes an event file (the server writes only
+//! runs of its own, `sandbox/denials.rs`). `run.command` (#1600) writes a command file beside one
+//! ([`run_command`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,12 +25,14 @@ use poimen_core::agent_events::{
     self, Heads, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef, Run, SubjectKey,
 };
 use poimen_core::run_commands::{self, SendError};
+use poimen_core::sandbox_hosts;
 use poimen_protocol::{
-    ErrorCode, Event, RunCommand, RunCommandResult, TerminalStatus, files::utc_now,
+    ErrorCode, Event, Request, RunCommand, RunCommandResult, SandboxAllow, TerminalStatus,
+    files::utc_now,
 };
 use serde_json::{Value, json};
 
-use crate::{ApiResult, Server, Shared, lock};
+use crate::{ApiResult, Server, Shared, lock, parsed};
 
 /// How often the event directories are read while a client follows them.
 pub(crate) const POLL: Duration = Duration::from_millis(500);
@@ -471,10 +474,23 @@ impl Shared {
     }
 }
 
+/// `run.command` and `sandbox.allow` (#2165), the two requests of the controls of a run.
+pub(crate) fn dispatch(shared: &Arc<Shared>, request: &Request) -> ApiResult {
+    if request.method != "sandbox.allow" {
+        return run_command(shared, parsed(request)?);
+    }
+    let p: SandboxAllow = parsed(request)?;
+    let home = shared.home.as_deref();
+    let home = home.ok_or((ErrorCode::Internal, "no home directory".to_owned()))?;
+    sandbox_hosts::add_user_host(home, &p.host).map_err(|why| (ErrorCode::InvalidParams, why))?;
+    shared.log("server", &format!("sandbox: {} allowed", p.host));
+    Ok(json!({}))
+}
+
 /// `run.command` (#1600): writes the command file of a running run of a followed repository, for
 /// a command type its `run.started` lists in `accepts`. Anything else is refused and writes
 /// nothing. Whether a client follows the runs does not matter.
-pub(crate) fn run_command(shared: &Arc<Shared>, p: RunCommand) -> ApiResult {
+fn run_command(shared: &Arc<Shared>, p: RunCommand) -> ApiResult {
     let (dirs, terminals) = shared.run_dirs();
     let mut repo_of = shared.repo_lookup();
     let sources = shared.sources(&dirs, terminals, &mut repo_of);

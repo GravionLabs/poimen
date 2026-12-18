@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
+import { SANDBOX_GUIDE } from "./sandbox-guide";
 import { agentKind, paneDir, rowName, type AgentStatus, type Terminal } from "../core/snapshot";
 import { starterOf } from "../core/started-by";
 import { SpacesStore } from "../core/spaces-store";
@@ -294,7 +295,7 @@ export class Deliver {
 
   /** Opens a GitHub link of the run in the browser; anything else is ignored. */
   async openUrl(url: string | null | undefined): Promise<void> {
-    if (url && isGithubUrl(url)) await this.bridge.openUrl(url);
+    if (url && (isGithubUrl(url) || url === SANDBOX_GUIDE)) await this.bridge.openUrl(url);
   }
 
   /**

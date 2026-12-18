@@ -85,6 +85,7 @@
     }
   }
 } @else {
+  <app-denied-hosts [events]="run.status.events" [machine]="run.card.machine" />
   @if (c.stop) {
     <div class="row" data-testid="stop-controls">
       <button

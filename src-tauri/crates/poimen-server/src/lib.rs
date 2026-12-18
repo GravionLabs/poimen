@@ -904,7 +904,7 @@ fn dispatch(
             PROTOCOL_VERSION,
             proto::CHANNEL,
         ))),
-        "run.command" => runs::run_command(shared, parsed(request)?),
+        "run.command" | "sandbox.allow" => runs::dispatch(shared, request),
         "agent.transcript" => agent_transcript(shared, parsed(request)?),
         "agent.prompt" => agent_prompt::agent_prompt(shared, parsed(request)?),
         "agent.answer" => agent_answer::agent_answer(shared, &conn.role, parsed(request)?),

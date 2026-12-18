@@ -88,6 +88,7 @@ pub(super) fn adopt_terminals(
     }
     // Now that it is known which terminals still run (#2217).
     crate::scripts::restored(shared, inner);
+    shared.restore_sandboxes(inner);
 }
 
 /// The entry of a terminal whose host is gone but whose history log holds something (#1195):

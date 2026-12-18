@@ -7,7 +7,7 @@ use poimen_core::gui_path;
 use poimen_core::sandbox_runtime::Missing;
 use serde_json::{Value, json};
 
-use super::srt::host_of;
+use super::host_of;
 use super::*;
 
 struct Dirs {
@@ -68,6 +68,7 @@ impl Dirs {
                 socket: Path::new("/run/poimen/server.sock"),
                 events_dir: Some(&events),
                 write: &[],
+                proxy: None,
             },
         )
     }
@@ -334,4 +335,33 @@ fn a_main_checkout_keeps_its_git_hooks_and_config_read_only() {
         strings(&settings["filesystem"]["denyWrite"]),
         [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
     );
+}
+
+#[test]
+fn with_a_proxy_both_protocols_of_the_sandbox_go_to_it() {
+    let fixture = Dirs::new();
+    let engine = fixture.engine("linux");
+    let argv = ["claude".to_owned()];
+    let wrapped = wrap(
+        &engine,
+        &SandboxStart {
+            profile: Profile::Offline,
+            id: "s2",
+            argv: &argv,
+            cwd: &fixture.root.join("repo"),
+            env: &fixture.env,
+            harness: "claude",
+            socket: Path::new("/run/poimen/server.sock"),
+            events_dir: None,
+            write: &[],
+            proxy: Some(4321),
+        },
+    )
+    .unwrap();
+    let text = std::fs::read(&wrapped.files[0]).unwrap();
+    let network = serde_json::from_slice::<Value>(&text).unwrap()["network"].clone();
+    assert_eq!(network["httpProxyPort"], 4321);
+    assert_eq!(network["socksProxyPort"], 4321);
+    // Still listed: without the list `srt` would not restrict the network at all.
+    assert!(strings(&network["allowedDomains"]).contains(&"api.anthropic.com"));
 }
