@@ -1,0 +1,197 @@
+//! The previews of triggered runs on disk (#2217): one versioned file per run, so a damaged file
+//! costs one preview. Whatever cannot be read exactly as this version wrote it is lost: it has no
+//! items, so nothing of it can be applied.
+
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use poimen_protocol::SafeOutputRun;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{Entry, MAX_DIFF, MAX_RUNS};
+use crate::store::{create_private_dir, sync_dir, write_private};
+
+/// The format of a file; another one is lost, not guessed.
+pub(super) const VERSION: u32 = 1;
+
+/// The largest file written or read.
+pub(super) const MAX_FILE: usize = 16 * MAX_DIFF;
+
+#[derive(Serialize)]
+struct Written<'a> {
+    version: u32,
+    created_ms: u64,
+    saved_ms: u64,
+    run: &'a SafeOutputRun,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stored {
+    version: u32,
+    created_ms: u64,
+    saved_ms: u64,
+    run: Value,
+}
+
+/// The file of a run; `None` for an id that is no plain file name.
+fn file(dir: &Path, run: &str) -> Option<PathBuf> {
+    let plain = !run.is_empty()
+        && run.len() <= 200
+        && !run.starts_with('.')
+        && run
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    plain.then(|| dir.join(format!("{run}.json")))
+}
+
+/// Replaces the file of the entry, synced, so what was applied stays applied after a power loss.
+pub(super) fn write(dir: &Path, entry: &Entry, now: u64) -> io::Result<()> {
+    let path =
+        file(dir, &entry.run.run).ok_or_else(|| io::Error::other("the run id is no file name"))?;
+    let data = serde_json::to_vec(&Written {
+        version: VERSION,
+        created_ms: entry.created_ms,
+        saved_ms: now,
+        run: &entry.run,
+    })
+    .map_err(io::Error::other)?;
+    if data.len() > MAX_FILE {
+        return Err(io::Error::other("the preview is too large to keep"));
+    }
+    if !dir.is_dir() {
+        create_private_dir(dir)?;
+        sync_dir(dir.parent());
+    }
+    let tmp = path.with_extension("tmp");
+    write_private(&tmp, &data)?;
+    fs::rename(&tmp, &path)?;
+    sync_dir(Some(dir));
+    Ok(())
+}
+
+pub(super) fn remove(dir: &Path, run: &str) -> io::Result<()> {
+    let Some(path) = file(dir, run) else {
+        return Ok(());
+    };
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => {
+            sync_dir(Some(dir));
+            Ok(())
+        }
+    }
+}
+
+fn read(path: &Path, id: &str) -> Result<Entry, String> {
+    let mut data = Vec::new();
+    let regular = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if !regular.is_file() {
+        return Err("not a regular file".into());
+    }
+    fs::File::open(path)
+        .and_then(|f| f.take(MAX_FILE as u64 + 1).read_to_end(&mut data))
+        .map_err(|e| e.to_string())?;
+    if data.len() > MAX_FILE {
+        return Err("too large".into());
+    }
+    let stored: Stored = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+    if stored.version != VERSION {
+        return Err(format!("unknown format {}", stored.version));
+    }
+    let run: SafeOutputRun =
+        serde_json::from_value(stored.run.clone()).map_err(|e| e.to_string())?;
+    // A field this version does not know would be dropped, and might have narrowed the preview.
+    if serde_json::to_value(&run).map_err(|e| e.to_string())? != stored.run {
+        return Err("fields of an unknown format".into());
+    }
+    let items_fit =
+        run.items.iter().zip(1..).all(|(item, id)| {
+            item.id == id && item.diff.as_ref().is_none_or(|d| d.len() <= MAX_DIFF)
+        });
+    if run.run != id || !run.triggered || run.lost || !items_fit {
+        return Err("inconsistent content".into());
+    }
+    Ok(Entry {
+        run,
+        created_ms: stored.created_ms,
+        saved_ms: stored.saved_ms,
+    })
+}
+
+/// The entry of a preview that could not be read; it ages from the file's last change.
+fn lost(path: &Path, id: &str) -> Entry {
+    let changed = fs::symlink_metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    Entry {
+        run: SafeOutputRun {
+            run: id.to_owned(),
+            terminal_id: None,
+            workflow: String::new(),
+            repository: None,
+            number: None,
+            declared: Vec::new(),
+            unsupported: Vec::new(),
+            items: Vec::new(),
+            dir: None,
+            triggered: true,
+            ended_ms: None,
+            expired: false,
+            lost: true,
+        },
+        created_ms: changed,
+        saved_ms: changed,
+    }
+}
+
+/// The newest [`MAX_RUNS`] previews of `dir`, oldest first, and what to log. Older files and
+/// leftovers of a broken write are removed.
+pub(super) fn load(dir: &Path) -> (Vec<Entry>, Vec<String>) {
+    let mut entries = Vec::new();
+    let mut warnings = Vec::new();
+    let listed = match fs::read_dir(dir) {
+        Ok(listed) => listed,
+        Err(e) => {
+            if e.kind() != io::ErrorKind::NotFound {
+                warnings.push(format!("{} cannot be read: {e}", dir.display()));
+            }
+            return (entries, warnings);
+        }
+    };
+    for found in listed.flatten() {
+        let path = found.path();
+        let extension = path.extension().and_then(|e| e.to_str());
+        if extension == Some("tmp") {
+            let _ = fs::remove_file(&path);
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if extension != Some("json") || file(dir, id).is_none() {
+            continue;
+        }
+        entries.push(read(&path, id).unwrap_or_else(|reason| {
+            warnings.push(format!("the preview {} is lost: {reason}", path.display()));
+            lost(&path, id)
+        }));
+    }
+    entries.sort_by(|a, b| (a.created_ms, &a.run.run).cmp(&(b.created_ms, &b.run.run)));
+    let over = entries.len().saturating_sub(MAX_RUNS);
+    for old in entries.drain(..over) {
+        if let Err(e) = remove(dir, &old.run.run) {
+            warnings.push(format!("the preview {} stays on disk: {e}", old.run.run));
+        }
+    }
+    (entries, warnings)
+}
+
+#[cfg(test)]
+#[path = "disk_tests.rs"]
+mod tests;

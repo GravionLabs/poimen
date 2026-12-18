@@ -19,7 +19,9 @@ beforeAll(() => {
 beforeEach(() => {
   bridge.invoke.mockReset();
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({ providers: [{ provide: TauriBridge, useValue: bridge }] });
+  TestBed.configureTestingModule({
+    providers: [{ provide: TauriBridge, useValue: bridge }],
+  });
 });
 
 const triggered = (run: string, more: Partial<SafeOutputRunInfo> = {}): SafeOutputRunInfo => ({
@@ -33,6 +35,18 @@ const triggered = (run: string, more: Partial<SafeOutputRunInfo> = {}): SafeOutp
 });
 
 describe("waitingRuns", () => {
+  it("lists a lost preview by its run id, without a notification", () => {
+    const [lost] = waitingRuns([{ run: "r9", workflow: "", triggered: true, lost: true }]);
+    expect(lost).toEqual(
+      expect.objectContaining({
+        name: "r9",
+        lost: true,
+        open: 0,
+        ended: false,
+      }),
+    );
+  });
+
   it("lists triggered runs with open items or an expired preview, newest first", () => {
     const runs = [
       triggered("a"),
@@ -41,8 +55,24 @@ describe("waitingRuns", () => {
       triggered("old", { items: [], expired: true }),
     ];
     expect(waitingRuns(runs)).toEqual([
-      { run: "old", name: "triage.md", dir: "/r", open: 0, expired: true, ended: true },
-      { run: "a", name: "triage.md", dir: "/r", open: 1, expired: false, ended: true },
+      {
+        run: "old",
+        name: "triage.md",
+        dir: "/r",
+        open: 0,
+        expired: true,
+        lost: false,
+        ended: true,
+      },
+      {
+        run: "a",
+        name: "triage.md",
+        dir: "/r",
+        open: 1,
+        expired: false,
+        lost: false,
+        ended: true,
+      },
     ]);
   });
 });
