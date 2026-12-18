@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use poimen_core::sandbox_profile::{self, Profile};
 use poimen_core::{harness, settings};
 use poimen_protocol::{
     AgentConfirm, AgentGrantCheck, AgentStatus, AgentWorktreeRuleAsk, AgentWriteAction,
@@ -597,6 +598,7 @@ pub fn run_session(
         SessionError::StartFailed(format!("harness `{}` has no command", found.id))
     })?;
     let command_line = argv.join(" ");
+    let under = sandbox_line(client, ctx, program)?;
     let confirmed = authorize_write(
         client,
         ctx.caller,
@@ -655,7 +657,14 @@ pub fn run_session(
             uncounted: false,
         });
     }
-    if let Err(e) = client.start_agent(&terminal.id, program, rest, START_TIMEOUT) {
+    if let Err(e) = client.start_agent_under(
+        &terminal.id,
+        &BTreeMap::new(),
+        &under,
+        program,
+        rest,
+        START_TIMEOUT,
+    ) {
         // The agent never started: the empty terminal is not left behind.
         let _ = client.close_terminal(&terminal.id);
         return Err(start_error(e));
@@ -721,7 +730,38 @@ pub fn run_session(
     }
 }
 
+/// The `sandbox-run` line of a session (ADR 0044): the settings' default, never looser than the
+/// caller's own sandbox. A caller the server cannot be asked about starts nothing.
+fn sandbox_line(
+    client: &Client,
+    ctx: &SessionContext<'_>,
+    program: &str,
+) -> Result<String, SessionError> {
+    let settings = sandbox_profile::settings_of_home(ctx.home);
+    let caller = match ctx.caller.filter(|i| !i.is_empty()) {
+        Some(caller) => client
+            .list_terminals(None)
+            .map_err(failed)?
+            .into_iter()
+            .find(|t| t.id == caller)
+            .and_then(|t| t.sandbox)
+            .and_then(|name| Profile::parse(&name))
+            .unwrap_or_default(),
+        None => Profile::None,
+    };
+    let profile = settings.profile.max(caller);
+    Ok(sandbox_profile::line_prefix(
+        profile,
+        program,
+        &settings.hosts,
+    ))
+}
+
 /// Once the session runs, any failed request is a lost connection.
 fn failed_while_waiting(e: ClientError) -> SessionError {
     SessionError::ConnectionLost(e.to_string())
 }
+
+#[cfg(test)]
+#[path = "session_sandbox_tests.rs"]
+mod sandbox_tests;

@@ -559,6 +559,7 @@ fn issue(nr: u64, title: &str) -> OpenIssue {
 }
 
 const TASK_CONFIG: &str = r#"{"tasks": {"modes": [
+    {"name": "agent"},
     {"name": "echo", "worktree": true, "command": ["echo", "task {nr}"]}]}}"#;
 
 #[test]
@@ -579,7 +580,7 @@ fn start_task_picks_an_issue_makes_the_worktree_and_a_space_on_it() {
     r.typed("#12");
     r.wait_gone("Fix the bug");
     r.key(KeyCode::Enter);
-    // The default `agent` mode and the configured `echo` one: pick the second.
+    // The configured `agent` and `echo` modes: pick the second.
     r.wait_for("Start task #12: mode");
     r.key(KeyCode::Down);
     r.key(KeyCode::Enter);
