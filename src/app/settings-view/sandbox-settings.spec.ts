@@ -74,7 +74,7 @@ describe("sandbox settings", () => {
       return null;
     });
     const { host, until } = setup("ready");
-    await until(() => expect(host.querySelector("input.sandbox-hosts")).not.toBeNull());
+    await until(() => expect(host.textContent).toContain("Your own hosts"));
     const input = host.querySelector<HTMLInputElement>("input.sandbox-hosts")!;
     input.value = "GHES.example.com, *.jfrog.io,";
     input.dispatchEvent(new Event("change"));
