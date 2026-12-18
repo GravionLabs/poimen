@@ -5,6 +5,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.74.2] — 2026-12-18
+
+### Bug Fixes
+- **sandbox**: Poimen session run and the console ignore the sandbox profile; settings fixture missing (#2246) (#2248)
+- **sandbox**: One validator for the user's sandbox hosts (#2165) (#2249)
+- **updater**: Install the current update instead of the one found by an old check (#2252) (#2254)
+- **updater**: Take the install outcome from the command result (#2258) (#2259)
+
+
+### Documentation
+- **site**: A guide page for the TUI with the console video (#2244) (#2245)
+- **guide**: Check the guide and screenshots against the agent sandbox Feature (#2173) (#2255)
+
+
+## [0.74.1] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v0.74.1 [skip ci]
+
+
 ## [0.74.0] — 2026-12-18
 
 ### Documentation
