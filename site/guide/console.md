@@ -328,12 +328,26 @@ poimen machines [--json]
 poimen doctor [--json] [--bundle <file>]
 ```
 
-Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the agent CLIs `claude`, `copilot` and `gemini` with their hooks and MCP entry, and `gh` and `git`. It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
+Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the agent CLIs `claude`, `copilot` and `gemini` with their hooks and MCP entry, `gh` and `git`, and the [sandbox dependencies](#sandbox-dependencies). It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
 
 - `--json` prints one JSON document (`checks[]` with `id`, `status`, `detail`).
 - `--bundle <file>` also writes a local JSON file for a bug report: the report, the shape of `server.json` (ids and counts, no names, directories, commands or messages) and the last 200 KiB of the server, hook and host logs. The file is private, never overwrites an existing one and is never uploaded. Read it before you send it.
 
 Exit code 0 when no check is an error, else 1.
+
+#### Sandbox dependencies
+
+What the experimental agent sandbox needs on this machine. The sandbox is off by default, so a missing part is a warning. On Windows there are no sandbox checks.
+
+| Check | Linux | macOS |
+| :-- | :-- | :-- |
+| `sandbox-srt`: `srt` on `PATH` | yes | yes |
+| `sandbox-bwrap`: `bubblewrap` 0.5 or newer | yes | |
+| `sandbox-socat`: `socat` | yes | |
+| `sandbox-rg`: `ripgrep` | yes | |
+| `sandbox-userns`: a test run of `srt`, which needs a working user namespace | yes | |
+
+A missing Linux package is reported with its `apt`, `dnf` and `pacman` install command.
 
 ### Exit codes
 

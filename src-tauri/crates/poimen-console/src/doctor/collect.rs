@@ -6,7 +6,8 @@ use poimen_client::{Client, ClientError};
 use poimen_core::gui_path;
 
 use super::{
-    AgentProbe, FileProbe, Hook, HostProbe, Inputs, Integration, ServerProbe, StateProbe, ToolProbe,
+    AgentProbe, FileProbe, Hook, HostProbe, Inputs, Integration, ServerProbe, StateProbe,
+    ToolProbe, sandbox,
 };
 
 /// Runs a program and returns its stdout; faked in tests.
@@ -46,6 +47,8 @@ pub struct Env<'a> {
     /// The login-shell `PATH`.
     pub path: String,
     pub version: String,
+    /// [`std::env::consts::OS`]: which sandbox dependencies are needed.
+    pub os: &'static str,
 }
 
 /// `poimen-server` next to the console, else on `path`.
@@ -89,6 +92,7 @@ pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
                 found: gui_path::resolve_program(name, &env.path).is_some(),
             })
             .collect(),
+        sandbox: sandbox::probe(env.os, &env.path, runner),
     }
 }
 
