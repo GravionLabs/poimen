@@ -9,6 +9,7 @@ Read before you touch a CLI command, `poimen attach`, the server start, `integra
   `poimen-server integration` is deprecated, but the app still runs the bundled one.
 - `doctor` counts `server.json.bak` only when `server.json` is missing or older, because every save leaves a backup.
 - The `doctor` bundle is made to be sent to someone else: it keeps ids and counts only, never names, directories, commands or agent messages.
+- The WSL interop test of `doctor` runs `cmd.exe` outside the sandbox first, because a sandbox run that fails says nothing when interop is off anyway; every `doctor` probe has a timeout, because a stale WSL interop socket can hang `cmd.exe`.
 
 ## Remote machines
 

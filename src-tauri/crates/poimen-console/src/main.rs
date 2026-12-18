@@ -414,6 +414,7 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
     let client = Client::new(poimen_protocol::terminal_socket_path());
     let state_file = poimen_protocol::files::state_file_path();
     let path = poimen_core::gui_path::child_path();
+    let home = std::env::home_dir().filter(|h| !h.as_os_str().is_empty());
     let env = collect::Env {
         client: &client,
         state_file: state_file.clone(),
@@ -425,8 +426,18 @@ fn doctor(json: bool, bundle: Option<&str>) -> ExitCode {
         version: env!("CARGO_PKG_VERSION").to_string(),
         os: std::env::consts::OS,
         data_dir: poimen_core::sandbox_runtime::data_dir(),
+        system: doctor::wsl::System {
+            read: &|p| std::fs::read_to_string(p).ok(),
+            var: &|name| std::env::var(name).ok(),
+            sandbox_off: poimen_core::sandbox_profile::settings_of_home(home.as_deref()).profile
+                == poimen_core::sandbox_profile::Profile::None,
+        },
     };
-    let inputs = collect::collect(&env, &collect::SystemRunner { path });
+    let runner = collect::SystemRunner {
+        path,
+        timeout: collect::PROBE_TIMEOUT,
+    };
+    let inputs = collect::collect(&env, &runner);
     let report = doctor::report(&inputs, true);
     if json {
         println!("{}", report.to_json());

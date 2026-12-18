@@ -6,6 +6,7 @@
 pub mod bundle;
 pub mod collect;
 pub mod sandbox;
+pub mod wsl;
 
 use serde_json::{Value, json};
 
@@ -162,6 +163,8 @@ pub struct Inputs {
     pub agents: Vec<AgentProbe>,
     pub tools: Vec<ToolProbe>,
     pub sandbox: sandbox::Probe,
+    /// `None`: not a WSL distribution.
+    pub wsl: Option<wsl::Probe>,
 }
 
 fn check(id: &str, status: Status, detail: impl Into<String>) -> Check {
@@ -218,6 +221,7 @@ pub fn report(i: &Inputs, paths: bool) -> Report {
         }
     }));
     checks.extend(sandbox::checks(&i.sandbox, paths));
+    checks.extend(wsl::checks(i.wsl.as_ref(), paths));
     Report { checks }
 }
 
@@ -379,6 +383,7 @@ mod tests {
                 },
             ],
             sandbox: sandbox::Probe::Unsupported,
+            wsl: None,
         }
     }
 
