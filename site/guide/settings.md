@@ -152,6 +152,8 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `snippets`: saved prompts and commands, `[{ "label": "Run the tests", "text": "cargo test", "enter": true, "target": "terminal" }]`. `target` is `terminal` (typed into the pane, with Enter unless `enter` is `false`) or `agent` (sent to the agent as a prompt, always submitted). They show in the command palette as `Snippet: <label>` and in the menu of a pane in the sidebar; an `agent` snippet is offered for agent panes only. Edit them in **Settings > Workspace > Snippets**. The `commands` of a project file are separate.
 - `github.agentActions`: your own agent actions, see [GitHub and tasks](/guide/github#agent-actions).
 - `github.hosts`: host names of your GitHub Enterprise Server instances (`["ghe.example.com"]`, default none). Remotes of these hosts (HTTPS, `git@host:` and `ssh://`) are recognized like those of github.com; any other host is not. Switch under **Settings > Backend > Agents**. `poimen-server` and the console read the list when they start; the app reads it again when `config.json` changes.
+- `github.leadingLabels`: the labels that lead an issue row as a colored badge, in order, each `{ "name": "epic", "tone": "accent", "icon": "layers" }` (`tone`: `primary`, `success`, `warning`, `danger`, `accent` or `neutral`, default `neutral`; `icon` optional). Default `objective`, `epic`, `feature`, `pbi`, `task`, `bug`, `issue`. The same list gives the level filters of the Issues page and the task picker, and the entry after the parent's label is the label suggested for a new sub-issue. A [project file](/guide/project-file#the-keys) replaces it for its repository. See [Levels and label icons](/guide/github#levels-and-label-icons).
+- `github.labelIcons`: an icon and tone for any label, `[{ "label": "interactive", "icon": "hand", "tone": "warning" }]` (`icon` and `tone` optional). The `icon` of a `github.leadingLabels` entry wins over this list. Icon names are those of poimen's icon set, for example `target`, `layers`, `puzzle`, `bookmark`, `squareCheck`, `bug`, `issue`, `hand` and `circleHelp`; an unknown name shows no icon and is listed under **Settings > Backend > Agents > Label icons**. A project file's entries replace yours for the same label.
 
 ## Agents
 
@@ -199,6 +201,24 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `terminalHistory`: `{ "enabled": true, "perTerminalMiB": 8, "totalMiB": 256 }`. The server writes what each terminal prints to a file in its state directory (readable only by you), so a terminal can show its output after a reboot. **This stores terminal output on disk, including anything secret that appears on screen.** Set `enabled` to `false` (or use **Settings > Backend > Server**) to stop writing; logs that exist stay until their terminal is closed. Closing a terminal removes its log, and the server removes logs without a terminal when it starts. When a log passes `perTerminalMiB` the oldest output is dropped; `totalMiB` limits all logs together. Changes apply to new output without a restart.
 - `console.prefix` and `console.keys`: the TUI keys, see [Console](/guide/console#configuration).
 - `backend` and `herdr`: removed with the herdr backend. An old value is ignored and named once in a log line (`poimen: ignoring backend in config.json`), never an error.
+
+## Phones
+
+<Screenshot src="settings-phones-dark.png" light="settings-phones-light.png" alt="Settings, Backend, Phones: the relay URL, the Pair a phone button and one paired phone with its approvals switch and a Revoke button" caption="Settings > Backend > Phones: the relay, pairing and the paired phones of this computer (demo data)." />
+
+A phone with the poimen app reaches the server of this computer through a relay you host; the relay sees only encrypted traffic. Pairing and the list are for this computer only.
+
+1. Enter the address of your relay in **Relay URL** (`wss://relay.example.com`). It is stored as `relay.url` in `config.json`.
+2. Click **Pair a phone**. A QR code appears; scan it with the poimen app on the phone. The code works once and expires after the countdown; **New code** makes another.
+3. When the phone answers, poimen shows its name and a check code. Click **Confirm** only if the phone shows the same code, otherwise **Reject**.
+
+Each paired phone shows when it was paired and last seen. **May approve permission requests** lets the phone allow an agent's permission request, such as running a command or writing a file; it is off for a new phone, and agent questions are answered either way. **Revoke** unpairs the phone at once and ends its connection; to use it again, pair it with a new code. On a machine without the app, use [`poimen devices`](/guide/console#poimen-devices).
+
+| What you see | What to do |
+|---|---|
+| **Pair a phone** is disabled, "Set the relay URL first." | Enter the relay URL above it. |
+| "The code expired before a phone used it." | Click **New code** and scan again within the countdown. |
+| "The paired phones could not be read" | The server is not reachable; check **Settings > Backend > Server**, then **Retry**. |
 
 ## Export and import
 
