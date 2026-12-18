@@ -1,9 +1,11 @@
 //! `srt` (`@anthropic-ai/sandbox-runtime`) as the sandbox engine: the settings file of a start
 //! and the command that reads it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use poimen_core::sandbox_runtime::{self, Missing};
+use poimen_core::settings::config_path;
 use poimen_core::{git, gui_path};
 use serde_json::{Value, json};
 
@@ -241,13 +243,24 @@ impl SandboxEngine for SrtEngine {
             "--".into(),
         ];
         argv.extend_from_slice(start.argv);
+        // An sccache server is not reachable from the sandbox's own network, and cargo
+        // takes an empty wrapper for none, also over its config file.
+        let mut env = BTreeMap::from([("RUSTC_WRAPPER".to_owned(), String::new())]);
+        // Read by poimen's own `srt` (`scripts/srt/entry.mjs`), which the command does not
+        // inherit; another `srt` of the version restricts the same and reports nothing.
+        if let Some(denials) = start.denials {
+            let text = |path: &Path| path.to_string_lossy().into_owned();
+            env.insert("POIMEN_SRT_DENIALS".to_owned(), text(denials));
+            if start.profile == Profile::Worktree {
+                env.insert("POIMEN_SRT_USER_HOSTS".to_owned(), text(&config_path(home)));
+            }
+        }
         Ok(Wrapped {
             argv,
-            // An sccache server is not reachable from the sandbox's own network, and cargo
-            // takes an empty wrapper for none, also over its config file.
-            env: [("RUSTC_WRAPPER".to_owned(), String::new())].into(),
+            env,
             files: vec![file],
             profile: start.profile,
+            ..Wrapped::default()
         })
     }
 }

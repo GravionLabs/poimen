@@ -1,3 +1,4 @@
+import { DeniedHosts } from "../deliver/denied-hosts";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -64,7 +65,7 @@ export const PANEL_TAB_LABELS: Readonly<Record<string, string>> = {
 /** Bottom panel below the editor area: a tab strip, the subagent dropdown and the Output tab. */
 @Component({
   selector: "app-bottom-panel",
-  imports: [FlowView, HxButton, Icon, HxField, HxSelect, HxSplitter],
+  imports: [FlowView, HxButton, Icon, HxField, HxSelect, HxSplitter, DeniedHosts],
   templateUrl: "./bottom-panel.html",
   styleUrl: "./bottom-panel.css",
   changeDetection: ChangeDetectionStrategy.OnPush,

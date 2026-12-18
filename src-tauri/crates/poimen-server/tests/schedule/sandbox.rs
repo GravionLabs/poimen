@@ -18,6 +18,10 @@ impl SandboxEngine for FakeSandbox {
     fn wrap(&self, start: &SandboxStart<'_>) -> Result<Wrapped, String> {
         let mut starts = self.starts.lock().unwrap();
         starts.push((start.profile, start.argv.to_vec()));
+        // What the entry of poimen's `srt` appends while the agent runs.
+        let denials = start.denials.expect("a file for the refused hosts");
+        std::fs::create_dir_all(denials.parent().unwrap()).unwrap();
+        std::fs::write(denials, "{\"denied\":\"evil.test\",\"port\":443}\n").unwrap();
         match self.missing.lock().unwrap().clone() {
             Some(why) => Err(why),
             None => Ok(Wrapped {
@@ -113,4 +117,30 @@ fn the_stored_terminal_of_a_sandboxed_run_says_so() {
     assert_eq!(state["terminals"][0]["sandboxed"], true);
     d.hold(false);
     env.finished(1);
+}
+
+#[test]
+fn a_refused_host_of_a_run_is_an_event_of_a_sandbox_run_that_ends_with_it() {
+    let d = Dirs::new();
+    let events = d.root.join("events");
+    let path = workflow(&d, None);
+    d.at(BEFORE);
+    let env = d.start();
+    env.register(&path, WORKFLOW).unwrap();
+    env.tick(BEFORE);
+    env.tick(env.only().next_ms.expect("a next due time"));
+    env.finished(1);
+    let text = std::iter::repeat_with(|| {
+        std::thread::yield_now();
+        (std::fs::read_dir(&events).into_iter().flatten().flatten())
+            .filter(|f| f.file_name().to_string_lossy().starts_with("sandbox-"))
+            .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+            .find(|text| text.contains("run.finished"))
+    })
+    .find_map(|text| text);
+    let text = text.unwrap();
+    assert!(
+        text.contains("sandbox.denied") && text.contains("evil.test"),
+        "{text}"
+    );
 }

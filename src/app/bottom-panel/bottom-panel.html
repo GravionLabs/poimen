@@ -171,7 +171,9 @@
 @if (ui.panelTab() === "flow") {
   @if (flowRun(); as flowRun) {
     @defer {
-      <app-flow-view [now]="now()" [run]="flowRun" />
+      <app-flow-view [now]="now()" [run]="flowRun">
+        <app-denied-hosts class="overlay" [pane]="flowPane()" />
+      </app-flow-view>
     }
   } @else if (flowBlock() || !flowPane() || !subagents.supported()) {
     <p class="empty body">{{ flowEmpty() }}</p>
@@ -181,7 +183,9 @@
         [now]="now()"
         (openAgent)="openInOutput($event)"
         (paneChosen)="paneChosen.emit($event)"
-      />
+      >
+        <app-denied-hosts class="overlay" [pane]="flowPane()" />
+      </app-flow-view>
     }
   }
 }

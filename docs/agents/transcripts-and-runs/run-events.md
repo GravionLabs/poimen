@@ -9,7 +9,7 @@ Read before you touch `run.events`, the event directory, the attribution of runs
   Change the rule there, not in one reader.
 - A writer that honors `AGENT_EVENTS_DIR` but writes no `origin` is attributed only through `Terminal.run`, so its run can be missing from the Runs view and the Events tab.
 - A shared run keeps its repository root once followed, and is sent under one root only.
-- The server never writes a run file.
+- The server writes one kind of run file of its own, the denials of a sandbox (`sandbox/denials.rs`); it never writes a file of another writer.
 - The lock order is `runs`, then `subscribers`.
   `add_subscriber` sends the replay under the `runs` lock before it lists the subscriber, so a reconnect gets every event once.
 - The server's age filter is looser than the app's: `deliver::recent` applies the exact rule to remote runs.

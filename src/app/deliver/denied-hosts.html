@@ -1,0 +1,35 @@
+@if (hosts().length > 0) {
+  <ul data-testid="denied-hosts">
+    @for (d of hosts(); track d.host + d.port) {
+      <li>
+        <span>{{ d.host }}:{{ d.port }} refused by the {{ d.profile }} sandbox</span>
+        @if (allowed().has(d.host)) {
+          <span class="hint" data-testid="allowed">Allowed</span>
+        } @else if (d.profile === "worktree") {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            data-testid="allow-host"
+            [disabled]="sending()"
+            (click)="allow(d.host)"
+          >
+            Allow this host
+          </button>
+        } @else {
+          <span class="hint">{{ d.profile }} reaches the harness API only</span>
+        }
+      </li>
+    }
+  </ul>
+  @if (error(); as why) {
+    <hx-message severity="error" size="small" data-testid="allow-error">
+      {{ why }}
+    </hx-message>
+  }
+  <button type="button" hx-button variant="text" size="small" (click)="guide()">
+    Sandbox guide
+  </button>
+}
