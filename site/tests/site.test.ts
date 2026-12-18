@@ -159,8 +159,10 @@ describe("the built site", () => {
 
   it("renders the components of the pages", () => {
     const home = read("index.html");
-    expect(home).toContain(`src="${base}screenshots/sidebar-dark.png"`);
-    expect(home).toContain(`src="${base}screenshots/sidebar-light.png"`);
+    // The app tour is a <video> with posters when the Pages build rendered the videos, and the
+    // posters as <Screenshot> images in a local build without them (Video.astro).
+    expect(home).toMatch(new RegExp(`(src|poster)="${base}screenshots/sidebar-dark\\.png"`));
+    expect(home).toMatch(new RegExp(`(src|data-poster-light)="${base}screenshots/sidebar-light\\.png"`));
     expect(read("download.html")).toContain('data-platform="windows"');
     for (const file of BUILT) expect(read(file)).not.toMatch(/<(Screenshot|Downloads)\b|data-props/);
   });
