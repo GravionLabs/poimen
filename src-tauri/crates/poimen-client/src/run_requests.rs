@@ -1,14 +1,23 @@
 //! `run.command` (#1600): a command to an agent run on the server's machine. A server that
-//! predates it answers `unknown_method` ([`ClientError::is_unknown_method`]).
+//! predates it answers `unknown_method` ([`ClientError::is_unknown_method`]). Also `sandbox.allow`
+//! (#2165), the other control of a run.
 
 use crate::{Client, ClientError, to_value};
-use poimen_protocol::{RunCommand, RunCommandResult};
+use poimen_protocol::{RunCommand, RunCommandResult, SandboxAllow};
+use serde_json::Value;
 
 impl Client {
     /// Has the server write the command file of `params`; returns the command id the run's
     /// `command.*` events name. The command takes effect only when those events say so.
     pub fn run_command(&self, params: &RunCommand) -> Result<RunCommandResult, ClientError> {
         self.typed("run.command", to_value(params), None)
+    }
+
+    /// Adds `host` to the sandbox hosts of the server's user.
+    pub fn sandbox_allow(&self, host: &str) -> Result<(), ClientError> {
+        let params = SandboxAllow { host: host.into() };
+        let _: Value = self.typed("sandbox.allow", to_value(&params), None)?;
+        Ok(())
     }
 }
 

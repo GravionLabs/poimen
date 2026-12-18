@@ -1,6 +1,8 @@
 @if (flowRun(); as flowRun) {
   @defer {
-    <app-flow-view [now]="now()" [run]="flowRun" />
+    <app-flow-view [now]="now()" [run]="flowRun">
+      <app-denied-hosts class="overlay" [pane]="pane()" />
+    </app-flow-view>
   }
 } @else if (paneBlock() || !subagents.supported()) {
   <p class="empty">{{ emptyText() }}</p>
@@ -10,6 +12,8 @@
       [now]="now()"
       (openAgent)="openAgent.emit($event)"
       (paneChosen)="paneChosen.emit($event)"
-    />
+    >
+      <app-denied-hosts class="overlay" [pane]="pane()" />
+    </app-flow-view>
   }
 }

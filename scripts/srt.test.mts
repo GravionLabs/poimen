@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { bunArgs } from "./build-srt.mts";
+import { bunArgs, ENTRY } from "./build-srt.mts";
 import { pack } from "./package-srt.mts";
 import { pinnedVersion, smoke } from "./smoke-srt.mts";
 
@@ -12,6 +12,11 @@ test("srt never loads bunfig.toml or .env of the directory it starts in", () => 
   const args = bunArgs("linux-x64", "out");
   assert.ok(args.includes("--no-compile-autoload-bunfig"));
   assert.ok(args.includes("--no-compile-autoload-dotenv"));
+});
+
+test("srt is built from poimen's entry, which reports refused hosts", () => {
+  assert.equal(ENTRY, "scripts/srt/entry.mjs");
+  assert.ok(bunArgs("linux-x64", "out").includes(ENTRY));
 });
 
 test("there is no srt build for Windows", () => {

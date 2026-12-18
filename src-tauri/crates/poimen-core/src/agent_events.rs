@@ -31,6 +31,7 @@ pub use location::{
     legacy_dir, repo_name, shared_dir, shared_dir_here,
 };
 pub use poimen_protocol::report::{Worker, WorkerSession};
+pub use worker::Denied;
 use worker::{is_worker_type, worker_row};
 
 /// The event version this build understands.
@@ -320,6 +321,9 @@ pub struct RunEvent {
     /// The session of a `deliver.session` event (#1696), absent on every other row.
     #[serde(rename = "workerSession", skip_serializing_if = "Option::is_none")]
     pub worker_session: Option<WorkerSession>,
+    /// The refused host of a `sandbox.denied` event (#2165), absent on every other row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub denied: Option<Denied>,
 }
 
 /// Seconds since the epoch of an ISO 8601 timestamp of the schema (`Z` or an offset, optional
@@ -572,6 +576,7 @@ impl Reducer {
             }),
             worker: None,
             worker_session: None,
+            denied: None,
         });
 
         match ty {

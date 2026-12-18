@@ -52,6 +52,21 @@ export interface RunEventRow {
   subject?: string | null;
   worker?: RunWorker; // a `deliver.worker` row (#1738)
   workerSession?: RunWorkerSession; // a `deliver.session` row (#1696)
+  denied?: RunDenied; // a `sandbox.denied` row (#2165)
+}
+
+/** A host a sandbox refused (#2165). */
+export interface RunDenied {
+  host: string;
+  port: number;
+  profile: string;
+}
+
+function deniedOf(v: unknown): RunDenied | undefined {
+  if (!isObject(v)) return undefined;
+  const [host, profile, port] = [str(v["host"]), str(v["profile"]), v["port"]];
+  if (!host || !profile || !Number.isInteger(port)) return undefined;
+  return { host, profile, port: port as number };
 }
 
 /** The worker session of a `deliver.worker` event (#1738). */
@@ -97,6 +112,7 @@ export function eventRows(value: unknown): RunEventRow[] {
     if (!isObject(v) || typeof v["type"] !== "string") continue;
     const worker = workerOf(v["worker"]);
     const workerSession = workerSessionOf(v["workerSession"]);
+    const denied = deniedOf(v["denied"]);
     rows.push({
       seq: Number.isInteger(v["seq"]) && (v["seq"] as number) >= 0 ? (v["seq"] as number) : null,
       ts: str(v["ts"]),
@@ -111,6 +127,7 @@ export function eventRows(value: unknown): RunEventRow[] {
       subject: str(v["subject"]),
       ...(worker ? { worker } : {}),
       ...(workerSession ? { workerSession } : {}),
+      ...(denied ? { denied } : {}),
     });
   }
   return rows;

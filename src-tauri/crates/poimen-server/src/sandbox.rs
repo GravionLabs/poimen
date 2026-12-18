@@ -1,11 +1,14 @@
 //! Sandbox profiles for agent processes (ADR 0044). The server knows profiles; only
 //! [`SrtEngine`] knows `srt`, so another engine can replace it behind [`SandboxEngine`].
 
+mod denials;
 mod srt;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub(crate) use denials::DenialFeed;
+pub use denials::{DenialSpec, Follower, follow};
 pub use poimen_core::sandbox_profile::Profile;
 pub use srt::SrtEngine;
 
@@ -27,6 +30,8 @@ pub struct SandboxStart<'a> {
     pub events_dir: Option<&'a Path>,
     /// Further directories the process must write to.
     pub write: &'a [PathBuf],
+    /// The file the engine appends refused hosts to, one `{"denied":…,"port":…}` per line.
+    pub denials: Option<&'a Path>,
     /// The user's own hosts, reached in `worktree`.
     pub hosts: &'a [String],
 }
@@ -39,6 +44,8 @@ pub struct Wrapped {
     pub env: BTreeMap<String, String>,
     /// The engine's files of this start, removed once the process ended.
     pub files: Vec<PathBuf>,
+    /// The refused hosts of this start, read as long as the process runs.
+    pub denials: Option<DenialSpec>,
     /// What the process runs under.
     pub profile: Profile,
 }

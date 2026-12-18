@@ -68,6 +68,7 @@ impl Dirs {
                 socket: Path::new("/run/poimen/server.sock"),
                 events_dir: Some(&events),
                 write: &[],
+                denials: None,
                 hosts: &["artifactory.example.com".to_owned()],
             },
         )
@@ -351,4 +352,38 @@ fn a_main_checkout_keeps_its_git_hooks_and_config_read_only() {
         strings(&settings["filesystem"]["denyWrite"]),
         [d.path("repo/.git/hooks"), d.path("repo/.git/config")]
     );
+}
+
+#[test]
+fn the_engine_tells_srt_where_the_refused_hosts_go_and_offline_gets_no_user_hosts() {
+    let fixture = Dirs::new();
+    let engine = fixture.engine("linux");
+    let argv = ["claude".to_owned()];
+    for (profile, user_hosts) in [(Profile::Worktree, true), (Profile::Offline, false)] {
+        let wrapped = wrap(
+            &engine,
+            &SandboxStart {
+                profile,
+                id: "s2",
+                argv: &argv,
+                cwd: &fixture.root.join("repo"),
+                env: &fixture.env,
+                harness: "claude",
+                socket: Path::new("/run/poimen/server.sock"),
+                events_dir: None,
+                write: &[],
+                hosts: &[],
+                denials: Some(Path::new("/state/sandbox/s2.denials")),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            wrapped.env["POIMEN_SRT_DENIALS"],
+            "/state/sandbox/s2.denials"
+        );
+        assert_eq!(
+            wrapped.env.contains_key("POIMEN_SRT_USER_HOSTS"),
+            user_hosts
+        );
+    }
 }

@@ -11,11 +11,15 @@ use std::sync::Arc;
 use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile;
 use poimen_core::schedules::{Schedules, is_workflow};
+use poimen_protocol::TerminalStatus;
 
 use super::configured;
 use super::script_runs::ScriptDue;
-use crate::sandbox::{self, Profile, SandboxEngine, SandboxStart, SrtEngine, Wrapped};
-use crate::{Server, Shared, lock};
+use crate::sandbox::{
+    self, DenialFeed, DenialSpec, Profile, SandboxEngine, SandboxStart, SrtEngine, Wrapped,
+};
+use crate::store;
+use crate::{Inner, Server, Shared, lock};
 
 #[derive(Default)]
 pub(super) struct Sandboxes {
@@ -23,20 +27,36 @@ pub(super) struct Sandboxes {
     engine: Option<Arc<dyn SandboxEngine>>,
     /// The files to remove once the terminal of a run ended, by terminal id.
     files: HashMap<String, Vec<PathBuf>>,
+    /// The refused hosts of a sandboxed process, by terminal id.
+    feeds: HashMap<String, DenialFeed>,
+    /// Where what brings a feed back after a restart lies.
+    dir: PathBuf,
 }
 
 impl fmt::Debug for Sandboxes {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Sandboxes")
             .field("files", &self.files)
+            .field("feeds", &self.feeds.keys())
             .finish_non_exhaustive()
     }
 }
 
 impl Sandboxes {
-    pub(super) fn keep(&mut self, terminal_id: &str, files: Vec<PathBuf>) {
-        if !files.is_empty() {
-            self.files.insert(terminal_id.to_owned(), files);
+    /// Keeps what the start of `terminal_id` needs while it runs; `dir` gets what brings the
+    /// reading of its denials back after a server restart.
+    pub(super) fn keep(&mut self, terminal_id: &str, wrapped: Option<Wrapped>, dir: &Path) {
+        let Some(wrapped) = wrapped else {
+            return;
+        };
+        if !wrapped.files.is_empty() {
+            self.files.insert(terminal_id.to_owned(), wrapped.files);
+        }
+        if let Some(spec) = wrapped.denials {
+            dir.clone_into(&mut self.dir);
+            persist(dir, terminal_id, &spec);
+            let feed = DenialFeed::new(spec, terminal_id);
+            self.feeds.insert(terminal_id.to_owned(), feed);
         }
     }
 
@@ -44,6 +64,59 @@ impl Sandboxes {
         for file in self.files.remove(terminal_id).into_iter().flatten() {
             let _ = std::fs::remove_file(file);
         }
+        if let Some(feed) = self.feeds.remove(terminal_id) {
+            feed.finish();
+            let _ = std::fs::remove_file(state_file(&self.dir, terminal_id));
+        }
+    }
+
+    /// Turns the denials the engines wrote since the last turn into events.
+    fn follow(&mut self) {
+        for (terminal_id, feed) in &mut self.feeds {
+            if feed.poll() {
+                persist(&self.dir, terminal_id, &feed.spec);
+            }
+        }
+    }
+
+    /// Reads on for the sandboxed terminals that outlived the server; the files of the others
+    /// are removed.
+    fn restore(&mut self, dir: &Path, running: &[&str]) {
+        dir.clone_into(&mut self.dir);
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix("denials-")?.strip_suffix(".json"))
+            else {
+                continue;
+            };
+            let spec = std::fs::read(entry.path()).ok();
+            let spec = spec.and_then(|text| serde_json::from_slice::<DenialSpec>(&text).ok());
+            match spec {
+                Some(spec) if running.contains(&id) => {
+                    let feed = DenialFeed::new(spec, id);
+                    self.feeds.insert(id.to_owned(), feed);
+                }
+                spec => {
+                    let _ = spec.map(|s| std::fs::remove_file(s.file));
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+}
+
+fn state_file(dir: &Path, terminal_id: &str) -> PathBuf {
+    dir.join(format!("denials-{terminal_id}.json"))
+}
+
+fn persist(dir: &Path, terminal_id: &str, spec: &DenialSpec) {
+    let written = std::fs::create_dir_all(dir)
+        .and_then(|()| serde_json::to_vec(spec).map_err(Into::into))
+        .and_then(|text| store::write_private(&state_file(dir, terminal_id), &text));
+    if let Err(e) = written {
+        eprintln!("poimen-server: a restart loses the refused hosts of {terminal_id}: {e}");
     }
 }
 
@@ -53,6 +126,8 @@ pub(super) struct Run<'a> {
     pub(super) harness: &'a str,
     /// What the log names.
     pub(super) label: &'a str,
+    /// What the run of the refused hosts is called.
+    pub(super) title: &'a str,
     pub(super) hosts: &'a [String],
     /// The event file of a triggered run.
     pub(super) event: Option<&'a Path>,
@@ -109,6 +184,7 @@ impl Shared {
             cwd: &due.root,
             harness,
             label: &due.path,
+            title: &due.name,
             hosts: &settings.hosts,
             event,
         };
@@ -144,6 +220,7 @@ impl Shared {
         let locks = agent_scripts::dir::state_dir().map(|dir| dir.join("locks"));
         let env = BTreeMap::from([("PATH".to_owned(), search_path.to_owned())]);
         let id = self.new_id("sandbox");
+        let denials = self.sandbox_dir().join(format!("{id}.denials"));
         let start = SandboxStart {
             profile,
             id: &id,
@@ -155,18 +232,47 @@ impl Shared {
             events_dir: events_dir.as_deref(),
             write: locks.as_slice(),
             hosts: run.hosts,
+            denials: Some(&denials),
         };
         let engine = lock(&self.inner).schedules.sandboxes.engine.clone();
-        let engine = engine.unwrap_or_else(|| {
-            let settings = self.state_file.with_file_name("sandbox");
-            Arc::new(SrtEngine::system(self.home.clone(), settings))
-        });
+        let engine = engine
+            .unwrap_or_else(|| Arc::new(SrtEngine::system(self.home.clone(), self.sandbox_dir())));
         let mut wrapped = match sandbox::wrap(engine.as_ref(), &start) {
             Ok(wrapped) => wrapped,
             Err(reason) => return self.refused(profile, &reason, run),
         };
+        wrapped.denials = Some(DenialSpec {
+            profile: profile.name().to_owned(),
+            cwd: PathBuf::from(run.cwd),
+            title: run.title.to_owned(),
+            events_dir: events_dir.clone(),
+            file: denials,
+            read: 0,
+        });
         wrapped.files.extend(run.event.map(Path::to_owned));
         wrapped
+    }
+}
+
+impl Shared {
+    /// Where the files of sandboxed starts go; no sandboxed process writes there.
+    pub(super) fn sandbox_dir(&self) -> PathBuf {
+        self.state_file.with_file_name("sandbox")
+    }
+
+    /// After a restart: reads the denials of the sandboxed terminals that still run.
+    pub(crate) fn restore_sandboxes(&self, inner: &mut Inner) {
+        let running: Vec<&str> = (inner.terminals.iter())
+            .filter(|t| t.sandboxed && t.info.status == TerminalStatus::Running)
+            .map(|t| t.info.id.as_str())
+            .collect();
+        let dir = self.sandbox_dir();
+        inner.schedules.sandboxes.restore(&dir, &running);
+    }
+
+    /// One turn of reading the denials of the sandboxed processes.
+    pub(crate) fn follow_sandboxes(&self) {
+        lock(&self.inner).schedules.sandboxes.follow();
     }
 }
 
@@ -186,6 +292,31 @@ mod tests {
     fn a_config_that_cannot_be_read_still_gives_worktree() {
         let workflow = ".github/workflows/a.md";
         assert_eq!(profile_of(None, "/r", workflow), Profile::Worktree);
+    }
+
+    #[test]
+    fn a_running_sandbox_is_read_on_after_a_restart_and_an_ended_one_is_forgotten() {
+        let dir = crate::test_dir::TestDir::new("sandbox-restore");
+        let spec = |name: &str| DenialSpec {
+            profile: "worktree".into(),
+            cwd: dir.to_path_buf(),
+            title: name.into(),
+            events_dir: None,
+            file: dir.join(name),
+            read: 7,
+        };
+        for id in ["t1", "t2"] {
+            std::fs::write(dir.join(id), "").unwrap();
+            persist(&dir, id, &spec(id));
+        }
+        let mut sandboxes = Sandboxes::default();
+        sandboxes.restore(&dir, &["t1"]);
+        assert_eq!(sandboxes.feeds["t1"].spec, spec("t1"));
+        assert!(!state_file(&dir, "t2").exists());
+        assert!(!dir.join("t2").exists());
+        sandboxes.ended("t1");
+        assert!(!state_file(&dir, "t1").exists());
+        assert!(!dir.join("t1").exists());
     }
 
     #[test]

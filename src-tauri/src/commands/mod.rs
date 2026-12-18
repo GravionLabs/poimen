@@ -353,6 +353,7 @@ commands! {
         deliver_command::deliver_run_command,
         deliver_start::deliver_start,
         deliver_command::deliver_watch,
+        deliver_command::sandbox_allow_host,
         transcripts::subagents_unwatch,
         transcripts::subagents_watch,
         transcripts::tokens_unwatch,

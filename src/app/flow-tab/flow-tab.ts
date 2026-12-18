@@ -1,3 +1,4 @@
+import { DeniedHosts } from "../deliver/denied-hosts";
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,7 +26,7 @@ import { Subagents } from "../core/transcripts";
  */
 @Component({
   selector: "app-flow-tab",
-  imports: [FlowView],
+  imports: [FlowView, DeniedHosts],
   providers: [Subagents],
   templateUrl: "./flow-tab.html",
   styles: `
@@ -75,6 +76,8 @@ export class FlowTab {
     const run = ownRunFlow(pane, runsOfSpace(cards, paneDir(pane), pane.machine), this.now());
     return run ? runFlowInput(run, cards, this.deliver.tokensOf()) : null;
   });
+
+  protected readonly pane = computed(() => this.store.panes().get(this.paneId()));
 
   private readonly session = computed(() => {
     const pane = this.store.panes().get(this.paneId());

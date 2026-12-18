@@ -130,6 +130,35 @@ pub async fn deliver_run_command(
     .map_err(|e| e.to_string())?
 }
 
+/// Adds `host`, which a sandbox refused (#2165), to the hosts of the user of this computer's
+/// server, or of that of `machine`. The next request to it passes.
+#[tauri::command]
+pub async fn sandbox_allow_host(
+    machines: State<'_, SharedMachines>,
+    backend: State<'_, Shared>,
+    host: String,
+    machine: Option<String>,
+) -> Result<(), String> {
+    let server = match machine {
+        Some(name) => machines.connected_backend(&name)? as Shared,
+        None => backend.inner().clone(),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = server
+            .agent_client()
+            .ok_or("this backend takes no sandbox hosts")?;
+        client.sandbox_allow(&host).map_err(|e| {
+            if e.is_unknown_method() {
+                "The server is too old for this: update it.".to_owned()
+            } else {
+                e.to_string()
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
