@@ -105,9 +105,14 @@ mod tests {
         std::fs::write(config_path(&home), config).unwrap();
         add_user_host(&home, "Git.Corp.example.").unwrap();
         add_user_host(&home, "git.corp.example").unwrap();
-        assert_eq!(settings_of_home(Some(&home)).hosts, ["git.corp.example"]);
+        add_user_host(&home, "git.corp.example:8443").unwrap();
+        let read = settings_of_home(Some(&home)).hosts;
+        assert_eq!(read, ["git.corp.example", "git.corp.example:8443"]);
         let text = std::fs::read_to_string(config_path(&home)).unwrap();
         assert!(text.contains(r#""github":{"hosts":["g"]}"#), "{text}");
-        assert!(text.contains(r#"["nodot","git.corp.example"]"#), "{text}");
+        assert!(
+            text.contains(r#"["nodot","git.corp.example","git.corp.example:8443"]"#),
+            "{text}"
+        );
     }
 }

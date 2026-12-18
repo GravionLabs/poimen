@@ -467,8 +467,10 @@ mod tests {
         let home = home.path();
         poimen_core::settings::save_with(home, |_| Ok("{}".into())).unwrap();
         poimen_core::sandbox_hosts::add_user_host(home, "Git.Example.com.").unwrap();
+        poimen_core::sandbox_hosts::add_user_host(home, "git.example.com:8443").unwrap();
         let shown = settings_of_home(Some(home)).hosts;
         save_sandbox(home, "worktree", &shown).unwrap();
-        assert_eq!(settings_of_home(Some(home)).hosts, ["git.example.com"]);
+        let saved = settings_of_home(Some(home)).hosts;
+        assert_eq!(saved, ["git.example.com", "git.example.com:8443"]);
     }
 }
