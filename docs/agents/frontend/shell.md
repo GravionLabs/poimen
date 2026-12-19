@@ -9,6 +9,8 @@ Read before you touch the app shell, the split tab, the tab strip or the order o
   A divider drag sends only the latest ratio per split while a request is in flight.
 - Hidden terminal views stay mounted for a short time, so switching back needs no new attach.
   A hidden view still holds its controller until it expires.
+- Other tab views are destroyed on a tab switch, with their component state.
+  What a user typed or chose there belongs in a root service keyed by what it is about, in memory only.
 - The tab strip activates a tab on `pointerup`, so a drag never switches tabs.
   A keyboard click has `detail` 0.
   Tabs never move during a drag, only an insertion bar is drawn.

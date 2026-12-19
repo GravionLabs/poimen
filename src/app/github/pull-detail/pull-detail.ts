@@ -97,16 +97,15 @@ export class PullDetailPane {
   protected readonly canCancelAutoMerge = canCancelAutoMerge;
   protected readonly canRerun = canRerun;
   protected readonly canEdit = canEditPeople;
-  protected readonly text = signal("");
+  protected readonly text = this.pulls.reviewText;
   protected readonly hasCheckLog = hasCheckLog;
   /** URLs of the checks whose log is expanded. */
   protected readonly openLogs = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
-    // A draft belongs to one pull request: switching rows drops it.
+    // Expanded logs belong to one pull request: switching rows closes them.
     effect(() => {
       this.pulls.detailKey();
-      this.text.set("");
       this.openLogs.set(new Set());
     });
   }
