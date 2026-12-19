@@ -5,6 +5,7 @@ import {
   formatShortcut,
   shortcutKeys,
   isMac,
+  isViewChordKeptFromTerminal,
   matchShortcut,
   matchesAccelerator,
   type ShortcutAction,
@@ -25,6 +26,11 @@ export class Keymap {
       nativeMenu: this.bridge.nativeMenu,
       inTerminal,
     });
+  }
+
+  /** Whether a terminal keeps `event` from its program although no action runs for it. */
+  keptFromTerminal(event: KeyboardEvent): boolean {
+    return isViewChordKeptFromTerminal(event, this.shortcuts(), this.mac);
   }
 
   /** Whether `event` is the shortcut of `action`, for an action a view handles itself. */

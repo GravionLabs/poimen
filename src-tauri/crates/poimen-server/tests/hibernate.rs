@@ -314,7 +314,7 @@ fn hibernated_survives_a_server_restart() {
         home: Some(env.dir.join("home")),
         pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
     };
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(&config);
     env.dir.serve(server);
     let terminals = Client::new(&config.socket).list_terminals(None).unwrap();
     let t = terminals.iter().find(|t| t.id == id).expect("adopted");

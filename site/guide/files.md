@@ -42,4 +42,6 @@ A preview tab shows one file and follows it on disk. Text files can be edited th
 | PNG, JPEG, GIF, WebP and SVG | the image, fitted or at 100 % (up to 20 MiB) |
 | Other text | source with syntax highlighting (up to 1 MiB) |
 
+Rendered Markdown does not load images from the web: in place of one you see its alt text and its address as a link that opens in your browser. The address can carry data, so nothing is requested until you click. The same applies to the [chat view](/guide/agent-board#the-chat-tab) and to issue and pull request texts.
+
 Binary files and files over these limits are not shown; *Open in editor* opens them in your external editor.
