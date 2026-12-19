@@ -18,8 +18,8 @@ export interface PullState {
   existing: { number: number; url: string; base?: string | null } | null;
   /** Head branches of the other open pull requests: what this branch can be stacked on (#1341). */
   stackBases?: StackBase[];
-  /** This branch's pull request targets the head branch of another open one: its base. */
-  stackBase?: string | null;
+  /** The base of this branch's open pull request. */
+  prBase?: string | null;
   /** Azure DevOps: the lookup failed (no `az`, extension or login); the text names the fix. */
   error?: string | null;
 }
@@ -95,16 +95,16 @@ export class CreatePullRequest {
       const state = await this.bridge.invoke<PullState>("changes_pr_state", { dir });
       if (run !== this.run) return;
       this.state.set(state);
-      this.useStackBase(state.stackBase ?? null);
+      this.usePrBase(state.prBase ?? null);
     } catch {
       if (run === this.run) this.state.set(null);
     }
   }
 
-  /** The Changes diff compares against the stacked branch; a change reads the list again. */
-  private useStackBase(base: string | null): void {
-    if (this.changes.stackBase() === base) return;
-    this.changes.stackBase.set(base);
+  /** The Changes diff compares against the pull request's base; a change reads the list again. */
+  private usePrBase(base: string | null): void {
+    if (this.changes.prBase() === base) return;
+    this.changes.prBase.set(base);
     void this.changes.refresh();
   }
 

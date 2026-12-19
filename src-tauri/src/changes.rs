@@ -197,7 +197,7 @@ pub(crate) fn validate(dir: &str, home: Option<&Path>) -> Result<String, String>
     crate::git::toplevel(&dir).ok_or_else(|| format!("{dir} is not in a git repository"))
 }
 
-/// `stack` is the branch a stacked pull request targets instead of the base (`changes_stack`).
+/// `stack` is the branch the open pull request targets instead of the base (`changes_stack`).
 pub fn list(
     dir: &str,
     scope: Scope,
