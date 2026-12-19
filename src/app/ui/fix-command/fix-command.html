@@ -1,0 +1,13 @@
+<pre class="fix"><code>{{ command }}</code></pre>
+<button
+  type="button"
+  hx-button
+  size="small"
+  variant="text"
+  severity="secondary"
+  class="copy"
+  [attr.aria-label]="label"
+  (click)="copy()"
+>
+  {{ copied() ? "Copied" : "Copy" }}
+</button>

@@ -17,31 +17,77 @@
     </button>
   </hx-message>
 }
-<ul class="rows" aria-label="srt per computer">
-  <li class="row-item">
-    <span class="name">This computer</span>
-    <app-sandbox-status />
-  </li>
-  @for (m of machines.machines(); track m.name) {
-    <li class="row-item">
-      <span class="name">{{ m.name }}</span>
-      @if (m.state === "connected") {
-        <app-sandbox-status [machine]="m.name" />
-      } @else {
-        <span class="detail">Sandbox: not checked, the machine is not connected</span>
-      }
-    </li>
+@if (!unavailable()) {
+  <div class="steps-head">
+    <h3>Steps on this computer</h3>
+    <button
+      type="button"
+      hx-button
+      size="small"
+      variant="outlined"
+      severity="secondary"
+      class="check-again"
+      [disabled]="reading()"
+      (click)="checkAgain()"
+    >
+      {{ reading() ? "Checking…" : "Check again" }}
+    </button>
+  </div>
+  @if (error(); as e) {
+    <hx-message severity="error" size="small">Sandbox checks: {{ e }}</hx-message>
   }
-</ul>
-@if (checks().length) {
-  <h3>Checks of this computer</h3>
-  <ul aria-label="Sandbox checks">
-    @for (check of checks(); track check.id) {
-      <li>
-        <hx-tag [severity]="check.ok ? 'success' : 'warn'">{{
-          check.ok ? "ok" : "warning"
-        }}</hx-tag>
-        {{ check.id }} <span class="detail">{{ check.detail }}</span>
+  @if (steps().length) {
+    <p class="summary" role="status">{{ summary() }}</p>
+    <ol class="steps" aria-label="Steps on this computer">
+      @for (step of steps(); track step.id; let i = $index) {
+        <li>
+          <span class="number" aria-hidden="true">{{ i + 1 }}</span>
+          <hx-tag [severity]="step.severity">{{ step.status }}</hx-tag>
+          <span>
+            <strong>{{ step.name }}</strong> <small class="id">{{ step.id }}</small>
+          </span>
+          <span class="detail">{{ step.detail }}</span>
+          @if (step.id === "sandbox-srt") {
+            <app-sandbox-status class="extra" [compact]="true" (changed)="readChecks()" />
+          }
+          @if (step.fix && !(step.id === "sandbox-srt" && offersSetup())) {
+            <app-fix-command
+              class="extra"
+              [command]="step.fix"
+              [label]="'Copy the command for ' + step.name"
+            />
+          }
+          @if (step.status === "failed" && step.id === "sandbox-userns") {
+            <span class="extra">
+              <button
+                type="button"
+                hx-button
+                size="small"
+                variant="text"
+                severity="secondary"
+                class="userns-guide"
+                (click)="openUsernsGuide()"
+              >
+                Why user namespaces?
+              </button>
+            </span>
+          }
+        </li>
+      }
+    </ol>
+  }
+}
+@if (machines.machines().length) {
+  <h3>Remote machines</h3>
+  <ul class="rows" aria-label="srt on remote machines">
+    @for (m of machines.machines(); track m.name) {
+      <li class="row-item">
+        <span class="name">{{ m.name }}</span>
+        @if (m.state === "connected") {
+          <app-sandbox-status [machine]="m.name" />
+        } @else {
+          <span class="detail">Sandbox: not checked, the machine is not connected</span>
+        }
       </li>
     }
   </ul>
