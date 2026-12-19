@@ -19,7 +19,7 @@ You do not need to learn the list below.
 A terminal needs most `Ctrl` keys for the program in it. So when a terminal has the focus:
 
 - **On macOS** every `Cmd` shortcut still works: the app menu takes it before the terminal.
-- **On Windows and Linux** the terminal keeps `Ctrl` keys. Only **Terminal: Find** (`Ctrl+Shift+F`), **Recent Tab** (`Ctrl+Tab`), **Recent Tab (Back)** (`Ctrl+Shift+Tab`) and shortcuts with the `Super` key reach poimen. For the others, click the tab bar or the sidebar first.
+- **On Windows and Linux** shortcuts with `Ctrl+Shift` or `Ctrl+Alt` reach poimen, such as `Ctrl+Shift+P` (command palette) or `Ctrl+Alt+Right` (next tab), and so do **Recent Tab** (`Ctrl+Tab`), **Recent Tab (Back)** (`Ctrl+Shift+Tab`) and shortcuts with the `Super` key. Every other key, plain `Ctrl` ones such as `Ctrl+K` or `Ctrl+B` included, goes to the program. This also holds for keys you changed. For the other commands use the command palette.
 
 ## General
 
@@ -148,7 +148,7 @@ These keys belong to a view and cannot be changed:
 
 | What you see | What to do |
 |---|---|
-| A shortcut types into the terminal instead of running | On Windows and Linux the focused terminal keeps `Ctrl` keys. Click outside the terminal first, or use the command palette. |
+| A shortcut types into the terminal instead of running | On Windows and Linux the focused terminal keeps every key without `Ctrl+Shift` or `Ctrl+Alt`, except the recent-tab keys and `Super` shortcuts. Open the command palette (`Ctrl+Shift+P`), click outside the terminal first, or give the command a `Ctrl+Shift` key. |
 | **Save** stays disabled while recording | The keys are used by the command the page names. Clear that one first or pick other keys. |
 | *A shortcut needs Cmd, Ctrl or Alt (a function key stands alone)* | Add a modifier; a plain letter belongs to the terminal. |
 | **Reset** says *the default is used by* another command | Give that command another key first, then reset. |

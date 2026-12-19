@@ -86,3 +86,25 @@ macOS build whose signature check failed is therefore never downloadable.
 After a failed run use "Re-run failed jobs" on the same run. The release id output is kept, the secrets are read again,
 and `publish` runs after the repaired jobs. Do not delete the draft and dispatch again: for a stable release the tag
 exists and there is no dispatch on `main`. A left-over draft blocks nothing, it is only visible to maintainers.
+
+When an asset job fails or times out, the run summary names the tag and says that the draft is kept.
+
+## Timeouts and concurrency
+
+Every job of `release.yml` sets `timeout-minutes` at about two to three times its longest good run, so a hung job fails
+within the hour and "Re-run failed jobs" can follow at once. `scripts/workflow-timeouts.test.mjs` (run by the `ratchets`
+job) fails on a job without one. The stable release (a push to `main`) has its own concurrency group, and the dispatches
+of a branch share another: a dispatch never cancels a pending stable release. A run in progress is never canceled.
+
+## A tag without a published release
+
+A stable run can leave its tag behind with no published release: the run timed out or failed before the draft was
+attached, or the draft was deleted. Then:
+
+1. If the run is still there, use "Re-run failed jobs" on it; the tag and the draft are reused.
+2. If no release can be finished, do not dispatch on `main` (refused). Record the version as skipped: one line in its
+   section of `CHANGELOG.md` and one line in the list below. The tag stays, and its changes ship in the next version.
+
+Versions recorded as skipped:
+
+- 0.75.0: not released, the build hung; its changes ship in 0.76.0. The tag `v0.75.0` stays.

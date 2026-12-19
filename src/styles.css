@@ -577,3 +577,9 @@ app-safe-output-runs .section-title {
   outline: 2px solid color-mix(in srgb, var(--h-text-color) 22%, transparent);
   outline-offset: 2px;
 }
+
+/* A remote image of rendered Markdown, shown as a link instead (github/markdown.ts). */
+.remote-image {
+  color: var(--h-text-muted-color);
+  overflow-wrap: anywhere;
+}

@@ -228,7 +228,7 @@ export function ariaShortcut(accelerator: string, mac: boolean): string {
     .join("+");
 }
 
-/** Actions a focused terminal yields although they have no Cmd (the program has no use for them). */
+/** Actions a focused terminal yields whatever their chord (the program has no use for them). */
 const TERMINAL_KEYS: readonly ShortcutAction[] = ["recentTab", "recentTabBack"];
 
 /** Actions a view matches itself while it has the focus; the window never runs them (#1403). */
@@ -239,6 +239,26 @@ const VIEW_ACTIONS: readonly ShortcutAction[] = [
   "replaceInFile",
   "goToLine",
 ];
+
+/** Outside macOS a focused terminal yields a table chord with Ctrl+Shift or Ctrl+Alt (#2306). */
+function isAppChord(chord: Chord, mac: boolean): boolean {
+  return !mac && chord.ctrl && (chord.shift || chord.alt);
+}
+
+/**
+ * Whether `event` is such a chord of a view's own action: nothing in a terminal runs it, but the
+ * program in the pane must not get it either.
+ */
+export function isViewChordKeptFromTerminal(
+  event: KeyLike,
+  shortcuts: Shortcuts,
+  mac: boolean,
+): boolean {
+  return VIEW_ACTIONS.some((action) => {
+    const chord = parseChord(shortcuts[action], mac);
+    return chord !== null && isAppChord(chord, mac) && matches(event, chord, mac);
+  });
+}
 
 /**
  * Whether `event` is the chord of `accelerator`. For a view's own action: also a Cmd chord on
@@ -259,9 +279,9 @@ export interface MatchContext {
 
 /**
  * The action a key event triggers, or `null`. Two rules keep terminals usable: a focused terminal
- * only yields shortcuts that use Cmd (everything else belongs to the program in the pane), and on
- * macOS Cmd shortcuts are the native menu's (its accelerators), so the webview skips them when
- * there is such a menu.
+ * only yields shortcuts that use Cmd, outside macOS also Ctrl+Shift and Ctrl+Alt ones, and the
+ * recent-tab keys (everything else belongs to the program in the pane), and on macOS Cmd shortcuts
+ * are the native menu's (its accelerators), so the webview skips them when there is such a menu.
  */
 export function matchShortcut(
   event: KeyLike,
@@ -274,7 +294,8 @@ export function matchShortcut(
     const chord = parseChord(shortcuts[action], context.mac);
     if (!chord || !matches(event, chord, context.mac)) continue;
     // The recent-tab keys must reach the app also from a terminal (#1006).
-    if (context.inTerminal && !chord.meta && !TERMINAL_KEYS.includes(action)) return null;
+    const yielded = chord.meta || isAppChord(chord, context.mac) || TERMINAL_KEYS.includes(action);
+    if (context.inTerminal && !yielded) return null;
     return action;
   }
   return null;
