@@ -71,7 +71,7 @@ type View = ComponentFixture<ChangesView>;
 
 async function settle(f: View): Promise<void> {
   for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => queueMicrotask(r));
     f.detectChanges();
     await f.whenStable();
   }
