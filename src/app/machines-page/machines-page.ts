@@ -154,7 +154,6 @@ export function checkLabel(id: string): string {
       margin: 0;
     }
     .checks {
-      min-width: 0;
       list-style: none;
       padding: 0;
     }

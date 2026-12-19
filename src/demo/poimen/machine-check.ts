@@ -16,11 +16,6 @@ export const MACHINE_CHECK = {
       fix: "gh auth login",
     },
     { id: "claude", status: "ok", detail: "2.1.0", fix: null },
-    {
-      id: "copilot",
-      status: "warning",
-      detail: "copilot is not on PATH",
-      fix: "npm install -g @github/copilot",
-    },
+    { id: "copilot", status: "ok", detail: null, fix: null },
   ],
 };
