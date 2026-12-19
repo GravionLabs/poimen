@@ -138,10 +138,6 @@ fn opencode_builds_its_argv() {
         plain_resume(h, "ses_1").unwrap(),
         ["opencode", "--session", "ses_1"]
     );
-    assert_eq!(
-        build_print_argv(h, "-x y").unwrap(),
-        ["opencode", "run", "--", "-x y"]
-    );
 }
 
 #[test]
@@ -153,10 +149,7 @@ fn defaults_end_and_resume_a_session() {
 }
 
 #[test]
-fn defaults_print_headless_and_a_config_entry_can_drop_it() {
-    for h in default_harnesses().into_iter().take(2) {
-        assert_eq!(h.print_args, ["-p", "{prompt}"], "{}", h.id);
-    }
+fn a_config_entry_sets_or_drops_the_print_arguments() {
     let (h, w) = resolved(json!({
         "claude": {"command": ["claude"]},
         "other": {"command": ["other"], "printArgs": ["--print", "{prompt}"]},
@@ -278,14 +271,58 @@ fn a_config_entry_sets_or_refuses_an_account_env() {
 }
 
 #[test]
-fn print_argv_keeps_the_prompt_one_element() {
-    let mut h = default_harnesses().remove(0);
-    let argv = build_print_argv(&h, "a b; $(x)\nc").unwrap();
-    assert_eq!(argv, ["claude", "-p", "a b; $(x)\nc"]);
-    h.print_args.clear();
-    assert_eq!(build_print_argv(&h, "x"), None);
-    h.print_args = vec!["-p".into()];
-    assert_eq!(build_print_argv(&h, "x"), None);
+fn every_built_in_reads_the_prompt_from_stdin_and_keeps_it_out_of_the_argv() {
+    let prompt = "Rules.\r\n\nDiff:\n+secret line";
+    let argvs: Vec<_> = default_harnesses()
+        .iter()
+        .map(|h| {
+            let call = build_print_call(h, prompt).unwrap();
+            assert_eq!(call.input.as_deref(), Some(prompt), "{}", h.id);
+            assert_eq!(call.id, h.id);
+            for a in &call.argv {
+                assert!(!a.contains(['\r', '\n']) && !a.contains("secret"), "{a:?}");
+            }
+            call.argv
+        })
+        .collect();
+    let expected: [&[&str]; 5] = [
+        &["claude", "-p"],
+        &["copilot", "-s"],
+        &["opencode", "run"],
+        &["codex", "exec", "-"],
+        &["gemini"],
+    ];
+    assert_eq!(argvs, expected);
+}
+
+#[test]
+fn a_harness_without_print_stdin_takes_the_prompt_as_one_argument() {
+    let (h, w) = resolved(json!({
+        "claude": {"command": ["claude"], "printArgs": ["-p", "{prompt}"]},
+        "none": {"command": ["none"]},
+        "flagless": {"command": ["f"], "printArgs": ["-p"]}
+    }));
+    assert!(w.is_empty());
+    let by_id = |id: &str| h.iter().find(|x| x.id == id).unwrap();
+    let call = build_print_call(by_id("claude"), "a b; $(x)\nc").unwrap();
+    assert_eq!(call.argv, ["claude", "-p", "a b; $(x)\nc"]);
+    assert_eq!(call.input, None);
+    assert_eq!(build_print_call(by_id("none"), "x"), None);
+    assert_eq!(build_print_call(by_id("flagless"), "x"), None);
+}
+
+#[test]
+fn a_config_entry_sets_print_stdin_and_refuses_a_prompt_in_its_arguments() {
+    let (h, w) = resolved(json!({
+        "other": {"command": ["other"], "printStdin": true},
+        "both": {"command": ["b"], "printStdin": true, "printArgs": ["{prompt}"]},
+        "text": {"command": ["t"], "printStdin": "yes"}
+    }));
+    assert_eq!(w.len(), 2, "{w:?}");
+    let other = h.iter().find(|x| x.id == "other").unwrap();
+    assert!(!h.iter().any(|x| x.id == "both" || x.id == "text"));
+    assert_eq!(build_print_call(other, "p").unwrap().argv, ["other"]);
+    assert_eq!(serde_json::to_value(other).unwrap()["printStdin"], true);
 }
 
 #[test]

@@ -35,6 +35,7 @@ pub mod github_runner;
 pub mod github_triggers;
 pub mod gui_path;
 pub mod harness;
+pub mod headless;
 pub mod keep_awake;
 pub mod label_icons;
 pub mod layout;
