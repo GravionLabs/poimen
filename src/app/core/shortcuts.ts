@@ -13,6 +13,8 @@ export const SHORTCUT_ACTIONS = [
   "quickOpen",
   "splitRight",
   "splitDown",
+  "focusNextPane",
+  "focusPreviousPane",
   "zoomIn",
   "zoomOut",
   "zoomReset",
@@ -51,6 +53,8 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   quickOpen: "CmdOrCtrl+P",
   splitRight: "CmdOrCtrl+\\",
   splitDown: "CmdOrCtrl+Shift+\\",
+  focusNextPane: "CmdOrCtrl+Alt+Down",
+  focusPreviousPane: "CmdOrCtrl+Alt+Up",
   zoomIn: "CmdOrCtrl+=",
   zoomOut: "CmdOrCtrl+-",
   zoomReset: "CmdOrCtrl+0",
@@ -238,6 +242,8 @@ const VIEW_ACTIONS: readonly ShortcutAction[] = [
   "findInFile",
   "replaceInFile",
   "goToLine",
+  "focusNextPane",
+  "focusPreviousPane",
 ];
 
 /** Outside macOS a focused terminal yields a table chord with Ctrl+Shift or Ctrl+Alt (#2306). */

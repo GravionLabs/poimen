@@ -214,6 +214,17 @@ describe("matchShortcut", () => {
     expect(isViewChordKeptFromTerminal(find, DEFAULT_SHORTCUTS, false)).toBe(false);
   });
 
+  // Frozen: the pane focus keys are a contract with the user and the Rust table.
+  it("binds the pane focus to CmdOrCtrl+Alt+Down and Up, which the window never runs", () => {
+    expect(DEFAULT_SHORTCUTS.focusNextPane).toBe("CmdOrCtrl+Alt+Down");
+    expect(DEFAULT_SHORTCUTS.focusPreviousPane).toBe("CmdOrCtrl+Alt+Up");
+    const down = key("ArrowDown", { ctrlKey: true, altKey: true });
+    expect(matchShortcut(down, DEFAULT_SHORTCUTS, other)).toBeNull();
+    const cmdUp = key("ArrowUp", { metaKey: true, altKey: true });
+    expect(matchesAccelerator(cmdUp, DEFAULT_SHORTCUTS.focusPreviousPane, true)).toBe(true);
+    expect(isViewChordKeptFromTerminal(down, DEFAULT_SHORTCUTS, false)).toBe(true);
+  });
+
   it("passes non-Cmd shortcuts through while a terminal has focus", () => {
     const inTerminal = { mac: false, inTerminal: true };
     expect(matchShortcut(key("b", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerminal)).toBeNull();
