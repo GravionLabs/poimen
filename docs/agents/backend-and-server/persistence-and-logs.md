@@ -6,6 +6,7 @@ Read before you touch `server.json`, its backup or the server and host logs.
   After that write the server is `stopped` and never writes again, so it cannot undo what the next server does.
 - `tab.*` and `space.changed` events are published under the same lock as the terminal change.
 - A save is synced and keeps `server.json.bak`.
+  The backup is a hard link (a copy where links fail) and the new file is renamed over `server.json`, so a process that reads `server.json` meanwhile (the schedule tests' runner copies it) never finds it missing; moving it aside first left such a gap.
   A load falls back to the backup, sets an unreadable file aside, and refuses a newer `version` instead of dropping what it does not know.
 - The previews of triggered gh-aw runs are files of their own, one per run, so a damaged one costs one preview and `server.json` stays small.
   They can lead to writes on GitHub, so reading fails closed, also on a field this version does not know: add one only with a new format version.
