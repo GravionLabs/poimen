@@ -7,11 +7,10 @@
 //! hash, the consent and the position are still those the poll began with.
 
 use std::fmt;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 
-use poimen_core::github::{Client, GhError, Output, Runner, SystemRunner};
+use poimen_core::github::{GhError, Output, Runner, SystemRunner};
 use poimen_core::github_hosts::GITHUB_COM;
 use poimen_core::github_triggers::{self, GithubEvent, GithubTrigger};
 use poimen_core::schedules::Schedules;
@@ -21,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::alerts::{Alerts, Subject};
+use super::conditional::Reader;
 use super::script_runs::{self, Reading, ScriptDue};
 use super::scripts::ScriptRegistration;
 use super::{configured, inbox};
@@ -130,6 +130,12 @@ impl Default for Gh {
     }
 }
 
+impl Gh {
+    pub(super) fn new(runner: impl Runner + Send + Sync + 'static) -> Self {
+        Self(Arc::new(runner))
+    }
+}
+
 impl fmt::Debug for Gh {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Gh")
@@ -150,14 +156,6 @@ impl Runner for Gh {
     }
 }
 
-pub(super) fn get(client: &Client<Gh>, host: &str, path: String) -> Result<Value, GhError> {
-    // Not from or into a cache: the answer has bodies of issues, which stay off the disk.
-    let text = client.read_fresh(host, &["api".to_owned(), path])?;
-    serde_json::from_str(&text).map_err(|e| GhError::Other {
-        message: format!("the answer cannot be read: {e}"),
-    })
-}
-
 /// The items of an answer; another shape is an error and not "nothing new".
 pub(super) fn items(value: Option<&Value>) -> Result<&[Value], GhError> {
     value
@@ -172,7 +170,7 @@ pub(super) fn id_of(value: &Value) -> Option<u64> {
     value.get("id").and_then(Value::as_u64)
 }
 
-fn ask(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, GhError> {
+fn ask(client: &Reader, trigger: &StoredGithub) -> Result<Answer, GhError> {
     let mut answer = match &trigger.label {
         None => failed_runs(client, trigger)?,
         Some(label) => labeled(client, trigger, label)?,
@@ -185,11 +183,10 @@ fn ask(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, GhError> {
     Ok(answer)
 }
 
-fn failed_runs(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, GhError> {
+fn failed_runs(client: &Reader, trigger: &StoredGithub) -> Result<Answer, GhError> {
     let repo = &trigger.repo;
     // Bot triggers name `owner/name` without a host: they run against github.com.
-    let body = get(
-        client,
+    let body = client.get(
         GITHUB_COM,
         format!(
             "repos/{repo}/actions/runs?status=failure&exclude_pull_requests=true&per_page={PAGE}"
@@ -238,15 +235,14 @@ fn failed_runs(client: &Client<Gh>, trigger: &StoredGithub) -> Result<Answer, Gh
     Ok(Answer { position, events })
 }
 
-fn labeled(client: &Client<Gh>, trigger: &StoredGithub, label: &str) -> Result<Answer, GhError> {
+fn labeled(client: &Reader, trigger: &StoredGithub, label: &str) -> Result<Answer, GhError> {
     let repo = &trigger.repo;
     let mut position = trigger.position.clone();
     let after = position.after;
     let mut events: Vec<Found> = Vec::new();
     for page in 1..=MAX_PAGES {
         // Newest first.
-        let body = get(
-            client,
+        let body = client.get(
             GITHUB_COM,
             format!("repos/{repo}/issues/events?per_page={PAGE}&page={page}"),
         )?;
@@ -280,6 +276,8 @@ fn labeled(client: &Client<Gh>, trigger: &StoredGithub, label: &str) -> Result<A
                 });
             }
         }
+        // Not on a 304 alone: after a failed poll, or one of another trigger of the repository, an
+        // unchanged page can have events that are new here, and more on the next page.
         let reached = list.iter().filter_map(id_of).any(|id| id <= after);
         if !position.known || reached || list.len() < PAGE {
             break;
@@ -437,10 +435,16 @@ impl Shared {
         });
     }
 
+    /// The reads of one poll.
+    pub(super) fn github_reader(&self) -> Reader {
+        let now = self.clock_ms();
+        let inner = lock(&self.inner);
+        let state = &inner.schedules;
+        Reader::new(state.gh.clone(), state.answers.clone(), now)
+    }
+
     fn poll_bot(self: &Arc<Self>, asked: Asked) {
-        let gh = lock(&self.inner).schedules.gh.clone();
-        // Only uncached reads: the cache directory is never used.
-        let client = Client::new(gh, PathBuf::new());
+        let client = self.github_reader();
         let mut answers = Vec::new();
         for trigger in asked.triggers {
             if lock(&self.inner).schedules.halted {
@@ -524,7 +528,7 @@ impl Server {
     /// Replaces the `gh` of the GitHub triggers; tests give a fake before `serve`.
     #[doc(hidden)]
     pub fn set_github_runner(&self, runner: impl Runner + Send + Sync + 'static) {
-        lock(&self.shared.inner).schedules.gh = Gh(Arc::new(runner));
+        lock(&self.shared.inner).schedules.gh = Gh::new(runner);
     }
 
     /// Whether a poll of GitHub is under way, its run not yet started; for tests. Take it before

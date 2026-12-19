@@ -253,3 +253,27 @@ fn a_command_behind_more_actors_than_one_poll_checks_waits_for_the_next() {
     env.poll(NINE + 2 * POLL);
     env.bot_ran(1);
 }
+
+#[test]
+fn an_unchanged_event_poll_is_conditional_and_a_new_issue_after_it_is_found() {
+    let d = Dirs::new();
+    let path = d.workflow_on_github(true, ON_ISSUES);
+    d.gh.issues.lock().unwrap().push(issue());
+    d.gh.event(assigned(1, "boss", "User"));
+    d.at(NINE);
+    let env = d.start();
+    env.register(&path, ON_ISSUES).unwrap();
+    env.poll(NINE);
+    let first = d.gh.calls().len();
+
+    env.poll(NINE + POLL);
+    assert_eq!(d.gh.conditional_since(first).len(), first);
+    assert!(env.bot().runs.is_empty());
+
+    let mut new = issue();
+    new["number"] = json!(8);
+    new["user"]["login"] = json!("boss");
+    d.gh.issues.lock().unwrap().insert(0, new);
+    env.poll(NINE + 2 * POLL);
+    env.bot_ran(1);
+}

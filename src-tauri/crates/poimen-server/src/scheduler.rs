@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod alerts;
+mod conditional;
 mod events;
 mod github;
 mod inbox;
@@ -155,6 +156,8 @@ pub(crate) struct State {
     announced: remote::Announced,
     /// The `gh` of the GitHub triggers (#1843).
     gh: github::Gh,
+    /// What the GitHub pollers read, to revalidate it (#2288).
+    answers: conditional::Answers,
     /// A poll of GitHub is under way.
     polling: bool,
 }
@@ -185,6 +188,7 @@ impl State {
                 .collect(),
             announced: remote::Announced::default(),
             gh: github::Gh::default(),
+            answers: conditional::Answers::default(),
             polling: false,
         }
     }
