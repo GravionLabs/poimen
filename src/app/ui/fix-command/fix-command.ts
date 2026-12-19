@@ -15,6 +15,7 @@ import { HxButton } from "@gravionlabs/helix-ui";
       display: flex;
       align-items: flex-start;
       gap: var(--h-space-2);
+      min-width: 0;
     }
     .fix {
       user-select: all;
