@@ -40,8 +40,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: release
-  # A release in progress is never canceled.
+  # The push to main (a stable release) has a group of its own, so a dispatch never cancels its pending run; the
+  # dispatches of one branch share a group. GitHub keeps one pending run per group, so a newer run of the same channel
+  # still replaces an older pending one. cancel-in-progress stays off: a release in progress is never canceled.
+  group: ${{ github.event_name == 'push' && 'release-stable' || format('release-dispatch-{0}', github.ref_name) }}
   cancel-in-progress: false
 
 jobs:
@@ -54,6 +56,7 @@ jobs:
 
   release:
     name: Release
+    timeout-minutes: 90 # the longest good run is 35 minutes; gh-release may wait out a rate limit (15 minutes)
     needs: test
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
@@ -133,6 +136,7 @@ jobs:
   # (CONTRIBUTING.md "Releases"). No [skip ci]: the commit may be the head of the release PR, whose checks must run.
   release-next-version:
     name: Carry the version to release/next
+    timeout-minutes: 10
     needs: release
     runs-on: ubuntu-latest
     permissions:
@@ -176,6 +180,7 @@ jobs:
 
   prerelease:
     name: Pre-release
+    timeout-minutes: 20
     needs: test
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
@@ -232,6 +237,7 @@ jobs:
 
   installers:
     name: Installers ${{ matrix.target }}
+    timeout-minutes: 60 # the longest good run is 24 minutes
     needs: [test, release, prerelease]
     # release runs on the push, prerelease on a dispatch; the one that runs must have succeeded.
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
@@ -384,6 +390,7 @@ jobs:
   # A beta has no release: workflow artifacts.
   server-linux:
     name: Server ${{ matrix.target }}
+    timeout-minutes: 20 # the longest good run is 7 minutes
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: ${{ matrix.os }}
@@ -464,6 +471,7 @@ jobs:
   # binary cannot be stapled; Gatekeeper checks it online.
   server-macos:
     name: Server aarch64-apple-darwin
+    timeout-minutes: 20
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: macos-latest
@@ -556,6 +564,7 @@ jobs:
   # poimen-<version>-<target>.<ext>. The installers carry the CLI too (externalBin). A beta has no release: artifacts.
   cli:
     name: CLI ${{ matrix.target }}
+    timeout-minutes: 20 # the longest good run is 6 minutes
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: ${{ matrix.os }}
@@ -639,6 +648,7 @@ jobs:
   # binaries are signed and notarized like the server's. A beta has no release: workflow artifacts.
   srt:
     name: srt (${{ matrix.platforms }})
+    timeout-minutes: 15 # the longest good run is 2 minutes; the macOS notarization waits on Apple
     needs: [test, release, prerelease]
     if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) && contains(fromJSON('["success","skipped"]'), needs.prerelease.result) }}
     runs-on: ${{ matrix.os }}
@@ -725,6 +735,7 @@ jobs:
   # installer was attached (a partial release gets no SHA256SUMS) and never for a beta (no release).
   checksums:
     name: Checksums and provenance
+    timeout-minutes: 15
     needs: [release, prerelease, installers, server-linux, server-macos, cli, srt]
     if: ${{ !cancelled() && needs.installers.result == 'success' && needs.server-linux.result == 'success' && needs.server-macos.result == 'success' && needs.cli.result == 'success' && needs.srt.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
@@ -765,6 +776,7 @@ jobs:
   # never downloadable. Publishes only when every asset job and the checksums succeeded.
   publish:
     name: Publish the release
+    timeout-minutes: 10
     needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
     if: ${{ !cancelled() && needs.checksums.result == 'success' && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' }}
     runs-on: ubuntu-24.04
@@ -785,6 +797,7 @@ jobs:
   # the diff against the tap without pushing. An rc gets no cask.
   homebrew:
     name: Homebrew cask
+    timeout-minutes: 10
     needs: [release, prerelease, installers, publish]
     if: ${{ !cancelled() && ((needs.release.outputs.version != '' && needs.publish.result == 'success') || (needs.prerelease.outputs.channel == 'beta' && needs.installers.result == 'success')) }}
     runs-on: ubuntu-24.04
@@ -879,6 +892,7 @@ jobs:
   # its version and prints the PKGBUILD without pushing. An rc gets no package.
   aur:
     name: AUR package
+    timeout-minutes: 10
     needs: [release, prerelease, installers, publish]
     if: ${{ !cancelled() && ((needs.release.outputs.version != '' && needs.publish.result == 'success') || (needs.prerelease.outputs.channel == 'beta' && needs.installers.result == 'success')) }}
     runs-on: ubuntu-24.04
@@ -953,3 +967,25 @@ jobs:
           git commit -m "poimen $STABLE"
           # The AUR accepts only the branch master.
           git push origin HEAD:master
+
+  # A failed or timed-out asset job leaves the release a draft: publish does not run and nothing is downloadable. The
+  # summary names the tag and how to finish it (docs/releasing.md, "Draft until complete").
+  failed-release:
+    name: Failed release summary
+    timeout-minutes: 5
+    needs: [release, prerelease, installers, server-linux, server-macos, cli, srt, checksums]
+    if: ${{ always() && (needs.release.outputs.release-id || needs.prerelease.outputs.release-id) != '' && (needs.installers.result != 'success' || needs.server-linux.result != 'success' || needs.server-macos.result != 'success' || needs.cli.result != 'success' || needs.srt.result != 'success' || needs.checksums.result != 'success') }}
+    runs-on: ubuntu-24.04
+    env:
+      TAG: v${{ needs.release.outputs.version || needs.prerelease.outputs.version }}
+    steps:
+      - name: Write the summary
+        run: |
+          set -euo pipefail
+          {
+            echo "### $TAG is not published"
+            echo
+            echo "The release of $TAG is still a draft: an asset job failed or timed out, so \`publish\` did not run."
+            echo
+            echo "The tag and the draft are kept. Finish the release with \"Re-run failed jobs\" on this run (docs/releasing.md, \"Draft until complete\")."
+          } >> "$GITHUB_STEP_SUMMARY"
