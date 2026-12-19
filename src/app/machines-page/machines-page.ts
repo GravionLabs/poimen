@@ -9,6 +9,7 @@ import {
 } from "@angular/core";
 import { HxButton, HxTag, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { ContextMenu } from "../ui/context-menu/context-menu";
+import { FixCommand } from "../ui/fix-command/fix-command";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import {
   DEFAULT_REPOS_DIR,
@@ -100,7 +101,16 @@ export function checkLabel(id: string): string {
  */
 @Component({
   selector: "app-machines-page",
-  imports: [ContextMenu, DialogShell, HxButton, HxTag, HxMessage, MachineForm, ServerInstallDialog],
+  imports: [
+    ContextMenu,
+    DialogShell,
+    FixCommand,
+    HxButton,
+    HxTag,
+    HxMessage,
+    MachineForm,
+    ServerInstallDialog,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./machines-page.html",
   styles: `
@@ -177,17 +187,9 @@ export function checkLabel(id: string): string {
     [data-status="missing"] .status {
       color: var(--status-error);
     }
-    .fix {
-      user-select: all;
-      flex-basis: 100%;
-      margin: 0;
-      padding: var(--h-space-1) var(--h-space-2);
-      overflow-x: auto;
-      border: 1px solid var(--h-content-border-color);
-      border-radius: 4px;
-    }
     .guidance,
-    .progress {
+    .progress,
+    app-fix-command {
       flex-basis: 100%;
       margin: 0;
     }
@@ -222,9 +224,6 @@ export class MachinesPage {
   protected readonly tag = machineTag;
   protected readonly hint = machineHint;
   protected readonly icon = checkIcon;
-  /** The key of the fix whose Copy was pressed last, shown as "Copied" for a moment. */
-  protected readonly copied = signal<string | null>(null);
-
   protected resultOf(name: string): MachineCheck | { error: string } | undefined {
     return this.machines.checks()[name];
   }
@@ -246,12 +245,5 @@ export class MachinesPage {
     const open = this.menu();
     this.menu.set(null);
     if (open) void this.machines.check(open.name);
-  }
-
-  protected copy(key: string, text: string): void {
-    void Promise.resolve(navigator.clipboard?.writeText(text)).then(() => {
-      this.copied.set(key);
-      setTimeout(() => this.copied.update((c) => (c === key ? null : c)), 2000);
-    });
   }
 }

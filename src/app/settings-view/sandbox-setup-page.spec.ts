@@ -3,7 +3,9 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
+import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";
+import { SANDBOX_USERNS_GUIDE } from "../deliver/sandbox-guide";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { SandboxSetupPage } from "./sandbox-setup-page";
 
@@ -35,6 +37,23 @@ const windows = {
   reason: "The sandbox is not available on Windows.",
 };
 
+const check = (id: string, ok: boolean, detail: string, fix: string | null = null) => ({
+  id: `sandbox-${id}`,
+  ok,
+  detail,
+  fix,
+});
+/** The checks in the order of the doctor: `srt` first. */
+const CHECKS = [
+  check("srt", false, "not found", "poimen sandbox setup"),
+  check("bwrap", true, "version 0.11.1"),
+  check("socat", true, "found on the login-shell PATH"),
+  check("rg", false, "not found on the login-shell PATH", "sudo apt install ripgrep"),
+  check("userns", false, "not tested: fix the sandbox checks above first"),
+];
+const ALL_OK = CHECKS.map((c) => ({ ...c, ok: true, fix: null }));
+let checks: unknown[] = CHECKS;
+
 const PLAN = {
   machine: "box",
   ssh: "me@box",
@@ -56,7 +75,8 @@ const button = (parent: HTMLElement, name: string) =>
     (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
   );
 
-async function setup(here: unknown, there: unknown = ready) {
+async function setup(here: unknown, there: unknown = ready, answers: unknown[] = CHECKS) {
+  checks = answers;
   tauri.reset();
   tauri.answer("list_machines", () => [connected]);
   tauri.answer("sandbox_status", () => here);
@@ -65,6 +85,7 @@ async function setup(here: unknown, there: unknown = ready) {
   tauri.answer("machine_sandbox_plan", () => PLAN);
   tauri.answer("machine_sandbox_run", () => undefined);
   tauri.answer("machine_sandbox_cancel", () => undefined);
+  tauri.answer("sandbox_checks", () => checks);
   TestBed.resetTestingModule();
   TestBed.overrideComponent(SandboxSetupPage, {
     set: { styleUrl: undefined, styleUrls: undefined },
@@ -81,19 +102,20 @@ async function setup(here: unknown, there: unknown = ready) {
   await settle();
   const el = fixture.nativeElement as HTMLElement;
   // The parts of the page, found by what the user reads.
-  const here_ = () => el.querySelectorAll<HTMLElement>("li")[0]!;
-  const row = () => el.querySelectorAll<HTMLElement>("li")[1]!;
+  const steps = () => Array.from(el.querySelectorAll<HTMLElement>('[aria-label^="Steps"] > li'));
+  const here_ = () => steps().find((li) => li.textContent!.includes("sandbox-srt"))!;
+  const row = () => el.querySelector<HTMLElement>('[aria-label="srt on remote machines"] > li')!;
   const click = async (parent: HTMLElement, name: string) => {
     button(parent, name)!.click();
     await settle();
   };
-  return { el, here: here_, row, click, settle };
+  return { el, steps, here: here_, row, click, settle };
 }
 
 describe("sandbox of this computer", () => {
   it("shows the version that is set up and offers nothing", async () => {
-    const { here } = await setup(ready);
-    expect(here().textContent).toContain("srt 0.0.83 is set up");
+    const { here } = await setup(ready, ready, ALL_OK);
+    expect(here().textContent).toContain("srt 0.0.83");
     expect(button(here(), "Set up sandbox on this computer")).toBeUndefined();
   });
 
@@ -101,17 +123,21 @@ describe("sandbox of this computer", () => {
     ["Set up", "missing", missing, "not found"],
     ["Update", "of another version", wrong, "is version 0.0.1"],
   ])("offers %s when srt is %s and runs it at once", async (verb, _, status, reason) => {
-    const { here, click } = await setup(status);
+    const answers = CHECKS.map((c) => (c.id === "sandbox-srt" ? { ...c, detail: reason } : c));
+    const { here, click } = await setup(status, ready, answers);
     expect(here().textContent).toContain(reason);
+    checks = ALL_OK;
     await click(here(), `${verb} sandbox on this computer`);
     expect(tauri.calls("sandbox_setup")).toHaveLength(1);
-    expect(here().textContent).toContain("srt 0.0.83 is set up");
+    expect(button(here(), `${verb} sandbox on this computer`)).toBeUndefined();
+    expect(here().querySelector("hx-tag")!.textContent!.trim()).toBe("ok");
   });
 
   it("says that Windows has no sandbox and offers nothing", async () => {
-    const { here } = await setup(windows);
-    expect(here().textContent).toContain("not available on Windows");
-    expect(button(here(), "Set up sandbox on this computer")).toBeUndefined();
+    const { el } = await setup(windows, ready, []);
+    expect(el.textContent).toContain("not available on Windows");
+    expect(el.textContent).not.toContain("Steps on this computer");
+    expect(button(el, "Set up sandbox on this computer")).toBeUndefined();
   });
 
   it("shows why the setup failed and keeps the offer", async () => {
@@ -122,6 +148,73 @@ describe("sandbox of this computer", () => {
     await click(here(), "Set up sandbox on this computer");
     expect(here().textContent).toContain("download failed");
     expect(button(here(), "Set up sandbox on this computer")).toBeDefined();
+  });
+});
+
+describe("steps of this computer", () => {
+  const read = (li: HTMLElement) => ({
+    name: li.querySelector("strong")!.textContent!.trim(),
+    id: li.querySelector("small")!.textContent!.trim(),
+    status: li.querySelector("hx-tag")!.textContent!.trim(),
+    fix: li.querySelector("pre")?.textContent ?? null,
+  });
+
+  it("lists packages, srt and the test run in order with status and fix", async () => {
+    const { el, steps } = await setup(missing);
+    expect(el.textContent).toContain("Steps on this computer");
+    expect(steps().map(read)).toEqual([
+      { name: "bubblewrap", id: "sandbox-bwrap", status: "ok", fix: null },
+      { name: "socat", id: "sandbox-socat", status: "ok", fix: null },
+      { name: "ripgrep", id: "sandbox-rg", status: "missing", fix: "sudo apt install ripgrep" },
+      // The button of the step replaces its command.
+      { name: "srt 0.0.83", id: "sandbox-srt", status: "missing", fix: null },
+      { name: "User namespaces", id: "sandbox-userns", status: "waiting", fix: null },
+    ]);
+    expect(steps()[4]!.textContent).toContain("waits for the steps above");
+    expect(button(steps()[3]!, "Set up sandbox on this computer")).toBeDefined();
+    expect(el.textContent).not.toContain("This computer");
+  });
+
+  it("copies exactly the fix and says so", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { steps, click } = await setup(missing);
+    await click(steps()[2]!, "Copy the command for ripgrep");
+    expect(writeText.mock.calls).toEqual([["sudo apt install ripgrep"]]);
+    expect(button(steps()[2]!, "Copy the command for ripgrep")!.textContent!.trim()).toBe("Copied");
+  });
+
+  it("counts the open steps and Check again reads the checks and srt again", async () => {
+    const { el, click } = await setup(missing);
+    expect(el.textContent).toContain("2 of 5 steps open");
+    checks = ALL_OK;
+    const srtReads = tauri.calls("sandbox_status").length;
+    await click(el, "Check again");
+    expect(el.textContent).toContain("The sandbox is ready on this computer");
+    expect(tauri.calls("sandbox_status")).toHaveLength(srtReads + 1);
+  });
+
+  it("marks a failed test run and links to the guide instead of a command", async () => {
+    const failed = ALL_OK.map((c) =>
+      c.id === "sandbox-userns" ? { ...c, ok: false, detail: "the test run of srt failed" } : c,
+    );
+    const { el, steps, click } = await setup(ready, ready, failed);
+    const open = vi.spyOn(TestBed.inject(TauriBridge), "openUrl").mockResolvedValue();
+    const last = steps()[4]!;
+    expect(last.querySelector("hx-tag")!.textContent!.trim()).toBe("failed");
+    expect(last.querySelector("pre")).toBeNull();
+    expect(el.textContent).toContain("1 of 5 steps open");
+    await click(last, "Why user namespaces?");
+    expect(open).toHaveBeenCalledWith(SANDBOX_USERNS_GUIDE);
+  });
+
+  it("says why the checks could not be read", async () => {
+    const { el, click } = await setup(ready);
+    tauri.answer("sandbox_checks", () => {
+      throw "cannot run bwrap";
+    });
+    await click(el, "Check again");
+    expect(el.textContent).toContain("cannot run bwrap");
   });
 });
 

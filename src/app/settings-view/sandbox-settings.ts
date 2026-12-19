@@ -31,7 +31,20 @@ export interface SandboxTemplates {
 /** The pages of the Sandbox group; the keywords are what the search finds of their templates. */
 export function sandboxPages(templates: () => SandboxTemplates): HxSettingsPage[] {
   const pages: [keyof SandboxTemplates, string, boolean, readonly string[]][] = [
-    ["setup", "Setup", false, ["Sandbox", "srt", "Set up sandbox", "Update", "Sandbox checks"]],
+    [
+      "setup",
+      "Setup",
+      false,
+      [
+        "Sandbox",
+        "srt",
+        "Set up sandbox",
+        "Update",
+        "Steps on this computer",
+        "Check again",
+        "User namespaces",
+      ],
+    ],
     [
       "profiles",
       "Profiles",

@@ -8,17 +8,21 @@
   } @else if (e.status; as s) {
     @switch (s.state) {
       @case ("ready") {
-        <span class="detail">Sandbox: srt {{ s.version }} is set up</span>
+        @if (!compact) {
+          <span class="detail">Sandbox: srt {{ s.version }} is set up</span>
+        }
       }
       @case ("unsupported") {
         <span class="detail">Sandbox: {{ s.reason }}</span>
       }
       @default {
-        <span class="detail"
-          >Sandbox: srt {{ s.version }} is {{ s.outdated ? "out of date" : "not set up" }} ({{
-            s.reason
-          }})</span
-        >
+        @if (!compact) {
+          <span class="detail"
+            >Sandbox: srt {{ s.version }} is {{ s.outdated ? "out of date" : "not set up" }} ({{
+              s.reason
+            }})</span
+          >
+        }
         <button
           type="button"
           hx-button
@@ -38,17 +42,19 @@
     <hx-message class="sandbox-error" severity="error" size="small"
       >Sandbox: {{ e.error }}</hx-message
     >
-    <button
-      type="button"
-      hx-button
-      size="small"
-      variant="text"
-      severity="secondary"
-      class="retry"
-      [attr.aria-label]="'Check the sandbox of ' + label() + ' again'"
-      (click)="retry()"
-    >
-      Check again
-    </button>
+    @if (!compact) {
+      <button
+        type="button"
+        hx-button
+        size="small"
+        variant="text"
+        severity="secondary"
+        class="retry"
+        [attr.aria-label]="'Check the sandbox of ' + label() + ' again'"
+        (click)="retry()"
+      >
+        Check again
+      </button>
+    }
   }
 }

@@ -109,19 +109,11 @@
           @if (hint(m); as h) {
             <p class="guidance" role="status">{{ h.text }}</p>
             @if (h.command; as cmd) {
-              <pre class="fix"><code>{{ cmd }}</code></pre>
-              <button
-                type="button"
-                hx-button
-                size="small"
-                variant="text"
-                severity="secondary"
-                class="copy hint-copy"
-                [attr.aria-label]="'Copy command for ' + m.name"
-                (click)="copy(m.name + ':hint', cmd)"
-              >
-                {{ copied() === m.name + ":hint" ? "Copied" : "Copy" }}
-              </button>
+              <app-fix-command
+                class="hint-copy"
+                [command]="cmd"
+                [label]="'Copy command for ' + m.name"
+              />
             }
           }
           @if (machines.running().has(m.name)) {
@@ -145,18 +137,7 @@
                       <span class="detail">{{ c.detail }}</span>
                     }
                     @if (c.fix) {
-                      <pre class="fix"><code>{{ c.fix }}</code></pre>
-                      <button
-                        type="button"
-                        hx-button
-                        size="small"
-                        variant="text"
-                        severity="secondary"
-                        class="copy"
-                        (click)="copy(m.name + c.id, c.fix)"
-                      >
-                        {{ copied() === m.name + c.id ? "Copied" : "Copy" }}
-                      </button>
+                      <app-fix-command [command]="c.fix" />
                     }
                   </li>
                 }
