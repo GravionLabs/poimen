@@ -22,6 +22,7 @@ vpHero:
   name: poimen
   text: One window for all your AI coding agents
   tagline: Run Claude Code, Copilot CLI and friends side by side, see who needs you, review their work, and never lose a terminal.
+  backdrop: true
 features:
   - title: Terminals survive
     details: Close the app, update it, let it crash; your agents keep running.
