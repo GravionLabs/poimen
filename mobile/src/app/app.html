@@ -18,7 +18,7 @@
   } @else if (machines(); as list) { @if (list.length === 0) {
   <p class="empty">No machine is paired yet. Pair one to see it here.</p>
   } @else {
-  <app-machine-list [machines]="list" />
+  <app-machine-list [machines]="list" [snapshots]="fleet.snapshots()" />
   }
   <button hx-button type="button" class="pair" (click)="pairing.set(true)">
     Pair with a machine

@@ -29,6 +29,12 @@ export interface PairStarted {
 
 export type PairOutcome = "confirmed" | "refused";
 
+/** A list or an event of one machine (`app::MachineData`): the answer of `space.list` or
+ * `terminal.list`, or `agent.status_changed`; the core asks a list again after any other event. */
+export type MachineData =
+  | { machineId: string; kind: "answer"; method: string; result: unknown }
+  | { machineId: string; kind: "event"; event: string; data: unknown };
+
 /** The only place that talks to the Rust core and the camera. */
 @Injectable({ providedIn: "root" })
 export class Bridge {
@@ -49,6 +55,16 @@ export class Bridge {
   /** Calls `changed` whenever the machines or their connections change; resolves to the stop. */
   onMachinesChanged(changed: () => void): Promise<() => void> {
     return listen("machines-changed", changed);
+  }
+
+  /** The lists and status events the core sent before a view listened (`app::machine_data`). */
+  machineData(): Promise<MachineData[]> {
+    return invoke<MachineData[]>("machine_data");
+  }
+
+  /** Calls `received` with every list and event of a machine; resolves to the stop. */
+  onMachineData(received: (data: MachineData) => void): Promise<() => void> {
+    return listen<MachineData>("machine-data", (event) => received(event.payload));
   }
 
   /** Scans a QR code with the camera; its text. */

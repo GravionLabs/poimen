@@ -29,6 +29,8 @@ enum Script {
     EndAtOnce,
     /// The machine never sends anything: a half-open connection.
     Silent,
+    /// The machine sends one list, then nothing.
+    OneList,
 }
 
 /// What the loop did, with the mocked time of each step.
@@ -72,9 +74,13 @@ impl Dial for FakeDial {
 }
 
 impl Conn for FakeConn {
-    async fn heard(&mut self) -> Result<(), LinkError> {
+    async fn heard(&mut self) -> Result<Option<Data>, LinkError> {
         match self.script {
             Script::EndAtOnce => Err(LinkError::Closed),
+            Script::OneList => {
+                self.script = Script::Silent;
+                Ok(Some(spaces()))
+            }
             _ => pending().await,
         }
     }
@@ -161,6 +167,26 @@ async fn a_silent_connection_is_pinged_and_then_closed_by_the_heartbeat() {
         error: "the connection timed out".into(),
         retry_in_ms: 1000,
     })));
+}
+
+fn spaces() -> Data {
+    Data::Answer {
+        method: "space.list".into(),
+        result: json!({ "spaces": [], "tabs": [] }),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_machine_sends_for_the_views_is_reported_after_it_was_seen() {
+    let (_, reports) = run(&[Script::OneList], 2).await;
+    let connected = reports
+        .iter()
+        .position(|r| matches!(r, Report::Status(Status::Connected { .. })))
+        .unwrap();
+    assert_eq!(
+        reports[connected + 1..connected + 4],
+        [Report::Seen, Report::Seen, Report::Data(spaces())]
+    );
 }
 
 #[test]

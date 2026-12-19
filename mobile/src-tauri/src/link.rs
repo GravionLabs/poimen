@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::backoff::{Backoff, Beat, Heartbeat};
+use crate::machine_conn::{Data, MachineConn};
 use crate::machines::PairedMachine;
 use crate::relay::{self, LinkError, STEP_TIMEOUT, Ws};
 
@@ -155,11 +156,13 @@ pub enum Status {
 }
 
 /// What the loop of a machine reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Report {
     Status(Status),
     /// The machine answered: it was reached now.
     Seen,
+    /// A list or an event for the views.
+    Data(Data),
 }
 
 /// Makes a connection to the machine.
@@ -170,20 +173,11 @@ pub trait Dial: Send {
 
 /// An open connection, as the loop uses it.
 pub trait Conn: Send {
-    /// Waits until the machine sends something; an error when the connection ended.
-    fn heard(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
+    /// Waits until the machine sends something, with what of it is for the views; an error when
+    /// the connection ended.
+    fn heard(&mut self) -> impl Future<Output = Result<Option<Data>, LinkError>> + Send;
     /// Asks the machine for a sign of life, without waiting for it.
     fn ping(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
-}
-
-impl Conn for Link {
-    async fn heard(&mut self) -> Result<(), LinkError> {
-        self.next_line().await.map(|_| ())
-    }
-
-    async fn ping(&mut self) -> Result<(), LinkError> {
-        self.send_request("ping", json!({})).await.map(|_| ())
-    }
 }
 
 /// Dials a paired machine through its relay with the device key.
@@ -193,12 +187,10 @@ pub struct RelayDial {
 }
 
 impl Dial for RelayDial {
-    type Conn = Link;
+    type Conn = MachineConn;
 
-    async fn dial(&mut self) -> Result<(Link, ServerInfo), LinkError> {
-        let mut link = open(&self.machine, &self.key).await?;
-        let info = link.ping().await?;
-        Ok((link, info))
+    async fn dial(&mut self) -> Result<(MachineConn, ServerInfo), LinkError> {
+        MachineConn::open(&self.machine, &self.key).await
     }
 }
 
@@ -242,9 +234,12 @@ async fn keep<C: Conn>(
     loop {
         tokio::select! {
             heard = conn.heard() => match heard {
-                Ok(()) => {
+                Ok(data) => {
                     beat.heard(Instant::now());
                     report(Report::Seen);
+                    if let Some(data) = data {
+                        report(Report::Data(data));
+                    }
                 }
                 Err(error) => return error,
             },

@@ -44,6 +44,8 @@ pub enum LinkError {
     Handshake(String),
     /// The machine answered something that is not the protocol.
     Protocol(String),
+    /// The machine refused a request, with its reason.
+    Machine(String),
 }
 
 impl fmt::Display for LinkError {
@@ -55,6 +57,7 @@ impl fmt::Display for LinkError {
             Self::Timeout => f.write_str("the connection timed out"),
             Self::Handshake(e) => f.write_str(e),
             Self::Protocol(e) => write!(f, "unexpected answer: {e}"),
+            Self::Machine(reason) => write!(f, "the machine refused: {reason}"),
         }
     }
 }
