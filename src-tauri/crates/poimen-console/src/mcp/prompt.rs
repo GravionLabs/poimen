@@ -1,6 +1,7 @@
 //! `prompt_agent` (#615) and `wait_agent` (#979): give an agent an assignment and wait for it.
 //! Each assignment has a dispatch id (#1347) that both answers name.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
@@ -114,8 +115,13 @@ fn wait_result(terminal: &str, status: &str, message: Option<&str>, timed_out: b
 
 /// `wait_agent {terminal, timeout_s?}`: returns when the agent is done, blocked, in error or gone
 /// (also: the terminal is closed or its process ended), or at the timeout. It subscribes to the
-/// server's events before it reads the status, so no change is missed, and never polls.
-pub(super) fn wait_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
+/// server's events before it reads the status, so no change is missed, and never polls. A set
+/// `cancel` ends it with an error, before the report counts as read.
+pub(super) fn wait_agent(
+    client: &Client,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Result<Value, Fail> {
     let terminal = text_arg(args, "terminal")
         .ok_or_else(|| Fail::Tool("missing argument `terminal`".into()))?;
     let seconds = args
@@ -132,9 +138,13 @@ pub(super) fn wait_agent(client: &Client, args: &Value) -> Result<Value, Fail> {
         .into_iter()
         .find(|t| t.id == terminal)
         .and_then(|t| t.dispatch);
-    let watched = agent::watch_agent(client, terminal, Some(deadline), is_final, |_| {})
-        .map_err(server_error)?
-        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
+    let watched =
+        agent::watch_agent_until(client, terminal, Some(deadline), cancel, is_final, |_| {})
+            .map_err(server_error)?
+            .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Fail::Tool("the wait was cancelled".into()));
+    }
     let status = serde_json::to_value(watched.status).unwrap_or_default();
     let mut answer = wait_result(
         terminal,

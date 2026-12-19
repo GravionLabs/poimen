@@ -21,6 +21,7 @@ Elicitation (now the multi round-trip pattern: a result `input_required` that th
 Where poimen stands:
 
 - Long blocking tool calls: `wait_agent` and `wait_any` (`timeout_s`), `request_grant` (up to 120 s) and every write that waits for `agent.confirm` (60 s). A harness timeout or a restarted session loses the wait.
+  They do not hold the connection: each runs on a thread of its own, and `notifications/cancelled` ends a wait.
 - #1182 asks how an agent is woken by an event instead of calling `wait_agent`, `get_events` or `read_terminal` in a loop; [ADR 0018](0018-scoped-write-grant-and-lead-runs-for-orchestration.md) made `wait_any` the first version and left the push model open. `report_done` already types one line into an idle starter.
 - The orchestration skill (#983) lives in GravionLabs/skills and names tools of `poimen mcp`; a skill and a binary of different versions disagree.
 - Host support on 2026-11-25: the client matrix of modelcontextprotocol.io lists no support for Tasks, Events or Skills in Claude Code or VS Code Copilot; Skills partially in ChatGPT and fast-agent.

@@ -4,10 +4,12 @@
 //! own. Unix-only.
 #![cfg(unix)]
 
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -17,7 +19,7 @@ use poimen_client::Client;
 use poimen_client::protocol::{
     AgentStatus, ClientInfo, ClientKind, Event, EventsSubscribe, Terminal, TerminalCreate,
 };
-use poimen_console::mcp::{self, Env};
+use poimen_console::mcp::Env;
 use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
@@ -169,7 +171,7 @@ fn call(f: &Fixture, tool: &str, args: Value) -> Value {
     let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": tool, "arguments": args}});
     let mut out = Vec::new();
-    mcp::serve_with(&f.client, &env, Cursor::new(format!("{msg}\n")), &mut out).unwrap();
+    serve_answered(&f.client, &env, format!("{msg}\n"), &mut out);
     drop(stop);
     let line = String::from_utf8(out).unwrap();
     serde_json::from_str::<Value>(line.lines().next().unwrap()).unwrap()["result"].clone()
