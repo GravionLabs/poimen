@@ -253,7 +253,7 @@ export class Changes {
   readonly canCommit = computed(
     () => !this.busy() && this.stagedCount() > 0 && this.commitMessage().trim() !== "",
   );
-  /** The harness that drafts commit messages (first available with `printArgs`); none hides the button. */
+  /** The harness that drafts commit messages (first available headless one); none hides the button. */
   readonly messageHarness = signal<string | null>(null);
   /** A commit message is being generated. */
   readonly generating = signal(false);
@@ -301,12 +301,12 @@ export class Changes {
     });
   }
 
-  /** Reads which harness can draft a commit message (`printArgs`, program found). */
+  /** Reads which harness can draft a commit message (`printStdin` or `{prompt}`, program found). */
   async loadMessageHarness(): Promise<void> {
     try {
       const harnesses = parseHarnesses(await this.bridge.invoke<unknown>("get_harnesses"));
       const found = harnesses.find(
-        (h) => h.available && h.printArgs.some((a) => a.includes("{prompt}")),
+        (h) => h.available && (h.printStdin || h.printArgs.some((a) => a.includes("{prompt}"))),
       );
       this.messageHarness.set(found?.id ?? null);
     } catch {

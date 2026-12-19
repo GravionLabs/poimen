@@ -3,7 +3,10 @@
 Read before you touch the harness registry, the start or prompt of an agent, the reach of a task or "Resume session".
 
 - Harness argv templates expand per element and never go through a shell.
-- An empty `printArgs` hides the commit message button of the Changes view.
+- A headless call gives the prompt to stdin (`printStdin`): on Windows an npm install is a `.cmd` shim, `cmd.exe` takes no newline in an argument and at most 8191 characters.
+  All built-ins set it; before you set it for another CLI, pipe a prompt into it once.
+  `copilot` needs `-s`, else it prints statistics beside the answer.
+- The commit message button of the Changes view needs `printStdin` or a `{prompt}` in `printArgs`.
 - `addDirArgs` of `claude` uses the `--add-dir={dir}` form: `--add-dir` takes several values and would swallow the prompt after it.
 - Only a start in a task folder reaches further worktrees; templates, seeded layouts, agent actions and task modes start in the space's directory.
   The hibernation resume reads the reach before it takes the server lock.

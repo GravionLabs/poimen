@@ -156,6 +156,15 @@ describe("Changes tab drafts", () => {
     expect(box(again).value).toBe("");
   });
 
+  it("offers a message from a harness that reads the prompt from stdin", async () => {
+    tauri.answer("get_harnesses", () => [
+      { id: "gemini", available: true, printArgs: [], printStdin: true },
+    ]);
+    const f = await open("/repo");
+    await uncommitted(f);
+    expect(button(f, "Generate")).toBeDefined();
+  });
+
   it("drops a generated message that arrives after the view is gone", async () => {
     let done: (text: string) => void = () => undefined;
     tauri.answer("get_harnesses", () => [

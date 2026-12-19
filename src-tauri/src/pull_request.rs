@@ -9,13 +9,14 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use poimen_core::harness::{self, Harness};
+use poimen_core::headless::{cut, run};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::azure_pulls::{self, AzureRepo};
 use crate::changes::validate;
 use crate::changes_stack::own_base;
-use crate::commit_message::{DIFF_LIMIT, TIMEOUT, clean, run, shorten, tracked};
+use crate::commit_message::{TIMEOUT, clean, diff_limit, shorten, tracked};
 use crate::git::run_bytes;
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
 use crate::pull_stack::{StackBase, heads_argv, parse_heads};
@@ -275,14 +276,18 @@ fn draft_in(
         return Err(format!("The branch has no commits beyond {base_ref}"));
     }
     let diff = String::from_utf8_lossy(&diff);
-    let log = crate::commit_message::cut(&log, LOG_LIMIT);
-    let message = prompt(&branch, base, log, &shorten(&diff, DIFF_LIMIT));
-    let argv = harness::build_print_argv(harness, &message)
-        .ok_or_else(|| format!("{} has no printArgs", harness.id))?;
+    let log = cut(&log, LOG_LIMIT);
+    let message = prompt(&branch, base, log, &shorten(&diff, diff_limit(harness)));
+    let call = harness::build_print_call(harness, &message).ok_or_else(|| {
+        format!(
+            "{} has no headless call (printArgs or printStdin)",
+            harness.id
+        )
+    })?;
     if flag.load(Ordering::SeqCst) {
         return Err("Cancelled".into());
     }
-    let reply = run(&argv, &top, flag, TIMEOUT)?;
+    let reply = run(&call, &top, flag, TIMEOUT)?;
     split_draft(&reply).ok_or_else(|| format!("{} returned no title", harness.id))
 }
 
