@@ -309,6 +309,39 @@ fn exit_replaced_and_noise_end_or_pass_as_documented() {
     assert_eq!(reader.pump(&mut replaced.as_bytes()), Ended::Replaced);
 }
 
+/// #2295: another server took the host over; the terminal did not end.
+#[test]
+fn a_host_taken_over_while_not_closing_gives_no_exit_and_is_logged() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut reader, rx) = reader(0);
+    reader.endpoint = dir.path().join("hosts").join("t7");
+    reader.log = dir.path().join("server.log");
+    let lines = [
+        output(1, "x"),
+        String::from_utf8(to_line(&HostMessage::Replaced)).unwrap(),
+    ]
+    .concat();
+    let ended = reader.pump(&mut lines.as_bytes());
+    assert!(!reader.settle(ended, false), "it must not attach again");
+    assert_eq!(data(&rx), ["x"]);
+    let log = std::fs::read_to_string(&reader.log).unwrap();
+    assert!(log.contains("t7 taken over by another client"), "{log}");
+}
+
+#[test]
+fn a_host_replaced_or_lost_while_closing_ends_the_stream() {
+    let (reader, rx) = reader(0);
+    assert!(!reader.settle(Ended::Replaced, true));
+    assert!(!reader.settle(Ended::Lost, true));
+    assert_eq!(data(&rx), ["end None", "end None"]);
+    assert!(
+        reader.settle(Ended::Lost, false),
+        "a lost link attaches again"
+    );
+    assert!(!reader.settle(Ended::Exit(Some(3)), false));
+    assert_eq!(data(&rx), ["end Some(3)"]);
+}
+
 #[test]
 fn a_gap_is_written_to_the_server_log_with_the_terminal_and_the_records() {
     let dir = tempfile::tempdir().unwrap();

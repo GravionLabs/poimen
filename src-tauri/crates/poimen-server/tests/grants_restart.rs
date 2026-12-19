@@ -25,7 +25,7 @@ use poimen_client::protocol::{
     TerminalCreate,
 };
 use poimen_client::transport::{Conn, Listener};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, PtyHost};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -74,7 +74,7 @@ impl Env {
 }
 
 fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());

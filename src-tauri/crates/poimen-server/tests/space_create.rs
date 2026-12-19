@@ -17,7 +17,7 @@ use poimen_client::protocol::{
     TrustAnswer, TrustRequired,
 };
 use poimen_core::settings;
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, PtyHost};
 use serde_json::Value;
 
 /// Writes a marker file in the shell's directory; the same line works in sh, zsh, bash,
@@ -84,7 +84,7 @@ impl Env {
             home: Some(self.home()),
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
-        let server = Server::bind(config.clone()).unwrap();
+        let server = ServerDir::bind_after_restart(&config);
         let (tx, down) = mpsc::channel();
         server.on_shutdown(move || {
             let _ = tx.send(());
