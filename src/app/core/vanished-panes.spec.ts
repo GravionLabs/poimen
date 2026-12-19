@@ -6,6 +6,7 @@ import { EditorTabs } from "./editor-tabs";
 import { Machines, type MachineStatus } from "./machines";
 import { PaneActions } from "./pane-actions";
 import { RemoteSpaces } from "./remote-spaces";
+import { SpaceActions } from "./space-actions";
 import { qualifySnapshot, type Snapshot, type TabTree, type Terminal } from "./snapshot";
 import { REFRESH_DEBOUNCE_MS, SpacesStore } from "./spaces-store";
 import { TauriBridge } from "./tauri";
@@ -204,5 +205,70 @@ describe("followVanishedPanes", () => {
     TestBed.tick();
     expect(closed).toEqual({ paneId: "a", successor: "b" });
     expect([...tabs.openIds()]).toEqual(["a"]);
+  });
+
+  // The effect runs only after the close is over: no change detection while it is in flight.
+  it("says nothing about a pane the app closed, also without a re-read during the close", async () => {
+    const { tabs } = await started();
+    tabs.open("a", true);
+    tauri.answer("pane_close", () => {
+      local = snap();
+    });
+    const actions = TestBed.inject(PaneActions);
+    actions.askClose("a");
+    await actions.confirmClose();
+    TestBed.tick();
+    expect([...tabs.openIds()]).toEqual(["a"]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("keeps the tab of a pane the app restarted for the handover", async () => {
+    local = snap("a");
+    local.terminals[0] = {
+      ...local.terminals[0],
+      host_version: "1.0.0",
+      host_bundled_version: "2.0.0",
+    };
+    const { tabs } = await started();
+    tabs.open("a", true);
+    tauri.answer("pane_restart", () => {
+      local = snap("b");
+      return "b";
+    });
+    const actions = TestBed.inject(PaneActions);
+    actions.askRestart("a");
+    const restarted = await actions.confirmRestart();
+    TestBed.tick();
+    expect(restarted).toEqual({ paneId: "a", successor: "b" });
+    expect([...tabs.openIds()]).toEqual(["a"]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about the panes of a space the app closed", async () => {
+    const { tabs } = await started();
+    tabs.open("a", true);
+    tauri.answer("space_close", () => {
+      local = { spaces: [], tabs: [], terminals: [] };
+    });
+    const actions = TestBed.inject(SpaceActions);
+    await actions.requestClose("s1");
+    await actions.confirmClose();
+    TestBed.tick();
+    expect([...tabs.openIds()]).toEqual(["a"]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("closes the tab of a pane whose close by the app failed, once it is gone", async () => {
+    const { tabs } = await started();
+    tabs.open("a", true);
+    tauri.answer("pane_close", () => {
+      throw new Error("refused");
+    });
+    const actions = TestBed.inject(PaneActions);
+    actions.askClose("a");
+    await actions.confirmClose();
+    local = snap();
+    await reread();
+    expect([...tabs.openIds()]).toEqual([]);
   });
 });

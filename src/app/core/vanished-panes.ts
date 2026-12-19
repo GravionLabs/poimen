@@ -41,16 +41,20 @@ export function closedTabsNotice(count: number): string {
 /**
  * The panes the app is closing or restarting itself: it hands their tabs over once the server
  * answered, so `followVanishedPanes` leaves them alone.
+ *
+ * A held pane stays held after the server answered: the effect runs later, with the next change
+ * detection, and takes the id when it sees the pane leave the snapshot.
  */
 @Injectable({ providedIn: "root" })
 export class ClosingPanes {
   private readonly ids = new Set<string>();
 
-  has(paneId: string): boolean {
-    return this.ids.has(paneId);
+  /** Whether the app closed `paneId` itself; a held pane is taken only once. */
+  take(paneId: string): boolean {
+    return this.ids.delete(paneId);
   }
 
-  /** Holds `paneIds` until the returned function is called. */
+  /** Holds `paneIds`; call the returned function only when the server refused the command. */
   hold(paneIds: readonly string[]): () => void {
     paneIds.forEach((id) => this.ids.add(id));
     return () => paneIds.forEach((id) => this.ids.delete(id));
@@ -76,7 +80,7 @@ export function followVanishedPanes(notify: (message: string) => void): void {
       previous = panes;
       let closed = 0;
       for (const { paneId, successor } of gone) {
-        if (closing.has(paneId)) continue;
+        if (closing.take(paneId)) continue;
         closed += [...editor.openIds()].filter(
           (id) => tabPaneId(id) === paneId && !(successor && id === paneId),
         ).length;

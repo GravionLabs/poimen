@@ -319,10 +319,9 @@ export class PaneActions {
       await this.bridge.invoke("pane_close", { terminalId: dialog.paneId });
       await this.store.refresh();
     } catch (err) {
+      release?.();
       this._error.set(String(err));
       return undefined;
-    } finally {
-      release?.();
     }
     return successor ? { paneId: dialog.paneId, successor } : { paneId: dialog.paneId };
   }
@@ -347,10 +346,9 @@ export class PaneActions {
       await this.store.refresh();
       return created ? { paneId: dialog.paneId, successor: created } : { paneId: dialog.paneId };
     } catch (err) {
+      release?.();
       this._error.set(String(err));
       return undefined;
-    } finally {
-      release?.();
     }
   }
 

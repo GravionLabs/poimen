@@ -551,7 +551,6 @@ export class SpaceActions {
       await (machine && this.remote ? this.remote.refresh(machine) : this.store.refresh());
     } finally {
       this.markClosing(workspaceId, false);
-      release?.();
     }
     return paneIds;
   }
