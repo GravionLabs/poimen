@@ -15,14 +15,18 @@ import { SpacesStore } from "../core/spaces-store";
 import { PaneActions } from "../core/pane-actions";
 import { TauriBridge } from "../core/tauri";
 import { isGithubUrl } from "../github/pulls";
+import { draftSlot } from "../core/editor-drafts";
 import { HxButton, HxInput, HxField, HxInputGroup, HxMessage } from "@gravionlabs/helix-ui";
 import { ProjectLayouts } from "./project-layouts";
 import {
   EMPTY_FORM,
   formOf,
   patchOf,
+  rebaseDraft,
+  sameForm,
   type ConfigForm,
   type FieldError,
+  type ProjectDraft,
   type ProjectFile,
   type SaveOutcome,
 } from "./config";
@@ -81,8 +85,13 @@ export class SpaceOverview {
     return n ? spaceDirectory(n) : undefined;
   });
 
-  protected readonly form = signal<ConfigForm>({ ...EMPTY_FORM });
-  protected readonly name = signal<string | null>(null);
+  /** The project file of this space; a space on the same directory keeps its own draft. */
+  protected readonly kept = draftSlot<ProjectDraft>("project-config", {
+    entry: () => JSON.stringify([this.spaceId(), this.directory() ?? ""]),
+  });
+  private readonly loaded = signal<ConfigForm>({ ...EMPTY_FORM });
+  protected readonly form = computed(() => this.kept()?.form ?? this.loaded());
+  protected readonly name = draftSlot<string>("space-name", { entry: () => this.spaceId() });
   protected readonly nameError = signal<string | null>(null);
   protected readonly fileError = signal<string | null>(null);
   protected readonly fieldErrors = signal<FieldError[]>([]);
@@ -112,17 +121,33 @@ export class SpaceOverview {
   }
 
   protected setName(event: Event): void {
-    this.name.set((event.target as HTMLInputElement).value);
+    const value = (event.target as HTMLInputElement).value;
+    this.name.set(value === this.node()?.workspace.label ? null : value);
   }
 
   protected setField(field: keyof ConfigForm, event: Event): void {
     const value = (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-    this.form.update((f) => ({ ...f, [field]: value }));
-    this.status.set(null);
+    this.change(field, value);
   }
 
   protected setText(field: "layout" | "presets", text: string): void {
-    this.form.update((f) => ({ ...f, [field]: text }));
+    this.change(field, text);
+  }
+
+  private change(field: keyof ConfigForm, value: string): void {
+    const draft = this.kept();
+    const base = draft?.base ?? this.loaded();
+    const form = { ...this.form(), [field]: value };
+    const conflicts = draft?.conflicts ?? [];
+    this.kept.set(sameForm(form, base) ? null : { form, base, conflicts });
+    this.status.set(null);
+  }
+
+  /** Drops the unsaved values: the form shows the file again. */
+  protected discard(): void {
+    this.kept.set(null);
+    this.fieldErrors.set([]);
+    this.trust.set(null);
     this.status.set(null);
   }
 
@@ -130,7 +155,10 @@ export class SpaceOverview {
     try {
       const file = await this.bridge.invoke<ProjectFile>("project_file", { dir });
       const { form, error } = formOf(file.text);
-      this.form.set(form);
+      this.loaded.set(form);
+      // An unreadable file has no values to compare the draft with.
+      const draft = this.kept();
+      if (draft && !error) this.kept.set(rebaseDraft(draft, form));
       this.fileExists.set(file.exists);
       this.fileError.set(error);
       this.fieldErrors.set([]);
@@ -154,7 +182,8 @@ export class SpaceOverview {
   protected async save(trusted = false): Promise<void> {
     const dir = this.directory();
     if (!dir) return;
-    const { patch, errors } = patchOf(this.form());
+    const sent = this.form();
+    const { patch, errors } = patchOf(sent);
     errors.push(...this.problems());
     this.fieldErrors.set(errors);
     this.status.set(null);
@@ -172,6 +201,12 @@ export class SpaceOverview {
       if (outcome.saved) {
         this.fileExists.set(true);
         this.status.set("Saved to .poimen/config.json.");
+        // Typed while the file was written: that stays unsaved.
+        const draft = this.kept();
+        if (draft) {
+          const rest = sameForm(draft.form, sent);
+          this.kept.set(rest ? null : { form: draft.form, base: sent, conflicts: [] });
+        }
         await this.load(dir);
       }
     } catch (e) {

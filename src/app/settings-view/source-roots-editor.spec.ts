@@ -109,4 +109,16 @@ describe("SourceRootsEditor", () => {
     await settle();
     expect(tauri.calls("set_source_roots")).toEqual([{ roots: [] }]);
   });
+
+  it("keeps an unsaved root when the page is left", async () => {
+    const { button, type, fixture } = await setup([]);
+    button("Add source root").click();
+    fixture.detectChanges();
+    type("root-path", "~/src/new");
+    fixture.destroy();
+    const back = TestBed.createComponent(SourceRootsEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="root-path"]')!.value).toBe("~/src/new");
+  });
 });

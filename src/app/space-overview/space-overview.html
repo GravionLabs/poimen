@@ -282,6 +282,14 @@
           </button>
         </div>
       }
+      @if (kept()?.conflicts; as fields) {
+        @if (fields.length > 0) {
+          <hx-message class="error" severity="warn" size="small"
+            >The project file changed since you started editing ({{ fields.join(", ") }}). Save
+            replaces it with your values.</hx-message
+          >
+        }
+      }
       <div class="field">
         <button
           type="button"
@@ -293,6 +301,19 @@
         >
           Save
         </button>
+        @if (kept()) {
+          <button
+            type="button"
+            hx-button
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            class="cfg-discard"
+            (click)="discard()"
+          >
+            Discard changes
+          </button>
+        }
         @if (status(); as message) {
           <span class="status-note" role="status">{{ message }}</span>
         }

@@ -11,6 +11,7 @@ import {
   suggestLane,
 } from "../core/board-lanes-edit";
 import { SettingsStore } from "../core/settings";
+import { draftSlot } from "../core/editor-drafts";
 import { SpaceBoardMove } from "../core/space-board-move";
 import type { SpaceCard } from "../core/space-board";
 import { BoardLaneRemoveDialog } from "./board-lane-remove-dialog";
@@ -44,7 +45,8 @@ export class BoardLanesEditor {
     this.store.settings().warnings.filter((w) => w.startsWith("spaces.board")),
   );
   protected readonly writeError = this.store.writeError;
-  protected readonly newName = signal("");
+  private readonly keptName = draftSlot<string>("board-lanes-editor");
+  protected readonly newName = computed(() => this.keptName() ?? "");
   /** The lane the remove dialog is open for. */
   protected readonly removing = signal<BoardLane | null>(null);
   protected readonly moveError = signal<string | null>(null);
@@ -96,13 +98,13 @@ export class BoardLanesEditor {
   }
 
   protected setNewName(event: Event): void {
-    this.newName.set((event.target as HTMLInputElement).value);
+    this.keptName.set((event.target as HTMLInputElement).value || null);
   }
 
   protected async add(): Promise<void> {
     const name = this.newName().trim();
     if (name === "") return;
-    if (await this.save(addLane(this.lanes(), name))) this.newName.set("");
+    if (await this.save(addLane(this.lanes(), name))) this.keptName.set(null);
   }
 
   protected askRemove(lane: BoardLane): void {
