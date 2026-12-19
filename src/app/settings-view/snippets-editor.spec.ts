@@ -117,4 +117,48 @@ describe("SnippetsEditor", () => {
     await settle();
     expect(tauri.calls("set_snippets")).toEqual([{ snippets: [DELIVER] }]);
   });
+
+  it("keeps an unsaved snippet when the page is left, until cancel", () => {
+    const { button, type, fixture } = setup();
+    button("Add snippet").click();
+    fixture.detectChanges();
+    type("snippet-label", "build");
+    type("snippet-text", "cargo build");
+    fixture.destroy();
+    const back = TestBed.createComponent(SnippetsEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="snippet-label"]')!.value).toBe("build");
+    expect(page.querySelector<HTMLTextAreaElement>('[name="snippet-text"]')!.value).toBe(
+      "cargo build",
+    );
+    [...page.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel")!.click();
+    back.destroy();
+    const third = TestBed.createComponent(SnippetsEditor);
+    third.detectChanges();
+    expect(third.nativeElement.querySelector('[name="snippet-label"]')).toBeNull();
+  });
+
+  it("does not save a kept edit over a snippet that changed elsewhere", () => {
+    const { button, type, fixture } = setup();
+    button("Edit tests").click();
+    fixture.detectChanges();
+    type("snippet-text", "cargo nextest run");
+    fixture.destroy();
+    TestBed.inject(SettingsStore)["_settings"].set({
+      ...DEFAULT_SETTINGS,
+      snippets: [{ ...TESTS, text: "cargo test --workspace" }, DELIVER],
+    });
+    const back = TestBed.createComponent(SnippetsEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLTextAreaElement>('[name="snippet-text"]')!.value).toBe(
+      "cargo nextest run",
+    );
+    expect(page.textContent).toContain("changed or removed since you started editing");
+    const save = [...page.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Save snippet",
+    )!;
+    expect(save.disabled).toBe(true);
+  });
 });

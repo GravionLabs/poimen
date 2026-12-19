@@ -63,6 +63,9 @@
     @if (writeError(); as m) {
       <hx-message class="field-error" severity="error" size="small">{{ m }}</hx-message>
     }
+    @if (stale()) {
+      <hx-message class="field-error" severity="warn" size="small">{{ staleText }}</hx-message>
+    }
     <div class="toolbar-row">
       <span class="spacer"></span>
       <button hx-button size="small" variant="text" type="button" (click)="cancel()">Cancel</button>

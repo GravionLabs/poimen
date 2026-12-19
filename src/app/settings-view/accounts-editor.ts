@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, Input, signal } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxTag } from "@gravionlabs/helix-ui";
 import { AccountSetup, defaultAccountDir } from "../core/account-setup";
+import { draftSlot } from "../core/editor-drafts";
 import type { Account } from "../core/accounts";
 import { agentName, HooksOffer, stateTag } from "../core/hooks-offer";
 import { SettingsStore } from "../core/settings";
@@ -51,7 +52,9 @@ export class AccountsEditor {
   protected readonly warnings = computed(() =>
     this.store.settings().warnings.filter((w) => w.startsWith("accounts")),
   );
-  protected readonly draft = signal<Draft | null>(null);
+  protected readonly draft = draftSlot<Draft>("accounts-editor", {
+    unchanged: (d) => d.name === "" && !d.dirTyped,
+  });
   protected readonly removing = signal<Account | null>(null);
 
   /** The hook state of an account's directory, from the last `hooks_status`. */

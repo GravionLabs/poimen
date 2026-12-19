@@ -212,4 +212,15 @@ describe("Sandbox > Hosts", () => {
       { host: "git.corp.example", machine: "box" },
     ]);
   });
+
+  it("keeps a typed host when the page is left", () => {
+    const { fixture, host } = render(SandboxHostsPage);
+    const input = host.querySelector<HTMLInputElement>("input.sandbox-host")!;
+    input.value = "b.example.com";
+    input.dispatchEvent(new Event("input"));
+    fixture.destroy();
+    const back = TestBed.createComponent(SandboxHostsPage);
+    back.detectChanges();
+    expect(back.nativeElement.querySelector("input.sandbox-host").value).toBe("b.example.com");
+  });
 });

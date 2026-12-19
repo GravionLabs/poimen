@@ -10,12 +10,15 @@ import {
 } from "@angular/core";
 import { SettingsStore } from "../core/settings";
 import { TaskStarter } from "../core/task-start";
+import { draftSlot, entryIndex, sameEntry, STALE_DRAFT } from "../core/editor-drafts";
 import { TauriBridge } from "../core/tauri";
 import { isSlug, stateLabel, type EntryState, type RepoGroup } from "../core/repo-groups-model";
 
 interface Editing {
   /** Index in `repoGroups`; `null` for a new group. */
   index: number | null;
+  /** The group as it was when the edit started. */
+  base: RepoGroup;
   draft: RepoGroup;
   /** The text of the "add a repository" field. */
   entry: string;
@@ -43,7 +46,16 @@ export class RepoGroupsEditor {
     this.store.settings().warnings.filter((w) => w.startsWith("repoGroups")),
   );
   protected readonly writeError = this.store.writeError;
-  protected readonly editing = signal<Editing | null>(null);
+  protected readonly editing = draftSlot<Editing>("repo-groups-editor", {
+    unchanged: (e) => e.entry === "" && sameEntry(e.draft, e.base),
+  });
+  protected readonly staleText = STALE_DRAFT;
+  /** Where the edited group is now (`entryIndex`). */
+  private readonly at = computed(() => {
+    const e = this.editing();
+    return e ? entryIndex(this.groups(), e) : null;
+  });
+  protected readonly stale = computed(() => this.at() === -1);
   /** The state of each entry on this machine; an entry not answered yet shows none. */
   protected readonly states = signal<Record<string, EntryState>>({});
 
@@ -52,7 +64,7 @@ export class RepoGroupsEditor {
     const e = this.editing();
     if (!e) return null;
     const name = e.draft.name.trim();
-    const taken = this.groups().some((g, i) => i !== e.index && g.name === name);
+    const taken = this.groups().some((g, i) => i !== this.at() && g.name === name);
     const entry = e.entry.trim();
     return {
       name: name === "" ? "A name is required" : taken ? `Another group is "${name}"` : null,
@@ -68,7 +80,7 @@ export class RepoGroupsEditor {
   });
   protected readonly valid = computed(() => {
     const errors = this.errors();
-    return errors !== null && errors.name === null;
+    return !this.stale() && errors !== null && errors.name === null;
   });
   protected readonly canAdd = computed(() => {
     const e = this.editing();
@@ -92,12 +104,13 @@ export class RepoGroupsEditor {
   }
 
   protected add(): void {
-    this.editing.set({ index: null, draft: { name: "", repos: [] }, entry: "" });
+    const base: RepoGroup = { name: "", repos: [] };
+    this.editing.set({ index: null, base, draft: base, entry: "" });
   }
 
   protected edit(index: number): void {
     const g = this.groups()[index];
-    this.editing.set({ index, draft: { name: g.name, repos: [...g.repos] }, entry: "" });
+    this.editing.set({ index, base: g, draft: { name: g.name, repos: [...g.repos] }, entry: "" });
   }
 
   /** Opens "Start multi-repo task…" with the repositories of group `index`. */
@@ -136,8 +149,9 @@ export class RepoGroupsEditor {
     if (!e || !this.valid()) return;
     const list = [...this.groups()];
     const draft: RepoGroup = { name: e.draft.name.trim(), repos: e.draft.repos };
-    if (e.index === null) list.push(draft);
-    else list[e.index] = draft;
+    const at = this.at();
+    if (at === null) list.push(draft);
+    else list[at] = draft;
     if (await this.store.setRepoGroups(list)) this.editing.set(null);
   }
 

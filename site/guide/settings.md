@@ -25,7 +25,7 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 
 - The search field above the tree (`Cmd/Ctrl+F` in the tab, `Escape` clears it) keeps the pages whose title or settings match, with their group, and highlights the matching setting on the page.
 - The tree works with the arrow keys: `Left` and `Right` collapse and expand, `Enter` or `Space` opens a page. The selected page and the collapsed groups are UI state and survive a restart.
-- Every control saves immediately; there is no Save button.
+- Every control saves immediately; there is no Save button. Forms that have their own Save button (templates, layouts, snippets, repository groups, source roots, a new account, lane or sandbox host, and the project configuration of a space) keep what you have not saved while you look elsewhere, until you save or cancel it, or quit the app. If the entry changed in the meantime, poimen says so and does not overwrite it.
 
 ## Appearance
 

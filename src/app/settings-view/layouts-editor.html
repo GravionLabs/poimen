@@ -19,6 +19,9 @@
       (tabsChange)="setTabs($event)"
     />
 
+    @if (stale()) {
+      <hx-message class="field-error" severity="warn" size="small">{{ staleText }}</hx-message>
+    }
     <div class="toolbar-row">
       <span class="spacer"></span>
       <button
@@ -58,7 +61,7 @@
     @for (l of layouts(); track l.name; let i = $index) {
       <li class="row">
         @if (renaming(); as r) {
-          @if (r.index === i) {
+          @if (renameAt() === i || (renameAt() === -1 && r.index === i)) {
             <hx-field class="field grow" label="New name" [error]="renameError()">
               <input
                 hx-input
@@ -94,7 +97,7 @@
             </span>
           }
         }
-        @if (renaming()?.index !== i) {
+        @if (renameAt() !== i && !(renameAt() === -1 && renaming()?.index === i)) {
           <span class="name">{{ l.name }}</span>
           @if (l.name === defaultName) {
             <span class="hint">new spaces get this layout unless a template names another</span>
