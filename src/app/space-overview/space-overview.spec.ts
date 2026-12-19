@@ -482,6 +482,54 @@ describe("SpaceOverview", () => {
       expect(root.querySelector<HTMLButtonElement>(".cfg-save")!.disabled).toBe(true);
     });
 
+    const comeBack = async () => {
+      const back = TestBed.createComponent(SpaceOverview);
+      back.componentInstance.space = "w1";
+      back.detectChanges();
+      await settle(back);
+      return { back, page: back.nativeElement as HTMLElement };
+    };
+    const buttonOf = (page: HTMLElement, label: string) =>
+      [...page.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+    const valueOf = (page: HTMLElement, sel: string) =>
+      page.querySelector<HTMLInputElement>(sel)!.value;
+
+    it("keeps unsaved values and the typed name when the tab is left, until discard", async () => {
+      const { fixture, root } = setup(withDir(), "w1", '{"setup":"a"}');
+      await settle(fixture);
+      type(root, ".cfg-setup", "make");
+      type(root, ".cfg-name", "Two");
+      fixture.destroy();
+      const { back, page } = await comeBack();
+      expect(valueOf(page, ".cfg-setup")).toBe("make");
+      expect(valueOf(page, ".cfg-name")).toBe("Two");
+      buttonOf(page, "Discard changes")!.click();
+      back.detectChanges();
+      expect(valueOf(page, ".cfg-setup")).toBe("a");
+      expect(buttonOf(page, "Discard changes")).toBeUndefined();
+    });
+
+    it("takes untouched fields from a changed file and names the ones both changed", async () => {
+      const { fixture, root, bridge, saves } = setup(withDir(), "w1", '{"setup":"a"}');
+      await settle(fixture);
+      type(root, ".cfg-setup", "mine");
+      fixture.destroy();
+      const invoke = bridge.invoke.getMockImplementation()!;
+      bridge.invoke.mockImplementation(async (command, args) =>
+        command === "project_file"
+          ? { root: "/work", exists: true, text: '{"setup":"theirs","teardown":"new"}' }
+          : invoke(command, args),
+      );
+      const { back, page } = await comeBack();
+      expect(valueOf(page, ".cfg-setup")).toBe("mine");
+      expect(valueOf(page, ".cfg-teardown")).toBe("new");
+      expect(page.textContent).toContain("since you started editing (setup)");
+      buttonOf(page, "Save")!.click();
+      await settle(back);
+      expect(saves).toMatchObject([{ patch: { setup: "mine", teardown: "new" } }]);
+      expect(buttonOf(page, "Discard changes")).toBeUndefined();
+    });
+
     it("renames the space", async () => {
       const { fixture, root, spaceActions } = setup(withDir());
       await settle(fixture);

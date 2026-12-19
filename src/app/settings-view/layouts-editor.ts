@@ -16,15 +16,20 @@ import {
 } from "../core/named-layouts-edit";
 import type { PaneSpec } from "../core/space-layout";
 import { LayoutTabsEditor } from "./layout-tabs-editor";
+import { draftSlot, entryIndex, sameEntry, STALE_DRAFT } from "../core/editor-drafts";
 
 interface Editing {
   /** Index in `layouts`; `null` for a new layout. */
   index: number | null;
+  /** The layout as it was when the edit started. */
+  base: NamedLayout;
   draft: NamedLayout;
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+interface Renaming {
+  index: number;
+  base: NamedLayout;
+  name: string;
 }
 
 function value(event: Event): string {
@@ -68,8 +73,24 @@ export class LayoutsEditor {
   protected readonly warnings = computed(() =>
     this.store.settings().warnings.filter((w) => w.startsWith("layouts")),
   );
-  protected readonly editing = signal<Editing | null>(null);
-  protected readonly renaming = signal<{ index: number; name: string } | null>(null);
+  protected readonly editing = draftSlot<Editing>("layouts-editor", {
+    unchanged: (e) => sameEntry(e.draft, e.base),
+  });
+  protected readonly renaming = draftSlot<Renaming>("layouts-editor-rename", {
+    unchanged: (r) => r.name === r.base.name,
+  });
+  protected readonly staleText = STALE_DRAFT;
+  /** Where the edited layout is now (`entryIndex`). */
+  private readonly at = computed(() => {
+    const e = this.editing();
+    return e ? entryIndex(this.layouts(), e) : null;
+  });
+  protected readonly stale = computed(() => this.at() === -1);
+  /** Where the renamed layout is now. */
+  protected readonly renameAt = computed(() => {
+    const r = this.renaming();
+    return r ? entryIndex(this.layouts(), r) : null;
+  });
   /** The layout new spaces get without a template layout. */
   protected readonly defaultName = DEFAULT_LAYOUT;
   /** Why the last delete or rename was refused. */
@@ -79,13 +100,13 @@ export class LayoutsEditor {
     const e = this.editing();
     if (!e) return null;
     const others = this.layouts()
-      .filter((_, i) => i !== e.index)
+      .filter((_, i) => i !== this.at())
       .map((l) => l.name);
     return layoutErrors(e.draft, others);
   });
   protected readonly valid = computed(() => {
     const e = this.errors();
-    return e !== null && !hasLayoutErrors(e);
+    return !this.stale() && e !== null && !hasLayoutErrors(e);
   });
 
   constructor() {
@@ -112,12 +133,14 @@ export class LayoutsEditor {
       "layout",
       this.layouts().map((l) => l.name),
     );
-    this.editing.set({ index: null, draft: emptyLayout(name) });
+    const base = emptyLayout(name);
+    this.editing.set({ index: null, base, draft: base });
   }
 
   protected edit(index: number): void {
     this.refusal.set(null);
-    this.editing.set({ index, draft: structuredClone(this.layouts()[index]) });
+    const base = this.layouts()[index];
+    this.editing.set({ index, base, draft: structuredClone(base) });
   }
 
   protected cancel(): void {
@@ -129,15 +152,16 @@ export class LayoutsEditor {
     if (!e || !this.valid()) return;
     const list = [...this.layouts()];
     const draft: NamedLayout = { ...e.draft, name: e.draft.name.trim() };
-    if (e.index === null) list.push(draft);
+    const at = this.at();
+    if (at === null) list.push(draft);
     else {
-      const old = list[e.index].name;
+      const old = list[at].name;
       const refused = old === draft.name ? null : usedMessage(old, this.templates(), "rename");
       if (refused) {
         this.refusal.set(refused);
         return;
       }
-      list[e.index] = draft;
+      list[at] = draft;
     }
     this.refusal.set(null);
     if (await this.persist(list)) this.editing.set(null);
@@ -177,7 +201,8 @@ export class LayoutsEditor {
       return;
     }
     this.refusal.set(null);
-    this.renaming.set({ index, name: this.layouts()[index].name });
+    const base = this.layouts()[index];
+    this.renaming.set({ index, base, name: base.name });
   }
 
   protected renameInput(event: Event): void {
@@ -193,15 +218,17 @@ export class LayoutsEditor {
     const r = this.renaming();
     if (!r) return null;
     const name = r.name.trim();
+    if (this.renameAt() === -1) return STALE_DRAFT;
     if (!name) return "A name is required";
-    const taken = this.layouts().some((l, i) => i !== r.index && l.name === name);
+    const taken = this.layouts().some((l, i) => i !== this.renameAt() && l.name === name);
     return taken ? `Another layout is called "${name}"` : null;
   }
 
   protected async confirmRename(): Promise<void> {
     const r = this.renaming();
     if (!r || this.renameError()) return;
-    const old = this.layouts()[r.index].name;
+    const at = this.renameAt()!;
+    const old = this.layouts()[at].name;
     const name = r.name.trim();
     if (name === old) {
       this.renaming.set(null);
@@ -210,7 +237,7 @@ export class LayoutsEditor {
     const refused = usedMessage(old, this.templates(), "rename");
     this.refusal.set(refused);
     if (refused) return;
-    const list = this.layouts().map((l, i) => (i === r.index ? { ...l, name } : l));
+    const list = this.layouts().map((l, i) => (i === at ? { ...l, name } : l));
     if (await this.persist(list)) this.renaming.set(null);
   }
 
@@ -220,7 +247,7 @@ export class LayoutsEditor {
    */
   private persist(list: NamedLayout[]): Promise<boolean> {
     const virtual = this.defaultIsVirtual() ? this.layouts()[0] : null;
-    const out = virtual ? list.filter((l) => l !== virtual && !sameJson(l, virtual)) : list;
+    const out = virtual ? list.filter((l) => l !== virtual && !sameEntry(l, virtual)) : list;
     return this.store.setLayouts(out);
   }
 

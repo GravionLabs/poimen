@@ -539,4 +539,50 @@ describe("SpaceTemplatesEditor", () => {
     const alerts = [...host.querySelectorAll("[role=alert]")].map((a) => a.textContent?.trim());
     expect(alerts).toEqual(["spaceTemplates[x].match needs dir or remote; ignored"]);
   });
+
+  describe("unsaved templates", () => {
+    const comeBack = () => {
+      const back = TestBed.createComponent(SpaceTemplatesEditor);
+      back.detectChanges();
+      return back.nativeElement as HTMLElement;
+    };
+    const nameOf = (page: HTMLElement) =>
+      page.querySelector<HTMLInputElement>("[name=name]")?.value;
+
+    it("keeps an unsaved template and its layout choice when the page is left", async () => {
+      const { fixture, press, input, type, select, choose } = await setup([WORK]);
+      press("Edit Work");
+      type(input("name"), "Job");
+      await choose(select("layout"), "Built-in default");
+      fixture.destroy();
+      const page = comeBack();
+      expect(nameOf(page)).toBe("Job");
+      expect(page.querySelectorAll('[aria-label="Panes of the template"] li')).toHaveLength(2);
+      expect(shown(page.querySelector<HTMLElement>("hx-select[name=layout]")!)).toBe(
+        "Built-in default",
+      );
+    });
+
+    it("keeps one draft per template", async () => {
+      const { press, input, type } = await setup([WORK, AZ]);
+      press("Edit Work");
+      type(input("name"), "Job");
+      press("Edit Azure");
+      expect(input("name").value).toBe("Azure");
+      press("Edit Work");
+      expect(input("name").value).toBe("Job");
+    });
+
+    it("keeps the open draft when another template is removed", async () => {
+      const { fixture, press, input, type } = await setup([WORK, AZ]);
+      press("Edit Azure");
+      type(input("name"), "Cloud");
+      press("Remove Work");
+      await fixture.whenStable();
+      fixture.destroy();
+      const page = comeBack();
+      expect(nameOf(page)).toBe("Cloud");
+      expect(page.textContent).not.toContain("changed or removed since you started editing");
+    });
+  });
 });

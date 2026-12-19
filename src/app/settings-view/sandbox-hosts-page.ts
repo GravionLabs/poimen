@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import { draftSlot } from "../core/editor-drafts";
 import { checkHost } from "../core/sandbox-hosts";
 import { SettingsStore } from "../core/settings";
 import { Deliver } from "../deliver/deliver";
@@ -30,7 +31,8 @@ export class SandboxHostsPage {
     this.hosts().map((entry) => ({ entry, reason: checkHost(entry).reason })),
   );
   protected readonly writeError = this.store.writeError;
-  protected readonly draft = signal("");
+  private readonly keptHost = draftSlot<string>("sandbox-hosts-page");
+  protected readonly draft = computed(() => this.keptHost() ?? "");
   protected readonly refusal = signal("");
 
   protected readonly refused = computed<readonly Refused[]>(() => {
@@ -47,7 +49,7 @@ export class SandboxHostsPage {
   });
 
   protected edit(event: Event): void {
-    this.draft.set((event.target as HTMLInputElement).value);
+    this.keptHost.set((event.target as HTMLInputElement).value || null);
     this.refusal.set("");
   }
 
@@ -58,7 +60,7 @@ export class SandboxHostsPage {
     if (this.hosts().some((h) => checkHost(h).host === host))
       return this.refusal.set(`${host} is in the list already.`);
     // A failed write leaves the input, for another try.
-    if (await this.write([...this.hosts(), host])) this.draft.set("");
+    if (await this.write([...this.hosts(), host])) this.keptHost.set(null);
   }
 
   protected remove(host: string): void {

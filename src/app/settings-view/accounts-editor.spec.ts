@@ -210,4 +210,17 @@ describe("defaultAccountDir", () => {
     expect(defaultAccountDir("claude", " Work 2 ")).toBe("~/.claude-work-2");
     expect(defaultAccountDir("claude", "  ")).toBe("");
   });
+
+  it("keeps an unsaved account when the page is left", async () => {
+    const { button, type, fixture } = await setup();
+    button("Add account").click();
+    fixture.detectChanges();
+    type("account-name", "home");
+    fixture.destroy();
+    const back = TestBed.createComponent(AccountsEditor);
+    back.componentRef.setInput("harnesses", [CLAUDE]);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="account-name"]')!.value).toBe("home");
+  });
 });

@@ -45,6 +45,9 @@
     @if (e.draft.target === "agent") {
       <p class="hint">An agent prompt is always submitted.</p>
     }
+    @if (stale()) {
+      <hx-message class="field-error" severity="warn" size="small">{{ staleText }}</hx-message>
+    }
     <div class="toolbar-row">
       <span class="spacer"></span>
       <button
