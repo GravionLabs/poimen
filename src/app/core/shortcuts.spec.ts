@@ -3,6 +3,7 @@ import {
   DEFAULT_SHORTCUTS,
   ariaShortcut,
   formatShortcut,
+  isViewChordKeptFromTerminal,
   shortcutKeys,
   matchShortcut,
   matchesAccelerator,
@@ -173,6 +174,44 @@ describe("matchShortcut", () => {
       matchShortcut(key("b", { ctrlKey: true, altKey: true }), DEFAULT_SHORTCUTS, other),
     ).toBeNull();
     expect(matchShortcut(key("b"), DEFAULT_SHORTCUTS, other)).toBeNull();
+  });
+
+  it("yields Ctrl+Shift and Ctrl+Alt chords from a focused terminal outside macOS", () => {
+    const inTerminal = { mac: false, inTerminal: true };
+    const palette = key("P", { ctrlKey: true, shiftKey: true });
+    expect(matchShortcut(palette, DEFAULT_SHORTCUTS, inTerminal)).toBe("commandPalette");
+    const next = key("ArrowRight", { ctrlKey: true, altKey: true });
+    expect(matchShortcut(next, DEFAULT_SHORTCUTS, inTerminal)).toBe("nextTab");
+  });
+
+  it("keeps plain Ctrl and Alt chords for the program in the terminal", () => {
+    const inTerminal = { mac: false, inTerminal: true };
+    expect(matchShortcut(key("k", { ctrlKey: true }), DEFAULT_SHORTCUTS, inTerminal)).toBeNull();
+    const altShift = { ...DEFAULT_SHORTCUTS, jump: "Alt+Shift+K" };
+    const chord = key("K", { altKey: true, shiftKey: true });
+    expect(matchShortcut(chord, altShift, inTerminal)).toBeNull();
+  });
+
+  it("applies the terminal rule to a rebound shortcut", () => {
+    const inTerminal = { mac: false, inTerminal: true };
+    const rebound = { ...DEFAULT_SHORTCUTS, toggleSidebar: "Ctrl+Alt+B", jump: "Ctrl+Y" };
+    const yielded = key("b", { ctrlKey: true, altKey: true });
+    expect(matchShortcut(yielded, rebound, inTerminal)).toBe("toggleSidebar");
+    expect(matchShortcut(key("y", { ctrlKey: true }), rebound, inTerminal)).toBeNull();
+  });
+
+  it("keeps Ctrl chords for the program in a terminal on macOS", () => {
+    const ctrlShift = { ...DEFAULT_SHORTCUTS, jump: "Ctrl+Shift+Y" };
+    const chord = key("Y", { ctrlKey: true, shiftKey: true });
+    expect(matchShortcut(chord, ctrlShift, { mac: true, inTerminal: true })).toBeNull();
+  });
+
+  it("keeps a view's Ctrl+Shift or Ctrl+Alt chord from the program, outside macOS only", () => {
+    const send = key("K", { ctrlKey: true, shiftKey: true });
+    expect(isViewChordKeptFromTerminal(send, DEFAULT_SHORTCUTS, false)).toBe(true);
+    expect(isViewChordKeptFromTerminal(send, DEFAULT_SHORTCUTS, true)).toBe(false);
+    const find = key("f", { ctrlKey: true });
+    expect(isViewChordKeptFromTerminal(find, DEFAULT_SHORTCUTS, false)).toBe(false);
   });
 
   it("passes non-Cmd shortcuts through while a terminal has focus", () => {

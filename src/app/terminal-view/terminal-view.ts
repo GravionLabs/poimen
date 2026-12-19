@@ -336,16 +336,12 @@ export class TerminalView implements OnDestroy, Searchable {
     } catch {
       // DOM renderer fallback
     }
-    // App shortcuts belong to the app: keep xterm from forwarding them to the pane. Only Cmd
-    // shortcuts match here; other keys go to the program in the pane.
+    // App shortcuts belong to the app: keep xterm from forwarding them to the pane, the window
+    // handler runs them (find too). Other keys go to the program in the pane.
     term.attachCustomKeyEventHandler((event) => {
-      // Cmd shortcuts only match in a terminal; the find key is not one outside macOS, so it is
-      // taken here and never reaches the PTY.
-      if (event.type === "keydown" && this.keymap.match(event, false) === "find") {
-        this.openSearch();
+      if (this.keymap.match(event, true) !== null || this.keymap.keptFromTerminal(event)) {
         return false;
       }
-      if (this.keymap.match(event, true) !== null) return false;
       return !this.clipboardKey(event);
     });
     term.onData((data) => {
