@@ -30,4 +30,14 @@ impl Server {
     pub fn set_git(&self, git: Arc<dyn poimen_core::repo_list::GitRunner>) {
         *self.shared.git.write().unwrap_or_else(|e| e.into_inner()) = git;
     }
+
+    /// Replaces what `terminal.list` reads processes and ports with (tests).
+    #[cfg(test)]
+    pub(crate) fn set_readers(&self, readers: Arc<dyn crate::memory::Readers>) {
+        *self
+            .shared
+            .readers
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = readers;
+    }
 }
