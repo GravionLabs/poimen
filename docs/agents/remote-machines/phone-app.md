@@ -9,6 +9,10 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
   Plain `cargo test` skips it; run `cargo test -p poimen-mobile`.
   A debug build without `custom-protocol` embeds no frontend, so it needs no built phone frontend.
 - TLS trusts Mozilla's roots (`webpki-root-certs`), not the system store: Rust cannot read Android's store, and the same code then runs on iOS.
+- The webview cannot reach the app-internal `device-key` plugin of the key store: Tauri's ACL refuses every command of a plugin without a permission manifest before its handler runs, and the handler refuses what passes.
+  Never give the plugin a permission or name it in a capability: its `load` answers with the private key.
+- `cargo check --target aarch64-linux-android` outside `tauri android` needs the NDK's compiler for `ring`: `CC_aarch64_linux_android=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang` and `AR_aarch64_linux_android` set to `llvm-ar` beside it.
+  An Apple target does not check off a Mac (the C parts of Tauri's dependencies): check the Keychain binding alone, in a crate with only `security-framework`.
 - The specs compile components with JIT and without the signal-input transform: `@Input` and `@Output` decorators, not `input()` and `output()`, in what a spec binds.
 - Vitest keeps transformed modules between runs (`fsModuleCache`), keyed by the source of the module only, and a `templateUrl` is inlined at that transform.
   A change to a component's `.html` alone reaches a spec only with `vitest run --no-fsModuleCache` (or after `--clearCache`); until then the spec renders the old template.

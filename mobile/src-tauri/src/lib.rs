@@ -16,7 +16,6 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
 use crate::app::{App, MachineData, MachineView, PairOutcome, PairStarted};
-use crate::keystore::MemoryKeyStore;
 use crate::link::Timing;
 
 /// The event the views listen to: the machines or their connections changed.
@@ -53,6 +52,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    let builder = keystore::with_platform_plugin(builder);
     builder
         .setup(|tauri_app| {
             let data = tauri_app.path().app_data_dir()?;
@@ -60,8 +60,7 @@ pub fn run() {
             let data_handle = handle.clone();
             let app = App::new(
                 &data.join("machines.json"),
-                // The key store of the platform replaces it with #2267.
-                Arc::new(MemoryKeyStore::default()),
+                keystore::platform(),
                 Timing::default(),
                 move || {
                     let _ = handle.emit(MACHINES_CHANGED, ());

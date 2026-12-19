@@ -3925,6 +3925,7 @@ dependencies = [
  "poimen-pty-host",
  "poimen-relay",
  "poimen-server",
+ "security-framework",
  "serde",
  "serde_json",
  "tauri",
