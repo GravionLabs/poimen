@@ -15,7 +15,7 @@ use poimen_link::PairingOffer;
 use poimen_mobile_lib::app::{App, MachineData, MachineView, PairOutcome, now_ms};
 use poimen_mobile_lib::keystore::{DeviceKeyStore, MemoryKeyStore};
 use poimen_mobile_lib::link::{Status, Timing};
-use poimen_mobile_lib::machine_conn::Data;
+use poimen_mobile_lib::machine_conn::{CallError, Data};
 use poimen_mobile_lib::machines::PairedMachine;
 use poimen_mobile_lib::pairing::{await_confirmation, pair};
 use poimen_protocol::{DevicePairOffer, Event};
@@ -366,6 +366,98 @@ async fn the_app_pairs_through_the_relay_then_reads_the_machine_and_its_changes(
         Data::Event { data, .. } if data["status"] == "blocked" && data["terminal_id"] == terminal_id.as_str())
         || matches!(d, Data::Answer { result, .. }
             if result["terminals"][0]["agent"]["status"] == "blocked")));
+
+    calls_reach_the_machine(&app, &running, &mut data, &offer.machine_id, &terminal_id).await;
+}
+
+/// The views' calls through the relay: the server's results and refusals reach the phone as they
+/// are, and a stale answer makes the core ask the terminal list again.
+async fn calls_reach_the_machine(
+    app: &App,
+    running: &Running,
+    data: &mut mpsc::UnboundedReceiver<MachineData>,
+    machine_id: &str,
+    terminal_id: &str,
+) {
+    assert_eq!(
+        app.agent_prompt(machine_id, terminal_id, "go on").await,
+        Ok(json!({ "sent": false, "refused": "blocked" }))
+    );
+    assert_eq!(
+        app.agent_prompt(machine_id, terminal_id, "/clear").await,
+        Err(CallError::new(
+            "invalid_params",
+            "the prompt must not start with `!` or `/`"
+        ))
+    );
+    assert_eq!(
+        app.agent_prompt("unknown", terminal_id, "go on").await,
+        Err(CallError::new("not_found", "no such machine is paired"))
+    );
+
+    while data.try_recv().is_ok() {}
+    assert_eq!(
+        app.agent_answer(machine_id, terminal_id, "q-gone", "Red")
+            .await,
+        Ok(json!({ "answered": false, "refused": "stale" }))
+    );
+    next_answer(data, "terminal.list", |_| true).await;
+
+    // A permission request after a turn, as the hook reports it.
+    running
+        .client
+        .request(
+            "terminal.report_agent",
+            json!({ "terminal_id": terminal_id, "seq": 2, "status": "working", "agent": "claude" }),
+        )
+        .unwrap();
+    running
+        .client
+        .request(
+            "terminal.report_agent",
+            json!({
+                "terminal_id": terminal_id,
+                "seq": 3,
+                "status": "blocked",
+                "agent": "claude",
+                "message": "Bash: ls",
+                "question": {
+                    "kind": "permission",
+                    "text": "Bash: ls",
+                    "choices": ["allow once", "deny"]
+                }
+            }),
+        )
+        .unwrap();
+    // The status event carries no question: the core asks the terminal list for it.
+    let listed = next_answer(data, "terminal.list", |r| {
+        r["terminals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["agent"]["question"]["kind"] == "permission")
+    })
+    .await;
+    let Data::Answer { result, .. } = listed.data else {
+        unreachable!()
+    };
+    let question = result["terminals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == terminal_id)
+        .unwrap()["agent"]["question"]
+        .clone();
+    let id = question["id"].as_str().unwrap();
+    // A device's `allow_approvals` is off by default: the phone learns it from the refusal.
+    assert_eq!(
+        app.agent_answer(machine_id, terminal_id, id, "allow once")
+            .await,
+        Err(CallError::new(
+            "not_allowed",
+            "this device may not answer permission requests (allow_approvals is off)"
+        ))
+    );
 }
 
 /// Waits for an answer of `method` whose result satisfies `done`.

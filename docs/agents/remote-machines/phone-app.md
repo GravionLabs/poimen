@@ -16,3 +16,5 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
 - A machine takes two sessions: a connection that sent `events.subscribe` carries only events and reads nothing more, so `ping` and the lists go over the other one.
   The heartbeat follows the quieter session (WebSocket pings and pongs of the relay count), and a ping goes on both, a WebSocket ping on the subscribed one, which reads no request: a half-open events session is closed even while the other one answers.
 - The webview listens only after the first lists may have arrived, so the core keeps the last lists and the status events since the last `terminal.list` (one per terminal) and a view applies them once before what it got meanwhile.
+- `agent.status_changed` carries no `question`, only `terminal.list` does: the core asks the terminal list again on every `blocked` status, and a view keeps the list's question while the agent stays `blocked`.
+- A device cannot read its own `allow_approvals` (`device.*` is local-only): the phone learns it from the `not_allowed` refusal of a permission answer and forgets it when the connection ends (owner decision 2026-12-18).

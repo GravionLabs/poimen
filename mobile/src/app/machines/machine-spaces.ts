@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, Input, signal } from "@angular/core";
 import { HxSkeleton, HxTag } from "@gravionlabs/helix-ui";
+import { AgentActions } from "./agent-actions";
 import { AgentStatus, EMPTY, Snapshot, spaceViews, Terminal } from "./machine-model";
 
 type Severity = "warn" | "danger" | "info" | "success" | "secondary";
@@ -21,7 +22,7 @@ export function terminalTag(terminal: Terminal): { label: string; severity: Seve
 /** The spaces of one machine with their terminals, agent status and last message. */
 @Component({
   selector: "app-machine-spaces",
-  imports: [HxSkeleton, HxTag],
+  imports: [AgentActions, HxSkeleton, HxTag],
   templateUrl: "./machine-spaces.html",
   styles: `
     .spaces,
@@ -64,6 +65,10 @@ export function terminalTag(terminal: Terminal): { label: string; severity: Seve
       overflow-wrap: anywhere;
     }
 
+    app-agent-actions {
+      flex-basis: 100%;
+    }
+
     .loading {
       display: flex;
       flex-direction: column;
@@ -78,6 +83,14 @@ export class MachineSpaces {
   @Input({ required: true }) set snapshot(snapshot: Snapshot) {
     this.current.set(snapshot);
   }
+
+  /** The machine of the snapshot; its agents get actions only while it is connected. */
+  @Input() machineId = "";
+  private readonly connected = signal(false);
+  @Input() set live(live: boolean) {
+    this.connected.set(live);
+  }
+  protected readonly isLive = this.connected.asReadonly();
 
   protected readonly loading = computed(
     () => this.current().spaces === null || this.current().terminals === null,

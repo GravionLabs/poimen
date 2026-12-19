@@ -7,13 +7,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use poimen_link::{PairingOffer, StaticKey};
 use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::keystore::DeviceKeyStore;
 use crate::link::{RelayDial, Report, Status, Timing, supervise};
-use crate::machine_conn::Data;
+use crate::machine_conn::{CALLS, Call, CallError, CallReply, Data};
 use crate::machines::{MachineBook, PairedMachine};
 use crate::pairing::{await_confirmation, pair};
+use crate::relay::STEP_TIMEOUT;
 use crate::replay::Replay;
 
 /// How often a reached machine's `lastSeen` is written at most, in milliseconds.
@@ -68,6 +71,8 @@ pub struct App {
     replays: Mutex<HashMap<String, Replay>>,
     offers: Mutex<HashMap<String, PairingOffer>>,
     loops: Mutex<HashMap<String, JoinHandle<()>>>,
+    /// Where the views' calls to each machine's loop go.
+    calls: Mutex<HashMap<String, mpsc::UnboundedSender<Call>>>,
     timing: Timing,
     /// Called after a machine was added or its status changed.
     changed: Box<dyn Fn() + Send + Sync>,
@@ -104,6 +109,7 @@ impl App {
             replays: Mutex::default(),
             offers: Mutex::default(),
             loops: Mutex::default(),
+            calls: Mutex::default(),
             timing,
             changed: Box::new(changed),
             data: Box::new(data),
@@ -193,15 +199,80 @@ impl App {
         Ok(PairOutcome::Confirmed)
     }
 
+    /// Types `text` as a prompt to the agent of `terminal_id` (`agent.prompt`); the server's
+    /// result, or its refusal verbatim.
+    pub async fn agent_prompt(&self, machine_id: &str, terminal_id: &str, text: &str) -> CallReply {
+        let params = json!({ "terminal_id": terminal_id, "text": text });
+        self.call(machine_id, "agent.prompt", params).await
+    }
+
+    /// Answers the open question `question_id` of the agent of `terminal_id` with `choice`
+    /// (`agent.answer`); the server's result, or its refusal verbatim.
+    pub async fn agent_answer(
+        &self,
+        machine_id: &str,
+        terminal_id: &str,
+        question_id: &str,
+        choice: &str,
+    ) -> CallReply {
+        let params = json!({
+            "terminal_id": terminal_id,
+            "question_id": question_id,
+            "choice": choice,
+        });
+        self.call(machine_id, "agent.answer", params).await
+    }
+
+    /// Sends `method` over the open connection of `machine_id` and waits for its answer.
+    async fn call(&self, machine_id: &str, method: &'static str, params: Value) -> CallReply {
+        if !CALLS.contains(&method) {
+            return Err(CallError::new(
+                "not_allowed",
+                &format!("the phone does not send {method}"),
+            ));
+        }
+        let sender = lock(&self.calls).get(machine_id).cloned();
+        let Some(sender) = sender else {
+            return Err(CallError::new("not_found", "no such machine is paired"));
+        };
+        let (reply, answer) = oneshot::channel();
+        let call = Call {
+            method,
+            params,
+            reply,
+        };
+        if sender.send(call).is_err() {
+            return Err(CallError::new(
+                "not_connected",
+                "the machine is not connected",
+            ));
+        }
+        match tokio::time::timeout(STEP_TIMEOUT, answer).await {
+            Ok(Ok(reply)) => reply,
+            // Dropped in flight: the connection ended before the answer came.
+            Ok(Err(_)) => Err(CallError::new(
+                "connection_ended",
+                "the connection ended before the machine answered",
+            )),
+            Err(_) => Err(CallError::new(
+                "timeout",
+                "the machine did not answer in time",
+            )),
+        }
+    }
+
     /// Runs the connection loop of `machine`, replacing one that runs already.
     fn connect(self: &Arc<Self>, machine: PairedMachine, key: StaticKey) {
         let id = machine.machine_id.clone();
         let app = Arc::downgrade(self);
         let reported = id.clone();
         let mut written = 0u64;
+        let (calls, calls_rx) = mpsc::unbounded_channel();
+        lock(&self.calls).insert(id.clone(), calls);
         let task = tokio::spawn(supervise(
             RelayDial { machine, key },
             self.timing,
+            calls_rx,
             move |report| {
                 let Some(app) = app.upgrade() else { return };
                 match report {

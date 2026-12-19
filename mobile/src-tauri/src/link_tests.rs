@@ -44,6 +44,8 @@ struct Log {
     dials: Vec<Instant>,
     pings: Vec<Instant>,
     asked: Vec<Instant>,
+    /// The method of every call a connection sent.
+    called: Vec<&'static str>,
 }
 
 struct FakeDial {
@@ -115,6 +117,12 @@ impl Conn for FakeConn {
         Ok(())
     }
 
+    async fn call(&mut self, call: Call) -> Result<(), LinkError> {
+        self.log.lock().unwrap().called.push(call.method);
+        let _ = call.reply.send(Ok(json!({ "sent": true })));
+        Ok(())
+    }
+
     async fn ping(&mut self) -> Result<(), LinkError> {
         self.log.lock().unwrap().pings.push(Instant::now());
         Ok(())
@@ -136,7 +144,8 @@ async fn run(script: &[Script], dials: usize) -> (Log, Vec<Report>) {
         dialed,
     };
     let seen = reports.clone();
-    let task = tokio::spawn(supervise(dial, timing(), move |r| {
+    let (_calls, calls_rx) = mpsc::unbounded_channel();
+    let task = tokio::spawn(supervise(dial, timing(), calls_rx, move |r| {
         seen.lock().unwrap().push(r)
     }));
     for _ in 0..dials {
@@ -233,6 +242,76 @@ async fn a_half_open_session_ends_the_connection_though_the_other_one_answers() 
         error: "the connection timed out".into(),
         retry_in_ms: 1000,
     })));
+}
+
+/// Starts the loop over `script` with a call channel; the log, the sender and the task.
+fn start_with_calls(
+    script: &[Script],
+) -> (
+    Arc<Mutex<Log>>,
+    mpsc::UnboundedSender<Call>,
+    mpsc::UnboundedReceiver<()>,
+    tokio::task::JoinHandle<()>,
+) {
+    let log = Arc::new(Mutex::new(Log::default()));
+    let (dialed, dialed_rx) = mpsc::unbounded_channel();
+    let dial = FakeDial {
+        script: script.iter().copied().collect(),
+        log: log.clone(),
+        dialed,
+    };
+    let (calls, calls_rx) = mpsc::unbounded_channel();
+    let task = tokio::spawn(supervise(dial, timing(), calls_rx, |_| {}));
+    (log, calls, dialed_rx, task)
+}
+
+/// Sends a prompt call; its reply.
+async fn prompt(calls: &mpsc::UnboundedSender<Call>) -> crate::machine_conn::CallReply {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    calls
+        .send(Call {
+            method: "agent.prompt",
+            params: json!({ "terminal_id": "t1", "text": "go on" }),
+            reply,
+        })
+        .unwrap();
+    answer.await.unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_goes_to_the_open_connection_and_gets_its_answer() {
+    let (log, calls, mut dialed, task) = start_with_calls(&[Script::Silent]);
+    dialed.recv().await.unwrap();
+    assert_eq!(prompt(&calls).await, Ok(json!({ "sent": true })));
+    assert_eq!(log.lock().unwrap().called, ["agent.prompt"]);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_without_a_connection_is_refused_at_once_and_never_sent_later() {
+    let (log, calls, mut dialed, task) = start_with_calls(&[Script::Fail, Script::Silent]);
+    dialed.recv().await.unwrap();
+    let asked = Instant::now();
+    // The first dial failed: the loop waits 1 s before the next one.
+    let reply = prompt(&calls).await;
+    assert_eq!(
+        reply,
+        Err(CallError::new(
+            "not_connected",
+            "the machine is not connected"
+        ))
+    );
+    assert!(
+        Instant::now() - asked < S,
+        "refused without waiting for the dial"
+    );
+    dialed.recv().await.unwrap();
+    sleep(S).await;
+    assert!(
+        log.lock().unwrap().called.is_empty(),
+        "kept for the next connection"
+    );
+    task.abort();
 }
 
 fn spaces() -> Data {

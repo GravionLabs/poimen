@@ -20,6 +20,8 @@
         <hx-tag [severity]="tag(terminal).severity">{{ tag(terminal).label }}</hx-tag>
         @if (terminal.agent?.message; as message) {
         <p class="message">{{ message }}</p>
+        } @if (isLive() && terminal.agent) {
+        <app-agent-actions [machineId]="machineId" [terminal]="terminal" />
         }
       </li>
       }

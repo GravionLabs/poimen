@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, inject, signal } from "@angular/core";
-import { Bridge, MachineData } from "../bridge";
+import { Bridge, Machine, MachineData } from "../bridge";
 import { apply, EMPTY, Snapshot } from "./machine-model";
 
 /** What the phone knows of each paired machine, kept live by the core's lists and events. The
@@ -12,6 +12,30 @@ export class Fleet {
 
   private readonly byMachine = signal<ReadonlyMap<string, Snapshot>>(new Map());
   readonly snapshots = this.byMachine.asReadonly();
+
+  /** The machines that refused this device a permission request since their last connection: a
+   * device cannot read its own `allow_approvals`, so the refusal tells it (owner decision
+   * 2026-12-18). */
+  private readonly approvalsRefused = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether `machineId` refused this device a permission request on this connection. */
+  approvalsOff(machineId: string): boolean {
+    return this.approvalsRefused().has(machineId);
+  }
+
+  /** Notes the refusal of a permission request by `machineId`. */
+  refuseApprovals(machineId: string): void {
+    this.approvalsRefused.update((all) => new Set(all).add(machineId));
+  }
+
+  /** Forgets the refusals of machines whose connection ended: the switch may change on the
+   * machine, and the next connection asks again. */
+  connections(machines: readonly Machine[]): void {
+    const kept = [...this.approvalsRefused()].filter((id) =>
+      machines.some((m) => m.machineId === id && m.status.state === "connected"),
+    );
+    if (kept.length !== this.approvalsRefused().size) this.approvalsRefused.set(new Set(kept));
+  }
 
   /** Listens, then applies what the core sent before, then what arrived meanwhile: a list or a
    * status event carries the whole state, so one applied twice changes nothing. */

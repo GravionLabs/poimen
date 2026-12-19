@@ -4,6 +4,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { Bridge, Machine, MachineData } from "./bridge";
+import { Fleet } from "./machines/fleet";
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -113,6 +114,20 @@ describe("App", () => {
     cancel.click();
     await settle();
     expect(el.querySelector("app-pairing-view")).toBeNull();
+  });
+
+  it("asks a machine again for approvals once its connection ended", async () => {
+    let machines: Machine[] = [STUDIO];
+    const { changed, settle } = await setup(() => Promise.resolve(machines));
+    const fleet = TestBed.inject(Fleet);
+    fleet.refuseApprovals(STUDIO.machineId);
+    changed();
+    await settle();
+    expect(fleet.approvalsOff(STUDIO.machineId)).toBe(true);
+    machines = [{ ...STUDIO, status: { state: "connecting" } }];
+    changed();
+    await settle();
+    expect(fleet.approvalsOff(STUDIO.machineId)).toBe(false);
   });
 
   it("offers a retry when the list cannot be read", async () => {
