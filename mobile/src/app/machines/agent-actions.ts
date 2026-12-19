@@ -4,7 +4,9 @@ import { Bridge, CallError } from "../bridge";
 import { Fleet } from "./fleet";
 import { Agent, Question, Terminal } from "./machine-model";
 
-/** A result to show, with the agent's state it is about (`stateKey`). */
+/** A result to show, with the agent's state it is about (`stateKey`): a warning or an error is
+ * stale once that state changed; a success stays until the next action, as the action itself
+ * changes the state. */
 type Feedback = { severity: "success" | "warn" | "error"; text: string; about: string };
 
 /** The agent's status and open question: feedback about one is stale once it changed. */
@@ -98,10 +100,12 @@ export class AgentActions {
   private readonly closedId = signal<string | null>(null);
   protected readonly busy = signal(false);
   private readonly result = signal<Feedback | null>(null);
-  /** The last result while the agent's state it is about holds. */
+  /** The last result: a success until the next action, a warning or an error while the agent's
+   * state it is about holds. */
   protected readonly feedback = computed(() => {
     const result = this.result();
-    return result && result.about === stateKey(this.agent()) ? result : null;
+    if (!result) return null;
+    return result.severity === "success" || result.about === stateKey(this.agent()) ? result : null;
   });
   protected readonly text = signal("");
 
@@ -157,7 +161,7 @@ export class AgentActions {
   }
 
   /** Clears the last result and shows the next one about the agent's state as it is now, when
-   * the call starts: a change while it runs makes the result stale at once. */
+   * the call starts: a change while it runs makes a warning or an error stale at once. */
   private reporter(): (severity: Feedback["severity"], text: string) => void {
     this.result.set(null);
     const about = stateKey(this.agent());

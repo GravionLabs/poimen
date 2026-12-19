@@ -172,11 +172,34 @@ describe("AgentActions", () => {
     t.show({ status: "blocked", question: { ...COLOR, id: "q-3" } });
     expect(t.feedback()).toBeUndefined();
 
+    t.bridge.agentAnswer.mockRejectedValueOnce({ code: "timeout", message: "no answer in time" });
+    click(t.el, ".choice");
+    await t.settle();
+    expect(t.feedback()).toBe("no answer in time");
+    t.show({ status: "done" });
+    expect(t.feedback()).toBeUndefined();
+  });
+
+  it("keeps a success when the action moved the agent on, until the next action", async () => {
+    const t = setup({ status: "blocked", question: COLOR });
     click(t.el, ".choice");
     await t.settle();
     expect(t.feedback()).toBe("Answered: Red");
+    t.show({ status: "working" });
+    expect(t.feedback()).toBe("Answered: Red");
+
+    // The status event of the prompt arrives before the call's reply.
     t.show({ status: "done" });
+    let resolve: (result: PromptResult) => void = () => undefined;
+    t.bridge.agentPrompt.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    t.typePrompt("go on");
+    click(t.el, ".send");
+    t.fixture.detectChanges();
     expect(t.feedback()).toBeUndefined();
+    t.show({ status: "working" });
+    resolve({ sent: true });
+    await t.settle();
+    expect(t.feedback()).toBe("Sent.");
   });
 
   it("sends one answer for a double tap", async () => {

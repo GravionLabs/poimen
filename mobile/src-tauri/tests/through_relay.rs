@@ -369,6 +369,13 @@ async fn the_app_pairs_through_the_relay_then_reads_the_machine_and_its_changes(
             if result["terminals"][0]["agent"]["status"] == "blocked")));
 
     calls_reach_the_machine(&app, &running, &mut data, &offer.machine_id, &terminal_id).await;
+
+    // A new loop dials again: the next connection gets the next number, so the views forget
+    // what they learned on the first one (a refused approval).
+    app.start().unwrap();
+    let again = wait_for_machine(&mut changes, &app, |m| m.connection >= 2).await;
+    assert_eq!(again.connection, 2, "the second connection of this run");
+    assert!(matches!(again.status, Status::Connected { .. }));
 }
 
 /// The views' calls through the relay: the server's results and refusals reach the phone as they
