@@ -610,6 +610,10 @@ export class GithubPulls {
    * detail pane across a tab switch; another pull request or closing the pane drops it.
    */
   readonly reviewText = signal("");
+  /** Whether the open compose form holds text. */
+  hasDraft(): boolean {
+    return this.compose() !== null && this.reviewText().trim() !== "";
+  }
   /** The pending merge confirmation (method, delete branch), null while none is open. */
   readonly mergeDraft = signal<MergeDraft | null>(null);
   /** Label names of the repository of the open pull request, for the label picker. */

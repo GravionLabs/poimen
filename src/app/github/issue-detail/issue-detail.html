@@ -1,6 +1,6 @@
 @let h = head();
 @if (h) {
-  <aside class="pane" aria-label="Issue detail" tabindex="-1" data-testid="issue-detail">
+  <aside #pane class="pane" aria-label="Issue detail" tabindex="-1" data-testid="issue-detail">
     <header class="head">
       <div class="title">
         @if (issues.titleDraft() !== null) {
@@ -18,7 +18,7 @@
                 data-testid="title-input"
                 [value]="issues.titleDraft()"
                 (input)="setTitle($any($event.target).value)"
-                (keydown.escape)="issues.cancelTitle()"
+                (keydown.escape)="$event.preventDefault(); issues.cancelTitle()"
             /></hx-field>
             <button
               type="submit"
@@ -395,6 +395,7 @@
                   data-testid="body-input"
                   [value]="issues.bodyDraft()"
                   (input)="setBody($any($event.target).value)"
+                  (keydown.escape)="$event.preventDefault(); pane.focus()"
                 ></textarea>
               </hx-field>
             }
