@@ -498,6 +498,61 @@ describe("IssuesSection", () => {
     expect(shown(add)).toBe("Add label");
   });
 
+  it("asks before closing the marked issues and sends the reason once on confirm", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const issues = TestBed.inject(GithubIssues);
+    const close = vi.spyOn(issues, "bulkClose").mockResolvedValue({ done: [], failed: [] });
+    issues.mark("o/n#1");
+    issues.mark("o/n#2");
+    fixture.detectChanges();
+    const select = el.querySelector("[data-testid=bulk-close]")!;
+    await choose(select, "Close as completed", () => fixture.detectChanges());
+    expect(close).not.toHaveBeenCalled();
+    expect(el.querySelector("[data-testid=close-confirm]")!.textContent).toContain(
+      "Close 2 issues as completed?",
+    );
+    el.querySelector<HTMLButtonElement>(".confirm-close")!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(close.mock.calls).toEqual([["completed"]]);
+    expect(shown(select)).toBe("Close…");
+  });
+
+  it("cancel sends nothing, keeps the selection and shows the placeholder again", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const issues = TestBed.inject(GithubIssues);
+    const close = vi.spyOn(issues, "bulkClose").mockResolvedValue({ done: [], failed: [] });
+    issues.mark("o/n#1");
+    fixture.detectChanges();
+    const select = el.querySelector("[data-testid=bulk-close]")!;
+    await choose(select, "Close as not planned", () => fixture.detectChanges());
+    el.querySelector<HTMLButtonElement>(".cancel")!.click();
+    fixture.detectChanges();
+    expect(close).not.toHaveBeenCalled();
+    expect(el.querySelector("app-dialog-shell")).toBeNull();
+    expect([...issues.marked()]).toEqual(["o/n#1"]);
+    expect(shown(select)).toBe("Close…");
+  });
+
+  it("Escape sends nothing and keeps the selection", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const issues = TestBed.inject(GithubIssues);
+    const close = vi.spyOn(issues, "bulkClose").mockResolvedValue({ done: [], failed: [] });
+    issues.mark("o/n#1");
+    fixture.detectChanges();
+    const select = el.querySelector("[data-testid=bulk-close]")!;
+    await choose(select, "Close as completed", () => fixture.detectChanges());
+    el.querySelector("app-dialog-shell")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(close).not.toHaveBeenCalled();
+    expect([...issues.marked()]).toEqual(["o/n#1"]);
+  });
+
   it("opens issues and pull requests in the browser, GitHub links only", async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
