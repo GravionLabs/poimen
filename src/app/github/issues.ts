@@ -10,9 +10,11 @@ import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
-import { buildTree, filterTree, levelPrefix, type IssueFilter, type IssueNode } from "./issue-tree";
-import { DEFAULT_LEADING_LABELS, LeadingLabels, childLabel, leadingLabel } from "./leading-labels";
+import { buildTree, filterTree, type IssueFilter, type IssueNode } from "./issue-tree";
+import { LeadingLabels } from "./leading-labels";
+import { formReady, newIssueForm, type IssueForm } from "./new-issue";
 export * from "./issue-tree";
+export * from "./new-issue";
 
 export { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import {
@@ -55,46 +57,6 @@ type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
 export type StateFilter = "open" | "closed";
-
-/** The form for a new issue (#341): level label and title prefix follow the parent, both editable. */
-export interface IssueForm {
-  repo: string;
-  root: string;
-  parent: { number: number; title: string } | null;
-  title: string;
-  body: string;
-  labels: string[];
-  milestone: string | null;
-  /** `body` shown rendered. */
-  previewing: boolean;
-}
-
-/** A blank form, or one for a sub-issue of `parent` with the leading label after the parent's. */
-export function newIssueForm(
-  repo: string,
-  root: string,
-  parent: Pick<Issue, "number" | "title" | "labels"> | null,
-  leading = DEFAULT_LEADING_LABELS,
-): IssueForm {
-  const level = parent
-    ? childLabel(leadingLabel(parent.labels, leading)?.name ?? null, leading)
-    : null;
-  return {
-    repo,
-    root,
-    parent: parent ? { number: parent.number, title: parent.title } : null,
-    title: levelPrefix(level),
-    body: "",
-    labels: level ? [level] : [],
-    milestone: null,
-    previewing: false,
-  };
-}
-
-/** Whether the form can be sent: a title beyond the bare prefix. */
-export function formReady(form: Pick<IssueForm, "title">): boolean {
-  return form.title.replace(/^\s*\[[^\]]*\]/, "").trim() !== "";
-}
 
 /**
  * Issues that can become the parent of `number`: not itself, not its current parent, not one of
@@ -661,6 +623,16 @@ export class GithubIssues {
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
+  /** Whether a title or description edit differs from what it started from. */
+  hasDraft(): boolean {
+    const title = this.titleDraft();
+    const body = this.bodyDraft();
+    return (
+      (title !== null && title !== this._detail()?.title) ||
+      (body !== null && body !== this.bodyBase)
+    );
+  }
+
   private resetEdit(): void {
     this.titleDraft.set(null);
     this.bodyDraft.set(null);
@@ -812,9 +784,11 @@ export class GithubIssues {
     await this.load(true);
     if (this._detailKey() === key) {
       const draft = { title: this.titleDraft(), body: this.bodyDraft() };
-      await this.openDetail(repo, number);
+      const reload = this.openDetail(repo, number);
+      // Before the answer arrives: `openDetail` drops the drafts, and Escape must still see them.
       this.titleDraft.set(draft.title);
       this.bodyDraft.set(draft.body);
+      await reload;
     }
     return true;
   }
