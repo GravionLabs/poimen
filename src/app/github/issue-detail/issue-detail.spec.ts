@@ -684,3 +684,39 @@ describe("issue detail editing", () => {
     expect(q(el, "[data-testid=parent-picker]")).toBeNull();
   });
 });
+
+describe("links of remote images", () => {
+  const SHOT = "https://images.example.com/shot.png";
+  const BODY = `![shot](${SHOT})\n\n[elsewhere](https://images.example.com/page)`;
+
+  const click = (el: HTMLElement, sel: string) => {
+    for (const link of el.querySelectorAll<HTMLElement>(`${sel} a`)) link.click();
+  };
+
+  it("opens the image of a body in the browser, other hosts' links still not", async () => {
+    const fixture = await render(() => ({ ...DETAIL, body: BODY }));
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, '.row[data-number="1"]')!.click();
+    await settle(fixture);
+
+    click(el, "[data-testid=detail-body]");
+
+    expect(opener.openUrl.mock.calls).toEqual([[SHOT]]);
+  });
+
+  it("opens the image of the new issue preview in the browser, not inside the app", async () => {
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const issues = TestBed.inject(GithubIssues);
+    issues.openForm("o/n");
+    issues.patchForm({ body: BODY, previewing: true });
+    await settle(fixture);
+    const link = q(el, "[data-testid=form-preview-body] .remote-image a")!;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+
+    link.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(opener.openUrl.mock.calls).toEqual([[SHOT]]);
+  });
+});

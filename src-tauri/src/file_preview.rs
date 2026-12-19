@@ -487,14 +487,12 @@ mod tests {
     fn the_content_security_policy_lets_blob_images_load() {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let csp = &config["app"]["security"]["csp"];
-        // No policy, or one that names `blob:` for images.
+        let images = &config["app"]["security"]["csp"]["img-src"];
         assert!(
-            csp.is_null()
-                || csp.as_str().is_some_and(|policy| policy
-                    .split(';')
-                    .any(|rule| rule.trim().starts_with("img-src") && rule.contains("blob:"))),
-            "{csp}"
+            images
+                .as_str()
+                .is_some_and(|sources| sources.split(' ').any(|source| source == "blob:")),
+            "{images}"
         );
     }
 
