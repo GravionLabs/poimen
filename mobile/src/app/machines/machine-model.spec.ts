@@ -23,6 +23,29 @@ const terminal = (id: string, space: string, agent?: Terminal["agent"]): Termina
 });
 
 describe("apply", () => {
+  it("keeps the question of the list while the agent stays blocked, drops it once it moves on", () => {
+    const question = {
+      id: "q-1",
+      kind: "question" as const,
+      text: "Which color?",
+      choices: ["Red", "Blue"],
+      asked_at: 1,
+    };
+    let snapshot = apply(
+      apply(EMPTY, answer("space.list", { spaces: [] })),
+      answer("terminal.list", {
+        terminals: [terminal("t1", "s1", { status: "blocked", question })],
+      }),
+    );
+    // A blocked status carries no question: the one of the list stays.
+    snapshot = apply(snapshot, status({ terminal_id: "t1", status: "blocked", message: "Hm" }));
+    expect(snapshot.terminals![0].agent?.question).toEqual(question);
+    snapshot = apply(snapshot, status({ terminal_id: "t1", status: "working" }));
+    expect(snapshot.terminals![0].agent?.question).toBeUndefined();
+    snapshot = apply(snapshot, status({ terminal_id: "t1", status: "blocked" }));
+    expect(snapshot.terminals![0].agent?.question).toBeUndefined();
+  });
+
   it("replaces each list with its answer and changes one agent with a status event", () => {
     let snapshot = apply(EMPTY, answer("space.list", { spaces: [{ id: "s1", name: "api" }] }));
     expect(snapshot).toEqual({ spaces: [{ id: "s1", name: "api" }], terminals: null });

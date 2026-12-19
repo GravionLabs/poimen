@@ -13,11 +13,13 @@ pub mod replay;
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use tauri::{Emitter, Manager, State};
 
 use crate::app::{App, MachineData, MachineView, PairOutcome, PairStarted};
 use crate::keystore::MemoryKeyStore;
 use crate::link::Timing;
+use crate::machine_conn::CallError;
 
 /// The event the views listen to: the machines or their connections changed.
 const MACHINES_CHANGED: &str = "machines-changed";
@@ -46,6 +48,31 @@ async fn pair_start(
 #[tauri::command]
 async fn pair_wait(app: State<'_, Arc<App>>, offer_id: String) -> Result<PairOutcome, String> {
     app.inner().pair_wait(&offer_id).await
+}
+
+/// Prompts the agent of a terminal on a machine; rejects with the `CallError` of the machine or
+/// the core.
+#[tauri::command]
+async fn agent_prompt(
+    app: State<'_, Arc<App>>,
+    machine_id: String,
+    terminal_id: String,
+    text: String,
+) -> Result<Value, CallError> {
+    app.agent_prompt(&machine_id, &terminal_id, &text).await
+}
+
+/// Answers the open question of an agent with one of its choices.
+#[tauri::command]
+async fn agent_answer(
+    app: State<'_, Arc<App>>,
+    machine_id: String,
+    terminal_id: String,
+    question_id: String,
+    choice: String,
+) -> Result<Value, CallError> {
+    app.agent_answer(&machine_id, &terminal_id, &question_id, &choice)
+        .await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -82,7 +109,9 @@ pub fn run() {
             list_machines,
             machine_data,
             pair_start,
-            pair_wait
+            pair_wait,
+            agent_prompt,
+            agent_answer
         ])
         .run(tauri::generate_context!())
         .expect("error while running the poimen phone app");
