@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  computed,
+  inject,
+  signal,
+} from "@angular/core";
 import { AgentRuns } from "./agent-runs";
 import { AgentActions, issueTarget } from "./agent-actions";
 import {
@@ -24,6 +31,7 @@ import {
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { Icon } from "../ui/icon/icon";
 import { selectOptions } from "../ui/select/select-options";
+import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 
 /** The "Issues" section of the GitHub tab: the issue tree per repository with linked pull requests. */
 @Component({
@@ -41,6 +49,7 @@ import { selectOptions } from "../ui/select/select-options";
     HxProgressBar,
     HxTooltip,
     Icon,
+    DialogShell,
   ],
   styleUrl: "./issues-section.css",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +86,9 @@ export class IssuesSection {
     { label: "Close as completed", value: "completed" },
     { label: "Close as not planned", value: "not_planned" },
   ];
+  /** The reason of a bulk close waiting for the confirmation; nothing is sent before it. */
+  protected readonly pendingClose = signal<"completed" | "not_planned" | null>(null);
+  protected readonly closeText = { completed: "completed", not_planned: "not planned" };
   protected readonly labelChips = labelChips;
   protected readonly progress = issueProgress;
   protected readonly checkBadges = checkBadges;
@@ -113,8 +125,15 @@ export class IssuesSection {
     if (name) await this.issues.bulkEdit({ removeLabels: [name] });
   }
 
-  protected async bulkClose(reason: string | null): Promise<void> {
-    if (reason === "completed" || reason === "not_planned") await this.issues.bulkClose(reason);
+  /** A picked reason asks first; Confirm sends it, Cancel or Escape leaves the selection as it is. */
+  protected bulkClose(reason: string | null): void {
+    if (reason === "completed" || reason === "not_planned") this.pendingClose.set(reason);
+  }
+
+  protected async confirmBulkClose(): Promise<void> {
+    const reason = this.pendingClose();
+    this.pendingClose.set(null);
+    if (reason) await this.issues.bulkClose(reason);
   }
 
   constructor() {
