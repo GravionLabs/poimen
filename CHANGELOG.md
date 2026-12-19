@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.78.1] — 2026-12-19
+
+### Bug Fixes
+- **tabs**: The tab of a pane that another client closed stays open with "Stream closed" (#2315) (#2355)
+
+
 ## [0.78.0] — 2026-12-19
 
 ### Bug Fixes
@@ -28,6 +34,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **tabs**: Alt+Arrow moves the pane focus in a split tab instead of the cursor by word (#2307) (#2353)
 - **server**: Lock order cycle between awake, inner and subscribers can deadlock the server (#2297) (#2354)
 - **commit-message**: Generate commit message fails on Windows with a harness installed through npm (#2318) (#2351)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.78.0 [skip ci]
 
 
 ### Features
