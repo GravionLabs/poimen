@@ -483,18 +483,6 @@ export const RUN = {
   ],
 };
 
-export const MACHINE_CHECK = {
-  version: "0.31.0",
-  protocol: 1,
-  checks: [
-    { id: "ssh", status: "ok", detail: "connected as demo", fix: null },
-    { id: "poimen-server", status: "ok", detail: "0.31.0", fix: null },
-    { id: "git", status: "ok", detail: "2.47.1", fix: null },
-    { id: "gh", status: "warning", detail: "not signed in", fix: "gh auth login" },
-    { id: "claude", status: "ok", detail: "2.1.0", fix: null },
-  ],
-};
-
 const gh = (n: number, title: string, labels: string[], over: Record<string, unknown> = {}) => ({
   number: n,
   title,

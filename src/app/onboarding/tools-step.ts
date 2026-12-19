@@ -38,16 +38,27 @@ export function toolRows(checks: readonly MachineCheckItem[]): ToolRow[] {
     if (!check) {
       return { id, label, state: "not checked", severity: "secondary", detail: null, fix: null };
     }
-    const ok = check.status === "ok";
+    const { state, severity } = stateOf(id, check.status);
     return {
       id,
       label,
-      state: ok ? "✓ ok" : "! missing",
-      severity: ok ? "success" : "warn",
-      detail: ok ? null : check.detail,
-      fix: ok ? null : check.fix,
+      state,
+      severity,
+      detail: check.status === "ok" ? null : check.detail,
+      fix: check.status === "ok" ? null : check.fix,
     };
   });
+}
+
+/** The state word of a check: a login is not signed in, a warning is optional, only a tool is missing. */
+function stateOf(
+  id: string,
+  status: MachineCheckItem["status"],
+): Pick<ToolRow, "state" | "severity"> {
+  if (status === "ok") return { state: "✓ ok", severity: "success" };
+  if (status === "warning") return { state: "! optional", severity: "secondary" };
+  if (id === "gh_auth") return { state: "! not signed in", severity: "warn" };
+  return { state: "✕ missing", severity: "warn" };
 }
 
 /** Setup step `tools`: what this computer has for tasks. Writes nothing. */
