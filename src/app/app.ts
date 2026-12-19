@@ -515,8 +515,8 @@ export class App {
   }
 
   /**
-   * Keyboard shortcuts (editable in the settings file). A focused terminal only yields the ones
-   * that use Cmd; the rest of its keys belong to the program in the pane.
+   * Keyboard shortcuts (editable in the settings file). A focused terminal yields only some
+   * (`matchShortcut`); the rest of its keys belong to the program in the pane.
    */
   @HostListener("window:keydown", ["$event"])
   protected onKey(event: KeyboardEvent): void {
