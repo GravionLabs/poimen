@@ -43,6 +43,7 @@ import { TokenTotalsService } from "./core/token-totals";
 import { Sounds, soundChanges } from "./core/sounds";
 import { Notifications } from "./notifications/notifications";
 import { SpacesStore } from "./core/spaces-store";
+import { closedTabsNotice, followVanishedPanes } from "./core/vanished-panes";
 import { openAtFor } from "./core/tab-place";
 import { SettingsStore, type ThemeSetting } from "./core/settings";
 import { TerminalColorSync } from "./core/terminal-colors";
@@ -466,6 +467,7 @@ export class App {
     void this.userSchemes.start();
     void this.machines.start();
     this.schedules.follow(this.store, destroyRef);
+    followVanishedPanes((message) => this.spaceActions.notify(message));
     void this.store.start().then(() => this.dropMissing());
     void this.remoteSpaces.start();
     void seedSpaceDefaults(this.bridge, this.ui);
@@ -488,12 +490,7 @@ export class App {
     const alive = new Set(this.store.panes().keys());
     for (const id of this.editor.openIds()) if (splitId(id).machine) alive.add(id);
     const gone = this.editor.prune(alive);
-    if (gone.length === 0) return;
-    this.spaceActions.notify(
-      gone.length === 1
-        ? "1 tab was closed because its pane no longer exists."
-        : `${gone.length} tabs were closed because their panes no longer exist.`,
-    );
+    if (gone.length > 0) this.spaceActions.notify(closedTabsNotice(gone.length));
   }
 
   /** Shortcut of the output panel toggle, for the status bar button. */
