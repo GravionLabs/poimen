@@ -181,6 +181,58 @@ test.describe("sidebar head at a low window", () => {
   });
 });
 
+// The shell gives way in a narrow window (#2309): the panel to its rail, then the sidebar.
+test("the page fits the window from the minimum size up and gives the layout back", async ({
+  page,
+}) => {
+  const errors = await openDemo(page, { spacePanel: { open: true, width: 260 } });
+  await page.setViewportSize({ width: 720, height: 480 });
+  await ready(page);
+  await openClaude(page);
+  const rail = page.locator(".hx-activity-bar-end");
+  const panel = page.locator("app-space-panel");
+  const sidebar = page.locator(".hx-app-shell-sidebar");
+
+  for (const size of [
+    { width: 720, height: 480 },
+    { width: 800, height: 600 },
+    { width: 1024, height: 700 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${size.width}`)
+      .toBeLessThanOrEqual(size.width);
+    const box = (await rail.boundingBox())!;
+    expect(box.x + box.width, `rail at ${size.width}`).toBeLessThanOrEqual(size.width);
+    // The bar settles one density level per render.
+    const bar = page.locator("app-status-bar hx-status-bar");
+    await expect.poll(() => gapProblems(bar.locator(".hx-status-group"), 0)).toEqual([]);
+    await expect
+      .poll(() =>
+        bar.locator("hx-status-item").evaluateAll((items) => {
+          const boxes = items
+            .map((item) => item.getBoundingClientRect())
+            .filter((b) => b.width > 0)
+            .sort((a, b) => a.left - b.left);
+          return boxes.filter(
+            (b, i) => b.right > window.innerWidth || (i > 0 && b.left < boxes[i - 1].right),
+          ).length;
+        }),
+      )
+      .toBe(0);
+  }
+
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(panel).toHaveCount(0);
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(340);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(340);
+  await expectNoFailures(page);
+  expect(errors()).toEqual([]);
+});
+
 for (const size of SIZES) {
   test.describe(`layout invariants at ${size.width}×${size.height}`, () => {
     test.use({ viewport: size });

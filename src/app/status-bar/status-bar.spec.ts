@@ -156,6 +156,13 @@ describe("mode button", () => {
     };
   };
 
+  it("drops the pane id and shortens the versions on the last level", () => {
+    const last = render("control", null, true, null, null, { kind: "idle" }, "stable", false, 4);
+    expect(last.root.textContent).not.toContain("p1");
+    expect(last.root.textContent).toContain("app ?");
+    expect(last.root.textContent).toContain("server ?");
+  });
+
   it("shows version, notes, restart note and Install and restart in the popover", () => {
     const { root } = render("control", null, true, null, null, {
       kind: "available",

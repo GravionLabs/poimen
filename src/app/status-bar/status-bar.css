@@ -17,6 +17,21 @@ hx-status-item {
   flex: none;
 }
 
+/* Only a notice, of any length, gives up width once the levels are used up (#2309). */
+hx-status-item:is(.notice, .server-notice) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+:is(.notice, .server-notice) ::ng-deep .hx-status-control {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+}
+
 .update-details {
   min-width: 260px;
   max-width: min(420px, calc(100vw - 20px));
