@@ -9,7 +9,9 @@ Read before you touch the MCP revisions, tasks or events.
 - A confirmed write runs once: the server hands an answer out once, and a later `tasks/get` never writes again.
 - `tasks/cancel` of a wait answers under a new id while the old id keeps answering, so a client stops polling on the cancel.
 - A group prompt asks per member, so it is never a confirmation task.
-- Each `events/stream` runs on its own thread, so the input of `serve_with` must be `Send + 'static`.
+- Each `events/stream` and long tool call runs on its own thread, so the input of `serve_with` must be `Send + 'static`.
+  Only waits can be cancelled: a write may have happened already, so its answer is always written.
+- The end of the input cancels the waits, so a test or script that pipes one request keeps the input open until the answer (`tests/support/serve_answered.rs`).
 
 ## Decisions
 

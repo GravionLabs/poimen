@@ -3,14 +3,26 @@ import { readFileSync } from "node:fs";
 import { Component, EventEmitter, Input, Output } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { TabTree, Terminal } from "../core/snapshot";
 import type { Mode } from "../core/backend";
+import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TerminalView } from "../terminal-view/terminal-view";
 import { SplitLayout } from "../ui/split-layout/split-layout";
-import { TabLayout, cycleFocus, focusDelta } from "./tab-layout";
+import { TabLayout, cycleFocus } from "./tab-layout";
 
-@Component({ selector: "app-terminal-view", template: "" })
+vi.mock("@tauri-apps/api/core", async () => ({
+  invoke: (await import("../core/tauri.mock")).tauri.invoke,
+}));
+vi.mock("@tauri-apps/api/event", async () => ({
+  listen: (await import("../core/tauri.mock")).tauri.listen,
+}));
+
+@Component({
+  selector: "app-terminal-view",
+  template: '<textarea class="xterm-helper-textarea"></textarea>',
+  host: { "[attr.data-terminal]": "pane.terminal_id" },
+})
 class TerminalViewStub {
   @Input() pane!: Terminal;
   @Input() wanted: Mode = "observe";
@@ -51,7 +63,11 @@ beforeAll(() => {
   });
 });
 
-function setup(root: TabTree = tree, focused: string | null = "t1") {
+function setup(
+  root: TabTree = tree,
+  focused: string | null = "t1",
+  shortcuts: Record<string, string> = {},
+) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({});
   TestBed.overrideComponent(SplitLayout, {
@@ -71,6 +87,10 @@ function setup(root: TabTree = tree, focused: string | null = "t1") {
   TestBed.overrideComponent(TabLayout, {
     remove: { imports: [TerminalView] },
     add: { imports: [TerminalViewStub] },
+  });
+  TestBed.inject(SettingsStore)["_settings"].set({
+    ...DEFAULT_SETTINGS,
+    shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...shortcuts },
   });
   const fixture = TestBed.createComponent(TabLayout);
   const c = fixture.componentInstance;
@@ -136,7 +156,7 @@ describe("TabLayout", () => {
     const { fixture } = setup(tree, "t2");
     const told = () =>
       fixture.debugElement
-        .queryAll((d) => d.componentInstance instanceof TerminalViewStub)
+        .queryAll((d) => d.name === "app-terminal-view")
         .map((d) => d.componentInstance as TerminalViewStub)
         .filter((v) => v.takesFocus)
         .map((v) => v.pane.terminal_id);
@@ -176,25 +196,45 @@ describe("TabLayout", () => {
     expect(log.focus).toEqual(["t2"]);
   });
 
-  it("moves focus with Alt+arrows in tree order, wrapping, and keeps the key from the terminal", () => {
+  // The platform is not macOS in jsdom: `CmdOrCtrl` is Ctrl.
+  const press = (el: HTMLElement, key: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    el.querySelector('[data-terminal="t3"]')!.dispatchEvent(event);
+    return event;
+  };
+  const chord = { ctrlKey: true, altKey: true };
+
+  it("leaves Alt+arrows to the focused field or program", () => {
     const { el, log } = setup(tree, "t3");
-    const key = (k: string, extra: KeyboardEventInit = {}) => {
-      const event = new KeyboardEvent("keydown", {
-        key: k,
-        altKey: true,
-        bubbles: true,
-        cancelable: true,
-        ...extra,
-      });
-      el.querySelector('[data-terminal="t3"]')!.dispatchEvent(event);
-      return event;
-    };
-    expect(key("ArrowRight").defaultPrevented).toBe(true);
-    expect(log.focus).toEqual(["t1"]);
-    key("ArrowLeft");
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+      expect(press(el, key, { altKey: true }).defaultPrevented).toBe(false);
+    }
+    expect(log.focus).toEqual([]);
+  });
+
+  it("moves focus with Ctrl+Alt+Down and Up in tree order, wrapping, and keeps the key", () => {
+    const { el, log } = setup(tree, "t3");
+    expect(press(el, "ArrowDown", chord).defaultPrevented).toBe(true);
+    expect(press(el, "ArrowUp", chord).defaultPrevented).toBe(true);
     expect(log.focus).toEqual(["t1", "t2"]);
-    expect(key("ArrowLeft", { ctrlKey: true }).defaultPrevented).toBe(false);
-    expect(log.focus).toHaveLength(2);
+  });
+
+  it("puts the keyboard focus into the terminal of the pane it moves to", () => {
+    vi.useFakeTimers();
+    const { el } = setup(tree, "t3");
+    press(el, "ArrowDown", chord);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    const view = el.ownerDocument.activeElement?.closest("app-terminal-view");
+    expect(view?.getAttribute("data-terminal")).toBe("t1");
+  });
+
+  it("moves focus with a rebound key", () => {
+    const { el, log } = setup(tree, "t3", { focusNextPane: "CmdOrCtrl+Shift+Y" });
+    press(el, "Y", { ctrlKey: true, shiftKey: true });
+    expect(log.focus).toEqual(["t1"]);
+    expect(press(el, "ArrowDown", chord).defaultPrevented).toBe(false);
+    expect(log.focus).toEqual(["t1"]);
   });
 
   it("offers split right, split down and close pane in the context menu of a leaf", () => {
@@ -279,22 +319,5 @@ describe("cycleFocus", () => {
     expect(cycleFocus(["a", "b"], "zz", -1)).toBe("a");
     expect(cycleFocus(["a", "b"], null, 1)).toBe("a");
     expect(cycleFocus([], "a", 1)).toBeNull();
-  });
-});
-
-describe("focusDelta", () => {
-  const e = (key: string, over = {}) => ({
-    key,
-    altKey: true,
-    ctrlKey: false,
-    metaKey: false,
-    ...over,
-  });
-  it("maps Alt+arrows and ignores everything else", () => {
-    expect(focusDelta(e("ArrowRight"))).toBe(1);
-    expect(focusDelta(e("ArrowUp"))).toBe(-1);
-    expect(focusDelta(e("ArrowRight", { altKey: false }))).toBeNull();
-    expect(focusDelta(e("a"))).toBeNull();
-    expect(focusDelta(e("ArrowLeft", { metaKey: true }))).toBeNull();
   });
 });

@@ -180,7 +180,7 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
     }
     let mut args = task.arguments.clone();
     args["timeout_s"] = json!(0);
-    let outcome = call(client, env, &task.tool, &args);
+    let outcome = call(client, env, &task.tool, &args, &super::NEVER);
     let (value, fired) = match outcome {
         Ok(v) => {
             let timed_out = v.get("timed_out").and_then(Value::as_bool).unwrap_or(false);

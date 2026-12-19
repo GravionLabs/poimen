@@ -5,20 +5,22 @@
 
 use super::run_files::{self, Attribution};
 use super::runs::{only_keys, optional_text, unknown_run};
-use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error};
+use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error, status_of};
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
+use poimen_client::agent::{CANCEL_TICK, Watched};
 use poimen_client::protocol::{AgentStatus, Event};
 use poimen_core::agent_events::{self, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 pub(super) fn tool() -> Value {
     json!({
         "name": "wait_any",
-        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a closed or exited terminal, also one closed before the wait started, which has a `note`), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
+        "description": "Waits on several targets at once and returns at the first that needs you: an agent of `terminals` that is done, blocked, in error or gone (a closed or exited terminal, also one closed before the wait started, which has a `note`; a terminal started with a command, such as a scripted run from start_shell, that reports no agent status fires only when its process exits, with the `exit_code`, and is `running` until then), or a run of `runs` that is finished or needs you. A run is found by its id among the runs of all repositories; its `repository` is optional. Returns the target that fired with its status, the notification text when blocked, the `report_done` report when there is one, and the state of the other targets. A target already in such a state returns at once. Prefer it over `wait_agent` when you wait on more than one terminal or run (for example one scripted run per repository); use `wait_agent` for a single terminal. A read tool: any space, no confirmation. Uses events, never polls the server.",
         "inputSchema": {"type": "object", "properties": {
             "terminals": {"type": "array", "items": {"type": "string"}, "description": "Terminal ids."},
             "runs": {"type": "array", "items": {"type": "object", "properties": {
@@ -41,6 +43,11 @@ struct TerminalTarget {
     id: String,
     status: AgentStatus,
     message: Option<String>,
+    /// Started with a command: without an agent status it is waited for until it exits.
+    from_command: bool,
+    /// The command runs and reports no agent status.
+    running: bool,
+    exit_code: Option<u32>,
     /// The server listed no terminal with this id when the wait started.
     unlisted: bool,
 }
@@ -163,8 +170,16 @@ fn is_final(status: AgentStatus) -> bool {
 }
 
 impl TerminalTarget {
+    /// The terminal closed or its process exited.
+    fn end(&mut self, exit_code: Option<u32>) {
+        self.status = AgentStatus::Gone;
+        self.message = None;
+        self.running = false;
+        self.exit_code = exit_code.or(self.exit_code);
+    }
+
     fn json(&self) -> Value {
-        let status = serde_json::to_value(self.status).unwrap_or_default();
+        let status = status_of(self.status, self.running);
         let mut v = json!({"type": "terminal", "terminal": self.id, "status": status});
         if let (Some(m), Some(o)) = (
             self.message
@@ -173,6 +188,9 @@ impl TerminalTarget {
             v.as_object_mut(),
         ) {
             o.insert("message".into(), json!(m));
+        }
+        if let (Some(code), Some(o)) = (self.exit_code, v.as_object_mut()) {
+            o.insert("exit_code".into(), json!(code));
         }
         if let Some(o) = v.as_object_mut().filter(|_| self.unlisted) {
             o.insert(
@@ -292,8 +310,13 @@ pub(super) fn watch_dirs(
     Ok(Some(w))
 }
 
-/// `wait_any {terminals?, runs?, timeout_s?}`.
-pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+/// `wait_any {terminals?, runs?, timeout_s?}`. A set `cancel` ends it with an error.
+pub(super) fn wait_any(
+    client: &Client,
+    env: &Env,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Result<Value, Fail> {
     only_keys(args, &["terminals", "runs", "timeout_s"])?;
     let mut ids = string_list(args, "terminals")?;
     let mut seen = std::collections::HashSet::new();
@@ -312,6 +335,9 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         .min(WAIT_MAX_S);
     let deadline = Instant::now() + Duration::from_secs_f64(seconds);
 
+    // Ends the subscription, and with it the reader thread, however the wait returns. Declared
+    // before the channel, so the receiver is gone first.
+    let _subscription;
     // Subscribe and watch first, read the state after.
     let (tx, rx) = mpsc::channel();
     let shared = env.events_dir.as_deref();
@@ -328,11 +354,13 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         }
     }
     let mut terminals: Vec<TerminalTarget> = Vec::new();
-    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 drops
-    // it, so no thread or socket outlives the call (#1301).
+    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 starts
+    // none (#1301).
     let mut pending = None;
     if !ids.is_empty() {
-        pending = Some((client.subscribe().map_err(server_error)?, tx.clone()));
+        let stream = client.subscribe().map_err(server_error)?;
+        _subscription = stream.close_on_drop();
+        pending = Some((stream, tx.clone()));
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -341,11 +369,14 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
             if t.is_none() && !is_terminal_id(id) {
                 return Err(Fail::Tool(format!("terminal {id} not found")));
             }
-            let agent = t.and_then(|t| t.agent.as_ref());
+            let seen = t.map(Watched::of_command_terminal);
             terminals.push(TerminalTarget {
                 id: id.clone(),
-                status: agent.map_or(AgentStatus::Gone, |a| a.status),
-                message: agent.and_then(|a| a.message.clone()),
+                status: seen.as_ref().map_or(AgentStatus::Gone, |s| s.status),
+                from_command: t.is_some_and(|t| t.from_command),
+                running: seen.as_ref().is_some_and(|s| s.running),
+                exit_code: seen.as_ref().and_then(|s| s.exit_code),
+                message: seen.and_then(|s| s.message),
                 unlisted: t.is_none(),
             });
         }
@@ -358,7 +389,7 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         }
         let hit = terminals
             .iter()
-            .position(|t| is_final(t.status))
+            .position(|t| !t.running && is_final(t.status))
             .map(|i| (true, i))
             .or_else(|| {
                 runs.iter()
@@ -380,7 +411,16 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
                 }
             });
         }
-        let msg = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        let msg = loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Fail::Tool("the wait was cancelled".into()));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(left.min(CANCEL_TICK)) {
+                Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => {}
+                msg => break msg,
+            }
+        };
         match msg {
             Ok(Msg::Files) => {}
             Ok(Msg::Event(result)) => match *result {
@@ -395,13 +435,21 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
                         if let Some(t) = terminals.iter_mut().find(|t| t.id == terminal_id) {
                             t.status = status;
                             t.message = message;
+                            // The agent ended, its command may still run.
+                            t.running = t.from_command && status == AgentStatus::Gone;
                         }
                     }
-                    Event::TerminalClosed { terminal_id, .. }
-                    | Event::TerminalExited { terminal_id, .. } => {
+                    Event::TerminalClosed { terminal_id, .. } => {
                         if let Some(t) = terminals.iter_mut().find(|t| t.id == terminal_id) {
-                            t.status = AgentStatus::Gone;
-                            t.message = None;
+                            t.end(None);
+                        }
+                    }
+                    Event::TerminalExited {
+                        terminal_id,
+                        exit_code,
+                    } => {
+                        if let Some(t) = terminals.iter_mut().find(|t| t.id == terminal_id) {
+                            t.end(exit_code);
                         }
                     }
                     _ => {}

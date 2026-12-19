@@ -10,7 +10,8 @@
 
 use std::io;
 use std::process::{Child, Stdio};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,14 @@ use crate::{Server, Shared, lock, now_millis};
 pub(crate) const RELEASE_AFTER: Duration = Duration::from_secs(60);
 /// How often the run files are read again.
 const RUNS_CHECK: Duration = Duration::from_secs(30);
+/// The keep-awake state of the server.
+#[derive(Default)]
+pub(crate) struct KeepAwake {
+    state: Mutex<Awake>,
+    /// Mirror of [`Awake::held`], written under `state`: read by those that must not wait for it.
+    held: AtomicBool,
+}
+
 /// What the server holds and what it decided last.
 #[derive(Default)]
 pub(crate) struct Awake {
@@ -59,6 +68,11 @@ impl Awake {
 
     pub(crate) fn set_command(&mut self, command: Vec<String>) {
         self.command = Some(command);
+    }
+
+    /// The look at the run files taken at `at`.
+    fn saw_run(&mut self, at: Instant, running: bool) {
+        self.runs = Some((at, running));
     }
 }
 
@@ -141,14 +155,14 @@ impl Shared {
             return running;
         }
         let running = self.any_run_running();
-        awake.runs = Some((now, running));
+        awake.saw_run(now, running);
         running
     }
 
     /// One pass at `now_ms`: takes, keeps or releases the hold.
     pub(crate) fn awake_sweep(&self, now_ms: u64) {
         let wanted = self.keep_awake_wanted();
-        let mut awake = lock(&self.awake);
+        let mut awake = lock(&self.awake.state);
         let was = awake.held();
         if !wanted {
             awake.release();
@@ -184,15 +198,12 @@ impl Shared {
             }
         }
         let now = awake.held();
+        // Before the publish, so a subscription listed after it reads the new state.
+        self.awake.held.store(now, Ordering::SeqCst);
         drop(awake);
         if now != was {
             self.publish(Event::ServerAwakeChanged { awake: now });
         }
-    }
-
-    /// Whether the machine is held now.
-    pub(crate) fn awake_held(&self) -> bool {
-        lock(&self.awake).held()
     }
 }
 
@@ -207,7 +218,7 @@ impl Server {
     /// Holds the machine awake with this command line (it must wait on its standard input)
     /// instead of the platform's; for tests.
     pub fn set_awake_command(&self, command: Vec<String>) {
-        lock(&self.shared.awake).set_command(command);
+        lock(&self.shared.awake.state).set_command(command);
     }
 }
 
@@ -225,17 +236,24 @@ pub(crate) fn spawn_sweeper(shared: &Arc<Shared>) {
 impl Shared {
     /// Tells a new subscription whether the machine is held, so a client that missed a change
     /// while its stream was down learns the current state.
-    /// Called under the `subscribers` lock, so no change falls between it and the listing. Only
-    /// a declared client (one that knows the event) gets it.
+    /// Only a declared client (one that knows the event) gets it.
+    ///
+    /// Called under the `subscribers` lock: a change stored after the read here is published once
+    /// the subscriber is listed (at most twice the same state, never a missed one). Takes no
+    /// lock: the order is `awake`, `inner`, `subscribers` (and `runs` before `subscribers`).
     pub(crate) fn announce_awake(&self, tx: &Sender<Event>, declared: bool) {
         if !declared {
             return;
         }
         let _ = tx.send(Event::ServerAwakeChanged {
-            awake: self.awake_held(),
+            awake: self.awake.held.load(Ordering::SeqCst),
         });
     }
 }
+
+#[cfg(test)]
+#[path = "awake_tests.rs"]
+mod lock_tests;
 
 #[cfg(all(test, unix))]
 mod tests {

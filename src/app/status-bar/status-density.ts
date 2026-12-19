@@ -2,13 +2,14 @@
  * How the status bar gives way on a narrow window (#1034). The level only goes up in this order:
  * 1. the Claude limits show one percentage instead of every window,
  * 2. the Runs summary shows the mark and the count only,
- * 3. further low-priority items (Output button, mode, awake) show the icon only.
+ * 3. further low-priority items (Output button, mode, awake) show the icon only,
+ * 4. the pane id and the terminal size go, and the versions lose the product name (#2309).
  * "N waiting" and the connection are never shortened at any level. Everything shortened keeps its
  * full text in the tooltip.
  */
-export type DensityLevel = 0 | 1 | 2 | 3;
+export type DensityLevel = 0 | 1 | 2 | 3 | 4;
 
-export const MAX_DENSITY: DensityLevel = 3;
+export const MAX_DENSITY: DensityLevel = 4;
 
 /** What a level shortens. */
 export interface Density {
@@ -18,10 +19,17 @@ export interface Density {
   runsShort: boolean;
   /** Icon only for the low-priority items. */
   iconOnly: boolean;
+  /** No pane id and size, short version labels. */
+  compact: boolean;
 }
 
 export function densityFlags(level: DensityLevel): Density {
-  return { limitsShort: level >= 1, runsShort: level >= 2, iconOnly: level >= 3 };
+  return {
+    limitsShort: level >= 1,
+    runsShort: level >= 2,
+    iconOnly: level >= 3,
+    compact: level >= 4,
+  };
 }
 
 /** The widths (px) the bar needed at each level, as far as they were measured. */

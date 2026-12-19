@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject } from "@angular/core";
+import { TauriBridge } from "../../core/tauri";
 import { UiState } from "../../core/ui-state";
 import { AgentRuns } from "../agent-runs";
 import { AgentActions, issueTarget, type ActionTarget } from "../agent-actions";
@@ -11,7 +12,7 @@ import {
   type ClosingPr,
 } from "../issues";
 import { leadingLabel, type LabelMark } from "../leading-labels";
-import { renderMarkdown } from "../markdown";
+import { remoteImageHref, renderMarkdown } from "../markdown";
 import { GithubPulls, errorText, isGithubUrl } from "../pulls";
 import { IssueTasks } from "../issue-task";
 import { HxButton, HxSelectButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
@@ -38,6 +39,7 @@ export class IssueDetailPane {
   protected readonly issues = inject(GithubIssues);
   private readonly pulls = inject(GithubPulls);
   private readonly ui = inject(UiState);
+  private readonly bridge = inject(TauriBridge);
   protected readonly isGithubUrl = isGithubUrl;
   protected readonly body = computed(() => renderMarkdown(this.issues.detail()?.body ?? ""));
   protected readonly canEdit = canEditIssue;
@@ -125,7 +127,9 @@ export class IssueDetailPane {
     const link = target.closest<HTMLAnchorElement>(".markdown a");
     if (!link) return;
     event.preventDefault();
-    void this.issues.openUrl(link.getAttribute("href") ?? "");
+    const image = remoteImageHref(link);
+    if (image) void this.bridge.openUrl(image);
+    else void this.issues.openUrl(link.getAttribute("href") ?? "");
   }
 
   protected setTitle(value: string): void {

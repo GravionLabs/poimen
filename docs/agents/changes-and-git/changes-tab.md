@@ -4,8 +4,8 @@ Read before you touch the change list, the diff view, its modes or how a diff is
 
 ## List and diff
 
-- The base is `origin/release/next`, else `origin/HEAD`, else `HEAD`, and reading it never fetches.
-  `git::base_ref` shares this with the worktree code.
+- The base of the diff (`changes_stack`) never fetches.
+  Worktree creation and the deliver loop keep `git::base_ref` (`release/next` first) on purpose: the fewest-commits rule is only for a branch that already exists.
 - The size limits for "Load diff" and for never offering a file are checked on the numstat counts and the file size before any content is read.
 - The list is read on open, on refresh and when an agent inside the directory turns `done`; it never polls.
 - The CodeMirror packages are pinned exactly and imported only by the diff and editor files, which load through `@defer`, so they stay out of the initial bundle.

@@ -1,0 +1,47 @@
+import { Injectable, signal, type WritableSignal } from "@angular/core";
+import type { SectionId } from "./change-sections";
+import type { ChangesScope, FileClass } from "./changes";
+
+/** What the user chose or typed in the Changes tab of one directory. */
+export interface ChangesDraft {
+  readonly scope: WritableSignal<ChangesScope>;
+  readonly commitMessage: WritableSignal<string>;
+  readonly selected: WritableSignal<string | null>;
+  /** The files picked with Shift-click (empty: only the opened file counts). */
+  readonly picked: WritableSignal<ReadonlySet<string>>;
+  /** The row a Shift-click extends from. */
+  readonly anchor: WritableSignal<string | null>;
+  /** The class the file list is limited to (null: all). */
+  readonly classFilter: WritableSignal<FileClass | null>;
+  /** The sections of the uncommitted scope that are collapsed. */
+  readonly collapsed: WritableSignal<ReadonlySet<SectionId>>;
+}
+
+export function emptyDraft(): ChangesDraft {
+  return {
+    scope: signal<ChangesScope>("base"),
+    commitMessage: signal(""),
+    selected: signal<string | null>(null),
+    picked: signal<ReadonlySet<string>>(new Set()),
+    anchor: signal<string | null>(null),
+    classFilter: signal<FileClass | null>(null),
+    collapsed: signal<ReadonlySet<SectionId>>(new Set()),
+  };
+}
+
+/**
+ * The drafts of the Changes tabs by directory, in memory for the app session. A tab's view is
+ * destroyed on a tab switch; its `Changes` works directly on the signals kept here, so there is
+ * nothing to save or restore, and a commit that ends after the switch clears the message the next
+ * view shows.
+ */
+@Injectable({ providedIn: "root" })
+export class ChangesDrafts {
+  private readonly byDir = new Map<string, ChangesDraft>();
+
+  for(dir: string): ChangesDraft {
+    let draft = this.byDir.get(dir);
+    if (!draft) this.byDir.set(dir, (draft = emptyDraft()));
+    return draft;
+  }
+}

@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DEFAULT_LEADING_LABELS } from "../../app/github/leading-labels";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
+import { MACHINE_CHECK } from "./machine-check";
 import {
   BRANCH_PULL,
   PULL_CHECKS,
@@ -25,7 +26,6 @@ import {
   DEVICES,
   MACHINES,
   PAIR_OFFER,
-  MACHINE_CHECK,
   MACHINE_SNAPSHOT,
   RUN,
   REPOS,
@@ -125,6 +125,18 @@ export function createPoimenDemo(): DemoBackend {
     sandbox_checks: [
       { id: "sandbox-srt", ok: true, detail: "version 0.0.83, installed by poimen" },
       { id: "sandbox-bwrap", ok: true, detail: "version 0.11.1" },
+      { id: "sandbox-socat", ok: true, detail: "found on the login-shell PATH" },
+      {
+        id: "sandbox-rg",
+        ok: false,
+        detail: "not found on the login-shell PATH",
+        fix: "sudo apt install ripgrep",
+      },
+      {
+        id: "sandbox-userns",
+        ok: false,
+        detail: "not tested: fix the sandbox checks above first",
+      },
     ],
     set_sandbox: null,
     set_workflow_sandbox: null,

@@ -54,7 +54,7 @@ impl Env {
 }
 
 fn start(dir: &ServerDir, config: &Config) -> Client {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     dir.serve(server);
     Client::new(&config.socket)
 }
@@ -178,6 +178,45 @@ fn a_second_server_on_the_same_socket_is_refused() {
         Server::bind(config),
         Err(StartError::AlreadyRunning(_))
     ));
+}
+
+/// #2295: another socket path (another `TMPDIR` or `XDG_RUNTIME_DIR`) with the same state.
+#[test]
+fn a_second_server_on_another_socket_with_the_same_state_is_refused() {
+    let env = Env::new("st");
+    let config = env.config();
+    let client = start(&env.dir, &config);
+    let space = client.create_space("work", &env.work()).unwrap();
+    let terminal = client.create_terminal(&sh(&space.id)).unwrap();
+
+    let other = Config {
+        socket: env.dir.join("run2").join("server.sock"),
+        ..env.config()
+    };
+    let err = match Server::bind(other) {
+        Err(e @ StartError::StateInUse { .. }) => e.to_string(),
+        Err(e) => panic!("another error: {e}"),
+        Ok(_) => panic!("a second server started on the same state"),
+    };
+    let state_dir = config.state_file.parent().unwrap();
+    // Windows locks the bytes of the lock file, so the holder's socket cannot be read there.
+    let expected = if cfg!(windows) {
+        format!("another poimen-server uses {}", state_dir.display())
+    } else {
+        format!(
+            "another poimen-server uses {} (on {})",
+            state_dir.display(),
+            config.socket.display()
+        )
+    };
+    assert_eq!(err, expected);
+    let ids: Vec<String> = client
+        .list_terminals(None)
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(ids, [terminal.id]);
 }
 
 #[cfg(unix)]

@@ -9,19 +9,17 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use poimen_core::sandbox_profile::{self, Profile};
 use poimen_core::{harness, settings};
 use poimen_protocol::{
     AgentConfirm, AgentGrantCheck, AgentStatus, AgentWorktreeRuleAsk, AgentWriteAction,
-    ConfirmReason, ConfirmResult, Event, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement,
-    TerminalCreate,
+    ConfirmReason, ConfirmResult, GRANT_WORKTREE_PROTOCOL, GrantVerdict, Placement, TerminalCreate,
 };
 use serde_json::Value;
 
-use super::{AgentError, PromptResult, START_TIMEOUT, worktree_rule};
+use super::{AgentError, PromptResult, START_TIMEOUT, watch_agent, worktree_rule};
 use crate::{Client, ClientError};
 
 /// How long a write into another space waits for the user by default.
@@ -284,114 +282,6 @@ pub fn harnesses_of(home: Option<&Path>) -> Vec<harness::Harness> {
     match config.as_ref().and_then(|c| c.get("harnesses")) {
         Some(v) => harness::resolve(v, &mut Vec::new()),
         None => harness::default_harnesses(),
-    }
-}
-
-/// What a wait on an agent ended with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Watched {
-    /// The last status seen (`gone` for a closed or exited terminal).
-    pub status: AgentStatus,
-    /// The blocked message, while the status is `blocked`.
-    pub message: Option<String>,
-    /// The deadline ended the wait.
-    pub timed_out: bool,
-}
-
-/// Waits for the agent of `terminal` to reach a status `is_final` accepts, or for the terminal to
-/// close or exit (`gone`), or for `deadline`. It subscribes to the server's events before it reads
-/// the status, so no change is missed, and never polls. `on_status` sees the status now and every
-/// change after it. `None` when the terminal is unknown.
-pub fn watch_agent(
-    client: &Client,
-    terminal: &str,
-    deadline: Option<Instant>,
-    is_final: impl Fn(AgentStatus) -> bool,
-    mut on_status: impl FnMut(AgentStatus),
-) -> Result<Option<Watched>, ClientError> {
-    let stream = client.subscribe()?;
-    let Some(t) = client
-        .list_terminals(None)?
-        .into_iter()
-        .find(|t| t.id == terminal)
-    else {
-        return Ok(None);
-    };
-    let now = t.agent.as_ref().map_or(AgentStatus::Gone, |a| a.status);
-    let message_of = |status: AgentStatus, message: Option<String>| {
-        message.filter(|_| status == AgentStatus::Blocked)
-    };
-    let mut last = Watched {
-        status: now,
-        message: message_of(now, t.agent.and_then(|a| a.message)),
-        timed_out: false,
-    };
-    on_status(now);
-    if is_final(now) {
-        return Ok(Some(last));
-    }
-    // A deadline that has passed (a poll with `timeout_s` 0) ends the wait here: the stream is
-    // dropped with this call, no thread holds it (#1301).
-    if deadline.is_some_and(|at| at <= Instant::now()) {
-        last.timed_out = true;
-        return Ok(Some(last));
-    }
-    // The stream blocks in a thread of its own so the wait can end at the deadline; the thread
-    // ends at the next event after that (or when the process does).
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        for event in stream {
-            if tx.send(event).is_err() {
-                break;
-            }
-        }
-    });
-    loop {
-        let event = match deadline {
-            Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
-            None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
-        };
-        let event = match event {
-            Ok(Ok(event)) => event,
-            Ok(Err(e)) => return Err(e),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                last.timed_out = true;
-                return Ok(Some(last));
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(ClientError::Protocol("the event stream ended".into()));
-            }
-        };
-        match event {
-            Event::AgentStatusChanged {
-                terminal_id,
-                status,
-                message,
-                ..
-            } if terminal_id == terminal => {
-                on_status(status);
-                last = Watched {
-                    status,
-                    message: message_of(status, message),
-                    timed_out: false,
-                };
-                if is_final(status) {
-                    return Ok(Some(last));
-                }
-            }
-            Event::TerminalClosed { terminal_id, .. }
-            | Event::TerminalExited { terminal_id, .. }
-                if terminal_id == terminal =>
-            {
-                on_status(AgentStatus::Gone);
-                return Ok(Some(Watched {
-                    status: AgentStatus::Gone,
-                    message: None,
-                    timed_out: false,
-                }));
-            }
-            _ => {}
-        }
     }
 }
 

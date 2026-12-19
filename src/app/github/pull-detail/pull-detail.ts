@@ -7,12 +7,13 @@ import {
   inject,
   signal,
 } from "@angular/core";
+import { TauriBridge } from "../../core/tauri";
 import { UiState } from "../../core/ui-state";
 import { AgentRuns } from "../agent-runs";
 import { AgentActions, pullTarget, type ActionTarget } from "../agent-actions";
 import { GithubIssues } from "../issues";
 import { ChipPicker } from "../chip-picker/chip-picker";
-import { renderMarkdown } from "../markdown";
+import { remoteImageHref, renderMarkdown } from "../markdown";
 import { stackChain } from "../stack";
 import { checkLogKey, hasCheckLog } from "../check-log";
 import {
@@ -61,6 +62,7 @@ export class PullDetailPane {
   protected readonly pulls = inject(GithubPulls);
   private readonly issues = inject(GithubIssues);
   private readonly ui = inject(UiState);
+  private readonly bridge = inject(TauriBridge);
   protected readonly agentActions = inject(AgentActions);
   protected readonly runs = inject(AgentRuns);
   protected readonly isGithubUrl = isGithubUrl;
@@ -97,16 +99,15 @@ export class PullDetailPane {
   protected readonly canCancelAutoMerge = canCancelAutoMerge;
   protected readonly canRerun = canRerun;
   protected readonly canEdit = canEditPeople;
-  protected readonly text = signal("");
+  protected readonly text = this.pulls.reviewText;
   protected readonly hasCheckLog = hasCheckLog;
   /** URLs of the checks whose log is expanded. */
   protected readonly openLogs = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
-    // A draft belongs to one pull request: switching rows drops it.
+    // Expanded logs belong to one pull request: switching rows closes them.
     effect(() => {
       this.pulls.detailKey();
-      this.text.set("");
       this.openLogs.set(new Set());
     });
   }
@@ -165,7 +166,9 @@ export class PullDetailPane {
     const link = target.closest<HTMLAnchorElement>(".markdown a");
     if (!link) return;
     event.preventDefault();
-    void this.pulls.openUrl(link.getAttribute("href") ?? "");
+    const image = remoteImageHref(link);
+    if (image) void this.bridge.openUrl(image);
+    else void this.pulls.openUrl(link.getAttribute("href") ?? "");
   }
 
   protected stateLabel(state: string): string {

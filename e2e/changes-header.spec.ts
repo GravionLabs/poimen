@@ -50,6 +50,21 @@ test("the select buttons of the Changes header are as high as its buttons", asyn
   await expectNoFailures(page);
 });
 
+test("a commit message survives a switch to another tab", async ({ page }) => {
+  await openFake(page, answers());
+  const header = await openChanges(page);
+  await header.getByText("Uncommitted").click();
+  const message = page.getByRole("textbox", { name: "Commit message" });
+  await message.fill("fix: keep me");
+
+  await page.getByRole("tab", { name: /shell/ }).first().click();
+  await expect(message).toBeHidden();
+  await page.getByRole("tab", { name: /Changes/ }).click();
+
+  await expect(message).toHaveValue("fix: keep me");
+  await expectNoFailures(page);
+});
+
 test("the Changes header keeps a gap between Base and the branch", async ({ page }) => {
   await openFake(page, answers());
   const header = await openChanges(page);

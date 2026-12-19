@@ -1,8 +1,8 @@
 <hx-app-shell
-  [sidebarWidth]="ui.sidebarWidth()"
+  [sidebarWidth]="shellWidth.sidebarWidth()"
   [collapsed]="ui.sidebarCollapsed()"
-  [minWidth]="minWidth"
-  [maxWidth]="maxWidth"
+  [minWidth]="shellWidth.sidebarMin"
+  [maxWidth]="shellWidth.sidebarMax()"
   [step]="10"
   (sidebarChange)="onSidebarChange($event)"
 >
@@ -68,7 +68,7 @@
       <app-bottom-panel [style.height.px]="ui.panelHeight()" (paneChosen)="openPaneById($event)" />
     }
   </div>
-  @if (ui.spacePanel.open()) {
+  @if (shellWidth.panelShown()) {
     <app-space-panel slot="panel" />
   }
   @for (view of panelViews.registered; track view.id) {
@@ -85,7 +85,7 @@
     label="Panels"
     [items]="panelViews.railItems()"
     [activeId]="panelViews.marked()"
-    [expanded]="ui.spacePanel.open()"
+    [expanded]="shellWidth.panelShown()"
     (selected)="panelViews.toggle($event)"
   />
   <app-status-bar

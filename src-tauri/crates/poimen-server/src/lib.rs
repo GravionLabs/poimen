@@ -83,7 +83,6 @@ mod worktree_requests;
 use worktree_requests::{worktree_cleanup, worktree_create};
 
 use std::collections::HashMap;
-use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -109,6 +108,7 @@ use serde_json::{Value, json};
 use agent_state::{REPORT_PERSIST_EVERY, agent_event, reset_error_on_input};
 pub use emulator::DEFAULT_SCROLLBACK;
 pub use host::{Launch, PtyHost, host_beside};
+pub use lock_file::StartError;
 pub use store::state_file_path;
 use stream::{CLIENT_QUEUE, Line, Link, TermStream, line_of, write_stream};
 
@@ -138,32 +138,6 @@ impl Config {
             home: std::env::home_dir().filter(|h| !h.as_os_str().is_empty()),
             pty_host: PtyHost::beside_server(),
         }
-    }
-}
-
-#[derive(Debug)]
-pub enum StartError {
-    /// Another server answers on the socket.
-    AlreadyRunning(PathBuf),
-    Io(io::Error),
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            StartError::AlreadyRunning(p) => {
-                write!(f, "poimen-server already runs on {}", p.display())
-            }
-            StartError::Io(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for StartError {}
-
-impl From<io::Error> for StartError {
-    fn from(e: io::Error) -> Self {
-        StartError::Io(e)
     }
 }
 
@@ -250,6 +224,7 @@ impl TerminalEntry {
             name: self.info.name.clone(),
             cwd: self.info.cwd.clone(),
             program: self.info.program.clone(),
+            from_command: self.info.from_command,
             args: self.info.args.clone(),
             cols: self.info.cols,
             rows: self.info.rows,
@@ -442,7 +417,7 @@ pub(crate) struct Shared {
     /// The limit readings per account and where they come from (ADR 0033, #1509).
     limits: limits::Limits,
     /// The sleep inhibitor of `agents.keepAwake` (#987).
-    awake: Mutex<awake::Awake>,
+    awake: awake::KeepAwake,
     /// `agents.silentAfter` in minutes with the time it was read (#898).
     silent_after: Mutex<Option<(Instant, u64)>>,
     /// The last agent status seen per terminal, so a notification goes out once (#1017).
@@ -480,9 +455,9 @@ pub(crate) struct Shared {
     stopped: AtomicBool,
     /// Set by the first `server.shutdown`: a later one only answers.
     shutting_down: AtomicBool,
-    /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
-    /// only one to judge the socket entry stale.
-    server_lock: Mutex<Option<std::fs::File>>,
+    /// The locks next to the socket and in the state directory, held until `server.shutdown` is
+    /// done.
+    server_lock: Mutex<Option<lock_file::Held>>,
     /// The watches of `scripts.list` (#1097) and the safe outputs of local gh-aw runs (#1889).
     scripts: scripts::State,
     /// The server key, the paired devices and their sessions (ADR 0037).
@@ -491,7 +466,8 @@ pub(crate) struct Shared {
 
 impl Shared {
     /// Sends the event to every subscriber, dropping the ones that went away. Called with the
-    /// `inner` lock held, so events arrive in the order the changes happened.
+    /// `inner` lock held, so events arrive in the order the changes happened. Lock order: `awake`,
+    /// `inner`, `subscribers`; `runs` before `subscribers`, which takes neither `awake` nor `inner`.
     fn publish(&self, event: Event) {
         self.notify_event(&event);
         self.finished.observe(&event);
@@ -606,7 +582,6 @@ impl Shared {
         }
     }
 
-    /// Marks a terminal exited when its process ends (unless it was closed meanwhile).
     /// The signals of a terminal's output (#681): OSC 7501 reports, new prompts, RIS. The status
     /// event is published once, and only when the visible status changed.
     pub(crate) fn output_signals(&self, terminal_id: &str, signals: Vec<emulator::Signal>) {
@@ -668,18 +643,11 @@ pub struct Server {
 impl Server {
     /// Binds the socket (Unix: directory mode 0700, socket 0600; Windows: the named pipe and its
     /// marker file), replacing a stale entry, and loads the persisted spaces. Fails with
-    /// [`StartError::AlreadyRunning`] when a server answers.
+    /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
+    /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
-        let mut lock_file = None;
-        if let Some(dir) = config.socket.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let file = lock_file::open_lock(dir)?;
-            // Held until `server.shutdown` is done: whoever holds it is the only one to judge the
-            // socket entry stale.
-            if file.try_lock().is_err() {
-                return Err(StartError::AlreadyRunning(config.socket));
-            }
-            lock_file = Some(file);
-        }
+        // Held until `server.shutdown` is done (see `lock_file`).
+        let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let store::Stored {
             layout,
             next_id,
@@ -751,7 +719,7 @@ impl Server {
             state_file: config.state_file,
             scrollback: config.scrollback,
             home: config.home,
-            awake: Mutex::default(),
+            awake: awake::KeepAwake::default(),
             silent_after: Mutex::new(None),
             notified: Mutex::new(Default::default()),
             me: std::sync::OnceLock::new(),
@@ -770,7 +738,7 @@ impl Server {
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
-            server_lock: Mutex::new(lock_file),
+            server_lock: Mutex::new(Some(locks)),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
         shared.refresh_history(Instant::now());
@@ -1283,13 +1251,7 @@ fn spawn_terminal_as(
         let exe = exe.to_string_lossy().into_owned();
         env.insert(poimen_core::sandbox_profile::ENV_SERVER.to_owned(), exe);
     }
-    let command = match p.command {
-        Some(c) if c.is_empty() || c[0].is_empty() => {
-            return Err((ErrorCode::InvalidParams, "command must not be empty".into()));
-        }
-        Some(c) => c,
-        None => vec![pty::default_shell()],
-    };
+    let (command, from_command) = pty::command_of(p.command)?;
     let program = command[0].clone();
     let id = shared.new_id("t");
     let (cols, rows) = (p.cols.unwrap_or(80).max(1), p.rows.unwrap_or(24).max(1));
@@ -1335,6 +1297,7 @@ fn spawn_terminal_as(
         exit_code: None,
         program: Some(program),
         args: command[1..].to_vec(),
+        from_command,
         agent: None,
         tokens: Default::default(),
         survives_restart: true,

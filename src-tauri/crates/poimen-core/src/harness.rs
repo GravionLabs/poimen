@@ -37,8 +37,11 @@ pub struct Harness {
     /// Empty: the harness cannot resume.
     pub resume_args: Vec<String>,
     /// Appended to `command` for a headless one-shot call that prints its answer and exits;
-    /// `{prompt}` is replaced inside an element. Empty: the harness cannot be called headless.
+    /// `{prompt}` is replaced inside an element. Without `print_stdin`, no `{prompt}` means the
+    /// harness cannot be called headless.
     pub print_args: Vec<String>,
+    /// The headless call reads the prompt from stdin; `print_args` then carry no `{prompt}`.
+    pub print_stdin: bool,
     /// The agent runs a skill typed as `/<skill>` at its prompt (Claude Code, Copilot CLI); the
     /// palette sends the skills of a repository only to such agents.
     pub slash_skills: bool,
@@ -85,7 +88,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             exit_input: Some("/exit".into()),
             interrupt_input: Some(ESC.into()),
             resume_args: strings(&["--resume", "{session}"]),
-            print_args: strings(&["-p", "{prompt}"]),
+            print_args: strings(&["-p"]),
+            print_stdin: true,
             slash_skills: true,
             skills_dir: Some("~/.claude/skills".into()),
             account_env: Some("CLAUDE_CONFIG_DIR".into()),
@@ -102,7 +106,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             // Its reference wants Esc pressed twice; whether two in one write count is not verified.
             interrupt_input: None,
             resume_args: strings(&["--resume", "{session}"]),
-            print_args: strings(&["-p", "{prompt}"]),
+            print_args: strings(&["-s"]),
+            print_stdin: true,
             slash_skills: true,
             skills_dir: Some("~/.copilot/skills".into()),
             account_env: None,
@@ -120,8 +125,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             // One Esc does not stop it (opencode wants two).
             interrupt_input: None,
             resume_args: strings(&["--session", "{session}"]),
-            // After `--` a prompt that starts with `-` is not read as an option.
-            print_args: strings(&["run", "--", "{prompt}"]),
+            print_args: strings(&["run"]),
+            print_stdin: true,
             slash_skills: false,
             // opencode reads global skills from `~/.config/opencode/skills/<name>/SKILL.md`.
             skills_dir: Some("~/.config/opencode/skills".into()),
@@ -141,7 +146,8 @@ pub fn default_harnesses() -> Vec<Harness> {
             exit_input: Some("/exit".into()),
             interrupt_input: Some(ESC.into()),
             resume_args: Vec::new(),
-            print_args: strings(&["exec", "--", "{prompt}"]),
+            print_args: strings(&["exec", "-"]),
+            print_stdin: true,
             slash_skills: false,
             skills_dir: None,
             account_env: None,
@@ -161,7 +167,9 @@ pub fn default_harnesses() -> Vec<Harness> {
             // Not verified.
             interrupt_input: None,
             resume_args: Vec::new(),
-            print_args: strings(&["--prompt", "{prompt}"]),
+            // Without a TTY on stdin it runs headless on what it reads there.
+            print_args: Vec::new(),
+            print_stdin: true,
             slash_skills: false,
             skills_dir: None,
             account_env: None,
@@ -201,6 +209,15 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
         Some(Value::String(m)) if !m.trim().is_empty() => Ok(Some(m.clone())),
         Some(_) => Err(format!("{key} must be a non-empty string")),
     };
+    let print_args = optional_list(obj, "printArgs")?;
+    let print_stdin = match obj.get("printStdin") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("printStdin must be a boolean".into()),
+    };
+    if print_stdin && print_args.iter().any(|a| a.contains("{prompt}")) {
+        return Err("printArgs must not contain {prompt} with printStdin".into());
+    }
     Ok(Harness {
         id: id.to_owned(),
         command,
@@ -212,7 +229,8 @@ fn parse_one(id: &str, value: &Value) -> Result<Harness, String> {
         exit_input: typed("exitInput")?,
         interrupt_input: typed("interruptInput")?,
         resume_args: optional_list(obj, "resumeArgs")?,
-        print_args: optional_list(obj, "printArgs")?,
+        print_args,
+        print_stdin,
         slash_skills: match obj.get("slashSkills") {
             None => false,
             Some(Value::Bool(b)) => *b,
@@ -361,15 +379,36 @@ pub fn build_resume_argv(h: &Harness, session: &str, reach: &Reach) -> Option<Ve
     Some(argv)
 }
 
-/// The argv for a headless call of `h` with `prompt`: the command, then the print arguments with
-/// `{prompt}` replaced per element. `None` without `printArgs` or without a `{prompt}` in them.
-pub fn build_print_argv(h: &Harness, prompt: &str) -> Option<Vec<String>> {
-    if !h.print_args.iter().any(|a| a.contains("{prompt}")) {
-        return None;
-    }
+/// A headless call of a harness: its argv and what is written to its stdin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrintCall {
+    /// The id of the harness, for messages.
+    pub id: String,
+    pub argv: Vec<String>,
+    /// The prompt of a harness with `print_stdin`; `None`: the prompt is in `argv`.
+    pub input: Option<String>,
+}
+
+/// The headless call of `h` with `prompt`: the command, then the print arguments. With
+/// `print_stdin` the prompt is the input, else `{prompt}` is replaced per element. `None` when the
+/// harness has neither.
+pub fn build_print_call(h: &Harness, prompt: &str) -> Option<PrintCall> {
     let mut argv = h.command.clone();
-    argv.extend(expand(&h.print_args, "{prompt}", prompt));
-    Some(argv)
+    let input = if h.print_stdin {
+        argv.extend(h.print_args.clone());
+        Some(prompt.to_owned())
+    } else {
+        if !h.print_args.iter().any(|a| a.contains("{prompt}")) {
+            return None;
+        }
+        argv.extend(expand(&h.print_args, "{prompt}", prompt));
+        None
+    };
+    Some(PrintCall {
+        id: h.id.clone(),
+        argv,
+        input,
+    })
 }
 
 fn info_with(harnesses: Vec<Harness>, available: impl Fn(&str) -> bool) -> Vec<HarnessInfo> {

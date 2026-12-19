@@ -9,8 +9,9 @@ name: CI
 # change of one of the two runs every area (#1916). The `ci` job always runs
 # last and is the single check to require on a branch (green when the checks passed or were skipped for lack of
 # changes in their area). Every job has `timeout-minutes` (about 3x its usual time), so a hang fails with a log.
-# The release pull request (release/next -> main) checks no area again: its `ci` job waits for the run of the same
-# commit on release/next.
+# The release pull request (release/next -> main) checks only the areas main adds to the merge (diff from the pull
+# request head to the merge ref, so a stale lock file fails here); for the rest its `ci` job waits for the run of the
+# same commit on release/next.
 # Pushes to main run these checks through release.yml (workflow_call), so they run once per release.
 on:
   workflow_dispatch:
@@ -47,16 +48,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          # The release pull request: the `ci` job takes over the run on release/next (#1835).
-          if [ "$HEAD_REF" = "release/next" ]; then
-            printf '%s\n' frontend=false rust=false compat=false e2e=false >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           # The path rules are in scripts/changed-paths.json, shared with `pnpm check:changed`.
           if [ "$EVENT" = "pull_request" ]; then
+            # The release pull request: the run on release/next covers its head (the `ci` job takes it over, #1835), so
+            # only what main adds counts, the diff from the head to the checked out merge ref (#2302).
+            if [ "$HEAD_REF" = "release/next" ]; then BASE_SHA="$HEAD_SHA"; fi
             # The script and the rules decide which jobs run, so a pull request does not choose them (#1916): a change
             # of one of them runs every area, and the run takes both from the base commit.
             gate=(scripts/check-changed.mjs scripts/changed-paths.json)
@@ -142,7 +142,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
+      - run: node --test scripts/ratchets/checks.test.mjs scripts/check-changed.test.mjs scripts/prepare-sidecar.test.mts scripts/portable.test.mts scripts/renovate-config.test.mjs scripts/release-version.test.mjs scripts/workflow-timeouts.test.mjs scripts/srt.test.mts scripts/srt/denials.test.mjs
       - run: node scripts/ratchets/run-ratchets.mts
 
   # The server crates and the formatting of the whole workspace: no Tauri libraries, no frontend build.

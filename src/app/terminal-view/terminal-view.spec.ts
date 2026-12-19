@@ -662,7 +662,7 @@ describe("TerminalView app shortcuts (#23, #26)", () => {
     expect(fake.keyHandler?.(key("\\", { metaKey: true }))).toBe(false);
   });
 
-  it("sends Ctrl+\\ to the pane: a focused terminal only yields shortcuts that use Cmd", async () => {
+  it("sends Ctrl+\\ to the pane: a focused terminal keeps plain Ctrl chords", async () => {
     await setup("control");
     expect(fake.keyHandler?.(key("\\", { ctrlKey: true }))).toBe(true);
     expect(fake.keyHandler?.(key("b", { ctrlKey: true }))).toBe(true);
@@ -694,12 +694,12 @@ describe("TerminalView search (#714)", () => {
     expect(addon()).toBeDefined();
   });
 
-  it("takes Ctrl+Shift+F off macOS and keeps it from the PTY", async () => {
+  it("keeps Ctrl+Shift+F and a view's Ctrl+Shift+K from the PTY off macOS", async () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     try {
-      const { fixture } = await setup("control");
+      await setup("control");
       expect(fake.keyHandler?.(key("F", { ctrlKey: true, shiftKey: true }))).toBe(false);
-      expect(view(fixture).searchOpen()).toBe(true);
+      expect(fake.keyHandler?.(key("K", { ctrlKey: true, shiftKey: true }))).toBe(false);
       expect(fake.keyHandler?.(key("f", { ctrlKey: true }))).toBe(true);
     } finally {
       vi.unstubAllGlobals();

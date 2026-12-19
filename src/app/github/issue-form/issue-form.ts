@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject } from "@angular/core";
+import { TauriBridge } from "../../core/tauri";
 import { ChipPicker } from "../chip-picker/chip-picker";
 import { GithubIssues, formReady } from "../issues";
-import { renderMarkdown } from "../markdown";
+import { remoteImageHref, renderMarkdown } from "../markdown";
 import { HxButton, HxSelectButton, HxField, HxInput } from "@gravionlabs/helix-ui";
 
 /**
@@ -22,11 +23,23 @@ export class IssueFormPane {
     { label: "Preview", value: "preview" },
   ];
   protected readonly issues = inject(GithubIssues);
+  private readonly bridge = inject(TauriBridge);
   protected readonly preview = computed(() => renderMarkdown(this.issues.form()?.body ?? ""));
   protected readonly ready = computed(() => {
     const f = this.issues.form();
     return f !== null && formReady(f);
   });
+
+  /** Links in the preview open in the browser, never inside the app. */
+  @HostListener("click", ["$event"])
+  protected onPreviewClick(event: MouseEvent): void {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(".markdown a");
+    if (!link) return;
+    event.preventDefault();
+    const image = remoteImageHref(link);
+    if (image) void this.bridge.openUrl(image);
+    else void this.issues.openUrl(link.getAttribute("href") ?? "");
+  }
 
   protected addLabel(name: string): void {
     const f = this.issues.form();

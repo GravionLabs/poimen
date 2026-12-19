@@ -21,6 +21,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("quickOpen", "CmdOrCtrl+P"),
     ("splitRight", "CmdOrCtrl+\\"),
     ("splitDown", "CmdOrCtrl+Shift+\\"),
+    ("focusNextPane", "CmdOrCtrl+Alt+Down"),
+    ("focusPreviousPane", "CmdOrCtrl+Alt+Up"),
     ("zoomIn", "CmdOrCtrl+="),
     ("zoomOut", "CmdOrCtrl+-"),
     ("zoomReset", "CmdOrCtrl+0"),
@@ -279,6 +281,14 @@ mod tests {
         let reset = set_shortcut_text(&bound, a, None).unwrap();
         assert_eq!(shortcuts(&reset)[a], "");
         assert_eq!(shortcuts(&reset)[b], "");
+    }
+
+    /// Frozen: the webview's table (`shortcuts.ts`) has the same pane focus keys.
+    #[test]
+    fn the_pane_focus_actions_have_their_defaults() {
+        let s = default_shortcuts();
+        assert_eq!(s["focusNextPane"], "CmdOrCtrl+Alt+Down");
+        assert_eq!(s["focusPreviousPane"], "CmdOrCtrl+Alt+Up");
     }
 
     #[test]

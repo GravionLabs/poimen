@@ -2,7 +2,7 @@
 import { Component, inject, signal } from "@angular/core";
 import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DELIVER_TAB,
   EditorTabs,
@@ -18,7 +18,8 @@ import type { BranchPull, Space, SpaceNode } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { UI_STATE_KEY, UI_STORAGE, UiState, type UiStorage } from "../core/ui-state";
 import { ActiveSpace } from "./active-space";
-import { PanelViews } from "./panel-views";
+import { SpaceActions } from "../core/space-actions";
+import { NO_ROOM_NOTICE, PanelViews } from "./panel-views";
 import { SECTIONS, SPACE_PANEL_SECTIONS, type SpacePanelSection } from "./sections";
 import { SpacePanel } from "./space-panel";
 
@@ -281,6 +282,33 @@ describe("space panel: one view at a time", () => {
   it("offers Files while no space is active", () => {
     const { views } = render(fakeStorage(), rules);
     expect(views.views().map((v) => v.id)).toEqual(["files"]);
+  });
+});
+
+describe("space panel: a window without room for it", () => {
+  const narrow = () => {
+    vi.stubGlobal("innerWidth", 800);
+    const rendered = render();
+    const notify = vi.spyOn(TestBed.inject(SpaceActions), "notify").mockImplementation(() => {});
+    return { ...rendered, notify };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the saved panel open, marks no view and says why on a request", () => {
+    const { ui, views, notify } = narrow();
+    views.toggle("files");
+    views.toggle("files");
+    views.togglePanel();
+    expect([ui.spacePanel.open(), views.marked()]).toEqual([true, null]);
+    expect(notify.mock.calls).toEqual([[NO_ROOM_NOTICE], [NO_ROOM_NOTICE], [NO_ROOM_NOTICE]]);
+  });
+
+  it("shows the panel again once the window is wide", () => {
+    const { views } = narrow();
+    views.togglePanel();
+    vi.stubGlobal("innerWidth", 1280);
+    window.dispatchEvent(new Event("resize"));
+    expect(views.marked()).toBe("files");
   });
 });
 

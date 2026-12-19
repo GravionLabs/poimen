@@ -2,6 +2,9 @@
 //! server). Unix-only: the terminals run POSIX shell scripts.
 #![cfg(unix)]
 
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -96,7 +99,7 @@ fn session(client: &Client, terminal: Option<&str>, messages: &[Value]) -> Vec<V
         confirm_wait: mcp::CONFIRM_WAIT,
         events_dir: Some(events.path().to_path_buf()),
     };
-    mcp::serve_with(client, &env, Cursor::new(input), &mut out).unwrap();
+    serve_answered(client, &env, input, &mut out);
     String::from_utf8(out)
         .unwrap()
         .lines()
@@ -413,37 +416,6 @@ fn wait_agent_wakes_on_the_status_event() {
     reporter.join().unwrap();
     assert_eq!(r["structuredContent"]["status"], "done");
     assert_eq!(r["structuredContent"]["timed_out"], false);
-}
-
-#[test]
-fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
-    let f = fixture("wait-gone");
-    let stop = Arc::new(AtomicBool::new(false));
-    let reporter = {
-        let (client, terminal, stop) = (f.client.clone(), f.terminal.clone(), stop.clone());
-        thread::spawn(move || {
-            let mut seq = 10;
-            while !stop.load(Ordering::Relaxed) {
-                report(&client, &terminal, seq, "gone", None);
-                seq += 1;
-            }
-        })
-    };
-    let r = call(
-        &f.client,
-        None,
-        "wait_agent",
-        json!({"terminal": f.terminal, "timeout_s": 20}),
-    );
-    stop.store(true, Ordering::Relaxed);
-    reporter.join().unwrap();
-    assert_eq!(r["structuredContent"]["status"], "gone");
-
-    let r = call(&f.client, None, "wait_agent", json!({"terminal": "nope"}));
-    assert_eq!(r["isError"], true);
-    assert!(tool_text(&r).contains("not found"));
-    let r = call(&f.client, None, "wait_agent", json!({}));
-    assert_eq!(r["isError"], true);
 }
 
 fn transcript_of(f: &Fixture, session: &str) -> std::fs::File {

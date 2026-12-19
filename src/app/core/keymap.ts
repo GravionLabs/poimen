@@ -5,23 +5,32 @@ import {
   formatShortcut,
   shortcutKeys,
   isMac,
+  isViewChordKeptFromTerminal,
   matchShortcut,
   matchesAccelerator,
   type ShortcutAction,
 } from "./shortcuts";
+import { TauriBridge } from "./tauri";
 
 /** The effective shortcuts (settings file over the defaults) and the event matcher. */
 @Injectable({ providedIn: "root" })
 export class Keymap {
   private readonly prefs = inject(SettingsStore);
+  private readonly bridge = inject(TauriBridge);
   readonly shortcuts = computed(() => this.prefs.settings().shortcuts);
   readonly mac = isMac();
 
   match(event: KeyboardEvent, inTerminal: boolean): ShortcutAction | null {
     return matchShortcut(event, this.shortcuts(), {
       mac: this.mac,
+      nativeMenu: this.bridge.nativeMenu,
       inTerminal,
     });
+  }
+
+  /** Whether a terminal keeps `event` from its program although no action runs for it. */
+  keptFromTerminal(event: KeyboardEvent): boolean {
+    return isViewChordKeptFromTerminal(event, this.shortcuts(), this.mac);
   }
 
   /** Whether `event` is the shortcut of `action`, for an action a view handles itself. */

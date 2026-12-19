@@ -10,6 +10,36 @@ use tauri::menu::{HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu};
 /// The entries of the Help menu: palette command id and title.
 const HELP_ITEMS: &[(&str, &str)] = &[("openSetup", "Open Setup")];
 
+/// The action ids `build_menu` gives a menu item (File, Edit, View, Go). The test checks them
+/// against the shortcut table: keep them in step with `build_menu`.
+#[cfg(test)]
+const MENU_ITEM_IDS: &[&str] = &[
+    "newTerminal",
+    "closeTab",
+    "closeAll",
+    "find",
+    "jump",
+    "toggleSidebar",
+    "toggleOutput",
+    "toggleSpacePanel",
+    "toggleProjectFiles",
+    "toggleProjectChanges",
+    "toggleProjectChecks",
+    "openPaneEditor",
+    "openAgents",
+    "splitRight",
+    "splitDown",
+    "zoomIn",
+    "zoomOut",
+    "zoomReset",
+    "refresh",
+    "commandPalette",
+    "nextWaiting",
+    "nextTab",
+    "previousTab",
+    "showShortcuts",
+];
+
 /// The accelerator the native menu carries. Only Cmd bindings on macOS: elsewhere (and for Ctrl
 /// or Alt bindings) the webview matches the keys itself, so a terminal that has focus keeps them.
 fn native_accelerator(accelerator: &str) -> Option<String> {
@@ -125,6 +155,9 @@ pub(crate) fn build_menu(
             &item("toggleSidebar", "Toggle Sidebar")?,
             &item("toggleOutput", "Toggle Output Panel")?,
             &item("toggleSpacePanel", "Toggle Project Panel")?,
+            &item("toggleProjectFiles", "Toggle Project Files")?,
+            &item("toggleProjectChanges", "Toggle Project Changes")?,
+            &item("toggleProjectChecks", "Toggle Project Checks")?,
             &item("openPaneEditor", "Open Pane Editor")?,
             &item("openAgents", "Open Agents")?,
             &sep()?,
@@ -184,6 +217,47 @@ mod tests {
         for (id, title) in HELP_ITEMS {
             let command = format!("{{ id: \"{id}\", title: \"{title}\" }}");
             assert!(palette.contains(&command), "no palette command {command}");
+        }
+    }
+
+    /// Actions a view matches itself while it has the focus (`VIEW_ACTIONS` of `shortcuts.ts`);
+    /// the window runs none of them, so the menu has no item for them.
+    const VIEW_OWNED_ACTIONS: &[&str] = &[
+        "quickOpen",
+        "sendSelectionToAgent",
+        "findInFile",
+        "replaceInFile",
+        "goToLine",
+        "focusNextPane",
+        "focusPreviousPane",
+    ];
+
+    /// Hold keys (`TERMINAL_KEYS` of `shortcuts.ts`): a menu item cannot carry them, because the
+    /// webview needs the key up of the held modifier.
+    const HOLD_KEY_ACTIONS: &[&str] = &["recentTab", "recentTabBack"];
+
+    #[test]
+    fn every_window_shortcut_action_has_a_menu_item() {
+        let shortcuts = include_str!("../../src/app/core/shortcuts.ts");
+        let start = shortcuts
+            .find("const VIEW_ACTIONS")
+            .expect("VIEW_ACTIONS in shortcuts.ts");
+        let block = &shortcuts[start..];
+        let block = &block[..block.find("];").expect("end of VIEW_ACTIONS")];
+        let ts_view: Vec<&str> = block.split('"').skip(1).step_by(2).collect();
+        assert_eq!(
+            ts_view, VIEW_OWNED_ACTIONS,
+            "VIEW_ACTIONS drifted from the menu test"
+        );
+        for id in crate::settings::default_shortcuts().keys() {
+            let id = id.as_str();
+            if VIEW_OWNED_ACTIONS.contains(&id) || HOLD_KEY_ACTIONS.contains(&id) {
+                continue;
+            }
+            assert!(
+                MENU_ITEM_IDS.contains(&id),
+                "shortcut action {id} has no menu item"
+            );
         }
     }
 }

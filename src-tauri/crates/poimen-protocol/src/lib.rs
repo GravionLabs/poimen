@@ -83,6 +83,8 @@ pub use terminal_processes::*;
 pub use terminal_resources::*;
 pub use worktree_cleanup::*;
 pub use worktree_rule::*;
+mod record_id;
+pub use record_id::*;
 
 /// The protocol version of the server and this crate, raised on incompatible changes (`ping`).
 pub const PROTOCOL_VERSION: u32 = 19;
@@ -474,6 +476,9 @@ pub struct Terminal {
     /// The arguments after `program`; lets a client start the same command again. Absent when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
+    /// `TerminalCreate.command` named something else than the user's shell, so the terminal's end is the end of that command (#2304). Absent (false) from older servers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_command: bool,
     /// The agent in the terminal, as its hooks last reported it; absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentInfo>,
@@ -568,25 +573,6 @@ pub enum AgentStatus {
     /// The program failed (OSC 7501 `state=error`, #682). Older clients do not know it.
     Error,
     Gone,
-}
-
-/// Most child records a terminal keeps; the least recently updated one goes first.
-pub const MAX_CHILD_RECORDS: usize = 256;
-/// Longest `id` of a child record, in bytes.
-pub const MAX_RECORD_ID: usize = 128;
-/// Most levels (segments) of an `id`.
-pub const MAX_RECORD_DEPTH: usize = 8;
-
-/// Whether `id` is a valid child record id: 1 to 8 segments split by `/`, each 1 to 32 of
-/// `[A-Za-z0-9_.+-]`, at most 128 bytes in all.
-pub fn valid_record_id(id: &str) -> bool {
-    id.len() <= MAX_RECORD_ID
-        && id.split('/').count() <= MAX_RECORD_DEPTH
-        && id.split('/').all(|s| {
-            (1..=32).contains(&s.len())
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
-        })
 }
 
 /// Kinds of a block an OSC 7501 report may name.

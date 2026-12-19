@@ -81,6 +81,9 @@ pub(crate) struct StoredTerminal {
     pub(crate) program: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) args: Vec<String>,
+    /// [`poimen_protocol::Terminal::from_command`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) from_command: bool,
     /// The size last set (by the controller, or at create); the host's `hello` has the PTY's.
     pub(crate) cols: u16,
     pub(crate) rows: u16,

@@ -299,6 +299,22 @@ describe("pull request detail pane", () => {
     expect(tauri.calls("github_pull_detail")).toEqual([]);
   });
 
+  it("opens the remote image of a body in the browser, other hosts' links still not", async () => {
+    const shot = "https://images.example.com/shot.png";
+    const body = `![shot](${shot})\n\n[elsewhere](https://images.example.com/page)`;
+    const fixture = await render(() => ({ ...DETAIL, body }));
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, 'tr.row[data-key="o/n#1"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    for (const link of el.querySelectorAll<HTMLElement>("[data-testid=detail-body] a")) {
+      link.click();
+    }
+
+    expect(opener.openUrl.mock.calls).toEqual([[shot]]);
+  });
+
   it("overlays the list under 1100 px through its stylesheet", () => {
     const css = readFileSync("src/app/github/detail-pane.css", "utf8");
     expect(css).toMatch(/@media \(max-width: 1099\.98px\)[\s\S]*position: absolute/);
@@ -387,6 +403,49 @@ describe("pull request write actions", () => {
     expect(tauri.calls("github_pr_action")).toEqual([
       { root: "/src/n", number: 1, action: "close", body: null },
     ]);
+  });
+
+  it("keeps the typed text when the view is created again, as after a tab switch", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=pr-comment]")!.click();
+    fixture.detectChanges();
+    const field = q(el, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    field.value = "looks good";
+    field.dispatchEvent(new Event("input"));
+    fixture.destroy();
+
+    const again = TestBed.createComponent(GithubView);
+    await again.whenStable();
+    again.detectChanges();
+
+    const restored = q(again.nativeElement, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    expect(restored.value).toBe("looks good");
+  });
+
+  it("Escape keeps the pane and the typed text, in the field and outside it", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=pr-comment]")!.click();
+    fixture.detectChanges();
+    const field = q(el, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    field.value = "looks good";
+    field.dispatchEvent(new Event("input"));
+    field.focus();
+    const escape = (target: HTMLElement) =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    escape(field);
+    fixture.detectChanges();
+    expect(document.activeElement).not.toBe(field);
+    escape(q(el, "[data-testid=detail-number]")!);
+    fixture.detectChanges();
+    expect((q(el, "[data-testid=pr-body]") as HTMLTextAreaElement).value).toBe("looks good");
+
+    q(el, "[data-testid=pr-cancel]")!.click();
+    fixture.detectChanges();
+    escape(q(el, "[data-testid=detail-number]")!);
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=pull-detail]")).toBeNull();
   });
 
   it("drops the confirmation and the typed text when another pull request is selected", async () => {

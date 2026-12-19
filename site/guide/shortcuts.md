@@ -19,7 +19,7 @@ You do not need to learn the list below.
 A terminal needs most `Ctrl` keys for the program in it. So when a terminal has the focus:
 
 - **On macOS** every `Cmd` shortcut still works: the app menu takes it before the terminal.
-- **On Windows and Linux** the terminal keeps `Ctrl` keys. Only **Terminal: Find** (`Ctrl+Shift+F`), **Recent Tab** (`Ctrl+Tab`), **Recent Tab (Back)** (`Ctrl+Shift+Tab`) and shortcuts with the `Super` key reach poimen. For the others, click the tab bar or the sidebar first.
+- **On Windows and Linux** shortcuts with `Ctrl+Shift` or `Ctrl+Alt` reach poimen, such as `Ctrl+Shift+P` (command palette) or `Ctrl+Alt+Right` (next tab), and so do **Recent Tab** (`Ctrl+Tab`), **Recent Tab (Back)** (`Ctrl+Shift+Tab`) and shortcuts with the `Super` key. Every other key, plain `Ctrl` ones such as `Ctrl+K` or `Ctrl+B` included, goes to the program. This also holds for keys you changed. For the other commands use the command palette.
 
 ## General
 
@@ -45,6 +45,8 @@ A terminal needs most `Ctrl` keys for the program in it. So when a terminal has 
 | Quick Open (in a Pane Editor) | `Cmd/Ctrl+P` |
 | Split Right | `Cmd/Ctrl+\` |
 | Split Down | `Cmd/Ctrl+Shift+\` |
+| Focus Next Pane (in a split tab) | `Cmd/Ctrl+Alt+Down` |
+| Focus Previous Pane (in a split tab) | `Cmd/Ctrl+Alt+Up` |
 | Terminal: Find | `Cmd/Ctrl+Shift+F` |
 | Find in File (in an Editor) | `Cmd/Ctrl+F` |
 | Replace in File (in an Editor) | `Cmd/Ctrl+Alt+F` |
@@ -126,7 +128,7 @@ The page writes only the entry you changed, to `shortcuts` in `~/.config/poimen/
 }
 ```
 
-An empty string unbinds a command. The names are `newTerminal`, `closeTab`, `closeAll`, `refresh`, `toggleSidebar`, `toggleOutput`, `toggleSpacePanel`, `toggleProjectFiles`, `toggleProjectChanges`, `toggleProjectChecks`, `openPaneEditor`, `quickOpen`, `splitRight`, `splitDown`, `zoomIn`, `zoomOut`, `zoomReset`, `commandPalette`, `jump`, `nextWaiting`, `openAgents`, `nextTab`, `previousTab`, `recentTab`, `recentTabBack`, `showShortcuts`, `find`, `findInFile`, `replaceInFile`, `goToLine` and `sendSelectionToAgent`.
+An empty string unbinds a command. The names are `newTerminal`, `closeTab`, `closeAll`, `refresh`, `toggleSidebar`, `toggleOutput`, `toggleSpacePanel`, `toggleProjectFiles`, `toggleProjectChanges`, `toggleProjectChecks`, `openPaneEditor`, `quickOpen`, `splitRight`, `splitDown`, `focusNextPane`, `focusPreviousPane`, `zoomIn`, `zoomOut`, `zoomReset`, `commandPalette`, `jump`, `nextWaiting`, `openAgents`, `nextTab`, `previousTab`, `recentTab`, `recentTabBack`, `showShortcuts`, `find`, `findInFile`, `replaceInFile`, `goToLine` and `sendSelectionToAgent`.
 
 ## Fixed keys
 
@@ -134,8 +136,6 @@ These keys belong to a view and cannot be changed:
 
 | Where | Keys | Does |
 |---|---|---|
-| Split tab | `Alt+Right` / `Alt+Down` | Focus the next pane |
-| Split tab | `Alt+Left` / `Alt+Up` | Focus the previous pane |
 | Terminal (Windows, Linux) | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy the selection / paste |
 | Terminal find bar | `Enter` / `Shift+Enter` / `Escape` | Next match / previous match / close |
 | Sidebar | `Up`, `Down`, `Home`, `End` | Move through spaces and terminals |
@@ -148,10 +148,9 @@ These keys belong to a view and cannot be changed:
 
 | What you see | What to do |
 |---|---|
-| A shortcut types into the terminal instead of running | On Windows and Linux the focused terminal keeps `Ctrl` keys. Click outside the terminal first, or use the command palette. |
+| A shortcut types into the terminal instead of running | On Windows and Linux the focused terminal keeps every key without `Ctrl+Shift` or `Ctrl+Alt`, except the recent-tab keys and `Super` shortcuts. Open the command palette (`Ctrl+Shift+P`), click outside the terminal first, or give the command a `Ctrl+Shift` key. |
 | **Save** stays disabled while recording | The keys are used by the command the page names. Clear that one first or pick other keys. |
 | *A shortcut needs Cmd, Ctrl or Alt (a function key stands alone)* | Add a modifier; a plain letter belongs to the terminal. |
 | **Reset** says *the default is used by* another command | Give that command another key first, then reset. |
 | A key in `config.json` has no effect | An unknown command name, keys poimen cannot read, or keys another command already has are ignored, and the default stays. |
-| On macOS a `Cmd` key for **Toggle Project Files**, **Changes** or **Checks** does nothing | These three have no menu item, and on macOS `Cmd` keys go through the menu. Use a key with `Ctrl` or `Alt`. |
 | **Quick Open** or **Find in File** does nothing | They work only inside a pane editor or a file editor; click into it first. |

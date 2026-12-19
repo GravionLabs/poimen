@@ -109,6 +109,7 @@ fn stored(id: &str) -> StoredTerminal {
         agent_seq: Some(17),
         sandboxed: true,
         sandbox: Some("worktree".into()),
+        from_command: true,
         hibernated: Some(poimen_protocol::Hibernated {
             agent: "claude".into(),
             session_id: "abc".into(),

@@ -11,7 +11,6 @@ Read before you touch "Create pull request", stacked pull requests or the pull r
 ## Stacks
 
 - Nothing about a stack is persisted: it is derived from the base and head branches of the open pull requests.
-- On a stacked branch the base scope compares against `origin/<base of the pull request>` and falls back to the repository base when that ref is missing.
 
 ## Task spaces
 

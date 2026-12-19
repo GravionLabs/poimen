@@ -25,7 +25,7 @@ use std::time::Duration;
 use poimen_client::Client;
 use poimen_client::protocol::host::HostStart;
 use poimen_client::protocol::{AttachMode, Event, PROTOCOL_VERSION, TerminalCreate, decode_bytes};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, PtyHost};
 
 const WAIT: Duration = Duration::from_secs(15);
 
@@ -171,7 +171,7 @@ fn config(dir: &Dir, n: u32, pty_host: PtyHost) -> Config {
 }
 
 fn start(dir: &Dir, config: &Config) -> (Client, mpsc::Receiver<()>) {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());

@@ -581,6 +581,88 @@ describe("issue detail editing", () => {
     expect(tauri.calls("github_issues").length).toBe(1);
   });
 
+  const escape = (el: HTMLElement, sel: string) =>
+    q(el, sel)!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+
+  it("Escape in the description leaves the field and keeps the pane and the draft", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=body-edit]")!.click();
+    fixture.detectChanges();
+    type(el, "[data-testid=body-input]", "a long edit");
+    q(el, "[data-testid=body-input]")!.focus();
+    escape(el, "[data-testid=body-input]");
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=issue-detail]")).not.toBeNull();
+    expect(TestBed.inject(GithubIssues).bodyDraft()).toBe("a long edit");
+    expect(document.activeElement).not.toBe(q(el, "[data-testid=body-input]"));
+  });
+
+  it("Escape in the title field cancels the title edit only", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=title-edit]")!.click();
+    fixture.detectChanges();
+    type(el, "[data-testid=title-input]", "Another title");
+    escape(el, "[data-testid=title-input]");
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=title-form]")).toBeNull();
+    expect(q(el, "[data-testid=issue-detail]")).not.toBeNull();
+  });
+
+  it("Escape that the chip picker handled keeps the pane open", async () => {
+    const { fixture, el } = await open();
+    type(el, "[data-testid=chip-input]", "bu");
+    fixture.detectChanges();
+    escape(el, "[data-testid=chip-input]");
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=issue-detail]")).not.toBeNull();
+    expect((q(el, "[data-testid=chip-input]") as HTMLInputElement).value).toBe("");
+  });
+
+  it.each([
+    ["title-edit", "title-input"],
+    ["body-edit", "body-input"],
+  ])("Escape outside the fields keeps an unsaved draft of %s", async (edit, input) => {
+    const { fixture, el } = await open();
+    q(el, `[data-testid=${edit}]`)!.click();
+    fixture.detectChanges();
+    type(el, `[data-testid=${input}]`, "changed");
+    escape(el, "[data-testid=detail-number]");
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=issue-detail]")).not.toBeNull();
+    expect((q(el, `[data-testid=${input}]`) as HTMLInputElement).value).toBe("changed");
+  });
+
+  it("Escape closes a pane whose edit fields are unchanged", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=title-edit]")!.click();
+    q(el, "[data-testid=body-edit]")!.click();
+    fixture.detectChanges();
+    escape(el, "[data-testid=detail-number]");
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=issue-detail]")).toBeNull();
+  });
+
+  it("Escape keeps the draft while the pane reloads after another write", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=body-edit]")!.click();
+    fixture.detectChanges();
+    type(el, "[data-testid=body-input]", "a long edit");
+    let finish!: (detail: IssueDetail) => void;
+    tauri.answer("github_issue_detail", () => new Promise<IssueDetail>((r) => (finish = r)));
+    const issues = TestBed.inject(GithubIssues);
+    const written = issues.editMeta({ addLabels: ["bug"] });
+    await vi.waitFor(() => expect(tauri.calls("github_issue_detail")).toHaveLength(2));
+    fixture.detectChanges();
+    escape(el, "[data-testid=detail-number]");
+    finish(OPEN);
+    await written;
+    await settle(fixture);
+    expect(q(el, "[data-testid=issue-detail]")).not.toBeNull();
+    expect(issues.bodyDraft()).toBe("a long edit");
+  });
+
   it("changes the parent: search by number or title, then the backend call", async () => {
     tauri.answer("github_issue_change_parent", () => null);
     const { fixture, el } = await open();
@@ -600,5 +682,41 @@ describe("issue detail editing", () => {
       { root: "/src/n", number: 1, oldParent: 9, newParent: 2 },
     ]);
     expect(q(el, "[data-testid=parent-picker]")).toBeNull();
+  });
+});
+
+describe("links of remote images", () => {
+  const SHOT = "https://images.example.com/shot.png";
+  const BODY = `![shot](${SHOT})\n\n[elsewhere](https://images.example.com/page)`;
+
+  const click = (el: HTMLElement, sel: string) => {
+    for (const link of el.querySelectorAll<HTMLElement>(`${sel} a`)) link.click();
+  };
+
+  it("opens the image of a body in the browser, other hosts' links still not", async () => {
+    const fixture = await render(() => ({ ...DETAIL, body: BODY }));
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, '.row[data-number="1"]')!.click();
+    await settle(fixture);
+
+    click(el, "[data-testid=detail-body]");
+
+    expect(opener.openUrl.mock.calls).toEqual([[SHOT]]);
+  });
+
+  it("opens the image of the new issue preview in the browser, not inside the app", async () => {
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const issues = TestBed.inject(GithubIssues);
+    issues.openForm("o/n");
+    issues.patchForm({ body: BODY, previewing: true });
+    await settle(fixture);
+    const link = q(el, "[data-testid=form-preview-body] .remote-image a")!;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+
+    link.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(opener.openUrl.mock.calls).toEqual([[SHOT]]);
   });
 });

@@ -540,6 +540,7 @@ export class GithubPulls {
 
   /** Opens the detail pane of `row` and reads its detail (the backend caches for 30 s). */
   async openDetail(row: PullRow): Promise<void> {
+    if (row.key !== this._detailKey()) this.reviewText.set("");
     this.compose.set(null);
     this.mergeDraft.set(null);
     this._cursor.set(row.key);
@@ -604,6 +605,15 @@ export class GithubPulls {
     return done;
   }
 
+  /**
+   * The review or comment text typed for the open pull request. Kept here, so it outlives the
+   * detail pane across a tab switch; another pull request or closing the pane drops it.
+   */
+  readonly reviewText = signal("");
+  /** Whether the open compose form holds text. */
+  hasDraft(): boolean {
+    return this.compose() !== null && this.reviewText().trim() !== "";
+  }
   /** The pending merge confirmation (method, delete branch), null while none is open. */
   readonly mergeDraft = signal<MergeDraft | null>(null);
   /** Label names of the repository of the open pull request, for the label picker. */
@@ -756,6 +766,7 @@ export class GithubPulls {
   }
 
   closeDetail(): void {
+    this.reviewText.set("");
     this.compose.set(null);
     this.mergeDraft.set(null);
     this._detailKey.set(null);

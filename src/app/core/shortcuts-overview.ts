@@ -28,6 +28,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       "quickOpen",
       "splitRight",
       "splitDown",
+      "focusNextPane",
+      "focusPreviousPane",
       "find",
       "findInFile",
       "replaceInFile",

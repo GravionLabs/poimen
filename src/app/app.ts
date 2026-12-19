@@ -52,16 +52,17 @@ import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
 import { activeActivityId, isTabView } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
+import { UiState } from "./core/ui-state";
+import { ShellWidth } from "./core/shell-fit";
 import { followAppearance } from "./core/appearance-sync";
-import { runViewAction } from "./core/view-actions";
+import { runTabAction, runViewAction } from "./core/view-actions";
 import { PanelViews } from "./space-panel/panel-views";
 import { RailIcon } from "./space-panel/rail-icon";
 import { SpacePanel } from "./space-panel/space-panel";
 import { RecentTabs } from "./recent-tabs/recent-tabs";
 import { Toasts } from "./ui/toasts/toasts";
 import { Sidebar, spaceRepoDir, type SidebarMenuAction } from "./sidebar/sidebar";
-import { TabLayout } from "./tab-layout/tab-layout";
+import { TabLayout, cycleFocus } from "./tab-layout/tab-layout";
 import { TabHead } from "./tab-head/tab-head";
 import { HiddenViews, onePerTab } from "./terminal-view/hidden-views";
 import { TerminalView } from "./terminal-view/terminal-view";
@@ -298,8 +299,7 @@ export class App {
     else if (tab === "settings") this.editor.openSettings();
     else this.ui.selectView(id, SIDEBAR_VIEW_IDS, isTabView(this.editor.activeId()));
   }
-  protected readonly minWidth = SIDEBAR_MIN_WIDTH;
-  protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
+  protected readonly shellWidth = inject(ShellWidth);
 
   protected readonly editor = inject(EditorTabs);
   private readonly hiddenViews = inject(HiddenViews);
@@ -515,8 +515,8 @@ export class App {
   }
 
   /**
-   * Keyboard shortcuts (editable in the settings file). A focused terminal only yields the ones
-   * that use Cmd; the rest of its keys belong to the program in the pane.
+   * Keyboard shortcuts (editable in the settings file). A focused terminal yields only some
+   * (`matchShortcut`); the rest of its keys belong to the program in the pane.
    */
   @HostListener("window:keydown", ["$event"])
   protected onKey(event: KeyboardEvent): void {
@@ -595,22 +595,11 @@ export class App {
     }
     const action = id as ShortcutAction;
     if (runViewAction(this.ui, this.panelViews, action)) return;
+    if (runTabAction(this.editor, (delta) => this.stepPane(delta), action)) return;
     const active = this.editor.activeId();
     switch (action) {
-      case "closeTab":
-        if (active) this.editor.close(active);
-        break;
-      case "closeAll":
-        this.editor.closeAll();
-        break;
       case "refresh":
         void this.store.refresh();
-        break;
-      case "splitRight":
-        if (active) this.editor.split(active, "row");
-        break;
-      case "splitDown":
-        if (active) this.editor.split(active, "column");
         break;
       case "commandPalette":
         this.palette.toggle();
@@ -632,16 +621,20 @@ export class App {
       case "nextWaiting":
         this.jumpToWaiting();
         break;
-      case "nextTab":
-        this.editor.cycle(1);
-        break;
-      case "previousTab":
-        this.editor.cycle(-1);
-        break;
       case "newTerminal":
         this.paneActions.askNew(active ? this.pane(active)?.space_id : undefined);
         break;
     }
+  }
+
+  /** The next or previous leaf of the active split tab, with the keyboard focus. */
+  private stepPane(delta: 1 | -1): void {
+    const active = this.editor.activeId();
+    const tab = active === null ? undefined : this.paneLayout(active);
+    const next = tab && cycleFocus(treeTerminals(tab.root), this.layoutFocus(tab), delta);
+    if (!tab || !next) return;
+    this.focusLeaf(tab.tab_id, next);
+    focusTerminal(next);
   }
 
   /** The palette entry: the Changes tab of the directory of the focused space's active pane. */
@@ -848,7 +841,7 @@ export class App {
 
   /** The shell resized or collapsed the sidebar: persist it through `UiState`. */
   protected onSidebarChange(state: HxSidebarState): void {
-    if (state.width !== this.ui.sidebarWidth()) this.ui.setSidebarWidth(state.width);
+    this.shellWidth.resizeSidebar(state.width);
     if (state.collapsed !== this.ui.sidebarCollapsed()) this.ui.toggleSidebar();
   }
 

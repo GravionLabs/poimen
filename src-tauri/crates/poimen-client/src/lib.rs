@@ -17,6 +17,7 @@ use std::time::Duration;
 pub mod agent;
 #[cfg(test)]
 mod connector_tests;
+mod event_stream;
 mod machine_requests;
 pub mod pipe;
 mod repos;
@@ -29,6 +30,7 @@ mod terminal_requests;
 mod test_socket;
 mod transcript;
 pub mod transport;
+pub use event_stream::{CloseOnDrop, EventStream};
 pub use poimen_protocol as protocol;
 use poimen_protocol::{
     AttachMode, AttachResult, ErrorCode, Event, PingResult, Request, ServerLine, SetColors, Space,
@@ -855,29 +857,6 @@ impl Connection {
         }
         protocol::parse_server_line(line.trim_end())
             .map_err(|e| ClientError::Protocol(format!("{e}: {}", line.trim_end())))
-    }
-}
-
-/// The events of a subscribed connection; ends with an error when the connection drops (the
-/// server stopped), after which the caller resubscribes and re-reads the lists.
-pub struct EventStream {
-    conn: Connection,
-}
-
-impl Iterator for EventStream {
-    type Item = Result<Event, ClientError>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            if let Some(event) = self.conn.pending.pop_front() {
-                return Some(Ok(event));
-            }
-            match self.conn.read_line() {
-                Ok(ServerLine::Event(event)) => return Some(Ok(event)),
-                Ok(ServerLine::Response(_)) => {}
-                Err(e) => return Some(Err(e)),
-            }
-        }
     }
 }
 

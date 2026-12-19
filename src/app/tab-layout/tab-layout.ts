@@ -14,11 +14,13 @@ import {
 } from "@angular/core";
 import { olderHost, treeTerminals, type Terminal, type TabTree } from "../core/snapshot";
 import { type Mode } from "../core/backend";
+import { Keymap } from "../core/keymap";
 import { paneEditorUnavailable } from "../core/pane-editor";
 import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
 import { SplitLayout } from "../ui/split-layout/split-layout";
 import { TerminalView } from "../terminal-view/terminal-view";
+import { focusTerminal } from "../chat-tab/focus-terminal";
 
 export type PaneMenuAction = "open-editor" | "split-right" | "split-down" | "restart" | "close";
 
@@ -32,16 +34,6 @@ export function cycleFocus(
   const at = current === null ? -1 : leaves.indexOf(current);
   if (at < 0) return leaves[0];
   return leaves[(at + delta + leaves.length) % leaves.length];
-}
-
-/** The key that moves focus: Alt+Right/Down to the next pane, Alt+Left/Up to the previous; else `null`. */
-export function focusDelta(
-  event: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey">,
-): 1 | -1 | null {
-  if (!event.altKey || event.ctrlKey || event.metaKey) return null;
-  if (event.key === "ArrowRight" || event.key === "ArrowDown") return 1;
-  if (event.key === "ArrowLeft" || event.key === "ArrowUp") return -1;
-  return null;
 }
 
 /**
@@ -85,18 +77,25 @@ export class TabLayout implements OnChanges, OnDestroy {
   protected readonly dragged = signal<ReadonlyMap<string, number>>(new Map());
   protected readonly menu = signal<{ terminalId: string; x: number; y: number } | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly keymap = inject(Keymap);
   private readonly onKey = (event: KeyboardEvent): void => {
-    const delta = focusDelta(event);
+    const delta = this.keymap.is("focusNextPane", event)
+      ? 1
+      : this.keymap.is("focusPreviousPane", event)
+        ? -1
+        : null;
     if (delta === null) return;
     const next = cycleFocus(treeTerminals(this.root), this.focused, delta);
     if (next === null) return;
     event.preventDefault();
     event.stopPropagation();
     this.focusChange.emit(next);
+    // The old terminal would keep the typing otherwise.
+    focusTerminal(next);
   };
 
   constructor() {
-    // Capture phase: xterm would otherwise turn Alt+arrow into an escape sequence for the shell.
+    // Capture phase: xterm would otherwise send the chord to the program in the pane.
     this.host.nativeElement.addEventListener("keydown", this.onKey, true);
   }
 
