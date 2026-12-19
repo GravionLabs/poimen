@@ -44,8 +44,7 @@ async function scrollSidebarUp(page) {
       new Promise((done) =>
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            for (const el of document.querySelectorAll("app-sidebar, app-sidebar *"))
-              el.scrollTop = 0;
+            for (const el of document.querySelectorAll("app-sidebar .list")) el.scrollTop = 0;
             done();
           }),
         ),
