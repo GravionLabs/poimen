@@ -228,6 +228,8 @@ mod tests {
         "findInFile",
         "replaceInFile",
         "goToLine",
+        "focusNextPane",
+        "focusPreviousPane",
     ];
 
     /// Hold keys (`TERMINAL_KEYS` of `shortcuts.ts`): a menu item cannot carry them, because the

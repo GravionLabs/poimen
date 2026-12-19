@@ -45,6 +45,8 @@ A terminal needs most `Ctrl` keys for the program in it. So when a terminal has 
 | Quick Open (in a Pane Editor) | `Cmd/Ctrl+P` |
 | Split Right | `Cmd/Ctrl+\` |
 | Split Down | `Cmd/Ctrl+Shift+\` |
+| Focus Next Pane (in a split tab) | `Cmd/Ctrl+Alt+Down` |
+| Focus Previous Pane (in a split tab) | `Cmd/Ctrl+Alt+Up` |
 | Terminal: Find | `Cmd/Ctrl+Shift+F` |
 | Find in File (in an Editor) | `Cmd/Ctrl+F` |
 | Replace in File (in an Editor) | `Cmd/Ctrl+Alt+F` |
@@ -126,7 +128,7 @@ The page writes only the entry you changed, to `shortcuts` in `~/.config/poimen/
 }
 ```
 
-An empty string unbinds a command. The names are `newTerminal`, `closeTab`, `closeAll`, `refresh`, `toggleSidebar`, `toggleOutput`, `toggleSpacePanel`, `toggleProjectFiles`, `toggleProjectChanges`, `toggleProjectChecks`, `openPaneEditor`, `quickOpen`, `splitRight`, `splitDown`, `zoomIn`, `zoomOut`, `zoomReset`, `commandPalette`, `jump`, `nextWaiting`, `openAgents`, `nextTab`, `previousTab`, `recentTab`, `recentTabBack`, `showShortcuts`, `find`, `findInFile`, `replaceInFile`, `goToLine` and `sendSelectionToAgent`.
+An empty string unbinds a command. The names are `newTerminal`, `closeTab`, `closeAll`, `refresh`, `toggleSidebar`, `toggleOutput`, `toggleSpacePanel`, `toggleProjectFiles`, `toggleProjectChanges`, `toggleProjectChecks`, `openPaneEditor`, `quickOpen`, `splitRight`, `splitDown`, `focusNextPane`, `focusPreviousPane`, `zoomIn`, `zoomOut`, `zoomReset`, `commandPalette`, `jump`, `nextWaiting`, `openAgents`, `nextTab`, `previousTab`, `recentTab`, `recentTabBack`, `showShortcuts`, `find`, `findInFile`, `replaceInFile`, `goToLine` and `sendSelectionToAgent`.
 
 ## Fixed keys
 
@@ -134,8 +136,6 @@ These keys belong to a view and cannot be changed:
 
 | Where | Keys | Does |
 |---|---|---|
-| Split tab | `Alt+Right` / `Alt+Down` | Focus the next pane |
-| Split tab | `Alt+Left` / `Alt+Up` | Focus the previous pane |
 | Terminal (Windows, Linux) | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copy the selection / paste |
 | Terminal find bar | `Enter` / `Shift+Enter` / `Escape` | Next match / previous match / close |
 | Sidebar | `Up`, `Down`, `Home`, `End` | Move through spaces and terminals |

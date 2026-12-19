@@ -108,6 +108,8 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "openPaneEditor", title: "Open Pane Editor" },
   { id: "splitRight", title: "Split Right" },
   { id: "splitDown", title: "Split Down" },
+  { id: "focusNextPane", title: "Focus Next Pane" },
+  { id: "focusPreviousPane", title: "Focus Previous Pane" },
   { id: "zoomIn", title: "Zoom In" },
   { id: "zoomOut", title: "Zoom Out" },
   { id: "zoomReset", title: "Reset Zoom" },

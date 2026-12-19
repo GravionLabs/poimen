@@ -25,7 +25,7 @@ Drag a tab onto another group's tab bar to move it there. The dividers between g
 
 Inside a split tab:
 
-1. Click a pane, or press `Alt+Right`/`Alt+Down` for the next pane and `Alt+Left`/`Alt+Up` for the previous one. The focused pane takes your input, the others are shown read-only.
+1. Click a pane, or press `Cmd/Ctrl+Alt+Down` for the next pane and `Cmd/Ctrl+Alt+Up` for the previous one ([Keyboard shortcuts](/guide/shortcuts#tabs-and-panes)). The focused pane takes your input, the others are shown read-only.
 2. Drag the divider to resize. The size is kept by the server, so the console and other windows see the same split.
 3. Right-click a pane for **Open editor**, **Split right**, **Split down** and **Close pane**.
 
