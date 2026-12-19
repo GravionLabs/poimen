@@ -5,13 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use poimen_client::Client;
-use poimen_client::agent::{self, PromptResult};
+use poimen_client::agent::{self, PromptResult, Watched};
 use poimen_client::protocol::AgentWriteAction;
 use serde_json::{Value, json};
 
 use super::{
     Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, agent_error, announce, authorize, group, is_final,
-    limit_gate, owns, report, server_error, text_arg,
+    limit_gate, owns, report, server_error, status_of, text_arg,
 };
 
 /// Why `wait_agent` or `wait_any` right after a stalled prompt may still see the previous turn.
@@ -105,16 +105,21 @@ pub(super) fn prompt_agent(client: &Client, env: &Env, args: &Value) -> Result<V
     }
 }
 
-fn wait_result(terminal: &str, status: &str, message: Option<&str>, timed_out: bool) -> Value {
-    let mut v = json!({"terminal": terminal, "status": status, "timed_out": timed_out});
-    if let (Some(m), Some(o)) = (message, v.as_object_mut()) {
+fn wait_result(terminal: &str, watched: &Watched) -> Value {
+    let status = status_of(watched.status, watched.running);
+    let mut v = json!({"terminal": terminal, "status": status, "timed_out": watched.timed_out});
+    if let (Some(m), Some(o)) = (&watched.message, v.as_object_mut()) {
         o.insert("message".into(), json!(m));
+    }
+    if let (Some(code), Some(o)) = (watched.exit_code, v.as_object_mut()) {
+        o.insert("exit_code".into(), json!(code));
     }
     v
 }
 
 /// `wait_agent {terminal, timeout_s?}`: returns when the agent is done, blocked, in error or gone
-/// (also: the terminal is closed or its process ended), or at the timeout. It subscribes to the
+/// (also: the terminal is closed or its process ended), or at the timeout. A terminal started with
+/// a command is waited for until it exits while it reports no agent status (#2304). It subscribes to the
 /// server's events before it reads the status, so no change is missed, and never polls. A set
 /// `cancel` ends it with an error, before the report counts as read.
 pub(super) fn wait_agent(
@@ -138,20 +143,13 @@ pub(super) fn wait_agent(
         .into_iter()
         .find(|t| t.id == terminal)
         .and_then(|t| t.dispatch);
-    let watched =
-        agent::watch_agent_until(client, terminal, Some(deadline), cancel, is_final, |_| {})
-            .map_err(server_error)?
-            .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
+    let watched = agent::watch_exit_until(client, terminal, Some(deadline), cancel, is_final)
+        .map_err(server_error)?
+        .ok_or_else(|| Fail::Tool(format!("terminal {terminal} not found")))?;
     if cancel.load(Ordering::Relaxed) {
         return Err(Fail::Tool("the wait was cancelled".into()));
     }
-    let status = serde_json::to_value(watched.status).unwrap_or_default();
-    let mut answer = wait_result(
-        terminal,
-        status.as_str().unwrap_or("idle"),
-        watched.message.as_deref(),
-        watched.timed_out,
-    );
+    let mut answer = wait_result(terminal, &watched);
     answer["dispatch"] = json!(dispatch);
     Ok(answer)
 }

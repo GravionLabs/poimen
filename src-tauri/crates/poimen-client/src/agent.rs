@@ -6,6 +6,7 @@
 mod grant;
 mod question;
 mod session;
+mod watch;
 mod worktree_rule;
 
 use std::collections::BTreeMap;
@@ -15,11 +16,11 @@ use std::time::{Duration, Instant};
 use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
 
 pub use session::{
-    Authorized, CANCEL_TICK, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError,
-    SessionEvent, SessionRequest, Watched, WriteAsk, WriteError, authorize_write,
-    authorize_write_as, authorize_write_with, confirm_refusal, harnesses_of, run_session,
-    watch_agent, watch_agent_until,
+    Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
+    SessionRequest, WriteAsk, WriteError, authorize_write, authorize_write_as,
+    authorize_write_with, confirm_refusal, harnesses_of, run_session,
 };
+pub use watch::{CANCEL_TICK, Watched, watch_agent, watch_agent_until, watch_exit_until};
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};
 

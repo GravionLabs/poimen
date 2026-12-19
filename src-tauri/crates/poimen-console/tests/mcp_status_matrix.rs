@@ -257,16 +257,18 @@ impl Fixture {
             .create_terminal(&TerminalCreate {
                 space_id: self.space.clone(),
                 name: Some(name.into()),
-                command: Some(vec![
-                    "sh".into(),
-                    self.dir.join("agent.sh").display().to_string(),
-                    files.display().to_string(),
-                ]),
                 started_by: Some(self.lead.clone()),
                 ..Default::default()
             })
             .unwrap()
             .id;
+        // As a real start: a plain shell with the agent typed into it (`exec`, so its exit ends
+        // the terminal).
+        let agent = self.dir.join("agent.sh");
+        self.input(
+            &id,
+            &format!("exec sh '{}' '{}'\r", agent.display(), files.display()),
+        );
         let ready = files.with_extension("ready");
         eventually("the agent reads", || ready.exists());
         hook(&self.socket, &id, "SessionStart");

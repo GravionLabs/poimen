@@ -333,7 +333,7 @@ fn tools() -> Value {
         },
         {
             "name": "start_shell",
-            "description": "Runs a long-running command in a new shell pane of the user, e.g. a scripted run (`node run.mts`) or a build watcher. Not for short commands: use your own shell for those. `command` is an argv list, never a shell string. Returns the terminal id; the pane stays after the command ends. Watch it with read_terminal (output), get_terminal (status, exit code), get_events and list_runs (agent runs it writes); wait for it with wait_any; end it with stop_terminal. For another repository first find its directory with list_repositories and make a space with create_space, and ask once for request_grant when you start several runs. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s).",
+            "description": "Runs a long-running command in a new shell pane of the user, e.g. a scripted run (`node run.mts`) or a build watcher. Not for short commands: use your own shell for those. `command` is an argv list, never a shell string. Returns the terminal id; the pane stays after the command ends. Watch it with read_terminal (output), get_terminal (status, exit code), get_events and list_runs (agent runs it writes); wait for it with wait_any: a wait on a scripted run ends when its process exits, with `gone` and the `exit_code`; end it with stop_terminal. For another repository first find its directory with list_repositories and make a space with create_space, and ask once for request_grant when you start several runs. In your own space it just runs; in any other space the user must confirm in the poimen app (waits up to 60 s).",
             "inputSchema": {"type": "object", "properties": {
                 "command": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Program and arguments, e.g. [\"node\", \"run.mts\"]."},
                 "cwd": {"type": "string", "description": "Working directory; the directory of the space by default."},
@@ -362,7 +362,7 @@ fn tools() -> Value {
         },
         {
             "name": "wait_agent",
-            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. Returns the status, the `dispatch` it waited for (the latest when the wait started), when blocked the notification text, and the agent's `report_done` report on that dispatch when there is one. A read tool: any space, no confirmation. Uses the server's events, no polling.",
+            "description": "Waits until the agent of a terminal is done, blocked, in error or gone, or the timeout passed. A terminal started with a command (start_shell, a scripted run) that reports no agent status is waited for until its process exits: then `gone` with the `exit_code` (absent when a signal killed it), and `running` on timeout. Returns the status, the `dispatch` it waited for (the latest when the wait started), when blocked the notification text, and the agent's `report_done` report on that dispatch when there is one. A read tool: any space, no confirmation. Uses the server's events, no polling.",
             "inputSchema": {"type": "object", "properties": {
                 "terminal": {"type": "string", "description": "Terminal id."},
                 "timeout_s": {"type": "number", "description": "Seconds to wait (default 300, at most 3600). On timeout the current status is returned with timed_out true."}
@@ -615,6 +615,14 @@ fn is_final(status: AgentStatus) -> bool {
         status,
         AgentStatus::Done | AgentStatus::Blocked | AgentStatus::Error | AgentStatus::Gone
     )
+}
+
+/// The status a wait answers with: `running` for a command that reports no agent status.
+fn status_of(status: AgentStatus, running: bool) -> Value {
+    if running {
+        return json!("running");
+    }
+    serde_json::to_value(status).unwrap_or_default()
 }
 
 /// `read_agent {terminal}`: the last assistant message of the agent's transcript, read by the

@@ -224,6 +224,132 @@ fn a_closed_terminal_is_gone() {
     assert_eq!(r["fired"]["status"], "gone", "{r}");
 }
 
+/// A command terminal that runs until the returned file exists, then exits with code 3.
+fn gated_terminal(f: &Fixture) -> (String, PathBuf) {
+    let gate = f.repo.join("gate");
+    let script = format!(
+        "while [ ! -e '{}' ]; do sleep 0.05; done; exit 3",
+        gate.display()
+    );
+    let id = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            command: Some(vec!["sh".into(), "-c".into(), script]),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    (id, gate)
+}
+
+/// Lets the command of a gated terminal exit while the call of `wait` blocks.
+fn open_while_waiting(gate: PathBuf, wait: impl FnOnce() -> Value) -> Value {
+    let opener = thread::spawn(move || {
+        thread::park_timeout(Duration::from_millis(500));
+        std::fs::write(gate, "").unwrap();
+    });
+    let r = wait();
+    opener.join().unwrap();
+    r
+}
+
+#[test]
+fn a_running_shell_terminal_is_waited_for() {
+    let f = fixture("shell-any");
+    let (a, gate) = gated_terminal(&f);
+    let r = wait(&f, json!({"terminals": [a], "timeout_s": 0.3}));
+    assert_eq!(r["timed_out"], true, "{r}");
+    assert_eq!(r["others"][0]["status"], "running");
+    let r = open_while_waiting(gate, || {
+        wait(&f, json!({"terminals": [a], "timeout_s": 20}))
+    });
+    assert_eq!(r["fired"]["status"], "gone", "{r}");
+    assert_eq!(r["fired"]["exit_code"], 3);
+    // A wait that starts after the exit fires at once, with the same code.
+    let r = wait(&f, json!({"terminals": [a], "timeout_s": 0}));
+    assert_eq!(r["fired"]["status"], "gone", "{r}");
+    assert_eq!(r["fired"]["exit_code"], 3);
+}
+
+#[test]
+fn wait_agent_waits_for_a_running_shell_terminal() {
+    let f = fixture("shell-agent");
+    let (a, gate) = gated_terminal(&f);
+    let wait_agent = |timeout: f64| {
+        let args = json!({"terminal": a, "timeout_s": timeout});
+        call(&f, None, None, "wait_agent", args)["structuredContent"].clone()
+    };
+    let r = wait_agent(0.3);
+    assert_eq!(r["timed_out"], true, "{r}");
+    assert_eq!(r["status"], "running");
+    let r = open_while_waiting(gate, || wait_agent(20.0));
+    assert_eq!(r["status"], "gone", "{r}");
+    assert_eq!(r["timed_out"], false);
+    assert_eq!(r["exit_code"], 3);
+    let r = wait_agent(0.0);
+    assert_eq!(r["status"], "gone", "{r}");
+    assert_eq!(r["exit_code"], 3);
+}
+
+#[test]
+fn a_terminal_without_a_command_whose_agent_ended_is_gone_at_once() {
+    let f = fixture("ended");
+    let a = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    agent_status(&f.client, &a, 1, AgentStatus::Working);
+    agent_status(&f.client, &a, 2, AgentStatus::Gone);
+    let r = wait(&f, json!({"terminals": [a], "timeout_s": 0}));
+    assert_eq!(r["fired"]["status"], "gone", "{r}");
+    let args = json!({"terminal": a, "timeout_s": 0});
+    let r = call(&f, None, None, "wait_agent", args);
+    assert_eq!(r["structuredContent"]["status"], "gone", "{r}");
+    assert_eq!(r["structuredContent"]["timed_out"], false);
+}
+
+#[test]
+fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
+    let f = fixture("wait-gone");
+    // An agent runs in a plain shell, which stays after the agent ends.
+    let shell = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reporter = {
+        let (client, shell, stop) = (f.client.clone(), shell.clone(), stop.clone());
+        thread::spawn(move || {
+            let mut seq = 10;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                agent_status(&client, &shell, seq, AgentStatus::Gone);
+                seq += 1;
+            }
+        })
+    };
+    let wait_agent = |args: Value| call(&f, None, None, "wait_agent", args);
+    let r = wait_agent(json!({"terminal": shell, "timeout_s": 20}));
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    reporter.join().unwrap();
+    assert_eq!(r["structuredContent"]["status"], "gone");
+
+    let r = wait_agent(json!({"terminal": "nope"}));
+    assert_eq!(r["isError"], true);
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("not found"), "{text}");
+    let r = wait_agent(json!({}));
+    assert_eq!(r["isError"], true);
+}
+
 #[test]
 fn a_run_that_finishes_fires_and_the_terminal_stays_among_the_others() {
     let f = fixture("run");
