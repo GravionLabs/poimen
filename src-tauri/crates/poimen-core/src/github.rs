@@ -311,7 +311,7 @@ impl<R: Runner> Client<R> {
     }
 
     /// Runs `gh` for `host`; github.com runs plain, any other host with `GH_HOST` set.
-    fn run(&self, host: &str, args: &[String]) -> Result<Output, GhError> {
+    pub(crate) fn run(&self, host: &str, args: &[String]) -> Result<Output, GhError> {
         if is_github_com(host) {
             self.runner.gh(args)
         } else {
@@ -322,7 +322,7 @@ impl<R: Runner> Client<R> {
 
     /// Turns a failed call into an error; asks `gh auth status` when the failure looks like
     /// missing credentials.
-    fn classify(
+    pub(crate) fn classify(
         &self,
         host: &str,
         status: Option<u16>,

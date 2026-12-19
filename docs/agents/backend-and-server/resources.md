@@ -11,5 +11,8 @@ Read before you touch the memory, CPU, process, port or history readings of a te
 - Listening ports are not read on Windows.
 - The history sampler runs only while a running terminal has a child, and its thread ends itself.
   It takes `inner` before `resources`; keep that lock order, and do not hold `inner` while `ps` runs.
+- `terminal.list` takes `processes` before `inner` and does not hold `inner` while `ps` or `lsof` runs: input to every terminal waits for `inner`.
+  Each run has a deadline, and a failed or timed-out read keeps the last table and ports, so `terminal.ports_changed` does not flap.
+- `terminal.resize` writes `server.json` later, not under `inner` at every step of a window drag; an adopted live host reports its own size.
 - Keep awake holds through a helper process on a stdin pipe, so a release or a dead server ends it.
   Windows uses `SetThreadExecutionState` through PowerShell, not `PowerCreateRequest`.

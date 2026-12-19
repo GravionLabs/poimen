@@ -28,15 +28,24 @@ pub(crate) struct Cache {
 }
 
 impl Cache {
-    /// The ports, read again when they are older than [`MAX_AGE`] at `now`. `None` where they
-    /// cannot be read; that answer is cached as well.
+    /// The ports, read again when they are older than [`MAX_AGE`] at `now`. A failed read keeps
+    /// the last ones (`None` when there never were any) and counts as a read.
     pub fn ports(&mut self, now: Instant, read: impl FnOnce() -> Option<Ports>) -> Option<&Ports> {
         let fresh =
             matches!(&self.read, Some((at, _)) if now.saturating_duration_since(*at) < MAX_AGE);
         if !fresh {
-            self.read = Some((now, read()));
+            let ports = read().or_else(|| self.read.take().and_then(|(_, p)| p));
+            self.read = Some((now, ports));
         }
         self.read.as_ref().and_then(|(_, p)| p.as_ref())
+    }
+
+    /// Makes the next [`Cache::ports`] read again.
+    #[cfg(test)]
+    pub fn expire(&mut self) {
+        if let Some((at, _)) = &mut self.read {
+            *at = at.checked_sub(MAX_AGE).expect("an instant");
+        }
     }
 
     /// Records the ports a list gives terminal `id` (`None`: not running or unknown) and tells
@@ -150,12 +159,11 @@ fn read_listeners(pids: &HashSet<u32>) -> Option<HashMap<u32, BTreeSet<u16>>> {
 /// The listening ports of each of `pids`.
 #[cfg(target_os = "macos")]
 fn read_listeners(pids: &HashSet<u32>) -> Option<HashMap<u32, BTreeSet<u16>>> {
-    let out = poimen_core::gui_path::command("lsof")
-        .args(["-iTCP", "-sTCP:LISTEN", "-nP", "-F", "pn"])
-        .output()
-        .ok()?;
+    let mut cmd = poimen_core::gui_path::command("lsof");
+    cmd.args(["-iTCP", "-sTCP:LISTEN", "-nP", "-F", "pn"]);
     // `lsof` exits with 1 when nothing matched; its output is empty then.
-    let mut all = parse_lsof(&String::from_utf8_lossy(&out.stdout));
+    let (_, out) = poimen_core::bounded::output_within(cmd, memory::READ_LIMIT)?;
+    let mut all = parse_lsof(&String::from_utf8_lossy(&out));
     all.retain(|pid, _| pids.contains(pid));
     Some(all)
 }

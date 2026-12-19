@@ -20,12 +20,13 @@
         [class.focused]="node.terminal_id === focused"
         [attr.data-terminal]="node.terminal_id"
         (pointerdown)="focusChange.emit(node.terminal_id)"
-        (focusin)="focusChange.emit(node.terminal_id)"
+        (focusin)="focusEntered(node.terminal_id)"
         (contextmenu)="openMenu($event, node.terminal_id)"
       >
         <app-terminal-view
           [pane]="p"
           [wanted]="modeOf(node.terminal_id)"
+          [takesFocus]="node.terminal_id === focused"
           (modeChange)="
             modeChange.emit({
               terminalId: node.terminal_id,

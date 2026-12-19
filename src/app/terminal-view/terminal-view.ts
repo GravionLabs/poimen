@@ -122,6 +122,8 @@ export class TerminalView implements OnDestroy, Searchable {
   protected readonly ended = signal(false);
   protected readonly copyAt = signal<{ x: number; y: number; selected: boolean } | null>(null);
   protected readonly copyGroups = copyMenu;
+  /** Attaching or showing the view takes the keyboard focus; off for an unfocused split leaf. */
+  readonly takesFocus = input(true);
   /** The mode the tab asks for; `control` is tried without a takeover and may fall back. */
   readonly wanted = input<Mode>("observe");
   /** The mode the stream really has. */
@@ -554,7 +556,7 @@ export class TerminalView implements OnDestroy, Searchable {
     this.size = { cols: this.term!.cols, rows: this.term!.rows };
     this.sized.emit(this.size);
     await this.openStream(takeover);
-    this.term?.focus();
+    if (this.takesFocus()) this.term?.focus();
   }
 
   private setState(mode: Mode, blocked: string | null): void {
@@ -717,7 +719,8 @@ export class TerminalView implements OnDestroy, Searchable {
           this.setState("observe", null);
           this.ended.set(true);
           this.banner.set(record.reason);
-          this.term?.focus(); // no input here; focus lets Ctrl+Shift+C reach the history
+          // No input here; focus inside the view lets Ctrl+Shift+C reach the history.
+          if (this.host.nativeElement.contains(document.activeElement)) this.term?.focus();
           return;
         }
         this.failed(this.attempt, record.reason, this.framed, record.code === "controller_held");
@@ -750,7 +753,7 @@ export class TerminalView implements OnDestroy, Searchable {
 
   private scheduleResize(): void {
     const shown = this.body().nativeElement.offsetParent !== null;
-    if (shown && this.wasHidden) this.term?.focus(); // a kept view (#978) shows again
+    if (shown && this.wasHidden && this.takesFocus()) this.term?.focus(); // a kept view (#978)
     this.wasHidden = !shown;
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => this.applySize(), RESIZE_DEBOUNCE_MS);

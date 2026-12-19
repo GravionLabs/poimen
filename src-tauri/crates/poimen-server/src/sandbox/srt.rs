@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use poimen_core::sandbox_hosts::valid_host;
 use poimen_core::sandbox_runtime::{self, Missing};
 use poimen_core::settings::config_path;
+use poimen_core::wsl::{self, Hidden};
 use poimen_core::{git, gui_path};
 use serde_json::{Value, json};
 
@@ -46,13 +47,28 @@ pub struct SrtEngine {
     pub has_program: Box<HasProgram>,
     /// A variable of the server's environment.
     pub var: Box<Var>,
+    /// What a sandbox hides of Windows in WSL ([`wsl::hidden`]).
+    pub windows: Hidden,
 }
 
 impl SrtEngine {
     /// The engine of this machine.
     pub fn system(home: Option<PathBuf>, settings_dir: PathBuf) -> Self {
+        let read = |path: &Path| std::fs::read_to_string(path).ok();
+        let var = |name: &str| std::env::var(name).ok();
+        Self::on(std::env::consts::OS, home, settings_dir, &read, &var)
+    }
+
+    /// The engine of a machine whose system files and variables `read` and `var` give.
+    pub(super) fn on(
+        os: &'static str,
+        home: Option<PathBuf>,
+        settings_dir: PathBuf,
+        read: &wsl::ReadFile<'_>,
+        var: &wsl::Var<'_>,
+    ) -> Self {
         Self {
-            os: std::env::consts::OS,
+            os,
             home,
             settings_dir,
             srt: Box::new(|| sandbox_runtime::find().map(|srt| srt.path)),
@@ -60,6 +76,11 @@ impl SrtEngine {
                 gui_path::resolve_program(program, path).is_some()
             }),
             var: Box::new(|name| std::env::var(name).ok()),
+            windows: if os == "linux" {
+                wsl::hidden(read, var)
+            } else {
+                Hidden::default()
+            },
         }
     }
 
@@ -166,6 +187,16 @@ impl SrtEngine {
         let mut owned = self.account_dirs(start, home);
         owned.extend(start.events_dir.map(Path::to_owned));
         owned.extend(start.write.iter().cloned());
+        let caches = self.caches(start, home);
+        // A write path is bound back over the hidden drive, so none may lie under it.
+        let mut writable = write.iter().chain(&owned).chain(&caches);
+        if let Some(dir) = writable.find(|d| self.windows.holding(&canonical(d)).is_some()) {
+            return Err(format!(
+                "{} is on a Windows drive, which the sandbox hides in WSL; \
+                 move it into the WSL file system",
+                dir.display()
+            ));
+        }
         // `srt` leaves out what does not exist, so the directories are made first.
         for dir in &owned {
             let file = dir.extension().is_some_and(|e| e == "json");
@@ -175,7 +206,7 @@ impl SrtEngine {
             }
         }
         write.append(&mut owned);
-        for cache in self.caches(start, home) {
+        for cache in caches {
             if cache.parent().is_some_and(Path::is_dir) {
                 let _ = std::fs::create_dir_all(&cache);
             }
@@ -195,6 +226,7 @@ impl SrtEngine {
         }
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
+        deny_read.extend(self.windows.paths.iter().cloned());
         let mut network = json!({
             "allowedDomains": domains(start),
             "deniedDomains": [],
@@ -243,6 +275,18 @@ impl SandboxEngine for SrtEngine {
             file.to_string_lossy().into_owned(),
             "--".into(),
         ];
+        if let Some(name) = self.windows.var {
+            // `env` takes a first word with `=` for an assignment, also after `--`.
+            if start
+                .argv
+                .first()
+                .is_some_and(|program| program.contains('='))
+            {
+                return Err(format!("{} names no program", start.argv[0]));
+            }
+            // Unset inside the sandbox; an empty value is not the same as none.
+            argv.extend(["env", "-u", name, "--"].map(str::to_owned));
+        }
         argv.extend_from_slice(start.argv);
         // An sccache server is not reachable from the sandbox's own network, and cargo
         // takes an empty wrapper for none, also over its config file.

@@ -31,6 +31,7 @@ export const guideSidebar = [
       { label: "Agent board and chat", link: "/guide/agent-board" },
       { label: "Accounts and limits", link: "/guide/accounts-and-limits" },
       { label: "Agent sandbox", link: "/guide/sandbox" },
+      { label: "Sandbox on Windows (WSL)", link: "/guide/sandbox-wsl" },
       { label: "Agent scripts and bots", link: "/guide/scripts" },
       { label: "GitHub Agentic Workflows", link: "/guide/agentic-workflows" },
       { label: "MCP server", link: "/guide/mcp" },

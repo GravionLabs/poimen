@@ -101,7 +101,7 @@ fn terminal_resize(shared: &Shared, p: TerminalResize, ctx: Option<&Attachment>)
     entry.info.cols = p.cols;
     entry.info.rows = p.rows;
     entry.stream.resized(p.cols, p.rows);
-    shared.persist(&inner);
+    shared.persist_later();
     Ok(json!({}))
 }
 

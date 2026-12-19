@@ -2,7 +2,20 @@
   <hx-tag severity="secondary">experimental</hx-tag>
 </div>
 @if (unavailable()) {
-  <hx-message severity="info" size="small">The sandbox is not available on Windows.</hx-message>
+  <hx-message severity="info" size="small">
+    The sandbox is not available on Windows. Agents in a WSL distribution can be sandboxed.
+    <button
+      type="button"
+      hx-button
+      size="small"
+      variant="text"
+      severity="secondary"
+      class="wsl-guide"
+      (click)="openWslGuide()"
+    >
+      Sandbox agents through WSL
+    </button>
+  </hx-message>
 }
 <ul class="rows" aria-label="srt per computer">
   <li class="row-item">

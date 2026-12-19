@@ -1,0 +1,62 @@
+[package]
+name = "poimen-mobile"
+version.workspace = true
+description = "The phone app of poimen: pairs with a machine and reaches it through the relay (ADR 0037)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+# A member of the workspace of `src-tauri`: one lockfile, and its tests run with the others.
+workspace = "../../src-tauri"
+
+[lib]
+# Unique in the workspace; Android loads the `cdylib`, iOS links the `staticlib`.
+name = "poimen_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# The offer, the pairing and session handshakes, the keys (ADR 0037).
+poimen-link = { path = "../../src-tauri/crates/poimen-link" }
+# The device messages of the relay (`poimen_relay::wire`), reused rather than copied.
+poimen-relay = { path = "../../src-tauri/crates/poimen-relay" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+# `ring` as in the relay and the server: no OpenSSL and no cmake for the Android targets.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+# Mozilla's roots, built in: a phone's trust store is not reachable from Rust on every platform.
+webpki-root-certs = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# QR codes of a pairing offer; the crate is empty off Android and iOS (`cfg(mobile)` in `lib.rs`).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+
+# The device key in the iOS Keychain (`keystore/ios.rs`); the binding compiles on Apple targets.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+security-framework = "3"
+
+[dev-dependencies]
+# The integration test pairs with a real server through an in-process relay (`tests/through_relay.rs`).
+poimen-server = { path = "../../src-tauri/crates/poimen-server" }
+poimen-client = { path = "../../src-tauri/crates/poimen-client" }
+poimen-protocol = { path = "../../src-tauri/crates/poimen-protocol" }
+poimen-pty-host = { path = "../../src-tauri/crates/poimen-pty-host" }
+poimen-core = { path = "../../src-tauri/crates/poimen-core" }
+tempfile = "3"
+# The mock runtime: the webview's call to the device key plugin is refused (`keystore/android.rs`).
+tauri = { version = "2", features = ["test"] }
+# The mocked clock of the backoff and heartbeat tests.
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync", "test-util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

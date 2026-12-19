@@ -212,6 +212,11 @@ What the experimental agent sandbox needs on this machine. The sandbox is off by
 
 A missing Linux package is reported with its `apt`, `dnf` and `pacman` install command, a missing `srt` with `poimen sandbox setup`.
 
+In a WSL distribution two more checks run:
+
+- `sandbox-wsl-interop`: Windows programs cannot start from the sandbox. `poimen doctor` starts `cmd.exe` once outside and once in a test run that hides what the sandbox hides (`/mnt`, every other Windows drive, the interop sockets and `WSL_INTEROP`). A warning means a sandboxed agent could start Windows programs; turn interop off for the distribution (`[interop] enabled=false` in `/etc/wsl.conf`). With interop off the check is ok.
+- `sandbox-wsl-repos`: the directories of the spaces lie where the sandbox does not hide them, not on a Windows drive such as `/mnt/c` and not elsewhere under `/mnt`. Clone the repository into your Linux home and open that folder as the space. With the sandbox off (profile `none`) this is no warning.
+
 ### `poimen sandbox setup`
 
 ```sh

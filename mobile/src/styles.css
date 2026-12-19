@@ -1,0 +1,13 @@
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--h-surface-frame);
+  color: var(--h-text-color);
+  font-family: var(--h-font-family-sans);
+}
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}

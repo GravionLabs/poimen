@@ -1,0 +1,33 @@
+@if (loading()) {
+<div class="loading" aria-busy="true" aria-label="Loading the spaces">
+  <hx-skeleton width="40%" />
+  <hx-skeleton />
+</div>
+} @else if (views().length === 0) {
+<p class="empty">No space is open on this machine. Open one there to follow it here.</p>
+} @else {
+<ul class="spaces" aria-label="Spaces">
+  @for (view of views(); track view.space.id) {
+  <li class="space">
+    <h3 class="space-name">{{ view.space.name }}</h3>
+    @if (view.terminals.length === 0) {
+    <p class="empty">No terminal</p>
+    } @else {
+    <ul class="terminals">
+      @for (terminal of view.terminals; track terminal.id) {
+      <li class="terminal">
+        <span class="terminal-name">{{ terminal.name }}</span>
+        <hx-tag [severity]="tag(terminal).severity">{{ tag(terminal).label }}</hx-tag>
+        @if (terminal.agent?.message; as message) {
+        <p class="message">{{ message }}</p>
+        } @if (isLive() && terminal.agent) {
+        <app-agent-actions [machineId]="machineId" [terminal]="terminal" />
+        }
+      </li>
+      }
+    </ul>
+    }
+  </li>
+  }
+</ul>
+}

@@ -1,0 +1,29 @@
+<ul class="machines" aria-label="Paired machines">
+  @for (machine of list(); track machine.machineId) {
+  <li class="machine">
+    <div class="head">
+      <h2 class="name">{{ machine.name }}</h2>
+      <hx-tag [severity]="severity(machine.status)">{{ label(machine.status) }}</hx-tag>
+    </div>
+    @if (machine.status.state === "waiting") {
+    <p class="detail seen">
+      {{ lastSeen(machine.lastSeen) }} · retry in {{ retry(machine.status.retryInMs) }} s
+    </p>
+    <p class="detail error">{{ machine.status.error }}</p>
+    } @if (machine.status.state === "pairAgain") {
+    <p class="detail pair-again">
+      This phone's key is lost, so the machine no longer knows it. Pair with the machine again.
+    </p>
+    } @if (machine.status.state !== "connected" && snapshotOf(machine.machineId).spaces) {
+    <p class="detail stale">Its state when it was last seen:</p>
+    } @if (machine.status.state === "connected" || machine.status.state === "connecting" ||
+    snapshotOf(machine.machineId).spaces) {
+    <app-machine-spaces
+      [snapshot]="snapshotOf(machine.machineId)"
+      [machineId]="machine.machineId"
+      [live]="machine.status.state === 'connected'"
+    />
+    }
+  </li>
+  }
+</ul>

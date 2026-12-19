@@ -17,33 +17,37 @@ export interface Platform {
   kinds: { label: string; pattern: RegExp }[];
 }
 
-// The names come from tauri-action: poimen_<version>_amd64.deb, poimen-<version>-1.x86_64.rpm,
+// The app names come from tauri-action: poimen_<version>_amd64.deb, poimen-<version>-1.x86_64.rpm,
 // poimen_<version>_amd64.AppImage, poimen_<version>_aarch64.dmg, poimen_<version>_x64_en-US.msi,
-// poimen_<version>_x64-setup.exe. Matching is by kind and architecture, never by the version.
+// poimen_<version>_x64-setup.exe. Each pattern anchors on the app package name and the architecture,
+// so the other assets of a release never match: poimen-cli_<version>_amd64.deb, poimen-cli-<version>-1.x86_64.rpm
+// and their arm64 twins, poimen-server-*, poimen-relay-* and srt-* archives, poimen-<version>-<target>.tar.gz,
+// poimen_aarch64.app.tar.gz and the .sig files are never offered under a button.
+// Matching is by kind and architecture, never by the version.
 export const PLATFORMS: Platform[] = [
   {
     id: "linux",
     label: "Linux",
     arch: "x64",
     kinds: [
-      { label: ".AppImage", pattern: /\.AppImage$/i },
-      { label: ".deb", pattern: /\.deb$/i },
-      { label: ".rpm", pattern: /\.rpm$/i },
+      { label: ".AppImage", pattern: /^poimen_[^_]+_amd64\.AppImage$/i },
+      { label: ".deb", pattern: /^poimen_[^_]+_amd64\.deb$/i },
+      { label: ".rpm", pattern: /^poimen-\d[^-]*-\d+\.x86_64\.rpm$/i },
     ],
   },
   {
     id: "macos",
     label: "macOS",
     arch: "Apple Silicon (arm64)",
-    kinds: [{ label: ".dmg", pattern: /(aarch64|arm64).*\.dmg$/i }],
+    kinds: [{ label: ".dmg", pattern: /^poimen_[^_]+_(aarch64|arm64)\.dmg$/i }],
   },
   {
     id: "windows",
     label: "Windows",
     arch: "x64",
     kinds: [
-      { label: ".exe", pattern: /\.exe$/i },
-      { label: ".msi", pattern: /\.msi$/i },
+      { label: ".exe", pattern: /^poimen_[^_]+_x64-setup\.exe$/i },
+      { label: ".msi", pattern: /^poimen_[^_]+_x64_[^_]+\.msi$/i },
     ],
   },
 ];

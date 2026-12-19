@@ -10,7 +10,7 @@ import { HxButton, HxMessage, HxTag } from "@gravionlabs/helix-ui";
 import { Machines } from "../core/machines";
 import { SandboxSetup, THIS_COMPUTER } from "../core/sandbox-setup";
 import { TauriBridge } from "../core/tauri";
-import { SANDBOX_GUIDE } from "../deliver/sandbox-guide";
+import { SANDBOX_GUIDE, SANDBOX_WSL_GUIDE } from "../deliver/sandbox-guide";
 import { SandboxStatusLine } from "../machines-page/sandbox-status";
 import { SandboxSetupDialog } from "./sandbox-setup-dialog";
 
@@ -57,5 +57,9 @@ export class SandboxSetupPage implements OnInit {
 
   protected openGuide(): void {
     void this.bridge.openUrl(SANDBOX_GUIDE);
+  }
+
+  protected openWslGuide(): void {
+    void this.bridge.openUrl(SANDBOX_WSL_GUIDE);
   }
 }

@@ -7,12 +7,11 @@
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 
 use poimen_core::gh_aw_events::{self, Action, EventTrigger, Happened, Sources};
-use poimen_core::github::{Client, GhError, Repo};
+use poimen_core::github::{GhError, Repo};
 use poimen_core::schedules::{GRACE_MS, Schedules};
 use poimen_core::script_trust::TrustedScripts;
 use poimen_protocol::ScheduleOutcome;
@@ -20,8 +19,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::alerts::{Alerts, Subject};
+use super::conditional::Reader;
 use super::configured;
-use super::github::{Gh, MAX_PAGES, PAGE, Poll, Polling, error_text, get, id_of, items};
+use super::github::{MAX_PAGES, PAGE, Poll, Polling, error_text, id_of, items};
 use super::script_runs::{self, Reading, ScriptDue};
 use super::scripts::ScriptRegistration;
 use crate::{Shared, lock};
@@ -103,7 +103,7 @@ struct Answer {
 /// The entries of `path` newer than `after` by `key`, newest first; only the first page at the
 /// first poll.
 fn newer(
-    client: &Client<Gh>,
+    client: &Reader,
     host: &str,
     path: &str,
     key: &str,
@@ -114,11 +114,7 @@ fn newer(
     let sep = if path.contains('?') { '&' } else { '?' };
     let mut out: Vec<Value> = Vec::new();
     for page in 1..=MAX_PAGES {
-        let body = get(
-            client,
-            host,
-            format!("{path}{sep}per_page={PAGE}&page={page}"),
-        )?;
+        let body = client.get(host, format!("{path}{sep}per_page={PAGE}&page={page}"))?;
         let list = items(Some(&body))?;
         for item in list {
             // An entry that came in between moves the last of a page to the next one.
@@ -137,7 +133,7 @@ fn newer(
 
 /// The new events of the sources the triggers need, and the position after them.
 fn happenings(
-    client: &Client<Gh>,
+    client: &Reader,
     repo: &Repo,
     sources: Sources,
     from: &Position,
@@ -182,7 +178,7 @@ fn happenings(
             let issue = match issues.entry(number) {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(new) => {
-                    match get(client, host, format!("repos/{slug}/issues/{number}")) {
+                    match client.get(host, format!("repos/{slug}/issues/{number}")) {
                         Ok(issue) => new.insert(issue),
                         // Deleted or moved since the comment.
                         Err(GhError::NotFound) => continue,
@@ -206,7 +202,7 @@ fn happenings(
 }
 
 /// The role and permission of `login` in the repository; none of an unknown user.
-fn access(client: &Client<Gh>, repo: &Repo, login: &str) -> Result<(String, String), GhError> {
+fn access(client: &Reader, repo: &Repo, login: &str) -> Result<(String, String), GhError> {
     let none = || (String::new(), "none".to_owned());
     // It goes into the path of the request.
     let plain = !login.is_empty()
@@ -220,7 +216,7 @@ fn access(client: &Client<Gh>, repo: &Repo, login: &str) -> Result<(String, Stri
         "repos/{}/{}/collaborators/{login}/permission",
         repo.owner, repo.name
     );
-    match get(client, &repo.host, path) {
+    match client.get(&repo.host, path) {
         Ok(body) => {
             let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
             Ok((text("role_name"), text("permission")))
@@ -231,7 +227,7 @@ fn access(client: &Client<Gh>, repo: &Repo, login: &str) -> Result<(String, Stri
 }
 
 fn ask(
-    client: &Client<Gh>,
+    client: &Reader,
     stored: &StoredEvents,
     triggers: &[EventTrigger],
     now: u64,
@@ -353,19 +349,14 @@ impl Shared {
         let Some(stored) = asked.events.clone() else {
             return;
         };
-        let gh = {
-            let inner = lock(&self.inner);
-            if inner.schedules.halted {
-                return;
-            }
-            inner.schedules.gh.clone()
-        };
+        if lock(&self.inner).schedules.halted {
+            return;
+        }
         let reading = script_runs::reading(&asked, &self.trusted());
         if reading.events.is_empty() {
             return;
         }
-        // Only uncached reads: the cache directory is never used.
-        let client = Client::new(gh, PathBuf::new());
+        let client = self.github_reader();
         let answer = ask(&client, &stored, &reading.events, self.clock_ms())
             .map_err(|e| error_text(&format!("{}/{}", stored.owner, stored.name), e));
         let trusted = self.trusted();

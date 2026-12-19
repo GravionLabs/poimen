@@ -12,7 +12,10 @@ edition = "2024"
 default-run = "poimen-app"
 
 [workspace]
-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
+# `../mobile/src-tauri` is the phone app: a member, so it shares the lockfile, but no default member: `tauri build`
+# builds the default members with `tauri/custom-protocol`, and the phone crate then needs `mobile/dist`. Test it
+# with `cargo test -p poimen-mobile`.
+members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link", "../mobile/src-tauri"]
 default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crates/poimen-server", "crates/poimen-core", "crates/poimen-console", "crates/poimen-pty-host", "crates/poimen-relay", "crates/poimen-link"]
 
 [workspace.package]

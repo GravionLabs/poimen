@@ -75,6 +75,8 @@ struct Fake {
     bwrap: &'static str,
     /// The stderr of a failing `srt` test run.
     srt_error: Option<&'static str>,
+    /// The system is a WSL distribution whose drive `C:` is mounted at `<dir>/work-secret`.
+    wsl: bool,
 }
 
 impl Runner for Fake {
@@ -83,6 +85,11 @@ impl Runner for Fake {
             Some("bwrap") => return Ok(format!("bubblewrap {}\n", self.bwrap)),
             // The test run of the sandbox, with the settings poimen uses on Linux.
             Some("srt") if args == ["--version"] => return Ok(format!("{PINNED_VERSION}\n")),
+            Some("cmd.exe") => return Ok(String::new()),
+            // The interop test run in WSL: the sandbox blocks `cmd.exe`.
+            Some("srt") if args.get(3).is_some_and(|c| c.contains("cmd.exe")) => {
+                return Ok("blocked\n".into());
+            }
             Some("srt") => {
                 let ["--settings", settings, "-c", "true"] = args else {
                     return Err(format!("unexpected {args:?}"));
@@ -112,6 +119,7 @@ fn fake(hooks: &'static str) -> Fake {
         hooks,
         bwrap: "0.11.1",
         srt_error: None,
+        wsl: false,
     }
 }
 
@@ -126,6 +134,18 @@ fn inputs(f: &Fixture, hooks: &'static str) -> Inputs {
 fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inputs {
     let bin = f.dir.join("bin");
     programs(f, names);
+    let work = f.dir.join("work-secret").canonicalize().unwrap();
+    // Never the real `/proc`, so the tests do not change on a WSL machine.
+    let read_system = |p: &Path| match p.to_str()? {
+        _ if !fake.wsl => None,
+        "/proc/sys/kernel/osrelease" => Some("5.15.167.4-microsoft-standard-WSL2".into()),
+        "/proc/sys/fs/binfmt_misc/WSLInterop" => Some("enabled\n".into()),
+        "/proc/self/mounts" => Some(format!(
+            "C:\\134 {} 9p rw,aname=drvfs 0 0\n",
+            work.display()
+        )),
+        _ => None,
+    };
     let env = Env {
         client: &f.client,
         state_file: f.state_file.clone(),
@@ -135,6 +155,11 @@ fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inpu
         version: env!("CARGO_PKG_VERSION").to_string(),
         os,
         data_dir: Some(f.dir.join("data")),
+        system: poimen_console::doctor::wsl::System {
+            read: &read_system,
+            var: &|_| None,
+            sandbox_off: false,
+        },
     };
     collect(&env, fake)
 }
@@ -333,4 +358,60 @@ fn a_missing_srt_names_the_setup_command_and_the_one_it_installed_counts() {
     let srt = r.checks.iter().find(|c| c.id == "sandbox-srt").unwrap();
     assert_eq!(srt.status, Status::Ok, "{}", srt.detail);
     assert!(srt.detail.contains("installed by poimen"), "{}", srt.detail);
+}
+
+#[test]
+fn in_wsl_the_doctor_tests_interop_in_the_sandbox_and_finds_spaces_on_a_windows_drive() {
+    let f = fixture("sandbox-wsl", true);
+    let server = poimen_protocol::CHANNEL.server_program(false);
+    let host = poimen_protocol::CHANNEL.host_program(false);
+    let mut names = vec![server.as_str(), host.as_str(), "bwrap", "srt", "cmd.exe"];
+    names.extend(ALL);
+    let wsl = Fake {
+        wsl: true,
+        ..fake("installed")
+    };
+    let i = inputs_on(&f, "linux", &names, &wsl);
+    let r = doctor::report(&i, true);
+    assert_eq!(status(&r, "sandbox-userns"), Status::Ok);
+    assert_eq!(status(&r, "sandbox-wsl-interop"), Status::Ok);
+    let repos = r
+        .checks
+        .iter()
+        .find(|c| c.id == "sandbox-wsl-repos")
+        .unwrap();
+    assert_eq!(repos.status, Status::Warning);
+    assert!(repos.detail.contains("work-secret"), "{}", repos.detail);
+    assert!(!doctor::report(&i, false).to_text().contains("work-secret"));
+    assert_eq!(r.exit_code(), 0);
+
+    // Plain Linux has no WSL lines.
+    let i = inputs_on(&f, "linux", &names, &fake("installed"));
+    let r = doctor::report(&i, true);
+    assert!(!r.checks.iter().any(|c| c.id.starts_with("sandbox-wsl")));
+}
+
+#[test]
+fn a_probe_that_hangs_is_killed_after_the_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("hangs.sh");
+    std::fs::write(&script, "#!/bin/sh\necho started\nexec sleep 60\n").unwrap();
+    let mut perm = std::fs::metadata(&script).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
+    std::fs::set_permissions(&script, perm).unwrap();
+    let runner = poimen_console::doctor::collect::SystemRunner {
+        path: "/usr/bin:/bin".into(),
+        timeout: std::time::Duration::from_millis(300),
+    };
+    let started = std::time::Instant::now();
+    let err = runner.run(&script, &[]).unwrap_err();
+    assert!(err.contains("did not answer"), "{err}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    // A program that ends in time gives its stdout, a failing one its stderr.
+    let sh = Path::new("/bin/sh");
+    assert_eq!(runner.run(sh, &["-c", "echo hi"]).unwrap(), "hi\n");
+    assert_eq!(
+        runner.run(sh, &["-c", "echo no >&2; exit 1"]).unwrap_err(),
+        "no"
+    );
 }

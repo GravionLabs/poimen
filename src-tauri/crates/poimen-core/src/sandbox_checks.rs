@@ -63,6 +63,20 @@ pub enum Probe {
     },
 }
 
+impl Probe {
+    /// The `srt` whose test run worked on Linux, else `None`.
+    pub fn usable_srt(&self) -> Option<&Path> {
+        match self {
+            Probe::Linux {
+                srt: Ok(srt),
+                run: Some(Ok(())),
+                ..
+            } => Some(&srt.path),
+            _ => None,
+        }
+    }
+}
+
 /// Looks for `srt` as the server does and for the other dependencies on `path`; when all are
 /// there, runs `srt` once.
 pub fn probe(os: &str, data_dir: Option<&Path>, path: &str, runner: &Run<'_>) -> Probe {
@@ -104,27 +118,45 @@ pub fn probe(os: &str, data_dir: Option<&Path>, path: &str, runner: &Run<'_>) ->
     }
 }
 
-/// Runs `true` in the sandbox, which needs a working user namespace. The settings are a temporary
-/// file of this run, so the user's `~/.srt-settings.json` plays no part.
+/// Runs `true` in the sandbox, which needs a working user namespace.
 fn test_run(srt: &Path, runner: &Run<'_>) -> Result<(), String> {
-    let settings = write_settings().map_err(|e| format!("cannot write the test settings: {e}"))?;
-    let arg = settings.display().to_string();
-    let result = runner(srt, &["--settings", &arg, "-c", "true"]);
-    // Best effort: a leftover file in the temporary directory holds nothing of the user.
-    let _ = std::fs::remove_file(&settings);
-    result.map(drop)
+    run_in_sandbox(srt, runner, &[], "true").map(drop)
 }
 
-fn write_settings() -> std::io::Result<PathBuf> {
+/// Runs the shell `command` in the sandbox with the test settings and `deny_read` hidden, and
+/// returns its stdout. The settings are a temporary file of this run, so the user's
+/// `~/.srt-settings.json` plays no part.
+pub fn run_in_sandbox(
+    srt: &Path,
+    runner: &Run<'_>,
+    deny_read: &[&str],
+    command: &str,
+) -> Result<String, String> {
+    let mut settings: serde_json::Value =
+        serde_json::from_str(TEST_SETTINGS).expect("the test settings are JSON");
+    settings["filesystem"]["denyRead"] = serde_json::json!(deny_read);
+    let settings = write_settings(&settings.to_string())
+        .map_err(|e| format!("cannot write the test settings: {e}"))?;
+    let arg = settings.display().to_string();
+    let result = runner(srt, &["--settings", &arg, "-c", command]);
+    // Best effort: a leftover file in the temporary directory holds nothing of the user.
+    let _ = std::fs::remove_file(&settings);
+    result
+}
+
+fn write_settings(text: &str) -> std::io::Result<PathBuf> {
+    // Two runs in one process (the doctor's test run and its WSL run) can get the same nanos.
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
+    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "poimen-doctor-srt-{}-{nanos}.json",
+        "poimen-doctor-srt-{}-{nanos}-{count}.json",
         std::process::id()
     ));
     let mut file = std::fs::File::create_new(&path)?;
-    std::io::Write::write_all(&mut file, TEST_SETTINGS.as_bytes())?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
     Ok(path)
 }
 

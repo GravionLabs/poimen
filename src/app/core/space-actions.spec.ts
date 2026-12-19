@@ -1,10 +1,11 @@
 import { lastToast, testMessages } from "../../testing/toasts";
-import { Injector } from "@angular/core";
+import { Injector, signal } from "@angular/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SpacesStore } from "./spaces-store";
 import { MESSAGES } from "./toast";
 import { SpaceActions, closeSpaceWarning, dirName, neighbourSpace } from "./space-actions";
-import type { Snapshot } from "./snapshot";
+import { RemoteSpaces } from "./remote-spaces";
+import { qualifySnapshot, type Snapshot } from "./snapshot";
 import { TauriBridge } from "./tauri";
 import { UI_STORAGE, UiState } from "./ui-state";
 import { tauri } from "./tauri.mock";
@@ -309,6 +310,32 @@ describe("SpaceActions close", () => {
     expect(await actions.requestClose("nope")).toBeUndefined();
     expect(await actions.confirmClose()).toBeUndefined();
     expect(tauri.calls("space_close")).toEqual([]);
+  });
+
+  it("closes a space of a machine and re-reads that machine's snapshot", async () => {
+    const refreshRemote = vi.fn(async () => undefined);
+    const injector = Injector.create({
+      providers: [
+        TauriBridge,
+        SpacesStore,
+        { provide: UI_STORAGE, useValue: null },
+        UiState,
+        {
+          provide: RemoteSpaces,
+          useValue: { snapshot: signal(qualifySnapshot("box", snap())), refresh: refreshRemote },
+        },
+        SpaceActions,
+      ],
+    });
+    await injector.get(SpacesStore).refresh();
+    const remote = injector.get(SpaceActions);
+    const before = tauri.calls("snapshot").length;
+    await remote.requestClose("box::w2");
+    expect(remote.closing()).toMatchObject({ workspaceId: "box::w2", panes: 2 });
+    expect(await remote.confirmClose()).toEqual(["box::w2:p1", "box::w2:p2"]);
+    expect(tauri.calls("space_close")).toEqual([{ spaceId: "box::w2", focus: "box::w3" }]);
+    expect(refreshRemote).toHaveBeenCalledWith("box");
+    expect(tauri.calls("snapshot")).toHaveLength(before);
   });
 });
 

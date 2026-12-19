@@ -83,10 +83,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.semver }}
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected version: $VERSION" >&2; exit 1; }
-          sed -i -E '/^\[workspace\.package\]/,/^\[/{s/^version = "[^"]*"/version = "'"$VERSION"'"/;}' src-tauri/Cargo.toml
-          sed -i -E '/^name = "poimen(-[a-z]+)*"$/{n;s/^version = "[^"]*"/version = "'"$VERSION"'"/;}' src-tauri/Cargo.lock
-          sed -i -E '0,/"version": "[^"]*"/s//"version": "'"$VERSION"'"/' package.json src-tauri/tauri.conf.json
+          # Workspace, every poimen* entry of Cargo.lock, package.json and tauri.conf.json; refuses a version that is not x.y.z.
+          node scripts/release-set-version.mjs "$VERSION"
           # The protocol of this release, for the previous-release test (poimen-server/tests/previous_release.rs).
           protocol="$(sed -n -E 's/^pub const PROTOCOL_VERSION: u32 = ([0-9]+);$/\1/p' src-tauri/crates/poimen-protocol/src/lib.rs)"
           [[ "$protocol" =~ ^[0-9]+$ ]] || { echo "no PROTOCOL_VERSION found" >&2; exit 1; }
@@ -128,6 +126,54 @@ jobs:
   # Manual dispatch: rc on release/next (tag and GitHub pre-release only), beta elsewhere (no tag, no release). No
   # manifest or changelog commit, no issue closing; the installers set the version in their own checkout. The default
   # token pushes the tag (no branch is written).
+  # Carries the released version to release/next (#2284): the version commit above goes to main only, so a poimen*
+  # crate added on release/next after a release kept the old version in Cargo.lock and the next release PR failed
+  # release-version.test.mjs on its merge ref. The same lines get the same content on both branches, so the release
+  # PR merges without conflicts; release-protocols.json is taken from main as a whole for the same reason. No back-merge
+  # (CONTRIBUTING.md "Releases"). No [skip ci]: the commit may be the head of the release PR, whose checks must run.
+  release-next-version:
+    name: Carry the version to release/next
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the push uses GH_PAT
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main # with the version and changelog commits of the release job
+          fetch-depth: 0
+          token: ${{ secrets.GH_PAT }} # pushes past the release ruleset
+
+      - name: Commit the version on release/next
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          table=src-tauri/crates/poimen-server/tests/fixtures/release-protocols.json
+          cp scripts/release-set-version.mjs "$RUNNER_TEMP/release-set-version.mjs"
+          cp "$table" "$RUNNER_TEMP/release-protocols.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            if ! git fetch origin release/next; then
+              echo "no release/next, nothing to carry"
+              exit 0
+            fi
+            git switch --force-create carry-version FETCH_HEAD
+            node "$RUNNER_TEMP/release-set-version.mjs" "$VERSION"
+            cp "$RUNNER_TEMP/release-protocols.json" "$table"
+            if git diff --quiet; then
+              echo "release/next already carries $VERSION"
+              exit 0
+            fi
+            git commit -am "chore(release): set version $VERSION on release/next"
+            # A push between fetch and push of a merged work PR fails here; the loop starts again from the new head.
+            if git push origin HEAD:release/next; then exit 0; fi
+            echo "release/next moved, attempt $attempt"
+            sleep 10
+          done
+          exit 1
+
   prerelease:
     name: Pre-release
     needs: test

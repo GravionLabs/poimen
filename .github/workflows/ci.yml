@@ -225,7 +225,8 @@ jobs:
         with:
           working-directory: src-tauri
           cache-save: ${{ github.event_name != 'pull_request' }}
-          packages: "poimen-app"
+          # poimen-mobile is no default member of the workspace (src-tauri/Cargo.toml), so it is named here.
+          packages: "poimen-app poimen-mobile"
           run-fmt: "false"
           tauri-linux-deps: "true"
 
