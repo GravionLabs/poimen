@@ -18,7 +18,11 @@
     <p class="detail stale">Its state when it was last seen:</p>
     } @if (machine.status.state === "connected" || machine.status.state === "connecting" ||
     snapshotOf(machine.machineId).spaces) {
-    <app-machine-spaces [snapshot]="snapshotOf(machine.machineId)" />
+    <app-machine-spaces
+      [snapshot]="snapshotOf(machine.machineId)"
+      [machineId]="machine.machineId"
+      [live]="machine.status.state === 'connected'"
+    />
     }
   </li>
   }

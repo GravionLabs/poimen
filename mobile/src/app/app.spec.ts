@@ -4,6 +4,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
 import { Bridge, Machine, MachineData } from "./bridge";
+import { Fleet } from "./machines/fleet";
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -16,6 +17,7 @@ const STUDIO: Machine = {
   relayUrl: "wss://relay.example",
   lastSeen: null,
   status: { state: "connected", version: "0.68.3" },
+  connection: 1,
 };
 
 /** The core's connection to the machines as the views see it: it plays `space.list`,
@@ -113,6 +115,21 @@ describe("App", () => {
     cancel.click();
     await settle();
     expect(el.querySelector("app-pairing-view")).toBeNull();
+  });
+
+  it("asks a machine again for approvals on its next connection, though only `connected` was seen", async () => {
+    let machines: Machine[] = [STUDIO];
+    const { changed, settle } = await setup(() => Promise.resolve(machines));
+    const fleet = TestBed.inject(Fleet);
+    fleet.refuseApprovals(STUDIO.machineId);
+    changed();
+    await settle();
+    expect(fleet.approvalsOff(STUDIO.machineId)).toBe(true);
+    // The app was in the background while the core reconnected: every list it reads is connected.
+    machines = [{ ...STUDIO, connection: 2 }];
+    changed();
+    await settle();
+    expect(fleet.approvalsOff(STUDIO.machineId)).toBe(false);
   });
 
   it("offers a retry when the list cannot be read", async () => {

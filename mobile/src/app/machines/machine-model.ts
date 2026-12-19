@@ -3,12 +3,24 @@ import { MachineData } from "../bridge";
 /** An agent status of the protocol (`docs/protocol.md`, Agent status). */
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "error";
 
+/** The dialog a blocked agent waits on, with the choices `agent.answer` accepts (`docs/protocol.md`,
+ * Agent questions). A `permission` request needs the device's `allow_approvals`. */
+export interface Question {
+  id: string;
+  kind: "question" | "permission";
+  text: string;
+  choices: readonly string[];
+  asked_at: number;
+}
+
 /** The `agent` of a terminal, as far as the phone shows it. */
 export interface Agent {
   status: AgentStatus;
   agent?: string;
   message?: string;
   message_at?: number;
+  /** Only in `terminal.list`: `agent.status_changed` does not carry it. */
+  question?: Question;
 }
 
 /** A terminal of `terminal.list`, as far as the phone shows it. */
@@ -51,10 +63,13 @@ export function apply(snapshot: Snapshot, data: MachineData): Snapshot {
   };
   const terminals = snapshot.terminals.map((terminal) => {
     if (terminal.id !== changed.terminal_id) return terminal;
-    // The event carries the whole agent; `gone` means the agent ended.
+    // The event carries the whole agent but its question; `gone` means the agent ended.
     if (changed.status === "gone") return { ...terminal, agent: undefined };
     const { terminal_id: _, status, ...rest } = changed;
-    return { ...terminal, agent: { ...rest, status } };
+    // The server keeps the question while the agent stays blocked; the core asks the terminal list
+    // again on every blocked status, which brings a new or closed question.
+    const question = status === "blocked" ? terminal.agent?.question : undefined;
+    return { ...terminal, agent: { ...rest, status, ...(question ? { question } : {}) } };
   });
   return { ...snapshot, terminals };
 }

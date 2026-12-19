@@ -2,12 +2,14 @@
 //! `events.subscribe` carries only events from then on. One asks `ping`, `space.list` and
 //! `terminal.list`; the other is subscribed. The views get the answers of the lists and
 //! `agent.status_changed`; any other event the server shows a device only makes a list stale,
-//! which is asked again (the server's snapshot stays the truth).
+//! which is asked again (the server's snapshot stays the truth). The views' requests (`agent.prompt`
+//! and `agent.answer`, [`Call`]) go over the session that asks the lists.
 
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout};
 
 use crate::link::{Conn, Link, ServerInfo, open};
@@ -26,6 +28,80 @@ pub enum Data {
     Answer { method: String, result: Value },
     /// An event the views apply themselves (`agent.status_changed`).
     Event { event: String, data: Value },
+}
+
+/// The requests the views may send a machine; the server's allow-list (`device_allow.rs`) is the
+/// guard, this one only keeps the core from becoming a general client.
+pub const CALLS: [&str; 2] = ["agent.prompt", "agent.answer"];
+
+/// Why a call of the views got no result: the machine's error (`code` and `message` of its
+/// answer, shown verbatim), or a `code` of the core (`not_connected`, `connection_ended`,
+/// `timeout`, `not_allowed`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CallError {
+    pub code: String,
+    pub message: String,
+}
+
+impl CallError {
+    pub fn new(code: &str, message: &str) -> Self {
+        Self {
+            code: code.to_string(),
+            message: message.to_string(),
+        }
+    }
+}
+
+/// The answer of a call: its `result`, or why there is none.
+pub type CallReply = Result<Value, CallError>;
+
+/// A request of the views to a machine, with where its answer goes.
+#[derive(Debug)]
+pub struct Call {
+    pub method: &'static str,
+    pub params: Value,
+    pub reply: oneshot::Sender<CallReply>,
+}
+
+impl Call {
+    /// Answers the call with `error`; a caller that gave up is no error.
+    pub fn fail(self, error: CallError) {
+        let _ = self.reply.send(Err(error));
+    }
+}
+
+/// The reply of a machine's answer `line` to a call.
+fn call_reply(line: &Value) -> CallReply {
+    match line.get("error").filter(|e| !e.is_null()) {
+        Some(error) => Err(CallError {
+            code: error["code"].as_str().unwrap_or("error").to_string(),
+            message: error["message"].as_str().unwrap_or("refused").to_string(),
+        }),
+        None => Ok(line["result"].clone()),
+    }
+}
+
+/// Whether the answer to `call` makes the terminal list be asked again: its question closed, or
+/// its caller gave up waiting (`timeout`) while the machine may have acted on it.
+fn asks_terminals_again(call: &Call, reply: &CallReply) -> bool {
+    call.reply.is_closed() || closes_question(call.method, reply)
+}
+
+/// Whether the answer of `method` says the agent's question is no longer open: the question went
+/// away without a status event (answered at the terminal before the hook's report, or replaced),
+/// so the terminal list is asked again.
+fn closes_question(method: &str, reply: &CallReply) -> bool {
+    method == "agent.answer"
+        && reply
+            .as_ref()
+            .is_ok_and(|result| result["refused"] == json!("stale"))
+}
+
+/// Whether a status event leaves the views without the agent's question: `agent.status_changed`
+/// does not carry `question`, only `terminal.list` does, so a `blocked` agent's list is asked
+/// again for the dialog it waits on.
+pub fn needs_question(event: &str, data: &Value) -> bool {
+    event == "agent.status_changed" && data["status"] == json!("blocked")
 }
 
 /// The list a shown event makes stale; `None` for an event the views apply themselves.
@@ -85,6 +161,8 @@ pub struct MachineConn {
     requests: Link,
     events: Link,
     lists: Lists,
+    /// The calls in flight by request id; dropped with the connection, which tells their callers.
+    calls: HashMap<String, Call>,
 }
 
 /// Why the machine refused a request, from the `error` of its answer.
@@ -114,6 +192,7 @@ impl MachineConn {
             requests,
             events,
             lists: Lists::default(),
+            calls: HashMap::new(),
         };
         for method in LISTS {
             conn.lists.invalidate(method);
@@ -126,6 +205,14 @@ impl MachineConn {
         let Some(id) = line["id"].as_str() else {
             return Ok(None);
         };
+        if let Some(call) = self.calls.remove(id) {
+            let reply = call_reply(line);
+            if asks_terminals_again(&call, &reply) {
+                self.lists.invalidate("terminal.list");
+            }
+            let _ = call.reply.send(reply);
+            return Ok(None);
+        }
         let Some(method) = self.lists.answered(id) else {
             // The answer of a heartbeat ping.
             return Ok(None);
@@ -149,10 +236,15 @@ impl MachineConn {
                 self.lists.invalidate(method);
                 Ok(None)
             }
-            None => Ok(Some(Data::Event {
-                event: event.to_string(),
-                data: line["data"].clone(),
-            })),
+            None => {
+                if needs_question(event, &line["data"]) {
+                    self.lists.invalidate("terminal.list");
+                }
+                Ok(Some(Data::Event {
+                    event: event.to_string(),
+                    data: line["data"].clone(),
+                }))
+            }
         }
     }
 }
@@ -172,6 +264,22 @@ impl Conn for MachineConn {
             let id = self.requests.send_request(method, json!({})).await?;
             self.lists.sent(id, method);
         }
+        Ok(())
+    }
+
+    async fn call(&mut self, call: Call) -> Result<(), LinkError> {
+        let Call {
+            method,
+            params,
+            reply,
+        } = call;
+        let id = self.requests.send_request(method, params).await?;
+        let sent = Call {
+            method,
+            params: Value::Null,
+            reply,
+        };
+        self.calls.insert(id, sent);
         Ok(())
     }
 

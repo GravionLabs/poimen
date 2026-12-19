@@ -8,10 +8,11 @@ use std::time::Duration;
 use poimen_link::{Session, StaticKey, random_bytes, start_session};
 use serde::Serialize;
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::backoff::{Backoff, Beat, Heartbeat};
-use crate::machine_conn::{Data, MachineConn};
+use crate::machine_conn::{Call, CallError, Data, MachineConn};
 use crate::machines::PairedMachine;
 use crate::relay::{self, LinkError, STEP_TIMEOUT, Ws};
 
@@ -199,6 +200,9 @@ pub trait Conn: Send {
     /// Sends what reading made due (lists to ask again); runs outside the `select!`, so a send
     /// is never cut in half.
     fn flush(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
+    /// Sends the request of `call`; its answer goes to the call's reply, and a call still in
+    /// flight when the connection ends is dropped, which tells its caller.
+    fn call(&mut self, call: Call) -> impl Future<Output = Result<(), LinkError>> + Send;
     /// Asks the machine for a sign of life, without waiting for it.
     fn ping(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
     /// When the quietest part of the connection last showed a sign of life.
@@ -221,22 +225,25 @@ impl Dial for RelayDial {
 
 /// Keeps the machine connected for as long as the task runs: dial, report, keep the connection
 /// with the heartbeat, and after a failure or an end wait the backoff's delay and dial again.
+/// The views' `calls` go to the open connection; while there is none they are refused at once,
+/// never kept for the next one: a prompt or an answer is meant for the state the user saw.
 pub async fn supervise<D: Dial>(
     mut dial: D,
     timing: Timing,
+    mut calls: mpsc::UnboundedReceiver<Call>,
     mut report: impl FnMut(Report) + Send,
 ) {
     let mut backoff = Backoff::new(timing.first_retry, timing.max_retry);
     loop {
         report(Report::Status(Status::Connecting));
-        let error = match dial.dial().await {
+        let error = match refusing(dial.dial(), &mut calls).await {
             Ok((mut conn, info)) => {
                 backoff.reset();
                 report(Report::Status(Status::Connected {
                     version: info.version,
                 }));
                 report(Report::Seen);
-                keep(&mut conn, &timing, &mut report).await
+                keep(&mut conn, &timing, &mut calls, &mut report).await
             }
             Err(error) => error,
         };
@@ -245,7 +252,20 @@ pub async fn supervise<D: Dial>(
             error: error.to_string(),
             retry_in_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
         }));
-        sleep(delay).await;
+        refusing(sleep(delay), &mut calls).await;
+    }
+}
+
+/// Runs `step` and refuses every call that arrives meanwhile: no connection is open.
+async fn refusing<F: Future>(step: F, calls: &mut mpsc::UnboundedReceiver<Call>) -> F::Output {
+    tokio::pin!(step);
+    loop {
+        tokio::select! {
+            out = &mut step => return out,
+            Some(call) = calls.recv() => {
+                call.fail(CallError::new("not_connected", "the machine is not connected"));
+            }
+        }
     }
 }
 
@@ -253,11 +273,18 @@ pub async fn supervise<D: Dial>(
 async fn keep<C: Conn>(
     conn: &mut C,
     timing: &Timing,
+    calls: &mut mpsc::UnboundedReceiver<Call>,
     report: &mut impl FnMut(Report),
 ) -> LinkError {
     let mut beat = Heartbeat::new(timing.heartbeat, timing.heartbeat_timeout, Instant::now());
     loop {
         tokio::select! {
+            // `recv` is cancel-safe; the send runs in the branch, never cut by the heartbeat.
+            Some(call) = calls.recv() => {
+                if let Err(error) = conn.call(call).await {
+                    return error;
+                }
+            }
             heard = conn.heard() => match heard {
                 Ok(data) => {
                     beat.heard(conn.last_heard());

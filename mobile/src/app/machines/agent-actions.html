@@ -1,0 +1,40 @@
+@if (agent(); as agent) {
+<div class="actions">
+  @if (agent.status === "blocked") { @if (offered(); as question) {
+  <p class="question-text">{{ question.text }}</p>
+  <div class="choices" role="group" [attr.aria-label]="question.text">
+    @for (choice of question.choices; track choice) {
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      class="choice"
+      [disabled]="busy()"
+      (click)="answer(question, choice)"
+    >
+      {{ choice }}
+    </button>
+    }
+  </div>
+  } @else {
+  <p class="waits">Waits on the machine</p>
+  } } @else if (promptable()) {
+  <form class="prompt" (submit)="send($event)">
+    <input
+      hx-input
+      class="prompt-text"
+      aria-label="Prompt for the agent"
+      placeholder="Prompt the agent"
+      [value]="text()"
+      (input)="setText($event)"
+    />
+    <button hx-button type="submit" class="send" [disabled]="busy() || text().trim() === ''">
+      Send
+    </button>
+  </form>
+  } @if (feedback(); as message) {
+  <hx-message [severity]="message.severity" class="feedback">{{ message.text }}</hx-message>
+  }
+</div>
+}
