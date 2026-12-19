@@ -15,4 +15,6 @@ Read before you add or change a test in `e2e/`, or the demo or fake backend.
 - A new screen gets a name in `SCREENS` and one `expectAccessible` call (`e2e/a11y.ts`).
   `e2e/a11y-baseline.json` only shrinks.
   The scan covers the whole page, so a violation in the sidebar shows on every screen with the sidebar.
+- `e2e/csp.spec.ts` serves the policy of `src-tauri/tauri.conf.json` to the demo: a view that needs a new source fails there.
+  It cannot see the built app, where Tauri adds nonces to the policy: `style-src` is kept from that (`dangerousDisableAssetCspModification`), because a nonce turns `'unsafe-inline'` off, and `inlineCritical` is off, because it puts inline code into `index.html`.
 - Out of scope: a real `poimen-server` or the built Tauri app, screenshot comparison, other browsers.

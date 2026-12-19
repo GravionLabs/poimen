@@ -34,6 +34,70 @@ describe("renderMarkdown", () => {
     expect(html).not.toMatch(/data:/i);
   });
 
+  const parse = (source: string): HTMLElement => {
+    const root = document.createElement("template");
+    root.innerHTML = renderMarkdown(source);
+    return root.content as unknown as HTMLElement;
+  };
+  const links = (root: HTMLElement) =>
+    [...root.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]);
+
+  it("shows a remote image as its alt text and a link instead of loading it", () => {
+    const root = parse("![a pixel](https://example.com/a.png?d=secret)");
+
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector(".remote-image")?.textContent).toBe(
+      "Remote image “a pixel”: https://example.com/a.png?d=secret",
+    );
+    expect(links(root)).toEqual([
+      ["https://example.com/a.png?d=secret", "https://example.com/a.png?d=secret"],
+    ]);
+  });
+
+  it.each([
+    "![x](http://example.com/a.png)",
+    "![x](//example.com/a.png)",
+    '<img src="/\\example.com/a.png">',
+    '<img src=" https://example.com/a.png">',
+    '<picture><source srcset="https://example.com/a.png"><img src="/a.png"></picture>',
+    '<img src="/a.png" srcset="https://example.com/a.png 2x">',
+    '<video src="https://example.com/a.mp4" poster="https://example.com/a.png"></video>',
+    '<audio><source src="https://example.com/a.mp3"></audio>',
+    '<table background="https://example.com/a.png"><tr><td>x</td></tr></table>',
+    '<div style="background:url(https://example.com/a.png)">x</div>',
+  ])("leaves nothing that loads a remote URL in %s", (source) => {
+    const root = parse(source);
+    const loading = [...root.querySelectorAll("*")].flatMap((el) =>
+      [...el.attributes].filter(
+        (at) =>
+          ["src", "srcset", "poster", "background", "style"].includes(at.name) &&
+          at.value.includes("example.com"),
+      ),
+    );
+
+    expect(loading).toEqual([]);
+  });
+
+  it("puts the link to a linked remote image after the link around it", () => {
+    const root = parse("[![build](https://example.com/badge.svg)](https://example.com/ci)");
+
+    expect(root.querySelector("img")).toBeNull();
+    expect(links(root)).toEqual([
+      ["https://example.com/ci", "build"],
+      ["https://example.com/badge.svg", "https://example.com/badge.svg"],
+    ]);
+  });
+
+  it("keeps relative images and anchor links", () => {
+    const root = parse("![a](./a.png) ![b](/b.png) [top](#top)");
+
+    expect([...root.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual([
+      "./a.png",
+      "/b.png",
+    ]);
+    expect(links(root)).toEqual([["#top", "top"]]);
+  });
+
   it("keeps https links and tolerates empty input", () => {
     expect(renderMarkdown("[ok](https://github.com/o/n)")).toContain(
       'href="https://github.com/o/n"',
