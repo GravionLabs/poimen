@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
 import { DEFAULT_LEADING_LABELS } from "../../app/github/leading-labels";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
+import { MACHINE_CHECK } from "./machine-check";
 import {
   BRANCH_PULL,
   PULL_CHECKS,
@@ -25,7 +26,6 @@ import {
   DEVICES,
   MACHINES,
   PAIR_OFFER,
-  MACHINE_CHECK,
   MACHINE_SNAPSHOT,
   RUN,
   REPOS,

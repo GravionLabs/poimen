@@ -73,8 +73,36 @@ describe("ToolsStep (#1443)", () => {
     const { row } = await setup(async () => ({
       checks: [check("gh", "missing", "gh is not on PATH", "install the GitHub CLI")],
     }));
-    expect(row("gh")).toContain("! missing");
+    expect(row("gh")).toContain("✕ missing");
     expect(row("gh_auth")).toContain("not checked");
+  });
+
+  it("says not signed in for a login that is missing, not missing", async () => {
+    const { row } = await setup(async () => ({
+      checks: [
+        check("gh", "ok"),
+        check("gh_auth", "missing", "You are not logged into any GitHub hosts.", "gh auth login"),
+      ],
+    }));
+    expect(row("gh_auth")).toContain("! not signed in");
+    expect(row("gh_auth")).not.toContain("missing");
+  });
+
+  it("says optional for a warning, and missing only for a tool not on PATH", async () => {
+    const { row } = await setup(async () => ({
+      checks: [
+        check(
+          "claude",
+          "missing",
+          "claude is not on PATH",
+          "npm install -g @anthropic-ai/claude-code",
+        ),
+        check("copilot", "warning", "copilot is not on PATH", "npm install -g @github/copilot"),
+      ],
+    }));
+    expect(row("copilot")).toContain("! optional");
+    expect(row("copilot")).not.toContain("missing");
+    expect(row("claude")).toContain("✕ missing");
   });
 
   it("shows why the check did not run and checks again on request", async () => {
