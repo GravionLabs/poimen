@@ -194,6 +194,8 @@ describe("the built site", () => {
     expect(hero, "the hero has an image").toBeDefined();
     expect(hero).toMatch(/<img[^>]*alt="The poimen app icon"/);
     expect(home).not.toContain("has-media");
+    // The brand backdrop of the theme behind it, as on the social preview image.
+    expect(home).toMatch(/<div class="VPHero has-image has-backdrop"/);
   });
 
   it("shows the app tour below the hero in the full page width, outside the tabs", () => {

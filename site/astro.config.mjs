@@ -65,6 +65,8 @@ export default defineConfig({
       components: { MarkdownContent: "./src/components/MarkdownContent.astro" },
       plugins: [
         helixStarlight({
+          // The amber of the app icon; a darker step on light ground for contrast.
+          brand: { light: "#b45309", dark: "#e9a93f" },
           logo: "./public/logo.png",
           nav: [
             { text: "Guide", link: "/guide" },
