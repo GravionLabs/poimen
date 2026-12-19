@@ -2,9 +2,9 @@
 #
 # push to main (the merge commit of the release PR release/next -> main):
 #   ci.yml (frontend and Rust checks) -> determine-version (GitVersion.yml) -> gh-release: git-cliff writes CHANGELOG.md
-#   and commits it to main ([skip ci]), tags v<version>, creates the GitHub Release and closes the issues delivered by
-#   the release PR. Then the installers (Linux x64, macOS arm64, Windows x64) are built from the tag and attached to
-#   the release. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and the Windows installer is not signed; the `checksums` job attaches SHA256SUMS and attests them (#522).
+#   and commits it to main ([skip ci]), tags v<version> and creates the GitHub Release as a draft. Then the installers
+#   (Linux x64, macOS arm64, Windows x64) are built from the tag and attached to the draft, the `publish` job makes it
+#   public, and only then are the delivered issues and shipped milestones closed. The macOS app is signed and notarized when the Apple secrets exist (#45, docs/releasing.md) and the Windows installer is not signed; the `checksums` job attaches SHA256SUMS and attests them (#522).
 #
 # workflow_dispatch: the channel comes from the branch (determine-version of GravionLabs/ci, input `channel: auto`).
 #   release/next: <next stable>-rc<nnn> (nnn = commits since the last stable tag, zero-padded to three digits so
@@ -65,8 +65,6 @@ jobs:
       release-id: ${{ steps.release-id.outputs.id }}
     permissions:
       contents: write # changelog commit, tag, GitHub Release
-      issues: write # close-issues
-      pull-requests: read # close-issues reads the release PR
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -102,7 +100,9 @@ jobs:
           }
 
       # Commits CHANGELOG.md to main, then tags that commit (create-version-tag runs inside gh-release; a tag created
-      # before it would leave git-cliff's --unreleased notes empty), creates the release and closes the issues.
+      # before it would leave git-cliff's --unreleased notes empty) and creates the release as a draft. `publish: false`
+      # keeps it one, also when a re-run completes the draft of an earlier run; the publish job makes it public and
+      # close-delivered then closes the issues and milestones.
       - name: Create GitHub Release
         uses: GravionLabs/ci/versioning/gh-release@v1
         with:
@@ -110,7 +110,9 @@ jobs:
           changelog-file: CHANGELOG.md
           cliff-config: cliff.toml
           update-changelog: "true"
-          close-issues: "true"
+          publish: "false"
+          close-issues: "false"
+          close-milestones: "false"
           token: ${{ secrets.GH_PAT }}
 
       # The installers are uploaded to this release (tauri-action releaseId).
@@ -121,10 +123,9 @@ jobs:
           TAG: v${{ steps.version.outputs.semver }}
         run: |
           set -euo pipefail
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
+          # Not `gh api releases/tags/<tag>`: that answers only for a published release, not for a draft.
+          id="$(gh release view "$TAG" --json databaseId --jq .databaseId --repo "$GITHUB_REPOSITORY")"
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          # Hidden until every installer is built and verified; the publish job makes it public.
-          gh release edit "$TAG" --draft --repo "$GITHUB_REPOSITORY"
 
   # Manual dispatch: rc on release/next (tag and GitHub pre-release only), beta elsewhere (no tag, no release). No
   # manifest or changelog commit, no issue closing; the installers set the version in their own checkout. The default
@@ -220,7 +221,9 @@ jobs:
           changelog-file: CHANGELOG.md
           cliff-config: cliff.toml
           update-changelog: "false"
+          publish: "false"
           close-issues: "false"
+          close-milestones: "false"
 
       - name: Find the release id
         id: release-id
@@ -230,10 +233,9 @@ jobs:
           TAG: v${{ steps.version.outputs.semver }}
         run: |
           set -euo pipefail
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
+          # Not `gh api releases/tags/<tag>`: that answers only for a published release, not for a draft.
+          id="$(gh release view "$TAG" --json databaseId --jq .databaseId --repo "$GITHUB_REPOSITORY")"
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          # Hidden until every installer is built and verified; the publish job makes it public.
-          gh release edit "$TAG" --draft --repo "$GITHUB_REPOSITORY"
 
   installers:
     name: Installers ${{ matrix.target }}
@@ -789,6 +791,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  # Closed only once the stable release is public, so a release that stays a draft closes nothing. Both actions are
+  # idempotent; close-release-issues reads the release PR from GITHUB_SHA, the merge commit of the push.
+  close-delivered:
+    name: Close delivered issues and milestones
+    timeout-minutes: 45 # closing the issues took 15 minutes for v0.76.0
+    needs: [release, publish]
+    if: ${{ !cancelled() && needs.release.outputs.version != '' && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read # close-release-issues reads the release PR
+    steps:
+      - name: Close issues delivered by the release
+        continue-on-error: true
+        uses: GravionLabs/ci/versioning/close-release-issues@v1
+        with:
+          version: ${{ needs.release.outputs.version }}
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Close the milestones shipped with the release
+        continue-on-error: true
+        uses: GravionLabs/ci/versioning/close-milestones@v1
+        with:
+          version: ${{ needs.release.outputs.version }}
+          token: ${{ secrets.GH_PAT }}
 
   # Homebrew (#1025): after a published stable release, Casks/poimen.rb of GravionLabs/homebrew-tap gets the version
   # and the SHA-256 of the arm64 .dmg (scripts/homebrew-cask.sh), pushed to the tap's main with a token of the
