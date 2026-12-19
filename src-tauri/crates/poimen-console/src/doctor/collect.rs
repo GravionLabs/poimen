@@ -1,13 +1,17 @@
 //! The collector of `poimen doctor`: reads the facts from the machine, changes nothing.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use poimen_client::{Client, ClientError};
 use poimen_core::gui_path;
 
 use super::{
     AgentProbe, FileProbe, Hook, HostProbe, Inputs, Integration, ServerProbe, StateProbe,
-    ToolProbe, sandbox,
+    ToolProbe, sandbox, wsl,
 };
 
 /// Runs a program and returns its stdout; faked in tests.
@@ -15,25 +19,70 @@ pub trait Runner {
     fn run(&self, program: &Path, args: &[&str]) -> Result<String, String>;
 }
 
-/// Runs the real program with the login-shell `PATH`.
+/// Runs the real program with the login-shell `PATH`, and kills it after `timeout`: a probe such
+/// as `cmd.exe` in WSL can hang (a stale interop socket), and the doctor must still answer.
 pub struct SystemRunner {
     pub path: String,
+    pub timeout: Duration,
 }
+
+/// The time a probe of [`SystemRunner`] gets; the sandbox test runs need the most.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Runner for SystemRunner {
     fn run(&self, program: &Path, args: &[&str]) -> Result<String, String> {
         let mut command = gui_path::command(program);
-        command.args(args);
+        command
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         if !cfg!(windows) {
             command.env("PATH", &self.path);
         }
-        let output = command.output().map_err(|e| e.to_string())?;
-        if output.status.success() {
-            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
+        // Both pipes at end of file: the program is done (a grandchild holding them counts on).
+        let (done, ended) = mpsc::channel();
+        let stdout = read_all(child.stdout.take(), done.clone());
+        let stderr = read_all(child.stderr.take(), done);
+        let deadline = Instant::now() + self.timeout;
+        let in_time = (0..2).all(|_| {
+            let left = deadline.saturating_duration_since(Instant::now());
+            ended.recv_timeout(left).is_ok()
+        });
+        if !in_time {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "{} did not answer within {} s",
+                program.display(),
+                self.timeout.as_secs_f32()
+            ));
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let text = |reader: std::thread::JoinHandle<Vec<u8>>| {
+            String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned()
+        };
+        if status.success() {
+            Ok(text(stdout))
         } else {
-            Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+            Err(text(stderr).trim().to_owned())
         }
     }
+}
+
+fn read_all(
+    pipe: Option<impl Read + Send + 'static>,
+    done: mpsc::Sender<()>,
+) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        let _ = done.send(());
+        bytes
+    })
 }
 
 /// Where the collector looks.
@@ -51,6 +100,8 @@ pub struct Env<'a> {
     pub os: &'static str,
     /// poimen's data directory, where `poimen sandbox setup` keeps `srt`.
     pub data_dir: Option<PathBuf>,
+    /// What the WSL lines read of the system; faked in tests.
+    pub system: wsl::System<'a>,
 }
 
 /// `poimen-server` next to the console, else on `path`.
@@ -65,6 +116,15 @@ pub fn server_binary(env: &Env<'_>) -> Option<PathBuf> {
 
 pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
     let server_bin = server_binary(env);
+    let sandbox = sandbox::probe(env.os, env.data_dir.as_deref(), &env.path, runner);
+    let wsl = wsl::probe(
+        env.os,
+        &env.system,
+        sandbox.usable_srt(),
+        &env.path,
+        &wsl::space_dirs(&env.state_file),
+        runner,
+    );
     Inputs {
         version: env.version.clone(),
         channel: poimen_protocol::CHANNEL.name().to_string(),
@@ -94,7 +154,8 @@ pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
                 found: gui_path::resolve_program(name, &env.path).is_some(),
             })
             .collect(),
-        sandbox: sandbox::probe(env.os, env.data_dir.as_deref(), &env.path, runner),
+        sandbox,
+        wsl,
     }
 }
 
