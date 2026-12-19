@@ -1,0 +1,65 @@
+<section class="pairing" aria-labelledby="pairing-title">
+  <h1 id="pairing-title">Pair with a machine</h1>
+  @switch (step().kind) { @case ("input") {
+  <p class="hint">
+    On the machine, start pairing in the app's Devices settings or with
+    <code>poimen devices pair</code>. Then scan its QR code or paste its pairing link.
+  </p>
+  <button hx-button type="button" class="scan" (click)="scanCode()">Scan QR code</button>
+  <hx-field label="Pairing link" hint="Starts with poimen-pair:">
+    <textarea hx-input rows="3" class="uri" [value]="uri()" (input)="setUri($event)"></textarea>
+  </hx-field>
+  <hx-field label="Name of this phone" hint="The machine shows it when you confirm.">
+    <input hx-input class="name" [value]="deviceName()" (input)="setDeviceName($event)" />
+  </hx-field>
+  @if (error(); as message) {
+  <hx-message severity="error" class="error">{{ message }}</hx-message>
+  }
+  <div class="actions">
+    <button hx-button type="button" variant="text" severity="secondary" (click)="closed.emit()">
+      Cancel
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      class="pair"
+      [disabled]="!canPair()"
+      (click)="pair()"
+    >
+      Pair
+    </button>
+  </div>
+  } @case ("connecting") {
+  <div class="busy" role="status">
+    <hx-progress-spinner />
+    <p>Connecting to the machine…</p>
+  </div>
+  } @case ("waiting") { @if (waiting(); as started) {
+  <p>Check code</p>
+  <p class="code" aria-label="Check code">{{ started.checkCode }}</p>
+  <p class="hint">
+    Compare it with the code on the machine and confirm there if both are the same.
+  </p>
+  <div class="busy" role="status">
+    <hx-progress-spinner />
+    <p>Waiting for the confirmation on the machine…</p>
+  </div>
+  } } @case ("paired") {
+  <hx-message severity="success" class="paired">Paired with the machine.</hx-message>
+  <div class="actions">
+    <button hx-button type="button" class="done" (click)="closed.emit()">Done</button>
+  </div>
+  } @case ("refused") {
+  <hx-message severity="error" class="refused">
+    {{ error() ?? "The machine did not confirm the pairing in time, or it was refused there." }}
+  </hx-message>
+  <div class="actions">
+    <button hx-button type="button" variant="text" severity="secondary" (click)="closed.emit()">
+      Cancel
+    </button>
+    <button hx-button type="button" class="again" (click)="startOver()">Try again</button>
+  </div>
+  } }
+</section>

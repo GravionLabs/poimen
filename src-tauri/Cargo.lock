@@ -3914,6 +3914,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "poimen-mobile"
+version = "0.68.3"
+dependencies = [
+ "futures-util",
+ "poimen-client",
+ "poimen-core",
+ "poimen-link",
+ "poimen-protocol",
+ "poimen-pty-host",
+ "poimen-relay",
+ "poimen-server",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-barcode-scanner",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "webpki-root-certs",
+]
+
+[[package]]
 name = "poimen-protocol"
 version = "0.68.3"
 dependencies = [
@@ -5594,6 +5618,20 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-barcode-scanner"
+version = "2.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b57ad7e6ed3e8927205dade785400d9829b8208f59cfe24324fcb324f61482b2"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -1,0 +1,199 @@
+//! The state of the phone app without the Tauri shell: the device key, the paired machines, the
+//! pairings under way and one connection loop per machine. The commands of `lib.rs` call it.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use poimen_link::{PairingOffer, StaticKey};
+use serde::Serialize;
+use tokio::task::JoinHandle;
+
+use crate::keystore::DeviceKeyStore;
+use crate::link::{RelayDial, Report, Status, Timing, supervise};
+use crate::machines::{MachineBook, PairedMachine};
+use crate::pairing::{await_confirmation, pair};
+
+/// How often a reached machine's `lastSeen` is written at most, in milliseconds.
+const SEEN_WRITE_MS: u64 = 60_000;
+
+/// A paired machine and its connection, as the app lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineView {
+    pub machine_id: String,
+    pub name: String,
+    pub relay_url: String,
+    pub last_seen: Option<u64>,
+    pub status: Status,
+}
+
+/// A pairing that reached its check code and waits for the user on the machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairStarted {
+    pub offer_id: String,
+    pub machine_id: String,
+    pub check_code: String,
+    pub expires_at: u64,
+}
+
+/// How a pairing ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PairOutcome {
+    /// The machine accepted a session: the user confirmed.
+    Confirmed,
+    /// The offer ended without a confirmation, or the user refused.
+    Refused,
+}
+
+pub struct App {
+    keys: Arc<dyn DeviceKeyStore>,
+    book: Mutex<MachineBook>,
+    statuses: Mutex<HashMap<String, Status>>,
+    offers: Mutex<HashMap<String, PairingOffer>>,
+    loops: Mutex<HashMap<String, JoinHandle<()>>>,
+    timing: Timing,
+    /// Called after a machine was added or its status changed.
+    changed: Box<dyn Fn() + Send + Sync>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+impl App {
+    /// The app with the machines of the book at `book_path`; no connection runs before
+    /// [`App::start`].
+    pub fn new(
+        book_path: &Path,
+        keys: Arc<dyn DeviceKeyStore>,
+        timing: Timing,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            keys,
+            book: Mutex::new(MachineBook::load(book_path)),
+            statuses: Mutex::default(),
+            offers: Mutex::default(),
+            loops: Mutex::default(),
+            timing,
+            changed: Box::new(changed),
+        })
+    }
+
+    /// Starts the connection loop of every paired machine; call it on the runtime.
+    pub fn start(self: &Arc<Self>) -> Result<(), String> {
+        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+        let machines = lock(&self.book).machines().to_vec();
+        for machine in machines {
+            self.connect(machine, key.clone());
+        }
+        Ok(())
+    }
+
+    /// The paired machines with the state of their connection.
+    pub fn machines(&self) -> Vec<MachineView> {
+        let statuses = lock(&self.statuses);
+        lock(&self.book)
+            .machines()
+            .iter()
+            .map(|m| MachineView {
+                machine_id: m.machine_id.clone(),
+                name: m.name.clone(),
+                relay_url: m.relay_url.clone(),
+                last_seen: m.last_seen,
+                status: statuses
+                    .get(&m.machine_id)
+                    .cloned()
+                    .unwrap_or(Status::Connecting),
+            })
+            .collect()
+    }
+
+    /// Pairs with the offer of `uri` (scanned or pasted) under `device_name`: the check code to
+    /// compare with the one the machine shows.
+    pub async fn pair_start(&self, uri: &str, device_name: &str) -> Result<PairStarted, String> {
+        let offer = PairingOffer::parse(uri).map_err(|e| e.to_string())?;
+        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+        let code = pair(&offer, &key, device_name, now_ms())
+            .await
+            .map_err(|e| e.to_string())?;
+        let started = PairStarted {
+            offer_id: offer.offer_id.clone(),
+            machine_id: offer.machine_id.clone(),
+            check_code: code.to_string(),
+            expires_at: offer.expires_at,
+        };
+        lock(&self.offers).insert(offer.offer_id.clone(), offer);
+        Ok(started)
+    }
+
+    /// Waits until the user confirmed the pairing of `offer_id` on the machine, then keeps the
+    /// machine and connects to it; refused when the offer ends first.
+    pub async fn pair_wait(self: &Arc<Self>, offer_id: &str) -> Result<PairOutcome, String> {
+        let offer = lock(&self.offers)
+            .remove(offer_id)
+            .ok_or_else(|| format!("no pairing {offer_id} is under way"))?;
+        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+        let machine = PairedMachine::from_offer(&offer);
+        if await_confirmation(&machine, &key, offer.expires_at, now_ms)
+            .await
+            .is_err()
+        {
+            return Ok(PairOutcome::Refused);
+        }
+        lock(&self.book)
+            .add(machine.clone())
+            .map_err(|e| format!("the machine could not be saved: {e}"))?;
+        self.connect(machine, key);
+        Ok(PairOutcome::Confirmed)
+    }
+
+    /// Runs the connection loop of `machine`, replacing one that runs already.
+    fn connect(self: &Arc<Self>, machine: PairedMachine, key: StaticKey) {
+        let id = machine.machine_id.clone();
+        let app = Arc::downgrade(self);
+        let reported = id.clone();
+        let mut written = 0u64;
+        let task = tokio::spawn(supervise(
+            RelayDial { machine, key },
+            self.timing,
+            move |report| {
+                let Some(app) = app.upgrade() else { return };
+                match report {
+                    Report::Status(status) => {
+                        lock(&app.statuses).insert(reported.clone(), status);
+                        (app.changed)();
+                    }
+                    Report::Seen => {
+                        let now = now_ms();
+                        if now.saturating_sub(written) >= SEEN_WRITE_MS {
+                            written = now;
+                            let _ = lock(&app.book).seen(&reported, now);
+                        }
+                    }
+                }
+            },
+        ));
+        if let Some(old) = lock(&self.loops).insert(id, task) {
+            old.abort();
+        }
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        for (_, task) in lock(&self.loops).drain() {
+            task.abort();
+        }
+    }
+}

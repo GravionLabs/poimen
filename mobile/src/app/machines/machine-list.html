@@ -1,0 +1,11 @@
+<ul class="machines" aria-label="Paired machines">
+  @for (machine of list(); track machine.machineId) {
+  <li class="machine">
+    <span class="name">{{ machine.name }}</span>
+    <hx-tag [severity]="severity(machine.status)">{{ label(machine.status) }}</hx-tag>
+    @if (machine.status.state === "waiting") {
+    <span class="detail">{{ machine.status.error }}</span>
+    }
+  </li>
+  }
+</ul>

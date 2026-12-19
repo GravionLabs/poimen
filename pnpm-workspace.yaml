@@ -1,6 +1,8 @@
-# The public site has its own dependencies (`site/package.json`); the lockfile is shared.
+# The public site (`site/package.json`) and the phone app (`mobile/package.json`) have their own
+# dependencies; the lockfile is shared.
 packages:
   - site
+  - mobile
 allowBuilds:
   "@parcel/watcher": true
   esbuild: true

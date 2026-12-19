@@ -32,6 +32,7 @@ test("a leaf crate selects itself and its dependents", () => {
     "poimen-app",
     "poimen-client",
     "poimen-console",
+    "poimen-mobile",
     "poimen-pty-host",
     "poimen-server",
   ]);
@@ -41,6 +42,7 @@ test("the relay selects itself and the server with its dependents: the relay cli
   assert.deepEqual(sel("src-tauri/crates/poimen-relay/src/lib.rs").crates, [
     "poimen-app",
     "poimen-console",
+    "poimen-mobile",
     "poimen-pty-host",
     "poimen-relay",
     "poimen-server",
@@ -52,6 +54,7 @@ test("the link selects itself and the server with its dependents", () => {
     "poimen-app",
     "poimen-console",
     "poimen-link",
+    "poimen-mobile",
     "poimen-pty-host",
     "poimen-server",
   ]);
@@ -59,6 +62,17 @@ test("the link selects itself and the server with its dependents", () => {
 
 test("the app crate selects only itself", () => {
   assert.deepEqual(sel("src-tauri/src/lib.rs").crates, ["poimen-app"]);
+});
+
+test("the phone app's crate selects only itself, and its frontend the frontend", () => {
+  assert.deepEqual(sel("mobile/src-tauri/src/link.rs"), {
+    frontend: false,
+    rust: true,
+    crates: ["poimen-mobile"],
+  });
+  for (const f of ["mobile/src/app/app.ts", "mobile/package.json"]) {
+    assert.deepEqual(sel(f), { frontend: true, rust: false, crates: [] }, f);
+  }
 });
 
 test("Cargo.lock, the toolchain and the workflow select every crate", () => {
@@ -71,6 +85,7 @@ test("Cargo.lock, the toolchain and the workflow select every crate", () => {
         "poimen-console",
         "poimen-core",
         "poimen-link",
+        "poimen-mobile",
         "poimen-protocol",
         "poimen-pty-host",
         "poimen-relay",

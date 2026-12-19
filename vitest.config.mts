@@ -33,7 +33,7 @@ function inlineTemplateUrls(): Plugin {
 export default defineConfig({
   plugins: [inlineTemplateUrls()],
   test: {
-    include: ["src/**/*.spec.ts", "scripts/videos/**/*.test.mjs"],
+    include: ["src/**/*.spec.ts", "mobile/src/**/*.spec.ts", "scripts/videos/**/*.test.mjs"],
     environment: "node",
     setupFiles: ["./vitest.setup.ts"],
   },
