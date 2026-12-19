@@ -14,6 +14,7 @@ import { TabLayout, cycleFocus, focusDelta } from "./tab-layout";
 class TerminalViewStub {
   @Input() pane!: Terminal;
   @Input() wanted: Mode = "observe";
+  @Input() takesFocus = true;
   @Output() readonly modeChange = new EventEmitter<{ mode: Mode; blocked: string | null }>();
   @Output() readonly sized = new EventEmitter<{ cols: number; rows: number }>();
 }
@@ -129,6 +130,30 @@ describe("TabLayout", () => {
     fixture.componentRef.setInput("focused", "t3");
     fixture.detectChanges();
     expect(modes().find(([, f]) => f)?.[0]).toBe("t3");
+  });
+
+  it("tells only the focused leaf to take the focus", () => {
+    const { fixture } = setup(tree, "t2");
+    const told = () =>
+      fixture.debugElement
+        .queryAll((d) => d.componentInstance instanceof TerminalViewStub)
+        .map((d) => d.componentInstance as TerminalViewStub)
+        .filter((v) => v.takesFocus)
+        .map((v) => v.pane.terminal_id);
+    expect(told()).toEqual(["t2"]);
+    fixture.componentRef.setInput("focused", "t3");
+    fixture.detectChanges();
+    expect(told()).toEqual(["t3"]);
+  });
+
+  it("reports focus entering a leaf only when it is not the focused one already", () => {
+    const { el, log } = setup();
+    for (const id of ["t1", "t2"]) {
+      el.querySelector(`[data-terminal="${id}"]`)!.dispatchEvent(
+        new FocusEvent("focusin", { bubbles: true }),
+      );
+    }
+    expect(log.focus).toEqual(["t2"]);
   });
 
   it("reports the ratio of the dragged divider with its split id", () => {

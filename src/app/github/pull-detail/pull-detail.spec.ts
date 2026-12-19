@@ -405,6 +405,23 @@ describe("pull request write actions", () => {
     ]);
   });
 
+  it("keeps the typed text when the view is created again, as after a tab switch", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=pr-comment]")!.click();
+    fixture.detectChanges();
+    const field = q(el, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    field.value = "looks good";
+    field.dispatchEvent(new Event("input"));
+    fixture.destroy();
+
+    const again = TestBed.createComponent(GithubView);
+    await again.whenStable();
+    again.detectChanges();
+
+    const restored = q(again.nativeElement, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    expect(restored.value).toBe("looks good");
+  });
+
   it("drops the confirmation and the typed text when another pull request is selected", async () => {
     tauri.answer("github_pr_action", () => null);
     const { fixture, el } = await open();

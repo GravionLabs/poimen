@@ -3,16 +3,18 @@
 //! Unix-only.
 #![cfg(unix)]
 
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
-use std::io::Cursor;
 
 use std::time::Duration;
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, TerminalCreate};
-use poimen_console::mcp::{self, Env};
+use poimen_console::mcp::Env;
 use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
@@ -83,7 +85,7 @@ fn rpc(f: &Fixture, method: &str, params: Value, with_extension: bool) -> Value 
     }
     let msg = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
     let mut out = Vec::new();
-    mcp::serve_with(&f.client, &env, Cursor::new(format!("{msg}\n")), &mut out).unwrap();
+    serve_answered(&f.client, &env, format!("{msg}\n"), &mut out);
     let line = String::from_utf8(out).unwrap();
     serde_json::from_str(line.lines().next().unwrap()).unwrap()
 }

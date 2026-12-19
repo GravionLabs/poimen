@@ -116,7 +116,13 @@ pub fn server_binary(env: &Env<'_>) -> Option<PathBuf> {
 
 pub fn collect(env: &Env<'_>, runner: &dyn Runner) -> Inputs {
     let server_bin = server_binary(env);
-    let sandbox = sandbox::probe(env.os, env.data_dir.as_deref(), &env.path, runner);
+    let sandbox = sandbox::probe(
+        env.os,
+        env.data_dir.as_deref(),
+        &env.path,
+        runner,
+        env.system.read,
+    );
     let wsl = wsl::probe(
         env.os,
         &env.system,

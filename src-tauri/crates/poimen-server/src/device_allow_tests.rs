@@ -1,9 +1,6 @@
 //! The closed list of a device connection (ADR 0037): a real server on a temp socket, a second
 //! socket served as a device's beside it, the real client on both.
 
-#[path = "../../../test-support/server_dir.rs"]
-mod server_dir;
-
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -14,9 +11,9 @@ use poimen_client::transport::{Conn, Listener};
 use poimen_client::{Client, ClientError};
 use poimen_protocol::{ClientInfo, ClientKind, ErrorCode, Event, EventsSubscribe, TerminalCreate};
 use serde_json::{Value, json};
-use server_dir::ServerDir;
 
 use super::{allows, shows};
+use crate::test_dir::server_dir::ServerDir;
 use crate::{Config, PtyHost, Server};
 
 /// The local client, the device's client, and the directory that ends the server.

@@ -32,6 +32,12 @@ h3 {
 .problem {
   color: var(--status-error);
 }
+.close-list {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0 0 var(--h-space-2);
+  padding-left: calc(var(--h-space-1) * 4.5);
+}
 .mono {
   font-family: monospace;
 }

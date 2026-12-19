@@ -6,6 +6,7 @@ import { SpacesStore } from "../core/spaces-store";
 import { paneDir, type Terminal } from "../core/snapshot";
 import { TauriBridge } from "../core/tauri";
 import { rangeBetween, sectionsOf, type SectionId } from "./change-sections";
+import { ChangesDrafts, emptyDraft } from "./changes-drafts";
 
 /** What is compared: the working tree against the merge base with the base branch, or `HEAD`. */
 export type ChangesScope = "base" | "uncommitted";
@@ -184,7 +185,8 @@ export function agentDoneWithin(
 /**
  * The state of one Changes tab: the changed files of a directory, the selected file and its
  * content. Provided per tab (component providers). Reads on start, on `refresh` and when an agent
- * of the directory turns done; never polls.
+ * of the directory turns done; never polls. What the user chose or typed is kept per directory in
+ * `ChangesDrafts`, so it outlives the tab's view.
  */
 @Injectable()
 export class Changes {
@@ -192,36 +194,52 @@ export class Changes {
   private readonly store = inject(SpacesStore);
   private readonly attention = inject(Attention);
   private readonly tabs = inject(EditorTabs);
+  private readonly drafts = inject(ChangesDrafts);
+  /** The draft of the followed directory; until `follow`, one that is nobody's. */
+  private readonly draft = signal(emptyDraft());
+  private destroyed = false;
+
+  get scope() {
+    return this.draft().scope;
+  }
+  get selected() {
+    return this.draft().selected;
+  }
+  get commitMessage() {
+    return this.draft().commitMessage;
+  }
+  /** The sections of the uncommitted scope that are collapsed. */
+  get collapsed() {
+    return this.draft().collapsed;
+  }
+  /** The files picked with Shift-click (empty: only the opened file counts). */
+  get picked() {
+    return this.draft().picked;
+  }
+  /** The class the file list is limited to (null: all). */
+  get classFilter() {
+    return this.draft().classFilter;
+  }
 
   readonly dir = signal("");
   /** The branch a stacked pull request targets: the base scope compares against it (#1341). */
   readonly stackBase = signal<string | null>(null);
-  readonly scope = signal<ChangesScope>("base");
   readonly list = signal<ChangeList | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
-  readonly selected = signal<string | null>(null);
   readonly content = signal<FileContent | null>(null);
   readonly contentError = signal<string | null>(null);
 
-  readonly commitMessage = signal("");
   /** A stage, commit or push is running. */
   readonly busy = signal(false);
   /** The output or error of the last stage, commit or push. */
   readonly actionResult = signal<{ ok: boolean; text: string } | null>(null);
 
-  /** The sections of the uncommitted scope that are collapsed. */
-  readonly collapsed = signal<ReadonlySet<SectionId>>(new Set());
-  /** The files picked with Shift-click (empty: only the opened file counts). */
-  readonly picked = signal<ReadonlySet<string>>(new Set());
   /** Files read with "Load diff" (above the soft limit): their diff stays read-only (#1338). */
   readonly forced = signal<ReadonlySet<string>>(new Set());
-  private anchor: string | null = null;
 
   /** Every changed file of the scope (the counts); `files` is what the class filter leaves. */
   readonly allFiles = computed(() => this.list()?.files ?? []);
-  /** The class the file list is limited to (null: all). */
-  readonly classFilter = signal<FileClass | null>(null);
   readonly files = computed(() => {
     const only = this.classFilter();
     return only ? this.allFiles().filter((f) => (f.class ?? "source") === only) : this.allFiles();
@@ -257,6 +275,11 @@ export class Changes {
       });
     });
     inject(DestroyRef).onDestroy(() => {
+      // Reads and a generation still running answer a view that is gone: drop them.
+      this.destroyed = true;
+      this.listRun++;
+      this.fileRun++;
+      void this.cancelGenerate();
       const dir = this.dir();
       if (dir) this.tabs.setChangesSelection(dir, null);
     });
@@ -339,6 +362,7 @@ export class Changes {
     if (this.dir() !== dir) {
       void this.cancelGenerate();
       this.forced.set(new Set());
+      this.draft.set(this.drafts.for(dir));
     }
     this.dir.set(dir);
     void this.loadMessageHarness();
@@ -355,7 +379,7 @@ export class Changes {
   /** Reads the list again; keeps the selection when its file is still changed, else selects the first. */
   async refresh(): Promise<void> {
     const dir = this.dir();
-    if (!dir) return;
+    if (!dir || this.destroyed) return;
     const run = ++this.listRun;
     this.loading.set(true);
     try {
@@ -498,11 +522,13 @@ export class Changes {
 
   /** Click on a row: Shift extends the pick from the last clicked row, a plain click resets it. */
   pick(path: string, shift: boolean): void {
-    if (shift && this.anchor) {
+    const anchor = this.draft().anchor;
+    const from = anchor();
+    if (shift && from) {
       const order = this.listed().map((f) => f.path);
-      this.picked.set(new Set(rangeBetween(order, this.anchor, path)));
+      this.picked.set(new Set(rangeBetween(order, from, path)));
     } else {
-      this.anchor = path;
+      anchor.set(path);
       this.picked.set(new Set());
     }
   }
@@ -529,12 +555,14 @@ export class Changes {
   /** Commits the staged files with the message; the message is cleared on success. */
   async commit(): Promise<void> {
     if (!this.canCommit()) return;
+    // The stored message, so a commit that ends after a tab switch clears it too.
+    const message = this.commitMessage;
     await this.act(async () => {
       const out = await this.bridge.invoke<string>("changes_commit", {
         dir: this.dir(),
-        message: this.commitMessage(),
+        message: message(),
       });
-      this.commitMessage.set("");
+      message.set("");
       return out || "Committed.";
     });
   }

@@ -3,12 +3,14 @@
 //! of `serve_with`. Unix-only.
 #![cfg(unix)]
 
+#[path = "support/mcp_session.rs"]
+mod mcp_session;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
+use mcp_session::{META, Session};
 use server_dir::ServerDir;
-use std::io::{BufReader, Cursor, Write};
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use poimen_client::Client;
@@ -17,9 +19,7 @@ use poimen_console::mcp::{self, Env};
 use poimen_server::{Config, PtyHost, Server};
 use serde_json::{Value, json};
 
-const META: &str = "io.modelcontextprotocol/protocolVersion";
 const SUB: &str = "io.modelcontextprotocol/subscriptionId";
-const WAIT: Duration = Duration::from_secs(20);
 
 struct Fixture {
     dir: ServerDir,
@@ -127,82 +127,8 @@ fn poll(f: &Fixture, name: &str, arguments: Value, cursor: Value) -> Value {
     )
 }
 
-/// A line-per-message output that a test reads while the server runs.
-struct Lines {
-    tx: Sender<Value>,
-    buf: Vec<u8>,
-}
-
-impl Write for Lines {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.buf.extend_from_slice(bytes);
-        while let Some(at) = self.buf.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = self.buf.drain(..=at).collect();
-            let _ = self.tx.send(serde_json::from_slice(&line).unwrap());
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// A running `poimen mcp` with its input and output.
-struct Session {
-    input: std::io::PipeWriter,
-    output: Receiver<Value>,
-}
-
-impl Session {
-    fn send(&mut self, id: u64, method: &str, params: Value) {
-        let mut params = params;
-        params["_meta"] = json!({META: "2026-07-28"});
-        let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        writeln!(self.input, "{msg}").unwrap();
-    }
-
-    fn cancel(&mut self, id: u64) {
-        let msg = json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
-            "params": {"requestId": id}});
-        writeln!(self.input, "{msg}").unwrap();
-    }
-
-    fn next(&self) -> Value {
-        self.output.recv_timeout(WAIT).expect("a message")
-    }
-
-    /// The next message with this method, heartbeats and others skipped.
-    fn next_of(&self, method: &str) -> Value {
-        loop {
-            let m = self.next();
-            if m["method"] == method {
-                return m;
-            }
-        }
-    }
-}
-
 fn with_session<R>(f: &Fixture, body: impl FnOnce(&mut Session) -> R) -> R {
-    let (read, write) = std::io::pipe().unwrap();
-    let (tx, rx) = mpsc::channel();
-    let env = env(f);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let mut out = Lines {
-                tx,
-                buf: Vec::new(),
-            };
-            mcp::serve_with(&f.client, &env, BufReader::new(read), &mut out).unwrap();
-        });
-        let mut s = Session {
-            input: write,
-            output: rx,
-        };
-        let r = body(&mut s);
-        drop(s);
-        r
-    })
+    mcp_session::with_session(&f.client, &env(f), body)
 }
 
 fn stream_params(name: &str, arguments: Value, cursor: Value) -> Value {

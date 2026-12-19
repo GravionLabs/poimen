@@ -251,6 +251,8 @@ export function matchesAccelerator(event: KeyLike, accelerator: string, mac: boo
 
 export interface MatchContext {
   mac: boolean;
+  /** A native menu carries the Cmd accelerators (the Tauri app); absent means it does. */
+  nativeMenu?: boolean;
   /** The key event happened inside a terminal that has focus. */
   inTerminal: boolean;
 }
@@ -258,14 +260,15 @@ export interface MatchContext {
 /**
  * The action a key event triggers, or `null`. Two rules keep terminals usable: a focused terminal
  * only yields shortcuts that use Cmd (everything else belongs to the program in the pane), and on
- * macOS Cmd shortcuts are the native menu's (its accelerators), so the webview skips them.
+ * macOS Cmd shortcuts are the native menu's (its accelerators), so the webview skips them when
+ * there is such a menu.
  */
 export function matchShortcut(
   event: KeyLike,
   shortcuts: Shortcuts,
   context: MatchContext,
 ): ShortcutAction | null {
-  if (context.mac && event.metaKey) return null;
+  if (context.mac && context.nativeMenu !== false && event.metaKey) return null;
   for (const action of SHORTCUT_ACTIONS) {
     if (VIEW_ACTIONS.includes(action)) continue;
     const chord = parseChord(shortcuts[action], context.mac);

@@ -11,13 +11,14 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use poimen_core::bounded::output_within;
 use poimen_core::gui_path;
 use poimen_protocol::{Event, MemoryKind, Terminal, TerminalList, TerminalStatus};
 
-use crate::{ApiResult, Shared, lock, ports};
+use crate::{ApiResult, Inner, Shared, lock, ports};
 
 /// How old the process table may be before `terminal.list` reads it again.
 pub(crate) const MAX_AGE: Duration = Duration::from_secs(30);
@@ -135,17 +136,23 @@ pub(crate) struct Cache {
 }
 
 impl Cache {
-    /// The table, read again when it is older than [`MAX_AGE`] at `now`. `None` where it cannot
-    /// be read; that answer is cached as well, so a missing `ps` is not retried at every list.
-    /// A new table drops the PSS values of the old one and goes into [`Cache::cpu`].
+    /// The table, read again when it is older than [`MAX_AGE`] at `now`. A failed read keeps the
+    /// last table (`None` when there never was one) and counts as a read, so a missing or hanging
+    /// `ps` is not retried at every list. A new table drops the PSS values of the old one and goes
+    /// into [`Cache::cpu`].
     pub fn table(&mut self, now: Instant, read: impl FnOnce() -> Option<Table>) -> Option<&Table> {
         let fresh =
             matches!(&self.read, Some((at, _)) if now.saturating_duration_since(*at) < MAX_AGE);
         if !fresh {
-            self.read = Some((now, read()));
-            self.pss.clear();
-            let table = self.read.as_ref().and_then(|(_, t)| t.as_ref());
-            self.loads = table.and_then(|t| self.cpu.loads(now, cpu_times(t)));
+            let table = match read() {
+                Some(table) => {
+                    self.pss.clear();
+                    self.loads = self.cpu.loads(now, cpu_times(&table));
+                    Some(table)
+                }
+                None => self.read.take().and_then(|(_, t)| t),
+            };
+            self.read = Some((now, table));
         }
         self.current()
     }
@@ -186,40 +193,74 @@ impl Cache {
     }
 }
 
+/// How long a `ps`, `lsof` or `getconf` run may take before it is killed and counts as failed.
+pub(crate) const READ_LIMIT: Duration = Duration::from_secs(5);
+
+/// What `terminal.list` reads the processes and ports with; tests replace it
+/// ([`crate::Server::set_readers`]).
+pub(crate) trait Readers: Send + Sync {
+    fn table(&self) -> Option<Table> {
+        read_table()
+    }
+
+    fn ports(&self, roots: &[u32]) -> Option<ports::Ports> {
+        ports::read_ports(roots)
+    }
+}
+
+/// `ps` and the listening sockets of this system.
+pub(crate) struct SystemReaders;
+
+impl Readers for SystemReaders {}
+
+/// The id and child pid of each running terminal.
+fn running(inner: &Inner) -> impl Iterator<Item = (&str, u32)> {
+    inner
+        .terminals
+        .iter()
+        .filter(|t| t.info.status == TerminalStatus::Running)
+        .filter_map(|t| Some((t.info.id.as_str(), t.host.as_ref()?.child_pid()?)))
+}
+
 /// `terminal.list`: the terminals with the memory and the CPU load (the table is read at most every
 /// [`MAX_AGE`]) and the listening ports (#1375, at most every [`ports::MAX_AGE`]) of the running
 /// ones. A terminal whose ports differ from the last list publishes `terminal.ports_changed`.
+///
+/// `processes` is held over the whole list, so lists take turns; `inner` is free while `ps` and
+/// `lsof` run.
 pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
     shared.expire_tokens();
+    let readers = Arc::clone(&shared.readers.read().unwrap_or_else(|e| e.into_inner()));
     let mut events = Vec::new();
     let terminals: Vec<Terminal> = {
         // Before `inner`: another reader holds this lock while its `ps` runs.
         let mut cache = lock(&shared.processes);
-        let inner = lock(&shared.inner);
-        cache.table(Instant::now(), read_table);
-        let running: Vec<(&str, u32)> = inner
-            .terminals
-            .iter()
-            .filter(|t| t.info.status == TerminalStatus::Running)
-            .filter_map(|t| Some((t.info.id.as_str(), t.host.as_ref()?.child_pid()?)))
-            .collect();
+        let roots: Vec<u32> = running(&lock(&shared.inner)).map(|(_, pid)| pid).collect();
+        cache.table(Instant::now(), || readers.table());
         let mut seen = lock(&shared.ports);
-        let roots: Vec<u32> = running.iter().map(|(_, pid)| *pid).collect();
         let ports = seen
-            .ports(Instant::now(), || ports::read_ports(&roots))
+            .ports(Instant::now(), || readers.ports(&roots))
             .cloned();
+        let usage: HashMap<u32, _> = roots
+            .iter()
+            .map(|&pid| {
+                let memory = cache.tree_memory(pid, read_pss);
+                (pid, (memory, cache.tree_cpu(pid)))
+            })
+            .collect();
+        let inner = lock(&shared.inner);
         // Every running terminal is checked, also those outside `space_id`, so a change is
         // published once whichever list sees it.
-        for (id, pid) in &running {
-            let now = ports.as_ref().and_then(|p| p.get(pid));
+        for (id, pid) in running(&inner) {
+            let now = ports.as_ref().and_then(|p| p.get(&pid));
             if seen.changed(id, now.map(Vec::as_slice)) {
                 events.push(Event::TerminalPortsChanged {
-                    terminal_id: (*id).to_owned(),
+                    terminal_id: id.to_owned(),
                     listening_ports: now.cloned().unwrap_or_default(),
                 });
             }
         }
-        seen.retain(&running.iter().map(|(id, _)| *id).collect());
+        seen.retain(&running(&inner).map(|(id, _)| id).collect());
         inner
             .terminals
             .iter()
@@ -228,10 +269,11 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
                 let mut info = t.info.clone();
                 if info.status == TerminalStatus::Running {
                     let pid = t.host.as_ref().and_then(|h| h.child_pid());
-                    let memory = pid.and_then(|pid| cache.tree_memory(pid, read_pss));
+                    let used = pid.and_then(|pid| usage.get(&pid));
+                    let memory = used.and_then(|(memory, _)| *memory);
                     info.memory_bytes = memory.map(|(bytes, _)| bytes);
                     info.memory_kind = memory.map(|(_, kind)| kind);
-                    info.cpu_percent = pid.and_then(|pid| cache.tree_cpu(pid));
+                    info.cpu_percent = used.and_then(|(_, cpu)| *cpu);
                     info.listening_ports = ports
                         .as_ref()
                         .zip(pid)
@@ -247,17 +289,16 @@ pub(crate) fn terminal_list(shared: &Shared, p: TerminalList) -> ApiResult {
     Ok(serde_json::json!({ "terminals": terminals }))
 }
 
-/// Runs `ps` and parses it; `None` when it is missing or fails.
+/// Runs `ps` and parses it; `None` when it is missing, fails or takes longer than [`READ_LIMIT`].
 pub(crate) fn read_table() -> Option<Table> {
     if cfg!(windows) {
         return None;
     }
-    let out = gui_path::command("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss=,time="])
-        .output()
-        .ok()?;
-    out.status.success().then(|| {
-        let mut table = parse(&String::from_utf8_lossy(&out.stdout));
+    let mut cmd = gui_path::command("ps");
+    cmd.args(["-A", "-o", "pid=,ppid=,rss=,time="]);
+    let (status, out) = output_within(cmd, READ_LIMIT)?;
+    status.success().then(|| {
+        let mut table = parse(&String::from_utf8_lossy(&out));
         for (pid, row) in &mut table {
             row.cpu_seconds = read_cpu_seconds(*pid).unwrap_or(row.cpu_seconds);
         }
@@ -303,8 +344,10 @@ fn getconf(name: &str) -> Option<u32> {
     if cfg!(windows) {
         return None;
     }
-    let out = gui_path::command("getconf").arg(name).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    let mut cmd = gui_path::command("getconf");
+    cmd.arg(name);
+    let (_, out) = output_within(cmd, READ_LIMIT)?;
+    String::from_utf8_lossy(&out).trim().parse().ok()
 }
 
 /// The `time` of `ps`, `[[dd-]hh:]mm:ss[.cc]` (macOS gives hundredths, minutes past 59), in
@@ -394,6 +437,10 @@ pub(crate) fn tree(table: &Table, root: u32) -> Option<Vec<u32>> {
     }
     Some(out)
 }
+
+#[cfg(test)]
+#[path = "memory_tests.rs"]
+mod server_tests;
 
 #[cfg(test)]
 mod tests {
@@ -610,6 +657,17 @@ mod tests {
         let now = Instant::now();
         assert!(cache.table(now, || None).is_none());
         assert!(cache.table(now, || panic!("read again")).is_none());
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_last_table() {
+        let mut cache = cache(PS);
+        let later = Instant::now() + MAX_AGE;
+        cache.table(later, || None);
+        assert_eq!(
+            cache.tree_memory(12, NO_PSS),
+            Some((50 * 1024, MemoryKind::Rss))
+        );
     }
 
     #[cfg(unix)]
