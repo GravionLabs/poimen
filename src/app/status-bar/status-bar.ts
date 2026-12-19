@@ -166,7 +166,12 @@ export class StatusBar {
   /** Measures the items against the bar. Runs on every size change of the bar. */
   private measure(bar: Element): void {
     const items = Array.from(bar.querySelectorAll<HTMLElement>("hx-status-item"));
-    const needed = items.reduce((sum, i) => sum + i.offsetWidth + ITEM_GAP, 0) + BAR_PADDING;
+    // A notice shrinks to an ellipsis when it has to (status-bar.css): it needs its whole width.
+    const width = (i: HTMLElement) =>
+      i.matches(".notice, .server-notice")
+        ? Math.max(i.offsetWidth, i.querySelector(".hx-status-control")?.scrollWidth ?? 0)
+        : i.offsetWidth;
+    const needed = items.reduce((sum, i) => sum + width(i) + ITEM_GAP, 0) + BAR_PADDING;
     this.fit(needed, bar.clientWidth);
   }
 

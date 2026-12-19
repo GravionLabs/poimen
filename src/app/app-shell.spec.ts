@@ -16,8 +16,9 @@ describe("app shell (#930)", () => {
   it("keeps the limits and steps of the sidebar and persists through UiState", () => {
     expect(SIDEBAR_MIN_WIDTH).toBe(180);
     expect(SIDEBAR_MAX_WIDTH).toBe(480);
-    expect(html).toContain('[minWidth]="minWidth"');
-    expect(html).toContain('[maxWidth]="maxWidth"');
+    // The limits follow the window width (`shell-fit.ts`).
+    expect(html).toContain('[minWidth]="shellWidth.sidebarMin"');
+    expect(html).toContain('[maxWidth]="shellWidth.sidebarMax()"');
     expect(html).toContain('[step]="10"');
     expect(html).toContain('(sidebarChange)="onSidebarChange($event)"');
   });
