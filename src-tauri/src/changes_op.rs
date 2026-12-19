@@ -302,6 +302,90 @@ mod tests {
         assert!(git(&r.app, &["log", "-1", "--format=%s"]).starts_with("Revert"));
     }
 
+    fn discard(r: &Repo, path: &str) -> Result<(), String> {
+        crate::changes_git::discard(r.top(), &[path.to_owned()], None)
+    }
+
+    #[test]
+    fn discard_is_refused_during_a_rebase() {
+        let r = Repo::new();
+        git(&r.app, &["checkout", "topic"]);
+        r.conflict(&["rebase", "main"]);
+        let err = discard(&r, "a.txt").unwrap_err();
+        assert_eq!(
+            err,
+            "Refused: a rebase is in progress, resolve the file or abort the rebase first"
+        );
+        assert_eq!(
+            git(&r.app, &["diff", "--name-only", "--diff-filter=U"]),
+            "a.txt"
+        );
+        r.resolve();
+        continue_in(r.top()).unwrap();
+        assert_eq!(
+            git(&r.app, &["log", "--format=%s", "-3"]),
+            "topic b\ntopic a\nmain a"
+        );
+        assert_eq!(git(&r.app, &["show", "HEAD~1:a.txt"]), "resolved");
+    }
+
+    #[test]
+    fn discard_of_a_cleanly_staged_file_of_the_step_is_refused() {
+        let r = Repo::new();
+        git(&r.app, &["checkout", "-b", "two", "main~1"]);
+        std::fs::write(r.app.join("a.txt"), "two\n").unwrap();
+        std::fs::write(r.app.join("c.txt"), "c\n").unwrap();
+        git(&r.app, &["add", "."]);
+        git(&r.app, &["commit", "-m", "two files"]);
+        r.conflict(&["rebase", "main"]);
+        let err = discard(&r, "c.txt").unwrap_err();
+        assert!(err.contains("rebase is in progress"), "{err}");
+        assert_eq!(
+            git(
+                &r.app,
+                &["diff", "--cached", "--name-only", "--diff-filter=A"]
+            ),
+            "c.txt"
+        );
+    }
+
+    #[test]
+    fn discard_of_a_conflicted_file_is_refused_during_every_operation() {
+        let r = Repo::new();
+        let pick = git(&r.app, &["rev-parse", "topic~1"]);
+        let refused = |args: &[&str], name: &str| {
+            r.conflict(args);
+            let err = discard(&r, "a.txt").unwrap_err();
+            assert!(err.contains(&format!("a {name} is in progress")), "{err}");
+            assert_eq!(
+                git(&r.app, &["diff", "--name-only", "--diff-filter=U"]),
+                "a.txt"
+            );
+            abort_in(r.top()).unwrap();
+        };
+        refused(&["merge", "topic"], "merge");
+        refused(&["cherry-pick", &pick], "cherry-pick");
+        git(&r.app, &["checkout", "topic"]);
+        std::fs::write(r.app.join("a.txt"), "later\n").unwrap();
+        git(&r.app, &["commit", "-am", "later"]);
+        refused(&["revert", "HEAD~2"], "revert");
+    }
+
+    #[test]
+    fn untracked_files_can_be_discarded_during_an_operation() {
+        let r = Repo::new();
+        r.conflict(&["merge", "topic"]);
+        std::fs::write(r.app.join("loose.txt"), "l\n").unwrap();
+        discard(&r, "loose.txt").unwrap();
+        assert!(!r.app.join("loose.txt").exists());
+
+        // A tracked file in the same call: nothing is discarded.
+        std::fs::write(r.app.join("loose.txt"), "l\n").unwrap();
+        let paths = ["loose.txt".to_owned(), "a.txt".to_owned()];
+        assert!(crate::changes_git::discard(r.top(), &paths, None).is_err());
+        assert!(r.app.join("loose.txt").exists());
+    }
+
     #[test]
     fn the_list_reports_the_operation_and_push_is_refused() {
         let r = Repo::new();

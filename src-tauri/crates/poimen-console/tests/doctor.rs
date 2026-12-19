@@ -137,6 +137,7 @@ fn inputs_on(f: &Fixture, os: &'static str, names: &[&str], fake: &Fake) -> Inpu
     let work = f.dir.join("work-secret").canonicalize().unwrap();
     // Never the real `/proc`, so the tests do not change on a WSL machine.
     let read_system = |p: &Path| match p.to_str()? {
+        "/etc/os-release" => Some("ID=fedora\n".into()),
         _ if !fake.wsl => None,
         "/proc/sys/kernel/osrelease" => Some("5.15.167.4-microsoft-standard-WSL2".into()),
         "/proc/sys/fs/binfmt_misc/WSLInterop" => Some("enabled\n".into()),
@@ -272,7 +273,7 @@ fn the_sandbox_dependencies_are_all_ok_after_a_test_run_of_srt() {
 }
 
 #[test]
-fn a_missing_sandbox_dependency_names_the_install_commands_and_exits_zero() {
+fn a_missing_sandbox_dependency_shows_its_fix_on_a_line_of_its_own_and_exits_zero() {
     let f = fixture("sandbox-missing", false);
     let i = inputs_on(&f, "linux", &["git"], &fake("installed"));
     let r = doctor::report(&i, true);
@@ -284,10 +285,12 @@ fn a_missing_sandbox_dependency_names_the_install_commands_and_exits_zero() {
         ("sandbox-socat", "socat"),
         ("sandbox-rg", "ripgrep"),
     ] {
-        let detail = &r.checks.iter().find(|c| c.id == id).unwrap().detail;
-        for command in ["apt install", "dnf install", "pacman -S"] {
-            assert!(detail.contains(&format!("{command} {package}")), "{detail}");
-        }
+        let text = r.to_text();
+        let mut lines = text.lines().skip_while(|l| !l.contains(id));
+        assert!(!lines.next().unwrap().contains("install"), "{text}");
+        let fix = lines.next().unwrap();
+        assert!(fix.starts_with(' '), "{text}");
+        assert_eq!(fix.trim(), format!("sudo dnf install {package}"), "{text}");
     }
     let userns = r.checks.iter().find(|c| c.id == "sandbox-userns").unwrap();
     assert!(userns.detail.starts_with("not tested"), "{}", userns.detail);
@@ -308,7 +311,7 @@ fn an_old_bubblewrap_is_a_warning_and_is_not_test_run() {
     assert_eq!(status(&r, "sandbox-userns"), Status::Warning);
     let bwrap = r.checks.iter().find(|c| c.id == "sandbox-bwrap").unwrap();
     assert!(bwrap.detail.contains("0.4.1"), "{}", bwrap.detail);
-    assert!(bwrap.detail.contains("apt install"), "{}", bwrap.detail);
+    assert_eq!(bwrap.fix.as_deref(), Some("sudo dnf install bubblewrap"));
 }
 
 #[test]
@@ -345,11 +348,7 @@ fn a_missing_srt_names_the_setup_command_and_the_one_it_installed_counts() {
     let r = doctor::report(&inputs_on(&f, "macos", &["git"], &fake("installed")), true);
     let srt = r.checks.iter().find(|c| c.id == "sandbox-srt").unwrap();
     assert_eq!(srt.status, Status::Warning);
-    assert!(
-        srt.detail.contains("poimen sandbox setup"),
-        "{}",
-        srt.detail
-    );
+    assert_eq!(srt.fix.as_deref(), Some("poimen sandbox setup"));
 
     let dir = f.dir.join("data").join("srt").join(PINNED_VERSION);
     std::fs::create_dir_all(&dir).unwrap();

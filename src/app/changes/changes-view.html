@@ -380,7 +380,8 @@
               severity="danger"
               size="small"
               class="discard"
-              [disabled]="changes.busy()"
+              [disabled]="changes.busy() || !!discardBlocked(file)"
+              [hx-tooltip]="discardBlocked(file)"
               [attr.aria-label]="'Discard ' + file.path"
               (click)="$event.stopPropagation(); askDiscard(file)"
             >

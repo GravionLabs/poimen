@@ -63,7 +63,8 @@ pub(crate) async fn sandbox_checks() -> Result<Vec<sandbox_checks::Check>, Strin
         };
         let data_dir = sandbox_runtime::data_dir();
         let os = std::env::consts::OS;
-        let probe = sandbox_checks::probe(os, data_dir.as_deref(), &path, &run);
+        let read = |file: &std::path::Path| std::fs::read_to_string(file).ok();
+        let probe = sandbox_checks::probe(os, data_dir.as_deref(), &path, &run, &read);
         Ok(sandbox_checks::checks(&probe, true))
     })
     .await

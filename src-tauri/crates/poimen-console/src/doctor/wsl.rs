@@ -49,7 +49,7 @@ pub struct Probe {
     pub sandbox_off: bool,
 }
 
-/// What the doctor reads of the machine for the WSL lines.
+/// What the doctor reads of the machine for the WSL and sandbox lines.
 pub struct System<'a> {
     pub read: &'a ReadFile<'a>,
     pub var: &'a Var<'a>,

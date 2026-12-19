@@ -20,6 +20,9 @@ export class DemoBridge {
   /** The backend of the page, set by `tauri.demo.ts` before the app starts. */
   static backend = new DemoBackend();
 
+  /** A browser has no native menu, so the webview matches Cmd chords itself. */
+  readonly nativeMenu: boolean = false;
+
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     return DemoBridge.backend.invoke<T>(command, args);
   }
