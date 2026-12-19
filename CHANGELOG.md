@@ -5,10 +5,49 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.77.0] — 2026-12-19
+
+### Bug Fixes
+- Close a remote space from "Close space" (#2277) (#2278)
+- **release**: Carry the released version to release/next (#2287)
+- **release**: Carry version 0.76.1 to release/next (#2289) (#2290)
+- **pty-host**: Closing a terminal on macOS leaves older processes of its tree running (#2294) (#2325)
+- **site**: The .deb download button links the CLI package instead of the app (#2299) (#2328)
+- **sidebar**: The Spaces head and the filter scroll away with the list (#2308) (#2331)
+- **server**: Terminal.list runs ps and lsof under the state lock without a timeout (#2296) (#2332)
+- **terminal**: A pane whose process exits takes the focus from the pane you type in (#2316) (#2334)
+
+
+### Documentation
+- **guide**: Sandboxed agents on Windows through WSL (#2178) (#2271)
+
+
+### Features
+- **console**: Poimen doctor checks the WSL sandbox setup (#2177) (#2265)
+- **server**: Sandbox profiles hide Windows from agents in WSL (#2176) (#2266)
+- **phone**: Phone app shell that pairs and connects through the relay (#1997) (#2272)
+- **phone**: Spaces and agents of each paired machine (#1998) (#2274)
+- **phone**: Answer a waiting agent and prompt an idle one (#1999) (#2291)
+- **phone**: Device key in the Android Keystore and the iOS Keychain (#2267) (#2319)
+
+
+### Performance
+- **server**: The GitHub trigger poller revalidates its reads with ETags (#2288) (#2292)
+
+
+### Refactoring
+- **settings**: Sandbox state only on Sandbox > Setup, not on the Machines page (#2275) (#2327)
+
+
+### Security
+- **phone**: Build the phone app for Android and iOS in CI (#2264) (#2326)
+
+
 ## [0.76.2] — 2026-12-19
 
 ### Documentation
 - **site**: Home hero in the amber of the icon on the brand backdrop (#2285)
+- Update CHANGELOG.md for v0.76.2 [skip ci]
 
 
 ## [0.76.1] — 2026-12-19
