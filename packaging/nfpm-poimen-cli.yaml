@@ -13,7 +13,7 @@ section: utils
 maintainer: GravionLabs
 description: The poimen console (TUI and CLI) with poimen-server, for hosts without the app.
 homepage: https://github.com/GravionLabs/poimen
-license: MIT
+license: MIT OR Apache-2.0
 conflicts:
   - poimen
 contents:
