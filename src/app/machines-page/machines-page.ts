@@ -151,6 +151,8 @@ export function checkLabel(id: string): string {
     .actions {
       margin-left: auto;
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: calc(var(--h-space-1) * 1.5);
     }
     .machine {

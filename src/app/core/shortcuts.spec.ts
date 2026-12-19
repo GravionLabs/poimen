@@ -147,6 +147,17 @@ describe("matchShortcut", () => {
     expect(matchShortcut(key("b", { metaKey: true }), DEFAULT_SHORTCUTS, mac)).toBeNull();
   });
 
+  it("matches Cmd shortcuts in the webview on macOS without a native menu", () => {
+    const palette = key("p", { metaKey: true, shiftKey: true });
+    const demo = { ...mac, nativeMenu: false };
+    expect(matchShortcut(palette, DEFAULT_SHORTCUTS, demo)).toBe("commandPalette");
+    expect(matchShortcut(palette, DEFAULT_SHORTCUTS, { ...mac, nativeMenu: true })).toBeNull();
+    // A Cmd shortcut has no use in the program, so a focused terminal yields it too.
+    expect(matchShortcut(palette, DEFAULT_SHORTCUTS, { ...demo, inTerminal: true })).toBe(
+      "commandPalette",
+    );
+  });
+
   it("uses an override and no longer the default of that action", () => {
     const shortcuts = { ...DEFAULT_SHORTCUTS, toggleSidebar: "Ctrl+Alt+B" };
     expect(matchShortcut(key("b", { ctrlKey: true, altKey: true }), shortcuts, other)).toBe(
