@@ -15,6 +15,7 @@ import { SettingsStore, type SidebarSort } from "./settings";
 import { SpacesStore } from "./spaces-store";
 import { Machines } from "./machines";
 import { RemoteSpaces } from "./remote-spaces";
+import { ClosingPanes } from "./vanished-panes";
 import type { SpaceIssue } from "./space-issue";
 import type { SpaceRepo } from "./space-repos";
 import type { TemplateHint } from "./space-templates";
@@ -140,6 +141,7 @@ export class SpaceActions {
   private readonly settings = inject(SettingsStore, { optional: true });
   private readonly machines = inject(Machines, { optional: true });
   private readonly remote = inject(RemoteSpaces, { optional: true });
+  private readonly closingPanes = inject(ClosingPanes, { optional: true });
 
   private readonly _open = signal(false);
   private readonly _error = signal<string | null>(null);
@@ -527,6 +529,7 @@ export class SpaceActions {
       .map((p) => p.terminal_id);
     if (this.closeGuard && !(await this.closeGuard.confirm(paneIds))) return undefined;
     this.markClosing(workspaceId, true);
+    const release = this.closingPanes?.hold(paneIds);
     try {
       await this.bridge.invoke("space_close", {
         spaceId: workspaceId,
@@ -539,6 +542,7 @@ export class SpaceActions {
     } catch (err) {
       this._closeError.set(String(err));
       this.markClosing(workspaceId, false);
+      release?.();
       return undefined;
     }
     try {
@@ -547,6 +551,7 @@ export class SpaceActions {
       await (machine && this.remote ? this.remote.refresh(machine) : this.store.refresh());
     } finally {
       this.markClosing(workspaceId, false);
+      release?.();
     }
     return paneIds;
   }

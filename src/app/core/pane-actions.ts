@@ -22,6 +22,7 @@ import { SpaceActions } from "./space-actions";
 import { TauriBridge } from "./tauri";
 import { UiState } from "./ui-state";
 import { StartGate } from "./start-gate";
+import { ClosingPanes } from "./vanished-panes";
 
 /** A dialog the user has to answer before a pane is created or closed. */
 export type PaneDialogState =
@@ -54,6 +55,7 @@ export class PaneActions {
   private readonly settings = inject(SettingsStore, { optional: true });
   private readonly ui = inject(UiState, { optional: true });
   private readonly gate = inject(StartGate);
+  private readonly closingPanes = inject(ClosingPanes, { optional: true });
 
   /** Ratios waiting behind a request in flight, per `tab/split`; `null` = nothing waiting. */
   private readonly resizing = new Map<string, number | null>();
@@ -312,13 +314,16 @@ export class PaneActions {
     if (this.blocked(dialog.paneId)) return undefined;
     if (this.closeGuard && !(await this.closeGuard.confirm([dialog.paneId]))) return undefined;
     const successor = paneSuccessor(this.store.snapshot(), dialog.paneId);
+    const release = this.closingPanes?.hold([dialog.paneId]);
     try {
       await this.bridge.invoke("pane_close", { terminalId: dialog.paneId });
+      await this.store.refresh();
     } catch (err) {
       this._error.set(String(err));
       return undefined;
+    } finally {
+      release?.();
     }
-    await this.store.refresh();
     return successor ? { paneId: dialog.paneId, successor } : { paneId: dialog.paneId };
   }
 
@@ -334,6 +339,7 @@ export class PaneActions {
     this._error.set(null);
     if (this.blocked(dialog.paneId)) return undefined;
     if (this.closeGuard && !(await this.closeGuard.confirm([dialog.paneId]))) return undefined;
+    const release = this.closingPanes?.hold([dialog.paneId]);
     try {
       const created = await this.bridge.invoke<string | null>("pane_restart", {
         terminalId: dialog.paneId,
@@ -343,6 +349,8 @@ export class PaneActions {
     } catch (err) {
       this._error.set(String(err));
       return undefined;
+    } finally {
+      release?.();
     }
   }
 
