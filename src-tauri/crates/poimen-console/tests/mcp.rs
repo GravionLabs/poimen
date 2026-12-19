@@ -2,6 +2,9 @@
 //! server). Unix-only: the terminals run POSIX shell scripts.
 #![cfg(unix)]
 
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -96,7 +99,7 @@ fn session(client: &Client, terminal: Option<&str>, messages: &[Value]) -> Vec<V
         confirm_wait: mcp::CONFIRM_WAIT,
         events_dir: Some(events.path().to_path_buf()),
     };
-    mcp::serve_with(client, &env, Cursor::new(input), &mut out).unwrap();
+    serve_answered(client, &env, input, &mut out);
     String::from_utf8(out)
         .unwrap()
         .lines()

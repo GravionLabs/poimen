@@ -25,6 +25,7 @@ mod run_files;
 mod run_writer;
 mod runs;
 mod screen;
+mod serve;
 mod shell;
 mod skills;
 mod space;
@@ -37,11 +38,12 @@ mod wait_any;
 mod worktree;
 mod write;
 
+use serve::Wire;
+pub use serve::serve_with;
 use start::start_agent;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use terminal::{space_totals, terminal_detail, terminal_json, with_resources};
 
@@ -55,6 +57,9 @@ use serde_json::{Value, json};
 
 /// The MCP revisions this server speaks, newest first.
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// The cancel flag of a call that nothing cancels.
+static NEVER: AtomicBool = AtomicBool::new(false);
 
 /// The stateless revision (ADR 0021, #1300): no `initialize`, the revision in each request's `_meta`.
 const STATELESS_VERSION: &str = "2026-07-28";
@@ -99,154 +104,13 @@ pub fn serve(
     serve_with(client, &env, input, out)
 }
 
-/// What the main loop of [`serve_with`] waits for.
-enum Wire {
-    /// A line of the input.
-    Line(String),
-    /// The input ended, or failed.
-    End(Option<std::io::Error>),
-    /// A message of a stream thread for the output.
-    Out(Value),
-    /// A stream thread is done (its request id).
-    Done(String),
-}
-
-/// [`serve`] with an explicit environment. Requests are answered in order; an `events/stream`
-/// (#1302) runs on a thread of its own and writes its notifications between the answers.
-pub fn serve_with(
-    client: &Client,
-    env: &Env,
-    input: impl BufRead + Send + 'static,
-    out: &mut dyn Write,
-) -> std::io::Result<()> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let reader = tx.clone();
-    std::thread::spawn(move || {
-        for line in input.lines() {
-            match line {
-                Ok(line) => {
-                    if reader.send(Wire::Line(line)).is_err() {
-                        return;
-                    }
-                }
-                Err(e) => {
-                    let _ = reader.send(Wire::End(Some(e)));
-                    return;
-                }
-            }
-        }
-        let _ = reader.send(Wire::End(None));
-    });
-    let mut streams: std::collections::HashMap<String, Arc<AtomicBool>> = Default::default();
-    let ended = std::thread::scope(|scope| {
-        let mut ended: std::io::Result<()> = Ok(());
-        let mut write = |v: &Value| -> std::io::Result<()> {
-            writeln!(out, "{v}")?;
-            out.flush()
-        };
-        for wire in &rx {
-            let line = match wire {
-                Wire::Out(v) => {
-                    if let Err(e) = write(&v) {
-                        ended = Err(e);
-                        break;
-                    }
-                    continue;
-                }
-                Wire::Done(key) => {
-                    streams.remove(&key);
-                    continue;
-                }
-                Wire::End(e) => {
-                    ended = e.map_or(Ok(()), Err);
-                    break;
-                }
-                Wire::Line(line) => line,
-            };
-            if line.trim().is_empty() {
-                continue;
-            }
-            let reply = match serde_json::from_str::<Value>(&line) {
-                Ok(message) => match stream_request(&message) {
-                    Some(StreamRequest::Cancel(key)) => {
-                        if let Some(flag) = streams.get(&key) {
-                            flag.store(true, Ordering::Relaxed);
-                        }
-                        None
-                    }
-                    Some(StreamRequest::Open(id)) => {
-                        let key = id.to_string();
-                        let params = message.get("params").cloned().unwrap_or(Value::Null);
-                        if streams.contains_key(&key) {
-                            Some(error(id, -32600, "a stream with this id is open"))
-                        } else {
-                            match events_stream::open(client, env, &params) {
-                                Err(e) => Some(e.response(id)),
-                                Ok(stream) => {
-                                    let cancel = Arc::new(AtomicBool::new(false));
-                                    streams.insert(key.clone(), cancel.clone());
-                                    let out = tx.clone();
-                                    scope.spawn(move || {
-                                        stream.run(client, &id, &out, &cancel);
-                                        let _ = out.send(Wire::Done(key));
-                                    });
-                                    None
-                                }
-                            }
-                        }
-                    }
-                    None => handle(client, env, &message),
-                },
-                Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
-            };
-            if let Some(reply) = reply
-                && let Err(e) = write(&reply)
-            {
-                ended = Err(e);
-                break;
-            }
-        }
-        for flag in streams.values() {
-            flag.store(true, Ordering::Relaxed);
-        }
-        ended
-    });
-    // What the streams wrote while they stopped, their last frames.
-    while let Ok(wire) = rx.try_recv() {
-        if let Wire::Out(v) = wire {
-            writeln!(out, "{v}")?;
-            out.flush()?;
-        }
-    }
-    ended
-}
-
-/// A message about a stream: opening `events/stream` of `2026-07-28`, or cancelling one.
-enum StreamRequest {
-    Open(Value),
-    Cancel(String),
-}
-
-fn stream_request(message: &Value) -> Option<StreamRequest> {
-    let method = message.get("method").and_then(Value::as_str)?;
-    let params = message.get("params");
-    match (method, message.get("id")) {
-        ("notifications/cancelled", None) => params
-            .and_then(|p| p.get("requestId"))
-            .map(|r| StreamRequest::Cancel(r.to_string())),
-        ("events/stream", Some(id)) => {
-            let version = params
-                .and_then(|p| p.get("_meta"))
-                .and_then(|m| m.get(META_VERSION))
-                .and_then(Value::as_str);
-            (version == Some(STATELESS_VERSION)).then(|| StreamRequest::Open(id.clone()))
-        }
-        _ => None,
-    }
-}
-
 /// The answer to one message; `None` for a notification.
 pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
+    answer(client, env, message, &NEVER)
+}
+
+/// [`handle`] of a call that `cancel` ends early when it is a wait.
+fn answer(client: &Client, env: &Env, message: &Value, cancel: &AtomicBool) -> Option<Value> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         // A response or garbage: nothing to answer.
         return message
@@ -264,7 +128,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
         return Some(result(id, stateless(discover::discover(env))));
     }
     let Some(wanted) = wanted else {
-        return Some(handle_legacy(client, env, id, method, &params));
+        return Some(handle_legacy(client, env, id, method, &params, cancel));
     };
     if wanted != STATELESS_VERSION {
         let mut e = error(
@@ -286,7 +150,7 @@ pub fn handle(client: &Client, env: &Env, message: &Value) -> Option<Value> {
             if tasks::declared(&params) && confirm_task::is_task_tool(name, args) {
                 return Some(confirm_task::tools_call(client, env, id, &params));
             }
-            match tools_call(client, env, &params) {
+            match tools_call(client, env, &params, cancel) {
                 Ok(v) => result(id, stateless(v)),
                 Err(m) => error(id, -32602, &m),
             }
@@ -317,10 +181,15 @@ fn stateless(mut v: Value) -> Value {
     v
 }
 
-fn tools_call(client: &Client, env: &Env, params: &Value) -> Result<Value, String> {
+fn tools_call(
+    client: &Client,
+    env: &Env,
+    params: &Value,
+    cancel: &AtomicBool,
+) -> Result<Value, String> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
-    match call(client, env, name, &args) {
+    match call(client, env, name, &args, cancel) {
         Ok(v) => Ok(tool_ok(&v)),
         Err(Fail::Unknown) => Err(format!("unknown tool `{name}`")),
         Err(Fail::Tool(m)) => Ok(tool_error(&m)),
@@ -330,7 +199,14 @@ fn tools_call(client: &Client, env: &Env, params: &Value) -> Result<Value, Strin
 }
 
 /// The revisions before `2026-07-28`: `initialize` handshake, `ping`.
-fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &Value) -> Value {
+fn handle_legacy(
+    client: &Client,
+    env: &Env,
+    id: Value,
+    method: &str,
+    params: &Value,
+    cancel: &AtomicBool,
+) -> Value {
     match method {
         "initialize" => {
             let wanted = params.get("protocolVersion").and_then(Value::as_str);
@@ -350,7 +226,7 @@ fn handle_legacy(client: &Client, env: &Env, id: Value, method: &str, params: &V
         "ping" => result(id, json!({})),
         m if skills::handles(env, m) => skills::answer(id, m, params, |v| v),
         "tools/list" => result(id, json!({"tools": tools()})),
-        "tools/call" => match tools_call(client, env, params) {
+        "tools/call" => match tools_call(client, env, params, cancel) {
             Ok(v) => result(id, v),
             Err(m) => error(id, -32602, &m),
         },
@@ -526,7 +402,13 @@ impl<E: std::fmt::Display> From<E> for Fail {
     }
 }
 
-fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, Fail> {
+fn call(
+    client: &Client,
+    env: &Env,
+    name: &str,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Result<Value, Fail> {
     let terminal_id = env.terminal_id;
     match name {
         "list_spaces" => {
@@ -609,8 +491,10 @@ fn call(client: &Client, env: &Env, name: &str, args: &Value) -> Result<Value, F
             group::prompt_group(client, env, args)
         }
         "prompt_agent" => prompt::prompt_agent(client, env, args),
-        "wait_agent" => prompt::wait_agent(client, args).map(|v| report::with_report(client, v)),
-        "wait_any" => wait_any::wait_any(client, env, args),
+        "wait_agent" => {
+            prompt::wait_agent(client, args, cancel).map(|v| report::with_report(client, v))
+        }
+        "wait_any" => wait_any::wait_any(client, env, args, cancel),
         "report_done" => report::report_done(client, env, args),
         "read_agent" => read_agent(client, args),
         _ => Err(Fail::Unknown),

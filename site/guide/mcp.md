@@ -64,6 +64,13 @@ With `"mcp": {"skills": true}` in `config.json` (off by default), `poimen mcp` d
 The skill is compiled into the binary, so it matches the tools of the same version; no file of a project is served.
 Any other URI is answered with `-32602`.
 
+### Long calls and cancelling a wait
+
+A call that can take long (`wait_agent`, `wait_any`, `request_grant` and the write tools) does not hold the connection: `ping`, other calls and event streams are answered while it runs, so answers can arrive in another order than the requests.
+`notifications/cancelled` with the request id of a running `wait_agent` or `wait_any` ends it, and no answer is written for it.
+It does not withdraw a confirmation or a grant request that waits for you.
+Closing the input cancels the waits too.
+
 ### Long waits as tasks
 
 A client that speaks MCP `2026-07-28` and declares the Tasks extension (`io.modelcontextprotocol/tasks` under `extensions` in the `io.modelcontextprotocol/clientCapabilities` of the request's `_meta`) gets a task handle at once from `wait_agent` and `wait_any`, instead of one call held open.
