@@ -125,6 +125,12 @@ export function createPoimenDemo(): DemoBackend {
     sandbox_checks: [
       { id: "sandbox-srt", ok: true, detail: "version 0.0.83, installed by poimen" },
       { id: "sandbox-bwrap", ok: true, detail: "version 0.11.1" },
+      {
+        id: "sandbox-rg",
+        ok: false,
+        detail: "not found on the login-shell PATH",
+        fix: "sudo apt install ripgrep",
+      },
     ],
     set_sandbox: null,
     set_workflow_sandbox: null,

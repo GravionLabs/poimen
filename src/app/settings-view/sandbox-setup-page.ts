@@ -19,6 +19,7 @@ export interface SandboxCheck {
   id: string;
   ok: boolean;
   detail: string;
+  fix?: string | null;
 }
 
 /**
