@@ -12,6 +12,7 @@ mod az_process;
 pub mod azure_devops;
 pub mod board_lanes;
 pub mod bots;
+pub mod bounded;
 pub mod branch_worktree;
 pub mod budgets;
 pub mod check_log;
