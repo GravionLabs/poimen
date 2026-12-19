@@ -55,6 +55,16 @@ const rightClick = (el: HTMLElement) =>
     );
 
 describe("MachinesPage", () => {
+  it("shows no sandbox state and no link to Sandbox > Setup", async () => {
+    const { el } = await setup();
+    // The sandbox answers arrive over a few microtasks; a line would show by then.
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(el.textContent).not.toContain("This computer");
+    expect(el.textContent).not.toContain("Sandbox");
+    const names = [...el.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(names).not.toContain("Sandbox setup");
+  });
+
   it("says so when no machine is configured", async () => {
     const { el } = await setup([]);
     expect(el.textContent).toContain("No machine is configured.");

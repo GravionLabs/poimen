@@ -19,20 +19,18 @@
             s.reason
           }})</span
         >
-        @if (canSetUp()) {
-          <button
-            type="button"
-            hx-button
-            size="small"
-            variant="outlined"
-            severity="secondary"
-            class="set-up"
-            [attr.aria-label]="(s.outdated ? 'Update sandbox on ' : 'Set up sandbox on ') + label()"
-            (click)="setUp()"
-          >
-            {{ s.outdated ? "Update sandbox" : "Set up sandbox" }}{{ name() ? "…" : "" }}
-          </button>
-        }
+        <button
+          type="button"
+          hx-button
+          size="small"
+          variant="outlined"
+          severity="secondary"
+          class="set-up"
+          [attr.aria-label]="(s.outdated ? 'Update sandbox on ' : 'Set up sandbox on ') + label()"
+          (click)="setUp()"
+        >
+          {{ s.outdated ? "Update sandbox" : "Set up sandbox" }}{{ name() ? "…" : "" }}
+        </button>
       }
     }
   }
