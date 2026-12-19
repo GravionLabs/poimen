@@ -1,25 +1,26 @@
 //! Drafts a Conventional Commit message from the staged diff through a headless call of an agent
-//! harness (`printArgs`, for example `claude -p`). The result only fills the commit box: nothing is
-//! committed. The diff is shortened to the file list and the largest hunks over `DIFF_LIMIT`
-//! (the prompt is one argv element), the call has a deadline and can be cancelled by `id`.
+//! harness (for example `claude -p`, the prompt on stdin). The result only fills the commit box:
+//! nothing is committed. The diff is shortened to the file list and the largest hunks over
+//! `diff_limit`, the call has a deadline and can be cancelled by `id`.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use poimen_core::harness::{self, Harness};
+use poimen_core::headless::{cut, run};
 
 use crate::changes::validate;
 use crate::git::run_bytes;
 
 /// Longest the harness may take.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(120);
-/// Bytes of diff sent as is; more is shortened (Windows caps a command line near 32 000).
-pub(crate) const DIFF_LIMIT: usize = if cfg!(windows) { 20_000 } else { 60_000 };
+/// Bytes of diff sent as is; more is shortened.
+const DIFF_LIMIT: usize = 60_000;
+/// The limit on Windows when the prompt is an argument: a command line ends near 32 000.
+const WINDOWS_ARGUMENT_LIMIT: usize = 20_000;
 /// Bytes of one hunk kept when the diff is shortened.
 const HUNK_LIMIT: usize = 4_000;
 /// Fewest bytes of a hunk worth keeping.
@@ -39,14 +40,6 @@ pub fn cancel(id: &str) -> bool {
         }
         None => false,
     }
-}
-
-pub(crate) fn cut(text: &str, max: usize) -> &str {
-    let mut end = text.len().min(max);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
 }
 
 struct Hunk<'a> {
@@ -122,6 +115,15 @@ pub(crate) fn shorten(diff: &str, limit: usize) -> String {
     out
 }
 
+/// How much of a diff goes into the prompt for `harness`.
+pub(crate) fn diff_limit(harness: &Harness) -> usize {
+    if cfg!(windows) && !harness.print_stdin {
+        WINDOWS_ARGUMENT_LIMIT
+    } else {
+        DIFF_LIMIT
+    }
+}
+
 fn prompt(diff: &str, branch: &str) -> String {
     format!(
         "Write a Conventional Commit message for the staged changes below.\n\
@@ -140,86 +142,6 @@ pub(crate) fn clean(output: &str) -> String {
         text = text.trim_end().strip_suffix("```").unwrap_or(text);
     }
     text.trim().to_owned()
-}
-
-/// Kills the process `pid` and what it started (its own process group on Unix, `taskkill /T` on
-/// Windows).
-fn kill_tree(pid: u32) {
-    #[cfg(unix)]
-    let _ = poimen_core::gui_path::command("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stderr(Stdio::null())
-        .status();
-    #[cfg(windows)]
-    let _ = poimen_core::gui_path::command("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .status();
-}
-
-fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = pipe.read_to_end(&mut buf);
-        buf
-    })
-}
-
-pub(crate) fn run(
-    argv: &[String],
-    dir: &str,
-    cancelled: &AtomicBool,
-    timeout: Duration,
-) -> Result<String, String> {
-    let (program, args) = argv.split_first().ok_or("The harness has no command")?;
-    let resolved =
-        poimen_core::gui_path::resolve_program(program, &poimen_core::gui_path::child_path())
-            .ok_or_else(|| format!("{program} was not found on the PATH"))?;
-    let mut command = poimen_core::gui_path::command(resolved);
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command
-        .args(args)
-        .current_dir(dir)
-        .env("PATH", poimen_core::gui_path::child_path())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("{program} could not be started: {e}"))?;
-    let out = drain(child.stdout.take().expect("piped"));
-    let err = drain(child.stderr.take().expect("piped"));
-    let pid = child.id();
-    let (done, exited) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = done.send(child.wait());
-    });
-    let started = Instant::now();
-    let status = loop {
-        if cancelled.load(Ordering::SeqCst) {
-            kill_tree(pid);
-            return Err("Cancelled".into());
-        }
-        if started.elapsed() >= timeout {
-            kill_tree(pid);
-            return Err(format!("{program} timed out after {} s", timeout.as_secs()));
-        }
-        match exited.recv_timeout(Duration::from_millis(50)) {
-            Ok(Ok(status)) => break status,
-            Ok(Err(e)) => return Err(format!("{program} failed: {e}")),
-            Err(_) => {}
-        }
-    };
-    let out = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    let err = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
-    if !status.success() {
-        let text = if err.trim().is_empty() {
-            out.trim()
-        } else {
-            err.trim()
-        };
-        return Err(format!("{program} failed: {}", cut(text, 2_000)));
-    }
-    Ok(out)
 }
 
 /// Drafts the message for the staged changes of `dir` with `harness`; `id` names the call for
@@ -271,13 +193,17 @@ fn draft(
     )
     .trim()
     .to_owned();
-    let text = prompt(&shorten(&diff, DIFF_LIMIT), &branch);
-    let argv = harness::build_print_argv(harness, &text)
-        .ok_or_else(|| format!("{} has no printArgs", harness.id))?;
+    let text = prompt(&shorten(&diff, diff_limit(harness)), &branch);
+    let call = harness::build_print_call(harness, &text).ok_or_else(|| {
+        format!(
+            "{} has no headless call (printArgs or printStdin)",
+            harness.id
+        )
+    })?;
     if flag.load(Ordering::SeqCst) {
         return Err("Cancelled".into());
     }
-    let message = clean(&run(&argv, &top, flag, TIMEOUT)?);
+    let message = clean(&run(&call, &top, flag, TIMEOUT)?);
     if message.is_empty() {
         return Err(format!("{} returned no message", harness.id));
     }
@@ -285,7 +211,7 @@ fn draft(
 }
 
 /// Drafts a commit message for the staged changes of `dir` with the harness `harness` (its
-/// `printArgs`); `id` names the call for `changes_generate_cancel`. Never commits.
+/// headless call); `id` names the call for `changes_generate_cancel`. Never commits.
 #[tauri::command]
 pub async fn changes_generate_message(
     dir: String,
@@ -347,11 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn cutting_respects_character_boundaries() {
-        assert_eq!(cut("aé", 2), "a");
-    }
-
-    #[test]
     fn cleans_a_fenced_reply() {
         assert_eq!(
             clean("```\nfeat(x): y\n\nbody\n```\n"),
@@ -361,40 +282,13 @@ mod tests {
         assert_eq!(clean("  fix: z \n"), "fix: z");
     }
 
-    #[cfg(unix)]
-    fn script(body: &str) -> (crate::test_dir::TestDir, Vec<String>) {
-        let dir = crate::test_dir::TestDir::new("poimen-cm-");
-        (dir, vec!["sh".into(), "-c".into(), body.into()])
-    }
-
-    #[cfg(unix)]
     #[test]
-    fn runs_the_command_and_reports_a_failure() {
-        let (dir, argv) = script("echo feat: x");
-        let flag = AtomicBool::new(false);
-        let out = run(&argv, dir.to_str().unwrap(), &flag, Duration::from_secs(5)).unwrap();
-        assert_eq!(out.trim(), "feat: x");
-        let (_, argv) = script("echo nope >&2; exit 3");
-        let err = run(&argv, dir.to_str().unwrap(), &flag, Duration::from_secs(5)).unwrap_err();
-        assert!(err.contains("nope"), "{err}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn cancel_and_timeout_stop_the_command() {
-        let (dir, argv) = script("sleep 30");
-        let flag = AtomicBool::new(true);
-        let err = run(&argv, dir.to_str().unwrap(), &flag, Duration::from_secs(5)).unwrap_err();
-        assert_eq!(err, "Cancelled");
-        let flag = AtomicBool::new(false);
-        let err = run(
-            &argv,
-            dir.to_str().unwrap(),
-            &flag,
-            Duration::from_millis(100),
-        )
-        .unwrap_err();
-        assert!(err.contains("timed out"), "{err}");
+    fn a_harness_that_takes_the_prompt_as_an_argument_keeps_the_smaller_windows_limit() {
+        let mut h = harness::default_harnesses().remove(0);
+        assert_eq!(diff_limit(&h), DIFF_LIMIT);
+        h.print_stdin = false;
+        let expected = if cfg!(windows) { 20_000 } else { DIFF_LIMIT };
+        assert_eq!(diff_limit(&h), expected);
     }
 
     #[test]
