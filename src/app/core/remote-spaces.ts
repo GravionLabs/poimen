@@ -59,6 +59,17 @@ export class RemoteSpaces {
   /** Spaces, tabs and terminals of every machine, ids qualified by the machine name. */
   readonly snapshot = computed(() => remoteSnapshot(this.machines.machines(), this.read()));
 
+  /** The machines that are connected and whose snapshot was read. */
+  readonly readMachines = computed<ReadonlySet<string>>(
+    () =>
+      new Set(
+        this.machines
+          .machines()
+          .filter((m) => m.state === "connected" && this.read().has(m.name))
+          .map((m) => m.name),
+      ),
+  );
+
   constructor() {
     // A machine that connects (or connects again) is read at once.
     effect(() => {

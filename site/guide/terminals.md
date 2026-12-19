@@ -99,6 +99,8 @@ One client at a time controls a terminal: its keys go in and its window size cou
 
 **Close pane** is the only way the app ends a terminal. The exceptions are in [Agents](/guide/agents#keeping-agents-running): hibernation of idle agents (off by default) and the cleanup of finished worker worktrees.
 
+When a pane is closed elsewhere, its tab closes too and a notice says so. This covers the `poimen` console, another window, an agent through MCP and the server's worktree cleanup. A split tab that keeps other panes stays open. Tabs of a [remote machine](/guide/remote-machines) that is offline stay until poimen reads the machine again.
+
 ## Ended terminals
 
 When the program in a terminal exits, the tab keeps its last screen and scrollback with a bar such as *Stream closed: the process exited with code 0*. You can still scroll, select and copy: right-click for **Copy**, or use `Cmd+C` or `Ctrl+Shift+C`.
