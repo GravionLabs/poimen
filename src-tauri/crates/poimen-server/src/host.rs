@@ -600,16 +600,8 @@ impl Reader {
         let mut idle = 0;
         let code = loop {
             let before = feed.read.load(Ordering::SeqCst);
-            match feed.pump(&mut lines) {
-                Ended::Exit(code) => {
-                    // Ended normally: nothing left to look into.
-                    let _ = std::fs::remove_file(crate::log::host_path(&feed.endpoint));
-                    break code;
-                }
-                Ended::Stopped => return,
-                Ended::Replaced => break None,
-                Ended::Lost if self.closing.load(Ordering::SeqCst) => break None,
-                Ended::Lost => {}
+            if !feed.settle(feed.pump(&mut lines), self.closing.load(Ordering::SeqCst)) {
+                return;
             }
             idle = if feed.read.load(Ordering::SeqCst) == before {
                 idle + 1
@@ -642,6 +634,36 @@ impl Reader {
 }
 
 impl Feed {
+    /// Acts on how a connection ended; `true` when the reader attaches again. An exit (also a
+    /// lost or replaced connection of a terminal being closed) gives the stream its end. A host
+    /// another client took over while the terminal is not closing is no exit: the terminal stays
+    /// listed and stored, this server stops reading it, and a restart adopts it again.
+    fn settle(&self, ended: Ended, closing: bool) -> bool {
+        let code = match ended {
+            Ended::Exit(code) => {
+                // Ended normally: nothing left to look into.
+                let _ = std::fs::remove_file(crate::log::host_path(&self.endpoint));
+                code
+            }
+            Ended::Stopped => return false,
+            Ended::Replaced | Ended::Lost if closing => None,
+            Ended::Replaced => {
+                crate::log::line(
+                    &self.log,
+                    "host",
+                    &format!(
+                        "host {} taken over by another client; no longer read",
+                        self.endpoint.display()
+                    ),
+                );
+                return false;
+            }
+            Ended::Lost => return true,
+        };
+        let _ = self.tx.send(Chunk::End(code));
+        false
+    }
+
     /// The host is gone without an `exit`; its log stays for a look.
     fn vanished(&self, why: &str) {
         crate::log::line(
