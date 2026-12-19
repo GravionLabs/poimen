@@ -40,7 +40,7 @@ use poimen_client::protocol::{
     AttachMode, ScheduleAlert, ScheduleAlerts, ScheduleInfo, ScheduleList, ScheduleOutcome,
     SpaceList, Terminal, TerminalStatus, decode_bytes,
 };
-use poimen_server::{Config, PtyHost, Server, StartError};
+use poimen_server::{Config, PtyHost};
 use serde_json::{Value, json};
 
 const LONG: Duration = Duration::from_secs(15);
@@ -148,17 +148,7 @@ impl Dirs {
             home: Some(self.root.join("home")),
             pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
         };
-        // The lock of a server just shut down can be held a moment longer by a child that another
-        // test of this process is just spawning.
-        let deadline = Instant::now() + LONG;
-        let server = loop {
-            match Server::bind(config.clone()) {
-                Err(StartError::AlreadyRunning(_)) if Instant::now() < deadline => {
-                    thread::yield_now();
-                }
-                server => break server.unwrap(),
-            }
-        };
+        let server = ServerDir::bind_after_restart(&config);
         let clock = Arc::clone(&self.clock);
         server.set_clock(move || clock.load(Ordering::SeqCst));
         server.set_script_runner(self.root.join("runner"));

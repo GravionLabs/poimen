@@ -23,7 +23,7 @@ use poimen_client::protocol::{
     AgentStatus, AttachMode, TerminalCreate, TerminalStatus, decode_bytes, encode_bytes,
 };
 use poimen_client::transport::{Conn, Listener};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, PtyHost};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 
@@ -68,7 +68,7 @@ impl Env {
 }
 
 fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     let (tx, rx) = mpsc::channel();
     server.on_shutdown(move || {
         let _ = tx.send(());
@@ -303,7 +303,7 @@ fn a_resume_that_gets_no_report_publishes_resume_failed_and_the_shell_stays() {
     let (env, id) = host_gone("timeout", &[(AgentStatus::Done, Some("sess-1"))]);
     let (host, rx) = shell_host();
     let config = env.config(2, host);
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(&config);
     server.set_resume_timeout(Duration::from_millis(300));
     env.dir.serve(server);
     let b = Client::new(&config.socket);

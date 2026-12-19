@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use poimen_client::Client;
 use poimen_client::transport::{self, Conn, Entry};
 use poimen_protocol::host::{ClientMessage, HostMessage, parse_host_line, to_line};
-use poimen_server::Server;
+use poimen_server::{Config, Server, StartError};
 
 /// The safety net of every wait below.
 const END: Duration = Duration::from_secs(20);
@@ -56,6 +56,23 @@ impl ServerDir {
     pub fn serve(&self, server: Server) {
         self.watch(server.socket());
         thread::spawn(move || server.serve());
+    }
+
+    /// Binds the next server of a test that restarts on the same state. The locks of the server
+    /// just shut down can be held a moment longer by a child that another test of this process is
+    /// just spawning (between its fork and exec), so a refused start is tried again.
+    pub fn bind_after_restart(config: &Config) -> Server {
+        let deadline = Instant::now() + END;
+        loop {
+            match Server::bind(config.clone()) {
+                Err(StartError::AlreadyRunning(_) | StartError::StateInUse { .. })
+                    if Instant::now() < deadline =>
+                {
+                    thread::yield_now();
+                }
+                server => return server.unwrap(),
+            }
+        }
     }
 
     /// Makes the guard end the server at `socket`, for one the test serves itself.

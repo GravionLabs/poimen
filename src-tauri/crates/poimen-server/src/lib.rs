@@ -83,7 +83,6 @@ mod worktree_requests;
 use worktree_requests::{worktree_cleanup, worktree_create};
 
 use std::collections::HashMap;
-use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -109,6 +108,7 @@ use serde_json::{Value, json};
 use agent_state::{REPORT_PERSIST_EVERY, agent_event, reset_error_on_input};
 pub use emulator::DEFAULT_SCROLLBACK;
 pub use host::{Launch, PtyHost, host_beside};
+pub use lock_file::StartError;
 pub use store::state_file_path;
 use stream::{CLIENT_QUEUE, Line, Link, TermStream, line_of, write_stream};
 
@@ -138,32 +138,6 @@ impl Config {
             home: std::env::home_dir().filter(|h| !h.as_os_str().is_empty()),
             pty_host: PtyHost::beside_server(),
         }
-    }
-}
-
-#[derive(Debug)]
-pub enum StartError {
-    /// Another server answers on the socket.
-    AlreadyRunning(PathBuf),
-    Io(io::Error),
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            StartError::AlreadyRunning(p) => {
-                write!(f, "poimen-server already runs on {}", p.display())
-            }
-            StartError::Io(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl std::error::Error for StartError {}
-
-impl From<io::Error> for StartError {
-    fn from(e: io::Error) -> Self {
-        StartError::Io(e)
     }
 }
 
@@ -480,9 +454,9 @@ pub(crate) struct Shared {
     stopped: AtomicBool,
     /// Set by the first `server.shutdown`: a later one only answers.
     shutting_down: AtomicBool,
-    /// The lock next to the socket, held until `server.shutdown` is done: whoever holds it is the
-    /// only one to judge the socket entry stale.
-    server_lock: Mutex<Option<std::fs::File>>,
+    /// The locks next to the socket and in the state directory, held until `server.shutdown` is
+    /// done.
+    server_lock: Mutex<Option<lock_file::Held>>,
     /// The watches of `scripts.list` (#1097) and the safe outputs of local gh-aw runs (#1889).
     scripts: scripts::State,
     /// The server key, the paired devices and their sessions (ADR 0037).
@@ -668,18 +642,11 @@ pub struct Server {
 impl Server {
     /// Binds the socket (Unix: directory mode 0700, socket 0600; Windows: the named pipe and its
     /// marker file), replacing a stale entry, and loads the persisted spaces. Fails with
-    /// [`StartError::AlreadyRunning`] when a server answers.
+    /// [`StartError::AlreadyRunning`] when a server answers, [`StartError::StateInUse`] when one
+    /// on another socket holds the state directory.
     pub fn bind(config: Config) -> Result<Self, StartError> {
-        let mut lock_file = None;
-        if let Some(dir) = config.socket.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let file = lock_file::open_lock(dir)?;
-            // Held until `server.shutdown` is done: whoever holds it is the only one to judge the
-            // socket entry stale.
-            if file.try_lock().is_err() {
-                return Err(StartError::AlreadyRunning(config.socket));
-            }
-            lock_file = Some(file);
-        }
+        // Held until `server.shutdown` is done (see `lock_file`).
+        let locks = lock_file::acquire(&config.socket, &config.state_file)?;
         let store::Stored {
             layout,
             next_id,
@@ -770,7 +737,7 @@ impl Server {
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
-            server_lock: Mutex::new(lock_file),
+            server_lock: Mutex::new(Some(locks)),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
         shared.refresh_history(Instant::now());

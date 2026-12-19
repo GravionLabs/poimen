@@ -24,7 +24,7 @@ use poimen_client::protocol::{
     AgentStatus, AttachMode, Node, TerminalCreate, TerminalStatus, decode_bytes, encode_bytes,
 };
 use poimen_client::transport::{Conn, Listener};
-use poimen_server::{Config, PtyHost, Server};
+use poimen_server::{Config, PtyHost};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -73,7 +73,7 @@ impl Env {
 
 /// Binds and serves a server; the receiver gets a value once a `server.shutdown` is done.
 fn start(dir: &ServerDir, config: &Config) -> (Client, Receiver<()>) {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     let (tx, rx) = mpsc::channel();
     // Stands in for the process exit of the binary; the test process lives on.
     server.on_shutdown(move || {
