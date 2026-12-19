@@ -418,46 +418,6 @@ fn wait_agent_wakes_on_the_status_event() {
     assert_eq!(r["structuredContent"]["timed_out"], false);
 }
 
-#[test]
-fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
-    let f = fixture("wait-gone");
-    // An agent runs in a plain shell, which stays after the agent ends.
-    let shell = f
-        .client
-        .create_terminal(&TerminalCreate {
-            space_id: f.space.clone(),
-            ..Default::default()
-        })
-        .unwrap()
-        .id;
-    let stop = Arc::new(AtomicBool::new(false));
-    let reporter = {
-        let (client, terminal, stop) = (f.client.clone(), shell.clone(), stop.clone());
-        thread::spawn(move || {
-            let mut seq = 10;
-            while !stop.load(Ordering::Relaxed) {
-                report(&client, &terminal, seq, "gone", None);
-                seq += 1;
-            }
-        })
-    };
-    let r = call(
-        &f.client,
-        None,
-        "wait_agent",
-        json!({"terminal": shell, "timeout_s": 20}),
-    );
-    stop.store(true, Ordering::Relaxed);
-    reporter.join().unwrap();
-    assert_eq!(r["structuredContent"]["status"], "gone");
-
-    let r = call(&f.client, None, "wait_agent", json!({"terminal": "nope"}));
-    assert_eq!(r["isError"], true);
-    assert!(tool_text(&r).contains("not found"));
-    let r = call(&f.client, None, "wait_agent", json!({}));
-    assert_eq!(r["isError"], true);
-}
-
 fn transcript_of(f: &Fixture, session: &str) -> std::fs::File {
     let dir = poimen_core::transcripts::projects_root(&f.home()).join(
         poimen_core::transcripts::project_dir_name(&f.work.display().to_string()),

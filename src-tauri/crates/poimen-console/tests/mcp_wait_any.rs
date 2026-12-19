@@ -314,6 +314,43 @@ fn a_terminal_without_a_command_whose_agent_ended_is_gone_at_once() {
 }
 
 #[test]
+fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
+    let f = fixture("wait-gone");
+    // An agent runs in a plain shell, which stays after the agent ends.
+    let shell = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reporter = {
+        let (client, shell, stop) = (f.client.clone(), shell.clone(), stop.clone());
+        thread::spawn(move || {
+            let mut seq = 10;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                agent_status(&client, &shell, seq, AgentStatus::Gone);
+                seq += 1;
+            }
+        })
+    };
+    let wait_agent = |args: Value| call(&f, None, None, "wait_agent", args);
+    let r = wait_agent(json!({"terminal": shell, "timeout_s": 20}));
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    reporter.join().unwrap();
+    assert_eq!(r["structuredContent"]["status"], "gone");
+
+    let r = wait_agent(json!({"terminal": "nope"}));
+    assert_eq!(r["isError"], true);
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("not found"), "{text}");
+    let r = wait_agent(json!({}));
+    assert_eq!(r["isError"], true);
+}
+
+#[test]
 fn a_run_that_finishes_fires_and_the_terminal_stays_among_the_others() {
     let f = fixture("run");
     let a = terminal(&f, "a");
