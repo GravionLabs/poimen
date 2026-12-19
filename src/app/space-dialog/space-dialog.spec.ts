@@ -30,7 +30,9 @@ const snapshot = {
 const store = {
   refresh: vi.fn(async () => undefined),
   snapshot: () => snapshot,
+  all: () => snapshot,
   spaces: () => snapshot.spaces.map((workspace) => ({ workspace })),
+  allSpaces: () => snapshot.spaces.map((workspace) => ({ workspace })),
 };
 
 async function setup() {

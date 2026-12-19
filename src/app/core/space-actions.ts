@@ -7,12 +7,14 @@ import {
   pathSegments,
   reorderGrouped,
   reorderIds,
+  splitId,
   type Snapshot,
 } from "./snapshot";
 import { injectMessages, TOAST_ERROR_MS, TOAST_MS } from "./toast";
 import { SettingsStore, type SidebarSort } from "./settings";
 import { SpacesStore } from "./spaces-store";
 import { Machines } from "./machines";
+import { RemoteSpaces } from "./remote-spaces";
 import type { SpaceIssue } from "./space-issue";
 import type { SpaceRepo } from "./space-repos";
 import type { TemplateHint } from "./space-templates";
@@ -137,6 +139,7 @@ export class SpaceActions {
   private readonly ui = inject(UiState);
   private readonly settings = inject(SettingsStore, { optional: true });
   private readonly machines = inject(Machines, { optional: true });
+  private readonly remote = inject(RemoteSpaces, { optional: true });
 
   private readonly _open = signal(false);
   private readonly _error = signal<string | null>(null);
@@ -424,7 +427,8 @@ export class SpaceActions {
    * were closed once herdr closed the space, else `undefined` (a failure sets {@link closeError}).
    */
   async requestClose(workspaceId: string): Promise<string[] | undefined> {
-    const snapshot = this.store.snapshot();
+    // A space of a machine (`<machine>::<id>`) is only in the merged snapshot.
+    const snapshot = this.store.all();
     const space = snapshot.spaces.find((w) => w.space_id === workspaceId);
     if (!space) return undefined;
     this._closeError.set(null);
@@ -517,7 +521,7 @@ export class SpaceActions {
       this._closeError.set(blocked);
       return undefined;
     }
-    const snapshot = this.store.snapshot();
+    const snapshot = this.store.all();
     const paneIds = snapshot.terminals
       .filter((p) => p.space_id === workspaceId)
       .map((p) => p.terminal_id);
@@ -528,7 +532,7 @@ export class SpaceActions {
         spaceId: workspaceId,
         // The row next to the closed one in the sidebar: its sort keys and worktree grouping.
         focus: neighbourIn(
-          this.store.spaces().map((n) => n.workspace.space_id),
+          this.store.allSpaces().map((n) => n.workspace.space_id),
           workspaceId,
         ),
       });
@@ -538,8 +542,9 @@ export class SpaceActions {
       return undefined;
     }
     try {
-      // A fresh snapshot: without the space, the busy state ends.
-      await this.store.refresh();
+      // A fresh snapshot of the space's server: without the space, the busy state ends.
+      const machine = splitId(workspaceId).machine;
+      await (machine && this.remote ? this.remote.refresh(machine) : this.store.refresh());
     } finally {
       this.markClosing(workspaceId, false);
     }
