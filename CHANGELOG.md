@@ -5,10 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.76.0] — 2026-12-19
+
+### Features
+- **server**: Pair a phone through the relay: machine id in the offer and pairing streams (#2268) (#2269)
+
+
 ## [0.75.0] — 2026-12-18
 
 ### Documentation
 - Guide to self-host the relay and pair a phone (#2002) (#2262)
+- Update CHANGELOG.md for v0.75.0 [skip ci]
 
 
 ### Features
