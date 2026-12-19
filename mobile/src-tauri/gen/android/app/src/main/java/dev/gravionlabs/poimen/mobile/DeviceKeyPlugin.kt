@@ -2,7 +2,6 @@ package dev.gravionlabs.poimen.mobile
 
 import android.app.Activity
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Log
@@ -15,9 +14,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.KeyStore
-import java.security.UnrecoverableKeyException
 import java.util.concurrent.Executors
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -102,10 +99,10 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * The key, `null` without a file. Throws [Unreadable] only when the key is lost for good: the
-     * Keystore key is gone or invalidated, or the file is not ours or was altered. Any other
-     * failure (a busy keystore daemon, a file that cannot be opened) passes on, so the call is
-     * rejected and the core keeps the key instead of replacing it.
+     * The key, `null` without a file. Throws [Unreadable] only when the key is lost for good
+     * ([KeyLoss]): the Keystore key is gone or invalidated, or the file is not ours or was altered.
+     * Any other failure (a busy keystore daemon, a file that cannot be opened) passes on, so the
+     * call is rejected and the core keeps the key instead of replacing it.
      */
     private fun read(): String? {
         val bytes = try {
@@ -125,15 +122,9 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
             val start = 1 + NONCE_BYTES
             return String(cipher.doFinal(bytes, start, bytes.size - start))
         } catch (e: Exception) {
-            throw if (e is Unreadable || lostForGood(e)) Unreadable() else e
+            throw if (e is Unreadable || KeyLoss.lostForGood(e)) Unreadable() else e
         }
     }
-
-    /** The failures that mean the key is lost for good; every other one may pass. */
-    private fun lostForGood(e: Exception) =
-        e is UnrecoverableKeyException ||
-            e is KeyPermanentlyInvalidatedException ||
-            e is AEADBadTagException
 
     private fun encrypt(key: SecretKey, text: String): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -148,8 +139,9 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
         val bytes = try {
             encrypt(existingKey() ?: newKey(), text)
         } catch (e: Exception) {
-            // Only a key that is lost for good is replaced: the file under it is lost already.
-            if (e !is KeyPermanentlyInvalidatedException && e !is UnrecoverableKeyException) throw e
+            // Only an invalidated key is replaced: the file under it is lost already. Deleting the
+            // alias on any other failure would destroy a good key.
+            if (!KeyLoss.invalidated(e)) throw e
             KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
             encrypt(newKey(), text)
         }

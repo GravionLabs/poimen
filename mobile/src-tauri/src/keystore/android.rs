@@ -362,45 +362,53 @@ mod tests {
         assert!(read("res/xml/backup_rules.xml").contains(exclude));
     }
 
-    /// The plugin's source; the Kotlin side has no test runner of its own before the emulator
-    /// check of #2001.
+    /// The plugin's sources. `KeyLossTest.kt` runs the classification on the JVM (Gradle's unit
+    /// tests); these guards keep the plugin calling it.
     const PLUGIN_SOURCE: &str = include_str!(
         "../../gen/android/app/src/main/java/dev/gravionlabs/poimen/mobile/DeviceKeyPlugin.kt"
     );
+    const KEY_LOSS_SOURCE: &str = include_str!(
+        "../../gen/android/app/src/main/java/dev/gravionlabs/poimen/mobile/KeyLoss.kt"
+    );
 
-    /// The body of the Kotlin function `name`: from its line to the next blank line.
-    fn kotlin_fun(name: &str) -> &'static str {
-        let start = PLUGIN_SOURCE
-            .find(&format!("private fun {name}("))
+    /// The classes a Kotlin `fun name` of `KeyLoss.kt` checks with `e is`.
+    fn key_loss_classes(name: &str) -> Vec<&'static str> {
+        let start = KEY_LOSS_SOURCE
+            .find(&format!("fun {name}("))
             .unwrap_or_else(|| panic!("no fun {name}"));
-        let rest = &PLUGIN_SOURCE[start..];
-        &rest[..rest.find("\n\n").unwrap_or(rest.len())]
+        let line = KEY_LOSS_SOURCE[start..].lines().next().unwrap();
+        let mut classes: Vec<&str> = line
+            .split("e is ")
+            .skip(1)
+            .map(|rest| rest.split_whitespace().next().unwrap())
+            .collect();
+        classes.sort_unstable();
+        classes
     }
 
     #[test]
     fn the_plugin_answers_unreadable_only_for_a_key_lost_for_good() {
-        // Every other failure of the Keystore may pass and must reach the core as an error.
-        let lost = kotlin_fun("lostForGood");
-        let mut caught: Vec<&str> = lost
-            .split("e is ")
-            .skip(1)
-            .map(|rest| rest.split_whitespace().next().unwrap())
-            .map(|class| class.trim_end_matches(['|', ')']))
-            .collect();
-        caught.sort_unstable();
+        // `UnrecoverableKeyException` is no such failure: `KeyStore.getKey` wraps every
+        // temporary keystore2 error in it since Android 12. It must reach the core as an error.
         assert_eq!(
-            caught,
-            [
-                "AEADBadTagException",
-                "KeyPermanentlyInvalidatedException",
-                "UnrecoverableKeyException"
-            ],
+            key_loss_classes("invalidated"),
+            ["KeyPermanentlyInvalidatedException"]
+        );
+        let lost = KEY_LOSS_SOURCE
+            .lines()
+            .find(|l| l.contains("fun lostForGood("))
+            .unwrap();
+        assert!(
+            lost.contains("invalidated(e) || e is AEADBadTagException"),
             "{lost}"
         );
+        assert_eq!(key_loss_classes("lostForGood"), ["AEADBadTagException"]);
+        assert!(!PLUGIN_SOURCE.contains("UnrecoverableKeyException"));
+
         let read = PLUGIN_SOURCE
             .split("private fun read()")
             .nth(1)
-            .and_then(|rest| rest.split("private fun lostForGood").next())
+            .and_then(|rest| rest.split("private fun encrypt").next())
             .unwrap();
         let catches: Vec<&str> = read.lines().filter(|l| l.contains("catch (")).collect();
         assert_eq!(
@@ -410,7 +418,24 @@ mod tests {
                 "        } catch (e: Exception) {"
             ]
         );
-        assert!(read.contains("throw if (e is Unreadable || lostForGood(e)) Unreadable() else e"));
+        assert!(
+            read.contains(
+                "throw if (e is Unreadable || KeyLoss.lostForGood(e)) Unreadable() else e"
+            )
+        );
+    }
+
+    #[test]
+    fn the_plugin_replaces_only_an_invalidated_key() {
+        // Deleting the alias on a temporary error would destroy a good key.
+        let write = PLUGIN_SOURCE.split("private fun write(").nth(1).unwrap();
+        let write = &write[..write.find("val file = AtomicFile").unwrap()];
+        assert!(
+            write.contains("if (!KeyLoss.invalidated(e)) throw e"),
+            "{write}"
+        );
+        assert_eq!(write.matches("deleteEntry(ALIAS)").count(), 1);
+        assert_eq!(write.matches("catch (").count(), 1);
     }
 
     #[test]
