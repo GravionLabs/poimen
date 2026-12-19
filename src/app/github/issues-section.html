@@ -345,4 +345,38 @@
       }
     }
   }
+  @if (pendingClose(); as reason) {
+    <app-dialog-shell
+      size="sm"
+      heading="Close issues"
+      [alert]="true"
+      [cancelDefault]="true"
+      (cancelled)="pendingClose.set(null)"
+    >
+      <p class="hint" data-testid="close-confirm">
+        Close {{ issues.markedIssues().length }}
+        {{ issues.markedIssues().length === 1 ? "issue" : "issues" }} as {{ closeText[reason] }}?
+      </p>
+      <ul class="close-list">
+        @for (m of issues.markedIssues(); track m.repo + "#" + m.issue.number) {
+          <li>#{{ m.issue.number }} {{ m.issue.title }}</li>
+        }
+      </ul>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          hx-button
+          variant="outlined"
+          severity="secondary"
+          class="cancel"
+          (click)="pendingClose.set(null)"
+        >
+          Cancel
+        </button>
+        <button type="button" hx-button class="confirm-close" (click)="confirmBulkClose()">
+          Close issues
+        </button>
+      </div>
+    </app-dialog-shell>
+  }
 </section>

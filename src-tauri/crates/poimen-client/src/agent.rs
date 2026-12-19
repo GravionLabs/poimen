@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
 
 pub use session::{
-    Authorized, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError, SessionEvent,
-    SessionRequest, Watched, WriteAsk, WriteError, authorize_write, authorize_write_as,
-    authorize_write_with, confirm_refusal, harnesses_of, run_session, watch_agent,
+    Authorized, CANCEL_TICK, CONFIRM_WAIT, RUN_ENV, SessionContext, SessionEnd, SessionError,
+    SessionEvent, SessionRequest, Watched, WriteAsk, WriteError, authorize_write,
+    authorize_write_as, authorize_write_with, confirm_refusal, harnesses_of, run_session,
+    watch_agent, watch_agent_until,
 };
 
 use crate::{AttachmentWriter, Client, ClientError, to_value};

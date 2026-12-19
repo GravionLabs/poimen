@@ -179,7 +179,9 @@ pub(super) fn tools_call(client: &Client, env: &Env, id: Value, params: &Value) 
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
     let context = json!({"tool": name, "arguments": args});
-    match with_mode(Mode::Defer { context }, || call(client, env, name, &args)) {
+    match with_mode(Mode::Defer { context }, || {
+        call(client, env, name, &args, &super::NEVER)
+    }) {
         Ok(v) => result(id, stateless(tool_ok(&v))),
         Err(Fail::Tool(m)) => result(id, stateless(tool_error(&m))),
         Err(Fail::Unknown) => error(id, -32602, &format!("unknown tool `{name}`")),
@@ -293,7 +295,9 @@ pub(super) fn get(client: &Client, env: &Env, id: Value, params: &Value) -> Valu
     // The yes is taken: the tool call the server kept runs once, with it.
     let tool = taken.context["tool"].as_str().unwrap_or("").to_owned();
     let args = taken.context["arguments"].clone();
-    match with_mode(Mode::Answer { asked }, || call(client, env, &tool, &args)) {
+    match with_mode(Mode::Answer { asked }, || {
+        call(client, env, &tool, &args, &super::NEVER)
+    }) {
         Ok(v) => completed(id, params, created, due, tool_ok(&v)),
         Err(fail) => {
             let message = match fail {

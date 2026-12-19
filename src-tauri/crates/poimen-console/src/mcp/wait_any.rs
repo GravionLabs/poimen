@@ -8,10 +8,12 @@ use super::runs::{only_keys, optional_text, unknown_run};
 use super::{Env, Fail, WAIT_DEFAULT_S, WAIT_MAX_S, report, server_error};
 use notify::{RecursiveMode, Watcher};
 use poimen_client::Client;
+use poimen_client::agent::CANCEL_TICK;
 use poimen_client::protocol::{AgentStatus, Event};
 use poimen_core::agent_events::{self, LineTail, MAX_EVENTS_BYTES, Reducer, RepoRef};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -292,8 +294,13 @@ pub(super) fn watch_dirs(
     Ok(Some(w))
 }
 
-/// `wait_any {terminals?, runs?, timeout_s?}`.
-pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value, Fail> {
+/// `wait_any {terminals?, runs?, timeout_s?}`. A set `cancel` ends it with an error.
+pub(super) fn wait_any(
+    client: &Client,
+    env: &Env,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Result<Value, Fail> {
     only_keys(args, &["terminals", "runs", "timeout_s"])?;
     let mut ids = string_list(args, "terminals")?;
     let mut seen = std::collections::HashSet::new();
@@ -312,6 +319,9 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         .min(WAIT_MAX_S);
     let deadline = Instant::now() + Duration::from_secs_f64(seconds);
 
+    // Ends the subscription, and with it the reader thread, however the wait returns. Declared
+    // before the channel, so the receiver is gone first.
+    let _subscription;
     // Subscribe and watch first, read the state after.
     let (tx, rx) = mpsc::channel();
     let shared = env.events_dir.as_deref();
@@ -328,11 +338,13 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
         }
     }
     let mut terminals: Vec<TerminalTarget> = Vec::new();
-    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 drops
-    // it, so no thread or socket outlives the call (#1301).
+    // The stream moves into its thread only when the wait blocks; a poll with `timeout_s` 0 starts
+    // none (#1301).
     let mut pending = None;
     if !ids.is_empty() {
-        pending = Some((client.subscribe().map_err(server_error)?, tx.clone()));
+        let stream = client.subscribe().map_err(server_error)?;
+        _subscription = stream.close_on_drop();
+        pending = Some((stream, tx.clone()));
         let listed = client.list_terminals(None).map_err(server_error)?;
         for id in &ids {
             // A terminal that is not listed is gone: poimen closes those of a finished worker
@@ -380,7 +392,16 @@ pub(super) fn wait_any(client: &Client, env: &Env, args: &Value) -> Result<Value
                 }
             });
         }
-        let msg = rx.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        let msg = loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Fail::Tool("the wait was cancelled".into()));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(left.min(CANCEL_TICK)) {
+                Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => {}
+                msg => break msg,
+            }
+        };
         match msg {
             Ok(Msg::Files) => {}
             Ok(Msg::Event(result)) => match *result {

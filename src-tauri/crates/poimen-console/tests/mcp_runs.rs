@@ -3,7 +3,10 @@
 //! `AGENT_EVENTS_DIR`. Every directory is a temporary one. Unix-only.
 #![cfg(unix)]
 
-use std::io::{Cursor, Write};
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -79,8 +82,8 @@ fn call(d: &Dirs, name: &str, args: Value) -> Value {
         events_dir: Some(d.shared.clone()),
     };
     let mut out = Vec::new();
-    let input = Cursor::new(request(name, &args));
-    mcp::serve_with(&client, &env, input, &mut out).unwrap();
+    let input = request(name, &args);
+    serve_answered(&client, &env, input, &mut out);
     result(&out)
 }
 
@@ -359,13 +362,16 @@ fn binary(d: &Dirs, over: &Path, name: &str, args: Value) -> Value {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(request(name, &args).as_bytes())
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(request(name, &args).as_bytes()).unwrap();
+    // The input stays open until the answer: its end cancels a wait.
+    let mut answer = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut answer)
         .unwrap();
-    result(&child.wait_with_output().unwrap().stdout)
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+    result(answer.as_bytes())
 }
 
 #[test]
