@@ -8,6 +8,7 @@ import {
 } from "@angular/core";
 import { HxButton, HxMessage, HxProgressSpinner } from "@gravionlabs/helix-ui";
 import { Bridge, Machine } from "./bridge";
+import { Fleet } from "./machines/fleet";
 import { MachineList } from "./machines/machine-list";
 import { PairingView } from "./pairing/pairing-view";
 
@@ -44,6 +45,7 @@ import { PairingView } from "./pairing/pairing-view";
 export class App implements OnInit {
   private readonly bridge = inject(Bridge);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly fleet = inject(Fleet);
 
   protected readonly machines = signal<readonly Machine[] | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -54,6 +56,7 @@ export class App implements OnInit {
       .onMachinesChanged(() => void this.refresh())
       .then((stop) => this.destroyRef.onDestroy(stop));
     void this.refresh();
+    void this.fleet.start();
   }
 
   protected async refresh(): Promise<void> {

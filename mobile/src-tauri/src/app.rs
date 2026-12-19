@@ -11,8 +11,10 @@ use tokio::task::JoinHandle;
 
 use crate::keystore::DeviceKeyStore;
 use crate::link::{RelayDial, Report, Status, Timing, supervise};
+use crate::machine_conn::Data;
 use crate::machines::{MachineBook, PairedMachine};
 use crate::pairing::{await_confirmation, pair};
+use crate::replay::Replay;
 
 /// How often a reached machine's `lastSeen` is written at most, in milliseconds.
 const SEEN_WRITE_MS: u64 = 60_000;
@@ -26,6 +28,15 @@ pub struct MachineView {
     pub relay_url: String,
     pub last_seen: Option<u64>,
     pub status: Status,
+}
+
+/// A list or an event of one machine, for the views.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineData {
+    pub machine_id: String,
+    #[serde(flatten)]
+    pub data: Data,
 }
 
 /// A pairing that reached its check code and waits for the user on the machine.
@@ -52,11 +63,16 @@ pub struct App {
     keys: Arc<dyn DeviceKeyStore>,
     book: Mutex<MachineBook>,
     statuses: Mutex<HashMap<String, Status>>,
+    /// When each machine last answered in this run; the book keeps it only once a minute.
+    seen: Mutex<HashMap<String, u64>>,
+    replays: Mutex<HashMap<String, Replay>>,
     offers: Mutex<HashMap<String, PairingOffer>>,
     loops: Mutex<HashMap<String, JoinHandle<()>>>,
     timing: Timing,
     /// Called after a machine was added or its status changed.
     changed: Box<dyn Fn() + Send + Sync>,
+    /// Called with every list and event of a machine.
+    data: Box<dyn Fn(MachineData) + Send + Sync>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -78,15 +94,19 @@ impl App {
         keys: Arc<dyn DeviceKeyStore>,
         timing: Timing,
         changed: impl Fn() + Send + Sync + 'static,
+        data: impl Fn(MachineData) + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self {
             keys,
             book: Mutex::new(MachineBook::load(book_path)),
             statuses: Mutex::default(),
+            seen: Mutex::default(),
+            replays: Mutex::default(),
             offers: Mutex::default(),
             loops: Mutex::default(),
             timing,
             changed: Box::new(changed),
+            data: Box::new(data),
         })
     }
 
@@ -103,6 +123,7 @@ impl App {
     /// The paired machines with the state of their connection.
     pub fn machines(&self) -> Vec<MachineView> {
         let statuses = lock(&self.statuses);
+        let seen = lock(&self.seen);
         lock(&self.book)
             .machines()
             .iter()
@@ -110,11 +131,25 @@ impl App {
                 machine_id: m.machine_id.clone(),
                 name: m.name.clone(),
                 relay_url: m.relay_url.clone(),
-                last_seen: m.last_seen,
+                last_seen: m.last_seen.max(seen.get(&m.machine_id).copied()),
                 status: statuses
                     .get(&m.machine_id)
                     .cloned()
                     .unwrap_or(Status::Connecting),
+            })
+            .collect()
+    }
+
+    /// The lists and status events of every machine that bring a view, which starts listening
+    /// after they were sent, to the state the views got.
+    pub fn machine_data(&self) -> Vec<MachineData> {
+        lock(&self.replays)
+            .iter()
+            .flat_map(|(machine_id, replay)| {
+                replay.data().into_iter().map(|data| MachineData {
+                    machine_id: machine_id.clone(),
+                    data,
+                })
             })
             .collect()
     }
@@ -176,10 +211,21 @@ impl App {
                     }
                     Report::Seen => {
                         let now = now_ms();
+                        lock(&app.seen).insert(reported.clone(), now);
                         if now.saturating_sub(written) >= SEEN_WRITE_MS {
                             written = now;
                             let _ = lock(&app.book).seen(&reported, now);
                         }
+                    }
+                    Report::Data(data) => {
+                        lock(&app.replays)
+                            .entry(reported.clone())
+                            .or_default()
+                            .record(&data);
+                        (app.data)(MachineData {
+                            machine_id: reported.clone(),
+                            data,
+                        });
                     }
                 }
             },

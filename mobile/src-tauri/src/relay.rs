@@ -44,6 +44,8 @@ pub enum LinkError {
     Handshake(String),
     /// The machine answered something that is not the protocol.
     Protocol(String),
+    /// The machine refused a request, with its reason.
+    Machine(String),
 }
 
 impl fmt::Display for LinkError {
@@ -55,6 +57,7 @@ impl fmt::Display for LinkError {
             Self::Timeout => f.write_str("the connection timed out"),
             Self::Handshake(e) => f.write_str(e),
             Self::Protocol(e) => write!(f, "unexpected answer: {e}"),
+            Self::Machine(reason) => write!(f, "the machine refused: {reason}"),
         }
     }
 }
@@ -96,12 +99,25 @@ pub async fn send_binary(ws: &mut Ws, payload: Vec<u8>) -> Result<(), LinkError>
 /// only does to refuse).
 pub async fn next_binary(ws: &mut Ws) -> Option<Bytes> {
     loop {
-        match ws.next().await? {
-            Ok(Message::Binary(payload)) => return Some(payload),
-            Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => continue,
-            Ok(Message::Text(_) | Message::Close(_)) | Err(_) => return None,
+        if let Some(payload) = next_frame(ws).await? {
+            return Some(payload);
         }
     }
+}
+
+/// The next frame: `Some(None)` for a ping or pong, a sign of life only; `None` as in
+/// [`next_binary`].
+pub async fn next_frame(ws: &mut Ws) -> Option<Option<Bytes>> {
+    match ws.next().await? {
+        Ok(Message::Binary(payload)) => Some(Some(payload)),
+        Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => Some(None),
+        Ok(Message::Text(_) | Message::Close(_)) | Err(_) => None,
+    }
+}
+
+/// Sends a WebSocket ping, which the relay answers itself.
+pub async fn send_ping(ws: &mut Ws) -> Result<(), LinkError> {
+    send(ws, Message::Ping(Bytes::new())).await
 }
 
 async fn send(ws: &mut Ws, message: Message) -> Result<(), LinkError> {

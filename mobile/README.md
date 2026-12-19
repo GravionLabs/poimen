@@ -9,6 +9,9 @@ The code is platform-neutral; Android is built here, iOS by #2264.
 - **Pairing:** scan the QR code of `poimen devices pair` (or of the app's Devices settings), or paste its `poimen-pair:` link.
   The app connects to `/v1/device` of the offer's relay with the session id `pair:<offer id>`, runs the pairing handshake, shows the six-digit check code and waits until the user confirms on the machine.
 - **Sessions:** per paired machine a Noise `IK` session over the relay with a random session id, `ping` for the server's version, a ping after 15 s of silence and the end of a connection silent for 45 s, and reconnects with a doubling delay capped at 60 s that never gives up.
+- **Spaces and agents:** per machine its spaces with their terminals, each agent's status and last message, from `space.list` and `terminal.list`; `agent.status_changed` changes an agent at once, any other event the server shows a device has the list asked again.
+  Blocked agents come first, failed ones next, the rest in the machine's order.
+  A machine that cannot be reached stays listed, marked *Unreachable* with when it was last seen and its last known spaces.
 - **Keys:** the device key sits behind `DeviceKeyStore`; until the platform key store (#2267) it lives in memory only, so a restart of the app needs pairing again.
   The list of paired machines (`machines.json` in the app's data) holds no secret.
 
@@ -40,6 +43,6 @@ The emulator reaches the computer's `127.0.0.1` through `adb reverse`, so one re
 1. Start a relay: `poimen-relay --listen 127.0.0.1:8787 --token-file <file>`.
 2. Point a `poimen-server` at it (`relay.url` `ws://127.0.0.1:8787` and `relay.tokenFile` in its user config) and run `poimen devices pair`.
 3. `adb reverse tcp:8787 tcp:8787`, install and start the app, tap *Pair with a machine* and paste the printed link.
-4. Compare the check codes and confirm on the machine; the machine then shows as connected with the server's version.
+4. Compare the check codes and confirm on the machine; the machine then shows as connected with the server's version, its spaces and agents.
 
 The app needs a current Android System WebView; this was checked on an x86_64 image of API 36.

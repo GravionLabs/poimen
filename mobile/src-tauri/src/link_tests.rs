@@ -29,6 +29,13 @@ enum Script {
     EndAtOnce,
     /// The machine never sends anything: a half-open connection.
     Silent,
+    /// The machine sends one list, then nothing.
+    OneList,
+    /// The machine sends one list that makes another one due, then nothing; asking it takes
+    /// longer than the heartbeat's interval.
+    SlowAsk,
+    /// One session answers every 5 s; the other one went half-open: silent from the start.
+    HalfOpen,
 }
 
 /// What the loop did, with the mocked time of each step.
@@ -36,6 +43,7 @@ enum Script {
 struct Log {
     dials: Vec<Instant>,
     pings: Vec<Instant>,
+    asked: Vec<Instant>,
 }
 
 struct FakeDial {
@@ -47,6 +55,8 @@ struct FakeDial {
 struct FakeConn {
     script: Script,
     log: Arc<Mutex<Log>>,
+    due: bool,
+    last_heard: Instant,
 }
 
 impl Dial for FakeDial {
@@ -62,6 +72,8 @@ impl Dial for FakeDial {
         let conn = FakeConn {
             script,
             log: self.log.clone(),
+            due: false,
+            last_heard: Instant::now(),
         };
         let info = ServerInfo {
             version: "0.68.3".into(),
@@ -72,16 +84,44 @@ impl Dial for FakeDial {
 }
 
 impl Conn for FakeConn {
-    async fn heard(&mut self) -> Result<(), LinkError> {
+    async fn heard(&mut self) -> Result<Option<Data>, LinkError> {
         match self.script {
             Script::EndAtOnce => Err(LinkError::Closed),
+            Script::OneList => {
+                self.script = Script::Silent;
+                self.last_heard = Instant::now();
+                Ok(Some(spaces()))
+            }
+            Script::SlowAsk => {
+                self.script = Script::Silent;
+                self.last_heard = Instant::now();
+                self.due = true;
+                Ok(Some(spaces()))
+            }
+            // The quiet session keeps `last_heard` at the start.
+            Script::HalfOpen => {
+                sleep(5 * S).await;
+                Ok(None)
+            }
             _ => pending().await,
         }
+    }
+
+    async fn flush(&mut self) -> Result<(), LinkError> {
+        if std::mem::take(&mut self.due) {
+            sleep(20 * S).await;
+            self.log.lock().unwrap().asked.push(Instant::now());
+        }
+        Ok(())
     }
 
     async fn ping(&mut self) -> Result<(), LinkError> {
         self.log.lock().unwrap().pings.push(Instant::now());
         Ok(())
+    }
+
+    fn last_heard(&self) -> Instant {
+        self.last_heard
     }
 }
 
@@ -161,6 +201,58 @@ async fn a_silent_connection_is_pinged_and_then_closed_by_the_heartbeat() {
         error: "the connection timed out".into(),
         retry_in_ms: 1000,
     })));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_made_due_is_asked_outside_the_heartbeat_even_when_asking_outlasts_its_interval() {
+    let (log, _) = run(&[Script::SlowAsk], 2).await;
+    let connected = log.dials[0];
+    let asked: Vec<u64> = log
+        .asked
+        .iter()
+        .map(|t| (*t - connected).as_secs())
+        .collect();
+    // Sent whole after 20 s, though the heartbeat was due at 15 s.
+    assert_eq!(asked, [20]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_half_open_session_ends_the_connection_though_the_other_one_answers() {
+    let (log, reports) = timeout(600 * S, run(&[Script::HalfOpen], 2))
+        .await
+        .expect("the half-open session was never noticed");
+    let connected = log.dials[0];
+    let pinged: Vec<u64> = log
+        .pings
+        .iter()
+        .map(|t| (*t - connected).as_secs())
+        .collect();
+    assert_eq!(pinged, [15, 30]);
+    assert_eq!((log.dials[1] - connected).as_secs(), 46);
+    assert!(reports.contains(&Report::Status(Status::Waiting {
+        error: "the connection timed out".into(),
+        retry_in_ms: 1000,
+    })));
+}
+
+fn spaces() -> Data {
+    Data::Answer {
+        method: "space.list".into(),
+        result: json!({ "spaces": [], "tabs": [] }),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_machine_sends_for_the_views_is_reported_after_it_was_seen() {
+    let (_, reports) = run(&[Script::OneList], 2).await;
+    let connected = reports
+        .iter()
+        .position(|r| matches!(r, Report::Status(Status::Connected { .. })))
+        .unwrap();
+    assert_eq!(
+        reports[connected + 1..connected + 4],
+        [Report::Seen, Report::Seen, Report::Data(spaces())]
+    );
 }
 
 #[test]

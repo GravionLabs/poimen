@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::backoff::{Backoff, Beat, Heartbeat};
+use crate::machine_conn::{Data, MachineConn};
 use crate::machines::PairedMachine;
 use crate::relay::{self, LinkError, STEP_TIMEOUT, Ws};
 
@@ -28,6 +29,8 @@ pub struct Link {
     /// Decrypted bytes after the last complete line.
     pending: Vec<u8>,
     next_id: u64,
+    /// When the last frame came, a ping or pong of the relay included.
+    last_heard: Instant,
 }
 
 /// A new session id for the relay: random, and never one of the pairing streams (`pair:`).
@@ -54,6 +57,7 @@ pub async fn open(machine: &PairedMachine, key: &StaticKey) -> Result<Link, Link
         session,
         pending: Vec::new(),
         next_id: 1,
+        last_heard: Instant::now(),
     })
 }
 
@@ -81,15 +85,28 @@ impl Link {
                 return serde_json::from_slice(&line)
                     .map_err(|e| LinkError::Protocol(e.to_string()));
             }
-            let payload = relay::next_binary(&mut self.ws)
+            let frame = relay::next_frame(&mut self.ws)
                 .await
                 .ok_or(LinkError::Closed)?;
+            self.last_heard = Instant::now();
+            let Some(payload) = frame else { continue };
             let plaintext = self
                 .session
                 .open(&payload)
                 .map_err(|e| LinkError::Handshake(e.to_string()))?;
             self.pending.extend(plaintext);
         }
+    }
+
+    /// When the last frame of the machine or the relay arrived.
+    pub fn last_heard(&self) -> Instant {
+        self.last_heard
+    }
+
+    /// Sends a WebSocket ping: the relay's pong is a sign of life of the path, on a session that
+    /// reads no request.
+    pub async fn send_ping(&mut self) -> Result<(), LinkError> {
+        relay::send_ping(&mut self.ws).await
     }
 
     /// Asks `ping` and waits for its answer.
@@ -155,11 +172,13 @@ pub enum Status {
 }
 
 /// What the loop of a machine reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Report {
     Status(Status),
     /// The machine answered: it was reached now.
     Seen,
+    /// A list or an event for the views.
+    Data(Data),
 }
 
 /// Makes a connection to the machine.
@@ -170,20 +189,17 @@ pub trait Dial: Send {
 
 /// An open connection, as the loop uses it.
 pub trait Conn: Send {
-    /// Waits until the machine sends something; an error when the connection ended.
-    fn heard(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
+    /// Waits until the machine sends something, with what of it is for the views; an error when
+    /// the connection ended.
+    /// Runs in a `select!` against the heartbeat, so it must be cancel-safe: it only reads.
+    fn heard(&mut self) -> impl Future<Output = Result<Option<Data>, LinkError>> + Send;
+    /// Sends what reading made due (lists to ask again); runs outside the `select!`, so a send
+    /// is never cut in half.
+    fn flush(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
     /// Asks the machine for a sign of life, without waiting for it.
     fn ping(&mut self) -> impl Future<Output = Result<(), LinkError>> + Send;
-}
-
-impl Conn for Link {
-    async fn heard(&mut self) -> Result<(), LinkError> {
-        self.next_line().await.map(|_| ())
-    }
-
-    async fn ping(&mut self) -> Result<(), LinkError> {
-        self.send_request("ping", json!({})).await.map(|_| ())
-    }
+    /// When the quietest part of the connection last showed a sign of life.
+    fn last_heard(&self) -> Instant;
 }
 
 /// Dials a paired machine through its relay with the device key.
@@ -193,12 +209,10 @@ pub struct RelayDial {
 }
 
 impl Dial for RelayDial {
-    type Conn = Link;
+    type Conn = MachineConn;
 
-    async fn dial(&mut self) -> Result<(Link, ServerInfo), LinkError> {
-        let mut link = open(&self.machine, &self.key).await?;
-        let info = link.ping().await?;
-        Ok((link, info))
+    async fn dial(&mut self) -> Result<(MachineConn, ServerInfo), LinkError> {
+        MachineConn::open(&self.machine, &self.key).await
     }
 }
 
@@ -242,21 +256,31 @@ async fn keep<C: Conn>(
     loop {
         tokio::select! {
             heard = conn.heard() => match heard {
-                Ok(()) => {
-                    beat.heard(Instant::now());
+                Ok(data) => {
+                    beat.heard(conn.last_heard());
                     report(Report::Seen);
-                }
-                Err(error) => return error,
-            },
-            () = sleep_until(beat.deadline()) => match beat.tick(Instant::now()) {
-                Some(Beat::Ping) => {
-                    if let Err(error) = conn.ping().await {
+                    if let Some(data) = data {
+                        report(Report::Data(data));
+                    }
+                    if let Err(error) = conn.flush().await {
                         return error;
                     }
                 }
-                Some(Beat::Close) => return LinkError::Timeout,
-                None => {}
+                Err(error) => return error,
             },
+            () = sleep_until(beat.deadline()) => {
+                // A pong or a relay ping counts, though no line came.
+                beat.heard(conn.last_heard());
+                match beat.tick(Instant::now()) {
+                    Some(Beat::Ping) => {
+                        if let Err(error) = conn.ping().await {
+                            return error;
+                        }
+                    }
+                    Some(Beat::Close) => return LinkError::Timeout,
+                    None => {}
+                }
+            }
         }
     }
 }

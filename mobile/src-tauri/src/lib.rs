@@ -5,24 +5,33 @@ pub mod app;
 pub mod backoff;
 pub mod keystore;
 pub mod link;
+pub mod machine_conn;
 pub mod machines;
 pub mod pairing;
 pub mod relay;
+pub mod replay;
 
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager, State};
 
-use crate::app::{App, MachineView, PairOutcome, PairStarted};
+use crate::app::{App, MachineData, MachineView, PairOutcome, PairStarted};
 use crate::keystore::MemoryKeyStore;
 use crate::link::Timing;
 
 /// The event the views listen to: the machines or their connections changed.
 const MACHINES_CHANGED: &str = "machines-changed";
+/// The event with a list or an event of one machine (`app::MachineData`).
+const MACHINE_DATA: &str = "machine-data";
 
 #[tauri::command]
 fn list_machines(app: State<'_, Arc<App>>) -> Vec<MachineView> {
     app.machines()
+}
+
+#[tauri::command]
+fn machine_data(app: State<'_, Arc<App>>) -> Vec<MachineData> {
+    app.machine_data()
 }
 
 #[tauri::command]
@@ -48,6 +57,7 @@ pub fn run() {
         .setup(|tauri_app| {
             let data = tauri_app.path().app_data_dir()?;
             let handle = tauri_app.handle().clone();
+            let data_handle = handle.clone();
             let app = App::new(
                 &data.join("machines.json"),
                 // The key store of the platform replaces it with #2267.
@@ -55,6 +65,9 @@ pub fn run() {
                 Timing::default(),
                 move || {
                     let _ = handle.emit(MACHINES_CHANGED, ());
+                },
+                move |data| {
+                    let _ = data_handle.emit(MACHINE_DATA, data);
                 },
             );
             tauri_app.manage(app.clone());
@@ -67,6 +80,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_machines,
+            machine_data,
             pair_start,
             pair_wait
         ])

@@ -1,6 +1,6 @@
 //! The phone app's core against a real `poimen-server` and an in-process relay: it pairs with a
 //! pasted offer on the `pair:<offer id>` stream, waits for the confirmation on the machine, then
-//! keeps a Noise `IK` session and gets the answer of `ping`. A refused pairing adds nothing.
+//! keeps a Noise `IK` session, gets the answer of `ping`, the lists and the changes of the machine. A refused pairing adds nothing.
 
 #[path = "../../../src-tauri/test-support/server_dir.rs"]
 mod server_dir;
@@ -12,9 +12,10 @@ use std::time::Duration;
 
 use poimen_client::{Client, EventStream};
 use poimen_link::PairingOffer;
-use poimen_mobile_lib::app::{App, MachineView, PairOutcome, now_ms};
+use poimen_mobile_lib::app::{App, MachineData, MachineView, PairOutcome, now_ms};
 use poimen_mobile_lib::keystore::{DeviceKeyStore, MemoryKeyStore};
 use poimen_mobile_lib::link::{Status, Timing};
+use poimen_mobile_lib::machine_conn::Data;
 use poimen_mobile_lib::machines::PairedMachine;
 use poimen_mobile_lib::pairing::{await_confirmation, pair};
 use poimen_protocol::{DevicePairOffer, Event};
@@ -22,7 +23,7 @@ use poimen_relay::{Config as RelayConfig, Log};
 use poimen_server::{Config, DeviceLink, PtyHost, Server};
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 
 const TOKEN: &str = "relay-token-of-the-test";
@@ -234,18 +235,22 @@ async fn wait_for_machine(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_app_pairs_through_the_relay_and_then_gets_the_answer_of_ping() {
+async fn the_app_pairs_through_the_relay_then_reads_the_machine_and_its_changes() {
     let relay = Relay::start();
     let running = start_server("pair", &relay);
     let events = running.client.subscribe().unwrap();
     let offer = offer(&running, &relay).await;
     let book = running.dir.join("phone").join("machines.json");
     let (changed, mut changes) = watch::channel(0usize);
+    let (data_tx, mut data) = mpsc::unbounded_channel();
     let app = App::new(
         &book,
         Arc::new(MemoryKeyStore::default()),
         Timing::default(),
         move || changed.send_modify(|n| *n += 1),
+        move |d| {
+            let _ = data_tx.send(d);
+        },
     );
 
     let started = app.pair_start(&offer.uri, "Pixel 9").await.unwrap();
@@ -285,6 +290,103 @@ async fn the_app_pairs_through_the_relay_and_then_gets_the_answer_of_ping() {
     assert!(saved.contains(&offer.machine_id), "{saved}");
     assert!(saved.contains(&offer.server_public_key), "{saved}");
     assert!(!saved.contains("secret"), "{saved}");
+
+    // The lists of a new connection, then the changes, without a request of the test.
+    let spaces = next_answer(&mut data, "space.list", |_| true).await;
+    assert_eq!(spaces.machine_id, offer.machine_id);
+    // The shape the views read (`MachineData` of `bridge.ts`).
+    let sent = serde_json::to_value(&spaces).unwrap();
+    assert_eq!(sent["machineId"], offer.machine_id.as_str());
+    assert_eq!(sent["kind"], "answer");
+    assert_eq!(sent["method"], "space.list");
+    assert!(sent["result"]["spaces"].is_array(), "{sent}");
+    next_answer(&mut data, "terminal.list", |_| true).await;
+    let space = running
+        .client
+        .request(
+            "space.create",
+            json!({ "name": "api", "cwd": running.dir.join("home"), "layout": false }),
+        )
+        .unwrap();
+    let space_id = space["space"]["id"].as_str().unwrap().to_string();
+    next_answer(&mut data, "space.list", |r| {
+        r["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == space_id.as_str())
+    })
+    .await;
+    let terminal = running
+        .client
+        .request("terminal.create", json!({ "space_id": space_id }))
+        .unwrap();
+    let terminal_id = terminal["terminal"]["id"].as_str().unwrap().to_string();
+    next_answer(&mut data, "terminal.list", |r| {
+        r["terminals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == terminal_id.as_str())
+    })
+    .await;
+    running
+        .client
+        .request(
+            "terminal.report_agent",
+            json!({
+                "terminal_id": terminal_id,
+                "seq": 1,
+                "status": "blocked",
+                "agent": "claude",
+                "message": "May I run the tests?"
+            }),
+        )
+        .unwrap();
+    let status = timeout(LIMIT, async {
+        loop {
+            let d = data.recv().await.unwrap();
+            if let Data::Event { event, data } = d.data
+                && event == "agent.status_changed"
+            {
+                return data;
+            }
+        }
+    })
+    .await
+    .expect("the status change arrives");
+    assert_eq!(status["terminal_id"], terminal_id.as_str());
+    assert_eq!(status["status"], "blocked");
+    assert_eq!(status["message"], "May I run the tests?");
+
+    // A view that starts listening now gets the same state from the replay.
+    let replayed: Vec<_> = app.machine_data().into_iter().map(|d| d.data).collect();
+    assert!(matches!(&replayed[0], Data::Answer { method, .. } if method == "space.list"));
+    assert!(replayed.iter().any(|d| matches!(d,
+        Data::Event { data, .. } if data["status"] == "blocked" && data["terminal_id"] == terminal_id.as_str())
+        || matches!(d, Data::Answer { result, .. }
+            if result["terminals"][0]["agent"]["status"] == "blocked")));
+}
+
+/// Waits for an answer of `method` whose result satisfies `done`.
+async fn next_answer(
+    data: &mut mpsc::UnboundedReceiver<MachineData>,
+    method: &str,
+    done: impl Fn(&serde_json::Value) -> bool,
+) -> MachineData {
+    let waited = timeout(LIMIT, async {
+        loop {
+            let d = data.recv().await.expect("the app keeps sending");
+            if let Data::Answer { method: m, result } = &d.data
+                && m == method
+                && done(result)
+            {
+                return d;
+            }
+        }
+    })
+    .await;
+    waited.unwrap_or_else(|_| panic!("no answer of {method} arrived"))
 }
 
 #[tokio::test(flavor = "multi_thread")]
