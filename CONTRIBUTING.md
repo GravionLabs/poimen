@@ -117,6 +117,8 @@ The RC overlay builds `poimen-rc` and `poimen-server-rc`.
 - Work PRs into `release/**` are **squash** merged; their PR title must be a Conventional Commit (`pr-checks` title job) and becomes the one commit of the change.
   The `release` ruleset also allows `merge`, but only for the back-merge of `main` into `release/next` after a release (a squash drops the ancestry, `github-release` skill); never merge a work PR that way.
 - A release is made by merging that release PR into `main` with a **merge commit, never squash** (the `main` ruleset allows only merge commits), so GitVersion sees every commit.
+- The `ci` check of the release PR takes over the run of its head commit on `release/next` and, on the merge ref, runs the jobs of every area that `main` adds to the merge (so a lock file the merge leaves stale fails before the merge).
+  It does not run again when `main` moves afterwards: close and reopen the release PR to check the new merge ref.
   A hotfix PR into `main` is merged the same way, and every commit of it must be a Conventional Commit.
 - The version comes from Conventional Commits (`versioning/determine-version` of GravionLabs/ci, `GitVersion.yml`): `fix:`/`perf:`/`revert:` → patch, `feat:` → minor, `type!:` or `BREAKING CHANGE:` → major.
   A release with only fixes is a patch, one with a `feat:` a minor.
