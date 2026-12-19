@@ -250,6 +250,7 @@ impl TerminalEntry {
             name: self.info.name.clone(),
             cwd: self.info.cwd.clone(),
             program: self.info.program.clone(),
+            from_command: self.info.from_command,
             args: self.info.args.clone(),
             cols: self.info.cols,
             rows: self.info.rows,
@@ -1283,13 +1284,7 @@ fn spawn_terminal_as(
         let exe = exe.to_string_lossy().into_owned();
         env.insert(poimen_core::sandbox_profile::ENV_SERVER.to_owned(), exe);
     }
-    let command = match p.command {
-        Some(c) if c.is_empty() || c[0].is_empty() => {
-            return Err((ErrorCode::InvalidParams, "command must not be empty".into()));
-        }
-        Some(c) => c,
-        None => vec![pty::default_shell()],
-    };
+    let (command, from_command) = pty::command_of(p.command)?;
     let program = command[0].clone();
     let id = shared.new_id("t");
     let (cols, rows) = (p.cols.unwrap_or(80).max(1), p.rows.unwrap_or(24).max(1));
@@ -1335,6 +1330,7 @@ fn spawn_terminal_as(
         exit_code: None,
         program: Some(program),
         args: command[1..].to_vec(),
+        from_command,
         agent: None,
         tokens: Default::default(),
         survives_restart: true,

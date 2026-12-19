@@ -2,6 +2,7 @@
 //! the default shell and terminal name, the input handle, and the batching of output before it
 //! reaches the emulator. The PTY and the child live in the host (`host.rs`).
 
+use poimen_protocol::ErrorCode;
 use std::io::Write;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -58,6 +59,24 @@ pub(crate) fn windows_shell(
         .map(|p| p.to_string_lossy().into_owned())
         .or_else(|| comspec.filter(|c| !c.is_empty()))
         .unwrap_or_else(|| "cmd.exe".into())
+}
+
+/// The argv of a new terminal (the user's shell without one) and whether it is a command of its
+/// own ([`poimen_protocol::Terminal::from_command`]); the shell asked for by name (a restart of a
+/// plain shell) is none.
+pub(crate) fn command_of(
+    command: Option<Vec<String>>,
+) -> Result<(Vec<String>, bool), (ErrorCode, String)> {
+    match command {
+        Some(c) if c.first().is_none_or(String::is_empty) => {
+            Err((ErrorCode::InvalidParams, "command must not be empty".into()))
+        }
+        Some(c) => {
+            let from_command = c != [default_shell()];
+            Ok((c, from_command))
+        }
+        None => Ok((vec![default_shell()], false)),
+    }
 }
 
 /// The file name of a program path, for the default terminal name (on Windows without `.exe`).

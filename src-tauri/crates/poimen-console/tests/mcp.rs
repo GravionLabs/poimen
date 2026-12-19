@@ -421,9 +421,18 @@ fn wait_agent_wakes_on_the_status_event() {
 #[test]
 fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
     let f = fixture("wait-gone");
+    // An agent runs in a plain shell, which stays after the agent ends.
+    let shell = f
+        .client
+        .create_terminal(&TerminalCreate {
+            space_id: f.space.clone(),
+            ..Default::default()
+        })
+        .unwrap()
+        .id;
     let stop = Arc::new(AtomicBool::new(false));
     let reporter = {
-        let (client, terminal, stop) = (f.client.clone(), f.terminal.clone(), stop.clone());
+        let (client, terminal, stop) = (f.client.clone(), shell.clone(), stop.clone());
         thread::spawn(move || {
             let mut seq = 10;
             while !stop.load(Ordering::Relaxed) {
@@ -436,7 +445,7 @@ fn wait_agent_reports_a_gone_agent_and_an_unknown_terminal_as_an_error() {
         &f.client,
         None,
         "wait_agent",
-        json!({"terminal": f.terminal, "timeout_s": 20}),
+        json!({"terminal": shell, "timeout_s": 20}),
     );
     stop.store(true, Ordering::Relaxed);
     reporter.join().unwrap();
