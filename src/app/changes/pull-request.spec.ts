@@ -53,7 +53,7 @@ function setup(state: PullState | Error = READY, harness: string | null = "claud
         useValue: {
           dir: signal("/w/p"),
           messageHarness: signal(harness),
-          stackBase: signal<string | null>(null),
+          prBase: signal<string | null>(null),
           refresh: vi.fn(async () => undefined),
         },
       },
@@ -295,23 +295,23 @@ describe("stacking on another pull request (#1341)", () => {
     });
   });
 
-  it("makes the Changes diff use the stacked base and reads the list again once", async () => {
+  it("makes the Changes diff use the pull request base and reads the list again once", async () => {
     const { pr, changes } = setup({
       ...STACKED,
       existing: { number: 5, url: "u", base: "feat/lower" },
-      stackBase: "feat/lower",
+      prBase: "feat/lower",
     });
     await pr.load();
-    expect(changes.stackBase()).toBe("feat/lower");
+    expect(changes.prBase()).toBe("feat/lower");
     expect(changes.refresh).toHaveBeenCalledTimes(1);
     await pr.load();
     expect(changes.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the diff on the repository base for a pull request that is not stacked", async () => {
-    const { pr, changes } = setup({ ...READY, existing: { number: 5, url: "u", base: "main" } });
+  it("leaves the diff on the branch's own base without a pull request", async () => {
+    const { pr, changes } = setup({ ...READY, prBase: null });
     await pr.load();
-    expect(changes.stackBase()).toBeNull();
+    expect(changes.prBase()).toBeNull();
     expect(changes.refresh).not.toHaveBeenCalled();
   });
 });
