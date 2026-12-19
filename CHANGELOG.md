@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.76.1] — 2026-12-19
+
+### Bug Fixes
+- License poimen under MIT OR Apache-2.0 (#2282)
+
+
 ## [0.76.0] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v0.76.0 [skip ci]
+
 
 ### Features
 - **server**: Pair a phone through the relay: machine id in the offer and pairing streams (#2268) (#2269)
