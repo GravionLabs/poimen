@@ -6,7 +6,9 @@ Read before you touch `ci.yml`, its required checks, `check:changed`, the ratche
 
 - The required checks on `main` and `release/**` are the `ci` gate and `pr-checks / PR checks`; the gate passes for skipped jobs, so a new job must be in its `needs`.
 - The app crate embeds the built frontend, so a frontend change also runs the app jobs.
-- The release pull request skips the area jobs: `ci` takes over the result of the same commit on `release/next`; red, cancelled or missing is red (rerun that run or start CI there, then rerun `ci`).
+- On the release pull request `ci` takes over the result of the same commit on `release/next`; red, cancelled or missing is red (rerun that run or start CI there, then rerun `ci`).
+  Its area jobs run only for what `main` adds to the merge.
+  A rerun keeps the old merge ref: after `main` moved, close and reopen the pull request.
 - Pull requests restore the cargo caches and save none, or their copies push those of `release/next` out of the 10 GB of the repository.
 - The ratchets job needs the full history, because each baseline is compared with the one at the merge base.
 

@@ -153,5 +153,4 @@ These keys belong to a view and cannot be changed:
 | *A shortcut needs Cmd, Ctrl or Alt (a function key stands alone)* | Add a modifier; a plain letter belongs to the terminal. |
 | **Reset** says *the default is used by* another command | Give that command another key first, then reset. |
 | A key in `config.json` has no effect | An unknown command name, keys poimen cannot read, or keys another command already has are ignored, and the default stays. |
-| On macOS a `Cmd` key for **Toggle Project Files**, **Changes** or **Checks** does nothing | These three have no menu item, and on macOS `Cmd` keys go through the menu. Use a key with `Ctrl` or `Alt`. |
 | **Quick Open** or **Find in File** does nothing | They work only inside a pane editor or a file editor; click into it first. |

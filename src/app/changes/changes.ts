@@ -222,8 +222,8 @@ export class Changes {
   }
 
   readonly dir = signal("");
-  /** The branch a stacked pull request targets: the base scope compares against it (#1341). */
-  readonly stackBase = signal<string | null>(null);
+  /** The branch the open pull request targets: the base scope compares against it. */
+  readonly prBase = signal<string | null>(null);
   readonly list = signal<ChangeList | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
@@ -386,7 +386,7 @@ export class Changes {
       const list = await this.bridge.invoke<ChangeList>("changes_list", {
         dir,
         scope: this.scope(),
-        ...this.stackArgs(),
+        ...this.baseArgs(),
       });
       if (run !== this.listRun) return;
       this.list.set(list);
@@ -432,13 +432,13 @@ export class Changes {
       scope: this.scope(),
       path,
       ...(full ? { force: true } : {}),
-      ...this.stackArgs(),
+      ...this.baseArgs(),
     });
   }
 
-  private stackArgs(): { stackBase?: string } {
-    const base = this.stackBase();
-    return base ? { stackBase: base } : {};
+  private baseArgs(): { prBase?: string } {
+    const base = this.prBase();
+    return base ? { prBase: base } : {};
   }
 
   private markForced(path: string): void {
@@ -461,7 +461,7 @@ export class Changes {
         scope: this.scope(),
         path,
         ...(full ? { force: true } : {}),
-        ...this.stackArgs(),
+        ...this.baseArgs(),
       });
       if (run !== this.fileRun) return;
       this.content.set(content);

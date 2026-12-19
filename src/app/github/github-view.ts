@@ -168,11 +168,15 @@ export class GithubView {
     effect(() => this.agentActions.ensureLoaded());
   }
 
-  /** Escape closes the detail pane of a pull request or an issue. */
-  @HostListener("keydown.escape")
-  protected onEscape(): void {
-    this.pulls.closeDetail();
-    this.issues.closeDetail();
+  /**
+   * Escape closes the detail pane of a pull request or an issue, unless a control already handled
+   * the key or the pane holds unsaved text.
+   */
+  @HostListener("keydown.escape", ["$event"])
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
+    if (!this.pulls.hasDraft()) this.pulls.closeDetail();
+    if (!this.issues.hasDraft()) this.issues.closeDetail();
   }
 
   /** The tab regained focus: read again, but never faster than the 30 s cache. */

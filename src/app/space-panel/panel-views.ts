@@ -8,6 +8,8 @@ import {
   type Signal,
   type TemplateRef,
 } from "@angular/core";
+import { ShellWidth } from "../core/shell-fit";
+import { SpaceActions } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { DEFAULT_SPACE_PANEL_VIEW } from "../core/space-panel-state";
 import { UiState } from "../core/ui-state";
@@ -16,10 +18,16 @@ import { ActiveSpace } from "./active-space";
 import { projectRail } from "./project-rail";
 import { SPACE_PANEL_SECTIONS, type SpacePanelSection } from "./sections";
 
+/** Said when the panel is asked for in a window without room for it (#2309). */
+export const NO_ROOM_NOTICE =
+  "The window is too narrow for the project panel: widen it or collapse the sidebar";
+
 /** The views of the right panel (#1632): which ones the active space has, which one shows. */
 @Injectable({ providedIn: "root" })
 export class PanelViews {
   private readonly panel = inject(UiState).spacePanel;
+  private readonly shell = inject(ShellWidth);
+  private readonly actions = inject(SpaceActions);
   private readonly space = inject(ActiveSpace).space;
   private readonly store = inject(SpacesStore);
   private readonly all = inject(SPACE_PANEL_SECTIONS);
@@ -66,8 +74,8 @@ export class PanelViews {
     );
   });
 
-  /** The id of the view the rail marks: the shown one while the panel is open. */
-  readonly marked = computed(() => (this.panel.open() ? (this.shown()?.id ?? null) : null));
+  /** The id of the view the rail marks: the shown one while the panel is on screen. */
+  readonly marked = computed(() => (this.shell.panelShown() ? (this.shown()?.id ?? null) : null));
 
   /** Whether `id` is a view the active space has. */
   has(id: string): boolean {
@@ -77,7 +85,20 @@ export class PanelViews {
   /** A rail item or command: opens the panel with `id`, or collapses it when `id` is shown. */
   toggle(id: string): void {
     if (!this.has(id)) return;
-    if (this.panel.open() && this.shown()?.id === id) this.panel.close();
-    else this.panel.show(id);
+    if (this.shell.panelShown() && this.shown()?.id === id) this.panel.close();
+    else {
+      this.panel.show(id);
+      this.sayIfNoRoom();
+    }
+  }
+
+  /** Toggle Project Panel. Without room it opens the saved panel and never closes it unseen. */
+  togglePanel(): void {
+    if (this.shell.panelFits() || !this.panel.open()) this.panel.toggle();
+    this.sayIfNoRoom();
+  }
+
+  private sayIfNoRoom(): void {
+    if (this.panel.open() && !this.shell.panelFits()) this.actions.notify(NO_ROOM_NOTICE);
   }
 }

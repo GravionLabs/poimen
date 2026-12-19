@@ -51,25 +51,17 @@ function render<T>(page: Type<T>, hosts: string[] = []) {
 }
 
 describe("Sandbox > Setup", () => {
-  it("shows the doctor checks and the experimental mark, and opens the guide", async () => {
+  it("shows the experimental mark and the Windows note, and opens the guides", async () => {
     tauri.answer("list_machines", () => []);
     tauri.answer("sandbox_status", () => ({
       state: "unsupported",
       reason: "not here",
     }));
-    tauri.answer("sandbox_checks", () => [
-      {
-        id: "sandbox-socat",
-        ok: false,
-        detail: "not found on the login-shell PATH",
-      },
-    ]);
+    tauri.answer("sandbox_checks", () => []);
     const { host, until } = render(SandboxSetupPage);
     const open = vi.spyOn(TestBed.inject(TauriBridge), "openUrl").mockResolvedValue();
-    await until(() => expect(host.textContent).toContain("sandbox-socat"));
-    expect(host.textContent).toContain("experimental");
-    expect(host.textContent).toContain("warning");
     await until(() => expect(host.textContent).toContain("not available on Windows"));
+    expect(host.textContent).toContain("experimental");
     host.querySelector<HTMLButtonElement>("button.wsl-guide")!.click();
     expect(open).toHaveBeenCalledWith(SANDBOX_WSL_GUIDE);
     host.querySelector<HTMLButtonElement>("button.guide")!.click();

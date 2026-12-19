@@ -78,6 +78,18 @@ export async function expectNoFailures(page: Page): Promise<void> {
 
 // Geometry of the rendered page (#2134): jsdom measures no widths, heights or colors.
 
+/** How many status bar items of `bar` overlap the one before them or leave the window. */
+export const strayItems = (bar: Locator): Promise<number> =>
+  bar.locator("hx-status-item").evaluateAll((items) => {
+    const boxes = items
+      .map((item) => item.getBoundingClientRect())
+      .filter((b) => b.width > 0)
+      .sort((a, b) => a.left - b.left);
+    return boxes.filter(
+      (b, i) => b.right > window.innerWidth || (i > 0 && b.left < boxes[i - 1].right),
+    ).length;
+  });
+
 /**
  * Whether the whole text of `part` is visible, without an ellipsis. In fractions of a pixel: an
  * overflow too small for `scrollWidth` already draws the ellipsis.

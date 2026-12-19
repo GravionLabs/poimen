@@ -9,10 +9,36 @@ import {
 
 describe("densityFlags", () => {
   it("shortens in the order limits, runs, low-priority items", () => {
-    expect(densityFlags(0)).toEqual({ limitsShort: false, runsShort: false, iconOnly: false });
-    expect(densityFlags(1)).toEqual({ limitsShort: true, runsShort: false, iconOnly: false });
-    expect(densityFlags(2)).toEqual({ limitsShort: true, runsShort: true, iconOnly: false });
-    expect(densityFlags(3)).toEqual({ limitsShort: true, runsShort: true, iconOnly: true });
+    expect(densityFlags(0)).toEqual({
+      limitsShort: false,
+      runsShort: false,
+      iconOnly: false,
+      compact: false,
+    });
+    expect(densityFlags(1)).toEqual({
+      limitsShort: true,
+      runsShort: false,
+      iconOnly: false,
+      compact: false,
+    });
+    expect(densityFlags(2)).toEqual({
+      limitsShort: true,
+      runsShort: true,
+      iconOnly: false,
+      compact: false,
+    });
+    expect(densityFlags(3)).toEqual({
+      limitsShort: true,
+      runsShort: true,
+      iconOnly: true,
+      compact: false,
+    });
+    expect(densityFlags(4)).toEqual({
+      limitsShort: true,
+      runsShort: true,
+      iconOnly: true,
+      compact: true,
+    });
   });
 });
 
@@ -30,7 +56,7 @@ describe("nextLevel", () => {
       level = nextLevel(level, needed, available);
       seen.push(level);
     }
-    expect(seen).toEqual([1, 2, 3, 3]);
+    expect(seen).toEqual([1, 2, 3, 4]);
   });
 
   it("settles on the first level that fits", () => {

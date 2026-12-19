@@ -144,7 +144,7 @@
       Later
     </hx-status-item>
   }
-  @if (paneId(); as id) {
+  @if (!density().compact && paneId(); as id) {
     <hx-status-item slot="end" class="pane-id">{{ id }}</hx-status-item>
   }
   @if (paneId() && mode(); as m) {
@@ -175,7 +175,7 @@
       }
     </hx-status-item>
   }
-  @if (paneId() && size()) {
+  @if (!density().compact && paneId() && size()) {
     <hx-status-item slot="end" class="size">{{ sizeText(size()) }}</hx-status-item>
   }
   @if (channel() === "rc") {
@@ -189,8 +189,8 @@
       RC
     </hx-status-item>
   }
-  <hx-status-item slot="end" class="version app-version">{{
-    appLabel(appVersion())
+  <hx-status-item slot="end" class="version app-version" [hx-tooltip]="appLabel(appVersion())">{{
+    density().compact ? "app " + (appVersion() ?? "?") : appLabel(appVersion())
   }}</hx-status-item>
   <hx-status-item
     slot="end"
@@ -198,7 +198,7 @@
     [tone]="warning(info()) !== '' ? 'warn' : 'neutral'"
     [title]="warning(info()) || versionLabel(info())"
   >
-    {{ versionLabel(info()) }}
+    {{ density().compact ? "server " + (info()?.version || "?") : versionLabel(info()) }}
   </hx-status-item>
   @if (channel() !== "rc" && updates()) {
     <ng-container ngProjectAs="[slot=end]">

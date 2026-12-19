@@ -11,7 +11,7 @@ A tour of the window: what each part is called, what it does and where to read m
 | Editor tabs | Middle | A pane opens as a tab with a live terminal; a tab with several panes shows its split. Closing a tab never ends a terminal. See [Terminals](./terminals) |
 | Prompt field | Above an agent's terminal | Sends a prompt to the agent without typing into the terminal. See [Agents](./agents) |
 | Bottom panel | Below the tabs | Output, Flow, Events and Log of the active agent (`Cmd/Ctrl+J`). See [Agents](./agents#subagents-and-the-flow-tab) and [Objective runs](./objective-runs) |
-| Space panel | Right | The files, the changes and the checks of the active space. See [Files and editor](./files) and [Changes and review](./changes) |
+| Space panel | Right | The files, the changes and the checks of the active space. See [Files and editor](./files) and [Changes and review](./changes). In a window too narrow for it, only its rail stays, and the sidebar gets narrower next; a wider window brings both back |
 | Status bar | Bottom | The connection to `poimen-server`, the current milestone, the usage limits, the number of waiting agents and the terminal of the active tab |
 
 ## How it works

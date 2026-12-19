@@ -1,12 +1,11 @@
 //! Stacked pull requests (#1341): the head branches of the open pull requests a new pull request
-//! can be stacked on, and the base of a branch that already is. Nothing is stored; both come from
-//! `gh pr list` and `baseRefName`.
+//! can be stacked on. Nothing is stored; they come from `gh pr list`.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::github::Repo;
-use crate::pull_request::{OpenPull, valid_ref};
+use crate::pull_request::valid_ref;
 
 /// The head branch of an open pull request: a branch another one can be stacked on (#1341).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -54,15 +53,6 @@ pub(crate) fn parse_heads(body: &str, own: &str) -> Vec<StackBase> {
         .collect()
 }
 
-/// The stack base of a branch: the base of its pull request when that is the head of another one.
-pub(crate) fn stack_base_of(existing: Option<&OpenPull>, heads: &[StackBase]) -> Option<String> {
-    let base = existing?.base.as_deref()?;
-    heads
-        .iter()
-        .any(|h| h.branch == base)
-        .then(|| base.to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,24 +79,5 @@ mod tests {
         );
         assert!(parse_heads("nope", "feat/top").is_empty());
         assert!(heads_argv(&repo()).contains(&"number,headRefName,isCrossRepository".to_owned()));
-    }
-
-    #[test]
-    fn the_stack_base_is_the_base_of_a_pull_request_that_is_another_head() {
-        let heads = [StackBase {
-            number: 4,
-            branch: "feat/lower".into(),
-        }];
-        let open = |base: &str| OpenPull {
-            number: 5,
-            url: "u".into(),
-            base: Some(base.into()),
-        };
-        assert_eq!(
-            stack_base_of(Some(&open("feat/lower")), &heads).as_deref(),
-            Some("feat/lower")
-        );
-        assert_eq!(stack_base_of(Some(&open("main")), &heads), None);
-        assert_eq!(stack_base_of(None, &heads), None);
     }
 }

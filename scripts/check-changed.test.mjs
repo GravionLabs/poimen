@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { crateDeps, loadRules, plan, runSteps, select } from "./check-changed.mjs";
 
 const rules = loadRules();
@@ -244,4 +246,120 @@ test("verbose logs each step header and asks the runner to stream", () => {
   });
   assert.deepEqual(logs, ["\n> one"]);
   assert.deepEqual(flags, [true]);
+});
+
+// The release pull request (#2302): the `diff` step of the `changes` job in ci.yml, run on a real merge ref.
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/** The shell text and the `env` expressions of the `diff` step. */
+function diffStep() {
+  const lines = fs
+    .readFileSync(path.join(repoRoot, ".github/workflows/ci.yml"), "utf8")
+    .split("\n");
+  const start = lines.indexOf("      - id: diff");
+  const run = lines.indexOf("        run: |", start);
+  const end = lines.findIndex((l, i) => i > run && l !== "" && !l.startsWith(" ".repeat(10)));
+  const env = lines.slice(start + 2, run).map((l) => l.trim().match(/^(\w+): \$\{\{ (.+) \}\}$/));
+  return {
+    env: env.map((m) => [m[1], m[2]]),
+    script: lines
+      .slice(run + 1, end)
+      .map((l) => l.slice(10))
+      .join("\n"),
+  };
+}
+
+/**
+ * The areas the step reports for a release pull request: `release/next` is the second parent of the checked out merge
+ * commit, `main` (the first) has the commit that writes `onMain` on top of the common base.
+ */
+function releaseAreas(t, onMain) {
+  const copy = (file) => fs.readFileSync(path.join(repoRoot, file), "utf8");
+  const gate = ["scripts/check-changed.mjs", "scripts/changed-paths.json"];
+  const repo = fixture(t, {
+    ...Object.fromEntries(gate.map((file) => [file, copy(file)])),
+    "src-tauri/crates/.keep": "",
+  });
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+      cwd: repo,
+      encoding: "utf8",
+    }).trim();
+  const commit = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), text);
+    }
+    git("add", "-A");
+    git("commit", "-q", "--no-gpg-sign", "-m", "c");
+    return git("rev-parse", "HEAD");
+  };
+  git("init", "-q", "-b", "main");
+  commit({});
+  git("switch", "-q", "-c", "release/next");
+  // What release/next adds against main must not count.
+  const head = commit({ "src/app/app.ts": "new", "src-tauri/src/lib.rs": "new" });
+  git("switch", "-q", "main");
+  const base = commit(onMain);
+  git("merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "merge", head);
+
+  const temp = fixture(t, {});
+  const output = path.join(temp, "output");
+  const values = {
+    "github.event_name": "pull_request",
+    "github.event.pull_request.base.sha": base,
+    "github.event.pull_request.head.sha": head,
+    "github.event.before": "",
+    "github.head_ref": "release/next",
+  };
+  const step = diffStep();
+  const env = Object.fromEntries(step.env.map(([name, expression]) => [name, values[expression]]));
+  // GitHub runs a `run` step with `bash -e`.
+  execFileSync("bash", ["-e", "-c", step.script], {
+    cwd: repo,
+    env: { ...process.env, ...env, GITHUB_OUTPUT: output, RUNNER_TEMP: temp },
+    stdio: "pipe",
+  });
+  return Object.fromEntries(
+    fs
+      .readFileSync(output, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("=")),
+  );
+}
+
+const noArea = { frontend: "false", rust: "false", compat: "false", e2e: "false" };
+
+test("release PR: a Cargo lock or manifest only main changes runs the rust jobs", (t) => {
+  for (const file of ["src-tauri/Cargo.lock", "src-tauri/Cargo.toml"]) {
+    assert.deepEqual(
+      releaseAreas(t, { [file]: "main" }),
+      { ...noArea, rust: "true", compat: "true" },
+      file,
+    );
+  }
+});
+
+test("release PR: a pnpm lock only main changes runs the frontend jobs", (t) => {
+  assert.deepEqual(releaseAreas(t, { "pnpm-lock.yaml": "main" }), {
+    ...noArea,
+    frontend: "true",
+    e2e: "true",
+  });
+});
+
+test("release PR: a changelog commit on main runs no area", (t) => {
+  assert.deepEqual(releaseAreas(t, { "CHANGELOG.md": "main" }), noArea);
+});
+
+test("release PR: a path rule script only main changes runs every area", (t) => {
+  const script = fs.readFileSync(path.join(repoRoot, "scripts/check-changed.mjs"), "utf8");
+  assert.deepEqual(releaseAreas(t, { "scripts/check-changed.mjs": `${script}// main\n` }), {
+    frontend: "true",
+    rust: "true",
+    compat: "true",
+    e2e: "true",
+  });
 });
