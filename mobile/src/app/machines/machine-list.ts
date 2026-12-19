@@ -13,6 +13,8 @@ export function statusLabel(status: MachineStatus): string {
       return "Connecting…";
     case "waiting":
       return "Unreachable";
+    case "pairAgain":
+      return "Pair again";
   }
 }
 
@@ -91,6 +93,6 @@ export class MachineList {
 
   protected severity(status: MachineStatus): "success" | "secondary" | "warn" {
     if (status.state === "connected") return "success";
-    return status.state === "waiting" ? "warn" : "secondary";
+    return status.state === "connecting" ? "secondary" : "warn";
   }
 }

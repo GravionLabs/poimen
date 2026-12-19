@@ -70,11 +70,7 @@ pub fn run() {
                 },
             );
             tauri_app.manage(app.clone());
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = app.start() {
-                    eprintln!("poimen: the device key could not be made: {e}");
-                }
-            });
+            tauri::async_runtime::spawn(async move { app.start().await });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

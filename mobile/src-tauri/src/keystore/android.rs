@@ -277,6 +277,16 @@ mod tests {
     }
 
     #[test]
+    fn a_rejected_load_keeps_the_stored_key() {
+        // The plugin rejects `load` for a failure that may pass (a busy Keystore).
+        let reading = PlatformKeyStore::new(answering(Err(CallError::Failed)));
+        assert!(reading.stored_key().is_err());
+        let pairing = PlatformKeyStore::new(answering(Err(CallError::Failed)));
+        assert!(pairing.device_key().is_err());
+        assert_eq!(pairing.slot.0.calls.lock().unwrap().len(), 1, "no store");
+    }
+
+    #[test]
     fn a_call_that_does_not_answer_times_out() {
         let (release, wait) = std::sync::mpsc::channel::<()>();
         let result = within(Duration::from_millis(20), move || {
@@ -297,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn the_webview_gets_an_error_for_every_command_of_the_plugin() {
+    fn the_app_capabilities_refuse_the_webview_every_command_of_the_registered_plugin() {
         use tauri::ipc::{CallbackFn, InvokeBody};
         use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder};
         use tauri::webview::InvokeRequest;
@@ -324,11 +334,15 @@ mod tests {
                 },
             );
             let error = response.unwrap_err();
-            // The app's ACL refuses first; the plugin's own handler would refuse after it.
+            // The app's ACL refuses first. The plugin's own handler, which refuses with
+            // `REFUSED`, cannot be reached from a test: letting a command through the ACL takes
+            // a permission of the plugin, which it must never have, and Tauri builds no `Invoke`
+            // outside its IPC.
             let denied = format!("{PLUGIN}.{command} not allowed. Plugin not found");
-            let text = error.as_str().unwrap_or_default();
-            assert!(text == REFUSED || text == denied, "{command}: {error}");
+            assert_eq!(error.as_str(), Some(denied.as_str()), "{command}");
         }
+        // The refusal is of the plugin the app registers, not of a name it does not know.
+        assert!(app.handle().remove_plugin(PLUGIN));
     }
 
     #[test]
@@ -348,11 +362,60 @@ mod tests {
         assert!(read("res/xml/backup_rules.xml").contains(exclude));
     }
 
+    /// The plugin's source; the Kotlin side has no test runner of its own before the emulator
+    /// check of #2001.
+    const PLUGIN_SOURCE: &str = include_str!(
+        "../../gen/android/app/src/main/java/dev/gravionlabs/poimen/mobile/DeviceKeyPlugin.kt"
+    );
+
+    /// The body of the Kotlin function `name`: from its line to the next blank line.
+    fn kotlin_fun(name: &str) -> &'static str {
+        let start = PLUGIN_SOURCE
+            .find(&format!("private fun {name}("))
+            .unwrap_or_else(|| panic!("no fun {name}"));
+        let rest = &PLUGIN_SOURCE[start..];
+        &rest[..rest.find("\n\n").unwrap_or(rest.len())]
+    }
+
+    #[test]
+    fn the_plugin_answers_unreadable_only_for_a_key_lost_for_good() {
+        // Every other failure of the Keystore may pass and must reach the core as an error.
+        let lost = kotlin_fun("lostForGood");
+        let mut caught: Vec<&str> = lost
+            .split("e is ")
+            .skip(1)
+            .map(|rest| rest.split_whitespace().next().unwrap())
+            .map(|class| class.trim_end_matches(['|', ')']))
+            .collect();
+        caught.sort_unstable();
+        assert_eq!(
+            caught,
+            [
+                "AEADBadTagException",
+                "KeyPermanentlyInvalidatedException",
+                "UnrecoverableKeyException"
+            ],
+            "{lost}"
+        );
+        let read = PLUGIN_SOURCE
+            .split("private fun read()")
+            .nth(1)
+            .and_then(|rest| rest.split("private fun lostForGood").next())
+            .unwrap();
+        let catches: Vec<&str> = read.lines().filter(|l| l.contains("catch (")).collect();
+        assert_eq!(
+            catches,
+            [
+                "        } catch (e: FileNotFoundException) {",
+                "        } catch (e: Exception) {"
+            ]
+        );
+        assert!(read.contains("throw if (e is Unreadable || lostForGood(e)) Unreadable() else e"));
+    }
+
     #[test]
     fn the_plugin_keeps_the_ciphertext_in_no_backup_files() {
-        let plugin = include_str!(
-            "../../gen/android/app/src/main/java/dev/gravionlabs/poimen/mobile/DeviceKeyPlugin.kt"
-        );
+        let plugin = PLUGIN_SOURCE;
         assert!(plugin.contains("File(activity.noBackupFilesDir, FILE)"));
         assert!(plugin.contains("AtomicFile(file())"));
         assert!(plugin.contains(".setKeySize(256)"));

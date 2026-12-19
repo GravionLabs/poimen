@@ -17,6 +17,7 @@ import java.io.IOException
 import java.security.KeyStore
 import java.security.UnrecoverableKeyException
 import java.util.concurrent.Executors
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -52,7 +53,7 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
                 answer.put("key", key)
             }
         } catch (e: Unreadable) {
-            Log.w(TAG, "the device key cannot be decrypted, a new one is needed")
+            Log.w(TAG, "the device key is lost, the machines must pair again")
             answer.put("status", "unreadable")
         }
         answer
@@ -100,7 +101,12 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
         return generator.generateKey()
     }
 
-    /** The key, `null` without a file. Throws [Unreadable] when the file cannot be decrypted. */
+    /**
+     * The key, `null` without a file. Throws [Unreadable] only when the key is lost for good: the
+     * Keystore key is gone or invalidated, or the file is not ours or was altered. Any other
+     * failure (a busy keystore daemon, a file that cannot be opened) passes on, so the call is
+     * rejected and the core keeps the key instead of replacing it.
+     */
     private fun read(): String? {
         val bytes = try {
             AtomicFile(file()).readFully()
@@ -109,18 +115,25 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
             if (file().exists()) throw e
             return null
         }
+        if (bytes.size < 1 + NONCE_BYTES + TAG_BYTES || bytes[0] != VERSION) throw Unreadable()
         try {
             val key = existingKey() ?: throw Unreadable()
-            if (bytes.size <= 1 + NONCE_BYTES || bytes[0] != VERSION) throw Unreadable()
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 1, NONCE_BYTES))
+            val nonce = GCMParameterSpec(TAG_BYTES * 8, bytes, 1, NONCE_BYTES)
+            cipher.init(Cipher.DECRYPT_MODE, key, nonce)
             cipher.updateAAD(AAD)
             val start = 1 + NONCE_BYTES
             return String(cipher.doFinal(bytes, start, bytes.size - start))
         } catch (e: Exception) {
-            throw Unreadable()
+            throw if (e is Unreadable || lostForGood(e)) Unreadable() else e
         }
     }
+
+    /** The failures that mean the key is lost for good; every other one may pass. */
+    private fun lostForGood(e: Exception) =
+        e is UnrecoverableKeyException ||
+            e is KeyPermanentlyInvalidatedException ||
+            e is AEADBadTagException
 
     private fun encrypt(key: SecretKey, text: String): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -160,6 +173,7 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
         const val FILE = "device-key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val NONCE_BYTES = 12
+        const val TAG_BYTES = 16
         const val VERSION: Byte = 1
         val AAD = "poimen-device-key".toByteArray()
     }

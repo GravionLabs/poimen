@@ -169,6 +169,9 @@ pub enum Status {
         error: String,
         retry_in_ms: u64,
     },
+    /// The device key this machine was paired with is gone or cannot be read: no connection
+    /// runs until the user pairs with the machine again.
+    PairAgain,
 }
 
 /// What the loop of a machine reports.

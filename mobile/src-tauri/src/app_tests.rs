@@ -1,0 +1,160 @@
+//! The start of the app over a key store that is lost, busy or slow; no machine is dialed.
+
+use std::collections::VecDeque;
+use std::sync::{OnceLock, Weak};
+use std::thread::ThreadId;
+use std::time::Duration;
+
+use crate::keystore::{KeySlot, PlatformKeyStore, Stored};
+
+use super::*;
+
+/// A platform slot that gives the scripted answers to `load`, then `Missing`.
+#[derive(Default)]
+struct ScriptedSlot {
+    answers: Mutex<VecDeque<Result<Stored, String>>>,
+    loads: Arc<Mutex<usize>>,
+    writes: Arc<Mutex<usize>>,
+}
+
+impl KeySlot for ScriptedSlot {
+    fn load(&self) -> Result<Stored, String> {
+        *lock(&self.loads) += 1;
+        lock(&self.answers)
+            .pop_front()
+            .unwrap_or(Ok(Stored::Missing))
+    }
+
+    fn store(&self, _key: &str) -> Result<(), String> {
+        *lock(&self.writes) += 1;
+        Ok(())
+    }
+}
+
+fn timing() -> Timing {
+    Timing {
+        first_retry: Duration::from_secs(1),
+        max_retry: Duration::from_secs(8),
+        ..Timing::default()
+    }
+}
+
+/// An app with one paired machine whose statuses are recorded at every change.
+fn app_with_machine(
+    dir: &Path,
+    keys: Arc<dyn DeviceKeyStore>,
+) -> (Arc<App>, Arc<Mutex<Vec<Status>>>) {
+    let book = dir.join("machines.json");
+    let machine = PairedMachine {
+        machine_id: "m1".into(),
+        name: "Studio".into(),
+        relay_url: "wss://relay.invalid".into(),
+        server_key: StaticKey::generate().unwrap().public(),
+        last_seen: None,
+    };
+    MachineBook::load(&book).add(machine).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let app_cell: Arc<OnceLock<Weak<App>>> = Arc::default();
+    let (cell, record) = (app_cell.clone(), seen.clone());
+    let app = App::new(
+        &book,
+        keys,
+        timing(),
+        move || {
+            if let Some(app) = cell.get().and_then(Weak::upgrade) {
+                lock(&record).extend(app.machines().into_iter().map(|m| m.status));
+            }
+        },
+        |_| {},
+    );
+    let _ = app_cell.set(Arc::downgrade(&app));
+    (app, seen)
+}
+
+#[tokio::test]
+async fn a_lost_key_asks_to_pair_again_and_makes_no_new_key() {
+    // Unreadable: the Keystore key is gone. Missing: the book came back from a backup alone.
+    for stored in [Stored::Unreadable, Stored::Missing] {
+        let dir = tempfile::tempdir().unwrap();
+        let slot = ScriptedSlot::default();
+        lock(&slot.answers).push_back(Ok(stored));
+        let writes = slot.writes.clone();
+        let (app, seen) = app_with_machine(dir.path(), Arc::new(PlatformKeyStore::new(slot)));
+
+        app.start().await;
+
+        assert_eq!(app.machines()[0].status, Status::PairAgain);
+        assert_eq!(*lock(&seen), [Status::PairAgain]);
+        assert_eq!(*lock(&writes), 0, "no key is made before the user pairs");
+        assert!(lock(&app.loops).is_empty(), "no machine is dialed");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_store_that_fails_is_asked_again_and_its_error_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let slot = ScriptedSlot::default();
+    lock(&slot.answers).extend([
+        Err("the Android key store could not read the device key".into()),
+        Err("the Android key store could not read the device key".into()),
+        Ok(Stored::Unreadable),
+    ]);
+    let (loads, writes) = (slot.loads.clone(), slot.writes.clone());
+    let (app, seen) = app_with_machine(dir.path(), Arc::new(PlatformKeyStore::new(slot)));
+
+    app.start().await;
+
+    let waiting = |retry_in_ms| Status::Waiting {
+        error: "the Android key store could not read the device key".into(),
+        retry_in_ms,
+    };
+    assert_eq!(
+        *lock(&seen),
+        [waiting(1000), waiting(2000), Status::PairAgain]
+    );
+    assert_eq!(*lock(&loads), 3);
+    assert_eq!(*lock(&writes), 0, "a failed read never replaces the key");
+}
+
+/// Records the thread each call runs on.
+#[derive(Default)]
+struct ThreadKeys(Mutex<Vec<ThreadId>>);
+
+impl DeviceKeyStore for ThreadKeys {
+    fn stored_key(&self) -> Result<Option<StaticKey>, KeyError> {
+        lock(&self.0).push(std::thread::current().id());
+        Ok(None)
+    }
+
+    fn device_key(&self) -> Result<StaticKey, KeyError> {
+        lock(&self.0).push(std::thread::current().id());
+        StaticKey::generate()
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_key_store_is_called_off_the_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = Arc::new(ThreadKeys::default());
+    let app = App::new(
+        &dir.path().join("machines.json"),
+        keys.clone(),
+        timing(),
+        || {},
+        |_| {},
+    );
+    app.start().await;
+    // A pairing reaches the key store before it dials; the offer here fails after that.
+    let offer = PairingOffer {
+        relay_url: "ws://127.0.0.1:9".into(),
+        machine_id: "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925".into(),
+        server_key: StaticKey::generate().unwrap().public(),
+        offer_id: "pair-0123456789abcdef".into(),
+        secret: poimen_link::OfferSecret::from_bytes([7; 32]),
+        expires_at: now_ms() + 60_000,
+    };
+    let _ = app.pair_start(&offer.to_uri(), "Pixel 9").await;
+    let calls = lock(&keys.0).clone();
+    assert_eq!(calls.len(), 2);
+    assert!(calls.iter().all(|id| *id != std::thread::current().id()));
+}

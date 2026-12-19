@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use poimen_link::{PairingOffer, StaticKey};
+use poimen_link::{KeyError, PairingOffer, StaticKey};
 use serde::Serialize;
 use tokio::task::JoinHandle;
 
+use crate::backoff::Backoff;
 use crate::keystore::DeviceKeyStore;
 use crate::link::{RelayDial, Report, Status, Timing, supervise};
 use crate::machine_conn::Data;
@@ -110,14 +111,64 @@ impl App {
         })
     }
 
-    /// Starts the connection loop of every paired machine; call it on the runtime.
-    pub fn start(self: &Arc<Self>) -> Result<(), String> {
-        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+    /// Starts the connection loop of every paired machine; call it on the runtime. A key store
+    /// that fails to answer (the Keystore is busy, the Keychain is locked) is asked again after a
+    /// growing delay, and the machines show the error meanwhile. Without a readable key no
+    /// key is made: the machines are marked to pair again, and the next pairing makes the key.
+    pub async fn start(self: &Arc<Self>) {
+        let mut backoff = Backoff::new(self.timing.first_retry, self.timing.max_retry);
+        let key = loop {
+            match self.keys(|keys| keys.stored_key()).await {
+                Ok(key) => break key,
+                Err(e) => {
+                    let delay = backoff.next_delay();
+                    self.set_all(&Status::Waiting {
+                        error: e,
+                        retry_in_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+                    });
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        };
         let machines = lock(&self.book).machines().to_vec();
-        for machine in machines {
-            self.connect(machine, key.clone());
+        match key {
+            Some(key) => {
+                for machine in machines {
+                    self.connect(machine, key.clone());
+                }
+            }
+            None => self.set_all(&Status::PairAgain),
         }
-        Ok(())
+    }
+
+    /// Calls the key store on a thread of the blocking pool: the platform's store may take its
+    /// time, and a runtime worker must not wait for it.
+    async fn keys<T: Send + 'static>(
+        &self,
+        call: impl FnOnce(&dyn DeviceKeyStore) -> Result<T, KeyError> + Send + 'static,
+    ) -> Result<T, String> {
+        let keys = self.keys.clone();
+        tokio::task::spawn_blocking(move || call(&*keys))
+            .await
+            .map_err(|_| "the device key store stopped".to_owned())?
+            .map_err(|e| match e {
+                // The key store's own texts say what failed.
+                KeyError::Crypto(text) => text,
+                other => other.to_string(),
+            })
+    }
+
+    /// Sets the status of every machine that has no connection loop.
+    fn set_all(&self, status: &Status) {
+        let loops = lock(&self.loops);
+        let mut statuses = lock(&self.statuses);
+        for machine in lock(&self.book).machines() {
+            if !loops.contains_key(&machine.machine_id) {
+                statuses.insert(machine.machine_id.clone(), status.clone());
+            }
+        }
+        drop((statuses, loops));
+        (self.changed)();
     }
 
     /// The paired machines with the state of their connection.
@@ -158,7 +209,7 @@ impl App {
     /// compare with the one the machine shows.
     pub async fn pair_start(&self, uri: &str, device_name: &str) -> Result<PairStarted, String> {
         let offer = PairingOffer::parse(uri).map_err(|e| e.to_string())?;
-        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+        let key = self.keys(|keys| keys.device_key()).await?;
         let code = pair(&offer, &key, device_name, now_ms())
             .await
             .map_err(|e| e.to_string())?;
@@ -178,7 +229,7 @@ impl App {
         let offer = lock(&self.offers)
             .remove(offer_id)
             .ok_or_else(|| format!("no pairing {offer_id} is under way"))?;
-        let key = self.keys.device_key().map_err(|e| e.to_string())?;
+        let key = self.keys(|keys| keys.device_key()).await?;
         let machine = PairedMachine::from_offer(&offer);
         if await_confirmation(&machine, &key, offer.expires_at, now_ms)
             .await
@@ -243,3 +294,7 @@ impl Drop for App {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "app_tests.rs"]
+mod tests;

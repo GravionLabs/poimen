@@ -14,11 +14,21 @@ const SERVICE: &str = "dev.gravionlabs.poimen.mobile";
 /// The account of the item.
 const ACCOUNT: &str = "device-key";
 
+/// When the item can be read (`kSecAttrAccessible…`). A mode without `ThisDeviceOnly` would put
+/// the key into backups and device transfers: none is offered here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Accessible {
+    WhenUnlockedThisDeviceOnly,
+}
+
+/// The mode of the device key's item.
+const ACCESSIBLE: Accessible = Accessible::WhenUnlockedThisDeviceOnly;
+
 /// The one item of the device key. Error texts never contain the key.
 pub trait Keychain: Send + Sync {
     fn find(&self) -> Result<Option<Vec<u8>>, String>;
-    /// Adds the item, readable while unlocked on this device only.
-    fn add(&self, secret: &[u8]) -> Result<(), String>;
+    /// Adds the item, readable as `accessible` says.
+    fn add(&self, secret: &[u8], accessible: Accessible) -> Result<(), String>;
     /// Deleting an item that is not stored succeeds.
     fn delete(&self) -> Result<(), String>;
 }
@@ -36,7 +46,7 @@ impl<K: Keychain> KeySlot for KeychainSlot<K> {
     fn store(&self, key: &str) -> Result<(), String> {
         // Delete, then add: an update would keep the accessibility of an older item.
         self.0.delete()?;
-        self.0.add(key.as_bytes())
+        self.0.add(key.as_bytes(), ACCESSIBLE)
     }
 }
 
@@ -52,13 +62,31 @@ mod apple {
         set_generic_password_options,
     };
 
-    use super::{ACCOUNT, Keychain, SERVICE};
+    use super::{ACCOUNT, Accessible, Keychain, SERVICE};
 
     /// `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
     fn options() -> PasswordOptions {
         PasswordOptions::new_generic_password(SERVICE, ACCOUNT)
+    }
+
+    fn protection(accessible: Accessible) -> ProtectionMode {
+        match accessible {
+            Accessible::WhenUnlockedThisDeviceOnly => {
+                ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly
+            }
+        }
+    }
+
+    /// Runs on an Apple target only (the iOS build).
+    #[cfg(test)]
+    #[test]
+    fn the_mode_maps_to_its_keychain_constant() {
+        assert!(matches!(
+            protection(Accessible::WhenUnlockedThisDeviceOnly),
+            ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly
+        ));
     }
 
     /// The text of a Keychain error: its code only, never a message that could quote a value.
@@ -75,12 +103,9 @@ mod apple {
             }
         }
 
-        fn add(&self, secret: &[u8]) -> Result<(), String> {
-            let access = SecAccessControl::create_with_protection(
-                Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
-                0,
-            )
-            .map_err(|e| failed("protect", e.code()))?;
+        fn add(&self, secret: &[u8], accessible: Accessible) -> Result<(), String> {
+            let access = SecAccessControl::create_with_protection(Some(protection(accessible)), 0)
+                .map_err(|e| failed("protect", e.code()))?;
             let mut options = options();
             options.set_access_control(access);
             set_generic_password_options(secret, options).map_err(|e| failed("store", e.code()))
@@ -108,6 +133,7 @@ mod tests {
     #[derive(Default)]
     struct FakeKeychain {
         item: Mutex<Option<Vec<u8>>>,
+        accessible: Mutex<Option<Accessible>>,
         find_fails: bool,
         calls: Mutex<Vec<&'static str>>,
     }
@@ -121,8 +147,9 @@ mod tests {
             Ok(self.item.lock().unwrap().clone())
         }
 
-        fn add(&self, secret: &[u8]) -> Result<(), String> {
+        fn add(&self, secret: &[u8], accessible: Accessible) -> Result<(), String> {
             self.calls.lock().unwrap().push("add");
+            *self.accessible.lock().unwrap() = Some(accessible);
             let mut item = self.item.lock().unwrap();
             if item.is_some() {
                 return Err("errSecDuplicateItem".into());
@@ -178,6 +205,16 @@ mod tests {
         slot.store("new").unwrap();
         assert_eq!(slot.0.item.lock().unwrap().as_deref(), Some(&b"new"[..]));
         assert_eq!(*slot.0.calls.lock().unwrap(), ["delete", "add"]);
+    }
+
+    #[test]
+    fn the_item_is_readable_only_while_unlocked_on_this_device() {
+        let slot = KeychainSlot(FakeKeychain::default());
+        slot.store("k1").unwrap();
+        assert_eq!(
+            *slot.0.accessible.lock().unwrap(),
+            Some(Accessible::WhenUnlockedThisDeviceOnly)
+        );
     }
 
     #[test]

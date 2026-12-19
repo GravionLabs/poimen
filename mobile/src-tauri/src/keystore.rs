@@ -15,8 +15,12 @@ use std::sync::{Arc, Mutex};
 use poimen_link::{KeyError, StaticKey};
 
 /// The one key pair of this device, the same for every machine it pairs with.
+/// Both calls may wait for the platform's key store: call them off the async runtime.
 pub trait DeviceKeyStore: Send + Sync {
-    /// The device key; created on the first call.
+    /// The stored device key, never a new one: `None` when there is none or it cannot be read,
+    /// and then the machines paired with the old key must pair again.
+    fn stored_key(&self) -> Result<Option<StaticKey>, KeyError>;
+    /// The device key; made and stored when there is none or it cannot be read.
     fn device_key(&self) -> Result<StaticKey, KeyError>;
 }
 
@@ -27,6 +31,10 @@ pub struct MemoryKeyStore {
 }
 
 impl DeviceKeyStore for MemoryKeyStore {
+    fn stored_key(&self) -> Result<Option<StaticKey>, KeyError> {
+        Ok(self.key.lock().unwrap_or_else(|e| e.into_inner()).clone())
+    }
+
     fn device_key(&self) -> Result<StaticKey, KeyError> {
         let mut key = self.key.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(key) = key.as_ref() {
@@ -72,25 +80,36 @@ impl<S: KeySlot> PlatformKeyStore<S> {
     }
 }
 
+impl<S: KeySlot> PlatformKeyStore<S> {
+    /// The key in the slot; `None` for no key and for one that cannot be read or is no key.
+    /// A store that fails to answer may still hold a good key: that is an error, never `None`,
+    /// so it is never a reason to replace the key and lose every pairing.
+    fn load(&self) -> Result<Option<StaticKey>, KeyError> {
+        Ok(match self.slot.load().map_err(KeyError::Crypto)? {
+            Stored::Key(text) => StaticKey::from_file_text(&text).ok(),
+            Stored::Missing | Stored::Unreadable => None,
+        })
+    }
+}
+
 impl<S: KeySlot> DeviceKeyStore for PlatformKeyStore<S> {
+    fn stored_key(&self) -> Result<Option<StaticKey>, KeyError> {
+        let mut key = self.key.lock().unwrap_or_else(|e| e.into_inner());
+        if key.is_none() {
+            *key = self.load()?;
+        }
+        Ok(key.clone())
+    }
+
     fn device_key(&self) -> Result<StaticKey, KeyError> {
         // Held across the platform's calls: two first calls must not make two keys.
         let mut key = self.key.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(key) = key.as_ref() {
             return Ok(key.clone());
         }
-        // A store that fails to answer may still hold a good key: that is an error, never a
-        // reason to replace the key and lose every pairing.
-        let stored = self.slot.load().map_err(KeyError::Crypto)?;
-        if let Stored::Key(text) = &stored
-            && let Ok(found) = StaticKey::from_file_text(text)
-        {
+        if let Some(found) = self.load()? {
             *key = Some(found.clone());
             return Ok(found);
-        }
-        if stored != Stored::Missing {
-            // The paired machines stay in the book; they no longer know this device.
-            eprintln!("poimen: the device key cannot be read; a new one replaces it, pair again");
         }
         let created = StaticKey::generate()?;
         // Only a stored key is used: a key in memory alone would pair a machine for this run.
@@ -244,6 +263,34 @@ mod tests {
             store.device_key().unwrap();
             assert_eq!(store.slot.writes.lock().unwrap().len(), 1, "{text}");
         }
+    }
+
+    #[test]
+    fn a_stored_key_is_only_read_never_made() {
+        for stored in [
+            Stored::Missing,
+            Stored::Unreadable,
+            Stored::Key("not json".into()),
+        ] {
+            let store = PlatformKeyStore::new(FakeSlot::holding(stored));
+            assert!(store.stored_key().unwrap().is_none());
+            assert!(store.slot.writes.lock().unwrap().is_empty());
+        }
+        let kept = StaticKey::generate().unwrap();
+        let store = PlatformKeyStore::new(FakeSlot::holding(Stored::Key(kept.to_file_text())));
+        assert_eq!(store.stored_key().unwrap().unwrap().public(), kept.public());
+        assert_eq!(store.device_key().unwrap().public(), kept.public());
+        assert_eq!(*store.slot.loads.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_store_that_does_not_answer_is_an_error_for_the_stored_key_too() {
+        let store = PlatformKeyStore::new(FakeSlot {
+            load_fails: true,
+            ..FakeSlot::default()
+        });
+        assert!(store.stored_key().is_err());
+        assert!(store.slot.writes.lock().unwrap().is_empty());
     }
 
     #[test]

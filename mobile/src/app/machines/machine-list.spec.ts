@@ -26,6 +26,18 @@ describe("MachineList", () => {
     );
     expect(statusLabel({ state: "connecting" })).toBe("Connecting…");
     expect(statusLabel({ state: "waiting", error: "x", retryInMs: 1500 })).toBe("Unreachable");
+    expect(statusLabel({ state: "pairAgain" })).toBe("Pair again");
+  });
+
+  it("asks to pair again with a machine whose device key is lost", () => {
+    const fixture = TestBed.createComponent(MachineList);
+    fixture.componentRef.setInput("machines", [machine("studio", { state: "pairAgain" })]);
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector(".machine")!;
+    expect(row.querySelector("hx-tag")?.textContent).toContain("Pair again");
+    expect(row.querySelector(".pair-again")?.textContent).toContain("Pair with the machine again.");
+    // No connection runs: no spaces, and no endless loading.
+    expect(row.querySelector("app-machine-spaces")).toBeNull();
   });
 
   it("marks an unreachable machine with when it was last seen and why", () => {
