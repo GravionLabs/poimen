@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { FILES, setVersion } from "./release-set-version.mjs";
 
 // The release job writes one version into every poimen* crate of src-tauri/Cargo.lock and into the workspace
 // (#477 #620 #1197 #1251 #2064). A stale lock makes a --locked release job fail, so the drift is checked here on
@@ -83,42 +84,135 @@ test("the real Cargo.lock carries the workspace version in every poimen* entry",
   assert.deepEqual(drift(cargoToml, cargoLock), []);
 });
 
-test("the version sed lines of release.yml rewrite the workspace and every poimen* entry", () => {
-  const workflow = readRepo(".github/workflows/release.yml");
-  const sedLines = workflow
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("sed -i -E "));
-  assert.ok(
-    sedLines.some((line) => line.includes("src-tauri/Cargo.lock")),
-    "release.yml rewrites Cargo.lock",
-  );
-  assert.ok(
-    sedLines.some((line) => line.includes("src-tauri/Cargo.toml")),
-    "release.yml rewrites Cargo.toml",
-  );
+// A copy of the four manifests of the repository in a scratch folder.
+function copyManifests(scratch) {
+  for (const path of Object.values(FILES)) {
+    mkdirSync(join(scratch, dirname(path)), { recursive: true });
+    writeFileSync(join(scratch, path), readRepo(path));
+  }
+}
 
+test("release-set-version.mjs writes the workspace, every poimen* entry and both JSON manifests", () => {
   const scratch = mkdtempSync(join(tmpdir(), "scratch."));
   try {
-    for (const path of [
-      "src-tauri/Cargo.toml",
-      "src-tauri/Cargo.lock",
-      "src-tauri/tauri.conf.json",
-      "package.json",
-    ]) {
-      mkdirSync(join(scratch, dirname(path)), { recursive: true });
-      writeFileSync(join(scratch, path), readRepo(path));
-    }
-    execFileSync("bash", ["-c", ["set -euo pipefail", ...sedLines].join("\n")], {
-      cwd: scratch,
-      env: { ...process.env, VERSION: "9.9.9" },
-    });
-    const cargoToml = readFileSync(join(scratch, "src-tauri/Cargo.toml"), "utf8");
-    const cargoLock = readFileSync(join(scratch, "src-tauri/Cargo.lock"), "utf8");
+    copyManifests(scratch);
+    execFileSync(process.execPath, [
+      join(root, "scripts/release-set-version.mjs"),
+      "9.9.9",
+      scratch,
+    ]);
+    const read = (path) => readFileSync(join(scratch, path), "utf8");
+    const cargoToml = read(FILES.cargoToml);
+    const cargoLock = read(FILES.cargoLock);
     assert.equal(workspaceVersion(cargoToml), "9.9.9");
     assert.ok(poimenPackages(cargoLock).length > 0, "the lock has poimen* entries");
     assert.deepEqual(drift(cargoToml, cargoLock), []);
+    assert.equal(JSON.parse(read(FILES.packageJson)).version, "9.9.9");
+    assert.equal(JSON.parse(read(FILES.tauriConf)).version, "9.9.9");
+    // Only version lines change.
+    const changed = (path) => {
+      const before = readRepo(path).split("\n");
+      return read(path)
+        .split("\n")
+        .filter((line, i) => line !== before[i]);
+    };
+    for (const path of Object.values(FILES)) {
+      for (const line of changed(path)) assert.match(line, /version"?:? =? ?"9\.9\.9"/);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("release-set-version.mjs refuses a version that is not x.y.z", () => {
+  assert.throws(() => setVersion(tmpdir(), "1.2.3-rc001"), /unexpected version/);
+  assert.throws(() => setVersion(tmpdir(), undefined), /unexpected version/);
+});
+
+test("release.yml sets the version with the script on main and on release/next", () => {
+  const workflow = readRepo(".github/workflows/release.yml");
+  assert.doesNotMatch(workflow, /^\s*sed -i .*Cargo\.lock/m, "no sed of its own for the lock");
+  const release = workflow.slice(
+    workflow.indexOf("\n  release:\n"),
+    workflow.indexOf("\n  release-next-version:\n"),
+  );
+  assert.match(release, /node scripts\/release-set-version\.mjs "\$VERSION"/);
+  assert.match(release, /git push origin HEAD:main/);
+  const carry = workflow.slice(
+    workflow.indexOf("\n  release-next-version:\n"),
+    workflow.indexOf("\n  prerelease:\n"),
+  );
+  assert.match(carry, /needs: release\n/);
+  assert.match(carry, /node "\$RUNNER_TEMP\/release-set-version\.mjs" "\$VERSION"/);
+  assert.match(carry, /git push origin HEAD:release\/next/);
+  assert.match(carry, /release-protocols\.json/);
+  assert.doesNotMatch(carry, /skip ci/, "the head of the release PR must run its checks");
+});
+
+// #2284: the release PR is checked on its merge ref. Release on main, a new crate on release/next, then the merge.
+test("a crate added on release/next after a release has no drift on the merge ref of the release PR", () => {
+  const repo = mkdtempSync(join(tmpdir(), "scratch."));
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+  const lock = (versions) =>
+    [
+      "version = 4",
+      ...Object.entries(versions).flatMap(([name, version]) => [
+        "",
+        "[[package]]",
+        `name = "${name}"`,
+        `version = "${version}"`,
+      ]),
+    ].join("\n") + "\n";
+  const write = (path, text) => {
+    mkdirSync(join(repo, dirname(path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  };
+  const manifests = (version) => {
+    write(
+      FILES.cargoToml,
+      `[workspace]\nmembers = ["."]\n\n[workspace.package]\nversion = "${version}"\n`,
+    );
+    write(FILES.packageJson, `{\n  "name": "poimen",\n  "version": "${version}"\n}\n`);
+    write(FILES.tauriConf, `{\n  "productName": "Poimen",\n  "version": "${version}"\n}\n`);
+  };
+  try {
+    git("init", "-q", "-b", "main");
+    manifests("0.1.0");
+    write(FILES.cargoLock, lock({ "poimen-app": "0.1.0", "poimen-core": "0.1.0", serde: "1.0.0" }));
+    git("add", "-A");
+    git("commit", "-qm", "base");
+    git("branch", "release/next");
+    // The release job on main.
+    setVersion(repo, "0.2.0");
+    git("commit", "-qam", "chore(release): set version 0.2.0");
+    // The carry job: the same version on release/next.
+    git("switch", "-q", "release/next");
+    setVersion(repo, "0.2.0");
+    git("commit", "-qam", "chore(release): set version 0.2.0 on release/next");
+    // A work PR adds a crate; cargo writes the workspace version into its lock entry.
+    const current = readFileSync(join(repo, FILES.cargoLock), "utf8");
+    write(
+      FILES.cargoLock,
+      current +
+        `\n[[package]]\nname = "poimen-mobile"\nversion = "${workspaceVersion(readFileSync(join(repo, FILES.cargoToml), "utf8"))}"\n`,
+    );
+    git("commit", "-qam", "feat: phone crate");
+    // The merge ref of the release PR.
+    git("switch", "-q", "main");
+    git("merge", "-q", "--no-edit", "release/next");
+    const cargoToml = readFileSync(join(repo, FILES.cargoToml), "utf8");
+    const cargoLock = readFileSync(join(repo, FILES.cargoLock), "utf8");
+    assert.equal(workspaceVersion(cargoToml), "0.2.0");
+    assert.deepEqual(drift(cargoToml, cargoLock), []);
+    assert.deepEqual(
+      poimenPackages(cargoLock).map((pkg) => pkg.name),
+      ["poimen-app", "poimen-core", "poimen-mobile"],
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
