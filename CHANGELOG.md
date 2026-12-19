@@ -5,6 +5,36 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.78.0] — 2026-12-19
+
+### Bug Fixes
+- **e2e**: Pnpm e2e and pnpm screenshots fail on macOS because Cmd chords are left to the native menu (#2311) (#2335)
+- **changes**: Discard during a rebase drops the user's change from the branch (#2293) (#2338)
+- **github**: Closing the marked issues in bulk asks for no confirmation (#2314) (#2340)
+- **app**: Drafts in a tab are lost when you switch to another tab (#2298) (#2329)
+- **mcp**: A waiting tool call blocks every other request and cannot be cancelled (#2303) (#2343)
+- **menu**: A Cmd shortcut for Toggle Project Files, Changes or Checks does nothing on macOS (#2312) (#2333)
+- **ci**: The release PR's merged tree is never built before the merge (#2302) (#2336)
+- **layout**: Below about 1000 px the window overflows, the project panel is cut off and status bar texts overlap (#2309) (#2341)
+- **github**: Escape in the GitHub tab discards the edits of an issue (#2313) (#2347)
+- **changes**: The Changes base is origin/release/next even when the pull request targets main (#2317) (#2346)
+- **onboarding**: The Tools step says "missing" for a tool that is installed but not signed in (#2310) (#2330)
+- **release**: Release.yml has no timeouts, a hung job blocks later releases and leaves a tag without a release (#2300) (#2337)
+- **terminal**: On Windows and Linux app shortcuts do nothing while a terminal has the focus (#2306) (#2349)
+- **app**: The webview runs without a content security policy and markdown loads remote images (#2305) (#2344)
+- **server**: A second server on another socket path takes over the hosts and the first drops its terminals (#2295) (#2348)
+- **app**: The webview runs without a content security policy and markdown loads remote images (#2305) (#2352)
+- **mcp**: Wait_any and wait_agent on a terminal without an agent status return gone at once (#2304) (#2350)
+- **tabs**: Alt+Arrow moves the pane focus in a split tab instead of the cursor by word (#2307) (#2353)
+- **server**: Lock order cycle between awake, inner and subscribers can deadlock the server (#2297) (#2354)
+- **commit-message**: Generate commit message fails on Windows with a harness installed through npm (#2318) (#2351)
+
+
+### Features
+- **sandbox**: Sandbox checks carry their fix command as a separate field (#2276) (#2339)
+- **sandbox**: Sandbox > Setup as numbered steps with copyable fix commands (#2324) (#2345)
+
+
 ## [0.77.0] — 2026-12-19
 
 ### Bug Fixes
@@ -20,6 +50,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **guide**: Sandboxed agents on Windows through WSL (#2178) (#2271)
+- Update CHANGELOG.md for v0.77.0 [skip ci]
 
 
 ### Features
