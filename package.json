@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.76.0",
   "description": "Desktop GUI to coordinate AI coding agent sessions",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "ng": "ng",

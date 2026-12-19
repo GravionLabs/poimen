@@ -72,7 +72,7 @@ export default defineConfig({
             { text: "Changelog", link: `${REPO_URL}/blob/main/CHANGELOG.md` },
             { text: "GitHub", link: REPO_URL },
           ],
-          footer: "Released under the MIT license.",
+          footer: "Released under the MIT or Apache-2.0 license.",
         }),
         // A link that leads nowhere fails the build. Not checked: the home page keeps its trailing
         // slash, which the check forbids with `trailingSlash: "never"`.
