@@ -32,6 +32,8 @@ pub struct Check {
     pub id: String,
     pub status: Status,
     pub detail: String,
+    /// The command that fixes it, one per line.
+    pub fix: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +50,7 @@ impl Report {
     pub fn to_json(&self) -> Value {
         json!({"checks": self.checks.iter().map(|c| json!({
             "id": c.id, "status": c.status.word(), "detail": c.detail,
+            "fix": c.fix,
         })).collect::<Vec<_>>()})
     }
 
@@ -60,6 +63,10 @@ impl Report {
                 c.id,
                 c.detail
             ));
+            // Under the detail column, without a prefix, so a line can be copied as it is.
+            for line in c.fix.iter().flat_map(|f| f.lines()) {
+                out.push_str(&format!("{:23}{line}\n", ""));
+            }
         }
         out
     }
@@ -172,6 +179,7 @@ fn check(id: &str, status: Status, detail: impl Into<String>) -> Check {
         id: id.into(),
         status,
         detail: detail.into(),
+        fix: None,
     }
 }
 

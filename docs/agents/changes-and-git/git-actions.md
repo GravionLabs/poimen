@@ -8,6 +8,7 @@ Read before you touch stage, discard, commit, push, a merge or rebase in progres
 - Push is never forced and is refused on `main`, `release/*`, a detached HEAD and during an operation.
   Commit is allowed on any branch.
 - Discard cannot be undone (untracked files are deleted), so it asks first.
+  During an operation it is refused for tracked files: `HEAD` is one side of it, so a restore drops the other side and Continue then loses the commit.
 
 ## Operations and conflicts
 

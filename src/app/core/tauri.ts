@@ -12,6 +12,9 @@ export type Unlisten = () => void;
 /** The only place that talks to the Tauri backend: its commands and its events. */
 @Injectable({ providedIn: "root" })
 export class TauriBridge {
+  /** A native menu exists and carries the Cmd accelerators on macOS. */
+  readonly nativeMenu: boolean = true;
+
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     return invoke<T>(command, args);
   }

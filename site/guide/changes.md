@@ -63,7 +63,7 @@ In the **Uncommitted** scope the file list has the sections **Conflicts**, **Sta
 3. Press **Commit**.
 4. Press **Push**. Push is never forced and is refused on `main`, `release/*` and a detached `HEAD`; a branch without an upstream is pushed with `-u origin`.
 
-**Discard** on a file asks first, names the file and cannot be undone. During a merge, rebase, cherry-pick or revert a banner names it with **Abort** and **Continue**; a conflicted file opens in a conflict view, and **Resolve with agent** asks the agent of the directory to resolve it.
+**Discard** on a file asks first, names the file and cannot be undone. It is not available for tracked files during a merge, rebase, cherry-pick or revert, because it would drop one side of the operation: resolve the file or abort. Untracked files can still be discarded. During such an operation a banner names it with **Abort** and **Continue**; a conflicted file opens in a conflict view, and **Resolve with agent** asks the agent of the directory to resolve it.
 
 When the branch is pushed and has no open pull request, **Create pull request...** opens a dialog with base, title, description and a **Draft** checkbox. **Draft with agent** fills title and description from the commits and the diff. Create runs `gh pr create`, never pushes, and opens the pull request in the [GitHub](/guide/github) tab. An error of `gh` stays in the dialog with everything you typed.
 

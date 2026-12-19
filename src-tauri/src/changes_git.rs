@@ -44,16 +44,35 @@ fn stage_in(top: &str, paths: &[String], stage: bool) -> Result<(), String> {
     run_bytes(top, &args).map(|_| ())
 }
 
+/// Whether `path` is in `HEAD` and whether it is in the index.
+fn tracked_in(top: &str, path: &str) -> Result<(bool, bool), String> {
+    let in_head = run_bytes(top, &["cat-file", "-e", &format!("HEAD:{path}")]).is_ok();
+    let in_index =
+        !run_bytes(top, &["--literal-pathspecs", "ls-files", "-z", "--", path])?.is_empty();
+    Ok((in_head, in_index))
+}
+
 /// Throws away the changes of the files: tracked files go back to `HEAD` (index and worktree), a
 /// file new to the index is removed from it and the worktree, an untracked file is deleted.
+/// During a merge, rebase, cherry-pick or revert only untracked files: `HEAD` is one side of the
+/// operation there, so restoring from it would drop the other one.
 fn discard_in(top: &str, paths: &[String]) -> Result<(), String> {
     for p in paths {
         check_path(p)?;
     }
+    if let Some(op) = crate::changes_op::detect(top) {
+        // All paths before the first change: a refused call discards nothing.
+        for p in paths {
+            if tracked_in(top, p)? != (false, false) {
+                return Err(format!(
+                    "Refused: a {} is in progress, resolve the file or abort the {0} first",
+                    op.kind.label()
+                ));
+            }
+        }
+    }
     for p in paths {
-        let in_head = run_bytes(top, &["cat-file", "-e", &format!("HEAD:{p}")]).is_ok();
-        let in_index =
-            !run_bytes(top, &["--literal-pathspecs", "ls-files", "-z", "--", p])?.is_empty();
+        let (in_head, in_index) = tracked_in(top, p)?;
         let args: Vec<&str> = if in_head {
             vec![
                 "--literal-pathspecs",

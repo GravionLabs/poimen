@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,9 @@ const PROMPT_WAIT: Duration = Duration::from_secs(10);
 
 /// The environment variable that names the agent-events run of a terminal.
 pub const RUN_ENV: &str = "AGENT_EVENTS_RUN";
+
+/// How often a wait that can be cancelled looks at its cancel flag.
+pub const CANCEL_TICK: Duration = Duration::from_millis(50);
 
 /// The words of the prompt that name a session when the caller gives no title.
 const TITLE_WORDS: usize = 6;
@@ -307,9 +311,25 @@ pub fn watch_agent(
     terminal: &str,
     deadline: Option<Instant>,
     is_final: impl Fn(AgentStatus) -> bool,
+    on_status: impl FnMut(AgentStatus),
+) -> Result<Option<Watched>, ClientError> {
+    let never = AtomicBool::new(false);
+    watch_agent_until(client, terminal, deadline, &never, is_final, on_status)
+}
+
+/// [`watch_agent`] that another thread ends early by setting `cancel`: the wait then returns
+/// within [`CANCEL_TICK`], as at its deadline.
+pub fn watch_agent_until(
+    client: &Client,
+    terminal: &str,
+    deadline: Option<Instant>,
+    cancel: &AtomicBool,
+    is_final: impl Fn(AgentStatus) -> bool,
     mut on_status: impl FnMut(AgentStatus),
 ) -> Result<Option<Watched>, ClientError> {
     let stream = client.subscribe()?;
+    // Ends the subscription, and with it the reader thread, however the wait returns.
+    let _subscription = stream.close_on_drop();
     let Some(t) = client
         .list_terminals(None)?
         .into_iter()
@@ -336,8 +356,7 @@ pub fn watch_agent(
         last.timed_out = true;
         return Ok(Some(last));
     }
-    // The stream blocks in a thread of its own so the wait can end at the deadline; the thread
-    // ends at the next event after that (or when the process does).
+    // The stream blocks in a thread of its own so the wait can end at the deadline.
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for event in stream {
@@ -347,16 +366,23 @@ pub fn watch_agent(
         }
     });
     loop {
-        let event = match deadline {
-            Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
-            None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
-        };
-        let event = match event {
+        if cancel.load(Ordering::Relaxed) {
+            last.timed_out = true;
+            return Ok(Some(last));
+        }
+        let slice = deadline.map_or(CANCEL_TICK, |at| {
+            at.saturating_duration_since(Instant::now())
+                .min(CANCEL_TICK)
+        });
+        let event = match rx.recv_timeout(slice) {
             Ok(Ok(event)) => event,
             Ok(Err(e)) => return Err(e),
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                last.timed_out = true;
-                return Ok(Some(last));
+                if deadline.is_some_and(|at| at <= Instant::now()) {
+                    last.timed_out = true;
+                    return Ok(Some(last));
+                }
+                continue;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return Err(ClientError::Protocol("the event stream ended".into()));

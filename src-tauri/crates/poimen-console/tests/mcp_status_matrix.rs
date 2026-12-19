@@ -5,6 +5,9 @@
 //! hook reports go through the real Claude Code hook. Unix-only.
 #![cfg(unix)]
 
+#[path = "support/serve_answered.rs"]
+mod serve_answered;
+use serve_answered::serve_answered;
 #[path = "../../../test-support/server_dir.rs"]
 mod server_dir;
 use server_dir::ServerDir;
@@ -17,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::Client;
 use poimen_client::protocol::{AgentStatus, Event, Terminal, TerminalCreate, TerminalStatus};
-use poimen_console::mcp::{self, Env};
+use poimen_console::mcp::Env;
 use poimen_core::transcripts::{project_dir_name, projects_root};
 use poimen_server::hook::{HookEnv, Outcome};
 use poimen_server::{Config, PtyHost, Server};
@@ -230,13 +233,7 @@ impl Fixture {
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": name, "arguments": args}});
         let mut out = Vec::new();
-        mcp::serve_with(
-            &self.client,
-            &env,
-            Cursor::new(format!("{msg}\n")),
-            &mut out,
-        )
-        .unwrap();
+        serve_answered(&self.client, &env, format!("{msg}\n"), &mut out);
         let line = String::from_utf8(out).unwrap();
         serde_json::from_str::<Value>(line.lines().next().unwrap()).unwrap()["result"].clone()
     }
