@@ -120,8 +120,9 @@ fn a_cmd_shim_gets_a_multi_line_prompt_on_stdin() {
         Duration::from_secs(30),
     )
     .unwrap();
+    // `more` ends its output with an empty line.
     assert_eq!(
-        out.lines().collect::<Vec<_>>(),
+        out.trim_end().lines().collect::<Vec<_>>(),
         ["first line", "second line"]
     );
 }
