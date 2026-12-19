@@ -1,6 +1,7 @@
 //! The GitHub triggers of bots (#1843, ADR 0036) with a fake `gh`: no test calls the network.
 
 use std::io;
+use std::path::Path;
 use std::sync::Mutex;
 
 use poimen_core::github::{Output, Runner};
@@ -23,6 +24,8 @@ const POLL: u64 = 5 * MINUTE;
 enum Failure {
     Missing,
     Stderr(&'static str),
+    /// The answer of `--include` and what `gh` says to it.
+    Response(&'static str, &'static str),
 }
 
 type Hook = Box<dyn FnOnce() + Send>;
@@ -46,6 +49,15 @@ pub(super) struct FakeGh {
 impl FakeGh {
     pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
+    }
+
+    /// The calls after the first `skip`, each with an `If-None-Match`.
+    pub(super) fn conditional_since(&self, skip: usize) -> Vec<String> {
+        let calls = self.calls().split_off(skip);
+        for call in &calls {
+            assert!(call.contains("-H If-None-Match: "), "unconditional: {call}");
+        }
+        calls
     }
 
     fn run(&self, run: Value) {
@@ -86,6 +98,9 @@ impl Runner for Gh {
         match *self.0.failure.lock().unwrap() {
             Some(Failure::Missing) => return Err(io::ErrorKind::NotFound.into()),
             Some(Failure::Stderr(text)) => return Ok(output(1, String::new(), text)),
+            Some(Failure::Response(answer, text)) => {
+                return Ok(output(1, answer.to_owned(), text));
+            }
             None => {}
         }
         let broken = *self.0.broken.lock().unwrap();
@@ -94,12 +109,21 @@ impl Runner for Gh {
         }
         let runs = "repos/o/r/actions/runs?status=failure&exclude_pull_requests=true&per_page=100";
         let events = "repos/o/r/issues/events?per_page=100&page=";
-        let body = match args {
-            [api, path] if api == "api" && path == runs => {
+        let (sent, path) = match args {
+            [api, include, path] if api == "api" && include == "--include" => (None, path),
+            [api, include, flag, header, path]
+                if api == "api" && include == "--include" && flag == "-H" =>
+            {
+                (header.strip_prefix("If-None-Match: "), path)
+            }
+            other => panic!("an unexpected call of gh: {other:?}"),
+        };
+        let body = match path {
+            path if path == runs => {
                 let runs = self.0.runs.lock().unwrap();
                 json!({"workflow_runs": runs.iter().take(100).collect::<Vec<_>>()})
             }
-            [api, path] if api == "api" && path.starts_with(events) => {
+            path if path.starts_with(events) => {
                 let page: usize = path[events.len()..].parse().unwrap();
                 let events = self.0.events.lock().unwrap();
                 json!(
@@ -110,13 +134,19 @@ impl Runner for Gh {
                         .collect::<Vec<_>>()
                 )
             }
-            [api, path] if api == "api" => match self.0.other(path) {
+            path => match self.0.other(path) {
                 Some(body) => body,
                 None => panic!("an unexpected path of gh: {path}"),
             },
-            other => panic!("an unexpected call of gh: {other:?}"),
         };
-        Ok(output(0, body.to_string(), ""))
+        let body = body.to_string();
+        let etag = format!("W/\"{}\"", sha256_hex(&body));
+        if sent == Some(etag.as_str()) {
+            let answer = format!("HTTP/2.0 304 Not Modified\r\nEtag: {etag}\r\n\r\n");
+            return Ok(output(1, answer, "gh: HTTP 304"));
+        }
+        let answer = format!("HTTP/2.0 200 OK\r\nEtag: {etag}\r\n\r\n{body}");
+        Ok(output(0, answer, ""))
     }
 
     fn now(&self) -> Duration {
@@ -440,6 +470,13 @@ fn a_failing_gh_is_the_reason_gives_one_alert_and_doubles_the_wait() {
             Failure::Stderr("gh: API rate limit exceeded (HTTP 403)"),
             "the rate limit of GitHub is reached",
         ),
+        (
+            Failure::Response(
+                "HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\n\r\n{}",
+                "gh: Forbidden (HTTP 403)",
+            ),
+            "the rate limit of GitHub is reached",
+        ),
     ] {
         let d = Dirs::new();
         let path = d.bot(CI_BOT, json!({}));
@@ -659,4 +696,56 @@ fn a_failure_that_enters_a_full_page_is_not_new() {
     d.gh.runs.lock().unwrap().remove(0);
     env.poll(NINE + POLL);
     assert!(d.inbox().is_empty() && env.bot().last.is_none());
+}
+
+/// Whether a file below `dir` has `text`.
+fn written(dir: &Path, text: &str) -> bool {
+    std::fs::read_dir(dir).unwrap().flatten().any(|entry| {
+        let path = entry.path();
+        match entry.file_type().unwrap() {
+            t if t.is_dir() => written(&path, text),
+            t if t.is_file() => {
+                String::from_utf8_lossy(&std::fs::read(path).unwrap()).contains(text)
+            }
+            _ => false,
+        }
+    })
+}
+
+#[test]
+fn an_unchanged_poll_is_conditional_and_a_change_after_it_is_found() {
+    let d = Dirs::new();
+    let path = d.bot(BOT, json!({}));
+    d.gh.run(failed(10));
+    d.gh.event(labeled(20, "bot"));
+    let env = polled(&d, &path, BOT);
+    assert!(d.gh.calls().iter().all(|c| !c.contains("If-None-Match")));
+
+    env.poll(NINE + POLL);
+    assert_eq!(d.gh.conditional_since(2).len(), 2);
+    assert!(d.inbox().is_empty() && env.bot().last.is_none());
+
+    d.gh.run(failed(11));
+    env.poll(NINE + 2 * POLL);
+    env.bot_ran(1);
+    d.gh.event(labeled(21, "bot"));
+    env.poll(NINE + 3 * POLL);
+    env.bot_ran(2);
+    assert_eq!(d.inbox(), ["ci_failed-11.json", "issue_labeled-21.json"]);
+    // The answers have the bodies of issues and runs: no file has them.
+    assert!(!written(&d.root, "a long text"));
+}
+
+#[test]
+fn an_unchanged_first_page_of_the_events_reads_no_further_page() {
+    let d = Dirs::new();
+    let path = d.bot(BOT, json!({}));
+    for id in 1..=150 {
+        d.gh.event(labeled(id, "other"));
+    }
+    let env = polled(&d, &path, BOT);
+    env.poll(NINE + POLL);
+    let calls = d.gh.conditional_since(2);
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls.iter().all(|c| !c.ends_with("page=2")), "{calls:?}");
 }

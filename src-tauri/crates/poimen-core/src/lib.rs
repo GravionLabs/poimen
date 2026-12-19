@@ -25,6 +25,7 @@ pub mod gh_aw_runs;
 pub mod gh_aw_schedule;
 pub mod git;
 pub mod github;
+pub mod github_conditional;
 #[cfg(test)]
 mod github_host_tests;
 pub mod github_hosts;
