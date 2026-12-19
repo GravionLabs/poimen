@@ -81,6 +81,12 @@ fn call_reply(line: &Value) -> CallReply {
     }
 }
 
+/// Whether the answer to `call` makes the terminal list be asked again: its question closed, or
+/// its caller gave up waiting (`timeout`) while the machine may have acted on it.
+fn asks_terminals_again(call: &Call, reply: &CallReply) -> bool {
+    call.reply.is_closed() || closes_question(call.method, reply)
+}
+
 /// Whether the answer of `method` says the agent's question is no longer open: the question went
 /// away without a status event (answered at the terminal before the hook's report, or replaced),
 /// so the terminal list is asked again.
@@ -201,7 +207,7 @@ impl MachineConn {
         };
         if let Some(call) = self.calls.remove(id) {
             let reply = call_reply(line);
-            if closes_question(call.method, &reply) {
+            if asks_terminals_again(&call, &reply) {
                 self.lists.invalidate("terminal.list");
             }
             let _ = call.reply.send(reply);
@@ -262,11 +268,18 @@ impl Conn for MachineConn {
     }
 
     async fn call(&mut self, call: Call) -> Result<(), LinkError> {
-        let id = self
-            .requests
-            .send_request(call.method, call.params.clone())
-            .await?;
-        self.calls.insert(id, call);
+        let Call {
+            method,
+            params,
+            reply,
+        } = call;
+        let id = self.requests.send_request(method, params).await?;
+        let sent = Call {
+            method,
+            params: Value::Null,
+            reply,
+        };
+        self.calls.insert(id, sent);
         Ok(())
     }
 

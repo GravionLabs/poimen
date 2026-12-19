@@ -129,3 +129,17 @@ fn a_blocked_status_asks_the_terminal_list_for_its_question() {
     ));
     assert!(!needs_question("terminal.renamed", &blocked));
 }
+
+#[test]
+fn the_late_answer_of_a_call_whose_caller_gave_up_asks_the_terminal_list_again() {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let call = Call {
+        method: "agent.prompt",
+        params: Value::Null,
+        reply,
+    };
+    let sent = Ok(json!({ "sent": true }));
+    assert!(!asks_terminals_again(&call, &sent));
+    drop(answer);
+    assert!(asks_terminals_again(&call, &sent));
+}

@@ -275,7 +275,10 @@ async fn prompt(calls: &mpsc::UnboundedSender<Call>) -> crate::machine_conn::Cal
             reply,
         })
         .unwrap();
-    answer.await.unwrap()
+    tokio::time::timeout(Duration::from_secs(5), answer)
+        .await
+        .expect("the call got no answer: the loop never took it")
+        .unwrap()
 }
 
 #[tokio::test(start_paused = true)]

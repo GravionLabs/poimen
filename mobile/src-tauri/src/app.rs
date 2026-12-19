@@ -31,6 +31,10 @@ pub struct MachineView {
     pub relay_url: String,
     pub last_seen: Option<u64>,
     pub status: Status,
+    /// How many connections to the machine opened in this run, `0` before the first: what the
+    /// views learned on one connection (a refused approval) ends with it, also on a reconnect
+    /// they never saw a status of.
+    pub connection: u64,
 }
 
 /// A list or an event of one machine, for the views.
@@ -66,6 +70,8 @@ pub struct App {
     keys: Arc<dyn DeviceKeyStore>,
     book: Mutex<MachineBook>,
     statuses: Mutex<HashMap<String, Status>>,
+    /// The connections each machine opened in this run; outlives a replaced loop.
+    connections: Mutex<HashMap<String, u64>>,
     /// When each machine last answered in this run; the book keeps it only once a minute.
     seen: Mutex<HashMap<String, u64>>,
     replays: Mutex<HashMap<String, Replay>>,
@@ -105,6 +111,7 @@ impl App {
             keys,
             book: Mutex::new(MachineBook::load(book_path)),
             statuses: Mutex::default(),
+            connections: Mutex::default(),
             seen: Mutex::default(),
             replays: Mutex::default(),
             offers: Mutex::default(),
@@ -129,6 +136,7 @@ impl App {
     /// The paired machines with the state of their connection.
     pub fn machines(&self) -> Vec<MachineView> {
         let statuses = lock(&self.statuses);
+        let connections = lock(&self.connections);
         let seen = lock(&self.seen);
         lock(&self.book)
             .machines()
@@ -142,6 +150,7 @@ impl App {
                     .get(&m.machine_id)
                     .cloned()
                     .unwrap_or(Status::Connecting),
+                connection: connections.get(&m.machine_id).copied().unwrap_or(0),
             })
             .collect()
     }
@@ -254,9 +263,10 @@ impl App {
                 "connection_ended",
                 "the connection ended before the machine answered",
             )),
+            // The request may have reached the machine: its late answer is thrown away.
             Err(_) => Err(CallError::new(
                 "timeout",
-                "the machine did not answer in time",
+                "the machine did not answer in time; the request may have reached it",
             )),
         }
     }
@@ -277,6 +287,9 @@ impl App {
                 let Some(app) = app.upgrade() else { return };
                 match report {
                     Report::Status(status) => {
+                        if matches!(status, Status::Connected { .. }) {
+                            *lock(&app.connections).entry(reported.clone()).or_default() += 1;
+                        }
                         lock(&app.statuses).insert(reported.clone(), status);
                         (app.changed)();
                     }

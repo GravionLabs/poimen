@@ -116,6 +116,18 @@ describe("AgentActions", () => {
 
   it("offers no permission choices of a machine that refused approvals until it reconnects", async () => {
     const t = setup({ status: "blocked", question: PERMISSION });
+    const fleet = TestBed.inject(Fleet);
+    const studio = (connection: number): Machine[] => [
+      {
+        machineId: "studio",
+        name: "studio",
+        relayUrl: "",
+        lastSeen: null,
+        status: { state: "connected", version: "1" },
+        connection,
+      },
+    ];
+    fleet.connections(studio(1));
     expect(t.choices()).toEqual(["allow once", "deny"]);
     t.bridge.agentAnswer.mockRejectedValueOnce(NOT_ALLOWED);
     click(t.el, ".choice");
@@ -130,18 +142,54 @@ describe("AgentActions", () => {
     t.show({ status: "blocked", question: COLOR });
     expect(t.choices()).toEqual(["Red", "Blue"]);
 
-    // The connection ended and came back: the machine is asked again.
-    const fleet = TestBed.inject(Fleet);
-    const studio = (status: Machine["status"]): Machine[] => [
-      { machineId: "studio", name: "studio", relayUrl: "", lastSeen: null, status },
-    ];
-    fleet.connections(studio({ state: "connected", version: "1" }));
+    // A fresh list of the same connection keeps the refusal; the next connection is asked again.
+    fleet.connections(studio(1));
     t.show({ status: "blocked", question: { ...PERMISSION, id: "q-5" } });
     expect(t.choices()).toEqual([]);
-    fleet.connections(studio({ state: "connecting" }));
-    fleet.connections(studio({ state: "connected", version: "1" }));
+    fleet.connections(studio(2));
     t.show({ status: "blocked", question: { ...PERMISSION, id: "q-6" } });
     expect(t.choices()).toEqual(["allow once", "deny"]);
+  });
+
+  it("hides an answered question until the list brings the next one", async () => {
+    const t = setup({ status: "blocked", question: COLOR });
+    click(t.el, ".choice");
+    await t.settle();
+    expect(t.feedback()).toBe("Answered: Red");
+    // The status event after the answer keeps the old question until the terminal list arrives.
+    t.show({ status: "blocked", question: COLOR });
+    expect(t.choices()).toEqual([]);
+    t.show({ status: "blocked", question: { ...COLOR, id: "q-3" } });
+    expect(t.choices()).toEqual(["Red", "Blue"]);
+  });
+
+  it("drops the feedback once the agent's state moved on", async () => {
+    const t = setup({ status: "blocked", question: COLOR });
+    t.bridge.agentAnswer.mockResolvedValueOnce({ answered: false, refused: "stale" });
+    click(t.el, ".choice");
+    await t.settle();
+    expect(t.feedback()).toContain("Refreshing…");
+    t.show({ status: "blocked", question: { ...COLOR, id: "q-3" } });
+    expect(t.feedback()).toBeUndefined();
+
+    click(t.el, ".choice");
+    await t.settle();
+    expect(t.feedback()).toBe("Answered: Red");
+    t.show({ status: "done" });
+    expect(t.feedback()).toBeUndefined();
+  });
+
+  it("sends one answer for a double tap", async () => {
+    const t = setup({ status: "blocked", question: COLOR });
+    let resolve: (result: AnswerResult) => void = () => undefined;
+    t.bridge.agentAnswer.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    const actions = t.fixture.componentInstance;
+    const first = actions.answer(COLOR, "Red");
+    await actions.answer(COLOR, "Blue");
+    resolve({ answered: true });
+    await first;
+    expect(t.bridge.agentAnswer).toHaveBeenCalledTimes(1);
+    expect(t.bridge.agentAnswer).toHaveBeenCalledWith("studio", "t1", "q-1", "Red");
   });
 
   it("hides the prompt field while the agent works or is blocked", () => {

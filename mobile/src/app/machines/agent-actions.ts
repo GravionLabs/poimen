@@ -4,7 +4,12 @@ import { Bridge, CallError } from "../bridge";
 import { Fleet } from "./fleet";
 import { Agent, Question, Terminal } from "./machine-model";
 
-type Feedback = { severity: "success" | "warn" | "error"; text: string };
+/** A result to show, with the agent's state it is about (`stateKey`). */
+type Feedback = { severity: "success" | "warn" | "error"; text: string; about: string };
+
+/** The agent's status and open question: feedback about one is stale once it changed. */
+const stateKey = (agent: Agent | undefined): string =>
+  `${agent?.status ?? "none"}/${agent?.question?.id ?? ""}`;
 
 /** Why the server took no prompt (`PromptRefusal`), in words. */
 const PROMPT_REFUSED: Record<string, string> = {
@@ -88,10 +93,16 @@ export class AgentActions {
   }
 
   protected readonly agent = computed<Agent | undefined>(() => this.current()?.agent);
-  /** The question whose answer was refused as stale, hidden until the list brings the next. */
-  private readonly staleId = signal<string | null>(null);
+  /** The question answered or refused as stale: the status event after an answer still carries
+   * it, so it stays hidden until the list brings the next. */
+  private readonly closedId = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly feedback = signal<Feedback | null>(null);
+  private readonly result = signal<Feedback | null>(null);
+  /** The last result while the agent's state it is about holds. */
+  protected readonly feedback = computed(() => {
+    const result = this.result();
+    return result && result.about === stateKey(this.agent()) ? result : null;
+  });
   protected readonly text = signal("");
 
   /** The question the phone may answer: open, not known stale, and no permission request of a
@@ -99,7 +110,7 @@ export class AgentActions {
   protected readonly offered = computed<Question | null>(() => {
     const agent = this.agent();
     const question = agent?.status === "blocked" ? agent.question : undefined;
-    if (!question || question.id === this.staleId()) return null;
+    if (!question || question.id === this.closedId()) return null;
     if (question.kind === "permission" && this.fleet.approvalsOff(this.machine())) return null;
     return question;
   });
@@ -119,7 +130,7 @@ export class AgentActions {
     // Only a choice the question offers is ever sent.
     if (!terminal || this.busy() || !question.choices.includes(choice)) return;
     this.busy.set(true);
-    this.feedback.set(null);
+    const show = this.reporter();
     try {
       const result = await this.bridge.agentAnswer(
         this.machine(),
@@ -128,20 +139,29 @@ export class AgentActions {
         choice,
       );
       if (result.answered) {
-        this.feedback.set({ severity: "success", text: `Answered: ${choice}` });
+        this.closedId.set(question.id);
+        show("success", `Answered: ${choice}`);
       } else {
-        if (result.refused === "stale") this.staleId.set(question.id);
+        if (result.refused === "stale") this.closedId.set(question.id);
         const refused = result.refused ?? "";
-        this.feedback.set({ severity: "warn", text: ANSWER_REFUSED[refused] ?? refused });
+        show("warn", ANSWER_REFUSED[refused] ?? refused);
       }
     } catch (error) {
       if (question.kind === "permission" && code(error) === "not_allowed") {
         this.fleet.refuseApprovals(this.machine());
       }
-      this.feedback.set({ severity: "error", text: reason(error) });
+      show("error", reason(error));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Clears the last result and shows the next one about the agent's state as it is now, when
+   * the call starts: a change while it runs makes the result stale at once. */
+  private reporter(): (severity: Feedback["severity"], text: string) => void {
+    this.result.set(null);
+    const about = stateKey(this.agent());
+    return (severity, text) => this.result.set({ severity, text, about });
   }
 
   async send(event?: Event): Promise<void> {
@@ -150,19 +170,19 @@ export class AgentActions {
     const text = this.text();
     if (!terminal || this.busy() || !this.promptable() || text.trim() === "") return;
     this.busy.set(true);
-    this.feedback.set(null);
+    const show = this.reporter();
     try {
       const result = await this.bridge.agentPrompt(this.machine(), terminal.id, text);
       if (result.sent) {
         this.text.set("");
-        this.feedback.set({ severity: "success", text: "Sent." });
+        show("success", "Sent.");
       } else {
         const refused = result.refused ?? "";
-        this.feedback.set({ severity: "warn", text: PROMPT_REFUSED[refused] ?? refused });
+        show("warn", PROMPT_REFUSED[refused] ?? refused);
       }
     } catch (error) {
       // The server's reason verbatim: a command, control characters, an empty prompt.
-      this.feedback.set({ severity: "error", text: reason(error) });
+      show("error", reason(error));
     } finally {
       this.busy.set(false);
     }

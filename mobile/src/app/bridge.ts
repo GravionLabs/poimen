@@ -17,6 +17,9 @@ export interface Machine {
   /** Milliseconds since the epoch; `null` before the first session. */
   lastSeen: number | null;
   status: MachineStatus;
+  /** How many connections to the machine opened in this run, `0` before the first; a new one
+   * ends what the views learned on the last, also when no other status of it was seen. */
+  connection: number;
 }
 
 /** A pairing that reached its check code (`app::PairStarted`). */

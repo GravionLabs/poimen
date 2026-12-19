@@ -280,6 +280,7 @@ async fn the_app_pairs_through_the_relay_then_reads_the_machine_and_its_changes(
         }
     );
     assert_eq!(connected.machine_id, offer.machine_id);
+    assert_eq!(connected.connection, 1, "the first connection of this run");
     assert_eq!(connected.relay_url, relay.url());
     assert!(connected.last_seen.is_some());
     let listed = running.client.request("device.list", json!({})).unwrap();

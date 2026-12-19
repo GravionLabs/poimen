@@ -17,6 +17,7 @@ const STUDIO: Machine = {
   relayUrl: "wss://relay.example",
   lastSeen: null,
   status: { state: "connected", version: "0.68.3" },
+  connection: 1,
 };
 
 /** The core's connection to the machines as the views see it: it plays `space.list`,
@@ -116,7 +117,7 @@ describe("App", () => {
     expect(el.querySelector("app-pairing-view")).toBeNull();
   });
 
-  it("asks a machine again for approvals once its connection ended", async () => {
+  it("asks a machine again for approvals on its next connection, though only `connected` was seen", async () => {
     let machines: Machine[] = [STUDIO];
     const { changed, settle } = await setup(() => Promise.resolve(machines));
     const fleet = TestBed.inject(Fleet);
@@ -124,7 +125,8 @@ describe("App", () => {
     changed();
     await settle();
     expect(fleet.approvalsOff(STUDIO.machineId)).toBe(true);
-    machines = [{ ...STUDIO, status: { state: "connecting" } }];
+    // The app was in the background while the core reconnected: every list it reads is connected.
+    machines = [{ ...STUDIO, connection: 2 }];
     changed();
     await settle();
     expect(fleet.approvalsOff(STUDIO.machineId)).toBe(false);

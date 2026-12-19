@@ -17,6 +17,7 @@ const machine = (name: string, status: Machine["status"]): Machine => ({
   relayUrl: "wss://relay.example",
   lastSeen: null,
   status,
+  connection: 1,
 });
 
 describe("MachineList", () => {
