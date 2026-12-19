@@ -17,6 +17,9 @@ export interface Machine {
   /** Milliseconds since the epoch; `null` before the first session. */
   lastSeen: number | null;
   status: MachineStatus;
+  /** How many connections to the machine opened in this run, `0` before the first; a new one
+   * ends what the views learned on the last, also when no other status of it was seen. */
+  connection: number;
 }
 
 /** A pairing that reached its check code (`app::PairStarted`). */
@@ -34,6 +37,25 @@ export type PairOutcome = "confirmed" | "refused";
 export type MachineData =
   | { machineId: string; kind: "answer"; method: string; result: unknown }
   | { machineId: string; kind: "event"; event: string; data: unknown };
+
+/** Why a call to a machine got no result (`machine_conn::CallError`): the machine's error, its
+ * `message` verbatim, or one of the core (`not_connected`, `connection_ended`, `timeout`). */
+export interface CallError {
+  code: string;
+  message: string;
+}
+
+/** The answer of `agent.prompt`: `refused` is `working`, `blocked`, `draft` or `no_agent`. */
+export interface PromptResult {
+  sent: boolean;
+  refused?: string;
+}
+
+/** The answer of `agent.answer`: `refused` is `stale`, `draft` or `no_agent`. */
+export interface AnswerResult {
+  answered: boolean;
+  refused?: string;
+}
 
 /** The only place that talks to the Rust core and the camera. */
 @Injectable({ providedIn: "root" })
@@ -65,6 +87,21 @@ export class Bridge {
   /** Calls `received` with every list and event of a machine; resolves to the stop. */
   onMachineData(received: (data: MachineData) => void): Promise<() => void> {
     return listen<MachineData>("machine-data", (event) => received(event.payload));
+  }
+
+  /** Types `text` as a prompt to the agent of a terminal; rejects with a `CallError`. */
+  agentPrompt(machineId: string, terminalId: string, text: string): Promise<PromptResult> {
+    return invoke<PromptResult>("agent_prompt", { machineId, terminalId, text });
+  }
+
+  /** Answers the open question of an agent with one of its choices; rejects with a `CallError`. */
+  agentAnswer(
+    machineId: string,
+    terminalId: string,
+    questionId: string,
+    choice: string,
+  ): Promise<AnswerResult> {
+    return invoke<AnswerResult>("agent_answer", { machineId, terminalId, questionId, choice });
   }
 
   /** Scans a QR code with the camera; its text. */

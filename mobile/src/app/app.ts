@@ -61,7 +61,9 @@ export class App implements OnInit {
 
   protected async refresh(): Promise<void> {
     try {
-      this.machines.set(await this.bridge.listMachines());
+      const machines = await this.bridge.listMachines();
+      this.machines.set(machines);
+      this.fleet.connections(machines);
       this.loadError.set(null);
     } catch (error) {
       this.loadError.set(String(error));

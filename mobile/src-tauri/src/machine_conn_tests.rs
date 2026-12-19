@@ -71,3 +71,75 @@ fn data_serializes_for_the_views() {
         })
     );
 }
+
+#[test]
+fn a_call_gets_the_result_or_the_machines_error_verbatim() {
+    let answered = json!({ "id": "4", "result": { "sent": true } });
+    assert_eq!(call_reply(&answered), Ok(json!({ "sent": true })));
+    let refused = json!({
+        "id": "5",
+        "error": {
+            "code": "not_allowed",
+            "message": "this device may not answer permission requests (allow_approvals is off)"
+        }
+    });
+    assert_eq!(
+        call_reply(&refused),
+        Err(CallError::new(
+            "not_allowed",
+            "this device may not answer permission requests (allow_approvals is off)"
+        ))
+    );
+}
+
+#[test]
+fn only_a_stale_answer_makes_the_terminal_list_be_asked_again() {
+    let stale = Ok(json!({ "answered": false, "refused": "stale" }));
+    assert!(closes_question("agent.answer", &stale));
+    assert!(!closes_question(
+        "agent.answer",
+        &Ok(json!({ "answered": false, "refused": "draft" }))
+    ));
+    assert!(!closes_question(
+        "agent.answer",
+        &Ok(json!({ "answered": true }))
+    ));
+    assert!(!closes_question("agent.prompt", &stale));
+    assert!(!closes_question(
+        "agent.answer",
+        &Err(CallError::new("not_found", "no terminal t9"))
+    ));
+}
+
+#[test]
+fn a_call_error_serializes_for_the_views() {
+    assert_eq!(
+        serde_json::to_value(CallError::new("timeout", "no answer")).unwrap(),
+        json!({ "code": "timeout", "message": "no answer" })
+    );
+}
+
+#[test]
+fn a_blocked_status_asks_the_terminal_list_for_its_question() {
+    let blocked = json!({ "terminal_id": "t1", "status": "blocked" });
+    assert!(needs_question("agent.status_changed", &blocked));
+    assert!(!needs_question(
+        "agent.status_changed",
+        &json!({ "terminal_id": "t1", "status": "working" })
+    ));
+    assert!(!needs_question("terminal.renamed", &blocked));
+}
+
+#[test]
+fn the_late_answer_of_a_call_whose_caller_gave_up_asks_the_terminal_list_again() {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let call = Call {
+        method: "agent.prompt",
+        params: Value::Null,
+        reply,
+    };
+    let sent = Ok(json!({ "sent": true }));
+    assert!(!asks_terminals_again(&call, &sent));
+    drop(answer);
+    assert!(asks_terminals_again(&call, &sent));
+}
