@@ -416,7 +416,7 @@ pub(crate) struct Shared {
     /// The limit readings per account and where they come from (ADR 0033, #1509).
     limits: limits::Limits,
     /// The sleep inhibitor of `agents.keepAwake` (#987).
-    awake: Mutex<awake::Awake>,
+    awake: awake::KeepAwake,
     /// `agents.silentAfter` in minutes with the time it was read (#898).
     silent_after: Mutex<Option<(Instant, u64)>>,
     /// The last agent status seen per terminal, so a notification goes out once (#1017).
@@ -465,7 +465,8 @@ pub(crate) struct Shared {
 
 impl Shared {
     /// Sends the event to every subscriber, dropping the ones that went away. Called with the
-    /// `inner` lock held, so events arrive in the order the changes happened.
+    /// `inner` lock held, so events arrive in the order the changes happened. Lock order: `awake`,
+    /// `inner`, `subscribers`; `runs` before `subscribers`, which takes neither `awake` nor `inner`.
     fn publish(&self, event: Event) {
         self.notify_event(&event);
         self.finished.observe(&event);
@@ -580,7 +581,6 @@ impl Shared {
         }
     }
 
-    /// Marks a terminal exited when its process ends (unless it was closed meanwhile).
     /// The signals of a terminal's output (#681): OSC 7501 reports, new prompts, RIS. The status
     /// event is published once, and only when the visible status changed.
     pub(crate) fn output_signals(&self, terminal_id: &str, signals: Vec<emulator::Signal>) {
@@ -718,7 +718,7 @@ impl Server {
             state_file: config.state_file,
             scrollback: config.scrollback,
             home: config.home,
-            awake: Mutex::default(),
+            awake: awake::KeepAwake::default(),
             silent_after: Mutex::new(None),
             notified: Mutex::new(Default::default()),
             me: std::sync::OnceLock::new(),
