@@ -195,7 +195,8 @@ fn server_json_is_there_during_every_save() {
         let reader = scope.spawn(|| {
             let mut misses = 0;
             while !done.load(Ordering::SeqCst) {
-                if fs::read(&path).is_err() {
+                // Only a missing file: Windows may refuse a read during the replace for a moment.
+                if fs::read(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
                     misses += 1;
                 }
             }

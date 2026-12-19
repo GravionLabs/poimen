@@ -369,20 +369,38 @@ fn an_event_starts_one_run_also_after_a_restart_and_with_a_clock_that_goes_backw
 fn the_position_is_on_disk_before_the_run_starts() {
     let d = Dirs::new();
     let path = d.bot(CI_BOT, json!({}));
-    // The runner copies the state file it finds at its start.
+    // The server records the run with its terminal id once it has started it. The runner waits
+    // for that save and copies the file it replaced (`server.json.bak`): the last one written
+    // before the start.
     let runner = format!(
-        "#!/bin/sh\ncp '{0}/state/server.json' '{0}/at-start.json'\n",
+        "#!/bin/sh\nstate='{0}/state/server.json'\nn=0\n\
+         until grep -q \"\\\"$POIMEN_TERMINAL_ID\\\"\" \"$state\"; do\n\
+         n=$((n+1)); [ $n -lt 20000 ] || exit 1\ndone\n\
+         cp \"$state.bak\" '{0}/before-start.json'\n",
         d.root.display()
     );
     std::fs::write(d.root.join("runner"), runner).unwrap();
     let env = polled(&d, &path, CI_BOT);
+    let position = |seen: Value| {
+        let text = std::fs::read_to_string(d.root.join("before-start.json")).unwrap();
+        let state: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            state["script_schedules"][0]["github"][0]["position"]["seen"],
+            seen
+        );
+    };
+    // The first run creates the space of the repository, and that saves the position too.
     d.gh.run(failed(11));
     env.poll(NINE + POLL);
-    env.bot_ran(1);
-    let text = std::fs::read_to_string(d.root.join("at-start.json")).unwrap();
-    let state: Value = serde_json::from_str(&text).unwrap();
-    let position = &state["script_schedules"][0]["github"][0]["position"];
-    assert_eq!(position["seen"], json!([11]));
+    let info = env.bot_ran(1);
+    assert_eq!(info.runs[0].outcome, ScheduleOutcome::Ok, "{info:?}");
+    position(json!([11]));
+    // The second one has its space: only the save of the poll is there before it starts.
+    d.gh.run(failed(12));
+    env.poll(NINE + 2 * POLL);
+    let info = env.bot_ran(2);
+    assert_eq!(info.runs[1].outcome, ScheduleOutcome::Ok, "{info:?}");
+    position(json!([11, 12]));
 }
 
 #[test]
