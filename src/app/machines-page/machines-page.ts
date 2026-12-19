@@ -29,7 +29,6 @@ import { SettingsStore } from "../core/settings";
 import { SpacesStore } from "../core/spaces-store";
 import { UiState } from "../core/ui-state";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
-import { SandboxStatusLine } from "./sandbox-status";
 import { ServerInstallDialog } from "./server-install-dialog";
 
 /** The form to add a machine or edit `original`; the errors are the validation of `machines.rs`. */
@@ -101,16 +100,7 @@ export function checkLabel(id: string): string {
  */
 @Component({
   selector: "app-machines-page",
-  imports: [
-    ContextMenu,
-    DialogShell,
-    HxButton,
-    HxTag,
-    HxMessage,
-    MachineForm,
-    SandboxStatusLine,
-    ServerInstallDialog,
-  ],
+  imports: [ContextMenu, DialogShell, HxButton, HxTag, HxMessage, MachineForm, ServerInstallDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./machines-page.html",
   styles: `
@@ -138,19 +128,14 @@ export function checkLabel(id: string): string {
     .name {
       font-weight: 600;
     }
-    .this-computer {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-1) var(--h-space-3);
-      margin: var(--h-space-2) 0;
-    }
     .toolbar {
       margin: var(--h-space-2) 0;
     }
     .actions {
       margin-left: auto;
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: calc(var(--h-space-1) * 1.5);
     }
     .machine {
@@ -162,7 +147,6 @@ export function checkLabel(id: string): string {
     .detail {
       opacity: 0.7;
     }
-    .sandbox,
     .summary,
     .error,
     .checks {

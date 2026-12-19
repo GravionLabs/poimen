@@ -8,21 +8,6 @@
       Add machine
     </button>
   </div>
-  <div class="this-computer">
-    <span class="name">This computer</span>
-    <app-sandbox-status [actions]="false" />
-    <button
-      type="button"
-      hx-button
-      size="small"
-      variant="text"
-      severity="secondary"
-      class="sandbox-setup-link"
-      (click)="ui.selectSettingsPage('sandbox-setup')"
-    >
-      Sandbox setup
-    </button>
-  </div>
   @for (w of warnings(); track $index) {
     <hx-message class="error warning" severity="error" size="small">{{ w }}</hx-message>
   }
@@ -138,9 +123,6 @@
                 {{ copied() === m.name + ":hint" ? "Copied" : "Copy" }}
               </button>
             }
-          }
-          @if (m.state === "connected") {
-            <app-sandbox-status class="sandbox" [machine]="m.name" [actions]="false" />
           }
           @if (machines.running().has(m.name)) {
             <p class="progress" role="status">Checking {{ m.name }}…</p>

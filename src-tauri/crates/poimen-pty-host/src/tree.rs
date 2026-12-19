@@ -165,24 +165,44 @@ mod unix {
 
     #[cfg(target_os = "macos")]
     fn all_pids() -> Vec<u32> {
-        // SAFETY: a null buffer asks for the size; the second call fills a buffer of that size.
-        unsafe {
-            let bytes = libc::proc_listallpids(std::ptr::null_mut(), 0);
-            if bytes <= 0 {
-                return Vec::new();
+        // SAFETY (both calls): `proc_listallpids` returns a number of pids, not of bytes. A null
+        // buffer only asks for that number; else the size argument is the buffer's size in bytes,
+        // and no more than that is written.
+        let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
+        let Ok(count @ 1..) = usize::try_from(count) else {
+            return Vec::new();
+        };
+        // Room for processes started between the two calls.
+        filled(count + 64, |pids| {
+            let size = std::mem::size_of_val(pids) as libc::c_int;
+            // SAFETY: see above.
+            let got = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), size) };
+            usize::try_from(got).unwrap_or(0)
+        })
+        .into_iter()
+        .filter_map(|p| u32::try_from(p).ok())
+        .collect()
+    }
+
+    /// What `fill` writes, given `capacity` slots. A full buffer may have cut the list, so it asks
+    /// again with twice the room, a few times; the last list is kept then, as a part of the
+    /// session is better to end than none.
+    #[cfg(target_os = "macos")]
+    fn filled(
+        mut capacity: usize,
+        mut fill: impl FnMut(&mut [libc::pid_t]) -> usize,
+    ) -> Vec<libc::pid_t> {
+        const TRIES: usize = 4;
+        let mut tried = 1;
+        loop {
+            let mut pids = vec![0; capacity];
+            let got = fill(&mut pids);
+            if got < capacity || tried == TRIES {
+                pids.truncate(got);
+                return pids;
             }
-            // Room for processes started between the two calls.
-            let mut pids =
-                vec![0 as libc::pid_t; bytes as usize / std::mem::size_of::<libc::pid_t>() + 64];
-            let size = (pids.len() * std::mem::size_of::<libc::pid_t>()) as libc::c_int;
-            let got = libc::proc_listallpids(pids.as_mut_ptr().cast(), size);
-            if got <= 0 {
-                return Vec::new();
-            }
-            pids.truncate(got as usize / std::mem::size_of::<libc::pid_t>());
-            pids.into_iter()
-                .filter_map(|p| u32::try_from(p).ok())
-                .collect()
+            tried += 1;
+            capacity *= 2;
         }
     }
 
@@ -212,6 +232,9 @@ mod unix {
     fn is_zombie(_pid: u32) -> bool {
         false
     }
+
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests;
 }
 
 #[cfg(windows)]
