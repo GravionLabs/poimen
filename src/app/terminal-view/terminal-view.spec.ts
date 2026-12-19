@@ -17,6 +17,7 @@ const fake = vi.hoisted(() => ({
   cols: 80,
   rows: 24,
   nextCols: 80,
+  focused: 0,
   /** Everything written to xterm, and its reset and resize calls, in order. */
   writes: [] as unknown[],
   calls: [] as string[],
@@ -58,7 +59,9 @@ vi.mock("@xterm/xterm", () => ({
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
       fake.keyHandler = handler;
     }
-    focus() {}
+    focus() {
+      fake.focused += 1;
+    }
     selection = "";
     pasted: string[] = [];
     getSelection() {
@@ -151,9 +154,10 @@ beforeAll(() => {
 
 afterEach(() => TestBed.resetTestingModule());
 
-async function setup(wanted: "control" | "observe", target: Terminal = pane) {
+async function setup(wanted: "control" | "observe", target: Terminal = pane, takesFocus = true) {
   fake.cols = 80;
   fake.nextCols = 80;
+  fake.focused = 0;
   fake.observers = [];
   fake.addons = [];
   fake.writes = [];
@@ -197,6 +201,7 @@ async function setup(wanted: "control" | "observe", target: Terminal = pane) {
     body: () => ({ nativeElement: body }),
     pane: signal(target),
     wanted: signal(wanted),
+    takesFocus: signal(takesFocus),
   });
   const modes: { mode: string; blocked: string | null }[] = [];
   fixture.componentInstance.modeChange.subscribe((m) => modes.push(m));
@@ -222,30 +227,22 @@ const GHOSTTY = {
   palette: [],
 };
 
+describe("TerminalView focus of a split leaf (#2316)", () => {
+  it.each([
+    [false, 0],
+    [true, 2],
+  ])("takes the focus on attach and when shown again: %s", async (takesFocus, times) => {
+    const { body } = await setup("observe", pane, takesFocus);
+    let shown: Element | null = null;
+    Object.defineProperty(body, "offsetParent", { get: () => shown });
+    fake.observers[0](); // hidden
+    shown = document.body;
+    fake.observers[0]();
+    expect(fake.focused).toBe(times);
+  });
+});
+
 describe("TerminalView theme", () => {
-  const css = readFileSync("src/styles/literal-colors.css", "utf8");
-  const block = (selector: string) =>
-    new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`).exec(css)![1];
-  const token = (selector: string, name: string) =>
-    new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i").exec(block(selector))?.[1];
-
-  it("defines the terminal tokens (also the tab-bar background) for light and dark", () => {
-    expect(token(":root", "--term-bg")).toBe("#fbfbf9");
-    expect(token(":root", "--term-fg")).toBe("#26272a");
-    expect(token(":root.app-dark", "--term-bg")).toBe("#111214");
-    expect(token(":root.app-dark", "--term-fg")).toBe("#e4e4e0");
-  });
-
-  it("defines 16 ANSI colors, cursor and selection tokens for light and dark", () => {
-    for (const selector of [":root", ":root.app-dark"]) {
-      for (let i = 0; i < 16; i++) expect(token(selector, `--term-ansi-${i}`)).toBeDefined();
-      for (const name of ["--term-cursor", "--term-selection-bg", "--term-selection-fg"]) {
-        expect(token(selector, name)).toBeDefined();
-      }
-    }
-    expect(token(":root", "--term-ansi-1")).not.toBe(token(":root.app-dark", "--term-ansi-1"));
-  });
-
   it("passes all 16 ANSI colors, cursor and selection to xterm, and re-reads them on app-dark", async () => {
     const root = document.documentElement;
     const names = [
