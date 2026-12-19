@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { tauri } from "../core/tauri.mock";
 import { Deliver } from "../deliver/deliver";
-import { SANDBOX_GUIDE } from "../deliver/sandbox-guide";
+import { SANDBOX_GUIDE, SANDBOX_WSL_GUIDE } from "../deliver/sandbox-guide";
 import { eventRows } from "../deliver/run-wire";
 import { choose, shown } from "../../testing/select";
 import { SandboxHostsPage } from "./sandbox-hosts-page";
@@ -70,6 +70,8 @@ describe("Sandbox > Setup", () => {
     expect(host.textContent).toContain("experimental");
     expect(host.textContent).toContain("warning");
     await until(() => expect(host.textContent).toContain("not available on Windows"));
+    host.querySelector<HTMLButtonElement>("button.wsl-guide")!.click();
+    expect(open).toHaveBeenCalledWith(SANDBOX_WSL_GUIDE);
     host.querySelector<HTMLButtonElement>("button.guide")!.click();
     expect(open).toHaveBeenCalledWith(SANDBOX_GUIDE);
   });

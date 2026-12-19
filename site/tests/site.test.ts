@@ -41,6 +41,7 @@ const BUILT = [
   "guide/project-file.html",
   "guide/remote-machines.html",
   "guide/runs.html",
+  "guide/sandbox-wsl.html",
   "guide/sandbox.html",
   "guide/scripts.html",
   "guide/settings.html",

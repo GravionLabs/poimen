@@ -120,7 +120,7 @@ No Node is needed. macOS needs none of the three. `poimen doctor` checks the dep
 
 ## Windows
 
-Windows is not supported in 1.0, and the setting is shown as unavailable there. It follows after 1.0 through WSL2: agents run in a WSL distribution, which poimen treats as a Linux machine. A sandbox on native Windows comes later.
+The sandbox does not run on Windows itself, and **Settings > Sandbox > Setup** says so there. From the Windows app you can sandbox agents in a WSL 2 distribution, which poimen treats as a Linux machine and where the profiles also hide the Windows drives and interop: see [Agent sandbox on Windows through WSL](/guide/sandbox-wsl). A sandbox on native Windows comes later.
 
 ## When something goes wrong
 
