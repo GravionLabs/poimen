@@ -9,10 +9,13 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Instant;
 
+use poimen_core::bounded::output_within;
 use poimen_core::gui_path;
 use poimen_protocol::{MemoryKind, TerminalProcess, TerminalProcesses, TerminalStatus};
 
-use crate::memory::{Cache, Loads, MIN_INTERVAL, Proc, Table, parse_time, read_cpu_seconds, tree};
+use crate::memory::{
+    Cache, Loads, MIN_INTERVAL, Proc, READ_LIMIT, Table, parse_time, read_cpu_seconds, tree,
+};
 use crate::{ApiResult, Shared, lock, not_found};
 
 /// One row of the `ps` table with its command name.
@@ -124,19 +127,18 @@ pub(crate) fn read_rows() -> Option<HashMap<u32, Row>> {
     Some(rows)
 }
 
-/// Runs `ps` and parses it; `None` when it is missing or fails. For callers without a use for
-/// the CPU time.
+/// Runs `ps` and parses it; `None` when it is missing, fails or takes longer than
+/// [`READ_LIMIT`]. For callers without a use for the CPU time.
 pub(crate) fn ps_rows() -> Option<HashMap<u32, Row>> {
     if cfg!(windows) {
         return None;
     }
-    let out = gui_path::command("ps")
-        .args(["-A", "-o", "pid=,ppid=,rss=,time=,comm="])
-        .output()
-        .ok()?;
-    out.status
+    let mut cmd = gui_path::command("ps");
+    cmd.args(["-A", "-o", "pid=,ppid=,rss=,time=,comm="]);
+    let (status, out) = output_within(cmd, READ_LIMIT)?;
+    status
         .success()
-        .then(|| parse(&String::from_utf8_lossy(&out.stdout)))
+        .then(|| parse(&String::from_utf8_lossy(&out)))
 }
 
 /// Parses `pid ppid rss time comm` lines as [`crate::memory::parse`] does, the command being the
