@@ -27,3 +27,8 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
 - `agent.status_changed` carries no `question`, only `terminal.list` does: the core asks the terminal list again on every `blocked` status, and a view keeps the list's question while the agent stays `blocked`.
 - A device cannot read its own `allow_approvals` (`device.*` is local-only): the phone learns it from the `not_allowed` refusal of a permission answer and forgets it on the next connection (owner decision 2026-12-18).
   The views key it to the core's connection count, not to a status they saw: a webview paused in the background handles the queued changes after the reconnect and reads only `connected`.
+- Notifications come from the Rust core, not the webview: a webview in the background is paused, the core's connections are not.
+  The app counts as hidden from the window's `Suspended` (Android `onPause`, iOS `applicationWillResignActive`) to its `Resumed`, so a permission dialog over the app counts as hidden too.
+- `tauri-plugin-notification` brings a boot receiver that restores scheduled notifications; the app's manifest removes it and `RECEIVE_BOOT_COMPLETED` (`tools:node="remove"`): the app schedules none and starts nothing without the user.
+- The background service is of type `specialUse` (owner decision 2026-12-19): `dataSync` is limited to 6 h a day from Android 15, and Google Play reviews the subtype text of the manifest.
+  Android refuses to start a foreground service from the background, so the core starts it at app start, when the activity is in front, or from the settings switch.

@@ -59,6 +59,17 @@ export interface AnswerResult {
   refused?: string;
 }
 
+/** Whether the phone may notify: `prompt` until the user decided, `unsupported` off a phone. */
+export type NotificationPermission = "granted" | "denied" | "prompt" | "unsupported";
+
+/** The phone's own settings (`SettingsView` of `lib.rs`). */
+export interface PhoneSettings {
+  /** Android: the connections stay open in a foreground service while the app is hidden. */
+  stayConnected: boolean;
+  /** Whether this platform can stay connected in the background. */
+  canStayConnected: boolean;
+}
+
 /** The only place that talks to the Rust core and the camera. */
 @Injectable({ providedIn: "root" })
 export class Bridge {
@@ -104,6 +115,21 @@ export class Bridge {
     choice: string,
   ): Promise<AnswerResult> {
     return invoke<AnswerResult>("agent_answer", { machineId, terminalId, questionId, choice });
+  }
+
+  /** The phone's settings. */
+  settings(): Promise<PhoneSettings> {
+    return invoke<PhoneSettings>("get_settings");
+  }
+
+  /** Starts or stops staying connected in the background; rejects with the reason as a string. */
+  setStayConnected(on: boolean): Promise<PhoneSettings> {
+    return invoke<PhoneSettings>("set_stay_connected", { on });
+  }
+
+  /** Whether the phone may notify; with `ask`, the user is asked when it was not decided yet. */
+  notificationPermission(ask: boolean): Promise<NotificationPermission> {
+    return invoke<NotificationPermission>("notification_permission", { ask });
   }
 
   /** Scans a QR code with the camera; its text. */

@@ -1,0 +1,48 @@
+<section class="settings" aria-labelledby="settings-title">
+  <h1 id="settings-title">Settings</h1>
+  <h2>Notifications</h2>
+  @switch (permission()) { @case ("granted") {
+  <p class="permission">
+    The phone notifies when an agent waits or is done, while the app runs and holds its connection.
+  </p>
+  } @case ("prompt") {
+  <p class="permission">
+    Allow notifications to hear when an agent waits or is done, while the app runs and holds its
+    connection.
+  </p>
+  <div>
+    <button hx-button type="button" class="allow" (click)="allow()">Allow notifications</button>
+  </div>
+  } @case ("denied") {
+  <hx-message severity="warn" class="permission">
+    Notifications are off for poimen in the phone's settings.
+  </hx-message>
+  } }
+  <p class="hint closed-app">
+    With the app closed, nothing reaches the phone. To hear of an agent then, set
+    <code>notify.blocked</code> and <code>notify.done</code> of poimen-server on the machine: they
+    run a command or post to a URL when an agent waits or is done.
+  </p>
+  @if (settings(); as current) { @if (current.canStayConnected) {
+  <hx-field
+    label="Stay connected in the background"
+    hint="Keeps an ongoing notification and uses more battery. Ends when you close the app."
+  >
+    <input
+      hx-switch
+      type="checkbox"
+      class="stay-connected"
+      [checked]="current.stayConnected"
+      [disabled]="saving()"
+      (change)="setStayConnected($event)"
+    />
+  </hx-field>
+  } } @if (error(); as message) {
+  <hx-message severity="error" class="error">{{ message }}</hx-message>
+  }
+  <div class="actions">
+    <button hx-button type="button" variant="text" severity="secondary" (click)="closed.emit()">
+      Back
+    </button>
+  </div>
+</section>

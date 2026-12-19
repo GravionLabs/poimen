@@ -3,7 +3,7 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./app";
-import { Bridge, Machine, MachineData } from "./bridge";
+import { Bridge, Machine, MachineData, NotificationPermission } from "./bridge";
 import { Fleet } from "./machines/fleet";
 
 beforeAll(() => {
@@ -66,7 +66,11 @@ const shell = (id: string, spaceId: string, agent?: unknown) => ({
   ...(agent ? { agent } : {}),
 });
 
-async function setup(list: () => Promise<Machine[]>, connection = new FakeConnection()) {
+async function setup(
+  list: () => Promise<Machine[]>,
+  connection = new FakeConnection(),
+  permission: NotificationPermission = "granted",
+) {
   let changed: () => void = () => undefined;
   const bridge = {
     listMachines: vi.fn(list),
@@ -76,6 +80,10 @@ async function setup(list: () => Promise<Machine[]>, connection = new FakeConnec
     }),
     onMachineData: vi.fn((received: (data: MachineData) => void) => connection.listen(received)),
     machineData: vi.fn(() => Promise.resolve(connection.sentBefore.splice(0))),
+    notificationPermission: vi.fn((ask: boolean) =>
+      Promise.resolve<NotificationPermission>(ask ? "granted" : permission),
+    ),
+    settings: vi.fn(() => Promise.resolve({ stayConnected: false, canStayConnected: false })),
   };
   TestBed.configureTestingModule({ providers: [{ provide: Bridge, useValue: bridge }] });
   const fixture = TestBed.createComponent(App);
@@ -115,6 +123,66 @@ describe("App", () => {
     cancel.click();
     await settle();
     expect(el.querySelector("app-pairing-view")).toBeNull();
+  });
+
+  it("asks to notify once a machine is paired, and not when the pairing is left", async () => {
+    const machines: Machine[] = [STUDIO];
+    const { el, bridge, settle } = await setup(
+      () => Promise.resolve([...machines]),
+      new FakeConnection(),
+      "prompt",
+    );
+    expect(el.querySelector(".notify-hint")?.textContent).toContain("Allow notifications");
+    const button = (text: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === text,
+      )!;
+    button("Pair with a machine").click();
+    await settle();
+    button("Cancel").click();
+    await settle();
+    expect(bridge.notificationPermission).not.toHaveBeenCalledWith(true);
+
+    button("Pair with a machine").click();
+    await settle();
+    machines.push({ ...STUDIO, machineId: "laptop", name: "Laptop" });
+    button("Cancel").click();
+    await settle();
+    expect(bridge.notificationPermission).toHaveBeenCalledWith(true);
+    expect(el.querySelector(".notify-hint")).toBeNull();
+  });
+
+  it("asks to notify from the hint on the list", async () => {
+    const { el, bridge, settle } = await setup(
+      () => Promise.resolve([STUDIO]),
+      new FakeConnection(),
+      "prompt",
+    );
+    el.querySelector<HTMLButtonElement>(".allow")!.click();
+    await settle();
+    expect(bridge.notificationPermission).toHaveBeenCalledWith(true);
+    expect(el.querySelector(".notify-hint")).toBeNull();
+  });
+
+  it("shows no hint to notify without a machine, or once decided", async () => {
+    const none = await setup(() => Promise.resolve([]), new FakeConnection(), "prompt");
+    expect(none.el.querySelector(".notify-hint")).toBeNull();
+    TestBed.resetTestingModule();
+    const denied = await setup(() => Promise.resolve([STUDIO]), new FakeConnection(), "denied");
+    expect(denied.el.querySelector(".notify-hint")).toBeNull();
+  });
+
+  it("opens the settings and comes back to the list", async () => {
+    const { el, settle } = await setup(() => Promise.resolve([STUDIO]));
+    el.querySelector<HTMLButtonElement>(".open-settings")!.click();
+    await settle();
+    expect(el.querySelector("app-settings-view")).not.toBeNull();
+    [...el.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent?.trim() === "Back")!
+      .click();
+    await settle();
+    expect(el.querySelector("app-settings-view")).toBeNull();
+    expect(el.querySelector(".machine")).not.toBeNull();
   });
 
   it("asks a machine again for approvals on its next connection, though only `connected` was seen", async () => {
