@@ -38,6 +38,10 @@ serde_json = "1"
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
 
+# The device key in the iOS Keychain (`keystore/ios.rs`); the binding compiles on Apple targets.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+security-framework = "3"
+
 [dev-dependencies]
 # The integration test pairs with a real server through an in-process relay (`tests/through_relay.rs`).
 poimen-server = { path = "../../src-tauri/crates/poimen-server" }
@@ -46,6 +50,8 @@ poimen-protocol = { path = "../../src-tauri/crates/poimen-protocol" }
 poimen-pty-host = { path = "../../src-tauri/crates/poimen-pty-host" }
 poimen-core = { path = "../../src-tauri/crates/poimen-core" }
 tempfile = "3"
+# The mock runtime: the webview's call to the device key plugin is refused (`keystore/android.rs`).
+tauri = { version = "2", features = ["test"] }
 # The mocked clock of the backoff and heartbeat tests.
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "time", "sync", "test-util"] }
 

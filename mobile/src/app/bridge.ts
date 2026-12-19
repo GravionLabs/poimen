@@ -7,7 +7,9 @@ import { Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-sca
 export type MachineStatus =
   | { state: "connecting" }
   | { state: "connected"; version: string }
-  | { state: "waiting"; error: string; retryInMs: number };
+  | { state: "waiting"; error: string; retryInMs: number }
+  /** The device key it was paired with is lost: no connection until the user pairs again. */
+  | { state: "pairAgain" };
 
 /** A paired machine (`app::MachineView`). */
 export interface Machine {

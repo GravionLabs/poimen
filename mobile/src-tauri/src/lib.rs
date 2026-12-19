@@ -17,7 +17,6 @@ use serde_json::Value;
 use tauri::{Emitter, Manager, State};
 
 use crate::app::{App, MachineData, MachineView, PairOutcome, PairStarted};
-use crate::keystore::MemoryKeyStore;
 use crate::link::Timing;
 use crate::machine_conn::CallError;
 
@@ -80,6 +79,7 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    let builder = keystore::with_platform_plugin(builder);
     builder
         .setup(|tauri_app| {
             let data = tauri_app.path().app_data_dir()?;
@@ -87,8 +87,7 @@ pub fn run() {
             let data_handle = handle.clone();
             let app = App::new(
                 &data.join("machines.json"),
-                // The key store of the platform replaces it with #2267.
-                Arc::new(MemoryKeyStore::default()),
+                keystore::platform(),
                 Timing::default(),
                 move || {
                     let _ = handle.emit(MACHINES_CHANGED, ());
@@ -98,11 +97,7 @@ pub fn run() {
                 },
             );
             tauri_app.manage(app.clone());
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = app.start() {
-                    eprintln!("poimen: the device key could not be made: {e}");
-                }
-            });
+            tauri::async_runtime::spawn(async move { app.start().await });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

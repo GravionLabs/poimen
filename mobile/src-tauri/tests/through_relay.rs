@@ -372,7 +372,7 @@ async fn the_app_pairs_through_the_relay_then_reads_the_machine_and_its_changes(
 
     // A new loop dials again: the next connection gets the next number, so the views forget
     // what they learned on the first one (a refused approval).
-    app.start().unwrap();
+    app.start().await;
     let again = wait_for_machine(&mut changes, &app, |m| m.connection >= 2).await;
     assert_eq!(again.connection, 2, "the second connection of this run");
     assert!(matches!(again.status, Status::Connected { .. }));
