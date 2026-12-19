@@ -17,7 +17,12 @@ hx-status-item {
   flex: none;
 }
 
-/* Only a notice, of any length, gives up width once the levels are used up (#2309). */
+/* Only a notice, of any length, gives up width once the levels are used up (#2309). The notices
+   are in the start group: the end group keeps its width, or a long notice would squeeze it too. */
+:host ::ng-deep .hx-status-end {
+  flex: none;
+}
+
 hx-status-item:is(.notice, .server-notice) {
   flex: 0 1 auto;
   min-width: 0;

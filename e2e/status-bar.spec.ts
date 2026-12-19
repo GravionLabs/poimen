@@ -1,7 +1,7 @@
 // The status bar popovers (#1168): the bar must not clip them on the block axis.
 import { expect, test, type Page } from "@playwright/test";
 import { startup } from "./fake-base";
-import { expectNoFailures, openFake } from "./support";
+import { expectNoFailures, openFake, strayItems } from "./support";
 
 test.describe("status bar", () => {
   test("the connection dot stands apart from its label (#1698)", async ({ page }) => {
@@ -18,6 +18,53 @@ test.describe("status bar", () => {
       return range.getBoundingClientRect().left - dot.right;
     });
     expect(gap).toBeGreaterThanOrEqual(4);
+    expect(errors()).toEqual([]);
+  });
+
+  // A notice has any length: it gives up width, after every level of the bar is used up (#2309).
+  test("a long notice ellipsizes in a 720px window and no item overlaps", async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 480 });
+    const version = `9.9.9-${"nightly.".repeat(20)}1`;
+    const errors = await openFake(page, {
+      ...startup(),
+      ensure_backend: { state: "outdated", running: version, bundled: "10.0.0" },
+      auto_restart_server: { state: "held" },
+    });
+    const bar = page.locator("app-status-bar hx-status-bar");
+    const text = bar.getByTestId("server-notice").locator(".hx-status-control");
+    await expect(text).toContainText(version);
+
+    // The last level: the versions lose the product name.
+    await expect(bar.locator(".app-version")).toHaveText("app 0.0.0");
+    await expect
+      .poll(() => text.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeGreaterThan(0);
+    await expect(text).toHaveCSS("text-overflow", "ellipsis");
+    await expect.poll(() => text.evaluate((el) => el.clientWidth)).toBeGreaterThan(0);
+    await expect.poll(() => strayItems(bar)).toBe(0);
+
+    // A wider window that is still too narrow for the whole notice: the bar knows the notice's
+    // full width, so it does not try the level below (the versions would flip there and back).
+    await bar.locator(".app-version").evaluate((el) => {
+      const seen = window as unknown as { __versionWrites: number };
+      seen.__versionWrites = 0;
+      new MutationObserver((records) => (seen.__versionWrites += records.length)).observe(el, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    const narrow = await text.evaluate((el) => el.clientWidth);
+    await page.setViewportSize({ width: 800, height: 480 });
+    await expect.poll(() => text.evaluate((el) => el.clientWidth)).toBeGreaterThan(narrow);
+    // Two frames: the size observer of the bar and the render it may cause are done.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    expect(
+      await page.evaluate(() => (window as unknown as { __versionWrites: number }).__versionWrites),
+    ).toBe(0);
+    await expectNoFailures(page);
     expect(errors()).toEqual([]);
   });
 

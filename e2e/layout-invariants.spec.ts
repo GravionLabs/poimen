@@ -12,6 +12,7 @@ import {
   openDemo,
   openPane,
   ready,
+  strayItems,
   terminalShows,
 } from "./support";
 
@@ -207,19 +208,7 @@ test("the page fits the window from the minimum size up and gives the layout bac
     // The bar settles one density level per render.
     const bar = page.locator("app-status-bar hx-status-bar");
     await expect.poll(() => gapProblems(bar.locator(".hx-status-group"), 0)).toEqual([]);
-    await expect
-      .poll(() =>
-        bar.locator("hx-status-item").evaluateAll((items) => {
-          const boxes = items
-            .map((item) => item.getBoundingClientRect())
-            .filter((b) => b.width > 0)
-            .sort((a, b) => a.left - b.left);
-          return boxes.filter(
-            (b, i) => b.right > window.innerWidth || (i > 0 && b.left < boxes[i - 1].right),
-          ).length;
-        }),
-      )
-      .toBe(0);
+    await expect.poll(() => strayItems(bar)).toBe(0);
   }
 
   await page.setViewportSize({ width: 720, height: 480 });
