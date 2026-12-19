@@ -299,6 +299,22 @@ describe("pull request detail pane", () => {
     expect(tauri.calls("github_pull_detail")).toEqual([]);
   });
 
+  it("opens the remote image of a body in the browser, other hosts' links still not", async () => {
+    const shot = "https://images.example.com/shot.png";
+    const body = `![shot](${shot})\n\n[elsewhere](https://images.example.com/page)`;
+    const fixture = await render(() => ({ ...DETAIL, body }));
+    const el = fixture.nativeElement as HTMLElement;
+    q(el, 'tr.row[data-key="o/n#1"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    for (const link of el.querySelectorAll<HTMLElement>("[data-testid=detail-body] a")) {
+      link.click();
+    }
+
+    expect(opener.openUrl.mock.calls).toEqual([[shot]]);
+  });
+
   it("overlays the list under 1100 px through its stylesheet", () => {
     const css = readFileSync("src/app/github/detail-pane.css", "utf8");
     expect(css).toMatch(/@media \(max-width: 1099\.98px\)[\s\S]*position: absolute/);
