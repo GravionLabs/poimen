@@ -69,10 +69,12 @@ describe("sections", () => {
 
 describe("Changes file list sections", () => {
   let current: ChangedFile[];
+  let operation: ChangeList["operation"];
 
   beforeEach(() => {
     tauri.reset();
     current = FILES;
+    operation = null;
   });
   afterEach(() => TestBed.resetTestingModule());
 
@@ -90,6 +92,7 @@ describe("Changes file list sections", () => {
       scope: args?.["scope"] as "base" | "uncommitted",
       from: "abc",
       files: current,
+      operation,
     }));
     tauri.answer("changes_file", () => ({ state: "binary" }));
     TestBed.configureTestingModule({
@@ -205,6 +208,25 @@ describe("Changes file list sections", () => {
     root(f).querySelector<HTMLElement>(".confirm-discard")!.click();
     await settle(f);
     expect(tauri.calls("changes_discard")).toEqual([{ dir: "/repo", paths: ["m2.ts"] }]);
+  });
+
+  it("offers Discard only for untracked files while a rebase is in progress", async () => {
+    operation = { kind: "rebase", step: 1, total: 2, conflicts: true };
+    current = [...FILES, file("new.ts", { status: "untracked" })];
+    const f = await render();
+    const discard = (path: string) => row(f, path).querySelector<HTMLButtonElement>(".discard")!;
+    for (const path of ["c.ts", "s2.ts", "m2.ts"]) expect(discard(path).disabled).toBe(true);
+    expect(discard("new.ts").disabled).toBe(false);
+
+    // Picked with a tracked file: only the untracked one is discarded.
+    row(f, "m3.ts").click();
+    shiftClick(row(f, "new.ts"));
+    f.detectChanges();
+    discard("new.ts").click();
+    f.detectChanges();
+    root(f).querySelector<HTMLElement>(".confirm-discard")!.click();
+    await settle(f);
+    expect(tauri.calls("changes_discard")).toEqual([{ dir: "/repo", paths: ["new.ts"] }]);
   });
 
   it("Shift-click picks a range, the actions apply to it and Escape clears it", async () => {

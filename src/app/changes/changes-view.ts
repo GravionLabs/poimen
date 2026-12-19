@@ -581,8 +581,16 @@ export class ChangesView {
     void this.changes.abortOperation();
   }
 
+  /** Why Discard is off for the file (the backend refuses it too); empty when it is offered. */
+  protected discardBlocked(file: ChangedFile): string {
+    const op = this.changes.operation();
+    if (!op || file.status === "untracked") return "";
+    const name = operationName(op);
+    return `A ${name} is in progress, resolve the file or abort the ${name} first`;
+  }
+
   protected askDiscard(file: ChangedFile): void {
-    this.discarding.set(this.changes.targets(file));
+    this.discarding.set(this.changes.targets(file).filter((f) => !this.discardBlocked(f)));
   }
 
   protected confirmDiscard(): void {
