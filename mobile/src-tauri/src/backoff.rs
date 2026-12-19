@@ -65,10 +65,13 @@ impl Heartbeat {
         }
     }
 
-    /// Something arrived from the other end.
-    pub fn heard(&mut self, now: Instant) {
-        self.last_heard = now;
-        self.last_ping = None;
+    /// Something arrived from the other end at `at`; an earlier time than the last one changes
+    /// nothing, so a connection that reports its quietest part does not ping on every line.
+    pub fn heard(&mut self, at: Instant) {
+        if at > self.last_heard {
+            self.last_heard = at;
+            self.last_ping = None;
+        }
     }
 
     /// When [`Heartbeat::tick`] has something to do next.

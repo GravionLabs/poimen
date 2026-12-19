@@ -10,9 +10,9 @@
       {{ lastSeen(machine.lastSeen) }} · retry in {{ retry(machine.status.retryInMs) }} s
     </p>
     <p class="detail error">{{ machine.status.error }}</p>
-    @if (snapshotOf(machine.machineId).spaces) {
+    } @if (machine.status.state !== "connected" && snapshotOf(machine.machineId).spaces) {
     <p class="detail stale">Its state when it was last seen:</p>
-    } } @if (machine.status.state !== "waiting" || snapshotOf(machine.machineId).spaces) {
+    } @if (machine.status.state !== "waiting" || snapshotOf(machine.machineId).spaces) {
     <app-machine-spaces [snapshot]="snapshotOf(machine.machineId)" />
     }
   </li>

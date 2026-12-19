@@ -4,6 +4,7 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Machine } from "../bridge";
 import { MachineList, statusLabel } from "./machine-list";
+import { Snapshot } from "./machine-model";
 
 beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -62,5 +63,26 @@ describe("MachineList", () => {
     expect(rows[2].querySelector(".seen")?.textContent).toContain("Never reached");
     // Nothing known of it: no spaces, and no endless loading.
     expect(rows[2].querySelector("app-machine-spaces")).toBeNull();
+  });
+
+  it("marks the last known spaces as stale while the machine is redialed, not once connected", () => {
+    const fixture = TestBed.createComponent(MachineList);
+    const known: Snapshot = { spaces: [{ id: "s1", name: "api" }], terminals: [] };
+    fixture.componentRef.setInput("snapshots", new Map([["studio", known]]));
+    const stale = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(".machine .stale")?.textContent;
+
+    fixture.componentRef.setInput("machines", [machine("studio", { state: "connecting" })]);
+    fixture.detectChanges();
+    expect(stale()).toBe("Its state when it was last seen:");
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector("app-machine-spaces")?.textContent,
+    ).toContain("api");
+
+    fixture.componentRef.setInput("machines", [
+      machine("studio", { state: "connected", version: "0.68.3" }),
+    ]);
+    fixture.detectChanges();
+    expect(stale()).toBeUndefined();
   });
 });

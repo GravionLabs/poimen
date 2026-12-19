@@ -28,21 +28,24 @@ fn space_and_tab_events_make_the_space_list_stale_terminal_events_the_terminal_l
 }
 
 #[test]
-fn a_list_made_stale_in_flight_is_asked_again_once_after_its_answer() {
+fn a_list_made_stale_in_flight_is_made_due_once_after_its_answer() {
     let mut lists = Lists::default();
     lists.sent("2".into(), "space.list");
-    // Three events while it is in flight: none is sent now.
-    assert!(!lists.invalidate("space.list"));
-    assert!(!lists.invalidate("space.list"));
-    assert!(!lists.invalidate("space.list"));
-    // Another list is not in flight: asked at once.
-    assert!(lists.invalidate("terminal.list"));
-    assert_eq!(lists.answered("2"), Some(("space.list", true)));
+    // Three events while it is in flight: none makes it due now.
+    lists.invalidate("space.list");
+    lists.invalidate("space.list");
+    lists.invalidate("space.list");
+    // Another list is not in flight: due at once, and only once.
+    lists.invalidate("terminal.list");
+    lists.invalidate("terminal.list");
+    assert_eq!(lists.take_due(), ["terminal.list"]);
+    assert_eq!(lists.answered("2"), Some("space.list"));
+    assert_eq!(lists.take_due(), ["space.list"]);
     lists.sent("5".into(), "space.list");
-    assert_eq!(lists.answered("5"), Some(("space.list", false)));
+    assert_eq!(lists.answered("5"), Some("space.list"));
+    assert!(lists.take_due().is_empty());
     // A ping's answer is no list.
     assert_eq!(lists.answered("3"), None);
-    assert!(lists.invalidate("space.list"));
 }
 
 #[test]

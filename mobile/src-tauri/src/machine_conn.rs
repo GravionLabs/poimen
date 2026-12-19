@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use crate::link::{Conn, Link, ServerInfo, open};
 use crate::machines::PairedMachine;
@@ -39,13 +39,15 @@ pub fn stale_list(event: &str) -> Option<&'static str> {
     }
 }
 
-/// The list requests in flight. A list made stale while one is in flight is asked again once it
-/// is answered, so a change between the server's answer and its arrival is never lost, and a
-/// burst of events asks each list at most twice.
+/// The list requests in flight and those due. A list made stale while one is in flight is asked
+/// again once it is answered, so a change between the server's answer and its arrival is never
+/// lost, and a burst of events asks each list at most twice. What is due is sent by
+/// [`MachineConn::flush`], never while a line is read: reading stays cancel-safe.
 #[derive(Debug, Default)]
 pub struct Lists {
     in_flight: HashMap<String, &'static str>,
     stale: HashSet<&'static str>,
+    due: Vec<&'static str>,
 }
 
 impl Lists {
@@ -53,21 +55,28 @@ impl Lists {
         self.in_flight.insert(id, method);
     }
 
-    /// Whether `method` is to be asked now: `false` when one is in flight, which is then asked
-    /// again after its answer.
-    pub fn invalidate(&mut self, method: &'static str) -> bool {
+    /// `method` is to be asked: due now, or again after the answer of the one in flight.
+    pub fn invalidate(&mut self, method: &'static str) {
         if self.in_flight.values().any(|m| *m == method) {
             self.stale.insert(method);
-            false
-        } else {
-            true
+        } else if !self.due.contains(&method) {
+            self.due.push(method);
         }
     }
 
-    /// The list of the answer `id`, and whether it is to be asked again; `None` for another answer.
-    pub fn answered(&mut self, id: &str) -> Option<(&'static str, bool)> {
+    /// The list of the answer `id`, made due again when it went stale in flight; `None` for
+    /// another answer.
+    pub fn answered(&mut self, id: &str) -> Option<&'static str> {
         let method = self.in_flight.remove(id)?;
-        Some((method, self.stale.remove(method)))
+        if self.stale.remove(method) {
+            self.invalidate(method);
+        }
+        Some(method)
+    }
+
+    /// The lists to ask now, in the order they became due.
+    pub fn take_due(&mut self) -> Vec<&'static str> {
+        std::mem::take(&mut self.due)
     }
 }
 
@@ -107,30 +116,22 @@ impl MachineConn {
             lists: Lists::default(),
         };
         for method in LISTS {
-            conn.ask(method).await?;
+            conn.lists.invalidate(method);
         }
+        conn.flush().await?;
         Ok((conn, info))
     }
 
-    async fn ask(&mut self, method: &'static str) -> Result<(), LinkError> {
-        let id = self.requests.send_request(method, json!({})).await?;
-        self.lists.sent(id, method);
-        Ok(())
-    }
-
-    async fn answer(&mut self, line: Value) -> Result<Option<Data>, LinkError> {
+    fn answer(&mut self, line: &Value) -> Result<Option<Data>, LinkError> {
         let Some(id) = line["id"].as_str() else {
             return Ok(None);
         };
-        let Some((method, again)) = self.lists.answered(id) else {
+        let Some(method) = self.lists.answered(id) else {
             // The answer of a heartbeat ping.
             return Ok(None);
         };
         if line.get("error").is_some_and(|e| !e.is_null()) {
-            return Err(refused(&line));
-        }
-        if again {
-            self.ask(method).await?;
+            return Err(refused(line));
         }
         Ok(Some(Data::Answer {
             method: method.to_string(),
@@ -138,16 +139,14 @@ impl MachineConn {
         }))
     }
 
-    async fn event(&mut self, line: Value) -> Result<Option<Data>, LinkError> {
+    fn event(&mut self, line: &Value) -> Result<Option<Data>, LinkError> {
         let Some(event) = line["event"].as_str() else {
             // The last line of a revoked device: why the events end.
-            return Err(refused(&line));
+            return Err(refused(line));
         };
         match stale_list(event) {
             Some(method) => {
-                if self.lists.invalidate(method) {
-                    self.ask(method).await?;
-                }
+                self.lists.invalidate(method);
                 Ok(None)
             }
             None => Ok(Some(Data::Event {
@@ -159,24 +158,34 @@ impl MachineConn {
 }
 
 impl Conn for MachineConn {
+    /// Awaits nothing but the reads, which keep a line that arrived half in their buffer: a
+    /// `select!` that drops this future loses nothing.
     async fn heard(&mut self) -> Result<Option<Data>, LinkError> {
         tokio::select! {
-            line = self.requests.next_line() => {
-                let line = line?;
-                self.answer(line).await
-            }
-            line = self.events.next_line() => {
-                let line = line?;
-                self.event(line).await
-            }
+            line = self.requests.next_line() => self.answer(&line?),
+            line = self.events.next_line() => self.event(&line?),
         }
     }
 
+    async fn flush(&mut self) -> Result<(), LinkError> {
+        for method in self.lists.take_due() {
+            let id = self.requests.send_request(method, json!({})).await?;
+            self.lists.sent(id, method);
+        }
+        Ok(())
+    }
+
+    /// A `ping` request on the one session, a WebSocket ping on the subscribed one, which reads
+    /// no request: each session then hears something back while its path holds.
     async fn ping(&mut self) -> Result<(), LinkError> {
-        self.requests
-            .send_request("ping", json!({}))
-            .await
-            .map(|_| ())
+        self.requests.send_request("ping", json!({})).await?;
+        self.events.send_ping().await
+    }
+
+    /// The quieter session counts: an events session that went half-open while the other one
+    /// answers is noticed too.
+    fn last_heard(&self) -> Instant {
+        self.requests.last_heard().min(self.events.last_heard())
     }
 }
 
