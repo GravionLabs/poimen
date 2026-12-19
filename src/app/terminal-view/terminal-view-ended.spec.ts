@@ -11,7 +11,7 @@ import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { TerminalStreamService } from "../core/terminal-stream";
 
-const fake = vi.hoisted(() => ({ selection: "", wheelHandlers: 0 }));
+const fake = vi.hoisted(() => ({ selection: "", wheelHandlers: 0, focus: vi.fn() }));
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
@@ -28,7 +28,7 @@ vi.mock("@xterm/xterm", () => ({
       fake.wheelHandlers += 1;
     }
     attachCustomKeyEventHandler() {}
-    focus() {}
+    focus = fake.focus;
     getSelection() {
       return fake.selection;
     }
@@ -154,6 +154,29 @@ describe("TerminalView of an ended terminal (#1233)", () => {
     fixture.detectChanges();
     expect(menu.defaultPrevented).toBe(true);
     expect(fixture.nativeElement.querySelector("app-context-menu")).not.toBeNull();
+  });
+});
+
+describe("TerminalView focus when its process exits (#2316)", () => {
+  it("leaves the focus on an element outside the view", async () => {
+    const { send } = await setup();
+    const outside = document.body.appendChild(document.createElement("input"));
+    outside.focus();
+    fake.focus.mockClear();
+    await send(ended);
+    expect(fake.focus).not.toHaveBeenCalled();
+    outside.remove();
+  });
+
+  it("keeps the focus when it is inside the view", async () => {
+    const { send, fixture } = await setup();
+    const host = document.body.appendChild(fixture.nativeElement as HTMLElement);
+    const inside = host.appendChild(document.createElement("input"));
+    inside.focus();
+    fake.focus.mockClear();
+    await send(ended);
+    expect(fake.focus).toHaveBeenCalledOnce();
+    host.remove();
   });
 });
 

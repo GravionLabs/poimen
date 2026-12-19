@@ -6,6 +6,10 @@
 use std::ops::Deref;
 use std::path::Path;
 
+/// [`ServerDir`](server_dir::ServerDir), for the unit tests that run a server.
+#[path = "../../../test-support/server_dir.rs"]
+pub(crate) mod server_dir;
+
 pub(crate) struct TestDir(tempfile::TempDir);
 
 impl TestDir {

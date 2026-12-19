@@ -38,6 +38,70 @@ describe("resolveDownloads", () => {
   });
 });
 
+// The asset names of the real release v0.76.2, in API order (CLI, server, relay and srt packages and signatures included).
+const RELEASE_V0_76_2 = [
+  "latest.json",
+  "poimen-0.76.2-1.x86_64.rpm",
+  "poimen-0.76.2-1.x86_64.rpm.sig",
+  "poimen-0.76.2-aarch64-apple-darwin.tar.gz",
+  "poimen-0.76.2-aarch64-unknown-linux-musl.tar.gz",
+  "poimen-0.76.2-x86_64-pc-windows-msvc.zip",
+  "poimen-0.76.2-x86_64-unknown-linux-musl.tar.gz",
+  "poimen-cli-0.76.2-1.aarch64.rpm",
+  "poimen-cli-0.76.2-1.x86_64.rpm",
+  "poimen-cli_0.76.2_amd64.deb",
+  "poimen-cli_0.76.2_arm64.deb",
+  "poimen-relay-0.76.2-aarch64-unknown-linux-musl.tar.gz",
+  "poimen-relay-0.76.2-x86_64-unknown-linux-musl.tar.gz",
+  "poimen-server-0.76.2-aarch64-apple-darwin.tar.gz",
+  "poimen-server-0.76.2-aarch64-unknown-linux-musl.tar.gz",
+  "poimen-server-0.76.2-x86_64-unknown-linux-musl.tar.gz",
+  "poimen_0.76.2_aarch64.dmg",
+  "poimen_0.76.2_amd64.AppImage",
+  "poimen_0.76.2_amd64.AppImage.sig",
+  "poimen_0.76.2_amd64.deb",
+  "poimen_0.76.2_amd64.deb.sig",
+  "poimen_0.76.2_x64-setup.exe",
+  "poimen_0.76.2_x64-setup.exe.sig",
+  "poimen_0.76.2_x64_en-US.msi",
+  "poimen_0.76.2_x64_en-US.msi.sig",
+  "poimen_aarch64.app.tar.gz",
+  "poimen_aarch64.app.tar.gz.sig",
+  "sbom.spdx.json",
+  "SHA256SUMS",
+  "srt-linux-arm64.tar.gz",
+  "srt-linux-x64.tar.gz",
+  "srt-macos-arm64.tar.gz",
+  "srt-macos-x64.tar.gz",
+];
+
+describe("resolveDownloads with the assets of a real release", () => {
+  const releaseAssets = (names: string[]): ReleaseAsset[] =>
+    names.map((name) => ({ name, browser_download_url: base + name }));
+  const expected = {
+    linux: [
+      base + "poimen_0.76.2_amd64.AppImage",
+      base + "poimen_0.76.2_amd64.deb",
+      base + "poimen-0.76.2-1.x86_64.rpm",
+    ],
+    macos: [base + "poimen_0.76.2_aarch64.dmg"],
+    windows: [base + "poimen_0.76.2_x64-setup.exe", base + "poimen_0.76.2_x64_en-US.msi"],
+  };
+  const urlsOf = (names: string[]) => ({
+    linux: resolveDownloads(platform("linux"), releaseAssets(names)).map((d) => d.url),
+    macos: resolveDownloads(platform("macos"), releaseAssets(names)).map((d) => d.url),
+    windows: resolveDownloads(platform("windows"), releaseAssets(names)).map((d) => d.url),
+  });
+
+  it("links the app installers in API order, never the CLI, server or relay packages", () => {
+    expect(urlsOf(RELEASE_V0_76_2)).toEqual(expected);
+  });
+
+  it("links the same app installers when the asset order is reversed", () => {
+    expect(urlsOf([...RELEASE_V0_76_2].reverse())).toEqual(expected);
+  });
+});
+
 describe("detectPlatform", () => {
   it.each([
     ["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "windows"],

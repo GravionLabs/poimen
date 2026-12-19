@@ -94,7 +94,7 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 
 The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine.
 
-In the app, **Settings > Sandbox > Setup** shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing and **Update sandbox** when it has another version; it also shows the checks of `poimen doctor` for this computer. The **Machines** page shows the state and links there. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+In the app, **Settings > Sandbox > Setup** shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing and **Update sandbox** when it has another version; it also shows the checks of `poimen doctor` for this computer. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
 
 <Screenshot src="settings-sandbox-dark.png" light="settings-sandbox-light.png" alt="Settings, Sandbox, Setup: the srt state of this computer and of each machine, and the sandbox checks of this computer" caption="Settings > Sandbox > Setup: srt per computer and the checks of this one (demo data)." />
 
