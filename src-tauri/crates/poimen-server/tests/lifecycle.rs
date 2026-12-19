@@ -54,7 +54,7 @@ impl Env {
 }
 
 fn start(dir: &ServerDir, config: &Config) -> Client {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     dir.serve(server);
     Client::new(&config.socket)
 }
@@ -199,14 +199,17 @@ fn a_second_server_on_another_socket_with_the_same_state_is_refused() {
         Ok(_) => panic!("a second server started on the same state"),
     };
     let state_dir = config.state_file.parent().unwrap();
-    assert_eq!(
-        err,
+    // Windows locks the bytes of the lock file, so the holder's socket cannot be read there.
+    let expected = if cfg!(windows) {
+        format!("another poimen-server uses {}", state_dir.display())
+    } else {
         format!(
             "another poimen-server uses {} (on {})",
             state_dir.display(),
             config.socket.display()
         )
-    );
+    };
+    assert_eq!(err, expected);
     let ids: Vec<String> = client
         .list_terminals(None)
         .unwrap()

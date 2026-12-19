@@ -53,7 +53,7 @@ impl Env {
 }
 
 fn start(dir: &ServerDir, config: &Config) -> Client {
-    let server = Server::bind(config.clone()).unwrap();
+    let server = ServerDir::bind_after_restart(config);
     dir.serve(server);
     Client::new(&config.socket)
 }
