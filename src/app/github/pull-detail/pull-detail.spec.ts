@@ -422,6 +422,32 @@ describe("pull request write actions", () => {
     expect(restored.value).toBe("looks good");
   });
 
+  it("Escape keeps the pane and the typed text, in the field and outside it", async () => {
+    const { fixture, el } = await open();
+    q(el, "[data-testid=pr-comment]")!.click();
+    fixture.detectChanges();
+    const field = q(el, "[data-testid=pr-body]") as HTMLTextAreaElement;
+    field.value = "looks good";
+    field.dispatchEvent(new Event("input"));
+    field.focus();
+    const escape = (target: HTMLElement) =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    escape(field);
+    fixture.detectChanges();
+    expect(document.activeElement).not.toBe(field);
+    escape(q(el, "[data-testid=detail-number]")!);
+    fixture.detectChanges();
+    expect((q(el, "[data-testid=pr-body]") as HTMLTextAreaElement).value).toBe("looks good");
+
+    q(el, "[data-testid=pr-cancel]")!.click();
+    fixture.detectChanges();
+    escape(q(el, "[data-testid=detail-number]")!);
+    fixture.detectChanges();
+    expect(q(el, "[data-testid=pull-detail]")).toBeNull();
+  });
+
   it("drops the confirmation and the typed text when another pull request is selected", async () => {
     tauri.answer("github_pr_action", () => null);
     const { fixture, el } = await open();

@@ -5,6 +5,8 @@ Read before you touch the app shell, the split tab, the tab strip or the order o
 - `hx-app-shell` owns the sidebar splitter and only reports changes; the app persists them.
   The activity bar still selects through `UiState`, so the shell's own `activeId` is unused.
   The shell only hides the sidebar slot, so the sidebar view also sits inside an `@if` on the collapsed state.
+- A narrow window gives way through what the app binds to the shell (`core/shell-fit.ts`), never through `UiState`.
+  The bound sidebar width must equal what the shell shows: a splitter push against the narrow limit otherwise leaves the shell's model away from the binding, and a wider window does not restore the saved width.
 - `split-layout` takes decorator `@Input`s for the specs.
   A divider drag sends only the latest ratio per split while a request is in flight.
 - Hidden terminal views stay mounted for a short time, so switching back needs no new attach.

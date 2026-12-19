@@ -8,7 +8,7 @@ const ZOOM_STEP = 1;
 /** Runs an action that only changes the window layout; `false` when `action` is another one. */
 export function runViewAction(
   ui: UiState,
-  views: { toggle(id: string): void },
+  views: { toggle(id: string): void; togglePanel(): void },
   action: ShortcutAction,
 ): boolean {
   const view = commandView(action);
@@ -24,7 +24,7 @@ export function runViewAction(
       ui.togglePanel();
       break;
     case "toggleSpacePanel":
-      ui.spacePanel.toggle();
+      views.togglePanel();
       break;
     case "zoomIn":
       ui.zoomBy(ZOOM_STEP);

@@ -19,7 +19,7 @@ The header shows the **Base** ref and a scope switch:
 
 | Scope | Compares |
 |---|---|
-| **Base** | The working tree with the point where the branch left the base branch (`origin/HEAD`, or `origin/release/next` when it exists). poimen never fetches for this, so [fetch](#fetch-and-pull) first for a current base. |
+| **Base** | The working tree with the point where the branch left its base. With an open pull request that is the base of the pull request (`origin/<base>`, when that ref exists locally). Without one it is `origin/release/next` or `origin/HEAD`, whichever has the fewest commits up to `HEAD` (a tie goes to `release/next`); **Create pull request...** proposes the same branch. Azure DevOps repositories use `origin/release/next` when it exists, else `origin/HEAD`. poimen never fetches for this, so [fetch](#fetch-and-pull) first for a current base. |
 | **Uncommitted** | The working tree with `HEAD`. Only this scope stages, commits and pushes. |
 
 - **Totals and classes.** The header counts added and removed lines and files, and splits the counts into *source*, *tests* and *generated* (a lockfile or a file marked `linguist-generated`). Click a class to list only its files; click it again to show all files.

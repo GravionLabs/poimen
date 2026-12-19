@@ -1,6 +1,12 @@
 @let row = pulls.detailRow();
 @if (row) {
-  <aside class="pane" aria-label="Pull request detail" tabindex="-1" data-testid="pull-detail">
+  <aside
+    #pane
+    class="pane"
+    aria-label="Pull request detail"
+    tabindex="-1"
+    data-testid="pull-detail"
+  >
     <header class="head">
       <div class="title">
         <h2>{{ row.title }}</h2>
@@ -107,6 +113,7 @@
                   data-testid="pr-body"
                   [value]="text()"
                   (input)="text.set($any($event.target).value)"
+                  (keydown.escape)="$event.preventDefault(); pane.focus()"
                 ></textarea>
               </hx-field>
             }

@@ -94,9 +94,11 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 
 The sandbox runs on `srt` ([Anthropic's sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime)). The packages of poimen do not include it. Set it up once per machine.
 
-In the app, **Settings > Sandbox > Setup** shows for this computer and for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, and offers **Set up sandbox** when it is missing and **Update sandbox** when it has another version; it also shows the checks of `poimen doctor` for this computer. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+In the app, **Settings > Sandbox > Setup** lists the steps for this computer, which are the checks of `poimen doctor`: on Linux the [packages](#linux-dependencies), then `srt`, then a test run that needs [user namespaces](#user-namespaces); on macOS only `srt`. A step that is missing shows the command that fixes it, with **Copy**; run it yourself, then choose **Check again**. The `srt` step offers **Set up sandbox** when `srt` is missing and **Update sandbox** when it has another version.
 
-<Screenshot src="settings-sandbox-dark.png" light="settings-sandbox-light.png" alt="Settings, Sandbox, Setup: the srt state of this computer and of each machine, and the sandbox checks of this computer" caption="Settings > Sandbox > Setup: srt per computer and the checks of this one (demo data)." />
+The page also shows for each connected [remote machine](/guide/remote-machines) whether `srt` is set up, with the same two buttons. For a remote machine the app downloads and checks the archive on your computer, shows the commands it is going to run and copies it over SSH after you confirm. The remote machine needs no internet.
+
+<Screenshot src="settings-sandbox-dark.png" light="settings-sandbox-light.png" alt="Settings, Sandbox, Setup: the numbered steps of this computer with a command to copy for the missing package, and the srt state of each remote machine" caption="Settings > Sandbox > Setup: the steps of this computer and srt per remote machine (demo data)." />
 
 In a terminal:
 
@@ -117,6 +119,16 @@ sudo pacman -S bubblewrap socat ripgrep        # Arch
 ```
 
 No Node is needed. macOS needs none of the three. `poimen doctor` checks the dependencies and names the install command for what is missing.
+
+## User namespaces
+
+The last step of **Settings > Sandbox > Setup** (`sandbox-userns` in `poimen doctor`) runs `true` once inside the sandbox, after the dependencies and `srt` are there. It shows whether this system lets the sandbox start at all.
+
+On Linux the sandbox is built with `bubblewrap`, which needs unprivileged user namespaces: they let a program without root set up its own isolated view of the system. A kernel setting or security policy that forbids them makes the test run fail, and a sandboxed agent does not start.
+
+Some distributions restrict them, for example Ubuntu 23.10 and later through AppArmor (`kernel.apparmor_restrict_unprivileged_userns`). Containers and hardened systems may do so too.
+
+poimen does not change this policy and offers no command for it: loosening it affects the security of the whole system. Look up how your distribution allows user namespaces for `bubblewrap`, or ask your administrator, then choose **Check again**.
 
 ## Windows
 

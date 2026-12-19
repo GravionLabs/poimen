@@ -4,7 +4,8 @@
   align-items: flex-start;
   gap: var(--h-space-3);
 }
-ul {
+ul,
+ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -36,4 +37,38 @@ ul {
 }
 .wrap {
   overflow-wrap: anywhere;
+}
+.steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--h-space-2);
+}
+.steps-head h3,
+.summary {
+  margin: 0;
+}
+/* One grid for all steps, so wrapped text never flows under the status. */
+.steps {
+  display: grid;
+  grid-template-columns: max-content max-content max-content minmax(0, 1fr);
+  gap: var(--h-space-2);
+  align-self: stretch;
+}
+.steps li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: var(--h-space-1) var(--h-space-2);
+  align-items: baseline;
+}
+.id {
+  margin-inline-start: var(--h-space-2);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+.extra {
+  grid-column: 3 / -1;
 }

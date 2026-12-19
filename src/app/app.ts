@@ -52,7 +52,8 @@ import { Updater } from "./core/updater";
 import { SIDEBAR_VIEW_IDS, activityItems, githubPageOf, tabOf } from "./core/activity-items";
 import { activeActivityId, isTabView } from "./core/activity-items";
 import { Explorer } from "./explorer/explorer";
-import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, UiState } from "./core/ui-state";
+import { UiState } from "./core/ui-state";
+import { ShellWidth } from "./core/shell-fit";
 import { followAppearance } from "./core/appearance-sync";
 import { runViewAction } from "./core/view-actions";
 import { PanelViews } from "./space-panel/panel-views";
@@ -298,8 +299,7 @@ export class App {
     else if (tab === "settings") this.editor.openSettings();
     else this.ui.selectView(id, SIDEBAR_VIEW_IDS, isTabView(this.editor.activeId()));
   }
-  protected readonly minWidth = SIDEBAR_MIN_WIDTH;
-  protected readonly maxWidth = SIDEBAR_MAX_WIDTH;
+  protected readonly shellWidth = inject(ShellWidth);
 
   protected readonly editor = inject(EditorTabs);
   private readonly hiddenViews = inject(HiddenViews);
@@ -515,8 +515,8 @@ export class App {
   }
 
   /**
-   * Keyboard shortcuts (editable in the settings file). A focused terminal only yields the ones
-   * that use Cmd; the rest of its keys belong to the program in the pane.
+   * Keyboard shortcuts (editable in the settings file). A focused terminal yields only some
+   * (`matchShortcut`); the rest of its keys belong to the program in the pane.
    */
   @HostListener("window:keydown", ["$event"])
   protected onKey(event: KeyboardEvent): void {
@@ -848,7 +848,7 @@ export class App {
 
   /** The shell resized or collapsed the sidebar: persist it through `UiState`. */
   protected onSidebarChange(state: HxSidebarState): void {
-    if (state.width !== this.ui.sidebarWidth()) this.ui.setSidebarWidth(state.width);
+    this.shellWidth.resizeSidebar(state.width);
     if (state.collapsed !== this.ui.sidebarCollapsed()) this.ui.toggleSidebar();
   }
 
