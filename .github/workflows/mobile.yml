@@ -1,0 +1,90 @@
+name: Phone app
+
+# Debug builds of the phone app (mobile/) for the Android emulator and the iOS simulator. No signing, no secret.
+# Advisory: not part of the `ci` check of ci.yml and not a required check, as a path filter would leave a required
+# check pending.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, "release/**"]
+    paths:
+      - "mobile/**"
+      - "src-tauri/crates/poimen-link/**"
+      - "src-tauri/crates/poimen-relay/**"
+      - "src-tauri/Cargo.lock"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/mobile.yml"
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  # Smaller caches and a faster build; a backtrace has no line numbers.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  android:
+    name: android (debug APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # The NDK of mobile/README.md.
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The Gradle of the generated project does not run on a newer JDK.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools platforms;android-36 ndk;${{ env.NDK_VERSION }}
+      - name: Set NDK_HOME
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      # Installs the pinned toolchain of rust-toolchain.toml and adds the target to it.
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          targets: x86_64-linux-android
+          cache-save: ${{ github.event_name != 'pull_request' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri android build --debug --apk --target x86_64 --ci
+        working-directory: mobile
+
+  ios:
+    name: ios (simulator build)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          targets: aarch64-apple-ios-sim
+          cache-save: ${{ github.event_name != 'pull_request' }}
+      - run: pnpm install --frozen-lockfile
+      # The Xcode project (mobile/src-tauri/gen/apple) is not committed: init writes it and installs its tools.
+      - run: pnpm tauri ios init --ci
+        working-directory: mobile
+      - run: pnpm tauri ios build --debug --target aarch64-sim --ci
+        working-directory: mobile

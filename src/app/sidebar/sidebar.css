@@ -4,6 +4,15 @@
   display: flex;
   flex-direction: column;
   background: var(--h-content-background);
+  overflow: hidden;
+}
+
+/* Only the list scrolls: the head, the messages and the filter stay at the top. */
+.list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 

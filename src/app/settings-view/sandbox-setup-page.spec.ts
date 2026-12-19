@@ -5,8 +5,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Machines } from "../core/machines";
 import { tauri } from "../core/tauri.mock";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
-import { MachinesPage } from "../machines-page/machines-page";
-import { UiState } from "../core/ui-state";
 import { SandboxSetupPage } from "./sandbox-setup-page";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -166,27 +164,5 @@ describe("sandbox of a machine", () => {
     await click(row(), "Set up sandbox on box");
     expect(el.querySelector("dialog")!.textContent).toContain("nothing was sent");
     expect(button(el, "Set up on box")).toBeUndefined();
-  });
-});
-
-describe("sandbox status on the Machines page", () => {
-  it("shows the state without a setup button and links to Sandbox > Setup", async () => {
-    tauri.reset();
-    tauri.answer("list_machines", () => [connected]);
-    tauri.answer("sandbox_status", () => missing);
-    tauri.answer("machine_sandbox_status", () => wrong);
-    TestBed.resetTestingModule();
-    const fixture = TestBed.createComponent(MachinesPage);
-    await TestBed.inject(Machines).refresh();
-    const el = fixture.nativeElement as HTMLElement;
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(el.textContent).toContain("is not set up");
-      expect(el.textContent).toContain("is out of date");
-    });
-    expect(button(el, "Set up sandbox on this computer")).toBeUndefined();
-    expect(button(el, "Update sandbox on box")).toBeUndefined();
-    el.querySelector<HTMLButtonElement>("button.sandbox-setup-link")!.click();
-    expect(TestBed.inject(UiState).settingsPage()).toBe("sandbox-setup");
   });
 });

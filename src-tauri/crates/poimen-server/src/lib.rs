@@ -44,6 +44,7 @@ mod memory;
 mod notify;
 pub mod opencode;
 mod outbox;
+mod persist;
 mod ports;
 mod processes;
 mod pty;
@@ -454,6 +455,10 @@ pub(crate) struct Shared {
     ports: Mutex<ports::Cache>,
     /// The sampled history and peaks of the terminals' memory and CPU load (#1609).
     resources: Mutex<resources::Sampler>,
+    /// What `terminal.list` reads processes and ports with; tests set their own.
+    readers: RwLock<Arc<dyn memory::Readers>>,
+    /// The delayed write of `server.json`.
+    later: persist::Later,
     pty_host: PtyHost,
     /// What `repo.ensure` clones with: the real `gh`, or a fake set by tests ([`Server::set_gh`]).
     gh: RwLock<Arc<dyn repos::Gh>>,
@@ -575,27 +580,6 @@ impl Shared {
         let mut h = std::collections::hash_map::RandomState::new().build_hasher();
         h.write_u64(self.next_id.load(Ordering::Relaxed));
         format!("{}-{:016x}", self.new_id(prefix), h.finish())
-    }
-
-    /// Writes `server.json` (spaces, tabs, id counter, running terminals, grants) on every change
-    /// of them (each host's `seq` goes along, not a change of its own); `false`: not written.
-    fn persist(&self, inner: &Inner) -> bool {
-        if self.stopped.load(Ordering::SeqCst) {
-            return false;
-        }
-        let next_id = self.next_id.load(Ordering::Relaxed);
-        let (now, now_ms) = (Instant::now(), now_millis());
-        let terminals = inner
-            .terminals
-            .iter()
-            .filter_map(|t| t.stored(now, now_ms))
-            .collect();
-        let (file, schedules, grants) = (&self.state_file, inner.schedules.stored(), self.grants());
-        let saved = store::save(file, &inner.layout, next_id, terminals, schedules, &grants);
-        if let Err(e) = &saved {
-            self.log("store", &format!("could not save {}: {e}", file.display()));
-        }
-        saved.is_ok()
     }
 
     /// One line in `server.log` and on stderr.
@@ -774,6 +758,8 @@ impl Server {
             processes: Mutex::new(memory::Cache::default()),
             ports: Mutex::default(),
             resources: Mutex::default(),
+            readers: RwLock::new(Arc::new(memory::SystemReaders)),
+            later: persist::Later::default(),
             pty_host: config.pty_host,
             gh: RwLock::new(Arc::new(repos::SystemGh)),
             az: RwLock::new(Arc::new(poimen_core::azure_devops::SystemRunner)),

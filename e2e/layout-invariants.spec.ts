@@ -159,6 +159,28 @@ async function problems(page: Page, view: View): Promise<string[]> {
   return [...new Set(found)];
 }
 
+test.describe("sidebar head at a low window", () => {
+  test.use({ viewport: { width: 1280, height: 520 } });
+
+  test("the head and the filter stay while the list scrolls to its end", async ({ page }) => {
+    const errors = await openDemo(page);
+    await ready(page);
+    const list = page.locator("app-sidebar .list");
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const head = (await page.locator("app-sidebar > .head").boundingBox())!;
+    const filter = (await page.locator("app-sidebar .filter").boundingBox())!;
+
+    await list.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect((await page.locator("app-sidebar > .head").boundingBox())!.y).toBe(head.y);
+    expect((await page.locator("app-sidebar .filter").boundingBox())!.y).toBe(filter.y);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+});
+
 for (const size of SIZES) {
   test.describe(`layout invariants at ${size.width}×${size.height}`, () => {
     test.use({ viewport: size });

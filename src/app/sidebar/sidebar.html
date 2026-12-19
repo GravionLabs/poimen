@@ -83,62 +83,64 @@
     [value]="query()"
     (input)="setQuery($event)"
 /></hx-field>
-@if (machines.machines().length) {
-  <h2 class="local-title">This Mac</h2>
-}
-<!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the focusable treeitems inside handle the keys -->
-<div
-  class="cards"
-  role="tree"
-  aria-label="Spaces"
-  (keydown)="onCardKey($event)"
-  (keydown.f2)="paneEdit.onKey($event)"
-  (focusin)="onCardFocus($event)"
->
-  @for (node of nodes(); track node.key) {
-    @defer (on immediate) {
-      <app-space-card
-        role="none"
-        [node]="node"
-        [stop]="cardStop()"
-        [openIds]="openIds()"
-        [activeId]="activeId()"
-        [filtering]="query().trim() !== ''"
-        [spaceDraggable]="canDrag()"
-        [tabDraggable]="canDragTab()"
-        [dragging]="dragging()"
-        [dropMark]="dropMark()"
-        [tabDrag]="tabDrag()"
-        [tabMark]="tabMark()"
-        (spaceDragStart)="dragStart($event.event, $event.id)"
-        (spaceDragOver)="dragOver($event.event, $event.id)"
-        (spaceDrop)="drop($event.event, $event.id)"
-        (tabDragStart)="tabDragStart($event.event, $event.row)"
-        (tabDragOver)="tabDragOver($event.event, $event.row)"
-        (tabDrop)="tabDrop($event.event, $event.row)"
-        (dragEnded)="dragEnd(); tabDragEnd()"
-        (opened)="spaceOpened.emit($event)"
-        (act)="menuAction.emit($event)"
-        (menu)="menuAt.set($event)"
-        (picked)="onSelect($event)"
-      />
-    }
-  } @empty {
-    @if (store.spaces().length) {
-      <p class="cards-empty">No matching spaces</p>
-    } @else if (store.loaded()) {
-      <p class="cards-empty">No spaces yet</p>
-    }
+<div class="list">
+  @if (machines.machines().length) {
+    <h2 class="local-title">This Mac</h2>
   }
+  <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the focusable treeitems inside handle the keys -->
+  <div
+    class="cards"
+    role="tree"
+    aria-label="Spaces"
+    (keydown)="onCardKey($event)"
+    (keydown.f2)="paneEdit.onKey($event)"
+    (focusin)="onCardFocus($event)"
+  >
+    @for (node of nodes(); track node.key) {
+      @defer (on immediate) {
+        <app-space-card
+          role="none"
+          [node]="node"
+          [stop]="cardStop()"
+          [openIds]="openIds()"
+          [activeId]="activeId()"
+          [filtering]="query().trim() !== ''"
+          [spaceDraggable]="canDrag()"
+          [tabDraggable]="canDragTab()"
+          [dragging]="dragging()"
+          [dropMark]="dropMark()"
+          [tabDrag]="tabDrag()"
+          [tabMark]="tabMark()"
+          (spaceDragStart)="dragStart($event.event, $event.id)"
+          (spaceDragOver)="dragOver($event.event, $event.id)"
+          (spaceDrop)="drop($event.event, $event.id)"
+          (tabDragStart)="tabDragStart($event.event, $event.row)"
+          (tabDragOver)="tabDragOver($event.event, $event.row)"
+          (tabDrop)="tabDrop($event.event, $event.row)"
+          (dragEnded)="dragEnd(); tabDragEnd()"
+          (opened)="spaceOpened.emit($event)"
+          (act)="menuAction.emit($event)"
+          (menu)="menuAt.set($event)"
+          (picked)="onSelect($event)"
+        />
+      }
+    } @empty {
+      @if (store.spaces().length) {
+        <p class="cards-empty">No matching spaces</p>
+      } @else if (store.loaded()) {
+        <p class="cards-empty">No spaces yet</p>
+      }
+    }
+  </div>
+  <app-machines-section
+    [nodes]="remoteNodes()"
+    [openIds]="openIds()"
+    [activeId]="activeId()"
+    (selected)="selected.emit($event)"
+    (cardMenu)="menuAt.set($event)"
+    (cardAct)="menuAction.emit($event)"
+  />
 </div>
-<app-machines-section
-  [nodes]="remoteNodes()"
-  [openIds]="openIds()"
-  [activeId]="activeId()"
-  (selected)="selected.emit($event)"
-  (cardMenu)="menuAt.set($event)"
-  (cardAct)="menuAction.emit($event)"
-/>
 @if (sortMenuAt(); as at) {
   <app-context-menu
     cssClass="sort-menu"

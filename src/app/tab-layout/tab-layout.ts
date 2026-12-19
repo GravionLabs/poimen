@@ -118,6 +118,11 @@ export class TabLayout implements OnChanges, OnDestroy {
     return olderHost(this.panes.get(id)) !== null;
   }
 
+  /** The focused leaf focusing itself (after attaching or showing) is not a pick of the user. */
+  protected focusEntered(id: string): void {
+    if (id !== this.focused) this.focusChange.emit(id);
+  }
+
   protected modeOf(id: string): Mode {
     return id === this.focused ? this.wanted : "observe";
   }
