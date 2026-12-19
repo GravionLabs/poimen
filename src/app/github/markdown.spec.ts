@@ -71,7 +71,7 @@ describe("renderMarkdown", () => {
       [...el.attributes].filter(
         (at) =>
           ["src", "srcset", "poster", "background", "style"].includes(at.name) &&
-          at.value.includes("example.com"),
+          /example\.com/.test(at.value),
       ),
     );
 

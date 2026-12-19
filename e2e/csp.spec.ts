@@ -65,7 +65,7 @@ async function openUnderPolicy(page: Page, state?: object) {
     (window as unknown as { __demoOverrides: unknown }).__demoOverrides = overrides;
   }, OVERRIDES);
   page.on("request", (request) => {
-    if (request.url().includes("example.com")) remote.push(request.url());
+    if (new URL(request.url()).hostname === new URL(REMOTE).hostname) remote.push(request.url());
   });
   await page.route(
     (url) => url.pathname === "/",
