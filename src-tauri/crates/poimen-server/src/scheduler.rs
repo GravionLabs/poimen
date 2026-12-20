@@ -584,6 +584,7 @@ impl Shared {
                 label: &s.key,
                 title: &s.mode,
                 hosts: &settings.hosts,
+                secrets: &settings.secrets,
                 event: None,
             };
             self.wrap_run(profile, &command, &path, &run)

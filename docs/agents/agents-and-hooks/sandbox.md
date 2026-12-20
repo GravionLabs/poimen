@@ -16,6 +16,12 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - `srt` refuses its whole settings file over one bad `allowedDomains` entry (a dotless name, `*.com`), so the user's hosts pass `valid_host` on the way in.
   The entry reads `config.json` itself for each request, so it repeats the rules, and the Hosts page repeats them to say why an entry is refused; `scripts/srt/host-entries.json` keeps all three the same.
 - On Linux without `allowAllUnixSockets`, `apply-seccomp` fails under Ubuntu's user namespace restriction.
+- `srt` has no list of hosts to terminate, only `tlsTerminate.excludeDomains`: it terminates every allowed host not excluded, also one its callback allows, which is why the entry excludes a host the callback allows for the user.
+  `excludeDomains` takes no `:port`, so an allowed `host:port` is excluded for every port.
+- `tlsTerminate` needs Node or Bun 1.4 or later; on an older Bun `srt` refuses to start, so the Bun that compiles `srt` must not go below that.
+- The terminated leg to the host ignores a parent proxy and checks the host's certificate with the system roots and `NODE_EXTRA_CA_CERTS` of the `srt` process.
+- `srt` dials a loopback address only by a `.localhost` name with `127.0.0.1:<port>` allowed itself, both of which the user's hosts refuse, so the real TLS test renames its hosts in the settings after the engine wrote them.
+  The client inside reaches a `.localhost` name through the proxy only with `--noproxy ''`: `srt` sets `NO_PROXY=localhost`.
 - A sandboxed process writes the event directory: the run file of the denials is created new (no link is followed) and stays open.
   A sandboxed process can also write a forged denial; "Allow this host" adds only the host it shows.
 - The denial run names its terminal as `host["poimen.sandbox"]`: with `poimen.terminal` it would replace the agent's flow and keep the pane working.

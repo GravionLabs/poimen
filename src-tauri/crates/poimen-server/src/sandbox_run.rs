@@ -9,7 +9,7 @@ use std::process::ExitStatus;
 
 use poimen_client::Client;
 use poimen_core::agent_events::shared_dir_here;
-use poimen_core::sandbox_profile::{ENV_SANDBOXED, Profile};
+use poimen_core::sandbox_profile::{ENV_SANDBOXED, Profile, settings_of_home};
 use poimen_protocol::sandbox::TerminalReportSandbox;
 use poimen_server::sandbox::{self, DenialSpec, SandboxStart, SrtEngine};
 
@@ -91,6 +91,8 @@ fn start(args: &[String]) -> Result<u8, String> {
     };
     let cwd = std::env::current_dir().map_err(|e| failed(e.to_string()))?;
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    // Of this machine's user, where the secrets are resolved; the typed line carries none.
+    let secrets = settings_of_home(home.as_deref().map(std::path::Path::new)).secrets;
     let settings = poimen_server::state_file_path().with_file_name("sandbox");
     let id = format!("sandbox-run-{}", std::process::id());
     let denials = settings.join(format!("{id}.denials"));
@@ -112,6 +114,7 @@ fn start(args: &[String]) -> Result<u8, String> {
             events_dir: events.as_deref(),
             write: locks.as_slice(),
             hosts: &args.hosts,
+            secrets: &secrets,
             denials: Some(&denials),
         },
     )

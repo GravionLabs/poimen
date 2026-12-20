@@ -48,8 +48,25 @@ function userHosts(file) {
   }
 }
 
-/** The callback of `SandboxManager.initialize` for the variables `env`. */
-export function asker(env) {
+/**
+ * Keeps `host` out of the TLS termination of `manager` (the library's `SandboxManager`). The settings terminate the
+ * hosts of the user's secrets and exclude every other allowed one; a host the user allows while the sandbox runs is
+ * allowed by no rule there, so it would be terminated without this.
+ */
+export function tunnel(manager, host) {
+  const config = manager.getConfig();
+  const tls = config?.network?.tlsTerminate;
+  const exclude = tls?.excludeDomains ?? [];
+  if (!tls || exclude.includes(host)) return;
+  const network = {
+    ...config.network,
+    tlsTerminate: { ...tls, excludeDomains: [...exclude, host] },
+  };
+  manager.updateConfig({ ...config, network });
+}
+
+/** The callback of `SandboxManager.initialize` for the variables `env`; `allowed` learns each user's host it allows. */
+export function asker(env, allowed = () => {}) {
   const denialsFile = env.POIMEN_SRT_DENIALS;
   const hostsFile = env.POIMEN_SRT_USER_HOSTS;
   const seen = new Set();
@@ -60,7 +77,10 @@ export function asker(env) {
       .toLowerCase();
     // Only what can be a name or an address: nothing else is matched or written.
     if (!/^[a-z0-9._:-]{1,253}$/.test(name) || !Number.isInteger(port)) return false;
-    if (hostsFile && allows(userHosts(hostsFile), name, port)) return true;
+    if (hostsFile && allows(userHosts(hostsFile), name, port)) {
+      allowed(name);
+      return true;
+    }
     const key = `${name} ${port}`;
     if (denialsFile && !seen.has(key) && seen.size < MAX_HOSTS) {
       seen.add(key);

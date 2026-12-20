@@ -11,7 +11,7 @@ use poimen_core::wsl::{self, Hidden};
 use poimen_core::{git, gui_path};
 use serde_json::{Value, json};
 
-use super::{Profile, SandboxEngine, SandboxStart, Wrapped};
+use super::{Profile, SandboxEngine, SandboxStart, Secret, Wrapped};
 use crate::store;
 
 /// The programs `srt` needs on Linux, with the package that has each.
@@ -227,10 +227,15 @@ impl SrtEngine {
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
         deny_read.extend(self.windows.paths.iter().cloned());
+        let allowed = domains(start);
+        let tls = tls_terminate(&allowed, start.secrets);
         let mut network = json!({
-            "allowedDomains": domains(start),
+            "allowedDomains": allowed,
             "deniedDomains": [],
         });
+        if let Some(tls) = tls {
+            network["tlsTerminate"] = tls;
+        }
         if self.os == "linux" {
             // seccomp cannot filter sockets by path, and the poimen socket is needed; single
             // sockets are hidden instead.
@@ -374,6 +379,43 @@ fn domains(start: &SandboxStart<'_>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     hosts.retain(|host| seen.insert(host.clone()));
     hosts
+}
+
+/// `network.tlsTerminate` for the hosts of the secrets: `srt` terminates every allowed host it
+/// does not exclude, so all others are excluded. `None`, and so no CA in the sandbox, when no
+/// allowed host is one of theirs.
+fn tls_terminate(allowed: &[String], secrets: &[Secret]) -> Option<Value> {
+    let theirs: Vec<&str> = (secrets.iter().flat_map(|s| &s.hosts))
+        .map(String::as_str)
+        .collect();
+    let mut exclude: Vec<&str> = Vec::new();
+    let mut terminated = false;
+    for entry in allowed {
+        // `excludeDomains` takes no port: an entry holds for every port of its host.
+        let host = entry
+            .split_once(':')
+            .map_or(entry.as_str(), |(host, _)| host);
+        if theirs.iter().any(|secret| covers(secret, host)) {
+            terminated = true;
+        } else if !exclude.contains(&host) {
+            // A wildcard wider than a secret's host excludes that host too: tunnelled is the
+            // side that intercepts nothing it should not.
+            exclude.push(host);
+        }
+    }
+    terminated.then(|| json!({ "excludeDomains": exclude }))
+}
+
+/// Whether every host the pattern `inner` matches is matched by `outer` (`*.d` matches the names
+/// below `d`, not `d` itself).
+fn covers(outer: &str, inner: &str) -> bool {
+    match outer.strip_prefix("*.") {
+        Some(base) => {
+            let below = inner.strip_prefix("*.").unwrap_or(inner);
+            below.ends_with(&format!(".{base}")) || inner == outer
+        }
+        None => outer == inner,
+    }
 }
 
 /// The host of a remote URL (`https://h/o/r`, `ssh://git@h:22/o/r`, `git@h:o/r`); `None` for a

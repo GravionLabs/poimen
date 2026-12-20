@@ -154,8 +154,8 @@ pub fn sandboxed(
         agent_scripts::format::Kind::GhAw => None,
         _ => script.extra.get("sandbox"),
     };
-    let declared = declared.map(|v| v.as_str().unwrap_or_default());
-    let profile = sandbox_profile::of_script(settings.profile, declared, in_repository)
+    let declared = declared.map(|v| serde_json::to_value(v).unwrap_or_default());
+    let profile = sandbox_profile::of_script(settings.profile, declared.as_ref(), in_repository)
         .map_err(|e| format!("{}: {e}", script.name))?;
     let harness = &script.harness;
     Ok(sandbox_profile::wrap_argv(
