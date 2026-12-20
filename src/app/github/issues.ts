@@ -10,7 +10,13 @@ import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
 import { GithubMilestones } from "./milestones";
-import { buildTree, filterTree, type IssueFilter, type IssueNode } from "./issue-tree";
+import {
+  buildTree,
+  filterTree,
+  parentCandidates,
+  type IssueFilter,
+  type IssueNode,
+} from "./issue-tree";
 import { LeadingLabels } from "./leading-labels";
 import { formReady, newIssueForm, type IssueForm } from "./new-issue";
 export * from "./issue-tree";
@@ -52,43 +58,14 @@ export interface Issue {
   prs: LinkedPr[];
 }
 
-export type RepoIssues = { root: string; repo: string } & (IssuesLoaded | IssuesFailed);
+export type RepoIssues = { root: string; repo: string; asOf?: string | null } & (
+  | IssuesLoaded
+  | IssuesFailed
+);
 type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
 export type StateFilter = "open" | "closed";
-
-/**
- * Issues that can become the parent of `number`: not itself, not its current parent, not one of
- * its descendants; matched by number (`12`, `#12`) or title, at most `limit`.
- */
-export function parentCandidates(
-  issues: readonly Issue[],
-  number: number,
-  currentParent: number | null,
-  query: string,
-  limit = 8,
-): Issue[] {
-  const below = new Set<number>([number]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const i of issues) {
-      if (i.parent && below.has(i.parent.number) && !below.has(i.number)) {
-        below.add(i.number);
-        grew = true;
-      }
-    }
-  }
-  const q = query.trim().toLowerCase().replace(/^#/, "");
-  return issues
-    .filter(
-      (i) =>
-        !below.has(i.number) &&
-        i.number !== currentParent &&
-        (q === "" || String(i.number) === q || i.title.toLowerCase().includes(q)),
-    )
-    .slice(0, limit);
-}
 
 /** A sub-issue or the parent in an issue's detail (`RelatedIssue` of `github_issues.rs`). */
 export interface RelatedIssue {
@@ -160,6 +137,7 @@ export function canEditIssue(detail: Pick<IssueDetail, "viewerCanUpdate">): bool
 export interface RepoTree {
   root: string;
   repo: string;
+  asOf?: string | null;
   error?: GhError;
   truncated: boolean;
   /** Filtered tree. */
@@ -256,6 +234,7 @@ export class GithubIssues {
         return {
           root: r.root,
           repo: r.repo,
+          asOf: r.asOf,
           truncated: r.truncated,
           roots,
           count: flattenTree(roots, () => false).length,
@@ -845,6 +824,7 @@ export class GithubIssues {
       const result = await this.bridge.invoke<RepoIssues[]>("github_issues", {
         dirs: this.dirs(),
         closed: this.state() === "closed",
+        ...(force && { force }),
       });
       // The badges come with the rows: the leading labels of each repository are read first.
       await Promise.all((result ?? []).map((r) => this.leading.load(r.root)));

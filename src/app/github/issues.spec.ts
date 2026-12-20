@@ -459,6 +459,7 @@ describe("IssuesSection", () => {
     expect(tauri.calls("github_issues")[1]).toEqual({
       dirs: expect.any(Array),
       closed: true,
+      force: true,
     });
   });
 

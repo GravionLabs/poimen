@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   HostListener,
   computed,
   inject,
   signal,
 } from "@angular/core";
+import { ageText } from "../deliver/deliver-status";
 import { AgentRuns } from "./agent-runs";
 import { AgentActions, issueTarget } from "./agent-actions";
 import {
@@ -95,6 +97,9 @@ export class IssuesSection {
   protected readonly errorText = errorText;
   protected readonly checksText = checksText;
   protected readonly isGithubUrl = isGithubUrl;
+  protected readonly ageText = ageText;
+  /** The clock of the ages of the repository copies. */
+  protected readonly now = signal(Date.now());
 
   /** The `⋯` button or the context menu of an issue row; on a marked row, for the whole selection. */
   protected openRowMenu(event: MouseEvent, repo: string, root: string, issue: Issue): void {
@@ -136,7 +141,13 @@ export class IssuesSection {
     if (reason) await this.issues.bulkClose(reason);
   }
 
+  protected exactTime(iso: string): string {
+    return new Date(iso).toLocaleString();
+  }
+
   constructor() {
+    const timer = setInterval(() => this.now.set(Date.now()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     void this.issues.load(false);
   }
 
