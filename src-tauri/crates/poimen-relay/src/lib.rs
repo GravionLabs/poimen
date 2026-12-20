@@ -67,12 +67,17 @@ pub fn tls_config(
         .collect::<Result<Vec<_>, _>>()
         .map_err(invalid)?;
     let key = PrivateKeyDer::from_pem_file(key_pem).map_err(invalid)?;
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .and_then(|b| b.with_no_client_auth().with_single_cert(certs, key))
-    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    // `ring` stays the provider: `aws-lc-rs` needs a C toolchain with cmake. rustls 0.23.48
+    // deprecated its default set for lacking post-quantum key exchange.
+    #[expect(
+        deprecated,
+        reason = "ring without post-quantum key exchange, see above"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .and_then(|b| b.with_no_client_auth().with_single_cert(certs, key))
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     Ok(Arc::new(config))
 }
 

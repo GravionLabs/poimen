@@ -143,3 +143,34 @@ fn the_late_answer_of_a_call_whose_caller_gave_up_asks_the_terminal_list_again()
     drop(answer);
     assert!(asks_terminals_again(&call, &sent));
 }
+
+#[test]
+fn a_list_answered_after_a_status_event_keeps_the_newer_status() {
+    let mut lists = Lists::default();
+    lists.sent("1".into(), "terminal.list");
+    lists.status_event(&json!({ "terminal_id": "t1", "status": "done", "agent": "claude" }));
+    lists.status_event(&json!({ "terminal_id": "t2", "status": "gone" }));
+    let mut result = json!({ "terminals": [
+        { "id": "t1", "agent": { "status": "blocked", "agent": "claude", "question": {} } },
+        { "id": "t2", "agent": { "status": "working" } },
+        { "id": "t3", "agent": { "status": "idle" } },
+    ] });
+    lists.overtake(&mut result);
+    assert_eq!(
+        result["terminals"][0]["agent"],
+        json!({ "status": "done", "agent": "claude" })
+    );
+    assert_eq!(result["terminals"][1]["agent"], Value::Null);
+    assert_eq!(result["terminals"][2]["agent"]["status"], "idle");
+}
+
+#[test]
+fn a_status_event_before_the_request_does_not_change_its_answer() {
+    let mut lists = Lists::default();
+    lists.status_event(&json!({ "terminal_id": "t1", "status": "blocked" }));
+    lists.sent("1".into(), "terminal.list");
+    let before = json!({ "terminals": [{ "id": "t1", "agent": { "status": "done" } }] });
+    let mut result = before.clone();
+    lists.overtake(&mut result);
+    assert_eq!(result, before);
+}

@@ -189,7 +189,8 @@ export class GithubView {
   private loadAll(force: boolean): void {
     void this.pulls.load(force);
     void this.azure.load(force);
-    void this.issues.load(force);
+    // Only Refresh forces here, so it also asks for a fresh read of the issues.
+    void this.issues.load(force, force);
     void this.workItems.load(force);
     void this.milestones.load(force);
   }
@@ -202,7 +203,7 @@ export class GithubView {
       void this.pulls.load();
       void this.azure.load();
     } else if (page === "issues") {
-      void this.issues.load();
+      void this.issues.load(true, true);
       void this.workItems.load();
     } else void this.milestones.load();
   }

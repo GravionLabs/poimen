@@ -648,6 +648,33 @@ describe("GithubView sub-pages", () => {
     expect(tauri.calls("github_milestones")).toHaveLength(before.milestones);
   });
 
+  it("asks for a fresh read on Refresh, not on an automatic load", async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    nav(el)[1].click();
+    fixture.detectChanges();
+    const automatic = tauri.calls("github_issues");
+    expect(automatic.length).toBeGreaterThan(0);
+    expect(automatic.filter((c) => "force" in c!)).toEqual([]);
+    [...el.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Refresh")!.click();
+    await fixture.whenStable();
+    expect(tauri.calls("github_issues").at(-1)).toEqual({
+      dirs: expect.any(Array),
+      closed: false,
+      force: true,
+    });
+    const before = tauri.calls("github_issues").length;
+    navAll(el)
+      .find((b) => b.dataset["page"] === "inbox")!
+      .click();
+    fixture.detectChanges();
+    [...el.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Refresh")!.click();
+    await fixture.whenStable();
+    expect(tauri.calls("github_issues").slice(before)).toEqual([
+      { dirs: expect.any(Array), closed: false, force: true },
+    ]);
+  });
+
   it("starts on the Inbox when nothing is persisted and counts its entries", async () => {
     const fixture = await render(RESULT, null);
     const el: HTMLElement = fixture.nativeElement;

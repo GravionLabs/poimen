@@ -28,11 +28,11 @@ function selectScript() {
 }
 
 // Runs the script of the job like the runner does (`bash -e`) and returns the languages it outputs.
-function languages(event, files = []) {
+function languages(event, files = [], ghExit = 0) {
   const dir = mkdtempSync(join(tmpdir(), "codeql-languages-"));
   try {
     writeFileSync(join(dir, "files"), files.map((file) => `${file}\n`).join(""));
-    writeFileSync(join(dir, "gh"), '#!/bin/sh\ncat "$(dirname "$0")/files"\n');
+    writeFileSync(join(dir, "gh"), `#!/bin/sh\ncat "$(dirname "$0")/files"\nexit ${ghExit}\n`);
     chmodSync(join(dir, "gh"), 0o755);
     const output = join(dir, "output");
     execFileSync("bash", ["-e", "-c", selectScript()], {
@@ -96,6 +96,11 @@ test("a pull request without Rust changes skips the Rust analysis", () => {
     "scripts/changed-paths.json",
   ];
   assert.deepEqual(languages("pull_request", files), NO_RUST);
+});
+
+test("a pull request whose files cannot be read analyzes all languages", () => {
+  // Part of a list without Rust, then a failure: it must not decide.
+  assert.deepEqual(languages("pull_request", ["README.md"], 1), ALL);
 });
 
 test("the analyze job takes its languages from the languages job", () => {

@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use poimen_link::{KeyError, PairingOffer, StaticKey};
 use serde::Serialize;
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::alerts::{Alert, Watch};
 use crate::backoff::Backoff;
 use crate::keystore::DeviceKeyStore;
 use crate::link::{RelayDial, Report, Status, Timing, supervise};
@@ -85,6 +87,12 @@ pub struct App {
     changed: Box<dyn Fn() + Send + Sync>,
     /// Called with every list and event of a machine.
     data: Box<dyn Fn(MachineData) + Send + Sync>,
+    /// What the phone knows of the agents, to notify a transition once.
+    watch: Mutex<Watch>,
+    /// Whether the app is shown: then the list shows a status and no notification is made.
+    foreground: AtomicBool,
+    /// Shows a notification; none is shown before it is set.
+    alert: OnceLock<Box<dyn Fn(Alert) + Send + Sync>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -121,7 +129,33 @@ impl App {
             timing,
             changed: Box::new(changed),
             data: Box::new(data),
+            watch: Mutex::default(),
+            foreground: AtomicBool::new(true),
+            alert: OnceLock::new(),
         })
+    }
+
+    /// Sets what shows a notification of an agent that turned `blocked` or `done`; once.
+    pub fn on_alert(&self, alert: impl Fn(Alert) + Send + Sync + 'static) {
+        let _ = self.alert.set(Box::new(alert));
+    }
+
+    /// Notes whether the app is shown; it starts shown. Only a hidden app notifies (owner
+    /// decision 2026-12-19); what changes while it is shown is not notified later.
+    pub fn set_foreground(&self, shown: bool) {
+        self.foreground.store(shown, Ordering::Relaxed);
+    }
+
+    /// Notes `data` of `machine_id` and shows the notifications it makes due while the app is
+    /// hidden.
+    fn watch(&self, machine_id: &str, machine_name: &str, data: &Data) {
+        let alerts = lock(&self.watch).observe(machine_id, machine_name, data);
+        if self.foreground.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(show) = self.alert.get() {
+            alerts.into_iter().for_each(show);
+        }
     }
 
     /// Starts the connection loop of every paired machine; call it on the runtime. A key store
@@ -325,6 +359,7 @@ impl App {
     /// Runs the connection loop of `machine`, replacing one that runs already.
     fn connect(self: &Arc<Self>, machine: PairedMachine, key: StaticKey) {
         let id = machine.machine_id.clone();
+        let name = machine.name.clone();
         let app = Arc::downgrade(self);
         let reported = id.clone();
         let mut written = 0u64;
@@ -353,6 +388,7 @@ impl App {
                         }
                     }
                     Report::Data(data) => {
+                        app.watch(&reported, &name, &data);
                         lock(&app.replays)
                             .entry(reported.clone())
                             .or_default()

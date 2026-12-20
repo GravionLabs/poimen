@@ -1,8 +1,22 @@
-@if (pairing()) {
+@switch (view()) { @case ("pairing") {
 <app-pairing-view (closed)="closePairing()" />
-} @else {
+} @case ("settings") {
+<app-settings-view (closed)="closeSettings()" />
+} @default {
 <main class="home">
-  <h1>Machines</h1>
+  <header>
+    <h1>Machines</h1>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      class="open-settings"
+      (click)="view.set('settings')"
+    >
+      Settings
+    </button>
+  </header>
   @if (loadError(); as message) {
   <hx-message severity="error">{{ message }}</hx-message>
   <button
@@ -17,14 +31,28 @@
   </button>
   } @else if (machines(); as list) { @if (list.length === 0) {
   <p class="empty">No machine is paired yet. Pair one to see it here.</p>
-  } @else {
+  } @else { @if (permission() === "prompt") {
+  <hx-message severity="info" class="notify-hint">
+    Allow notifications to hear when an agent waits or is done.
+  </hx-message>
+  <button
+    hx-button
+    type="button"
+    variant="outlined"
+    severity="secondary"
+    class="allow"
+    (click)="readPermission(true)"
+  >
+    Allow notifications
+  </button>
+  }
   <app-machine-list [machines]="list" [snapshots]="fleet.snapshots()" />
   }
-  <button hx-button type="button" class="pair" (click)="pairing.set(true)">
+  <button hx-button type="button" class="pair" (click)="view.set('pairing')">
     Pair with a machine
   </button>
   } @else {
   <hx-progress-spinner />
   }
 </main>
-}
+} }

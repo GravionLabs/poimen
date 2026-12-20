@@ -163,6 +163,11 @@
         </button>
         {{ tree.repo }}
         <span class="hint" data-testid="repo-count">{{ tree.count }}</span>
+        @if (tree.asOf; as asOf) {
+          <span class="hint age" data-testid="repo-age" [hx-tooltip]="exactTime(asOf)"
+            >updated {{ ageText(asOf, now()) }}</span
+          >
+        }
         <button
           type="button"
           hx-button

@@ -116,7 +116,7 @@ The server allows a phone a closed list of calls and refuses everything else.
 | Prompt an agent that is idle (no control characters, no leading `!` or `/`) | Change settings, grants or confirmations |
 | Approve a permission request, only with **May approve permission requests** on | Stop terminals or read files |
 
-The app sends no notifications yet, neither local nor push. To hear about a blocked or finished agent, use [`notify`](/guide/installation#notifications-on-your-phone). A prompt or an answer still makes an agent act within its own permissions, so treat a paired phone like a key to your agents.
+The app notifies when an agent turns **blocked** or **done**, but only while it runs or keeps its connection: on Android, a foreground service with an ongoing notification keeps the connection in the background when you allow it in the app's settings; on iOS, the app notifies while it is active or in its background time. A notification names the agent, its terminal, space and machine, never a message or a question. No push service is contacted. With the app closed, use [`notify`](/guide/installation#notifications-on-your-phone) to hear about a blocked or finished agent. A prompt or an answer still makes an agent act within its own permissions, so treat a paired phone like a key to your agents.
 
 ## When something goes wrong
 

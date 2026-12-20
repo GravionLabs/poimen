@@ -7,15 +7,19 @@ import {
   signal,
 } from "@angular/core";
 import { HxButton, HxMessage, HxProgressSpinner } from "@gravionlabs/helix-ui";
-import { Bridge, Machine } from "./bridge";
+import { Bridge, Machine, NotificationPermission } from "./bridge";
 import { Fleet } from "./machines/fleet";
 import { MachineList } from "./machines/machine-list";
 import { PairingView } from "./pairing/pairing-view";
+import { SettingsView } from "./settings/settings-view";
 
-/** The phone app: the paired machines, or the pairing of a new one. */
+/** What the app shows. */
+type View = "machines" | "pairing" | "settings";
+
+/** The phone app: the paired machines, the pairing of a new one, or the settings. */
 @Component({
   selector: "app-root",
-  imports: [HxButton, HxMessage, HxProgressSpinner, MachineList, PairingView],
+  imports: [HxButton, HxMessage, HxProgressSpinner, MachineList, PairingView, SettingsView],
   templateUrl: "./app.html",
   styles: `
     .home {
@@ -23,6 +27,13 @@ import { PairingView } from "./pairing/pairing-view";
       flex-direction: column;
       gap: var(--h-space-4);
       padding: var(--h-space-4);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--h-space-2);
     }
 
     h1 {
@@ -49,7 +60,9 @@ export class App implements OnInit {
 
   protected readonly machines = signal<readonly Machine[] | null>(null);
   protected readonly loadError = signal<string | null>(null);
-  protected readonly pairing = signal(false);
+  protected readonly view = signal<View>("machines");
+  /** Whether the phone may notify; `null` until read. */
+  protected readonly permission = signal<NotificationPermission | null>(null);
 
   ngOnInit(): void {
     void this.bridge
@@ -57,6 +70,17 @@ export class App implements OnInit {
       .then((stop) => this.destroyRef.onDestroy(stop));
     void this.refresh();
     void this.fleet.start();
+    void this.readPermission(false);
+  }
+
+  /** Reads whether the phone may notify; with `ask`, asks the user when it was not decided. */
+  protected async readPermission(ask: boolean): Promise<void> {
+    try {
+      this.permission.set(await this.bridge.notificationPermission(ask));
+    } catch {
+      // The settings view shows why; the list does not depend on it.
+      this.permission.set(null);
+    }
   }
 
   protected async refresh(): Promise<void> {
@@ -70,8 +94,18 @@ export class App implements OnInit {
     }
   }
 
-  protected closePairing(): void {
-    this.pairing.set(false);
-    void this.refresh();
+  /** Back from a pairing: a phone that paired a machine asks to notify right away. */
+  protected async closePairing(): Promise<void> {
+    const before = this.machines()?.length ?? 0;
+    this.view.set("machines");
+    await this.refresh();
+    if (this.permission() === "prompt" && (this.machines()?.length ?? 0) > before) {
+      await this.readPermission(true);
+    }
+  }
+
+  protected closeSettings(): void {
+    this.view.set("machines");
+    void this.readPermission(false);
   }
 }

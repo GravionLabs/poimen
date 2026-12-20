@@ -122,3 +122,44 @@ export function issueProgress(
     percent: Math.round((done / issue.subTotal) * 100),
   };
 }
+
+/** A sub-issue or the parent in an issue's detail (`RelatedIssue` of `github_issues.rs`). */
+export interface RelatedIssue {
+  number: number;
+  title: string;
+  state: string;
+  /** `owner/name`. */
+  repo: string;
+}
+
+/**
+ * Issues that can become the parent of `number`: not itself, not its current parent, not one of
+ * its descendants; matched by number (`12`, `#12`) or title, at most `limit`.
+ */
+export function parentCandidates(
+  issues: readonly Issue[],
+  number: number,
+  currentParent: number | null,
+  query: string,
+  limit = 8,
+): Issue[] {
+  const below = new Set<number>([number]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const i of issues) {
+      if (i.parent && below.has(i.parent.number) && !below.has(i.number)) {
+        below.add(i.number);
+        grew = true;
+      }
+    }
+  }
+  const q = query.trim().toLowerCase().replace(/^#/, "");
+  return issues
+    .filter(
+      (i) =>
+        !below.has(i.number) &&
+        i.number !== currentParent &&
+        (q === "" || String(i.number) === q || i.title.toLowerCase().includes(q)),
+    )
+    .slice(0, limit);
+}
