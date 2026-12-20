@@ -235,7 +235,6 @@ export function createPoimenDemo(): DemoBackend {
             },
           ],
     }),
-    deliver_available: () => true,
     gh_aw_cloud_cancel: () => null,
     gh_aw_cloud_info: () => ({
       repo: "GravionLabs/poimen",
@@ -246,6 +245,15 @@ export function createPoimenDemo(): DemoBackend {
     gh_aw_cloud_trial: () => ({ status: "extensionMissing" }),
     github_aw_runs: () => CLOUD_RUNS,
     set_deliver_enabled: () => null,
+    // Without the skills installed: the deliver dialog offers "Agent with prompt" alone.
+    deliver_plan: () => ({
+      available: false,
+      base: "release/next",
+      command: "",
+      error: null,
+      tab: "deliver",
+    }),
+    agent_prompt_plan: () => [{ kind: "claude", args: ["demo prompt"] }],
     set_terminal_priority: () => null,
     limits_release: () => null,
     limits_start_gate: () => null,

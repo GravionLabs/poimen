@@ -6,6 +6,7 @@ Read before you touch `github.agentActions`, their dialog, buttons or palette en
 - Project actions apply only when the project is trusted.
   They are edited in the config file only; the settings list them read-only.
 - Placeholders expand in one pass into one argv element, so a title cannot inject a placeholder or an argument.
+- `on: "milestone"` actions are offered only as presets of the deliver dialog, and only they may use `{milestone}`.
 - Actions that push to the head (fix checks, resolve conflicts) are not offered for a pull request from a fork.
 - `{log}` is a file that exists only once the pull request worktree does, so the action is planned again with its path.
   The server excludes that file from git.

@@ -144,17 +144,16 @@ describe("CommandPalette", () => {
     expect(titles()).not.toContain("Deliver milestone…");
   });
 
-  it("offers Deliver milestone… when on, or automatically when deliver-loop is found (#2080)", async () => {
+  it("offers Deliver milestone… unless Deliver is turned off (#2107)", async () => {
     const offered = () => palette.items().some((i) => i.command === "deliverMilestone");
     palette.open();
-    for (const [deliverEnabled, found, expected] of [
-      [false, true, false],
-      [true, false, true],
-      [null, false, false],
-      [null, true, true],
+    for (const [deliverEnabled, expected] of [
+      [false, false],
+      [true, true],
+      [false, false],
+      [null, true],
     ] as const) {
       tauri.answer("get_settings", () => ({ deliverEnabled }));
-      tauri.answer("deliver_available", () => found);
       await settings.start();
       await vi.waitFor(() => expect(offered()).toBe(expected));
     }
