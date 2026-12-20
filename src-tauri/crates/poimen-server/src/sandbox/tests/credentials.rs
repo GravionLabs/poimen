@@ -127,7 +127,7 @@ fn the_values_reach_the_engines_environment_and_nothing_the_command_is_given() {
     let wrapped = d
         .wrap(&d.engine("linux"), Profile::Worktree, "repo")
         .unwrap();
-    let env = environment(&wrapped, &op_dir(&d, "op-bin")).unwrap();
+    let env = environment(&wrapped, &op_dir(&d, "op-bin"), false).unwrap();
     assert_eq!(
         env,
         BTreeMap::from([
@@ -169,14 +169,77 @@ fn a_secret_that_cannot_be_read_names_its_reference_and_the_cause() {
             "secret op://v/EMPTY/f: op returned an empty value",
         ),
     ] {
-        assert_eq!(environment(&given(secrets), &path).unwrap_err(), error);
+        assert_eq!(
+            environment(&given(secrets), &path, false).unwrap_err(),
+            error
+        );
+    }
+}
+
+/// A directory with the Windows CLI `op.exe` as `script`, as a search path.
+fn op_exe_dir(d: &Dirs, script: &str) -> String {
+    let dir = d.root.join("windows");
+    std::fs::create_dir_all(&dir).unwrap();
+    let op = dir.join("op.exe");
+    std::fs::write(&op, script).unwrap();
+    std::fs::set_permissions(&op, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir.display().to_string()
+}
+
+#[test]
+fn in_wsl_without_a_linux_op_the_windows_op_exe_reads_the_secret() {
+    let d = Dirs::new();
+    let path = op_exe_dir(&d, FAKE_OP);
+    let env = environment(&given(&["GH_TOKEN"]), &path, true).unwrap();
+    assert_eq!(env["GH_TOKEN"], "ghp-value-1");
+}
+
+#[test]
+fn in_wsl_a_linux_op_wins_over_an_earlier_op_exe() {
+    let d = Dirs::new();
+    let windows = op_exe_dir(&d, "#!/bin/sh\nprintf 'from-op-exe'\n");
+    let path = format!("{windows}:{}", op_dir(&d, "op-bin"));
+    let env = environment(&given(&["GH_TOKEN"]), &path, true).unwrap();
+    assert_eq!(env["GH_TOKEN"], "ghp-value-1");
+}
+
+#[test]
+fn outside_wsl_op_exe_is_never_tried() {
+    let d = Dirs::new();
+    let path = op_exe_dir(&d, FAKE_OP);
+    assert_eq!(
+        environment(&given(&["GH_TOKEN"]), &path, false).unwrap_err(),
+        "secret op://v/GH_TOKEN/f: op (the 1Password CLI) is not on the PATH"
+    );
+}
+
+#[test]
+fn in_wsl_a_missing_or_failing_op_exe_is_named_with_the_cause() {
+    let d = Dirs::new();
+    let windows = op_exe_dir(&d, FAKE_OP);
+    for (secret, path, error) in [
+        (
+            "GH_TOKEN",
+            d.path("bin"),
+            "secret op://v/GH_TOKEN/f: op or op.exe (the 1Password CLI) is not on the PATH",
+        ),
+        (
+            "LOCKED",
+            windows,
+            "secret op://v/LOCKED/f: op.exe: authorization prompt dismissed, please try again",
+        ),
+    ] {
+        assert_eq!(
+            environment(&given(&[secret]), &path, true).unwrap_err(),
+            error
+        );
     }
 }
 
 #[test]
 fn without_secrets_no_op_is_asked() {
     let d = Dirs::new();
-    let env = environment(&given(&[]), &d.path("bin")).unwrap();
+    let env = environment(&given(&[]), &d.path("bin"), false).unwrap();
     assert_eq!(
         env,
         BTreeMap::from([("RUSTC_WRAPPER".to_owned(), String::new())])

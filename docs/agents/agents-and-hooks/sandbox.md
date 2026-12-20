@@ -26,6 +26,8 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
   So `sandbox-run` sets a value only for a secret the settings mask.
 - `srt` refuses its settings when an `injectHosts` entry is not allowed or is covered by `excludeDomains`, so a secret is masked for the terminated hosts it covers only; a secret with none (a wider wildcard allowed, or `offline`) is not read and the terminal says so.
 - `op` runs with no input: an `op` without the app integration fails with its own message instead of waiting for a password in the agent's terminal.
+- In WSL without a Linux `op`, `op.exe` reads the secrets from `sandbox-run`, outside the sandbox, so interop stays hidden inside.
+  It runs with Windows' environment: an `OP_*` variable of the Linux shell reaches it only through `WSLENV`.
 - On Linux every unix socket is reachable, so the 1Password app's and its SSH agent's are kept out by hiding the `op` program and its directories, not by socket rules.
 - Through the terminating proxy, the test's echo host sees one connection without a request before the first request (measured on macOS); it skips such connections.
 - A sandboxed process writes the event directory: the run file of the denials is created new (no link is followed) and stays open.
