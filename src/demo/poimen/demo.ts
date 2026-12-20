@@ -347,6 +347,7 @@ export function createPoimenDemo(): DemoBackend {
           status: "ok",
           issues: args?.["closed"] ? CLOSED_ISSUES : OPEN_ISSUES,
           truncated: false,
+          asOf: new Date(Date.now() - 3 * 60_000).toISOString(),
         })),
     github_repo: (args) => (args?.["dir"] === POIMEN ? { owner: "acme", name: "poimen" } : null),
     deliver_watch: (args, b) => {
