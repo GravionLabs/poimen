@@ -16,6 +16,7 @@ mod wsl;
 struct Dirs {
     root: PathBuf,
     env: BTreeMap<String, String>,
+    secrets: Vec<Secret>,
     _dir: tempfile::TempDir,
 }
 
@@ -35,6 +36,7 @@ impl Dirs {
         Self {
             root,
             env: BTreeMap::new(),
+            secrets: Vec::new(),
             _dir: dir,
         }
     }
@@ -74,6 +76,7 @@ impl Dirs {
                 write: &[],
                 denials: None,
                 hosts: &["artifactory.example.com".to_owned()],
+                secrets: &self.secrets,
             },
         )
     }
@@ -377,6 +380,7 @@ fn the_engine_tells_srt_where_the_refused_hosts_go_and_offline_gets_no_user_host
                 events_dir: None,
                 write: &[],
                 hosts: &[],
+                secrets: &[],
                 denials: Some(Path::new("/state/sandbox/s2.denials")),
             },
         )
@@ -410,6 +414,7 @@ fn only_valid_hosts_of_the_user_reach_srt() {
             events_dir: None,
             write: &[],
             hosts: &hosts,
+            secrets: &[],
             denials: None,
         },
     )
@@ -421,4 +426,98 @@ fn only_valid_hosts_of_the_user_reach_srt() {
     for bad in &hosts {
         assert!(!domains.contains(&bad.as_str()), "{domains:?}");
     }
+}
+
+fn secret(env: &str, hosts: &[&str]) -> Secret {
+    Secret {
+        reference: format!("op://v/{env}/f"),
+        hosts: hosts.iter().map(|h| (*h).to_owned()).collect(),
+        env: env.to_owned(),
+    }
+}
+
+#[test]
+fn secrets_turn_on_tls_termination_for_their_hosts_and_exclude_every_other() {
+    let mut d = Dirs::new();
+    d.secrets = vec![
+        secret("GH_TOKEN", &["api.github.com"]),
+        // Covers the user's host; a host no profile allows changes nothing.
+        secret("ART_TOKEN", &["*.example.com", "unlisted.example.org"]),
+    ];
+    let settings = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
+    let network = &settings["network"];
+    assert!(strings(&network["allowedDomains"]).contains(&"api.github.com"));
+    // Not excluded: api.github.com and artifactory.example.com, the secrets' hosts.
+    assert_eq!(
+        network["tlsTerminate"],
+        json!({"excludeDomains": [
+            "api.anthropic.com", "claude.ai", "console.anthropic.com",
+            "platform.claude.com", "statsig.anthropic.com", "github.com",
+            "*.githubusercontent.com", "registry.npmjs.org", "crates.io",
+            "index.crates.io", "static.crates.io", "api.nuget.org",
+        ]})
+    );
+    // The rest of the settings stays as without secrets.
+    assert_eq!(network["allowAllUnixSockets"], json!(true));
+}
+
+#[test]
+fn secrets_for_no_allowed_host_leave_the_settings_without_termination() {
+    let mut d = Dirs::new();
+    let engine = d.engine("linux");
+    let before = d.settings(&engine, Profile::Offline, "repo");
+    d.secrets = vec![secret("GH_TOKEN", &["api.github.com"])];
+    let after = d.settings(&engine, Profile::Offline, "repo");
+    assert_eq!(after, before);
+    assert_eq!(after["network"].get("tlsTerminate"), None);
+}
+
+#[test]
+fn an_excluded_host_holds_for_every_port_and_a_wider_wildcard_stays_tunnelled() {
+    let fixture = Dirs::new();
+    let argv = ["claude".to_owned()];
+    let hosts = [
+        "git.example.com:8443",
+        "*.jfrog.io",
+        "secret.example.net:8443",
+    ]
+    .map(str::to_owned);
+    let secrets = [secret("A", &["a.jfrog.io", "secret.example.net"])];
+    let wrapped = wrap(
+        &fixture.engine("linux"),
+        &SandboxStart {
+            profile: Profile::Worktree,
+            id: "s5",
+            argv: &argv,
+            cwd: &fixture.root.join("repo"),
+            env: &fixture.env,
+            harness: "none",
+            socket: Path::new("/run/poimen/server.sock"),
+            events_dir: None,
+            write: &[],
+            hosts: &hosts,
+            secrets: &secrets,
+            denials: None,
+        },
+    )
+    .unwrap();
+    let settings: Value =
+        serde_json::from_slice(&std::fs::read(&wrapped.files[0]).unwrap()).unwrap();
+    // `*.jfrog.io` covers more than a.jfrog.io, so it is excluded with it; the secret's own
+    // port-bound host is terminated.
+    assert_eq!(
+        strings(&settings["network"]["tlsTerminate"]["excludeDomains"]),
+        [
+            "github.com",
+            "api.github.com",
+            "*.githubusercontent.com",
+            "registry.npmjs.org",
+            "crates.io",
+            "index.crates.io",
+            "static.crates.io",
+            "api.nuget.org",
+            "git.example.com",
+            "*.jfrog.io",
+        ]
+    );
 }

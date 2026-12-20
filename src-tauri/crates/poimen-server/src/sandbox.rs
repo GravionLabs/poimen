@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use denials::DenialFeed;
 pub use denials::{DenialSpec, Follower, follow};
-pub use poimen_core::sandbox_profile::Profile;
+pub use poimen_core::sandbox_profile::{Profile, Secret};
 pub use srt::SrtEngine;
 
 /// A process to start under a profile.
@@ -34,6 +34,8 @@ pub struct SandboxStart<'a> {
     pub denials: Option<&'a Path>,
     /// The user's own hosts, reached in `worktree`.
     pub hosts: &'a [String],
+    /// The user's secrets: the proxy terminates TLS for their hosts.
+    pub secrets: &'a [Secret],
 }
 
 /// What to start instead.

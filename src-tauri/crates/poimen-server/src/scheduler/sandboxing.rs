@@ -129,6 +129,7 @@ pub(super) struct Run<'a> {
     /// What the run of the refused hosts is called.
     pub(super) title: &'a str,
     pub(super) hosts: &'a [String],
+    pub(super) secrets: &'a [sandbox_profile::Secret],
     /// The event file of a triggered run.
     pub(super) event: Option<&'a Path>,
 }
@@ -143,12 +144,8 @@ fn script_profile(default: Profile, root: &str, path: &str) -> Result<Profile, S
         .and_then(|bytes| agent_scripts::dir::load_bytes(&file, bytes).ok()?.ok());
     let declared = script.as_ref().and_then(|s| s.extra.get("sandbox"));
     let in_repository = Path::new(path).is_relative();
-    match declared {
-        None => Ok(default),
-        Some(value) => {
-            sandbox_profile::of_script(default, value.as_str().or(Some("")), in_repository)
-        }
-    }
+    let declared = declared.map(|v| serde_json::to_value(v).unwrap_or_default());
+    sandbox_profile::of_script(default, declared.as_ref(), in_repository)
 }
 
 /// The profile of the workflow; `config` is `None` when it cannot be read.
@@ -186,6 +183,7 @@ impl Shared {
             label: &due.path,
             title: &due.name,
             hosts: &settings.hosts,
+            secrets: &settings.secrets,
             event,
         };
         match profile {
@@ -232,6 +230,7 @@ impl Shared {
             events_dir: events_dir.as_deref(),
             write: locks.as_slice(),
             hosts: run.hosts,
+            secrets: run.secrets,
             denials: Some(&denials),
         };
         let engine = lock(&self.inner).schedules.sandboxes.engine.clone();
