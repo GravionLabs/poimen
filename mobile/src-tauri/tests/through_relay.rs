@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use poimen_client::{Client, EventStream};
 use poimen_link::PairingOffer;
+use poimen_mobile_lib::alerts::Alert;
 use poimen_mobile_lib::app::{App, MachineData, MachineView, PairOutcome, now_ms};
 use poimen_mobile_lib::keystore::{DeviceKeyStore, MemoryKeyStore};
 use poimen_mobile_lib::link::{Status, Timing};
@@ -487,6 +488,177 @@ async fn next_answer(
     })
     .await;
     waited.unwrap_or_else(|_| panic!("no answer of {method} arrived"))
+}
+
+/// A paired phone that is connected, with what it sent the views and the notifications it showed.
+struct Phone {
+    app: Arc<App>,
+    changes: watch::Receiver<usize>,
+    data: mpsc::UnboundedReceiver<MachineData>,
+    alerts: mpsc::UnboundedReceiver<Alert>,
+}
+
+/// Pairs a phone named `name` with the machine and waits until it is connected and listed the
+/// terminals.
+async fn paired_phone(running: &Running, relay: &Relay, name: &str) -> Phone {
+    let events = running.client.subscribe().unwrap();
+    let offer = offer(running, relay).await;
+    let (changed, mut changes) = watch::channel(0usize);
+    let (data_tx, mut data) = mpsc::unbounded_channel();
+    let (alert_tx, alerts) = mpsc::unbounded_channel();
+    let app = App::new(
+        &running.dir.join(name).join("machines.json"),
+        Arc::new(MemoryKeyStore::default()),
+        Timing::default(),
+        move || changed.send_modify(|n| *n += 1),
+        move |d| {
+            let _ = data_tx.send(d);
+        },
+    );
+    app.on_alert(move |a| {
+        let _ = alert_tx.send(a);
+    });
+    let started = app.pair_start(&offer.uri, name).await.unwrap();
+    requested(events, &offer.offer_id).await;
+    confirm(running, &offer.offer_id, true);
+    assert_eq!(
+        app.pair_wait(&offer.offer_id).await.unwrap(),
+        PairOutcome::Confirmed
+    );
+    assert_eq!(started.machine_id, offer.machine_id);
+    wait_for_machine(&mut changes, &app, |m| {
+        matches!(m.status, Status::Connected { .. })
+    })
+    .await;
+    next_answer(&mut data, "terminal.list", |_| true).await;
+    Phone {
+        app,
+        changes,
+        data,
+        alerts,
+    }
+}
+
+fn report(running: &Running, terminal_id: &str, seq: u64, status: &str) {
+    running
+        .client
+        .request(
+            "terminal.report_agent",
+            json!({ "terminal_id": terminal_id, "seq": seq, "status": status, "agent": "claude",
+                    "message": "May I run the tests?" }),
+        )
+        .unwrap();
+}
+
+/// Waits until `phone` got the status `status` of `terminal_id`.
+async fn status_arrived(phone: &mut Phone, terminal_id: &str, status: &str) {
+    timeout(LIMIT, async {
+        loop {
+            let d = phone.data.recv().await.expect("the app keeps sending");
+            if let Data::Event { event, data } = d.data
+                && event == "agent.status_changed"
+                && data["terminal_id"] == terminal_id
+                && data["status"] == status
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the status {status} did not arrive"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_phone_notifies_a_waiting_or_done_agent_and_a_revoked_one_does_not() {
+    let relay = Relay::start();
+    let running = start_server("notify", &relay);
+    let mut kept = paired_phone(&running, &relay, "kept").await;
+    let mut revoked = paired_phone(&running, &relay, "revoked").await;
+    let space = running
+        .client
+        .request(
+            "space.create",
+            json!({ "name": "api", "cwd": running.dir.join("home"), "layout": false }),
+        )
+        .unwrap();
+    let space_id = space["space"]["id"].as_str().unwrap().to_string();
+    let terminal = running
+        .client
+        .request("terminal.create", json!({ "space_id": space_id }))
+        .unwrap();
+    let terminal_id = terminal["terminal"]["id"].as_str().unwrap().to_string();
+    for phone in [&mut kept, &mut revoked] {
+        next_answer(&mut phone.data, "terminal.list", |r| {
+            r["terminals"][0]["id"] == terminal_id.as_str()
+        })
+        .await;
+    }
+
+    // Shown, the app lists the status and notifies nothing.
+    report(&running, &terminal_id, 1, "blocked");
+    status_arrived(&mut kept, &terminal_id, "blocked").await;
+    // Both phones: hidden before the status arrives, one would notify it.
+    status_arrived(&mut revoked, &terminal_id, "blocked").await;
+    assert!(
+        kept.alerts.try_recv().is_err(),
+        "no notification while shown"
+    );
+
+    // Hidden, it notifies.
+    kept.app.set_foreground(false);
+    revoked.app.set_foreground(false);
+    report(&running, &terminal_id, 2, "working");
+    status_arrived(&mut kept, &terminal_id, "working").await;
+    report(&running, &terminal_id, 3, "done");
+    let alert = timeout(LIMIT, kept.alerts.recv())
+        .await
+        .expect("the done agent is notified")
+        .unwrap();
+    assert_eq!(alert.title, "claude is done");
+    assert!(alert.body.contains("api"), "{}", alert.body);
+    assert!(!alert.body.contains("May I"), "{}", alert.body);
+    let shown = timeout(LIMIT, revoked.alerts.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        shown, alert,
+        "the other phone notifies the same before its revoke"
+    );
+
+    // A revoked device: the server ends its sessions and refuses its key.
+    let listed = running.client.request("device.list", json!({})).unwrap();
+    let id = listed["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["name"] == "revoked")
+        .unwrap()["id"]
+        .clone();
+    running
+        .client
+        .request("device.revoke", json!({ "id": id }))
+        .unwrap();
+    wait_for_machine(&mut revoked.changes, &revoked.app, |m| {
+        matches!(m.status, Status::Waiting { .. })
+    })
+    .await;
+    report(&running, &terminal_id, 4, "working");
+    report(&running, &terminal_id, 5, "blocked");
+    let alert = timeout(LIMIT, kept.alerts.recv())
+        .await
+        .expect("the waiting agent is notified")
+        .unwrap();
+    assert_eq!(alert.title, "claude waits");
+    // Both phones got the same events at once before: once the kept one has the next status, a
+    // revoked one still connected would have had the blocked one.
+    report(&running, &terminal_id, 6, "working");
+    status_arrived(&mut kept, &terminal_id, "working").await;
+    let extra = revoked.alerts.try_recv();
+    assert!(
+        extra.is_err(),
+        "a revoked device notifies nothing: {extra:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

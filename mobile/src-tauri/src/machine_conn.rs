@@ -124,10 +124,16 @@ pub struct Lists {
     in_flight: HashMap<String, &'static str>,
     stale: HashSet<&'static str>,
     due: Vec<&'static str>,
+    /// The status events since the last `terminal.list` was sent, by terminal id. Events and
+    /// answers come over two sessions, so an answer read after an event may be older than it.
+    newer: HashMap<String, Value>,
 }
 
 impl Lists {
     pub fn sent(&mut self, id: String, method: &'static str) {
+        if method == "terminal.list" {
+            self.newer.clear();
+        }
         self.in_flight.insert(id, method);
     }
 
@@ -148,6 +154,34 @@ impl Lists {
             self.invalidate(method);
         }
         Some(method)
+    }
+
+    /// Notes the data of an `agent.status_changed`.
+    pub fn status_event(&mut self, data: &Value) {
+        if let Some(id) = data["terminal_id"].as_str() {
+            self.newer.insert(id.to_owned(), data.clone());
+        }
+    }
+
+    /// Puts the statuses of the events since the request into the answer of `terminal.list`.
+    pub fn overtake(&self, result: &mut Value) {
+        let terminals = result["terminals"].as_array_mut();
+        for terminal in terminals.into_iter().flatten() {
+            let Some(data) = terminal["id"].as_str().and_then(|id| self.newer.get(id)) else {
+                continue;
+            };
+            let status = &data["status"];
+            if status == "gone" {
+                terminal["agent"] = Value::Null;
+                continue;
+            }
+            terminal["agent"]["status"] = status.clone();
+            if status != "blocked"
+                && let Some(agent) = terminal["agent"].as_object_mut()
+            {
+                agent.remove("question");
+            }
+        }
     }
 
     /// The lists to ask now, in the order they became due.
@@ -220,9 +254,13 @@ impl MachineConn {
         if line.get("error").is_some_and(|e| !e.is_null()) {
             return Err(refused(line));
         }
+        let mut result = line["result"].clone();
+        if method == "terminal.list" {
+            self.lists.overtake(&mut result);
+        }
         Ok(Some(Data::Answer {
             method: method.to_string(),
-            result: line["result"].clone(),
+            result,
         }))
     }
 
@@ -237,6 +275,9 @@ impl MachineConn {
                 Ok(None)
             }
             None => {
+                if event == "agent.status_changed" {
+                    self.lists.status_event(&line["data"]);
+                }
                 if needs_question(event, &line["data"]) {
                     self.lists.invalidate("terminal.list");
                 }

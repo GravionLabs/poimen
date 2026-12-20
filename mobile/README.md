@@ -12,6 +12,11 @@ The code is platform-neutral; `.github/workflows/mobile.yml` builds it for Andro
 - **Spaces and agents:** per machine its spaces with their terminals, each agent's status and last message, from `space.list` and `terminal.list`; `agent.status_changed` changes an agent at once, any other event the server shows a device has the list asked again.
   Blocked agents come first, failed ones next, the rest in the machine's order.
   A machine that cannot be reached stays listed, marked *Unreachable* with when it was last seen and its last known spaces.
+- **Notifications:** while the app is hidden, an agent that turned *blocked* or *done* raises a local notification naming the agent, its terminal, space and machine, never its message or question.
+  No push service is involved: the notification is made on the phone from what its session with the machine brought.
+  Starting the app notifies nothing; after a reconnect, what changed meanwhile is notified.
+  On Android, *Stay connected in the background* (Settings, off by default) keeps the connections in a foreground service with an ongoing notification until the app is closed; iOS notifies while the app is active or in its short background time.
+  With the app closed nothing reaches the phone: the machine's `notify.blocked` and `notify.done` run a command or post to a URL.
 - **Keys:** the device key sits behind `DeviceKeyStore`; until the platform key store (#2267) it lives in memory only, so a restart of the app needs pairing again.
   The list of paired machines (`machines.json` in the app's data) holds no secret.
 

@@ -37,6 +37,8 @@ serde_json = "1"
 # QR codes of a pairing offer; the crate is empty off Android and iOS (`cfg(mobile)` in `lib.rs`).
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
+# Local notifications of a blocked or done agent; no push service (ADR 0037).
+tauri-plugin-notification = "2"
 
 # The device key in the iOS Keychain (`keystore/ios.rs`); the binding compiles on Apple targets.
 [target.'cfg(target_vendor = "apple")'.dependencies]
