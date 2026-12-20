@@ -54,7 +54,7 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 | `worktree` | the worktree, temp, the account config dir (ADR 0031), `AGENT_EVENTS_DIR`, package caches (cargo, npm, NuGet) | harness API, git host of the repository, package registries, user list |
 | `offline`  | as `worktree`                                                                                                 | harness API only                                                       |
 
-- Every profile except `none` denies reading `~/.ssh`, `~/.aws` and `~/.gnupg`.
+- Every profile except `none` denies reading `~/.ssh`, `~/.aws` and `~/.gnupg`, and the 1Password CLI (`op` on the search path, `~/.config/op`, `~/.op`) and `~/.1password`, where its SSH agent's socket lies (#2179).
 - `gh` and git over HTTPS keep their credentials; the sandbox protects the machine, not against data leaving through an allowed host.
 - `sccache`: the `worktree` profile first tries to allow its cache directory and its local server port (untested); where that fails, the server unsets `RUSTC_WRAPPER` for the sandboxed process.
 - Secrets from 1Password reach a sandboxed agent only through the credential injection of `srt`: poimen-server resolves them with `op` outside the sandbox, and the proxy sets them into requests to their hosts (#2179); `op` and the 1Password SSH agent are not reachable inside.

@@ -20,8 +20,9 @@ const LINUX_PROGRAMS: [(&str, &str); 3] = [
     ("socat", "socat"),
     ("rg", "ripgrep"),
 ];
-/// Home directories no sandboxed process reads (ADR 0044).
-const SECRET_DIRS: [&str; 3] = [".ssh", ".aws", ".gnupg"];
+/// Home directories no sandboxed process reads (ADR 0044): also the 1Password CLI's own
+/// (`.config/op`, `.op`) and its SSH agent's socket (`.1password`).
+const SECRET_DIRS: [&str; 6] = [".ssh", ".aws", ".gnupg", ".config/op", ".op", ".1password"];
 const REGISTRIES: [&str; 5] = [
     "registry.npmjs.org",
     "crates.io",
@@ -173,7 +174,23 @@ impl SrtEngine {
         sockets
     }
 
-    fn settings(&self, start: &SandboxStart<'_>, home: &Path) -> Result<Value, String> {
+    /// The 1Password CLI on the process's search path, also where its link leads: the secrets
+    /// are read outside the sandbox only.
+    fn op_program(&self, start: &SandboxStart<'_>) -> Vec<PathBuf> {
+        let path = self.var(start, "PATH").unwrap_or_else(gui_path::child_path);
+        let Some(op) = gui_path::resolve_program("op", &path) else {
+            return Vec::new();
+        };
+        let real = canonical(&op);
+        if real == op { vec![op] } else { vec![op, real] }
+    }
+
+    /// The settings of `start` and the secrets they mask.
+    fn settings(
+        &self,
+        start: &SandboxStart<'_>,
+        home: &Path,
+    ) -> Result<(Value, Vec<Secret>), String> {
         let worktree = self.worktree(start.cwd, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
         write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
@@ -226,15 +243,21 @@ impl SrtEngine {
         }
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
+        deny_read.extend(self.op_program(start));
         deny_read.extend(self.windows.paths.iter().cloned());
         let allowed = domains(start);
-        let tls = tls_terminate(&allowed, start.secrets);
+        let exclude = tls_exclude(&allowed, start.secrets);
+        let given = credentials(
+            &allowed,
+            exclude.as_deref().unwrap_or_default(),
+            start.secrets,
+        );
         let mut network = json!({
             "allowedDomains": allowed,
             "deniedDomains": [],
         });
-        if let Some(tls) = tls {
-            network["tlsTerminate"] = tls;
+        if let Some(exclude) = exclude {
+            network["tlsTerminate"] = json!({ "excludeDomains": exclude });
         }
         if self.os == "linux" {
             // seccomp cannot filter sockets by path, and the poimen socket is needed; single
@@ -244,14 +267,29 @@ impl SrtEngine {
         } else {
             network["allowUnixSockets"] = json!([start.socket]);
         }
-        Ok(json!({
+        let mut settings = json!({
             "network": network,
             "filesystem": {
                 "denyRead": deny_read,
                 "allowWrite": write,
                 "denyWrite": deny_write,
             },
-        }))
+        });
+        if !given.is_empty() {
+            // `srt` reads each value from its own environment, gives the command a placeholder
+            // and sets the value into requests to the hosts of the entry only.
+            let vars: Vec<Value> = (given.iter())
+                .map(|(secret, hosts)| {
+                    json!({ "name": secret.env, "mode": "mask", "injectHosts": hosts })
+                })
+                .collect();
+            settings["credentials"] = json!({ "envVars": vars });
+        }
+        let given = given
+            .into_iter()
+            .map(|(secret, _)| secret.clone())
+            .collect();
+        Ok((settings, given))
     }
 }
 
@@ -269,7 +307,7 @@ impl SandboxEngine for SrtEngine {
             .home
             .as_deref()
             .ok_or("the home directory is not known")?;
-        let settings = self.settings(start, home)?;
+        let (settings, secrets) = self.settings(start, home)?;
         let file = self.settings_dir.join(format!("{}.json", start.id));
         std::fs::create_dir_all(&self.settings_dir)
             .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
@@ -305,11 +343,19 @@ impl SandboxEngine for SrtEngine {
                 env.insert("POIMEN_SRT_USER_HOSTS".to_owned(), text(&config_path(home)));
             }
         }
+        if let Some(secret) = secrets.iter().find(|s| env.contains_key(&s.env)) {
+            let _ = std::fs::remove_file(&file);
+            return Err(format!(
+                "secret {}: {} is a variable of the sandbox itself",
+                secret.reference, secret.env
+            ));
+        }
         Ok(Wrapped {
             argv,
             env,
             files: vec![file],
             profile: start.profile,
+            secrets,
             ..Wrapped::default()
         })
     }
@@ -381,20 +427,16 @@ fn domains(start: &SandboxStart<'_>) -> Vec<String> {
     hosts
 }
 
-/// `network.tlsTerminate` for the hosts of the secrets: `srt` terminates every allowed host it
-/// does not exclude, so all others are excluded. `None`, and so no CA in the sandbox, when no
-/// allowed host is one of theirs.
-fn tls_terminate(allowed: &[String], secrets: &[Secret]) -> Option<Value> {
+/// `network.tlsTerminate.excludeDomains` for the hosts of the secrets: `srt` terminates every
+/// allowed host it does not exclude, so all others are excluded. `None`, and so no termination
+/// and no CA in the sandbox, when no allowed host is one of theirs.
+fn tls_exclude<'a>(allowed: &'a [String], secrets: &[Secret]) -> Option<Vec<&'a str>> {
     let theirs: Vec<&str> = (secrets.iter().flat_map(|s| &s.hosts))
         .map(String::as_str)
         .collect();
     let mut exclude: Vec<&str> = Vec::new();
     let mut terminated = false;
-    for entry in allowed {
-        // `excludeDomains` takes no port: an entry holds for every port of its host.
-        let host = entry
-            .split_once(':')
-            .map_or(entry.as_str(), |(host, _)| host);
+    for host in allowed.iter().map(|entry| without_port(entry)) {
         if theirs.iter().any(|secret| covers(secret, host)) {
             terminated = true;
         } else if !exclude.contains(&host) {
@@ -403,7 +445,37 @@ fn tls_terminate(allowed: &[String], secrets: &[Secret]) -> Option<Value> {
             exclude.push(host);
         }
     }
-    terminated.then(|| json!({ "excludeDomains": exclude }))
+    terminated.then_some(exclude)
+}
+
+/// `excludeDomains` and `injectHosts` take no port: an entry holds for every port of its host.
+fn without_port(entry: &str) -> &str {
+    entry.split_once(':').map_or(entry, |(host, _)| host)
+}
+
+/// Each secret the proxy can set into requests, with the allowed and terminated hosts it is
+/// for. A secret none of whose hosts is terminated is left out: `srt` refuses to mask what it
+/// could never inject, and its value would reach the command unmasked.
+fn credentials<'a>(
+    allowed: &[String],
+    exclude: &[&str],
+    secrets: &'a [Secret],
+) -> Vec<(&'a Secret, Vec<String>)> {
+    let mut out = Vec::new();
+    for secret in secrets {
+        let mut hosts: Vec<String> = Vec::new();
+        for host in allowed.iter().map(|entry| without_port(entry)) {
+            let theirs = secret.hosts.iter().any(|own| covers(own, host));
+            let tunnelled = exclude.iter().any(|excluded| covers(excluded, host));
+            if theirs && !tunnelled && !hosts.iter().any(|h| h == host) {
+                hosts.push(host.to_owned());
+            }
+        }
+        if !hosts.is_empty() {
+            out.push((secret, hosts));
+        }
+    }
+    out
 }
 
 /// Whether every host the pattern `inner` matches is matched by `outer` (`*.d` matches the names
