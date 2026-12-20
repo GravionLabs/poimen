@@ -2,6 +2,7 @@
 //! [`SrtEngine`] knows `srt`, so another engine can replace it behind [`SandboxEngine`].
 
 mod denials;
+pub mod secrets;
 mod srt;
 
 use std::collections::BTreeMap;
@@ -50,6 +51,10 @@ pub struct Wrapped {
     pub denials: Option<DenialSpec>,
     /// What the process runs under.
     pub profile: Profile,
+    /// The secrets the engine masks: their values go into the environment of `argv` (the
+    /// engine), never into the command's ([`secrets::environment`]). A secret of the start
+    /// that is not here reaches none of its hosts under the profile.
+    pub secrets: Vec<Secret>,
 }
 
 pub trait SandboxEngine: Send + Sync {

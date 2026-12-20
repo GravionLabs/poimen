@@ -119,6 +119,24 @@ fn start(args: &[String]) -> Result<u8, String> {
         },
     )
     .map_err(failed)?;
+    for secret in secrets.iter().filter(|s| !wrapped.secrets.contains(s)) {
+        eprintln!(
+            "poimen: secret {} not given: none of its hosts is reached in sandbox profile {}",
+            secret.reference,
+            args.profile.name()
+        );
+    }
+    // Read here, outside the sandbox; the values go to the engine's process only.
+    let path = std::env::var("PATH").unwrap_or_else(|_| poimen_core::gui_path::child_path());
+    let env = match sandbox::secrets::environment(&wrapped, &path) {
+        Ok(env) => env,
+        Err(reason) => {
+            for file in &wrapped.files {
+                let _ = std::fs::remove_file(file);
+            }
+            return Err(failed(reason));
+        }
+    };
     // The hosts it is refused become a run of the terminal (#2165).
     let spec = DenialSpec {
         profile: args.profile.name().to_owned(),
@@ -132,7 +150,8 @@ fn start(args: &[String]) -> Result<u8, String> {
     // Without the mark, the server could resume the agent unsandboxed.
     let code = report(Some(args.profile))
         .map_err(|e| failed(format!("poimen-server cannot record it (restart it): {e}")))
-        .and_then(|()| wait(&wrapped.argv, &wrapped.env, true).map_err(failed));
+        .and_then(|()| wait(&wrapped.argv, &env, true).map_err(failed));
+    drop(env);
     drop(follower);
     for file in &wrapped.files {
         let _ = std::fs::remove_file(file);

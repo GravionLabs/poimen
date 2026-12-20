@@ -11,6 +11,8 @@ use super::srt::host_of;
 use super::*;
 
 #[cfg(unix)]
+mod credentials;
+#[cfg(unix)]
 mod wsl;
 
 struct Dirs {
@@ -47,13 +49,19 @@ impl Dirs {
     }
 
     fn engine(&self, os: &'static str) -> SrtEngine {
+        // An empty search path of its own: no `op` of this machine in the settings.
+        let path = self.root.join("bin").display().to_string();
         SrtEngine {
             os,
             home: Some(self.root.join("home")),
             settings_dir: self.root.join("state/sandbox"),
             srt: Box::new(|| Ok(PathBuf::from("/opt/srt"))),
             has_program: Box::new(|_, _| true),
-            var: Box::new(|name| (name == "SSH_AUTH_SOCK").then(|| "/run/agent.sock".to_owned())),
+            var: Box::new(move |name| match name {
+                "SSH_AUTH_SOCK" => Some("/run/agent.sock".to_owned()),
+                "PATH" => Some(path.clone()),
+                _ => None,
+            }),
             windows: Default::default(),
         }
     }
@@ -168,6 +176,9 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
             &d.path("home/.ssh"),
             &d.path("home/.aws"),
             &d.path("home/.gnupg"),
+            &d.path("home/.config/op"),
+            &d.path("home/.op"),
+            &d.path("home/.1password"),
             "/var/run/docker.sock",
             "/run/docker.sock",
             "/run/agent.sock",

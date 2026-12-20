@@ -22,6 +22,12 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - The terminated leg to the host ignores a parent proxy and checks the host's certificate with the system roots and `NODE_EXTRA_CA_CERTS` of the `srt` process.
 - `srt` dials a loopback address only by a `.localhost` name with `127.0.0.1:<port>` allowed itself, both of which the user's hosts refuse, so the real TLS test renames its hosts in the settings after the engine wrote them.
   The client inside reaches a `.localhost` name through the proxy only with `--noproxy ''`: `srt` sets `NO_PROXY=localhost`.
+- `srt` reads a masked secret's value from its own environment and gives the command a placeholder; a masked variable it does not have is skipped, and one it has without a mask entry reaches the command as it is.
+  So `sandbox-run` sets a value only for a secret the settings mask.
+- `srt` refuses its settings when an `injectHosts` entry is not allowed or is covered by `excludeDomains`, so a secret is masked for the terminated hosts it covers only; a secret with none (a wider wildcard allowed, or `offline`) is not read and the terminal says so.
+- `op` runs with no input: an `op` without the app integration fails with its own message instead of waiting for a password in the agent's terminal.
+- On Linux every unix socket is reachable, so the 1Password app's and its SSH agent's are kept out by hiding the `op` program and its directories, not by socket rules.
+- Through the terminating proxy, the test's echo host sees one connection without a request before the first request (measured on macOS); it skips such connections.
 - A sandboxed process writes the event directory: the run file of the denials is created new (no link is followed) and stays open.
   A sandboxed process can also write a forged denial; "Allow this host" adds only the host it shows.
 - The denial run names its terminal as `host["poimen.sandbox"]`: with `poimen.terminal` it would replace the agent's flow and keep the pane working.
