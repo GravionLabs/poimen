@@ -43,8 +43,12 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             # The files of the pull request, not a diff from the base SHA: that one picks up other pull requests
             # when the base moved. A renamed file counts with both names.
-            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
-            if ! grep -Eq "$RUST_PATHS" <<< "$files"; then list='["javascript-typescript","actions"]'; fi
+            # When the files cannot be read, all languages run: a failure never drops the Rust analysis.
+            if ! files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty'); then
+              echo "::warning::could not read the files of pull request $PR; analyzing all languages"
+            elif ! grep -Eq "$RUST_PATHS" <<< "$files"; then
+              list='["javascript-typescript","actions"]'
+            fi
           fi
           echo "languages: $list"
           echo "list=$list" >> "$GITHUB_OUTPUT"
