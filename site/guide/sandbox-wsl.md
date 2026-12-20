@@ -2,7 +2,7 @@
 title: Agent sandbox on Windows through WSL
 ---
 
-> **Experimental, and not in every release yet.** The [agent sandbox](/guide/sandbox) does not run on Windows itself, and **Settings > Sandbox > Setup** says so. You can still sandbox agents from the Windows app: run them in a WSL 2 distribution that poimen uses as a [remote machine](/guide/remote-machines). **This setup has not been tried end to end on Windows yet.** What this page says about the Linux side comes from poimen's code; the Windows steps are WSL's own (marked as such), so check them against Microsoft's WSL documentation.
+> **Experimental**, in poimen 0.77.0 and later. The [agent sandbox](/guide/sandbox) does not run on Windows itself, and **Settings > Sandbox > Setup** says so. You can still sandbox agents from the Windows app: run them in a WSL 2 distribution that poimen uses as a [remote machine](/guide/remote-machines). **This setup has not been tried end to end on Windows yet.** What this page says about the Linux side comes from poimen's code; the Windows steps are WSL's own (marked as such), so check them against Microsoft's WSL documentation.
 
 To poimen, a WSL distribution reached over ssh is a Linux machine in every respect. The sandbox profiles there work as on Linux, and in WSL they also keep agents away from Windows.
 

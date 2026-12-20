@@ -17,7 +17,7 @@ A project script replaces a user script with the same name. A script the tab can
 
 *New script* creates one from a template. A click on a title opens the editor: a form for the settings, or *Advanced* for the raw text. Saving checks the script and shows errors next to the field. If the file changed on disk meanwhile, you choose *Reload* or *Keep mine*.
 
-On a remote space the tab shows only the user scripts of this machine.
+On a [remote space](/guide/remote-machines) the tab lists the project scripts that the machine's server reads, read-only, and they run on that machine. User scripts are not listed there.
 
 The gh-aw workflows of `.github/workflows/` are listed here too, with a *gh-aw* tag. They run locally and on GitHub; see [GitHub Agentic Workflows](/guide/agentic-workflows).
 
@@ -65,7 +65,9 @@ Text a bot reads can end up in `MEMORY.md` and so in every later run, so look at
 
 ## Running a script
 
-Starting a script from the app is not available yet. The release ships the `agent-scripts` command next to `poimen-server`:
+Click **Run** on its row in the Scripts tab, or pick the script in the command palette. A script with inputs asks for them first, and a project script that is not trusted asks you to trust it. The run starts in a new pane of the focused space, and the notification center reports how it ended. A button that cannot run says why.
+
+From a shell, the release ships the `agent-scripts` command next to `poimen-server`:
 
 ```sh
 agent-scripts list

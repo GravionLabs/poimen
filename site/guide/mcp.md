@@ -147,7 +147,7 @@ The answer has one entry per prompted terminal in `results` (`sent`, `status` an
 
 ### Agents on new worktrees
 
-The first time an agent starts an agent on a worktree, poimen asks once: **Allow agents to start agents on new worktrees without asking?** with the limit shown and editable. The answer is saved; no answer in 60 seconds counts as no. Change both at any time in **Settings > Agents** (`agents.worktreeStarts`, `agents.worktreeStartLimit`).
+The first time an agent starts an agent on a worktree, poimen asks once: **Allow agents to start agents on new worktrees without asking?** with the limit shown and editable. The answer is saved; no answer in 60 seconds counts as no. Change both at any time in **Settings > Backend > Agents** (`agents.worktreeStarts`, `agents.worktreeStartLimit`).
 
 With a yes:
 
@@ -161,7 +161,7 @@ An agent that was misled by a text it read can use this up to the limit: it can 
 
 ### Starts in other spaces without asking
 
-Off by default. In **Settings > Agents**, the switch **Let agents start terminals and agents in other spaces without asking** sets `agents.crossSpaceStarts` to `"allow"` (any other value, an unreadable config or a missing home directory ask per call). Each machine reads its own config.
+Off by default. In **Settings > Backend > Agents**, the switch **Let agents start terminals and agents in other spaces without asking** sets `agents.crossSpaceStarts` to `"allow"` (any other value, an unreadable config or a missing home directory ask per call). Each machine reads its own config.
 
 With it on:
 

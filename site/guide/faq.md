@@ -26,7 +26,7 @@ poimen learns whether an agent works, waits or is done only from the agent's hoo
 2. Click the button of the row: **Install hooks**, **Repair** or **Add MCP server**. *Repair* is offered after an update of Claude Code, when its new version knows hook events that are not installed yet.
 3. Restart the agent. An agent reads its hooks when it starts, so one that was already running reports nothing until it starts again.
 
-From a shell the same is `poimen-server integration install claude` (or `copilot`, `gemini`, `opencode`), and `poimen doctor` shows per agent whether the hooks and the MCP entry are there. A hook that cannot report writes the reason to [`hooks.log`](#where-are-the-logs). On a [remote machine](/guide/remote-machines#agent-hooks) the hooks are installed on the machine itself. More in [Agents](/guide/agents).
+From a shell the same is `poimen integration install claude` (or `copilot`, `gemini`, `codex`, `opencode`), and `poimen doctor` shows per agent whether the hooks and the MCP entry are there. A hook that cannot report writes the reason to [`hooks.log`](#where-are-the-logs). On a [remote machine](/guide/remote-machines#agent-hooks) the hooks are installed on the machine itself. More in [Agents](/guide/agents).
 
 ### A terminal is read-only or does not take my keys
 
@@ -67,7 +67,7 @@ Click **Check for updates** at the right of the status bar. If there is a new ve
 
 ### How do I uninstall poimen?
 
-1. Optional: remove the hooks and the MCP entry from your agents with `poimen-server integration uninstall claude` (and `copilot`, `gemini`, `opencode` if you installed them). Other entries in the agents' settings stay untouched.
+1. Optional: remove the hooks and the MCP entry from your agents with `poimen integration uninstall claude` (and `copilot`, `gemini`, `codex`, `opencode` if you installed them). Other entries in the agents' settings stay untouched.
 2. Stop the server with **Quit poimen and stop server** (see [above](#how-do-i-stop-the-server-and-all-terminals)). Otherwise it keeps running with its terminals after the app is gone.
 3. Remove the app:
    - **Homebrew:** `brew uninstall --cask poimen`; with `--zap` it also removes the settings and the server state.
@@ -96,7 +96,7 @@ The logs never hold terminal output, input or prompts. For a bug report, `poimen
 
 ### Why does my system warn about the installer?
 
-The installers are not code-signed, so macOS Gatekeeper and Windows SmartScreen warn on the first start. [Installation](/guide/installation) has the steps: on macOS remove the quarantine flag (`xattr -dr com.apple.quarantine /Applications/poimen.app`) or use **Open Anyway**; on Windows click **More info**, then **Run anyway**. To check that a file is the one the release workflow built, compare it with `SHA256SUMS` or verify its attestation, see [Verify the download](/guide/installation#verify-the-download).
+The Windows installers are not code-signed yet, so Windows SmartScreen warns on the first start: click **More info**, then **Run anyway**. The macOS app of a stable release is signed and notarized and needs no workaround; only an rc or beta build may be unsigned, see [Installation](/guide/installation#macos-apple-silicon). To check that a file is the one the release workflow built, compare it with `SHA256SUMS` or verify its attestation, see [Verify the download](/guide/installation#verify-the-download).
 
 ### Is there anything special on Windows?
 

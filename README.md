@@ -24,7 +24,7 @@
 - **Remote machines** — spaces and agents of another computer next to yours, over SSH, no open port.
 - **One server, two clients** — the desktop app and the `poimen` console see the same terminals.
 - **Agents lead agents** — an MCP server lets an agent start, watch and prompt others, with grants and usage-limit pauses.
-- **Any harness** — Claude Code, GitHub Copilot CLI, Gemini CLI, opencode or your own command.
+- **Any harness** — Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI, opencode or your own command.
 - **Review like a PR** — diff, line comments back to the agent, commit and push; GitHub and Azure DevOps views.
 
 ## Install
@@ -35,7 +35,6 @@
 | Windows x64 | `-setup.exe` or `.msi` |
 | Debian, Ubuntu | `.deb` |
 | Fedora, openSUSE | `.rpm` |
-| Arch Linux | `yay -S poimen-bin` |
 | Any Linux | `.AppImage` |
 
 Nothing else to install: the server ships inside.
