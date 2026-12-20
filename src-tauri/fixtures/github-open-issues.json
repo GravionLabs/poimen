@@ -1,0 +1,22 @@
+{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false,"endCursor":"c1"},"nodes":[
+{"number":10,"title":"[Feature] GitHub views","url":"https://github.com/GravionLabs/poimen/issues/10","state":"OPEN",
+ "labels":{"nodes":[{"name":"feature"}]},"assignees":{"nodes":[]},"milestone":{"title":"M1"},
+ "parent":null,"subIssuesSummary":{"total":3,"completed":1},
+ "blockedBy":{"nodes":[]},
+ "closedByPullRequestsReferences":{"nodes":[]}},
+{"number":232,"title":"[PBI] Issues tree","url":"https://github.com/GravionLabs/poimen/issues/232","state":"OPEN",
+ "labels":{"nodes":[{"name":"pbi"},{"name":"ready"}]},"assignees":{"nodes":[{"login":"jkaufmann"},{"login":"octo"}]},"milestone":{"title":"M1"},
+ "parent":{"number":10,"repository":{"nameWithOwner":"GravionLabs/poimen"}},"subIssuesSummary":{"total":0,"completed":0},
+ "blockedBy":{"nodes":[{"number":229,"state":"OPEN"},{"number":230,"state":"CLOSED"},{"number":231,"state":"OPEN"}]},
+ "closedByPullRequestsReferences":{"nodes":[]}},
+{"number":233,"title":"[Bug] Other","url":"https://github.com/GravionLabs/poimen/issues/233","state":"OPEN",
+ "labels":{"nodes":[]},"assignees":{"nodes":[]},"milestone":null,
+ "parent":{"number":5,"repository":{"nameWithOwner":"GravionLabs/other"}},"subIssuesSummary":{"total":0,"completed":0},
+ "blockedBy":{"nodes":[]},
+ "closedByPullRequestsReferences":{"nodes":[]}},
+{"number":240,"title":"[PBI] Tools","url":"https://github.com/GravionLabs/poimen/issues/240","state":"OPEN",
+ "labels":{"nodes":[{"name":"pbi"}]},"assignees":{"nodes":[]},"milestone":null,
+ "parent":{"number":9,"repository":{"nameWithOwner":"octo/tools"}},"subIssuesSummary":{"total":2,"completed":2},
+ "blockedBy":{"nodes":[]},
+ "closedByPullRequestsReferences":{"nodes":[]}}
+]}}}}

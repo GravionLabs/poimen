@@ -309,6 +309,7 @@ fn echo_host(dir: &Path, cert: &Path, key: &Path) -> (u16, mpsc::Receiver<String
     let cert = rustls::pki_types::CertificateDer::from(der(&["x509"], cert, "cert.der"));
     let key = der(&["pkcs8", "-topk8", "-nocrypt"], key, "key.der");
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(key.into());
+    #[expect(deprecated, reason = "ring as in the relay, without post-quantum key exchange")]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

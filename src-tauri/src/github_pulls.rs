@@ -17,6 +17,7 @@ pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: DE
 number title url author { login } isDraft additions deletions createdAt headRefName isCrossRepository baseRefName mergeable \
 autoMergeRequest { mergeMethod } reviewDecision reviewRequests(first: 20) { nodes { requestedReviewer { __typename \
 ... on User { login } ... on Team { slug } } } } \
+closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { \
 checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } } } } } }";
 
@@ -55,6 +56,9 @@ pub struct Pull {
     /// Logins of requested users and slugs of requested teams.
     pub review_requests: Vec<String>,
     pub checks: Checks,
+    /// The issues the pull request closes as (`owner/name`, number); for the issue list only.
+    #[serde(skip)]
+    pub closing_issues: Vec<(String, u64)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -171,6 +175,17 @@ fn parse_pull(node: &Value) -> Option<Pull> {
         review_decision: node["reviewDecision"].as_str().map(str::to_owned),
         review_requests,
         checks: parse_checks(node),
+        closing_issues: node["closingIssuesReferences"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| {
+                Some((
+                    text(&n["repository"]["nameWithOwner"]),
+                    n["number"].as_u64()?,
+                ))
+            })
+            .collect(),
     })
 }
 

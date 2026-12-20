@@ -35,6 +35,7 @@ mod git_sync;
 mod github_aw_runs;
 mod github_branches;
 mod github_issues;
+mod github_issues_mirror;
 mod github_milestones;
 mod github_pulls;
 mod github_pulls_merge;
