@@ -128,7 +128,9 @@ fn start(args: &[String]) -> Result<u8, String> {
     }
     // Read here, outside the sandbox; the values go to the engine's process only.
     let path = std::env::var("PATH").unwrap_or_else(|_| poimen_core::gui_path::child_path());
-    let env = match sandbox::secrets::environment(&wrapped, &path) {
+    // The detection that hides interop inside the sandbox.
+    let wsl = engine.windows.var.is_some();
+    let env = match sandbox::secrets::environment(&wrapped, &path, wsl) {
         Ok(env) => env,
         Err(reason) => {
             for file in &wrapped.files {

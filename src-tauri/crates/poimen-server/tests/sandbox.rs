@@ -275,9 +275,9 @@ fn a_secrets_host_passes_the_terminating_proxy_and_another_host_is_tunnelled() {
 /// The value the fake `op` gives for `op://v/i/f`.
 const VALUE: &str = "s3cr3t-value-7f";
 
-/// A directory with an `op` that answers `read --no-newline op://v/i/f` with [`VALUE`] and
+/// A directory with an `op` (or `name`) that answers `read --no-newline op://v/i/f` with [`VALUE`] and
 /// fails on every other reference as 1Password's does.
-fn fake_op(dir: &Path) -> PathBuf {
+fn fake_op(dir: &Path, name: &str) -> PathBuf {
     let bin = dir.join("op-bin");
     std::fs::create_dir_all(&bin).unwrap();
     let script = format!(
@@ -286,8 +286,8 @@ fn fake_op(dir: &Path) -> PathBuf {
          echo \"[ERROR] 2026/12/20 10:00:00 could not read secret '$3': no item found\" >&2\n\
          exit 1\n"
     );
-    std::fs::write(bin.join("op"), script).unwrap();
-    std::fs::set_permissions(bin.join("op"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(bin.join(name), script).unwrap();
+    std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
     bin
 }
 
@@ -389,8 +389,8 @@ fn a_secret_is_injected_for_its_host_only_and_the_command_sees_the_placeholder()
     )
     .unwrap();
     for_loopback(&wrapped, port);
-    let op = fake_op(base.path());
-    let engine_env = sandbox::secrets::environment(&wrapped, op.to_str().unwrap()).unwrap();
+    let op = fake_op(base.path(), "op");
+    let engine_env = sandbox::secrets::environment(&wrapped, op.to_str().unwrap(), false).unwrap();
     assert_eq!(engine_env["SECRET_TOKEN"], VALUE);
 
     let ca = [("NODE_EXTRA_CA_CERTS", cert.as_path())];
@@ -424,9 +424,16 @@ fn a_secret_is_injected_for_its_host_only_and_the_command_sees_the_placeholder()
     assert!(other.contains(&sent) && !other.contains(VALUE), "{other}");
 }
 
-/// `poimen-server sandbox-run` in `repo` with the user's secret, the fake `op` and `srt` on its
-/// path; its exit code, stdout and stderr.
-fn sandbox_run(base: &Path, home: &Path, repo: &Path, reference: &str, command: &str) -> Output {
+/// `poimen-server sandbox-run` in `repo` with the user's secret, the fake CLI `op` and `srt` on
+/// its path; with `distro` it takes itself to run in WSL. Its exit code, stdout and stderr.
+fn sandbox_run(
+    base: &Path,
+    home: &Path,
+    repo: &Path,
+    (op, distro): (&str, Option<&str>),
+    reference: &str,
+    command: &str,
+) -> Output {
     let config = poimen_core::settings::config_path(home);
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     let secret = serde_json::json!({"sandbox": {"secrets": [
@@ -435,12 +442,16 @@ fn sandbox_run(base: &Path, home: &Path, repo: &Path, reference: &str, command: 
     std::fs::write(&config, secret.to_string()).unwrap();
     let srt = poimen_core::sandbox_runtime::find().unwrap().path;
     let path = std::env::join_paths(
-        [fake_op(base), srt.parent().unwrap().to_owned()]
+        [fake_op(base, op), srt.parent().unwrap().to_owned()]
             .into_iter()
             .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
     )
     .unwrap();
-    let out = gui_path::command(env!("CARGO_BIN_EXE_poimen-server"))
+    let mut server = gui_path::command(env!("CARGO_BIN_EXE_poimen-server"));
+    if let Some(distro) = distro {
+        server.env("WSL_DISTRO_NAME", distro);
+    }
+    let out = server
         .args(["sandbox-run", "--profile=worktree", "--harness=none"])
         .args(["--allow-host=secret.poimen.test", "--", "sh", "-c", command])
         .current_dir(repo)
@@ -497,6 +508,7 @@ fn sandbox_run_reads_the_secret_outside_and_leaves_its_value_nowhere() {
         base.path(),
         &home,
         &repo,
+        ("op", None),
         "op://v/i/f",
         r#"printf '%s' "$SECRET_TOKEN"; env > seen-env"#,
     );
@@ -526,7 +538,8 @@ fn sandbox_run_does_not_start_the_command_when_a_secret_cannot_be_read() {
         return;
     }
     let (base, home, repo) = dirs();
-    let out = sandbox_run(base.path(), &home, &repo, "op://v/gone/f", "touch ran");
+    let cli = ("op", None);
+    let out = sandbox_run(base.path(), &home, &repo, cli, "op://v/gone/f", "touch ran");
     assert_eq!(out.code, Some(126), "{}", out.stderr);
     assert_eq!(
         out.stderr.lines().last(),
@@ -536,4 +549,38 @@ fn sandbox_run_does_not_start_the_command_when_a_secret_cannot_be_read() {
         )
     );
     assert!(!repo.join("ran").exists());
+}
+
+#[test]
+fn sandbox_run_in_wsl_reads_with_op_exe_and_names_it_when_it_fails() {
+    let path = std::env::var("PATH").unwrap_or_default();
+    // Only Linux can be in WSL, and a Linux `op` would win.
+    if !cfg!(target_os = "linux")
+        || gui_path::resolve_program("op", &path).is_some()
+        || missing(&[]).is_some()
+    {
+        return;
+    }
+    let (base, home, repo) = dirs();
+    let cli = ("op.exe", Some("Ubuntu"));
+    let out = sandbox_run(base.path(), &home, &repo, cli, "op://v/gone/f", "touch ran");
+    assert_eq!(out.code, Some(126), "{}", out.stderr);
+    assert_eq!(
+        out.stderr.lines().last(),
+        Some(
+            "poimen: not started: sandbox profile worktree: secret op://v/gone/f: \
+             op.exe: could not read secret 'op://v/gone/f': no item found"
+        )
+    );
+    assert!(!repo.join("ran").exists());
+
+    let command = r#"printf '%s' "$SECRET_TOKEN""#;
+    let out = sandbox_run(base.path(), &home, &repo, cli, "op://v/i/f", command);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    // The placeholder of a secret that was read.
+    assert!(
+        !out.stdout.is_empty() && out.stdout != VALUE,
+        "{}",
+        out.stdout
+    );
 }
