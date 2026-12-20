@@ -406,7 +406,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
 }
 
 /// Writes the layout, the id counter, the running terminals and the grants: the temp file is synced, the
-/// previous `server.json` becomes `server.json.bak`, the temp file becomes `server.json` and
+/// previous `server.json` is kept as `server.json.bak`, the temp file replaces `server.json` and
 /// the directory is synced (Unix). A crash leaves a readable `server.json` or `server.json.bak`.
 pub(crate) fn save(
     path: &Path,
@@ -438,14 +438,32 @@ pub(crate) fn save(
     .map_err(io::Error::other)?;
     let tmp = path.with_extension("json.tmp");
     write_private(&tmp, text.as_bytes())?;
-    match fs::rename(path, backup_path(path)) {
+    keep_backup(path)?;
+    // Replaces `server.json` in one step: a process reading it meanwhile finds the old or the new
+    // file, never none (the schedule tests' runner copies it at its start).
+    fs::rename(&tmp, path)?;
+    sync_dir(path.parent());
+    Ok(())
+}
+
+/// Makes `server.json.bak` the current `server.json` and leaves `server.json` in place: a hard
+/// link, or a copy where the file system has none.
+fn keep_backup(path: &Path) -> io::Result<()> {
+    let backup = backup_path(path);
+    match fs::remove_file(&backup) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    fs::rename(&tmp, path)?;
-    sync_dir(path.parent());
-    Ok(())
+    match fs::hard_link(path, &backup) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => match fs::copy(path, &backup) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        },
+    }
 }
 
 /// Syncs the directory so the renames survive a power loss (Unix; Windows has no such call).
