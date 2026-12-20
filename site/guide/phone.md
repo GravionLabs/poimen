@@ -2,9 +2,9 @@
 title: Phone and relay
 ---
 
-> **The phone app is not published yet.** The relay and the machine's side ship with poimen: `poimen-relay` in the release, pairing in **Settings > Backend > Phones** and in [`poimen devices`](/guide/console#poimen-devices). Until the app is in the stores, reach your agents from a phone through the [TUI over ssh](/guide/tui#attach-from-a-phone) and [notifications](/guide/installation#notifications-on-your-phone).
+> **The phone app is not published yet.** The relay and the machine's side ship with poimen: `poimen-relay` in the release, pairing in **Settings > Backend > Phones** and in [`poimen devices`](/guide/console#poimen-devices). No release carries the app; its source is in [`mobile/`](https://github.com/GravionLabs/poimen/tree/main/mobile), which describes how to build it. Until the app is in the stores, reach your agents from a phone through the [TUI over ssh](/guide/tui#attach-from-a-phone) and [notifications](/guide/installation#notifications-on-your-phone).
 
-A phone with the poimen app shows your spaces and agents, notifies you while it is open, answers an agent's question and prompts an idle agent, from any network. It does not reach your machine directly: the machine and the phone each connect outward to a **relay that you host**, and the relay joins the two connections. No port is opened on the machine. The project runs no relay for you.
+A phone with the poimen app shows your spaces and agents, answers an agent's question and prompts an idle agent, from any network. It does not reach your machine directly: the machine and the phone each connect outward to a **relay that you host**, and the relay joins the two connections. No port is opened on the machine. The project runs no relay for you.
 
 <Screenshot src="settings-phones-dark.png" light="settings-phones-light.png" alt="Settings, Backend, Phones: the relay URL, the Pair a phone button and one paired phone with its approvals switch and a Revoke button" caption="Settings > Backend > Phones: the relay, pairing and the paired phones of this computer (demo data)." />
 
@@ -116,7 +116,7 @@ The server allows a phone a closed list of calls and refuses everything else.
 | Prompt an agent that is idle (no control characters, no leading `!` or `/`) | Change settings, grants or confirmations |
 | Approve a permission request, only with **May approve permission requests** on | Stop terminals or read files |
 
-There are no push notifications yet: the phone notifies only while the app holds its connection. To hear about a blocked or finished agent otherwise, use [`notify`](/guide/installation#notifications-on-your-phone). A prompt or an answer still makes an agent act within its own permissions, so treat a paired phone like a key to your agents.
+The app sends no notifications yet, neither local nor push. To hear about a blocked or finished agent, use [`notify`](/guide/installation#notifications-on-your-phone). A prompt or an answer still makes an agent act within its own permissions, so treat a paired phone like a key to your agents.
 
 ## When something goes wrong
 

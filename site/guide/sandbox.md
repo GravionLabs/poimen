@@ -2,7 +2,7 @@
 title: Agent sandbox
 ---
 
-> **Experimental, and not in every release yet.** This page applies from the release that ships the sandbox. An earlier version has no profiles, and an agent there runs with all your rights. In 1.0 the sandbox is experimental: it carries none of the 1.0 compatibility promises, and its behavior may still change.
+> **Experimental.** Sandbox profiles are in poimen 0.74.0 and later. An earlier version does not offer them all, and an agent there may run with all your rights. In 1.0 the sandbox is experimental: it carries none of the 1.0 compatibility promises, and its behavior may still change.
 
 An agent runs with your rights. Every `npm install`, build script, MCP server and hook it starts can write anywhere you can and reach any host. The permission prompts of a harness see the tool call, not what the started process does. A sandbox profile limits the agent process and everything it starts. It is meant for Claude Code and Copilot CLI, on your computer and on [remote machines](/guide/remote-machines), on Linux and macOS. It has been tried on Linux; **macOS is untested** so far, so what this page says about macOS may not hold there.
 

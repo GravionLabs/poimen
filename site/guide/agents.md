@@ -2,7 +2,7 @@
 
 ## Status from hooks
 
-Claude Code, GitHub Copilot CLI and Gemini CLI report what they do through hooks that call `poimen-server hook`; opencode does so through a plugin poimen writes into `~/.config/opencode/plugins/`. poimen shows the result as **working**, **blocked**, **error**, **done** or **idle**:
+Claude Code, GitHub Copilot CLI, Gemini CLI and Codex CLI report what they do through hooks that call `poimen-server hook` (Codex also through its `notify` program, both in `~/.codex/config.toml`; Codex runs a hook only after you trusted it there); opencode does so through a plugin poimen writes into `~/.config/opencode/plugins/`. poimen shows the result as **working**, **blocked**, **error**, **done** or **idle**:
 
 - A finished turn reports **done**, which stays until the next prompt. A new session reports **idle**.
 - A permission request reports **blocked** with the tool. A failed turn reports **error** and counts as waiting like blocked until the next working report.
@@ -10,7 +10,7 @@ Claude Code, GitHub Copilot CLI and Gemini CLI report what they do through hooks
 
 The hook events behind these states: `Stop` (Claude Code) and `agentStop` (Copilot CLI) report done; `SessionStart` reports idle; `PermissionRequest` and `permissionRequest` report blocked with the tool; `StopFailure` and `errorOccurred` report error; `PostToolUseFailure` and `PostToolBatch` report working again. Claude Code gets the newer events only when its installed version knows them (`claude --version`); after a Claude Code update, *Repair* in **Settings > Backend > Server** adds the missing ones.
 
-On the first start the setup dialog offers to install the hooks; later starts offer them for the agents that lack them (*Install hooks*, or *Not now*, which is remembered). Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen-server integration install|uninstall|status claude|copilot|gemini|opencode`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`, see [Agent scripts](/guide/scripts#tokens-in-the-sidebar). A hook that cannot report writes the reason to `hooks.log`, see [Where are the logs?](/guide/faq#where-are-the-logs).
+On the first start the setup dialog offers to install the hooks; later starts offer them for the agents that lack them (*Install hooks*, or *Not now*, which is remembered). Later, **Settings > Backend > Server** shows a table per agent (CLI, hooks, MCP) with *Repair*, *Install hooks* and *Add MCP server*. From a shell: `poimen integration install|uninstall|status claude|copilot|gemini|codex|opencode`. An agent reads its hooks when it starts, so one that was already running needs a restart. Tools that have no hooks can report through `poimen-server report agent --state working|blocked|idle`, see [Agent scripts](/guide/scripts#tokens-in-the-sidebar). A hook that cannot report writes the reason to `hooks.log`, see [Where are the logs?](/guide/faq#where-are-the-logs).
 
 ## Attention
 
@@ -46,7 +46,7 @@ Subagents do not write to the terminal, so poimen reads the agent's session tran
 - **Claude Code:** the session id and directory come from the server's hooks; the files are `~/.claude/projects/<directory with every non-alphanumeric character as "-">/<session>.jsonl` and `<session>/subagents/agent-<id>.jsonl` with its `.meta.json` (type, description, tool use id). A subagent is done when its meta says `finished` or the main transcript holds a final result for its call (the acknowledgement of a background launch does not count).
 - **Copilot CLI:** the only file is `~/.copilot/session-state/<session>/events.jsonl`, with the subagents in the same file. A `skill` call shows as a skill, a `task` call as a subagent, and a subagent is done at `subagent.completed` or `subagent.failed` (the immediate result of a background `task` does not count).
 
-The panel's dropdown lists the subagents (description, type, running or done, duration); the selected one streams its prompt, messages, collapsible tool calls with their results and the final report. It scrolls along until you scroll up; *Resume auto-scroll* jumps back. Unknown entries in a transcript are skipped. Other agents (`codex`, `gemini` and others), Copilot sessions in VS Code and remote machines show an empty panel. Its visibility, height and tab survive a restart.
+The panel's dropdown lists the subagents (description, type, running or done, duration); the selected one streams its prompt, messages, collapsible tool calls with their results and the final report. It scrolls along until you scroll up; *Resume auto-scroll* jumps back. Unknown entries in a transcript are skipped. Other agents (`codex`, `gemini`, `opencode` and others) and Copilot sessions in VS Code show an empty panel. A pane on a [remote machine](/guide/remote-machines) is read through the machine's server; while the machine is not connected, the panel says why it is empty. Its visibility, height and tab survive a restart.
 
 ### Flow
 

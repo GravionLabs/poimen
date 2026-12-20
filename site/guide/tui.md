@@ -103,7 +103,7 @@ The TUI reads the user config `~/.config/poimen/config.json`, the same file as t
 - **`console.keys`**: the keys after the prefix, by the names in the [key table](#keys). Keys you leave out keep their default.
 - **Key syntax**: `C-a` or `ctrl+a` (Ctrl), `M-x` or `alt+x` (Alt), `S-tab` (Shift), a single character (`d`, `%`, `|`), or a name: `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`, `end`, `enter`, `tab`, `esc`, `backspace`, `space`. Case matters for characters (`H` is not `h`).
 - **Invalid entries** warn in the status line at start and keep the defaults: an unknown key or action keeps that one default; two actions on one key, or an action on the prefix, keep all default keys.
-- **`sidebar.rows`, `sidebar.sort`, `sidebar.groupWorktrees`** work as in the app. The row tokens `branch`, `dirty`, `sync` and `pr` stay empty in the TUI for now.
+- **`sidebar.rows`, `sidebar.sort`, `sidebar.groupWorktrees`** work as in the app, also the row tokens `branch`, `dirty`, `sync` and `pr` (`pr` needs `gh`).
 - **`colorSchema`**: a scheme of your own in `~/.config/poimen/themes/` colors the panes. With a bundled scheme (or none) the TUI keeps the colors of the terminal it runs in.
 
 ## Inside a poimen terminal
