@@ -26,11 +26,10 @@ beforeAll(() => {
   }
 });
 
-/** The Runs view with one milestone group, after the settings and the lookup answered. */
-async function render(deliverEnabled: boolean | null, found: boolean) {
+/** The Runs view with one milestone group, after the settings answered. */
+async function render(deliverEnabled: boolean | null) {
   tauri.reset();
   tauri.answer("get_settings", () => ({ deliverEnabled }));
-  tauri.answer("deliver_available", () => found);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [{ provide: UI_STORAGE, useValue: null }] });
   TestBed.overrideComponent(DeliverView, {
@@ -59,12 +58,11 @@ async function render(deliverEnabled: boolean | null, found: boolean) {
 
 describe("Deliver milestone in the Runs view (#2080)", () => {
   it.each([
-    [false, true, false],
-    [true, false, true],
-    [null, false, false],
-    [null, true, true],
-  ])("deliver.enabled %s, loop found %s: offered %s", async (enabled, found, offered) => {
-    const { el, empty } = await render(enabled, found);
+    [false, false],
+    [true, true],
+    [null, true],
+  ])("deliver.enabled %s: offered %s", async (enabled, offered) => {
+    const { el, empty } = await render(enabled);
     expect(el.querySelectorAll("[data-testid=group]")).toHaveLength(1);
     expect(el.querySelector("[data-testid=start]") !== null).toBe(offered);
     expect(empty.includes("Deliver milestone…")).toBe(offered);

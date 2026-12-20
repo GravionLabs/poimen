@@ -149,6 +149,26 @@ test("release.yml sets the version with the script on main and on release/next",
   assert.doesNotMatch(carry, /skip ci/, "the head of the release PR must run its checks");
 });
 
+test("release.yml keeps a release a draft until publish and closes issues only after it", () => {
+  const workflow = readRepo(".github/workflows/release.yml");
+  const creates = workflow.split("uses: GravionLabs/ci/versioning/gh-release@v1").slice(1);
+  assert.equal(creates.length, 2, "stable and rc");
+  for (const step of creates) {
+    const inputs = step.slice(0, step.indexOf("- name:"));
+    assert.match(inputs, /publish: "false"/);
+    assert.match(inputs, /close-issues: "false"/);
+    assert.match(inputs, /close-milestones: "false"/);
+  }
+  const close = workflow.slice(
+    workflow.indexOf("\n  close-delivered:\n"),
+    workflow.indexOf("\n  homebrew:\n"),
+  );
+  assert.match(close, /needs: \[release, publish\]\n/);
+  assert.match(close, /needs\.publish\.result == 'success'/);
+  assert.match(close, /close-release-issues@v1/);
+  assert.match(close, /close-milestones@v1/);
+});
+
 // #2284: the release PR is checked on its merge ref. Release on main, a new crate on release/next, then the merge.
 test("a crate added on release/next after a release has no drift on the merge ref of the release PR", () => {
   const repo = mkdtempSync(join(tmpdir(), "scratch."));

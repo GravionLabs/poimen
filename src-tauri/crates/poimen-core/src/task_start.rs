@@ -194,7 +194,7 @@ mod tests {
         let start = |modes: &TaskModes, default| {
             let settings = sandbox_profile::Settings {
                 profile: default,
-                hosts: Vec::new(),
+                ..Default::default()
             };
             plan(
                 modes,

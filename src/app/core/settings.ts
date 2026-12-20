@@ -112,7 +112,7 @@ export interface Settings {
   claudeClassicRenderer: boolean;
   /** `agents.removeFinishedWorktrees`: the server removes a finished worker's worktree (#1556). */
   removeFinishedWorktrees: boolean;
-  /** `deliver.enabled` (#2080); `null` is automatic: on when `deliver-loop` is found. */
+  /** `deliver.enabled` (#2080); `null` is unset, which offers Deliver. */
   deliverEnabled: boolean | null;
   /** `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com. */
   githubHosts: string[];
@@ -424,10 +424,11 @@ export class SettingsStore {
   private readonly _settings = signal<Settings>(DEFAULT_SETTINGS);
   readonly settings = this._settings.asReadonly();
 
-  /** Whether `deliver-loop` was found; taken as found until the backend answered. */
-  private readonly deliverFound = signal(true);
-  /** Whether the Deliver entries are offered: the user's choice, else whether the loop is found. */
-  readonly deliverEnabled = computed(() => this._settings().deliverEnabled ?? this.deliverFound());
+  /**
+   * Whether the Deliver entries are offered: unless the user turned them off. Without
+   * `deliver-loop` the dialog still starts an agent with a prompt.
+   */
+  readonly deliverEnabled = computed(() => this._settings().deliverEnabled !== false);
 
   /** Every change of the settings goes through here: the URL guards read the GitHub hosts. */
   private put(next: Settings): void {
@@ -507,7 +508,7 @@ export class SettingsStore {
     });
   }
 
-  /** Writes `deliver.enabled` of config.json; from then on it no longer follows `deliver-loop`. */
+  /** Writes `deliver.enabled` of config.json. */
   async setDeliverEnabled(deliverEnabled: boolean): Promise<void> {
     await this.write({ deliverEnabled }, "the Deliver option", "set_deliver_enabled", {
       on: deliverEnabled,
@@ -744,14 +745,5 @@ export class SettingsStore {
     const next = parseSettings(raw);
     for (const w of next.warnings) console.warn(`poimen settings: ${w}`);
     this.put(next);
-    if (next.deliverEnabled === null) void this.findDeliver();
-  }
-
-  private async findDeliver(): Promise<void> {
-    try {
-      this.deliverFound.set((await this.bridge.invoke("deliver_available")) !== false);
-    } catch {
-      // keep the last answer
-    }
   }
 }

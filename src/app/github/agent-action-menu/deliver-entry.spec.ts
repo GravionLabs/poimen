@@ -46,10 +46,9 @@ const target = (over: Partial<ActionTarget>): ActionTarget => ({
   ...over,
 });
 
-async function openMenu(targets: ActionTarget[], settings?: object, found = true) {
+async function openMenu(targets: ActionTarget[], settings?: object) {
   tauri.reset();
   tauri.answer("get_settings", () => settings ?? {});
-  tauri.answer("deliver_available", () => found);
   tauri.answer("get_agent_actions", () => ({ actions: [] }));
   tauri.answer("task_modes", () => ({ modes: [] }));
   TestBed.resetTestingModule();
@@ -92,14 +91,13 @@ describe("Deliver… in the row menu of the issues tree (#746)", () => {
     });
   });
 
-  it("follows deliver.enabled, else whether deliver-loop is found (#2080)", async () => {
-    for (const [deliverEnabled, found, offered] of [
-      [false, true, false],
-      [true, false, true],
-      [null, false, false],
-      [null, true, true],
+  it("is offered unless deliver.enabled is false (#2107)", async () => {
+    for (const [deliverEnabled, offered] of [
+      [false, false],
+      [true, true],
+      [null, true],
     ] as const) {
-      const el = await openMenu([target({})], { deliverEnabled }, found);
+      const el = await openMenu([target({})], { deliverEnabled });
       expect(el.querySelector("[data-testid=menu-deliver]") !== null).toBe(offered);
     }
   });

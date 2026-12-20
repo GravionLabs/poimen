@@ -1,8 +1,8 @@
 # ADR 0044: Sandbox profiles for agent processes
 
-- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the proxy of the sandbox-runtime library inside poimen's own `srt` entry replaces `srt proxy` (owner decision 2026-12-18)
+- Status: Accepted (owner decision 2026-12-18); amended 2026-12-18: `srt` is downloaded on setup, not shipped in the packages; amended for #2165: the proxy of the sandbox-runtime library inside poimen's own `srt` entry replaces `srt proxy` (owner decision 2026-12-18); amended for #2373: the proxy terminates TLS for the hosts of the secrets the user names, nothing else (owner decision 2026-12-20)
 - Date: 2026-12-18
-- Issues: #2159, #2160, #2162, #2203
+- Issues: #2159, #2160, #2162, #2203, #2373
 - Supersedes: [ADR 0040](0040-scripted-runs-agent-scripts-triggered-runs-and-gh-aw.md) in part: "There is no sandbox" under Trust, and "a sandbox is the job of plugins" under Alternatives
 - Builds on: [ADR 0031](0031-accounts-per-agent-provider.md) (account config dirs), [ADR 0007](0007-plugin-system-with-sandboxed-worker-and-view-contexts.md) (plugins keep their own sandbox)
 
@@ -34,11 +34,14 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
   This also skips the seccomp layer, which fails under Ubuntu's AppArmor user namespace restriction; bubblewrap itself is covered by Ubuntu's `bwrap-userns-restrict` profile, so no system change is needed.
 - Network goes through the sandbox-runtime library's own proxy, inside poimen's `srt` binary: its entry (`scripts/srt/entry.mjs`) is the command line of `srt` with a callback the library asks about every host no rule allows.
   The callback allows the user's hosts (`worktree` only, read anew for each request), refuses the rest and reports each refused host to the `poimen-server` process that started it (the server, or `sandbox-run` in a terminal), which writes it as a run event (`sandbox.denied`, profile `sandbox@1`), shown in the Runs view.
-  There is no TLS interception and no CA.
+  TLS is terminated for the hosts of the user's secrets only (amendment for #2373, owner decision 2026-12-20), so that the proxy can set a credential into their HTTPS requests (#2179).
+  `srt` terminates every allowed host it does not exclude, so the settings list every other allowed host in `network.tlsTerminate.excludeDomains`, and poimen's entry adds a host the user allows while the sandbox runs; those stay tunnelled, and the client inside sees the host's own certificate.
+  An allowed wildcard wider than a secret's host (`*.example.com` for `api.example.com`) is excluded with it: tunnelled is the side that intercepts nothing it should not.
+  `srt`'s CA is ephemeral and trusted inside the sandbox only, through the trust variables it sets for the sandboxed process; it is never added to a store of the machine.
+  Without secrets, or when no allowed host is one of theirs, nothing is terminated and there is no CA.
   Neither `srt proxy` with an external decider nor a proxy of poimen-server is used (amendment for #2165, owner decision 2026-12-18): `srt proxy` refuses every `CONNECT` it cannot terminate, and an own proxy is security code of ours on the path of everything a sandbox sends.
   The risk: the library API is not documented as stable; the version is pinned, and a test of the entry in a real sandbox catches a break on upgrade.
-  An `srt` of the pinned version from elsewhere (npm) restricts the same and reports no refused hosts.
-  Credential injection (#2179) needs TLS termination for the hosts of its secrets and decides that again.
+  An `srt` of the pinned version from elsewhere (npm) restricts the same and reports no refused hosts; it also terminates a host the user allows while the sandbox runs.
   Filesystem denials stay plain errors in the terminal on Linux; on macOS `srt` has a violation log, whether poimen can read it from the compiled binary is checked on the macOS run.
 
 - `srt` sits behind one narrow interface in poimen-server ("start this argv with profile X, report denials"); profiles, settings and the UI know nothing of `srt`, so the engine can be replaced (Landlock, Seatbelt, containers) without touching them.
@@ -51,11 +54,12 @@ The Rust crate `sandbox-runtime` 0.1.1 is a one-person port, last changed 2026-0
 | `worktree` | the worktree, temp, the account config dir (ADR 0031), `AGENT_EVENTS_DIR`, package caches (cargo, npm, NuGet) | harness API, git host of the repository, package registries, user list |
 | `offline`  | as `worktree`                                                                                                 | harness API only                                                       |
 
-- Every profile except `none` denies reading `~/.ssh`, `~/.aws` and `~/.gnupg`.
+- Every profile except `none` denies reading `~/.ssh`, `~/.aws` and `~/.gnupg`, and the 1Password CLI (`op` on the search path, `~/.config/op`, `~/.op`) and `~/.1password`, where its SSH agent's socket lies (#2179).
 - `gh` and git over HTTPS keep their credentials; the sandbox protects the machine, not against data leaving through an allowed host.
 - `sccache`: the `worktree` profile first tries to allow its cache directory and its local server port (untested); where that fails, the server unsets `RUSTC_WRAPPER` for the sandboxed process.
-- Secrets from 1Password reach a sandboxed agent only through the credential injection of `srt`: poimen-server resolves them with `op` outside the sandbox, and the proxy sets them into requests to their hosts (#2179); `op` and the 1Password SSH agent are not reachable inside.
-- Open: commit signing in a sandbox profile; the agent cannot reach a signing agent such as `op-ssh-sign`.
+- Secrets from 1Password reach a sandboxed agent only through the credential injection of `srt`: poimen-server resolves them with `op` outside the sandbox (in WSL without a Linux `op`, with the Windows `op.exe`, #2374), and the proxy sets them into requests to their hosts (#2179); `op` and the 1Password SSH agent are not reachable inside.
+- A secret is named in `sandbox.secrets` of the user's `config.json` only: an `op://vault/item/field` reference, the hosts it is for (no port) and the environment variable the agent's tools read. The project file and the frontmatter of an agent script cannot name one; a value there is refused with an error naming the field (owner decision 2026-12-20). A secret's host is terminated only where the profile allows it; naming a secret allows no host.
+- Open decision: commit signing in a sandbox profile. The agent cannot reach a signing agent such as `op-ssh-sign`, so signed commits fail inside; not decided is whether signing moves out of the sandbox, a signing socket is let in, or sandboxed commits stay unsigned.
 - The user adds own hosts (a GitHub Enterprise Server, an Artifactory) in the settings; they apply to `worktree`.
 
 ### Where a profile is chosen

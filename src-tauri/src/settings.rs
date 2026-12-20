@@ -239,7 +239,7 @@ pub struct Settings {
     pub keep_awake: bool,
     /// `agents.removeFinishedWorktrees`: the server removes the worktree of a finished worker (#1556, default true).
     pub remove_finished_worktrees: bool,
-    /// `deliver.enabled` (#2080); `None` is automatic: on when `deliver-loop` is found.
+    /// `deliver.enabled` (#2080); `None` is unset, which offers Deliver.
     pub deliver_enabled: Option<bool>,
     /// `paneEditor.placement`: where a pane editor tab opens (#1402).
     pub pane_editor_placement: pane_editor::Placement,

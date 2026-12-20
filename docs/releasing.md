@@ -79,12 +79,16 @@ first start. `SHA256SUMS` and the build provenance attestation cover the Windows
 
 ## Draft until complete
 
-The release or pre-release is created and set to draft at once, the installers are attached to the draft, and the final
-`publish` job makes it public only after every installer, server archive, CLI package and the checksums succeeded. A
-macOS build whose signature check failed is therefore never downloadable.
+The release or pre-release is created as a draft (`publish: "false"` of `gh-release`) and is never public before the
+final `publish` job: the installers are attached to the draft, and `publish` runs only after every installer, server
+archive, CLI package and the checksums succeeded. A macOS build whose signature check failed is therefore never
+downloadable, and `releases/latest` keeps naming the previous release until then.
+
+For a stable release the job `close-delivered` closes the delivered issues and shipped milestones after `publish`; a
+release that stays a draft closes nothing.
 
 After a failed run use "Re-run failed jobs" on the same run. The release id output is kept, the secrets are read again,
-and `publish` runs after the repaired jobs. Do not delete the draft and dispatch again: for a stable release the tag
+a re-run of the Release job leaves the existing draft a draft, and `publish` runs after the repaired jobs. Do not delete the draft and dispatch again: for a stable release the tag
 exists and there is no dispatch on `main`. A left-over draft blocks nothing, it is only visible to maintainers.
 
 When an asset job fails or times out, the run summary names the tag and says that the draft is kept.

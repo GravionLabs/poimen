@@ -9,7 +9,7 @@ poimen can show spaces and agents of another computer next to your own. It reach
 | Machine | Install from the app | Shell of the ssh connection |
 | --- | --- | --- |
 | Linux (x86_64, aarch64) | yes | the login shell (POSIX) |
-| macOS (arm64) | not yet: put `poimen-server` and `poimen-pty-host` on the `PATH` yourself | the login shell (POSIX) |
+| macOS (Apple Silicon) | yes | the login shell (POSIX) |
 
 ## Add a machine
 
@@ -39,4 +39,4 @@ The spaces of a machine appear in the sidebar. Their agents count in attention, 
 
 ## Reach a machine from a phone
 
-A phone does not use ssh: it reaches a machine through a relay you host, and each machine connects to the relay and pairs the phone by itself. See [Phone and relay](/guide/phone) to run the relay, connect a machine, pair a phone and revoke a lost one on every machine.
+The phone app is not published yet. A phone does not use ssh: it reaches a machine through a relay you host, and each machine connects to the relay and pairs the phone by itself. See [Phone and relay](/guide/phone) to run the relay, connect a machine, pair a phone and revoke a lost one on every machine.

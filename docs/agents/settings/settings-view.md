@@ -15,6 +15,8 @@ Read before you touch the settings tab, add a setting or change a settings page.
 - A simple switch is a `toggle` item that saves on change; a failed write puts it back and shows the error in the page.
 - Lists and editors are `custom` items with their own Save button.
   A list whose Add and Remove each make one validated write (Sandbox > Hosts) saves per entry: there is no draft to lose, and a Save button would only add a step.
+- A form with its own Save button keeps its unsaved values in `core/editor-drafts.ts`, never in a component field: helix destroys a page when the user leaves it.
+  A kept draft can be older than the entry, so it remembers the entry it started from and is never written over a changed one.
 - A number whose intermediate values do harm is a `custom` item with a native input that saves on `change`.
   A `hx-input-number` saves every key and clamps to `min`, so typing a new history limit would drop history down to the first digit.
 - The Agents page holds the switch `agents.crossSpaceStarts` of ADR 0041; its agent limit is labelled "agents started without asking".

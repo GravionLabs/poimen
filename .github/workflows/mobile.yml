@@ -63,6 +63,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri android build --debug --apk --target x86_64 --ci
         working-directory: mobile
+      # The JVM unit tests of the Kotlin plugins (app/src/test); the build above wrote the Tauri Gradle files.
+      - run: ./gradlew testUniversalDebugUnitTest --console=plain
+        working-directory: mobile/src-tauri/gen/android
 
   ios:
     name: ios (simulator build)

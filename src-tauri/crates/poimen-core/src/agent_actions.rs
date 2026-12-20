@@ -15,6 +15,11 @@ use crate::harness::{self, Harness};
 /// only for `on: "pr"`.
 pub const PLACEHOLDERS: &[&str] = &["nr", "nrs", "title", "url", "repo", "branch", "base", "log"];
 
+/// The placeholders of the prompt of the deliver dialog, for its issues target.
+const ISSUES_PLACEHOLDERS: &[&str] = &["nrs", "repo", "base"];
+/// The same for its milestone target, which has no issue numbers.
+const MILESTONE_PLACEHOLDERS: &[&str] = &["milestone", "repo", "base"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum On {
@@ -291,7 +296,7 @@ fn parse_one(obj: &Map<String, Value>, id: &str) -> Result<Spec, String> {
     let prompt = text(obj, "prompt")?.ok_or("prompt is missing")?;
     if let Some(p) = crate::tasks::placeholders(&prompt)
         .into_iter()
-        .find(|p| !PLACEHOLDERS.contains(&p.as_str()))
+        .find(|p| !PLACEHOLDERS.contains(&p.as_str()) && !(on == On::Milestone && p == "milestone"))
     {
         return Err(format!("unknown placeholder {{{p}}}"));
     }
@@ -511,6 +516,9 @@ pub struct Item {
     /// has written them, then `{log}` stays as it is.
     #[serde(default)]
     pub log: String,
+    /// The name of a milestone target (`{milestone}`); empty otherwise.
+    #[serde(default)]
+    pub milestone: String,
 }
 
 /// Replaces `{name}` placeholders in one pass, so a value that itself contains `{url}` stays text.
@@ -559,6 +567,9 @@ fn prompt_for(template: &str, repo: &str, items: &[&Item]) -> String {
     ];
     if !first.log.is_empty() {
         values.push(("log", first.log));
+    }
+    if !first.milestone.is_empty() {
+        values.push(("milestone", first.milestone));
     }
     fill(template, &values)
 }
@@ -632,6 +643,79 @@ pub fn plan(
             Ok(Launch { kind, args: argv })
         })
         .collect()
+}
+
+/// The values of "Agent with prompt" of the deliver dialog: one agent for the whole target.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptStart {
+    pub prompt: String,
+    pub repo: String,
+    /// Empty when the base branch cannot be told.
+    #[serde(default)]
+    pub base: String,
+    /// The milestone target; without it the target is `numbers`.
+    #[serde(default)]
+    pub milestone: Option<String>,
+    #[serde(default)]
+    pub numbers: Vec<u64>,
+    #[serde(default)]
+    pub harness: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// What to start for a prompt the user wrote: like a `batch: once` action over the target, but only
+/// with the placeholders the target has a value for. Anything else is refused before a start.
+pub fn plan_prompt(harnesses: &[Harness], start: &PromptStart) -> Result<Vec<Launch>, String> {
+    if start.prompt.trim().is_empty() {
+        return Err("write a prompt for the agent".into());
+    }
+    let (on, allowed) = match start.milestone {
+        Some(_) => (On::Milestone, MILESTONE_PLACEHOLDERS),
+        None => (On::Issue, ISSUES_PLACEHOLDERS),
+    };
+    if let Some(p) = crate::tasks::unknown_placeholder(&start.prompt, allowed) {
+        return Err(format!("unknown placeholder {{{p}}}"));
+    }
+    let used = crate::tasks::placeholders(&start.prompt);
+    for (name, value) in [("repo", &start.repo), ("base", &start.base)] {
+        if value.is_empty() && used.iter().any(|p| p == name) {
+            return Err(format!("{{{name}}} is not known for this repository"));
+        }
+    }
+    let item = |nr| Item {
+        nr,
+        base: start.base.clone(),
+        milestone: start.milestone.clone().unwrap_or_default(),
+        ..Item::default()
+    };
+    let items: Vec<Item> = match start.milestone {
+        Some(_) => vec![item(0)],
+        None => start.numbers.iter().copied().map(item).collect(),
+    };
+    if items.is_empty() {
+        return Err("there is no issue to start for".into());
+    }
+    let action = Spec {
+        batch: Batch::Once,
+        ..spec(
+            "deliver-prompt",
+            "Deliver",
+            on,
+            When::default(),
+            &start.prompt,
+        )
+    };
+    plan(
+        &action,
+        harnesses,
+        &start.repo,
+        &items,
+        start.harness.as_deref(),
+        start.model.as_deref(),
+        None,
+    )
 }
 
 #[cfg(test)]

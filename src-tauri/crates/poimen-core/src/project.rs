@@ -333,6 +333,10 @@ pub fn parse(file: &str, text: &str, platform: &str) -> Loaded {
         Err(e) => warn(&mut out, "setupPolicy", e),
     }
 
+    if !data["sandbox"]["secrets"].is_null() {
+        let why = crate::sandbox_profile::SECRETS_USER_ONLY;
+        warn(&mut out, "sandbox.secrets", format!("{why}; ignored"));
+    }
     if !data["tasks"].is_null() {
         let mut warnings = Vec::new();
         let tasks = crate::settings::parse_tasks(&data["tasks"], "ignored", &mut warnings);

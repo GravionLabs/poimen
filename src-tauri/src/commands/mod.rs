@@ -52,6 +52,7 @@ commands! {
         agent_grants::agent_grant_revoke,
         agent_grants::agent_grants,
         agent_session::agent_prompt,
+        agents::agent_prompt_plan,
         agents::agent_rename,
         agents::agent_start,
         agent_grants::agent_worktree_rule_answer,
@@ -350,7 +351,6 @@ commands! {
     }
     // Transcripts, token totals and runs (transcripts-and-runs.md).
     transcripts {
-        deliver_start::deliver_available,
         deliver_start::deliver_plan,
         deliver_command::deliver_run_command,
         deliver_start::deliver_start,

@@ -100,13 +100,28 @@ export function labelParts(label: string, query: string): { text: string; hit: b
   return parts;
 }
 
-/** Directories (trailing slashes ignored) that are the working directory of a pane of some space. */
-export function spaceDirs(
-  panes: readonly { cwd?: string; foreground_cwd?: string }[],
-): Set<string> {
+/**
+ * Directories (trailing slashes ignored) that have a space: the `cwd` of each space, and for a
+ * space without one the directories its terminals run in.
+ */
+export function spaceDirs(snapshot: {
+  spaces: readonly { space_id: string; cwd?: string }[];
+  terminals: readonly { space_id: string; cwd?: string; foreground_cwd?: string }[];
+}): Set<string> {
   const dirs = new Set<string>();
-  for (const p of panes) {
-    for (const d of [p.cwd, p.foreground_cwd]) if (d) dirs.add(d.replace(/(.)\/+$/, "$1"));
+  const add = (d: string | undefined) => {
+    if (d) dirs.add(d.replace(/(.)\/+$/, "$1"));
+  };
+  const withOwnDir = new Set<string>();
+  for (const s of snapshot.spaces) {
+    if (!s.cwd) continue;
+    withOwnDir.add(s.space_id);
+    add(s.cwd);
+  }
+  for (const t of snapshot.terminals) {
+    if (withOwnDir.has(t.space_id)) continue;
+    add(t.cwd);
+    add(t.foreground_cwd);
   }
   return dirs;
 }
@@ -189,7 +204,7 @@ export class Explorer {
   }
 
   /** Directories that already have a space. */
-  protected readonly withSpace = computed(() => spaceDirs(this.store.snapshot().terminals));
+  protected readonly withSpace = computed(() => spaceDirs(this.store.snapshot()));
   protected readonly menuAt = signal<{ path: string; x: number; y: number } | null>(null);
 
   /** The directory of the open menu is a repository: it offers to start a task. */

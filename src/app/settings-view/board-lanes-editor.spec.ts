@@ -172,4 +172,16 @@ describe("BoardLanesEditor", () => {
     const one = await setup([{ id: "only", name: "Only" }]);
     expect(one.button("Remove Only").disabled).toBe(true);
   });
+
+  it("keeps the name of an unsaved lane when the page is left", async () => {
+    const { input, fixture } = await setup();
+    const name = input("lane-new");
+    name.value = "Blocked";
+    name.dispatchEvent(new Event("input"));
+    fixture.destroy();
+    const back = TestBed.createComponent(BoardLanesEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="lane-new"]')!.value).toBe("Blocked");
+  });
 });

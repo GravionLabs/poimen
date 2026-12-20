@@ -11,7 +11,8 @@ Setup and build are in `mobile/README.md`; the decisions in [ADR 0037](../../adr
 - TLS trusts Mozilla's roots (`webpki-root-certs`), not the system store: Rust cannot read Android's store, and the same code then runs on iOS.
 - The webview cannot reach the app-internal `device-key` plugin of the key store: Tauri's ACL refuses every command of a plugin without a permission manifest before its handler runs, and the handler refuses what passes.
   Never give the plugin a permission or name it in a capability: its `load` answers with the private key.
-- Only a key lost for good counts as unreadable (`UnrecoverableKeyException`, `KeyPermanentlyInvalidatedException`, `AEADBadTagException`, a missing alias, a foreign file); any other Keystore failure may pass (keystore2 restarts) and is an error the start retries, or one hiccup would replace the key and lose every pairing.
+- Only a key lost for good counts as unreadable (`KeyPermanentlyInvalidatedException`, `AEADBadTagException`, a missing alias, a foreign file); any other Keystore failure may pass (keystore2 restarts) and is an error the start retries, or one hiccup would replace the key and lose every pairing.
+  `UnrecoverableKeyException` is not lost for good: since Android 12 `KeyStore.getKey` answers `KEY_NOT_FOUND` with `null` and wraps every other keystore2 error in it, `BACKEND_BUSY` and `SYSTEM_ERROR` included; `store` deletes the alias only for an invalidated key for the same reason.
   A lost key makes no new key at start: the machines show "pair again", and the next pairing makes the key.
 - Keychain items outlive an uninstall on iOS, so a reinstalled app finds the old key with an empty `machines.json`; it is kept, since a key without paired machines opens nothing a machine did not grant, and the machine's device list can revoke it.
 - `machines.json` stays in backups (`allowBackup`): it holds no secret, and restored without its key it shows its machines as "pair again".

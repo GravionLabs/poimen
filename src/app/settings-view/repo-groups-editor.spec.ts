@@ -136,4 +136,18 @@ describe("RepoGroupsEditor", () => {
     await settle();
     expect(tauri.calls("set_repo_groups")).toEqual([{ groups: [{ name: "other", repos: [] }] }]);
   });
+
+  it("keeps an unsaved group and repository entry when the page is left", async () => {
+    const { button, type, fixture } = await setup();
+    button("Edit api").click();
+    fixture.detectChanges();
+    type("group-name", "backend");
+    type("group-entry", "acme/cli");
+    fixture.destroy();
+    const back = TestBed.createComponent(RepoGroupsEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="group-name"]')!.value).toBe("backend");
+    expect(page.querySelector<HTMLInputElement>('[name="group-entry"]')!.value).toBe("acme/cli");
+  });
 });

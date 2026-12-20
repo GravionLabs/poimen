@@ -65,7 +65,7 @@ In the **Uncommitted** scope the file list has the sections **Conflicts**, **Sta
 
 **Discard** on a file asks first, names the file and cannot be undone. It is not available for tracked files during a merge, rebase, cherry-pick or revert, because it would drop one side of the operation: resolve the file or abort. Untracked files can still be discarded. During such an operation a banner names it with **Abort** and **Continue**; a conflicted file opens in a conflict view, and **Resolve with agent** asks the agent of the directory to resolve it.
 
-When the branch is pushed and has no open pull request, **Create pull request...** opens a dialog with base, title, description and a **Draft** checkbox. **Draft with agent** fills title and description from the commits and the diff. Create runs `gh pr create`, never pushes, and opens the pull request in the [GitHub](/guide/github) tab. An error of `gh` stays in the dialog with everything you typed.
+When the branch is pushed and has no open pull request, **Create pull request...** opens a dialog with base, title, description and a **Draft** checkbox. **Draft with agent** fills title and description from the commits and the diff. Create runs `gh pr create` (for an Azure DevOps repository `az repos pr`), never pushes, and opens a GitHub pull request in the [GitHub](/guide/github) tab. An error stays in the dialog with everything you typed.
 
 In a multi-repo task space the tab has one section per repository, **Refresh all**, and **Create pull requests...** for all pushed branches at once.
 

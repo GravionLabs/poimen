@@ -34,6 +34,36 @@ export interface SaveOutcome {
 
 export const EMPTY_FORM: ConfigForm = { setup: "", teardown: "", layout: "", presets: "" };
 
+/** The unsaved values of the form, and the file values they were typed against. */
+export interface ProjectDraft {
+  form: ConfigForm;
+  base: ConfigForm;
+  /** Fields the user and the file both changed, differently. */
+  conflicts: readonly (keyof ConfigForm)[];
+}
+
+const FIELDS = Object.keys(EMPTY_FORM) as (keyof ConfigForm)[];
+
+export function sameForm(a: ConfigForm, b: ConfigForm): boolean {
+  return FIELDS.every((f) => a[f] === b[f]);
+}
+
+/**
+ * The draft on the file as it is now: a field the user did not change takes the file's value.
+ * `null` when nothing of the draft's own is left.
+ */
+export function rebaseDraft(draft: ProjectDraft, disk: ConfigForm): ProjectDraft | null {
+  const form = { ...disk };
+  const conflicts: (keyof ConfigForm)[] = [];
+  for (const f of FIELDS) {
+    if (draft.form[f] === draft.base[f]) continue;
+    form[f] = draft.form[f];
+    const changed = disk[f] !== draft.base[f] || draft.conflicts.includes(f);
+    if (changed && disk[f] !== draft.form[f]) conflicts.push(f);
+  }
+  return sameForm(form, disk) ? null : { form, base: disk, conflicts };
+}
+
 /** The form values of a file text; unreadable text gives an empty form and the reason. */
 export function formOf(text: string): { form: ConfigForm; error: string | null } {
   if (text.trim() === "") return { form: { ...EMPTY_FORM }, error: null };

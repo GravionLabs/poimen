@@ -183,6 +183,34 @@ fn a_save_keeps_the_previous_file_as_backup() {
     assert!(!path.with_extension("json.tmp").exists());
 }
 
+/// A process that reads `server.json` while the server saves it (a scheduled run copies it at its
+/// start) always finds a file: the save replaces it, never moves it away first.
+#[test]
+fn server_json_is_there_during_every_save() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (_dir, path) = fresh("reader");
+    save(&path, &layout(&["s1"]), 2, Vec::new(), Vec::new(), &[]).unwrap();
+    let done = AtomicBool::new(false);
+    let misses = std::thread::scope(|scope| {
+        let reader = scope.spawn(|| {
+            let mut misses = 0;
+            while !done.load(Ordering::SeqCst) {
+                // Only a missing file: Windows may refuse a read during the replace for a moment.
+                if fs::read(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                    misses += 1;
+                }
+            }
+            misses
+        });
+        for n in 0..300 {
+            save(&path, &layout(&["s1"]), n, Vec::new(), Vec::new(), &[]).unwrap();
+        }
+        done.store(true, Ordering::SeqCst);
+        reader.join().unwrap()
+    });
+    assert_eq!(misses, 0);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_damaged_file_that_cannot_be_moved_aside_refuses_the_start_and_keeps_the_backup() {

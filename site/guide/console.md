@@ -28,11 +28,11 @@ poimen doctor
 
 Installing a newer package over a running server keeps its terminals; the new server runs after you stop the old one and start it again.
 
-Without the package (another system, or no root), download `poimen-<version>-<target>.tar.gz` (the console only) and `poimen-server-<version>-<target>.tar.gz` (Linux, x86_64 and aarch64; it holds `poimen-server` and `poimen-pty-host`, which must stay in the same directory):
+Without the package (another system, or no root), download `poimen-<version>-<target>.tar.gz` (the console only) and `poimen-server-<version>-<target>.tar.gz` (Linux x86_64 and aarch64, macOS Apple Silicon; it holds `poimen-server` and `poimen-pty-host`, which must stay in the same directory):
 
 ```sh
 mkdir -p ~/.local/bin
-tar -xzf poimen-server-0.32.1-x86_64-unknown-linux-musl.tar.gz -C ~/.local/bin
+tar -xzf poimen-server-<version>-x86_64-unknown-linux-musl.tar.gz -C ~/.local/bin
 nohup ~/.local/bin/poimen-server >/dev/null 2>&1 &
 ```
 
@@ -191,7 +191,7 @@ poimen machines [--json]
 poimen doctor [--json] [--bundle <file>]
 ```
 
-Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the agent CLIs `claude`, `copilot` and `gemini` with their hooks and MCP entry, `gh` and `git`, and the [sandbox dependencies](#sandbox-dependencies). It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
+Checks the setup, one line per check, `ok`, `warning` or `error`: the console, the server (answers, version, protocol, outdated or incompatible), the `poimen-pty-host` next to it, `server.json` (parses, counts, an interrupted save or a damaged copy), the agent CLIs `claude`, `copilot`, `gemini`, `codex` and `opencode` with their hooks and MCP entry, `gh` and `git`, and the [sandbox dependencies](#sandbox-dependencies). It works without a running server and fixes nothing itself (hooks: [Agent hooks from a shell](#agent-hooks-from-a-shell)).
 
 - `--json` prints one JSON document (`checks[]` with `id`, `status`, `detail`).
 - `--bundle <file>` also writes a local JSON file for a bug report: the report, the shape of `server.json` (ids and counts, no names, directories, commands or messages) and the last 200 KiB of the server, hook and host logs. The file is private, never overwrites an existing one and is never uploaded. Read it before you send it.
@@ -255,7 +255,7 @@ For agents that lead other agents, the [MCP server](/guide/mcp) is the better to
 `poimen integration` installs the hooks (they keep calling `poimen-server hook ...`):
 
 ```sh
-poimen integration install claude    # or copilot, gemini
+poimen integration install claude    # or copilot, gemini, codex, opencode
 poimen integration status claude
 poimen integration uninstall claude
 ```
@@ -265,7 +265,5 @@ poimen integration uninstall claude
 ## What the console does not do (yet)
 
 - The GitHub, Changes, Flow and Runs views exist only in the app. The console starts tasks from issues, but shows no pull requests or diffs.
-- The sidebar has no git tokens (`branch`, `dirty`, `sync`, `pr`) yet.
 - No settings dialog: the TUI reads `config.json` and nothing else, and only at start.
-- No machine switching: the console talks to the server of the machine it runs on.
-- The CLI has no commands for spaces and tabs (create, rename, close, split); use the TUI or the app, or the `start_agent` tool of the [MCP server](/guide/mcp).
+- No machine switching inside the TUI: it talks to one server, the local one or the one of [`--machine`](#remote-machines-machine-and-poimen-machines).

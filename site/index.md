@@ -37,7 +37,7 @@ features:
     details: An MCP server lets an agent start, watch and prompt others.
     link: /guide/mcp
   - title: Any harness
-    details: Claude Code, Copilot CLI, Gemini CLI, opencode or your own.
+    details: Claude Code, Copilot CLI, Gemini CLI, Codex CLI, opencode or your own.
     link: /guide/agents
   - title: Review like a PR
     details: Diff, line comments back to the agent, commit and push.
@@ -116,7 +116,7 @@ The space board shows your spaces as cards in lanes of a status you choose, such
 
 <Downloads />
 
-See [Download](/download) for the installers per platform and how to verify them, and the [Code signing policy](/download#code-signing-policy). New here? Read the [installation guide](/guide/installation): no other tool is needed, and the installers are not code-signed yet.
+See [Download](/download) for the installers per platform and how to verify them, and the [Code signing policy](/download#code-signing-policy). New here? Read the [installation guide](/guide/installation): no other tool is needed. The macOS app is signed and notarized; the Windows installers are not code-signed yet.
 
 ## Learn more
 

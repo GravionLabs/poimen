@@ -38,6 +38,7 @@ fn start<'a>(
         events_dir: None,
         write,
         hosts: &[],
+        secrets: &[],
         denials: None,
     }
 }

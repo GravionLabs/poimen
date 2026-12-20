@@ -442,7 +442,36 @@ describe("Explorer filter", () => {
 describe("spaceDirs", () => {
   it("collects cwd and foreground cwd without trailing slashes and skips empty ones", () => {
     expect(
-      spaceDirs([{ cwd: "/a/", foreground_cwd: "/a/b" }, { cwd: "" }, {}, { cwd: "/" }]),
+      spaceDirs({
+        spaces: [],
+        terminals: [
+          { space_id: "s1", cwd: "/a/", foreground_cwd: "/a/b" },
+          { space_id: "s1", cwd: "" },
+          { space_id: "s1" },
+          { space_id: "s1", cwd: "/" },
+        ],
+      }),
     ).toEqual(new Set(["/a", "/a/b", "/"]));
+  });
+
+  it("marks the directory of a space, not where its terminals run", () => {
+    expect(
+      spaceDirs({
+        spaces: [{ space_id: "s1", cwd: "/src/gravionlabs/" }],
+        terminals: [{ space_id: "s1", cwd: "/src/gravionlabs/nixe" }],
+      }),
+    ).toEqual(new Set(["/src/gravionlabs"]));
+  });
+
+  it("falls back to the terminal directories of a space without one", () => {
+    expect(
+      spaceDirs({
+        spaces: [{ space_id: "s1", cwd: "" }, { space_id: "s2" }],
+        terminals: [
+          { space_id: "s1", cwd: "/a" },
+          { space_id: "s2", foreground_cwd: "/b" },
+        ],
+      }),
+    ).toEqual(new Set(["/a", "/b"]));
   });
 });

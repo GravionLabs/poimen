@@ -2,6 +2,7 @@
 //! [`SrtEngine`] knows `srt`, so another engine can replace it behind [`SandboxEngine`].
 
 mod denials;
+pub mod secrets;
 mod srt;
 
 use std::collections::BTreeMap;
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use denials::DenialFeed;
 pub use denials::{DenialSpec, Follower, follow};
-pub use poimen_core::sandbox_profile::Profile;
+pub use poimen_core::sandbox_profile::{Profile, Secret};
 pub use srt::SrtEngine;
 
 /// A process to start under a profile.
@@ -34,6 +35,8 @@ pub struct SandboxStart<'a> {
     pub denials: Option<&'a Path>,
     /// The user's own hosts, reached in `worktree`.
     pub hosts: &'a [String],
+    /// The user's secrets: the proxy terminates TLS for their hosts.
+    pub secrets: &'a [Secret],
 }
 
 /// What to start instead.
@@ -48,6 +51,10 @@ pub struct Wrapped {
     pub denials: Option<DenialSpec>,
     /// What the process runs under.
     pub profile: Profile,
+    /// The secrets the engine masks: their values go into the environment of `argv` (the
+    /// engine), never into the command's ([`secrets::environment`]). A secret of the start
+    /// that is not here reaches none of its hosts under the profile.
+    pub secrets: Vec<Secret>,
 }
 
 pub trait SandboxEngine: Send + Sync {

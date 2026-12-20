@@ -32,6 +32,7 @@ import {
   type RemoteMatch,
   type SpaceTemplate,
 } from "../core/space-templates";
+import { draftSlot, EditorDrafts, entryIndex, sameEntry, STALE_DRAFT } from "../core/editor-drafts";
 import { TauriBridge } from "../core/tauri";
 import { SettingsTransfer } from "../core/settings-transfer";
 import { SettingsImportPanel } from "./settings-import-panel";
@@ -43,9 +44,22 @@ type LayoutSource = "none" | "default" | "user" | "custom" | `preset:${string}` 
 interface Editing {
   /** Index in `spaceTemplates`; `null` for a new template. */
   index: number | null;
+  /** The template as it was when the edit started. */
+  base: SpaceTemplate;
   draft: SpaceTemplate;
+  /** Where the layout of the draft started. */
+  source: LayoutSource;
   /** The default template: the form has no directory and no remote. */
   asDefault: boolean;
+}
+
+/** The draft store's name of this editor. */
+const EDITOR = "space-templates-editor";
+
+/** The list stays usable beside the form, so each template keeps its own draft. */
+function entryKey(index: number | null, draft: SpaceTemplate, asDefault: boolean): string {
+  if (index !== null) return `template:${draft.name}`;
+  return asDefault ? "new-default" : "new";
 }
 
 /** `dir` with a leading `~` made absolute with `home`; other paths stay as they are. */
@@ -87,8 +101,21 @@ export class SpaceTemplatesEditor {
     this.settings().warnings.filter((w) => w.startsWith("spaceTemplates")),
   );
   protected readonly harnesses = signal<HarnessInfo[]>([]);
-  protected readonly editing = signal<Editing | null>(null);
-  protected readonly source = signal<LayoutSource>("none");
+  private readonly drafts = inject(EditorDrafts);
+  /** The entry whose form is open. */
+  private readonly opened = draftSlot<string>(`${EDITOR}-open`);
+  protected readonly editing = draftSlot<Editing>(EDITOR, {
+    entry: () => this.opened() ?? "",
+    unchanged: (e) => sameEntry(e.draft, e.base),
+  });
+  protected readonly source = computed(() => this.editing()?.source ?? "none");
+  protected readonly staleText = STALE_DRAFT;
+  /** Where the edited template is now (`entryIndex`). */
+  private readonly at = computed(() => {
+    const e = this.editing();
+    return e ? entryIndex(this.templates(), e) : null;
+  });
+  protected readonly stale = computed(() => this.at() === -1);
   private readonly builtIn = signal<SpaceLayout | null>(null);
   private readonly presets = signal<{ name: string; layout: SpaceLayout }[]>([]);
 
@@ -105,9 +132,9 @@ export class SpaceTemplatesEditor {
     const e = this.editing();
     if (!e) return {};
     const others = this.templates()
-      .filter((_, i) => i !== e.index)
+      .filter((_, i) => i !== this.at())
       .map((t) => t.name);
-    const defaultTaken = this.templates().some((t, i) => i !== e.index && isDefaultTemplate(t));
+    const defaultTaken = this.templates().some((t, i) => i !== this.at() && isDefaultTemplate(t));
     return templateErrors(
       e.draft,
       others,
@@ -115,7 +142,7 @@ export class SpaceTemplatesEditor {
       defaultTaken,
     );
   });
-  protected readonly valid = computed(() => !hasErrors(this.errors()));
+  protected readonly valid = computed(() => !this.stale() && !hasErrors(this.errors()));
   /** The names of `layouts[]` a template can use. */
   protected readonly layoutNames = computed(() => this.settings().layouts.map((l) => l.name));
   /** The layout name of the draft when `layouts[]` has no such layout. */
@@ -182,6 +209,7 @@ export class SpaceTemplatesEditor {
   }
 
   constructor() {
+    if (this.editing()) void this.loadPresets();
     void this.store.defaultSpacesLayout().then((l) => this.builtIn.set(l));
     // The harnesses come from config.json, so they are read again when the settings change.
     effect(() => {
@@ -231,36 +259,54 @@ export class SpaceTemplatesEditor {
   }
 
   private open(index: number | null, draft: SpaceTemplate, asDefault = false): void {
-    this.source.set(
-      typeof draft.layout === "string" ? `named:${draft.layout}` : draft.layout ? "custom" : "none",
-    );
+    const key = entryKey(index, draft, asDefault);
     this.presets.set([]);
-    this.editing.set({ index, draft, asDefault });
+    this.opened.set(key);
+    const kept = this.drafts.get<Editing>(EDITOR, key);
+    if (!kept || sameEntry(kept.draft, kept.base)) {
+      const source: LayoutSource =
+        typeof draft.layout === "string"
+          ? `named:${draft.layout}`
+          : draft.layout
+            ? "custom"
+            : "none";
+      this.editing.set({ index, base: draft, draft, asDefault, source });
+    }
     void this.loadPresets();
   }
 
   protected cancel(): void {
     this.editing.set(null);
+    this.opened.set(null);
   }
 
   protected async save(): Promise<void> {
     const e = this.editing();
     if (!e || !this.valid()) return;
     const list = [...this.templates()];
-    if (e.index === null) list.push(e.draft);
-    else list[e.index] = e.draft;
-    if (await this.store.setSpaceTemplates(list)) this.editing.set(null);
+    const at = this.at();
+    if (at === null) list.push(e.draft);
+    else list[at] = e.draft;
+    if (await this.store.setSpaceTemplates(list)) this.cancel();
   }
 
   protected async remove(index: number): Promise<void> {
-    const e = this.editing();
-    await this.store.setSpaceTemplates(this.templates().filter((_, i) => i !== index));
-    // Editing a template that is gone (or whose index moved) would write the wrong entry.
-    if (e && e.index !== null) this.editing.set(null);
+    const removed = this.templates()[index];
+    const open = this.at() === index;
+    if (!(await this.store.setSpaceTemplates(this.templates().filter((_, i) => i !== index)))) {
+      return;
+    }
+    // Removing a template discards its draft; the drafts of the others stay.
+    if (open) this.cancel();
+    else this.drafts.set(EDITOR, entryKey(index, removed, false), null);
   }
 
   private patch(change: Partial<SpaceTemplate>): void {
     this.editing.update((e) => (e ? { ...e, draft: { ...e.draft, ...change } } : e));
+  }
+
+  private setLayoutSource(source: LayoutSource): void {
+    this.editing.update((e) => (e ? { ...e, source } : e));
   }
 
   protected setName(event: Event): void {
@@ -307,7 +353,7 @@ export class SpaceTemplatesEditor {
   protected setSource(picked: string | null): void {
     const source = (picked ?? "none") as LayoutSource;
     if (source.startsWith("named:")) {
-      this.source.set(source);
+      this.setLayoutSource(source);
       this.patch({ layout: source.slice(6) });
       return;
     }
@@ -322,7 +368,7 @@ export class SpaceTemplatesEditor {
               ? (this.presets().find((p) => p.name === source.slice(7))?.layout ?? null)
               : null;
     if (source === "custom") return;
-    this.source.set(layout ? source : "none");
+    this.setLayoutSource(layout ? source : "none");
     this.patch({ layout: layout ? structuredClone(layout) : null });
   }
 
@@ -346,7 +392,7 @@ export class SpaceTemplatesEditor {
   private changePanes(change: (panes: SpaceLayout["panes"]) => SpaceLayout["panes"]): void {
     const layout = this.editing()?.draft.layout;
     if (!layout || typeof layout === "string") return;
-    this.source.set("custom");
+    this.setLayoutSource("custom");
     this.patch({ layout: { panes: change(layout.panes) } });
   }
 

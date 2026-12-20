@@ -28,11 +28,20 @@ Runs are grouped by subject (repository, kind and id), because a deliver loop st
 
 The dialog shows the target (`deliver-loop M016` for a milestone, `deliver-loop 12 15` for issues), the switch *Keep watching* (off by default; on, it adds `--watch` and the loop then waits for blockers and new ready issues until you stop it), the base branch the loop uses (`deliver.base` in `.agents/config.json`, else `release/next` when it exists, else the default branch) and the command line. *Start loop* types exactly that command line into a new tab named `deliver <target>` in the repository's space. poimen only launches it: the loop starts its agent sessions itself, and poimen never starts a loop on its own, on a timer or again after it ended.
 
-- `deliver-loop` must be installed and on your `PATH` (`/skills-manage delivery`); without it the dialog says so and starts nothing.
+- `deliver-loop` must be installed and on your `PATH` (`/skills-manage delivery`); without it the dialog says so and offers only *Agent with prompt* (below).
 - Give the loop's agent sessions a GitHub App: without one every session uses your login and shares its 5 000 requests per hour, which several loops started from poimen can exhaust; the [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) shows the steps.
 - A project that is not trusted yet asks you to review and trust it first, because the command can run a copy of the skill that lives in the repository.
 - While a loop runs for the repository (or one you just started has not written its run yet) a second start is refused with *Show run*.
 - Only spaces on this Mac: a space on a machine has no such action.
+
+### Agent with prompt
+
+Under *Start with*, *Agent with prompt* starts one agent for the whole target with a prompt of your own, without any skill. It takes the prompt, a harness and model (default: the default harness) and where the agent runs: the repository root or a worktree (for issues the task worktree of the first one, for a milestone a worktree on the branch `deliver/<name>` from the base branch).
+
+- Placeholders: `{repo}`, `{base}` and, for issues, `{nrs}` (all numbers, separated by spaces) or, for a milestone, `{milestone}`. Any other one is shown as an error before the start. They expand into one argument of the program, never through a shell.
+- *Preset* fills the prompt from an [agent action](/guide/github#agent-actions) that fits: `on: "issue"` with `batch: "once"` and a matching `when` for issues, `on: "milestone"` for a milestone.
+- The started agent shows its run badge on the rows of the issues. It appears in the Runs view only if it records a run itself (`record_run` of `poimen mcp`).
+- The values you last started with are remembered per repository on this Mac.
 
 ## Cloud runs (experimental)
 

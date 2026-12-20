@@ -89,16 +89,13 @@ export class AgentActionMenu {
     return t.length === 1 && t[0].kind === "issue" && t[0].state === "open" ? t[0] : null;
   });
   /** The open issues of one repository the menu is for (marked rows, else the row): "Deliver…". */
-  protected readonly deliverTarget = computed<{
-    root: string;
-    numbers: number[];
-  } | null>(() => {
+  protected readonly deliverTarget = computed<ActionTarget[] | null>(() => {
     const targets = this.actions.menu()?.targets ?? [];
     const [first] = targets;
     if (!this.settings.deliverEnabled()) return null;
     if (!first || !targets.every((t) => t.kind === "issue" && t.state === "open")) return null;
     if (!targets.every((t) => t.root === first.root)) return null;
-    return { root: first.root, numbers: targets.map((t) => t.number) };
+    return [...targets];
   });
   protected readonly offered = computed(() => {
     const m = this.actions.menu();
@@ -199,7 +196,7 @@ export class AgentActionMenu {
     if (pick.id === DELIVER) {
       const target = this.deliverTarget();
       this.actions.closeMenu();
-      if (target) this.deliver.openIssues(target.root, target.numbers);
+      if (target) this.deliver.openIssues(target);
       return;
     }
     const o = this.offered().find((x) => x.action.id === pick.id);

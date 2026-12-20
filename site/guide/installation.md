@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-None. The installers bundle `poimen-server`, the terminal server poimen uses by default. poimen starts it detached when nothing answers on its socket, and never stops it, so your terminals and agents keep running when you close the app.
+None. The installers bundle `poimen-server`, the terminal server poimen runs every terminal in. poimen starts it detached when nothing answers on its socket, and never stops it, so your terminals and agents keep running when you close the app.
 
-Optional: Claude Code, GitHub Copilot CLI, Gemini CLI or opencode. On the first start the setup dialog offers to install their hooks (`poimen integration install`), which report whether an agent works, waits or is done, and an MCP entry so agents can look around in poimen; "Not now" is remembered. The GitHub views need the GitHub CLI (`gh auth login`).
+Optional: Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI or opencode. On the first start the setup dialog offers to install their hooks (`poimen integration install`), which report whether an agent works, waits or is done, and an MCP entry so agents can look around in poimen; "Not now" is remembered. The GitHub views need the GitHub CLI (`gh auth login`).
 
 ### Coming from herdr
 
@@ -16,7 +16,17 @@ Get the installer for your system from the [download page](/download) or from th
 
 ### Verify the download
 
-The installers are not code-signed. Each release carries a `SHA256SUMS` file and a build provenance attestation instead, so you can check that a file is unchanged and was built by poimen's release workflow on GitHub.
+What is signed in a stable release:
+
+| File | Signature |
+| --- | --- |
+| The macOS app (`.dmg`, Homebrew cask) with the `poimen-server` and `poimen` inside it | Developer ID, notarized by Apple |
+| The macOS `poimen-server` archive and `srt` | Developer ID, notarized by Apple |
+| The Windows installers and executables | None yet, see the [code signing policy](/download#code-signing-policy) |
+
+The console-only archive for macOS (`poimen-<version>-aarch64-apple-darwin.tar.gz`) carries no Developer ID signature. A pre-release (rc or beta) build may be unsigned.
+
+Each release also carries a `SHA256SUMS` file and a build provenance attestation, so you can check that a file is unchanged and was built by poimen's release workflow on GitHub.
 
 Checksum: download `SHA256SUMS` from the same release and compare the line of your file.
 
@@ -45,14 +55,15 @@ The cask installs the app of the latest stable release into `Applications` and l
 ### From the `.dmg`
 
 1. Open the `.dmg` and drag poimen to `Applications`.
-2. The app is not signed or notarized, so Gatekeeper refuses the first start ("poimen is damaged" or "cannot be opened because the developer cannot be verified"). Remove the quarantine flag once:
+2. Start poimen. The app is signed and notarized, so macOS only asks once whether to open an app downloaded from the internet. It connects to `poimen-server` (started if needed) and lists your spaces.
 
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/poimen.app
-   ```
+**Pre-release (rc) builds only:** an rc build installs as *Poimen RC* and may be unsigned. Gatekeeper then refuses the first start ("is damaged" or "cannot be opened because the developer cannot be verified"). Remove the quarantine flag of that app once:
 
-   Alternatively, try to open the app once, then use System Settings > Privacy & Security > "Open Anyway".
-3. Start poimen. It connects to `poimen-server` (started if needed) and lists your spaces.
+```sh
+xattr -dr com.apple.quarantine "/Applications/Poimen RC.app"
+```
+
+Do not do this for a stable release; if Gatekeeper refuses one, [verify the download](#verify-the-download) and report it.
 
 There is no Intel build; on an Intel Mac, build from source (see [CONTRIBUTING.md](https://github.com/GravionLabs/poimen/blob/main/CONTRIBUTING.md#development)).
 
@@ -69,7 +80,7 @@ How it runs on Windows:
 - The agent hooks (`poimen integration install claude|copilot`, or the offer on the first start) run through PowerShell: Claude Code entries carry `"shell": "powershell"`, the Copilot file a `powershell` command. Claude Code versions without that field run hooks in Git Bash, where the hook fails harmlessly and no status is reported.
 - If poimen says access to `poimen-server` was denied, the server was started elevated (for example by a poimen run as administrator). Quit that server in the Task Manager and start poimen normally.
 
-Known limitations (Windows support is new; a hands-on check of a released build follows in [#417](https://github.com/GravionLabs/poimen/issues/417)):
+Known limitations (Windows support is new):
 
 - Terminals run through ConPTY, which reports intermediate cursor positions while it repaints, so the cursor can flicker or jump during output. Input method (IME) composition, for example for CJK text, is only partly anchored. Older Windows 10 builds drop some keyboard sequences (modified keys such as Shift+Enter).
 - `poimen-server.exe` is not code-signed either, so Microsoft Defender may warn about it.
@@ -82,7 +93,7 @@ Pick one:
 - **AppImage:** `chmod +x poimen_*_amd64.AppImage && ./poimen_*_amd64.AppImage`. The AppImage's mount moves on every run, so poimen starts a copy of the terminal server from `~/.local/share/poimen-server/bin/<version>/` (`$XDG_DATA_HOME` when set), and the agent hooks call the link `~/.local/share/poimen-server/bin/poimen-server`, which stays valid across restarts and updates.
 - **Debian, Ubuntu:** `sudo apt install ./poimen_*_amd64.deb`
 - **Fedora, openSUSE:** `sudo rpm -i poimen-*.x86_64.rpm` (or `sudo dnf install ./poimen-*.x86_64.rpm`)
-- **Arch Linux:** `yay -S poimen-bin` (or another AUR helper). The AUR package `poimen-bin` installs the `.deb` of the latest stable release after checking its SHA-256; `openssh` is optional, for [remote machines](/guide/remote-machines).
+- **Arch Linux:** use the AppImage. An AUR package `poimen-bin` is prepared, but it is not published yet.
 
 ## Console
 
@@ -92,7 +103,7 @@ The `poimen` binary (TUI and CLI, see [Console](/guide/console)) ships with ever
 - **Windows:** the `-setup.exe` and the `.msi` install `poimen.exe` next to the app and add that directory to your user PATH (open a new terminal afterwards).
 - **Linux:** the `.deb` and `.rpm` of the app install `/usr/bin/poimen`. For a host without the app, install the `poimen-cli` package (`.deb` or `.rpm` of the release; it conflicts with the app package). It holds the console and the server: `/usr/bin/poimen`, `/usr/bin/poimen-server` and `/usr/bin/poimen-pty-host`. The package starts no server, see [Console setup](/guide/console#the-server-must-run).
 - **AppImage:** the binary is at `squashfs-root/usr/bin/poimen` after `./poimen_<version>_amd64.AppImage --appimage-extract`.
-- **Without the app:** the release assets `poimen-<version>-<target>.tar.gz` (Linux musl, macOS) and `.zip` (Windows) hold only the binary.
+- **Without the app:** the release assets `poimen-<version>-<target>.tar.gz` (Linux musl, macOS) and `.zip` (Windows) hold only the binary. It is not signed with a Developer ID on macOS, nor code-signed on Windows.
 - **Pre-release (RC):** the console is installed as `poimen-cli-rc` beside the *Poimen RC* app, and there is no `.rpm`.
 
 Run `poimen doctor` to check the setup.

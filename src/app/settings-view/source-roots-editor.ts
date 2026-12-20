@@ -1,6 +1,7 @@
 import { HxButton, HxField, HxInput, HxMessage, HxSelect } from "@gravionlabs/helix-ui";
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
 import { SettingsStore } from "../core/settings";
+import { draftSlot, entryIndex, sameEntry, STALE_DRAFT } from "../core/editor-drafts";
 import {
   SOURCE_PROVIDERS,
   URL_HINT,
@@ -13,6 +14,8 @@ import {
 interface Editing {
   /** Index in `sourceRoots`; `null` for a new root. */
   index: number | null;
+  /** The entry as it was when the edit started. */
+  base: SourceRoot;
   draft: SourceRoot;
 }
 
@@ -37,7 +40,16 @@ export class SourceRootsEditor {
     this.store.settings().warnings.filter((w) => w.startsWith("sourceRoots")),
   );
   protected readonly writeError = this.store.writeError;
-  protected readonly editing = signal<Editing | null>(null);
+  protected readonly editing = draftSlot<Editing>("source-roots-editor", {
+    unchanged: (e) => sameEntry(e.draft, e.base),
+  });
+  protected readonly staleText = STALE_DRAFT;
+  /** Where the edited entry is now (`entryIndex`). */
+  private readonly at = computed(() => {
+    const e = this.editing();
+    return e ? entryIndex(this.roots(), e) : null;
+  });
+  protected readonly stale = computed(() => this.at() === -1);
 
   protected hint(provider: SourceProvider): string {
     return URL_HINT[provider];
@@ -52,7 +64,7 @@ export class SourceRootsEditor {
     const e = this.editing();
     if (!e) return null;
     const path = e.draft.path.trim();
-    const taken = this.roots().some((r, i) => i !== e.index && r.path.trim() === path);
+    const taken = this.roots().some((r, i) => i !== this.at() && r.path.trim() === path);
     return {
       path: pathError(path) ?? (taken ? "Another root has this path" : null),
       url: urlError(e.draft.provider, e.draft.url),
@@ -60,15 +72,17 @@ export class SourceRootsEditor {
   });
   protected readonly valid = computed(() => {
     const errors = this.errors();
-    return errors !== null && errors.path === null && errors.url === null;
+    return !this.stale() && errors !== null && errors.path === null && errors.url === null;
   });
 
   protected add(): void {
-    this.editing.set({ index: null, draft: { path: "", provider: "github", url: "" } });
+    const base: SourceRoot = { path: "", provider: "github", url: "" };
+    this.editing.set({ index: null, base, draft: { ...base } });
   }
 
   protected edit(index: number): void {
-    this.editing.set({ index, draft: { ...this.roots()[index] } });
+    const base = this.roots()[index];
+    this.editing.set({ index, base, draft: { ...base } });
   }
 
   protected cancel(): void {
@@ -96,8 +110,9 @@ export class SourceRootsEditor {
       provider: e.draft.provider,
       url: e.draft.url.trim(),
     };
-    if (e.index === null) list.push(draft);
-    else list[e.index] = draft;
+    const at = this.at();
+    if (at === null) list.push(draft);
+    else list[at] = draft;
     if (await this.store.setSourceRoots(list)) this.editing.set(null);
   }
 

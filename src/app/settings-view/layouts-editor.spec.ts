@@ -366,4 +366,30 @@ describe("LayoutsEditor", () => {
     expect(tauri.calls("set_layouts")).toEqual([]);
     expect(host.textContent).toContain("spaces.layout");
   });
+
+  it("keeps an unsaved layout and rename when the page is left", async () => {
+    const { fixture } = await setup();
+    const click = (host: HTMLElement, label: string) =>
+      host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+    const enter = (host: HTMLElement, name: string, value: string) => {
+      const el = host.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+      el.value = value;
+      el.dispatchEvent(new Event("input"));
+    };
+    const host = fixture.nativeElement as HTMLElement;
+    click(host, "Rename other");
+    fixture.detectChanges();
+    enter(host, "rename", "spare");
+    click(host, "Edit review");
+    fixture.detectChanges();
+    enter(host, "layout-name", "audit");
+    fixture.destroy();
+    const back = TestBed.createComponent(LayoutsEditor);
+    back.detectChanges();
+    const page = back.nativeElement as HTMLElement;
+    expect(page.querySelector<HTMLInputElement>('[name="layout-name"]')!.value).toBe("audit");
+    [...page.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel")!.click();
+    back.detectChanges();
+    expect(page.querySelector<HTMLInputElement>('[name="rename"]')!.value).toBe("spare");
+  });
 });

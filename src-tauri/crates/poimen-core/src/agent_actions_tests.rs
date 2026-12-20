@@ -17,6 +17,7 @@ fn item(nr: u64, title: &str) -> Item {
         branch: "feat/x".into(),
         base: "main".into(),
         log: String::new(),
+        milestone: String::new(),
     }
 }
 
@@ -525,4 +526,74 @@ fn fix_checks_is_a_worktree_action_pointing_to_the_log() {
     // Without a log yet the placeholder stays for the second planning.
     let l = plan(fix, &hs, "o/r", &[item(9, "T")], None, None, None).unwrap();
     assert!(l[0].args.last().unwrap().contains("{log}"));
+}
+
+fn prompt_start(prompt: &str) -> PromptStart {
+    PromptStart {
+        prompt: prompt.into(),
+        repo: "o/app".into(),
+        base: "release/next".into(),
+        numbers: vec![12, 15],
+        ..PromptStart::default()
+    }
+}
+
+#[test]
+fn a_dialog_prompt_expands_into_one_argument_of_one_launch() {
+    let launches = plan_prompt(
+        &harness::default_harnesses(),
+        &prompt_start("Implement {nrs} of {repo} against {base}; `rm -rf` {nrs}"),
+    )
+    .unwrap();
+    assert_eq!(launches.len(), 1);
+    assert_eq!(launches[0].kind, "claude");
+    assert_eq!(
+        launches[0].args,
+        ["Implement 12 15 of o/app against release/next; `rm -rf` 12 15"]
+    );
+}
+
+#[test]
+fn a_dialog_prompt_of_a_milestone_takes_the_milestone() {
+    let start = PromptStart {
+        milestone: Some("M016".into()),
+        numbers: Vec::new(),
+        ..prompt_start("Deliver {milestone} of {repo}")
+    };
+    let launches = plan_prompt(&harness::default_harnesses(), &start).unwrap();
+    assert_eq!(launches[0].args, ["Deliver M016 of o/app"]);
+}
+
+#[test]
+fn a_dialog_prompt_refuses_what_its_target_has_no_value_for() {
+    let harnesses = harness::default_harnesses();
+    let refusal = |start: PromptStart| plan_prompt(&harnesses, &start).unwrap_err();
+    for unknown in ["{bogus}", "{milestone}", "{nr}", "{title}"] {
+        assert_eq!(
+            refusal(prompt_start(&format!("Do {unknown}"))),
+            format!("unknown placeholder {unknown}")
+        );
+    }
+    let milestone = PromptStart {
+        milestone: Some("M016".into()),
+        ..prompt_start("Do {nrs}")
+    };
+    assert_eq!(refusal(milestone), "unknown placeholder {nrs}");
+    let no_base = PromptStart {
+        base: String::new(),
+        ..prompt_start("Against {base}")
+    };
+    assert_eq!(refusal(no_base), "{base} is not known for this repository");
+    assert_eq!(refusal(prompt_start("  ")), "write a prompt for the agent");
+}
+
+#[test]
+fn a_milestone_action_may_use_the_milestone_placeholder_and_no_other_action() {
+    let (specs, warnings) = parsed(json!([
+        {"id": "m", "on": "milestone", "prompt": "Deliver {milestone}"},
+        {"id": "i", "on": "issue", "prompt": "Deliver {milestone}"},
+    ]));
+    assert_eq!(specs.len(), 1);
+    assert_eq!(specs[0].id, "m");
+    assert!(warnings[0].contains("unknown placeholder {milestone}"));
 }

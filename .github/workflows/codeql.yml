@@ -2,6 +2,8 @@ name: CodeQL
 
 # Static analysis (advanced setup): on pushes and pull requests to release/next and main, and once a week for the
 # queries added since. Findings show under Security > Code scanning. Not a required check: `ci` stays the only one.
+# The Rust analysis takes about 10 minutes, so on a pull request it runs only when the pull request changes Rust code,
+# a Rust build input or this workflow (#2367); every other event analyzes all languages.
 on:
   push:
     branches: [main, release/next]
@@ -9,6 +11,7 @@ on:
     branches: [main, release/next]
   schedule:
     - cron: "23 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +21,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  languages:
+    name: languages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      list: ${{ steps.select.outputs.list }}
+    steps:
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          # Extended regular expression over repo-relative paths (scripts/codeql-languages.test.mjs).
+          RUST_PATHS: '^(src-tauri/|mobile/src-tauri/|rust-toolchain\.toml$|\.github/workflows/codeql\.yml$)|\.rs$|(^|/)Cargo\.(toml|lock)$'
+        run: |
+          list='["javascript-typescript","rust","actions"]'
+          if [ "$EVENT" = "pull_request" ]; then
+            # The files of the pull request, not a diff from the base SHA: that one picks up other pull requests
+            # when the base moved. A renamed file counts with both names.
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
+            if ! grep -Eq "$RUST_PATHS" <<< "$files"; then list='["javascript-typescript","actions"]'; fi
+          fi
+          echo "languages: $list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
   analyze:
+    needs: languages
     name: Analyze ${{ matrix.language }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -28,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, rust, actions]
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3

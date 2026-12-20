@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { allows, asker, hostEntry, MAX_HOSTS } from "./denials.mjs";
+import { allows, asker, hostEntry, MAX_HOSTS, tunnel } from "./denials.mjs";
 
 function scratch(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "srt-denials-"));
@@ -76,6 +76,60 @@ test("a host the user added passes from the next request on", async (t) => {
   fs.writeFileSync(config, JSON.stringify({ sandbox: { hosts: ["git.corp.example"] } }));
   assert.equal(await ask({ host: "git.corp.example", port: 443 }), true);
   assert.equal(lines().length, 1);
+});
+
+test("only a host the user's list allows is reported as allowed", async (t) => {
+  const { config } = scratch(t);
+  fs.writeFileSync(config, JSON.stringify({ sandbox: { hosts: ["*.corp.example"] } }));
+  const seen = [];
+  const ask = asker({ POIMEN_SRT_USER_HOSTS: config }, (host) => seen.push(host));
+  assert.equal(await ask({ host: "Git.Corp.Example.", port: 443 }), true);
+  assert.equal(await ask({ host: "other.example", port: 443 }), false);
+  assert.deepEqual(seen, ["git.corp.example"]);
+});
+
+/** A `SandboxManager` with the settings `config`, which keeps what it is given. */
+function manager(config) {
+  const m = { config, updates: 0 };
+  m.getConfig = () => m.config;
+  m.updateConfig = (next) => {
+    m.config = next;
+    m.updates += 1;
+  };
+  return m;
+}
+
+test("a host allowed while the sandbox runs is not TLS-terminated", () => {
+  const m = manager({
+    network: {
+      allowedDomains: ["api.example.com"],
+      tlsTerminate: { excludeDomains: ["github.com"] },
+    },
+    filesystem: { allowWrite: ["/w"] },
+  });
+  tunnel(m, "git.corp.example");
+  tunnel(m, "git.corp.example");
+  assert.deepEqual(m.config, {
+    network: {
+      allowedDomains: ["api.example.com"],
+      tlsTerminate: { excludeDomains: ["github.com", "git.corp.example"] },
+    },
+    filesystem: { allowWrite: ["/w"] },
+  });
+  assert.equal(m.updates, 1);
+
+  const first = manager({ network: { allowedDomains: [], tlsTerminate: {} } });
+  tunnel(first, "git.corp.example");
+  assert.deepEqual(first.config.network.tlsTerminate, { excludeDomains: ["git.corp.example"] });
+});
+
+test("without TLS termination, as without secrets, the settings stay", () => {
+  const m = manager({ network: { allowedDomains: ["api.example.com"] } });
+  tunnel(m, "git.corp.example");
+  assert.equal(m.updates, 0);
+  const none = manager(undefined);
+  tunnel(none, "git.corp.example");
+  assert.equal(none.updates, 0);
 });
 
 test("without the user's hosts file, as in offline, nothing is added", async (t) => {

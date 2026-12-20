@@ -49,6 +49,81 @@ pub struct Settings {
     pub profile: Profile,
     /// The user's own hosts, reached in `worktree`.
     pub hosts: Vec<String>,
+    /// The secrets a sandboxed agent gets (`sandbox.secrets`); the user's `config.json` is the
+    /// only place that names them.
+    #[serde(skip)]
+    pub secrets: Vec<Secret>,
+}
+
+/// One entry of `sandbox.secrets`: where the value is, which hosts it is for and the variable
+/// the agent's tools read it from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Secret {
+    /// `op://vault/item/field` or `op://vault/item/section/field`.
+    pub reference: String,
+    /// Host names or `*.domain`, without a port; the proxy terminates TLS for these only.
+    pub hosts: Vec<String>,
+    pub env: String,
+}
+
+/// Why a project file or an agent script cannot name secrets.
+pub const SECRETS_USER_ONLY: &str =
+    "secrets are named in the user's config.json only, not in a repository";
+
+/// `sandbox.secrets[i]`, or why it is refused (the message names the field).
+fn secret(at: &str, value: &serde_json::Value, taken: &[Secret]) -> Result<Secret, String> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| format!("{at} must be an object"))?;
+    let text = |key: &str| map.get(key).and_then(serde_json::Value::as_str);
+    let reference = text("reference")
+        .filter(|r| valid_reference(r))
+        .ok_or_else(|| format!("{at}.reference must be op://vault/item/field"))?;
+    let env = text("env")
+        .filter(|name| valid_env(name))
+        .ok_or_else(|| format!("{at}.env must be an environment variable name"))?;
+    if taken.iter().any(|s| s.env == env) {
+        return Err(format!("{at}.env: {env} is named by another secret"));
+    }
+    let hosts = map.get("hosts").and_then(serde_json::Value::as_array);
+    let hosts = hosts
+        .filter(|list| !list.is_empty())
+        .ok_or_else(|| format!("{at}.hosts must list the hosts the secret is for"))?;
+    let mut out = Vec::new();
+    for host in hosts {
+        // A port is not part of it: `srt` terminates TLS per host, whatever the port.
+        let valid = host.as_str().and_then(|h| valid_host(h).ok());
+        let host = valid
+            .filter(|h| !h.contains(':'))
+            .ok_or_else(|| format!("{at}.hosts: {host} is not a host name without a port"))?;
+        if !out.contains(&host) {
+            out.push(host);
+        }
+    }
+    Ok(Secret {
+        reference: reference.to_owned(),
+        hosts: out,
+        env: env.to_owned(),
+    })
+}
+
+/// `op://` and three or four non-empty parts (vault, item, an optional section, field).
+fn valid_reference(reference: &str) -> bool {
+    let Some(path) = reference.strip_prefix("op://") else {
+        return false;
+    };
+    let parts: Vec<&str> = path.split('/').collect();
+    (3..=4).contains(&parts.len())
+        && parts.iter().all(|p| !p.trim().is_empty())
+        && !path.chars().any(char::is_control)
+}
+
+fn valid_env(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// The settings of the user config; invalid parts warn and keep the default.
@@ -66,6 +141,18 @@ pub fn parse(config: &serde_json::Value, warnings: &mut Vec<String>) -> Settings
             Some(p) => out.profile = p,
             None => warnings.push("sandbox.profile must be none, worktree or offline".into()),
         }
+    }
+    match map.get("secrets") {
+        None => {}
+        Some(serde_json::Value::Array(list)) => {
+            for (i, entry) in list.iter().enumerate() {
+                match secret(&format!("sandbox.secrets[{i}]"), entry, &out.secrets) {
+                    Ok(secret) => out.secrets.push(secret),
+                    Err(why) => warnings.push(format!("{why}; ignored")),
+                }
+            }
+        }
+        Some(_) => warnings.push("sandbox.secrets must be a list; ignored".into()),
     }
     let hosts = match map.get("hosts") {
         None => return out,
@@ -98,14 +185,21 @@ pub fn settings_of_home(home: Option<&std::path::Path>) -> Settings {
 }
 
 /// The profile of an agent script with the frontmatter value `declared` (`sandbox:`): a script of
-/// a repository only tightens the `default`, the user's own replaces it.
+/// a repository only tightens the `default`, the user's own replaces it. A script names no
+/// secrets, its own neither.
 pub fn of_script(
     default: Profile,
-    declared: Option<&str>,
+    declared: Option<&serde_json::Value>,
     in_repository: bool,
 ) -> Result<Profile, String> {
     let declared = declared
-        .map(|name| Profile::parse(name).ok_or("sandbox must be none, worktree or offline"))
+        .map(|value| {
+            if value.get("secrets").is_some() {
+                return Err(format!("sandbox.secrets: {SECRETS_USER_ONLY}"));
+            }
+            let name = value.as_str().unwrap_or_default();
+            Profile::parse(name).ok_or_else(|| "sandbox must be none, worktree or offline".into())
+        })
         .transpose()?;
     Ok(match in_repository {
         true => resolve(default, None, declared),
