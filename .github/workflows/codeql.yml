@@ -1,7 +1,9 @@
 name: CodeQL
 
-# Static analysis (advanced setup): on pushes and pull requests to release/next and main, and once a week for the
-# queries added since. Findings show under Security > Code scanning. Not a required check: `ci` stays the only one.
+# Static analysis (advanced setup): on pushes and pull requests to release/next and main, once a week for the
+# queries added since, and on a manual run. Findings show under Security > Code scanning. Not a required check: `ci`
+# stays the only one. A pull request analyzes Rust only when it changes a Rust path (the `languages` job); every other
+# event analyzes all three languages.
 on:
   push:
     branches: [main, release/next]
@@ -9,6 +11,7 @@ on:
     branches: [main, release/next]
   schedule:
     - cron: "23 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,8 +21,48 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The languages to analyze. On a pull request its own files decide (the files API, not a diff against
+  # pull_request.base.sha: that diff picks up files of other pull requests once the base moved).
+  languages:
+    name: languages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      list: ${{ steps.select.outputs.list }}
+    steps:
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          # Rust sources and build inputs (Cargo.lock is under src-tauri/); this workflow itself, so a change to it is
+          # tried on Rust too. Tested by scripts/codeql-languages.test.mjs.
+          RUST_PATHS: '^(src-tauri/|mobile/src-tauri/|rust-toolchain\.toml$|\.github/workflows/codeql\.yml$)'
+        run: |
+          rust=true
+          if [ "$EVENT" = pull_request ]; then
+            # When the files cannot be read, all three languages run: a failure never drops the Rust analysis.
+            if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
+              printf '%s\n' "$files"
+              grep -Eq "$RUST_PATHS" <<<"$files" || rust=false
+            else
+              echo "::warning::could not read the files of pull request $PR; analyzing all languages"
+            fi
+          fi
+          if [ "$rust" = true ]; then
+            list='["javascript-typescript","rust","actions"]'
+          else
+            list='["javascript-typescript","actions"]'
+          fi
+          echo "languages: $list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze ${{ matrix.language }}
+    needs: languages
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -28,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, rust, actions]
+        language: ${{ fromJSON(needs.languages.outputs.list) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
