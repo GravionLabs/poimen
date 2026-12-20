@@ -383,10 +383,23 @@ fn an_srt_that_hangs_on_version_is_killed() {
     let f = Fixture::new();
     let program = f.on_path("#!/bin/sh\nexec tail -f /dev/null\n");
     std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
-    let why = run_version_within(
-        &program,
-        &f.search_path(),
-        std::time::Duration::from_millis(100),
-    );
+    let run = || {
+        run_version_within(
+            &program,
+            &f.search_path(),
+            std::time::Duration::from_millis(100),
+        )
+    };
+    // Another test that starts a process while the script is written inherits the file open for
+    // writing until its own exec, and the start here fails with ETXTBSY (26) meanwhile.
+    let busy = Err(std::io::Error::from_raw_os_error(26).to_string());
+    let mut why = run();
+    for _ in 0..100 {
+        if why != busy {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        why = run();
+    }
     assert_eq!(why, Err("`--version` did not finish in time".into()));
 }
