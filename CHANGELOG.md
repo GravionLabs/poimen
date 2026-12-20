@@ -5,10 +5,37 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.79.0] — 2026-12-20
+
+### Bug Fixes
+- **release**: A new release is public as Latest without assets until it is re-drafted (#2301) (#2358)
+- **settings**: An unsaved entry in a settings editor is lost when you leave it (#2323) (#2359)
+- **spaces**: Match a space by its own directory, not by where its terminals run (#2369) (#2370)
+- **phone**: A machine is reported connected before its last-seen time is set (#2364) (#2365)
+- **phone**: A temporary Android Keystore error makes the app ask to pair again (#2363) (#2366)
+- **server**: Schedule test reads the runner's at-start.json before the runner has written it (#2362) (#2368)
+- **worktrees**: Remove the worktree of a squash-merged worker branch (#2256) (#2372)
+
+
+### Documentation
+- **site**: Correct signing, phone, AUR and other stale statements (#2281) (#2371)
+
+
+### Features
+- **deliver**: Start an agent with a prompt of your own from the deliver dialog (#2107) (#2377)
+- **server**: Sandbox settings name secrets and the proxy terminates TLS for their hosts only (#2373) (#2378)
+- **server**: 1Password secrets for sandboxed agents through srt credential injection (#2179) (#2380)
+- **server**: Resolve sandbox secrets with op.exe through WSL interop (#2374) (#2381)
+
+
 ## [0.78.1] — 2026-12-19
 
 ### Bug Fixes
 - **tabs**: The tab of a pane that another client closed stays open with "Stream closed" (#2315) (#2355)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.78.1 [skip ci]
 
 
 ## [0.78.0] — 2026-12-19
