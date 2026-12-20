@@ -141,13 +141,18 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
     if roots.is_empty() {
         return Err("no trusted root certificate on this system".into());
     }
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| e.to_string())?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    // `ring` stays the provider: `aws-lc-rs` needs a C toolchain with cmake. rustls 0.23.48
+    // deprecated its default set for lacking post-quantum key exchange.
+    #[expect(
+        deprecated,
+        reason = "ring without post-quantum key exchange, see above"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     Ok(CONFIG.get_or_init(|| Arc::new(config)).clone())
 }
 

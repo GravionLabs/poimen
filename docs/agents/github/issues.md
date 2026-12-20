@@ -13,4 +13,7 @@ Read before you touch listing, editing, creating or bulk changing issues and mil
   The project file's list applies without trust, because it only changes how labels are shown.
 - Icon names are checked in the app, not in `poimen-core`: the closed icon set is the app's, so Rust carries them as text and the settings view reports the unknown ones.
   Default icons are by label name, not part of the default list, so a repository's own list keeps them.
+- The issue list reads the pinax store in the shared pinax state directory (owner decision), so the pinax CLI, the skills and poimen keep one copy; only tests use a store of their own.
+  A mirror's sub-issue counts differ from GitHub's: a sub-issue in another repository whose state no store knows counts as not completed.
+  Open issues get only open linked pull requests (the closing references of the pull request query that already runs); merged and closed ones are read for the closed list only.
 - The current milestone is the first with open issues: legacy `x.y.z` titles come before `M<n>` ones, other titles follow by due date (none last), then by title.

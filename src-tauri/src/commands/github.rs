@@ -9,6 +9,7 @@ use poimen_core::github;
 use poimen_core::label_icons::{self, IconUse, LabelIcon};
 use poimen_core::leading_labels::{self, LeadingLabel};
 
+use crate::github_issues_mirror::PinaxMirrors;
 use crate::{
     AzureClient, GithubClient, azure_pull_list, azure_work_items, github_aw_runs, github_branches,
     github_issues, github_milestones, github_pulls, home_dir,
@@ -289,7 +290,7 @@ pub(crate) async fn github_issue_edit(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_edit(&client, &root, number, &edit)
+        github_issues::run_edit(&client, &PinaxMirrors, &root, number, &edit)
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -306,11 +307,13 @@ pub(crate) async fn github_issue_create(
 ) -> Result<github_issues::CreatedIssue, github::GhError> {
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
-    tauri::async_runtime::spawn_blocking(move || github_issues::run_create(&client, &root, &issue))
-        .await
-        .map_err(|e| github::GhError::Other {
-            message: e.to_string(),
-        })?
+    tauri::async_runtime::spawn_blocking(move || {
+        github_issues::run_create(&client, &PinaxMirrors, &root, &issue)
+    })
+    .await
+    .map_err(|e| github::GhError::Other {
+        message: e.to_string(),
+    })?
 }
 
 /// Moves an issue under another parent (removed from the old one first).
@@ -325,7 +328,14 @@ pub(crate) async fn github_issue_change_parent(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_change_parent(&client, &root, number, old_parent, new_parent)
+        github_issues::run_change_parent(
+            &client,
+            &PinaxMirrors,
+            &root,
+            number,
+            old_parent,
+            new_parent,
+        )
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -344,7 +354,7 @@ pub(crate) async fn github_issue_action(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_action(&client, &root, number, action)
+        github_issues::run_action(&client, &PinaxMirrors, &root, number, action)
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -353,12 +363,14 @@ pub(crate) async fn github_issue_action(
 }
 
 /// Issues of the GitHub repositories among `dirs` with parent links and linked pull requests (open
-/// ones, or the closed ones with `closed`), up to 300 per repository. Read-only.
+/// ones, or the closed ones with `closed`), up to 300 per repository, from the local pinax mirror
+/// (`force` refreshes it although its last refresh is recent), else from GraphQL.
 #[tauri::command]
 pub(crate) async fn github_issues(
     client: State<'_, GithubClient>,
     dirs: Vec<String>,
     closed: Option<bool>,
+    force: Option<bool>,
 ) -> Result<Vec<github_issues::RepoIssues>, String> {
     let client = client.inner().clone();
     let home = home_dir();
@@ -367,9 +379,12 @@ pub(crate) async fn github_issues(
         .map(|d| github_pulls::expand_home(d, home.as_deref()))
         .collect();
     let closed = closed.unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || github_issues::load(&client, &dirs, closed))
-        .await
-        .map_err(|e| e.to_string())
+    let force = force.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        github_issues::load(&client, &PinaxMirrors, &dirs, closed, force)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Open milestones of the GitHub repositories among `dirs` (REST with ETag), ordered by version

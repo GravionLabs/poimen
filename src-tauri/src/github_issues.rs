@@ -1,20 +1,24 @@
-//! Issues per repository for the GitHub view (ADR 0005, #232): paginated GraphQL through the shared
-//! `github::Client` with native parent links (sub-issues) and the pull requests linked to each issue
-//! (closing references plus open pull requests whose branch is `<type>/<nr>-...`). The tree and the
-//! levels are built by the frontend. Read-only.
+//! Issues per repository for the GitHub view (ADR 0005, #232): from the local pinax mirror
+//! (`github_issues_mirror`), else paginated GraphQL through the shared `github::Client`, with native
+//! parent links (sub-issues) and the pull requests linked to each issue (closing references plus
+//! open pull requests whose branch is `<type>/<nr>-...`). The tree and the levels are built by the
+//! frontend.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use pinax::{Answer, ListedIssue, RefreshOptions};
+
 use crate::git;
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
+use crate::github_issues_mirror as mirror;
 use crate::github_pulls::{self, Checks};
 
 /// Issues read per repository at most (three pages of 100).
 pub const MAX_ISSUES: usize = 300;
 const PAGE: usize = 100;
 
-const PR_FIELDS: &str = "number url state headRefName \
+pub(crate) const PR_FIELDS: &str = "number url state headRefName \
 commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { \
 checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }";
 
@@ -80,6 +84,25 @@ pub struct RepoIssues {
     pub repo: String,
     #[serde(flatten)]
     pub outcome: Outcome,
+    /// When the mirror the issues come from was last refreshed (RFC 3339); `None` when they were
+    /// read from GitHub directly.
+    #[serde(rename = "asOf")]
+    pub as_of: Option<String>,
+}
+
+/// The local copy of the issues of one repository (pinax); faked in tests.
+pub trait IssueMirror {
+    /// Brings the copy up to date; a recent one without stale marks asks GitHub nothing.
+    fn refresh(&mut self, options: &RefreshOptions) -> Result<(), String>;
+    /// The `limit` most recently updated open (or closed) issues.
+    fn issues(&self, closed: bool, limit: usize) -> Result<Answer<Vec<ListedIssue>>, String>;
+    /// Makes the next refresh read these issues again.
+    fn mark_stale(&mut self, numbers: &[u64]) -> Result<(), String>;
+}
+
+/// Opens the mirror of a repository. A mirror is not `Sync`: each thread of a load opens its own.
+pub trait Mirrors: Sync {
+    fn open<'a>(&'a self, repo: &Repo) -> Result<Box<dyn IssueMirror + 'a>, String>;
 }
 
 fn names(list: &Value, field: &str) -> Vec<String> {
@@ -91,7 +114,7 @@ fn names(list: &Value, field: &str) -> Vec<String> {
         .collect()
 }
 
-fn linked_pr(node: &Value) -> Option<LinkedPr> {
+pub(crate) fn linked_pr(node: &Value) -> Option<LinkedPr> {
     Some(LinkedPr {
         number: node["number"].as_u64()?,
         url: node["url"].as_str().unwrap_or_default().to_owned(),
@@ -216,20 +239,43 @@ fn read_issues<R: Runner>(
     Ok((all, more))
 }
 
-fn load_repo<R: Runner>(client: &Client<R>, repo: &Repo, closed: bool) -> Outcome {
-    match read_issues(client, repo, closed) {
-        Ok((mut issues, truncated)) => {
-            // Pull requests for the branch match; failing here only loses those links.
-            let vars = json!({ "owner": repo.owner, "name": repo.name });
-            if let Ok(answer) = client.graphql(&repo.host, github_pulls::QUERY, &vars)
-                && let Ok(pulls) = github_pulls::parse_pulls(&answer)
-            {
-                add_branch_matches(&mut issues, &pulls);
+/// The issues of `repo` from its mirror; a mirror that cannot be opened, refreshed or read falls
+/// back to GraphQL (`as_of` is then `None`).
+fn load_repo<R: Runner>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repo: &Repo,
+    closed: bool,
+    force: bool,
+) -> (Outcome, Option<String>) {
+    let (mut issues, truncated, as_of) = match mirror::read(mirrors, repo, closed, force) {
+        Ok((mut issues, truncated, as_of)) => {
+            if closed {
+                mirror::add_closed_pulls(client, repo, &mut issues);
             }
-            Outcome::Ok { issues, truncated }
+            (issues, truncated, as_of)
         }
-        Err(error) => Outcome::Error { error },
+        Err(reason) => {
+            eprintln!(
+                "issue mirror of {}/{} unavailable, reading GitHub: {reason}",
+                repo.owner, repo.name
+            );
+            match read_issues(client, repo, closed) {
+                Ok((issues, truncated)) => (issues, truncated, None),
+                Err(error) => return (Outcome::Error { error }, None),
+            }
+        }
+    };
+    // Open pull requests that close an issue or name it in their branch; failing here only loses
+    // those links.
+    let vars = json!({ "owner": repo.owner, "name": repo.name });
+    if let Ok(answer) = client.graphql(&repo.host, github_pulls::QUERY, &vars)
+        && let Ok(pulls) = github_pulls::parse_pulls(&answer)
+    {
+        mirror::add_closing_pulls(&mut issues, &pulls, repo);
+        add_branch_matches(&mut issues, &pulls);
     }
+    (Outcome::Ok { issues, truncated }, as_of)
 }
 
 /// The GitHub repositories among `dirs` as (root, repository), once each (case-insensitive).
@@ -246,29 +292,50 @@ pub fn unique_repos(dirs: &[String]) -> Vec<(String, Repo)> {
 }
 
 /// Issues of the GitHub repositories among `dirs` (worktrees count as their main repository;
-/// directories without a GitHub `origin` are left out).
+/// directories without a GitHub `origin` are left out). `force` refreshes each mirror although its
+/// last refresh is recent.
 pub fn load<R: Runner + Sync>(
     client: &Client<R>,
+    mirrors: &dyn Mirrors,
     dirs: &[String],
     closed: bool,
+    force: bool,
 ) -> Vec<RepoIssues> {
-    let repos = unique_repos(dirs);
+    load_repos(client, mirrors, &unique_repos(dirs), closed, force)
+}
+
+/// [`load`] of the repositories `repos` as (root, repository), one thread each.
+pub fn load_repos<R: Runner + Sync>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repos: &[(String, Repo)],
+    closed: bool,
+    force: bool,
+) -> Vec<RepoIssues> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = repos
             .iter()
-            .map(|(_, repo)| scope.spawn(|| load_repo(client, repo, closed)))
+            .map(|(_, repo)| scope.spawn(|| load_repo(client, mirrors, repo, closed, force)))
             .collect();
         repos
             .iter()
             .zip(handles)
-            .map(|((root, repo), handle)| RepoIssues {
-                root: root.clone(),
-                repo: format!("{}/{}", repo.owner, repo.name),
-                outcome: handle.join().unwrap_or_else(|_| Outcome::Error {
-                    error: GhError::Other {
-                        message: "the GitHub reader stopped unexpectedly".into(),
-                    },
-                }),
+            .map(|((root, repo), handle)| {
+                let (outcome, as_of) = handle.join().unwrap_or_else(|_| {
+                    let message = "the GitHub reader stopped unexpectedly".into();
+                    (
+                        Outcome::Error {
+                            error: GhError::Other { message },
+                        },
+                        None,
+                    )
+                });
+                RepoIssues {
+                    root: root.clone(),
+                    repo: format!("{}/{}", repo.owner, repo.name),
+                    outcome,
+                    as_of,
+                }
             })
             .collect()
     })
@@ -519,12 +586,28 @@ fn same_body(a: &str, b: &str) -> bool {
 /// written and the answer is `Conflict`.
 pub fn run_edit<R: Runner>(
     client: &Client<R>,
+    mirrors: &dyn Mirrors,
     root: &str,
     number: u64,
     edit: &IssueEdit,
 ) -> Result<EditOutcome, GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
-    edit_issue(client, &repo, number, edit)
+    edit_marked(client, mirrors, &repo, number, edit)
+}
+
+/// [`edit_issue`], then a saved issue is marked stale in the mirror.
+fn edit_marked<R: Runner>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repo: &Repo,
+    number: u64,
+    edit: &IssueEdit,
+) -> Result<EditOutcome, GhError> {
+    let outcome = edit_issue(client, repo, number, edit)?;
+    if outcome == EditOutcome::Saved {
+        mirror::mark_written(mirrors, repo, &[number]);
+    }
+    Ok(outcome)
 }
 
 fn edit_issue<R: Runner>(
@@ -585,14 +668,25 @@ pub fn action_argv(repo: &Repo, number: u64, action: IssueAction) -> Vec<String>
 
 pub fn run_action<R: Runner>(
     client: &Client<R>,
+    mirrors: &dyn Mirrors,
     root: &str,
     number: u64,
     action: IssueAction,
 ) -> Result<(), GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
-    client
-        .mutate(&repo, &action_argv(&repo, number, action))
-        .map(|_| ())
+    action_marked(client, mirrors, &repo, number, action)
+}
+
+fn action_marked<R: Runner>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repo: &Repo,
+    number: u64,
+    action: IssueAction,
+) -> Result<(), GhError> {
+    client.mutate(repo, &action_argv(repo, number, action))?;
+    mirror::mark_written(mirrors, repo, &[number]);
+    Ok(())
 }
 
 /// A new issue (`github_issue_create`); `parent` links it as a sub-issue of that issue.
@@ -698,11 +792,25 @@ pub fn sub_issue_argv(repo: &Repo, parent: u64, sub_id: u64, add: bool) -> Vec<S
 /// Creates an issue in the repository of `root` and, with `parent`, links it as its sub-issue.
 pub fn run_create<R: Runner>(
     client: &Client<R>,
+    mirrors: &dyn Mirrors,
     root: &str,
     new: &NewIssue,
 ) -> Result<CreatedIssue, GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
-    create_issue(client, &repo, new)
+    create_marked(client, mirrors, &repo, new)
+}
+
+/// [`create_issue`], then the new issue and its parent are marked stale in the mirror.
+fn create_marked<R: Runner>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repo: &Repo,
+    new: &NewIssue,
+) -> Result<CreatedIssue, GhError> {
+    let created = create_issue(client, repo, new)?;
+    let numbers: Vec<u64> = std::iter::once(created.number).chain(new.parent).collect();
+    mirror::mark_written(mirrors, repo, &numbers);
+    Ok(created)
 }
 
 fn create_issue<R: Runner>(
@@ -735,13 +843,33 @@ fn create_issue<R: Runner>(
 /// Moves issue `number` under `new_parent`: removed from `old_parent` first when it has one.
 pub fn run_change_parent<R: Runner>(
     client: &Client<R>,
+    mirrors: &dyn Mirrors,
     root: &str,
     number: u64,
     old_parent: Option<u64>,
     new_parent: u64,
 ) -> Result<(), GhError> {
     let repo = repo_of(std::path::Path::new(root)).ok_or(GhError::NotFound)?;
-    change_parent(client, &repo, number, old_parent, new_parent)
+    change_parent_marked(client, mirrors, &repo, number, old_parent, new_parent)
+}
+
+/// [`change_parent`], then the issue, its old and its new parent are marked stale in the mirror.
+fn change_parent_marked<R: Runner>(
+    client: &Client<R>,
+    mirrors: &dyn Mirrors,
+    repo: &Repo,
+    number: u64,
+    old_parent: Option<u64>,
+    new_parent: u64,
+) -> Result<(), GhError> {
+    change_parent(client, repo, number, old_parent, new_parent)?;
+    let numbers: Vec<u64> = [number]
+        .into_iter()
+        .chain(old_parent)
+        .chain([new_parent])
+        .collect();
+    mirror::mark_written(mirrors, repo, &numbers);
+    Ok(())
 }
 
 fn change_parent<R: Runner>(
@@ -765,7 +893,6 @@ fn change_parent<R: Runner>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_dir::TestDir;
 
     fn fixture() -> Value {
         serde_json::from_str(include_str!("../fixtures/github-issues.json")).unwrap()
@@ -871,10 +998,11 @@ mod tests {
             outcome: Outcome::Error {
                 error: GhError::NotLoggedIn { host: None },
             },
+            as_of: None,
         };
         assert_eq!(
             serde_json::to_value(&repo).unwrap(),
-            json!({"root":"/r","repo":"o/n","status":"error","error":{"kind":"not-logged-in"}})
+            json!({"root":"/r","repo":"o/n","status":"error","error":{"kind":"not-logged-in"},"asOf":null})
         );
     }
 
@@ -940,254 +1068,16 @@ mod tests {
         assert_eq!(v["pullRequests"][0]["number"], 540);
         assert_eq!(v["viewerCanUpdate"], true);
     }
-
-    fn repo() -> Repo {
-        Repo::github_com("o", "n")
-    }
-
-    fn argv(edit: &IssueEdit) -> Vec<String> {
-        edit_argv(&repo(), 7, edit).unwrap()
-    }
-
-    #[test]
-    fn edit_argv_has_one_flag_per_value_and_the_body_by_file() {
-        let edit = IssueEdit {
-            title: Some("  New title ".into()),
-            body: Some("x".repeat(500_000)),
-            add_labels: vec!["bug".into(), "good first issue".into()],
-            remove_labels: vec!["pbi".into()],
-            add_assignees: vec!["octo".into()],
-            remove_assignees: vec!["jk".into()],
-            milestone: Some("M3".into()),
-            ..IssueEdit::default()
-        };
-        let a = argv(&edit);
-        assert_eq!(
-            a,
-            [
-                "issue",
-                "edit",
-                "7",
-                "--title",
-                "New title",
-                "--body-file",
-                "-",
-                "--add-label",
-                "bug",
-                "--add-label",
-                "good first issue",
-                "--remove-label",
-                "pbi",
-                "--add-assignee",
-                "octo",
-                "--remove-assignee",
-                "jk",
-                "--milestone",
-                "M3",
-                "-R",
-                "o/n"
-            ]
-        );
-        assert!(
-            a.iter().all(|x| x.len() < 100),
-            "the body never goes in argv"
-        );
-    }
-
-    #[test]
-    fn edit_argv_removes_a_milestone_and_refuses_bad_input() {
-        let rm = IssueEdit {
-            remove_milestone: true,
-            ..IssueEdit::default()
-        };
-        assert_eq!(
-            argv(&rm),
-            ["issue", "edit", "7", "--remove-milestone", "-R", "o/n"]
-        );
-        let bad = |e: IssueEdit| edit_argv(&repo(), 7, &e).is_err();
-        assert!(bad(IssueEdit::default()));
-        assert!(bad(IssueEdit {
-            title: Some(" ".into()),
-            ..IssueEdit::default()
-        }));
-        assert!(bad(IssueEdit {
-            title: Some("a\nb".into()),
-            ..IssueEdit::default()
-        }));
-        assert!(bad(IssueEdit {
-            add_labels: vec!["a,b".into()],
-            ..IssueEdit::default()
-        }));
-        assert!(bad(IssueEdit {
-            add_assignees: vec![" ".into()],
-            ..IssueEdit::default()
-        }));
-        assert!(bad(IssueEdit {
-            milestone: Some("M1".into()),
-            remove_milestone: true,
-            ..IssueEdit::default()
-        }));
-        assert!(bad(IssueEdit {
-            milestone: Some(" ".into()),
-            ..IssueEdit::default()
-        }));
-        // An empty body is a valid edit (clears the description).
-        assert!(!bad(IssueEdit {
-            body: Some(String::new()),
-            ..IssueEdit::default()
-        }));
-    }
-
-    #[test]
-    fn action_argv_per_action() {
-        let a = |x| action_argv(&repo(), 7, x);
-        assert_eq!(
-            a(IssueAction::Completed),
-            ["issue", "close", "7", "--reason", "completed", "-R", "o/n"]
-        );
-        assert_eq!(
-            a(IssueAction::NotPlanned),
-            [
-                "issue",
-                "close",
-                "7",
-                "--reason",
-                "not planned",
-                "-R",
-                "o/n"
-            ]
-        );
-        assert_eq!(
-            a(IssueAction::Reopen),
-            ["issue", "reopen", "7", "-R", "o/n"]
-        );
-    }
-
-    #[test]
-    fn line_endings_alone_are_not_a_conflict() {
-        assert!(same_body("a\r\nb", "a\nb"));
-        assert!(!same_body("a\nb", "a\nc"));
-    }
-
-    use crate::github::Output;
-    use std::cell::RefCell;
-    use std::io;
-
-    /// Answers `issue view` with `current` and records every call and stdin.
-    struct Gh {
-        cache: TestDir,
-        current: String,
-        calls: RefCell<Vec<Vec<String>>>,
-        inputs: RefCell<Vec<String>>,
-    }
-
-    fn gh(current: &str) -> Gh {
-        Gh {
-            cache: TestDir::new("poimen-issues-edit-"),
-            current: current.into(),
-            calls: RefCell::new(vec![]),
-            inputs: RefCell::new(vec![]),
-        }
-    }
-
-    impl Runner for &Gh {
-        fn gh(&self, args: &[String]) -> io::Result<Output> {
-            self.calls.borrow_mut().push(args.to_vec());
-            let stdout = if args.get(1).is_some_and(|a| a == "view") {
-                json!({ "body": self.current }).to_string()
-            } else {
-                String::new()
-            };
-            Ok(Output {
-                code: Some(0),
-                stdout,
-                stderr: String::new(),
-            })
-        }
-        fn gh_input(&self, args: &[String], input: &str) -> io::Result<Output> {
-            self.inputs.borrow_mut().push(input.into());
-            self.gh(args)
-        }
-        fn now(&self) -> std::time::Duration {
-            std::time::Duration::from_secs(1)
-        }
-    }
-
-    fn client(g: &Gh) -> Client<&Gh> {
-        Client::new(g, g.cache.to_path_buf())
-    }
-
-    fn body_edit(expected: Option<&str>, overwrite: bool) -> IssueEdit {
-        IssueEdit {
-            body: Some("mine\n".into()),
-            expected_body: expected.map(String::from),
-            overwrite,
-            ..IssueEdit::default()
-        }
-    }
-
-    #[test]
-    fn a_save_with_an_unchanged_body_writes_it_on_stdin() {
-        let g = gh("loaded");
-        let out = edit_issue(&client(&g), &repo(), 7, &body_edit(Some("loaded"), false));
-        assert_eq!(out, Ok(EditOutcome::Saved));
-        assert_eq!(g.inputs.borrow().as_slice(), ["mine\n"]);
-        let calls = g.calls.borrow();
-        assert_eq!(calls[0][..3], ["issue", "view", "7"]);
-        assert_eq!(
-            calls[1],
-            ["issue", "edit", "7", "--body-file", "-", "-R", "o/n"]
-        );
-    }
-
-    #[test]
-    fn a_body_changed_on_github_is_a_conflict_and_nothing_is_written() {
-        let g = gh("changed elsewhere");
-        let out = edit_issue(&client(&g), &repo(), 7, &body_edit(Some("loaded"), false));
-        assert_eq!(
-            out,
-            Ok(EditOutcome::Conflict {
-                current: "changed elsewhere".into()
-            })
-        );
-        assert!(g.inputs.borrow().is_empty());
-        assert_eq!(g.calls.borrow().len(), 1, "only the read ran");
-    }
-
-    #[test]
-    fn overwrite_skips_the_check_and_a_missing_baseline_is_refused() {
-        let g = gh("changed elsewhere");
-        let out = edit_issue(&client(&g), &repo(), 7, &body_edit(Some("loaded"), true));
-        assert_eq!(out, Ok(EditOutcome::Saved));
-        assert_eq!(g.calls.borrow().len(), 1, "no read before the write");
-        let g = gh("x");
-        assert!(edit_issue(&client(&g), &repo(), 7, &body_edit(None, false)).is_err());
-        assert!(g.calls.borrow().is_empty());
-    }
-
-    #[test]
-    fn an_edit_without_a_body_does_not_read_or_use_stdin() {
-        let g = gh("x");
-        let edit = IssueEdit {
-            add_labels: vec!["bug".into()],
-            ..IssueEdit::default()
-        };
-        assert_eq!(
-            edit_issue(&client(&g), &repo(), 7, &edit),
-            Ok(EditOutcome::Saved)
-        );
-        assert!(g.inputs.borrow().is_empty());
-        assert_eq!(g.calls.borrow().len(), 1);
-    }
-
-    #[test]
-    fn crlf_in_the_stored_body_is_not_a_conflict() {
-        let g = gh("a\r\nb");
-        let out = edit_issue(&client(&g), &repo(), 7, &body_edit(Some("a\nb"), false));
-        assert_eq!(out, Ok(EditOutcome::Saved));
-    }
 }
 
 #[cfg(test)]
 #[path = "github_issues_create_tests.rs"]
 mod create_tests;
+
+#[cfg(test)]
+#[path = "github_issues_edit_tests.rs"]
+mod edit_tests;
+
+#[cfg(test)]
+#[path = "github_issues_load_tests.rs"]
+mod load_tests;
