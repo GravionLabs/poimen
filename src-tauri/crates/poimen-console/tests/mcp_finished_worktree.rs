@@ -289,7 +289,7 @@ fn a_merged_worker_worktree_is_removed_with_its_tab_and_branch() {
     push_work(&w, "feat/a");
     done(&f, &w);
     sweep(&f);
-    assert_kept(&f, &w, "neither merged");
+    assert_kept(&f, &w, "not merged into");
     merge_and_delete(&f, "feat/a");
     sweep(&f);
     assert_removed(&f, &w);
@@ -308,6 +308,66 @@ fn a_merged_worker_worktree_is_removed_with_its_tab_and_branch() {
         json!({"terminals": [w.terminal], "timeout_s": 5}),
     );
     assert_eq!(r["structuredContent"]["fired"]["status"], "gone", "{r}");
+}
+
+/// The pull request is squash-merged into `base`; the branch stays on `origin`.
+fn squash_and_keep(f: &Fixture, branch: &str, base: &str) {
+    git(&f.repo, &["checkout", "-q", "-B", "merge", "origin/main"]);
+    git(
+        &f.repo,
+        &["merge", "-q", "--squash", &format!("origin/{branch}")],
+    );
+    git(&f.repo, &["commit", "-q", "-m", "squash"]);
+    // Later work on the base, after the squash merge.
+    commit(&f.repo, "later.txt");
+    git(&f.repo, &["push", "-q", "origin", &format!("merge:{base}")]);
+    git(&f.repo, &["checkout", "-q", "main"]);
+}
+
+#[test]
+fn a_squash_merged_worker_worktree_is_removed_while_its_branch_is_still_on_origin() {
+    for base in ["release/next", "main"] {
+        let f = fixture("squashed");
+        let w = start(&f, "feat/a");
+        push_work(&w, "feat/a");
+        done(&f, &w);
+        sweep(&f);
+        assert_kept(&f, &w, "branch not merged into release/next or main");
+        squash_and_keep(&f, "feat/a", base);
+        sweep(&f);
+        assert_removed(&f, &w);
+        assert!(!has_branch(&f, "feat/a"));
+        assert!(
+            !git(&f.repo, &["ls-remote", "--heads", "origin", "feat/a"]).is_empty(),
+            "the remote branch is never deleted"
+        );
+    }
+}
+
+#[test]
+fn a_branch_with_more_work_after_its_squash_merge_keeps_it() {
+    let f = fixture("more-work");
+    let w = start(&f, "feat/a");
+    push_work(&w, "feat/a");
+    done(&f, &w);
+    squash_and_keep(&f, "feat/a", "release/next");
+    commit(&w.path, "more.txt");
+    git(&w.path, &["push", "-q", "origin", "feat/a"]);
+    sweep(&f);
+    assert_kept(&f, &w, "branch not merged into release/next or main");
+    assert!(has_branch(&f, "feat/a"));
+}
+
+#[test]
+fn a_squash_merged_worktree_with_uncommitted_changes_stays() {
+    let f = fixture("squash-dirty");
+    let w = start(&f, "feat/a");
+    push_work(&w, "feat/a");
+    done(&f, &w);
+    squash_and_keep(&f, "feat/a", "release/next");
+    std::fs::write(w.path.join("note.txt"), "n").unwrap();
+    sweep(&f);
+    assert_kept(&f, &w, "uncommitted");
 }
 
 #[test]

@@ -205,8 +205,8 @@ pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
 }
 
 /// Whether the work of the worktree is over: it is detached, or its branch is merged into the base
-/// (`release/next` or the default branch of `origin`, fetched now) or deleted on the remote after
-/// it was there. Asks `origin`. `Err` is why it stays.
+/// (`release/next` or the default branch of `origin`, fetched now), by ancestry or by content (a
+/// squash merge), or deleted on the remote after it was there. Asks `origin`. `Err` is why it stays.
 pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
     let path = check.path;
     let Some(branch) = check.branch.filter(|_| head_branch(path).is_some()) else {
@@ -222,14 +222,14 @@ pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
         return Ok(());
     }
     let head = git(path, &["rev-parse", "HEAD"])?;
+    let default = git(
+        path,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )
+    .ok()
+    .and_then(|h| h.strip_prefix("origin/").map(str::to_owned));
     // A branch without a commit of its own is an ancestor of its base, not merged into it.
     if head != check.start {
-        let default = git(
-            path,
-            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-        )
-        .ok()
-        .and_then(|h| h.strip_prefix("origin/").map(str::to_owned));
         for base in ["release/next"].into_iter().chain(default.as_deref()) {
             if base == branch || !on_remote.contains(&base) {
                 continue;
@@ -238,14 +238,40 @@ pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
             git(path, &["fetch", "--no-tags", "origin", &spec])
                 .map_err(|e| format!("origin/{base} could not be fetched: {e}"))?;
             let tracking = format!("refs/remotes/origin/{base}");
-            if git_ok(path, &["merge-base", "--is-ancestor", &head, &tracking]) {
+            if git_ok(path, &["merge-base", "--is-ancestor", &head, &tracking])
+                || adds_nothing(&|args| git(path, args), &tracking, &head)
+            {
                 return Ok(());
             }
         }
     }
     Err(format!(
-        "branch {branch} is neither merged into the base nor deleted on the remote"
+        "branch not merged into release/next or {}",
+        default.as_deref().unwrap_or("the default branch")
     ))
+}
+
+/// Whether merging `head` into `base` would leave the tree of `base` as it is: what `head` changed
+/// since the merge base is already there, as after a squash merge. A conflict, or a git without
+/// `merge-tree --write-tree` (before 2.38), is a no.
+fn adds_nothing(git: &dyn Fn(&[&str]) -> Result<String, String>, base: &str, head: &str) -> bool {
+    // A merge driver of the user may keep one side and so drop the branch's change from the
+    // result: each is made to fail, which is a conflict.
+    let drivers = git(&[
+        "config",
+        "--name-only",
+        "--get-regexp",
+        r"^merge\..*\.driver$",
+    ])
+    .unwrap_or_default();
+    let off: Vec<String> = drivers.lines().map(|key| format!("{key}=false")).collect();
+    let mut args: Vec<&str> = off.iter().flat_map(|o| ["-c", o.as_str()]).collect();
+    args.extend(["merge-tree", "--write-tree", base, head]);
+    let tree = format!("{base}^{{tree}}");
+    matches!(
+        (git(&args), git(&["rev-parse", &tree])),
+        (Ok(merged), Ok(base)) if merged == base
+    )
 }
 
 /// The project's `teardown` for the worktree, as "Clean up merged tasks" runs it: only when the

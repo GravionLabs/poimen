@@ -135,7 +135,7 @@ fn a_branch_without_work_is_not_finished() {
     let f = Fixture::new();
     check_local(&f.check(None)).unwrap();
     let why = check_finished(&f.check(None)).unwrap_err();
-    assert!(why.contains("neither merged"), "{why}");
+    assert_eq!(why, "branch not merged into release/next or main");
 }
 
 #[test]
@@ -157,6 +157,70 @@ fn a_merge_into_release_next_counts() {
         &["push", "-q", "origin", "feat/x:refs/heads/release/next"],
     );
     check_finished(&f.check(Some(&sha))).unwrap();
+}
+
+/// Squash-merges `feat/x` into `main` and pushes it; the branch stays on the remote.
+fn squash_into_main(f: &Fixture) {
+    run(&f.repo, &["merge", "-q", "--squash", "feat/x"]);
+    run(&f.repo, &["commit", "-q", "-m", "squash"]);
+    run(&f.repo, &["push", "-q", "origin", "main"]);
+}
+
+/// Writes `text` to `file`, commits it and pushes `branch`.
+fn change(dir: &Path, file: &str, text: &str, branch: &str) {
+    std::fs::write(dir.join(file), text).unwrap();
+    run(dir, &["commit", "-q", "-am", text]);
+    run(dir, &["push", "-q", "origin", branch]);
+}
+
+#[test]
+fn a_squash_merge_counts_while_the_branch_is_still_on_the_remote() {
+    let f = Fixture::new();
+    let sha = f.pushed();
+    squash_into_main(&f);
+    commit(&f.repo, "later.txt");
+    run(&f.repo, &["push", "-q", "origin", "main"]);
+    check_finished(&f.check(Some(&sha))).unwrap();
+}
+
+#[test]
+fn a_conflict_with_the_base_keeps_it() {
+    let f = Fixture::new();
+    change(&f.wt, "a.txt", "theirs", "feat/x");
+    squash_into_main(&f);
+    change(&f.repo, "a.txt", "changed again", "main");
+    assert!(check_finished(&f.check(None)).is_err());
+}
+
+#[test]
+fn a_change_the_base_does_not_have_keeps_it() {
+    let f = Fixture::new();
+    f.pushed();
+    squash_into_main(&f);
+    commit(&f.wt, "more.txt");
+    run(&f.wt, &["push", "-q", "origin", "feat/x"]);
+    assert!(check_finished(&f.check(None)).is_err());
+}
+
+#[test]
+fn a_merge_driver_of_the_user_does_not_make_a_branch_look_merged() {
+    let f = Fixture::new();
+    // A driver that keeps the base's side would drop the branch's change from the merged tree.
+    run(&f.repo, &["config", "merge.keep.driver", "true"]);
+    std::fs::write(f.repo.join(".git/info/attributes"), "a.txt merge=keep\n").unwrap();
+    change(&f.wt, "a.txt", "theirs", "feat/x");
+    change(&f.repo, "a.txt", "ours", "main");
+    assert!(check_finished(&f.check(None)).is_err());
+}
+
+#[test]
+fn a_git_without_merge_tree_write_tree_keeps_it() {
+    // Before 2.38 `merge-tree` reads `--write-tree` as a tree and fails.
+    let old = |args: &[&str]| match args.first() {
+        Some(&"rev-parse") => Ok("tree".to_owned()),
+        _ => Err("fatal: unknown rev --write-tree".to_owned()),
+    };
+    assert!(!adds_nothing(&old, "base", "head"));
 }
 
 #[test]
