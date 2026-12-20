@@ -239,10 +239,12 @@ pub async fn supervise<D: Dial>(
         let error = match refusing(dial.dial(), &mut calls).await {
             Ok((mut conn, info)) => {
                 backoff.reset();
+                // Seen first: `Connected` is the change the views read, and a connected machine
+                // then shows when it was reached.
+                report(Report::Seen);
                 report(Report::Status(Status::Connected {
                     version: info.version,
                 }));
-                report(Report::Seen);
                 keep(&mut conn, &timing, &mut calls, &mut report).await
             }
             Err(error) => error,

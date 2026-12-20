@@ -332,8 +332,24 @@ async fn what_the_machine_sends_for_the_views_is_reported_after_it_was_seen() {
         .position(|r| matches!(r, Report::Status(Status::Connected { .. })))
         .unwrap();
     assert_eq!(
-        reports[connected + 1..connected + 4],
-        [Report::Seen, Report::Seen, Report::Data(spaces())]
+        reports[connected + 1..connected + 3],
+        [Report::Seen, Report::Data(spaces())]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_made_connection_is_seen_before_it_is_reported_connected() {
+    // `Connected` is the change the views read: the time it was reached must be there already.
+    let (_, reports) = run(&[Script::Silent], 2).await;
+    assert_eq!(
+        reports[..3],
+        [
+            Report::Status(Status::Connecting),
+            Report::Seen,
+            Report::Status(Status::Connected {
+                version: "0.68.3".into()
+            }),
+        ]
     );
 }
 
