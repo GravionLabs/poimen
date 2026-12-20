@@ -202,14 +202,6 @@ pub fn start(
     Ok(Outcome::Started { terminal_id: pane })
 }
 
-/// Whether `deliver-loop` is found: what the automatic `deliver.enabled` follows.
-#[tauri::command]
-pub async fn deliver_available() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(|| available_in(&poimen_core::gui_path::child_path()))
-        .await
-        .map_err(|e| e.to_string())
-}
-
 /// The plan of the dialog for the repository of `dir`.
 #[tauri::command]
 pub async fn deliver_plan(dir: String, request: Request) -> Result<Plan, String> {

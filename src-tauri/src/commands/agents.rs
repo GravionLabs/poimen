@@ -103,3 +103,16 @@ pub(crate) async fn agent_action_plan(
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// The program to start for "Agent with prompt" of the deliver dialog; the error is why it cannot
+/// start (an unknown placeholder, for one).
+#[tauri::command]
+pub(crate) async fn agent_prompt_plan(
+    start: agent_actions::PromptStart,
+) -> Result<Vec<agent_actions::Launch>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        agent_actions::plan_prompt(&get_settings().harnesses, &start)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

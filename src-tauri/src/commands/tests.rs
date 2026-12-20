@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use super::GROUPS;
 
 /// The command names `lib.rs` registered before the move, without the ones removed since
-/// (`usage_claude`, #1512).
+/// (`usage_claude`, #1512; `deliver_available`, #2107).
 const BEFORE_THE_MOVE: &[&str] = &[
     "agent_action_plan",
     "agent_confirm_answer",
@@ -14,6 +14,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "agent_grant_revoke",
     "agent_grants",
     "agent_prompt",
+    "agent_prompt_plan",
     "agent_rename",
     "agent_scripts_program",
     "agent_start",
@@ -46,7 +47,6 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "close_terminal",
     "create_space",
     "default_spaces_layout",
-    "deliver_available",
     "deliver_plan",
     "deliver_run_command",
     "deliver_start",

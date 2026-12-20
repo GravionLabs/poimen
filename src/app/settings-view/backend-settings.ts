@@ -271,7 +271,7 @@ export function backendPages(
           label: "GravionLabs Deliver",
           description:
             "Offers Deliver milestone… and Deliver…, which start a deliver-loop of the GravionLabs " +
-            "skills. Until you choose, on when deliver-loop is found. The Runs view stays.",
+            "skills or an agent with your prompt. Off hides both. The Runs view stays.",
           ...values.deliver,
         },
       ],

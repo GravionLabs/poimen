@@ -2,6 +2,7 @@ import { Injectable, Injector, inject, signal } from "@angular/core";
 import { SpaceActions, type TrustDecision } from "../core/space-actions";
 import { SpacesStore } from "../core/spaces-store";
 import { TauriBridge } from "../core/tauri";
+import type { ActionTarget } from "../github/agent-actions";
 import type { RepoMilestones } from "../github/milestones";
 import { Deliver } from "./deliver";
 import {
@@ -21,6 +22,10 @@ export interface DeliverOpen {
   target: DeliverTarget;
   /** The open milestones of the repository (`M<nnn>`), for the picker; empty for issues. */
   milestones: string[];
+  /** The issues of an issues target, with their titles; empty for a milestone. */
+  issues: ActionTarget[];
+  /** `owner/name` of a milestone target's repository; "" when GitHub did not name it. */
+  repo: string;
 }
 
 /**
@@ -53,7 +58,7 @@ export class DeliverLauncher {
       this.spaces.notify("Deliver milestone: the active pane is not in a repository");
       return false;
     }
-    const milestones = await this.openMilestones(root);
+    const { repo, names: milestones } = await this.openMilestones(root);
     const first = name ?? milestones[0];
     if (!first) {
       this.spaces.notify("Deliver milestone: the repository has no open milestone named M<nnn>");
@@ -63,16 +68,22 @@ export class DeliverLauncher {
       root,
       target: { kind: "milestone", name: first },
       milestones: milestones.includes(first) ? milestones : [first, ...milestones],
+      issues: [],
+      repo,
     });
     return true;
   }
 
-  /** Opens the dialog for the issues `numbers` of the repository at `root`. */
-  openIssues(root: string, numbers: number[]): void {
+  /** Opens the dialog for `issues`, all of one repository. */
+  openIssues(issues: ActionTarget[]): void {
+    const [first] = issues;
+    if (!first) return;
     this._open.set({
-      root,
-      target: { kind: "issues", numbers },
+      root: first.root,
+      target: { kind: "issues", numbers: issues.map((i) => i.number) },
       milestones: [],
+      issues,
+      repo: first.repo,
     });
   }
 
@@ -143,8 +154,8 @@ export class DeliverLauncher {
     }
   }
 
-  /** The open milestones named `M<nnn>` of the repository at `root`, lowest first. */
-  private async openMilestones(root: string): Promise<string[]> {
+  /** The repository at `root` and its open milestones named `M<nnn>`, lowest first. */
+  private async openMilestones(root: string): Promise<{ repo: string; names: string[] }> {
     try {
       const result =
         (await this.bridge.invoke<RepoMilestones[]>("github_milestones", {
@@ -153,9 +164,12 @@ export class DeliverLauncher {
       const names = result.flatMap((r) =>
         r.status === "ok" ? r.milestones.map((m) => milestoneName(m.title)) : [],
       );
-      return [...new Set(names.filter((n): n is string => n !== null))].sort();
+      return {
+        repo: result.find((r) => r.status === "ok")?.repo ?? "",
+        names: [...new Set(names.filter((n): n is string => n !== null))].sort(),
+      };
     } catch {
-      return [];
+      return { repo: "", names: [] };
     }
   }
 }

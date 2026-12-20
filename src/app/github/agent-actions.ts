@@ -40,6 +40,7 @@ const LABEL_MAX = 40;
 
 /** Space label of a worktree run: `#<nr> <title>` (issue) or `PR #<nr> <title>`, cut to 40 characters. */
 export function worktreeLabel(target: ActionTarget): string {
+  if (target.milestone) return target.milestone;
   const head = `${target.kind === "pr" ? "PR " : ""}#${target.number}`;
   const title = target.title.trim();
   const full = title ? `${head} ${title}` : head;
@@ -73,6 +74,34 @@ export interface ActionTarget {
   crossRepo: boolean;
   state: string;
   review: string | null;
+  /**
+   * Set for the milestone target of the deliver dialog (`M<nnn>`): there is no issue then, so
+   * `number` is 0 and no row carries the run.
+   */
+  milestone?: string;
+}
+
+/** The milestone of the deliver dialog as a target. */
+export function milestoneTarget(repo: string, root: string, milestone: string): ActionTarget {
+  return {
+    kind: "issue",
+    repo,
+    root,
+    number: 0,
+    title: milestone,
+    url: "",
+    branch: "",
+    base: "",
+    level: null,
+    labels: [],
+    hasChildren: false,
+    checks: null,
+    conflicting: false,
+    crossRepo: false,
+    state: "open",
+    review: null,
+    milestone,
+  };
 }
 
 /** An issue as an action target; its level is its leading label in `leading`. */
@@ -207,16 +236,46 @@ function text(err: unknown): string {
 }
 
 function numbers(targets: readonly ActionTarget[]): string {
+  if (targets[0]?.milestone) return targets[0].milestone;
   return targets.map((t) => `#${t.number}`).join(", ");
 }
 
-/** The notification after a run: what started and what failed. */
-export function summaryText(label: string, summary: RunSummary): string {
+/** "Agent with prompt" of the deliver dialog: one agent for the whole target. */
+export interface PromptStart {
+  /** The issues (with their titles, for the worktree), or one `milestoneTarget`. */
+  targets: ActionTarget[];
+  prompt: string;
+  /** The base branch `{base}` stands for and a milestone worktree starts from; "" when unknown. */
+  base: string;
+  /** Empty for the default harness. */
+  harness: string;
+  model: string;
+  where: "root" | "worktree";
+}
+
+/** The values `agent_prompt_plan` takes (`PromptStart` of `agent_actions.rs`). */
+export function promptRequest(start: PromptStart): Record<string, unknown> {
+  const milestone = start.targets[0]?.milestone;
+  return {
+    prompt: start.prompt,
+    repo: start.targets[0]?.repo ?? "",
+    base: start.base,
+    milestone: milestone ?? null,
+    numbers: milestone ? [] : start.targets.map((t) => t.number),
+    harness: start.harness || null,
+    model: start.model || null,
+  };
+}
+
+/**
+ * The notification after a run: what started and what failed. `subject` names a target that has no
+ * numbers (a milestone).
+ */
+export function summaryText(label: string, summary: RunSummary, subject?: string): string {
+  const refs = (nrs: number[]): string => subject ?? nrs.map((n) => `#${n}`).join(", ");
   const parts: string[] = [];
-  if (summary.started.length)
-    parts.push(`started ${summary.started.map((n) => `#${n}`).join(", ")}`);
-  for (const f of summary.failed)
-    parts.push(`failed ${f.numbers.map((n) => `#${n}`).join(", ")} (${f.reason})`);
+  if (summary.started.length) parts.push(`started ${refs(summary.started)}`);
+  for (const f of summary.failed) parts.push(`failed ${refs(f.numbers)} (${f.reason})`);
   return `${label}: ${parts.join("; ")}`;
 }
 
@@ -383,7 +442,8 @@ export class AgentActions {
     this._menu.set(null);
   }
 
-  private async loadHarnesses(): Promise<void> {
+  /** Reads the harness registry once; `harnesses` then lists the available ones. */
+  async loadHarnesses(): Promise<void> {
     if (this._harnesses().length > 0) return;
     try {
       this._harnesses.set(parseHarnesses(await this.bridge.invoke<unknown>("get_harnesses")));
@@ -430,6 +490,62 @@ export class AgentActions {
         model: choice?.model || null,
         suffix: suffix || undefined,
       });
+    return this.launch(action, targets, where, planFor, diffOnly);
+  }
+
+  /**
+   * The actions a prompt of the deliver dialog can start from: `batch: once` issue actions that
+   * apply to all of `targets`, or the milestone actions of a milestone target.
+   */
+  presets(targets: readonly ActionTarget[]): AgentAction[] {
+    const first = targets[0];
+    if (!first) return [];
+    return (this.byRoot().get(first.root) ?? []).filter((a) =>
+      first.milestone
+        ? a.on === "milestone"
+        : a.batch === "once" && targets.every((t) => matches(a, t)),
+    );
+  }
+
+  /** Starts one agent with the user's own prompt, on the path of the agent actions. */
+  async startPrompt(start: PromptStart): Promise<RunSummary | null> {
+    const action: AgentAction = {
+      id: "deliver-prompt",
+      label: "Deliver",
+      on: start.targets[0]?.milestone ? "milestone" : "issue",
+      prompt: start.prompt,
+      run: start.where === "worktree" ? "worktree" : "repoRoot",
+      harness: start.harness || null,
+      model: start.model || null,
+      when: {
+        level: [],
+        label: [],
+        noChildren: false,
+        checks: null,
+        conflicting: false,
+        state: [],
+        review: null,
+      },
+      batch: "once",
+      source: "user",
+    };
+    const planFor = (): Promise<Launch[]> =>
+      this.bridge.invoke<Launch[]>("agent_prompt_plan", { start: promptRequest(start) });
+    const where = start.where === "worktree" ? "worktree" : "root";
+    return this.launch(action, start.targets, where, planFor, false, start.base);
+  }
+
+  /** The common path of every start: plan, start gate, space or worktree, agent and run badge. */
+  private async launch(
+    action: AgentAction,
+    targets: readonly ActionTarget[],
+    where: RunWhere,
+    planFor: (items: readonly ActionTarget[], log?: string) => Promise<Launch[]>,
+    diffOnly: boolean,
+    base = "",
+  ): Promise<RunSummary | null> {
+    const first = targets[0];
+    if (!first) return null;
     let launches: Launch[];
     try {
       launches = await planFor(targets);
@@ -445,12 +561,12 @@ export class AgentActions {
       launches.length === targets.length && action.batch !== "once"
         ? launches.map((launch, i) => ({ launch, targets: [targets[i]] }))
         : launches.map((launch) => ({ launch, targets: [...targets] }));
-    if (where === "worktree") return this.runInWorktrees(action, first.root, groups, planFor);
+    if (where === "worktree") return this.runInWorktrees(action, first.root, groups, planFor, base);
     let summary: RunSummary | null = null;
     const after = async (outcome: SpaceOutcome): Promise<void> => {
       summary = await this.startAll(action, first.root, outcome.space_id, groups, diffOnly);
       await this.store.refresh();
-      this.spaces.notify(summaryText(action.label, summary));
+      this.spaces.notify(summaryText(action.label, summary, first.milestone));
     };
     const outcome = await this.spaces.create(first.root, "", null, null, after);
     if (outcome) return summary;
@@ -460,8 +576,19 @@ export class AgentActions {
     return null;
   }
 
-  /** The task worktree of an issue or the PR worktree; throws with the reason. */
-  private async worktreePath(root: string, target: ActionTarget): Promise<string> {
+  /**
+   * The task worktree of an issue, the PR worktree or, for a milestone, the worktree of the branch
+   * `deliver/<name>` from `base`; throws with the reason.
+   */
+  private async worktreePath(root: string, target: ActionTarget, base: string): Promise<string> {
+    if (target.milestone) {
+      const wt = await this.bridge.invoke<{ path: string }>("branch_worktree", {
+        repoDir: root,
+        branch: `deliver/${target.milestone.toLowerCase()}`,
+        base: base ? `origin/${base}` : null,
+      });
+      return wt.path;
+    }
     if (target.kind === "pr") {
       const wt = await this.bridge.invoke<{ path: string }>("pr_worktree", {
         repoDir: root,
@@ -490,6 +617,7 @@ export class AgentActions {
     root: string,
     groups: { launch: Launch; targets: ActionTarget[] }[],
     planFor: (items: readonly ActionTarget[], log?: string) => Promise<Launch[]>,
+    base: string,
   ): Promise<RunSummary | null> {
     const summary: RunSummary = { started: [], failed: [] };
     let detached = false;
@@ -500,7 +628,7 @@ export class AgentActions {
       };
       let path: string;
       try {
-        path = await this.worktreePath(root, group.targets[0]);
+        path = await this.worktreePath(root, group.targets[0], base);
       } catch (err) {
         fail("worktree", err);
         continue;
@@ -532,10 +660,14 @@ export class AgentActions {
         if (detached) {
           await this.store.refresh();
           this.spaces.notify(
-            summaryText(action.label, {
-              started: summary.started.filter((n) => nrs.includes(n)),
-              failed: summary.failed.filter((f) => f.numbers === nrs),
-            }),
+            summaryText(
+              action.label,
+              {
+                started: summary.started.filter((n) => nrs.includes(n)),
+                failed: summary.failed.filter((f) => f.numbers === nrs),
+              },
+              group.targets[0].milestone,
+            ),
           );
         }
       };
@@ -562,13 +694,13 @@ export class AgentActions {
     if (detached) {
       this.spaces.notify(
         summary.failed.length
-          ? summaryText(action.label, summary)
+          ? summaryText(action.label, summary, groups[0]?.targets[0].milestone)
           : `${action.label}: waiting for the trust answer`,
       );
       return null;
     }
     await this.store.refresh();
-    this.spaces.notify(summaryText(action.label, summary));
+    this.spaces.notify(summaryText(action.label, summary, groups[0]?.targets[0].milestone));
     return summary;
   }
 
@@ -598,6 +730,8 @@ export class AgentActions {
 
   /** Remembers the pane of a started agent so the rows of its targets show the run. */
   private record(paneId: string, action: AgentAction, targets: readonly ActionTarget[]): void {
+    // A milestone has no rows to badge.
+    if (targets[0].milestone) return;
     this.runs.add({
       paneId,
       repo: targets[0].repo,
