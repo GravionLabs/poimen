@@ -5,6 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.80.0] — 2026-12-20
+
+### Documentation
+- **guide**: Check the guide and screenshots against the phone app Feature (#2174) (#2390)
+
+
+### Features
+- **phone**: Local notifications when an agent waits or is done (#2000) (#2375)
+- **github**: The GitHub view shows the age of the issues and refreshes them on request (#2385) (#2392)
+
+
+### Performance
+- **github**: Github_issues::load reads issues from the pinax mirror (#2383) (#2391)
+
+
 ## [0.79.0] — 2026-12-20
 
 ### Bug Fixes
@@ -19,6 +34,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **site**: Correct signing, phone, AUR and other stale statements (#2281) (#2371)
+- Update CHANGELOG.md for v0.79.0 [skip ci]
 
 
 ### Features
