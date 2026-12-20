@@ -80,26 +80,27 @@ fn terminals_of<'a>(
     snapshot.terminals_of(&space.space_id)
 }
 
-/// The space of `dir`: the first with a terminal exactly in the directory (a terminal in an
-/// ancestor or in a subdirectory does not count), else the first whose own `cwd` (poimen backend)
-/// is exactly the directory, else one labelled with the directory name whose own `cwd` (if any)
+/// The space of `dir`: the first whose own `cwd` is exactly the directory, else the first without
+/// an own `cwd` with a terminal exactly in the directory (a terminal in an ancestor or in a
+/// subdirectory does not count), else one labelled with the directory name whose own `cwd` (if any)
 /// and terminals report no directory other than `dir`. `None` when there is none.
 pub fn find_space(dir: &str, snapshot: &Snapshot) -> Option<String> {
     let id = |s: &Space| s.space_id.clone();
-    let by_terminal = snapshot
+    let own_dir = |s: &Space| s.cwd.clone().filter(|d| !d.is_empty());
+    // A space of the poimen backend knows its directory even without terminals.
+    let by_own_dir = snapshot
         .spaces
         .iter()
-        .find(|s| terminals_of(s, snapshot).any(|t| t.dir().is_some_and(|d| same_dir(dir, d))));
-    if let Some(s) = by_terminal {
+        .find(|s| own_dir(s).is_some_and(|d| same_dir(dir, &d)));
+    if let Some(s) = by_own_dir {
         return Some(id(s));
     }
-    // A space of the poimen backend knows its directory even without terminals.
-    let by_own_dir = snapshot.spaces.iter().find(|s| {
-        s.cwd
-            .as_deref()
-            .is_some_and(|d| !d.is_empty() && same_dir(dir, d))
+    // Where a terminal runs says nothing about a space that has a directory of its own (#2369).
+    let by_terminal = snapshot.spaces.iter().find(|s| {
+        own_dir(s).is_none()
+            && terminals_of(s, snapshot).any(|t| t.dir().is_some_and(|d| same_dir(dir, d)))
     });
-    if let Some(s) = by_own_dir {
+    if let Some(s) = by_terminal {
         return Some(id(s));
     }
     let name = Path::new(dir).file_name()?.to_str()?;
@@ -423,10 +424,28 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_in_the_directory_wins_over_an_earlier_space_directory() {
-        let workspaces = [ws_in("w1", "a", "/work/app"), ws("w2", "b")];
-        let panes = [pane("w1", "/elsewhere"), pane("w2", "/work/app")];
+    fn a_space_directory_wins_over_a_pane_in_the_directory() {
+        let workspaces = [ws("w1", "b"), ws_in("w2", "a", "/work/app")];
+        let panes = [pane("w1", "/work/app"), pane("w2", "/elsewhere")];
         assert_eq!(find("/work/app", &workspaces, &panes), Some("w2".into()));
+    }
+
+    #[test]
+    fn a_pane_of_a_space_with_another_directory_does_not_match() {
+        // #2369: a terminal of a space in a parent directory runs in a subdirectory.
+        let workspaces = [ws_in("w1", "gravionlabs", "/src/gravionlabs")];
+        let panes = [
+            pane("w1", "/src/gravionlabs"),
+            pane("w1", "/src/gravionlabs/nixe"),
+        ];
+        assert_eq!(find("/src/gravionlabs/nixe", &workspaces, &panes), None);
+    }
+
+    #[test]
+    fn a_pane_of_a_space_with_an_empty_directory_matches() {
+        let workspaces = [ws_in("w1", "x", "")];
+        let panes = [pane("w1", "/work/app")];
+        assert_eq!(find("/work/app", &workspaces, &panes), Some("w1".into()));
     }
 
     #[test]
