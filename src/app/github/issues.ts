@@ -16,6 +16,7 @@ import {
   parentCandidates,
   type IssueFilter,
   type IssueNode,
+  type RelatedIssue,
 } from "./issue-tree";
 import { LeadingLabels } from "./leading-labels";
 import { formReady, newIssueForm, type IssueForm } from "./new-issue";
@@ -66,15 +67,6 @@ type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
 export type StateFilter = "open" | "closed";
-
-/** A sub-issue or the parent in an issue's detail (`RelatedIssue` of `github_issues.rs`). */
-export interface RelatedIssue {
-  number: number;
-  title: string;
-  state: string;
-  /** `owner/name`. */
-  repo: string;
-}
 
 /** A pull request that closes the issue (`ClosingPr` of `github_issues.rs`). */
 export interface ClosingPr {
@@ -816,7 +808,11 @@ export class GithubIssues {
     await this.load();
   }
 
-  async load(force = true): Promise<void> {
+  /**
+   * Reads the lists again; without `force` at most once per `REFRESH_MIN_MS`. `fresh` also makes
+   * the backend read GitHub instead of a recent mirror: only for a refresh the user asked for.
+   */
+  async load(force = true, fresh = false): Promise<void> {
     if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
     this._loading.set(true);
     this.last = Date.now();
@@ -824,7 +820,7 @@ export class GithubIssues {
       const result = await this.bridge.invoke<RepoIssues[]>("github_issues", {
         dirs: this.dirs(),
         closed: this.state() === "closed",
-        ...(force && { force }),
+        ...(fresh && { force: true }),
       });
       // The badges come with the rows: the leading labels of each repository are read first.
       await Promise.all((result ?? []).map((r) => this.leading.load(r.root)));

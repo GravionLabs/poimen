@@ -663,6 +663,16 @@ describe("GithubView sub-pages", () => {
       closed: false,
       force: true,
     });
+    const before = tauri.calls("github_issues").length;
+    navAll(el)
+      .find((b) => b.dataset["page"] === "inbox")!
+      .click();
+    fixture.detectChanges();
+    [...el.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Refresh")!.click();
+    await fixture.whenStable();
+    expect(tauri.calls("github_issues").slice(before)).toEqual([
+      { dirs: expect.any(Array), closed: false, force: true },
+    ]);
   });
 
   it("starts on the Inbox when nothing is persisted and counts its entries", async () => {

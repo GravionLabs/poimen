@@ -123,6 +123,15 @@ export function issueProgress(
   };
 }
 
+/** A sub-issue or the parent in an issue's detail (`RelatedIssue` of `github_issues.rs`). */
+export interface RelatedIssue {
+  number: number;
+  title: string;
+  state: string;
+  /** `owner/name`. */
+  repo: string;
+}
+
 /**
  * Issues that can become the parent of `number`: not itself, not its current parent, not one of
  * its descendants; matched by number (`12`, `#12`) or title, at most `limit`.

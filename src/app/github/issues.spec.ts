@@ -21,6 +21,7 @@ import {
   type Issue,
   type RepoIssues,
 } from "./issues";
+import { AgentRuns } from "./agent-runs";
 import { GithubFilter } from "./github-filter";
 import { issueKey } from "./issue-keys";
 import { flattenTree } from "./issue-rows";
@@ -459,8 +460,18 @@ describe("IssuesSection", () => {
     expect(tauri.calls("github_issues")[1]).toEqual({
       dirs: expect.any(Array),
       closed: true,
-      force: true,
     });
+  });
+
+  it("reads without force when an agent run ends", async () => {
+    const fixture = await render();
+    const runs = TestBed.inject(AgentRuns);
+    runs.add({ paneId: "p1", repo: "o/n", numbers: [1], actionId: "refine", label: "Refine" });
+    runs.observe(new Map([["p1", "done"]]));
+    await fixture.whenStable();
+    expect(tauri.calls("github_issues").slice(1)).toEqual([
+      { dirs: expect.any(Array), closed: false },
+    ]);
   });
 
   it("marks State, Level, Label and Assignee while they differ from their default", async () => {
