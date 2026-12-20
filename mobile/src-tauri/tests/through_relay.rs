@@ -597,6 +597,8 @@ async fn a_hidden_phone_notifies_a_waiting_or_done_agent_and_a_revoked_one_does_
     // Shown, the app lists the status and notifies nothing.
     report(&running, &terminal_id, 1, "blocked");
     status_arrived(&mut kept, &terminal_id, "blocked").await;
+    // Both phones: hidden before the status arrives, one would notify it.
+    status_arrived(&mut revoked, &terminal_id, "blocked").await;
     assert!(
         kept.alerts.try_recv().is_err(),
         "no notification while shown"
@@ -652,9 +654,10 @@ async fn a_hidden_phone_notifies_a_waiting_or_done_agent_and_a_revoked_one_does_
     // revoked one still connected would have had the blocked one.
     report(&running, &terminal_id, 6, "working");
     status_arrived(&mut kept, &terminal_id, "working").await;
+    let extra = revoked.alerts.try_recv();
     assert!(
-        revoked.alerts.try_recv().is_err(),
-        "a revoked device notifies nothing"
+        extra.is_err(),
+        "a revoked device notifies nothing: {extra:?}"
     );
 }
 
