@@ -223,7 +223,9 @@ export function backendPages(
           label: "Keep the machine awake while agents work",
           description:
             "The server holds a sleep inhibitor while an agent is working or a run is running, " +
-            "and lets go a minute after the last one stopped. It works with the app closed.",
+            "and lets go a minute after the last one stopped. It works with the app closed. " +
+            "While the app runs, work on a connected machine keeps this machine awake too; " +
+            "the display may still sleep.",
           ...values.keepAwake,
         },
         {

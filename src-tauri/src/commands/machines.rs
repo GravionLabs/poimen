@@ -265,7 +265,8 @@ pub(crate) fn remote_cleanup_report(
 
 /// Starts, keeps or stops the machine connections for `configs`; state changes go to the
 /// frontend as `machine:state_changed`, the runs of a machine (`run.events`, #692) as `deliver`
-/// with its name, every other event as `machine:event`.
+/// with its name, every other event as `machine:event`; `server.awake_changed` of a machine also
+/// keeps this machine awake (#2399).
 pub(crate) fn sync_machines(
     machines: &machines::Machines,
     configs: &[machines::MachineConfig],
@@ -275,6 +276,10 @@ pub(crate) fn sync_machines(
         .state::<std::sync::Arc<remote_runs::RemoteRuns>>()
         .inner()
         .clone();
+    let awake = handle
+        .state::<std::sync::Arc<crate::remote_awake::RemoteAwake>>()
+        .inner()
+        .clone();
     machines.sync(configs, |config| {
         let handle = handle.clone();
         machines::Machine::start(
@@ -282,7 +287,11 @@ pub(crate) fn sync_machines(
             std::sync::Arc::new(machines::SshConnector::new(&config.ssh, config.server_path.as_deref())),
             {
                 let handle = handle.clone();
+                let awake = awake.clone();
                 move |status| {
+                    // A machine that is not connected no longer keeps this one awake (#2399).
+                    let connected = matches!(status.state, machines::State::Connected { .. });
+                    awake.on_state(&status.config.name, connected);
                     schedules::remote::on_machine_state(&handle, status);
                     let _ = handle.emit("machine:state_changed", status);
                 }
@@ -291,7 +300,9 @@ pub(crate) fn sync_machines(
                 let handle = handle.clone();
                 let machine = config.name.clone();
                 let runs = runs.clone();
+                let awake = awake.clone();
                 move |event| {
+                    awake.on_event(&machine, &event.kind, &event.data);
                     // Progress events of the machine's runs go to the Deliver panel (#692).
                     if event.kind == "run.events" {
                         if let Some(payload) = runs.apply(&machine, &event.data, deliver::now_secs())
@@ -311,6 +322,7 @@ pub(crate) fn sync_machines(
     });
     let names: Vec<&str> = configs.iter().map(|c| c.name.as_str()).collect();
     runs.retain(&names);
+    awake.retain(&names);
 }
 
 #[cfg(test)]
