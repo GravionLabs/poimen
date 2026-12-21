@@ -5,7 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.82.0] — 2026-12-21
+
+### Features
+- **github**: A setting turns the pinax issue mirror on or off (default on) (#2397) (#2401)
+- **server**: Write the resource samples to a documented samples file (#2398) (#2402)
+
+
 ## [0.81.0] — 2026-12-21
+
+### Documentation
+- Update CHANGELOG.md for v0.81.0 [skip ci]
+
 
 ### Features
 - **machines**: Keep this machine awake while a connected machine works (#2399)
