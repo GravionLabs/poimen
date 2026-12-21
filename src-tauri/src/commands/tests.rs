@@ -182,6 +182,7 @@ const BEFORE_THE_MOVE: &[&str] = &[
     "set_explorer_show_hidden",
     "set_file_links_open",
     "set_github_hosts",
+    "set_github_issue_mirror",
     "set_keep_awake",
     "set_layouts",
     "set_needs_you_labels",

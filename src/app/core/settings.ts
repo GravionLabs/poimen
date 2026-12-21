@@ -116,6 +116,8 @@ export interface Settings {
   deliverEnabled: boolean | null;
   /** `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com. */
   githubHosts: string[];
+  /** `github.issueMirror`: the issue list reads the local pinax mirror; off reads GitHub on each load. */
+  githubIssueMirror: boolean;
   /** `agents.keepAwake`: the server keeps the machine awake while an agent works (#987). */
   keepAwake: boolean;
   /** `sandbox`: the default profile of agents and the user's own hosts (ADR 0044). */
@@ -280,6 +282,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAwake: false,
   sandbox: { profile: "none", hosts: [] },
   githubHosts: [],
+  githubIssueMirror: true,
   removeFinishedWorktrees: true,
   deliverEnabled: null,
   scrollback: 10000,
@@ -377,6 +380,7 @@ export function parseSettings(raw: unknown): Settings {
     githubHosts: Array.isArray(r["githubHosts"])
       ? r["githubHosts"].filter((h): h is string => typeof h === "string")
       : [],
+    githubIssueMirror: r["githubIssueMirror"] !== false,
     removeFinishedWorktrees: r["removeFinishedWorktrees"] !== false,
     deliverEnabled: typeof r["deliverEnabled"] === "boolean" ? r["deliverEnabled"] : null,
     scrollback:
@@ -535,6 +539,13 @@ export class SettingsStore {
   async setGithubHosts(githubHosts: string[]): Promise<void> {
     await this.write({ githubHosts }, "the GitHub hosts", "set_github_hosts", {
       hosts: githubHosts,
+    });
+  }
+
+  /** Writes `github.issueMirror` of config.json; the next issue load or write uses it. */
+  async setGithubIssueMirror(githubIssueMirror: boolean): Promise<void> {
+    await this.write({ githubIssueMirror }, "the issue mirror option", "set_github_issue_mirror", {
+      on: githubIssueMirror,
     });
   }
 

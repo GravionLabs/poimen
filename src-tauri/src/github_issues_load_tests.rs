@@ -216,7 +216,7 @@ fn a_load_of_an_unchanged_repository_reads_the_mirror_and_sends_no_issue_query()
         ..Fake::default()
     };
 
-    let answer = load_repos(&g.client(), &mirror, &repos(), false, false);
+    let answer = load_repos(&g.client(), Some(&mirror), &repos(), false, false);
 
     assert_eq!(issues_of(&answer).len(), 4);
     assert_eq!(answer[0].as_of.as_deref(), Some("2026-12-20T10:00:00Z"));
@@ -229,20 +229,20 @@ fn the_mirror_gives_the_same_issues_as_graphql() {
     let g = gh(no_pulls());
     let from_graphql = issues_of(&load_repos(
         &g.client(),
-        &Fake {
+        Some(&Fake {
             fail_open: true,
             ..Fake::default()
-        },
+        }),
         &repos(),
         false,
         false,
     ));
     let from_mirror = issues_of(&load_repos(
         &g.client(),
-        &Fake {
+        Some(&Fake {
             listed: mirrored(),
             ..Fake::default()
-        },
+        }),
         &repos(),
         false,
         false,
@@ -284,7 +284,7 @@ fn a_mirror_that_fails_to_open_or_refresh_falls_back_to_graphql() {
     ] {
         let g = gh(no_pulls());
 
-        let answer = load_repos(&g.client(), &mirror, &repos(), false, false);
+        let answer = load_repos(&g.client(), Some(&mirror), &repos(), false, false);
 
         assert_eq!(issues_of(&answer).len(), 4);
         assert_eq!(answer[0].as_of, None);
@@ -300,7 +300,7 @@ fn force_reaches_the_refresh_of_the_mirror() {
     let g = gh(no_pulls());
     let mirror = Fake::default();
 
-    load_repos(&g.client(), &mirror, &repos(), false, true);
+    load_repos(&g.client(), Some(&mirror), &repos(), false, true);
 
     assert_eq!(*mirror.forces.lock().unwrap(), [true]);
 }
@@ -315,7 +315,7 @@ fn more_issues_than_the_limit_are_cut_and_marked_truncated() {
         ..Fake::default()
     };
 
-    let answer = load_repos(&g.client(), &mirror, &repos(), false, false);
+    let answer = load_repos(&g.client(), Some(&mirror), &repos(), false, false);
 
     let Outcome::Ok { issues, truncated } = &answer[0].outcome else {
         panic!("no issues");
@@ -340,7 +340,13 @@ fn open_issues_get_the_open_pull_requests_that_close_them() {
         ..Fake::default()
     };
 
-    let issues = issues_of(&load_repos(&g.client(), &mirror, &repos(), false, false));
+    let issues = issues_of(&load_repos(
+        &g.client(),
+        Some(&mirror),
+        &repos(),
+        false,
+        false,
+    ));
 
     let prs: Vec<_> = issues[1]
         .prs
@@ -372,7 +378,13 @@ fn the_closed_list_gets_merged_and_closed_pull_requests_from_the_reduced_query()
         ..Fake::default()
     };
 
-    let issues = issues_of(&load_repos(&g.client(), &mirror, &repos(), true, false));
+    let issues = issues_of(&load_repos(
+        &g.client(),
+        Some(&mirror),
+        &repos(),
+        true,
+        false,
+    ));
 
     let prs: Vec<_> = issues[0]
         .prs
@@ -393,6 +405,51 @@ fn the_closed_list_gets_merged_and_closed_pull_requests_from_the_reduced_query()
 }
 
 #[test]
+fn with_the_mirror_off_the_issues_come_from_graphql_without_an_as_of() {
+    let g = gh(no_pulls());
+    let off = load_repos(&g.client(), None, &repos(), false, false);
+    let fallback = load_repos(
+        &g.client(),
+        Some(&Fake {
+            fail_open: true,
+            ..Fake::default()
+        }),
+        &repos(),
+        false,
+        false,
+    );
+
+    assert_eq!(off[0].as_of, None);
+    assert!(g.issue_queries() > 0);
+    assert_eq!(issues_of(&off), issues_of(&fallback));
+}
+
+#[test]
+fn with_the_mirror_off_a_write_keeps_its_result() {
+    let g = gh(no_pulls());
+    let client = g.client();
+    let repo = Repo::github_com("o", "n");
+    let edit = IssueEdit {
+        add_labels: vec!["bug".into()],
+        ..IssueEdit::default()
+    };
+    let new = NewIssue {
+        title: "New".into(),
+        parent: Some(10),
+        ..NewIssue::default()
+    };
+
+    assert_eq!(
+        edit_marked(&client, None, &repo, 7, &edit),
+        Ok(EditOutcome::Saved)
+    );
+    assert_eq!(
+        create_marked(&client, None, &repo, &new).map(|c| c.number),
+        Ok(42)
+    );
+}
+
+#[test]
 fn each_issue_write_marks_the_numbers_it_wrote_stale() {
     let g = gh(no_pulls());
     let mirror = Fake::default();
@@ -408,10 +465,10 @@ fn each_issue_write_marks_the_numbers_it_wrote_stale() {
         ..NewIssue::default()
     };
 
-    edit_marked(&client, &mirror, &repo, 7, &edit).unwrap();
-    action_marked(&client, &mirror, &repo, 7, IssueAction::Completed).unwrap();
-    create_marked(&client, &mirror, &repo, &new).unwrap();
-    change_parent_marked(&client, &mirror, &repo, 7, Some(3), 10).unwrap();
+    edit_marked(&client, Some(&mirror), &repo, 7, &edit).unwrap();
+    action_marked(&client, Some(&mirror), &repo, 7, IssueAction::Completed).unwrap();
+    create_marked(&client, Some(&mirror), &repo, &new).unwrap();
+    change_parent_marked(&client, Some(&mirror), &repo, 7, Some(3), 10).unwrap();
 
     assert_eq!(
         *mirror.marked.lock().unwrap(),
@@ -429,7 +486,13 @@ fn an_edit_that_wrote_nothing_marks_nothing() {
         ..IssueEdit::default()
     };
 
-    let out = edit_marked(&g.client(), &mirror, &Repo::github_com("o", "n"), 7, &edit);
+    let out = edit_marked(
+        &g.client(),
+        Some(&mirror),
+        &Repo::github_com("o", "n"),
+        7,
+        &edit,
+    );
 
     assert!(matches!(out, Ok(EditOutcome::Conflict { .. })));
     assert!(mirror.marked.lock().unwrap().is_empty());
@@ -459,19 +522,19 @@ fn a_failing_mark_leaves_the_result_of_the_write_unchanged() {
         },
     ] {
         assert_eq!(
-            edit_marked(&client, &mirror, &repo, 7, &edit),
+            edit_marked(&client, Some(&mirror), &repo, 7, &edit),
             Ok(EditOutcome::Saved)
         );
         assert_eq!(
-            action_marked(&client, &mirror, &repo, 7, IssueAction::Reopen),
+            action_marked(&client, Some(&mirror), &repo, 7, IssueAction::Reopen),
             Ok(())
         );
         assert_eq!(
-            create_marked(&client, &mirror, &repo, &new).map(|c| c.number),
+            create_marked(&client, Some(&mirror), &repo, &new).map(|c| c.number),
             Ok(42)
         );
         assert_eq!(
-            change_parent_marked(&client, &mirror, &repo, 7, None, 10),
+            change_parent_marked(&client, Some(&mirror), &repo, 7, None, 10),
             Ok(())
         );
     }

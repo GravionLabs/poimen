@@ -194,9 +194,13 @@ pub fn issue_of(repo: &Repo, listed: &ListedIssue) -> Issue {
     }
 }
 
-/// Makes the next load read the issues a write changed again. A failing mark is logged and never
-/// fails the write: the next full resync of the mirror reads them anyway.
-pub fn mark_written(mirrors: &dyn Mirrors, repo: &Repo, numbers: &[u64]) {
+/// Makes the next load read the issues a write changed again; with no mirror (`None`) nothing is
+/// marked. A failing mark is logged and never fails the write: the next full resync of the mirror
+/// reads them anyway.
+pub fn mark_written(mirrors: Option<&dyn Mirrors>, repo: &Repo, numbers: &[u64]) {
+    let Some(mirrors) = mirrors else {
+        return;
+    };
     let marked = mirrors
         .open(repo)
         .and_then(|mut mirror| mirror.mark_stale(numbers));
