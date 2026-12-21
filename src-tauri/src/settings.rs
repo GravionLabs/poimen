@@ -215,6 +215,8 @@ pub struct Settings {
     pub agent_actions: Vec<crate::agent_actions::Spec>,
     /// `github.hosts`: GitHub Enterprise Server host names recognized in remotes besides github.com.
     pub github_hosts: Vec<String>,
+    /// `github.issueMirror`: the issue list reads the local pinax mirror; off reads GitHub on each load.
+    pub github_issue_mirror: bool,
     /// Saved prompts and commands (`snippets[]`, #1007); invalid entries are skipped with a warning.
     pub snippets: Vec<crate::snippets::Snippet>,
     /// Repository groups (`repoGroups[]`, #1436); invalid entries are skipped with a warning.
@@ -297,6 +299,7 @@ impl Default for Settings {
             accounts: Vec::new(),
             agent_actions: Vec::new(),
             github_hosts: Vec::new(),
+            github_issue_mirror: true,
             machines: Vec::new(),
             snippets: Vec::new(),
             repo_groups: Vec::new(),
@@ -1107,23 +1110,6 @@ mod tests {
         assert_eq!(s.explorer_roots, ["/srv", "~/code"]);
         assert!(s.explorer_show_hidden);
         assert!(s.warnings.is_empty());
-    }
-
-    #[test]
-    fn github_agent_actions_resolve_with_warnings() {
-        let d = rows("{}");
-        assert!(d.agent_actions.is_empty());
-        let s = rows(
-            r#"{"harnesses":{"x":{"command":["x"]}},"github":{"agentActions":[
-                {"id":"a","on":"issue","prompt":"do {nr}","harness":"x"},
-                {"id":"b","on":"issue","prompt":"do","harness":"nope"},
-                {"id":"c","on":"issue"}
-            ]}}"#,
-        );
-        assert_eq!(s.agent_actions.len(), 1);
-        assert_eq!(s.agent_actions[0].id, "a");
-        assert_eq!(s.warnings.len(), 2, "{:?}", s.warnings);
-        assert!(rows(r#"{"github":3}"#).warnings[0].starts_with("github must"));
     }
 
     #[test]

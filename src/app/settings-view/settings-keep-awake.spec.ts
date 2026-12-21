@@ -192,6 +192,33 @@ describe("Agents page Deliver switch", () => {
   });
 });
 
+describe("Agents page issue mirror switch", () => {
+  const LABEL = "Read issues from the local pinax mirror";
+
+  it("is on by default and writes github.issueMirror when switched off", () => {
+    const { fixture, host } = agentsPage(false);
+    tauri.answer("set_github_issue_mirror", () => null);
+    expect(itemOf(host, LABEL).textContent).toContain("hides their age");
+    const box = toggleOf(host, LABEL);
+    expect(box.checked).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    expect(tauri.calls("set_github_issue_mirror")).toEqual([{ on: false }]);
+    expect(toggleOf(host, LABEL).checked).toBe(false);
+  });
+
+  it("is off when the setting is off", () => {
+    const { fixture, host } = agentsPage(false);
+    TestBed.inject(SettingsStore)["_settings"].update((s) => ({
+      ...s,
+      githubIssueMirror: false,
+    }));
+    fixture.detectChanges();
+    expect(toggleOf(host, LABEL).checked).toBe(false);
+  });
+});
+
 describe("Agents page GitHub hosts field", () => {
   it("shows the configured hosts and writes github.hosts from a comma-separated list", () => {
     const { fixture, host } = agentsPage(false);

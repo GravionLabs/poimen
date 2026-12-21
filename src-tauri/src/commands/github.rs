@@ -15,6 +15,12 @@ use crate::{
     github_issues, github_milestones, github_pulls, home_dir,
 };
 
+/// The pinax mirror of the issues, or none when `github.issueMirror` is off (read on each call).
+fn issue_mirrors() -> Option<&'static dyn github_issues::Mirrors> {
+    let on = home_dir().is_none_or(|h| crate::settings::load(&h).github_issue_mirror);
+    on.then_some(&PinaxMirrors as &'static dyn github_issues::Mirrors)
+}
+
 /// Open pull requests of the GitHub repositories among `dirs` (space and explorer directories),
 /// one GraphQL query per repository. A failing repository carries its own error. Read-only.
 #[tauri::command]
@@ -290,7 +296,7 @@ pub(crate) async fn github_issue_edit(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_edit(&client, &PinaxMirrors, &root, number, &edit)
+        github_issues::run_edit(&client, issue_mirrors(), &root, number, &edit)
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -308,7 +314,7 @@ pub(crate) async fn github_issue_create(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_create(&client, &PinaxMirrors, &root, &issue)
+        github_issues::run_create(&client, issue_mirrors(), &root, &issue)
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -330,7 +336,7 @@ pub(crate) async fn github_issue_change_parent(
     tauri::async_runtime::spawn_blocking(move || {
         github_issues::run_change_parent(
             &client,
-            &PinaxMirrors,
+            issue_mirrors(),
             &root,
             number,
             old_parent,
@@ -354,7 +360,7 @@ pub(crate) async fn github_issue_action(
     let client = client.inner().clone();
     let root = github_pulls::expand_home(&root, home_dir().as_deref());
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::run_action(&client, &PinaxMirrors, &root, number, action)
+        github_issues::run_action(&client, issue_mirrors(), &root, number, action)
     })
     .await
     .map_err(|e| github::GhError::Other {
@@ -381,7 +387,7 @@ pub(crate) async fn github_issues(
     let closed = closed.unwrap_or(false);
     let force = force.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
-        github_issues::load(&client, &PinaxMirrors, &dirs, closed, force)
+        github_issues::load(&client, issue_mirrors(), &dirs, closed, force)
     })
     .await
     .map_err(|e| e.to_string())

@@ -122,6 +122,7 @@ describe("registered Backend pages", () => {
         ],
       ],
       ["Agent actions", ["custom:agent-actions"]],
+      ["", ["toggle:issue-mirror"]],
       ["GitHub Enterprise Server", ["custom:github-hosts"]],
       ["Label icons", ["custom:label-icons"]],
       ["Supported agents", ["custom:agent-kinds"]],

@@ -77,6 +77,7 @@ export interface BackendValues {
   readonly lowPriority: Toggle;
   readonly classicRenderer: Toggle;
   readonly keepAwake: Toggle;
+  readonly githubIssueMirror: Toggle;
   readonly worktreeStarts: Toggle;
   readonly crossSpaceStarts: Toggle;
   readonly removeWorktrees: Toggle;
@@ -279,6 +280,20 @@ export function backendPages(
       ],
     },
     block("agent-actions", "Agent actions", "agentActions", ["Prompt", "Source"]),
+    {
+      id: "github-mirror",
+      items: [
+        {
+          id: "issue-mirror",
+          kind: "toggle",
+          label: "Read issues from the local pinax mirror",
+          description:
+            "Off reads the issues from GitHub on every load and hides their age. The mirror " +
+            "stays on disk.",
+          ...values.githubIssueMirror,
+        },
+      ],
+    },
     block("github-hosts", "GitHub Enterprise Server", "githubHosts", ["GitHub hosts"]),
     block("label-icons", "Label icons", "labelIcons", ["Label icons"]),
     block("agent-kinds", "Supported agents", "agentKinds", ["Support"]),
@@ -443,6 +458,10 @@ export class BackendSettings {
       keepAwake: {
         get: () => this.settings().keepAwake,
         set: (on) => this.store.setKeepAwake(on),
+      },
+      githubIssueMirror: {
+        get: () => this.settings().githubIssueMirror,
+        set: (on) => this.store.setGithubIssueMirror(on),
       },
       worktreeStarts: {
         get: () => this.worktreeRule.rule().mode === "allow",

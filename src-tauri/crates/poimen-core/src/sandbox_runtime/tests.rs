@@ -379,10 +379,17 @@ fn an_install_directory_of_a_killed_setup_is_removed_by_the_next() {
 #[cfg(unix)]
 #[test]
 fn an_srt_that_hangs_on_version_is_killed() {
-    use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
-    let program = f.on_path("#!/bin/sh\nexec tail -f /dev/null\n");
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    // Written by a process of its own: a test that starts a process while this one holds the
+    // script open for writing hands it to its child, and the start here fails with ETXTBSY.
+    let program = f.dir.path().join("bin").join("srt");
+    let written = gui_path::command(Path::new("/bin/sh"))
+        .args(["-c", r#"printf '%s\n' "$1" > "$0" && chmod 755 "$0""#])
+        .arg(&program)
+        .arg("#!/bin/sh\nexec tail -f /dev/null")
+        .status()
+        .unwrap();
+    assert!(written.success());
     let why = run_version_within(
         &program,
         &f.search_path(),
