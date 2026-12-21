@@ -5,10 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.81.0] — 2026-12-21
+
+### Features
+- **machines**: Keep this machine awake while a connected machine works (#2399)
+
+
 ## [0.80.0] — 2026-12-20
 
 ### Documentation
 - **guide**: Check the guide and screenshots against the phone app Feature (#2174) (#2390)
+- Update CHANGELOG.md for v0.80.0 [skip ci]
 
 
 ### Features
