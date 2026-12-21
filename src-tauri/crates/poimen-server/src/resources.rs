@@ -6,7 +6,8 @@
 //! highest memory and the one with the highest CPU load, each with its three largest processes.
 //! The thread is started when a terminal is spawned (and by the hibernation sweep, for adopted
 //! and revived terminals) and ends as soon as no terminal has a child process: nothing is sampled
-//! for idle terminals. The history lives in memory only; `terminal.resources` reads it.
+//! for idle terminals. The history lives in memory; `terminal.resources` reads it. Every sample
+//! is also appended to the samples file of `resources_file.rs` (#2398).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Weak};
@@ -21,6 +22,7 @@ use poimen_protocol::{
 use crate::memory::{Loads, max_load};
 use crate::processes::{Row, list, pss_bytes, read_loads};
 use crate::{ApiResult, Inner, Shared, lock, not_found, now_millis};
+use resources_file::Context;
 
 /// How often the sampler reads the process table.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(10);
@@ -28,6 +30,14 @@ pub(crate) const INTERVAL: Duration = Duration::from_secs(10);
 pub(crate) const CAPACITY: usize = 60;
 /// Processes kept with a peak.
 const TOP: usize = 3;
+
+/// A sample just taken, for the samples file: the terminal, the sample and its largest processes.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Taken {
+    pub terminal_id: String,
+    pub sample: ResourceSample,
+    pub processes: Vec<TerminalProcess>,
+}
 
 /// The samples and peaks of one terminal.
 #[derive(Debug, Default)]
@@ -39,10 +49,15 @@ pub(crate) struct History {
 
 impl History {
     /// Records the tree `processes` (as `terminal.processes` lists it) at `at_ms`. A peak is
-    /// replaced by a sample at least as high, so it is the last one at that height.
-    pub fn record(&mut self, at_ms: u64, processes: &[TerminalProcess]) {
+    /// replaced by a sample at least as high, so it is the last one at that height. Answers the
+    /// sample with the largest processes by memory; `None` for an empty tree.
+    pub fn record(
+        &mut self,
+        at_ms: u64,
+        processes: &[TerminalProcess],
+    ) -> Option<(ResourceSample, Vec<TerminalProcess>)> {
         if processes.is_empty() {
-            return;
+            return None;
         }
         let sample = ResourceSample {
             at_ms,
@@ -58,13 +73,13 @@ impl History {
                 .sum::<f64>()
                 .min(max_load()),
         };
+        let by_memory = largest(processes, |a, b| b.memory_bytes.cmp(&a.memory_bytes));
         if self
             .memory_peak
             .as_ref()
             .is_none_or(|p| sample.memory_bytes >= p.sample.memory_bytes)
         {
-            let top = largest(processes, |a, b| b.memory_bytes.cmp(&a.memory_bytes));
-            self.memory_peak = Some(peak(&sample, top));
+            self.memory_peak = Some(peak(&sample, by_memory.clone()));
         }
         if self
             .cpu_peak
@@ -77,7 +92,8 @@ impl History {
         if self.samples.len() == CAPACITY {
             self.samples.pop_front();
         }
-        self.samples.push_back(sample);
+        self.samples.push_back(sample.clone());
+        Some((sample, by_memory))
     }
 
     /// The answer of `terminal.resources`.
@@ -122,6 +138,8 @@ fn empty_result() -> TerminalResourcesResult {
 pub(crate) struct Sampler {
     running: bool,
     terminals: HashMap<String, History>,
+    /// Whether the last write of the samples file failed (it is logged once per streak).
+    write_failed: bool,
 }
 
 impl Sampler {
@@ -144,7 +162,8 @@ impl Sampler {
     }
 
     /// One sample of every root's tree in `rows` at `at_ms`, the memory from `pss` where it
-    /// gives a value. A root missing from `rows` (its child just ended) records nothing.
+    /// gives a value. A root missing from `rows` (its child just ended) records nothing. Answers
+    /// the samples taken.
     pub fn record(
         &mut self,
         at_ms: u64,
@@ -152,16 +171,31 @@ impl Sampler {
         rows: &HashMap<u32, Row>,
         loads: &Loads,
         pss: impl Fn(u32) -> Option<u64>,
-    ) {
+    ) -> Vec<Taken> {
+        let mut taken = Vec::new();
         for (id, pid) in roots {
             let processes = list(rows, loads, *pid, &pss);
-            if !processes.is_empty() {
-                self.terminals
-                    .entry(id.clone())
-                    .or_default()
-                    .record(at_ms, &processes);
+            if processes.is_empty() {
+                continue;
+            }
+            let history = self.terminals.entry(id.clone()).or_default();
+            if let Some((sample, processes)) = history.record(at_ms, &processes) {
+                taken.push(Taken {
+                    terminal_id: id.clone(),
+                    sample,
+                    processes,
+                });
             }
         }
+        taken
+    }
+
+    /// Notes the outcome of a write of the samples file; `true` when it is the first failure
+    /// since the last success, so the caller logs it.
+    pub fn write_result(&mut self, ok: bool) -> bool {
+        let first = !ok && !self.write_failed;
+        self.write_failed = !ok;
+        first
     }
 
     /// The history of `terminal_id`; empty when it has none.
@@ -216,11 +250,56 @@ fn run(shared: &Weak<Shared>) {
         };
         // The table is read without a lock: `ps` may take a moment.
         if let Some((rows, loads)) = read_loads(&shared.processes) {
-            lock(&shared.resources).record(now_millis(), &roots, &rows, &loads, pss_bytes);
+            let taken =
+                lock(&shared.resources).record(now_millis(), &roots, &rows, &loads, pss_bytes);
+            write_samples(&shared, &taken);
         }
         drop(shared);
         // A park, not a sleep: an early wake only samples sooner.
         thread::park_timeout(INTERVAL);
+    }
+}
+
+/// Appends `taken` to the samples file, after the `resources` lock is released. A failure is
+/// logged once and never stops the sampler.
+fn write_samples(shared: &Shared, taken: &[Taken]) {
+    if taken.is_empty() {
+        return;
+    }
+    let lines: Vec<String> = {
+        let inner = lock(&shared.inner);
+        taken
+            .iter()
+            .filter_map(|t| {
+                let info = &inner
+                    .terminals
+                    .iter()
+                    .find(|x| x.info.id == t.terminal_id)?
+                    .info;
+                let agent = info.agent.as_ref();
+                let context = Context {
+                    space_id: info.space_id.clone(),
+                    cwd: info.cwd.clone(),
+                    agent: agent.and_then(|a| a.agent.clone()),
+                    session_id: agent.and_then(|a| a.session_id.clone()),
+                };
+                Some(resources_file::line(
+                    &t.terminal_id,
+                    &context,
+                    &t.sample,
+                    &t.processes,
+                ))
+            })
+            .collect()
+    };
+    let file = resources_file::path(&shared.state_file);
+    let result = resources_file::append(&file, resources_file::MAX_FILE, &lines);
+    let first = lock(&shared.resources).write_result(result.is_ok());
+    if let (true, Err(e)) = (first, result) {
+        shared.log(
+            "resources",
+            &format!("cannot write {}: {e}; samples are not kept", file.display()),
+        );
     }
 }
 
@@ -233,6 +312,9 @@ pub(crate) fn terminal_resources(shared: &Shared, p: TerminalResources) -> ApiRe
     let result = lock(&shared.resources).result(&p.terminal_id);
     Ok(serde_json::to_value(result).unwrap_or_default())
 }
+
+#[path = "resources_file.rs"]
+mod resources_file;
 
 #[cfg(test)]
 #[path = "resources_tests.rs"]
