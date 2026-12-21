@@ -180,3 +180,124 @@ fn the_cpu_of_a_sample_is_at_most_all_cores() {
     assert!(a.samples[0].cpu_percent <= max_load());
     assert!(a.cpu_peak.unwrap().sample.cpu_percent <= max_load());
 }
+
+#[test]
+fn record_hands_back_the_samples_with_their_three_largest_processes() {
+    let mut s = Sampler::default();
+    let (rows, loads) = table(PS);
+    let taken = s.record(7_000, &roots(), &rows, &loads, NO_PSS);
+    assert_eq!(taken.len(), 2);
+    let a = taken.iter().find(|t| t.terminal_id == "a").unwrap();
+    assert_eq!(a.sample.at_ms, 7_000);
+    assert_eq!(a.sample.memory_bytes, (200 + 300 + 50 + 80) * 1024);
+    let pids: Vec<u32> = a.processes.iter().map(|p| p.pid).collect();
+    assert_eq!(pids, vec![11, 10, 13]);
+    // A child missing from the table hands back nothing.
+    assert!(
+        s.record(8_000, &[("a".into(), 77)], &rows, &loads, NO_PSS)
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_write_failure_is_reported_once_per_streak() {
+    let mut s = Sampler::default();
+    assert!(!s.write_result(true));
+    assert!(s.write_result(false), "the first failure is logged");
+    assert!(!s.write_result(false), "the next ones are not");
+    assert!(!s.write_result(true));
+    assert!(s.write_result(false), "a failure after a success is new");
+}
+
+fn sample(at_ms: u64) -> ResourceSample {
+    ResourceSample {
+        at_ms,
+        memory_bytes: 2048,
+        memory_kind: MemoryKind::Pss,
+        cpu_percent: 12.5,
+    }
+}
+
+#[test]
+fn a_line_is_one_json_object_with_the_documented_fields() {
+    let (rows, loads) = table(PS);
+    let taken = Sampler::default().record(5_000, &roots(), &rows, &loads, NO_PSS);
+    let a = taken.iter().find(|t| t.terminal_id == "a").unwrap();
+    let context = Context {
+        space_id: "s1".into(),
+        cwd: "/work".into(),
+        agent: Some("claude".into()),
+        session_id: Some("sess-1".into()),
+    };
+    let text = resources_file::line("a", &context, &a.sample, &a.processes);
+    assert!(!text.contains('\n'));
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["v"], 1);
+    assert_eq!(v["at_ms"], 5_000);
+    assert_eq!(v["terminal_id"], "a");
+    assert_eq!(v["space_id"], "s1");
+    assert_eq!(v["cwd"], "/work");
+    assert_eq!(v["agent"], "claude");
+    assert_eq!(v["session_id"], "sess-1");
+    assert_eq!(v["memory_bytes"], (200 + 300 + 50 + 80) * 1024);
+    assert_eq!(v["memory_kind"], "rss");
+    assert_eq!(v["processes"].as_array().unwrap().len(), 3);
+    assert_eq!(v["processes"][0]["command"], "node");
+}
+
+#[test]
+fn agent_and_session_are_absent_without_an_agent() {
+    let text = resources_file::line("t", &Context::default(), &sample(1), &[]);
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(v.get("agent").is_none() && v.get("session_id").is_none());
+    assert_eq!(v["memory_kind"], "pss");
+}
+
+#[test]
+fn a_full_samples_file_moves_to_dot_one_and_stays_below_its_cap() {
+    let dir = crate::test_dir::TestDir::new("samples-rotate");
+    let file = dir.join("resources.jsonl");
+    let lines: Vec<String> = (0..4).map(|i| format!("{i:09}")).collect(); // 10 bytes each
+    resources_file::append(&file, 25, &lines[..2]).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "000000000\n000000001\n"
+    );
+    // A third line would make 30 bytes: the file moves, a new one starts.
+    resources_file::append(&file, 25, &lines[2..3]).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "000000002\n");
+    let old = dir.join("resources.1.jsonl");
+    assert_eq!(
+        std::fs::read_to_string(&old).unwrap(),
+        "000000000\n000000001\n"
+    );
+    // The next move replaces the older file: two files at most.
+    resources_file::append(&file, 25, &lines[3..]).unwrap();
+    resources_file::append(&file, 25, &lines[3..]).unwrap();
+    resources_file::append(&file, 25, &lines[3..]).unwrap();
+    assert!(std::fs::metadata(&file).unwrap().len() <= 25);
+    assert!(std::fs::metadata(&old).unwrap().len() <= 25);
+    assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_samples_file_is_private_and_appended_to() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = crate::test_dir::TestDir::new("samples-private");
+    let file = resources_file::path(&dir.join("server.json"));
+    resources_file::append(&file, resources_file::MAX_FILE, &["a".into()]).unwrap();
+    resources_file::append(&file, resources_file::MAX_FILE, &["b".into()]).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "a\nb\n");
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn a_write_failure_is_an_error_for_the_caller_to_log() {
+    let dir = crate::test_dir::TestDir::new("samples-fail");
+    // The parent of the file is a regular file: the directory cannot be made.
+    std::fs::write(dir.join("blocker"), "x").unwrap();
+    let file = dir.join("blocker").join("resources.jsonl");
+    assert!(resources_file::append(&file, 100, &["a".into()]).is_err());
+}
