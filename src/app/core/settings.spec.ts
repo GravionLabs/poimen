@@ -167,6 +167,7 @@ describe("parseSettings", () => {
       keepAwake: false,
       sandbox: { profile: "none", hosts: [] },
       githubHosts: [],
+      githubIssueMirror: true,
       removeFinishedWorktrees: true,
       deliverEnabled: null,
       palette: { scripts: true, skills: true, hidden: {} },
@@ -265,6 +266,9 @@ describe("parseSettings", () => {
   });
 
   it("reads the GitHub Enterprise hosts and defaults to none", () => {
+    expect(parseSettings({}).githubIssueMirror).toBe(true);
+    expect(parseSettings({ githubIssueMirror: false }).githubIssueMirror).toBe(false);
+    expect(parseSettings({ githubIssueMirror: "no" }).githubIssueMirror).toBe(true);
     expect(parseSettings({}).githubHosts).toEqual([]);
     expect(parseSettings({ githubHosts: ["ghe.example.com", 3] }).githubHosts).toEqual([
       "ghe.example.com",

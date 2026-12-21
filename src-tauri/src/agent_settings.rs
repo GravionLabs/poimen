@@ -97,6 +97,13 @@ pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
     if let Some(hosts) = obj.get("hosts") {
         s.github_hosts = poimen_core::github_hosts::parse(hosts, &mut s.warnings);
     }
+    match obj.get("issueMirror") {
+        None => {}
+        Some(Value::Bool(on)) => s.github_issue_mirror = *on,
+        Some(_) => s
+            .warnings
+            .push("github.issueMirror must be true or false".into()),
+    }
     if let Some(actions) = obj.get("agentActions") {
         let at = "github.agentActions";
         let parsed = crate::agent_actions::parse(actions, at, &mut s.warnings);
@@ -111,6 +118,22 @@ pub(crate) fn resolve_github(value: &Value, s: &mut Settings) {
     if let Some(list) = obj.get("labelIcons") {
         poimen_core::label_icons::parse(list, "github.labelIcons", &mut s.warnings);
     }
+}
+
+/// Returns `text` with `github.issueMirror` set, touching nothing else.
+pub fn set_github_issue_mirror_text(text: &str, on: bool) -> Result<String, String> {
+    poimen_core::settings::set_path_text(text, &["github", "issueMirror"], &on.to_string())
+}
+
+/// Writes only `github.issueMirror`; the settings watcher emits the change.
+pub fn save_github_issue_mirror(home: &Path, on: bool) -> Result<(), String> {
+    poimen_core::settings::save_with(home, |text| set_github_issue_mirror_text(text, on))
+}
+
+#[tauri::command]
+pub fn set_github_issue_mirror(on: bool) -> Result<(), String> {
+    let home = crate::home_dir().ok_or("the home directory is not known (HOME or USERPROFILE)")?;
+    save_github_issue_mirror(&home, on)
 }
 
 /// Writes only `agents.removeFinishedWorktrees` (#1556); the server reads it from the file itself.
@@ -308,6 +331,48 @@ mod tests {
         let out = set_keep_awake_text("{\"theme\": \"dark\"}", true).unwrap();
         assert!(rows(&out).keep_awake);
         assert!(out.contains("\"theme\""));
+    }
+
+    #[test]
+    fn github_agent_actions_resolve_with_warnings() {
+        let d = rows("{}");
+        assert!(d.agent_actions.is_empty());
+        let s = rows(
+            r#"{"harnesses":{"x":{"command":["x"]}},"github":{"agentActions":[
+                {"id":"a","on":"issue","prompt":"do {nr}","harness":"x"},
+                {"id":"b","on":"issue","prompt":"do","harness":"nope"},
+                {"id":"c","on":"issue"}
+            ]}}"#,
+        );
+        assert_eq!(s.agent_actions.len(), 1);
+        assert_eq!(s.agent_actions[0].id, "a");
+        assert_eq!(s.warnings.len(), 2, "{:?}", s.warnings);
+        assert!(rows(r#"{"github":3}"#).warnings[0].starts_with("github must"));
+    }
+
+    #[test]
+    fn github_issue_mirror_round_trips_through_export_and_import() {
+        use crate::settings_transfer::{Mode, Scope, export_text, plan};
+        let text = r#"{ "github": { "issueMirror": false } }"#;
+        let exported: Value = serde_json::from_str(&export_text(Some(text)).unwrap()).unwrap();
+        assert_eq!(exported["github"]["issueMirror"], false);
+        let file = exported.as_object().unwrap();
+        let (_, after) = plan(&serde_json::Map::new(), file, Mode::Merge, Scope::All);
+        assert_eq!(after["github"]["issueMirror"], false);
+    }
+
+    #[test]
+    fn github_issue_mirror_defaults_on_warns_when_invalid_and_is_written_alone() {
+        assert!(resolve(None, || None).github_issue_mirror);
+        assert!(!rows(r#"{"github":{"issueMirror":false}}"#).github_issue_mirror);
+        let bad = rows(r#"{"github":{"issueMirror":"no"}}"#);
+        assert!(bad.github_issue_mirror);
+        assert_eq!(bad.warnings.len(), 1);
+        let out = set_github_issue_mirror_text(r#"{"theme": "dark"}"#, false).unwrap();
+        assert!(!rows(&out).github_issue_mirror);
+        assert!(out.contains("\"theme\""));
+        let back = set_github_issue_mirror_text(&out, true).unwrap();
+        assert!(rows(&back).github_issue_mirror);
     }
 
     #[test]
