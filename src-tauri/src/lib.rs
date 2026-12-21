@@ -54,6 +54,7 @@ mod project_edit;
 mod pull_request;
 mod pull_stack;
 mod quit;
+mod remote_awake;
 mod remote_files;
 mod remote_runs;
 mod remote_source;
@@ -224,6 +225,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(sandbox_install::Pending::default()))
         .manage(std::sync::Arc::new(machines::RemoteStreams::default()))
         .manage(std::sync::Arc::new(remote_runs::RemoteRuns::default()))
+        .manage(std::sync::Arc::new(remote_awake::RemoteAwake::default()))
         .manage(schedules::remote::shared())
         .setup(move |app| {
             let handle = app.handle().clone();
