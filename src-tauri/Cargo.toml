@@ -20,7 +20,7 @@ default-members = [".", "crates/poimen-protocol", "crates/poimen-client", "crate
 
 [workspace.package]
 # The one version of the app and the poimen-* crates; release.yml rewrites this line.
-version = "0.81.0"
+version = "0.82.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0"
