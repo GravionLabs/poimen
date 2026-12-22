@@ -127,20 +127,25 @@ impl ShellKind {
 
 /// The command line that starts `program` with `args` in a shell of `kind`: every word
 /// single-quoted when it holds anything but plain characters, so a prompt with spaces stays one
-/// argument. Empty arguments are dropped. `None` for cmd.exe, which has no such quoting.
+/// argument. PowerShell takes a leading quoted word as a string, not as a command, so a quoted
+/// program gets the call operator `&`. Empty arguments are dropped. `None` for cmd.exe, which has
+/// no such quoting.
 pub fn command_line(program: &str, args: &[String], kind: ShellKind) -> Option<String> {
     if kind == ShellKind::Cmd {
         return None;
     }
-    Some(
-        std::iter::once(program)
-            .chain(args.iter().map(String::as_str))
-            .map(str::trim)
-            .filter(|w| !w.is_empty())
-            .map(|w| quote(w, kind))
-            .collect::<Vec<_>>()
-            .join(" "),
-    )
+    let line = std::iter::once(program)
+        .chain(args.iter().map(String::as_str))
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .map(|w| quote(w, kind))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(if kind == ShellKind::PowerShell && line.starts_with('\'') {
+        format!("& {line}")
+    } else {
+        line
+    })
 }
 
 /// Like [`command_line`], with `env` set for that command only (an account's directory, #1351):
@@ -221,7 +226,9 @@ fn quote(word: &str, kind: ShellKind) -> String {
                 _ => "_@%+=:,./-".contains(c),
             }
     };
-    if word.chars().all(plain) {
+    // PowerShell splits a bare `-v1.0` into `-v1` and `.0`.
+    let split = kind == ShellKind::PowerShell && word.starts_with('-') && word.contains('.');
+    if word.chars().all(plain) && !split {
         word.to_owned()
     } else if kind == ShellKind::PowerShell {
         // PowerShell also ends a string at a typographic single quote.
@@ -597,6 +604,34 @@ mod tests {
             line(ShellKind::Posix, &["a,b", "@x", "%"]).unwrap(),
             "claude a,b @x %"
         );
+    }
+
+    #[test]
+    fn powershell_calls_a_quoted_program() {
+        let program = r"C:\Program Files\x\loop.exe";
+        let args = words(&["M016"]);
+        assert_eq!(
+            command_line(program, &args, ShellKind::PowerShell).unwrap(),
+            r"& 'C:\Program Files\x\loop.exe' M016"
+        );
+        let env = BTreeMap::from([("A".to_owned(), "v".to_owned())]);
+        assert_eq!(
+            command_line_with_env(&env, program, &args, ShellKind::PowerShell).unwrap(),
+            r"$env:A='v'; & 'C:\Program Files\x\loop.exe' M016; Remove-Item Env:A"
+        );
+        assert_eq!(
+            command_line("/opt/my tools/loop", &args, ShellKind::Posix).unwrap(),
+            "'/opt/my tools/loop' M016"
+        );
+    }
+
+    #[test]
+    fn powershell_quotes_a_dash_word_with_a_dot() {
+        assert_eq!(
+            line(ShellKind::PowerShell, &["-v1.0", "-v1"]).unwrap(),
+            "claude '-v1.0' -v1"
+        );
+        assert_eq!(line(ShellKind::Posix, &["-v1.0"]).unwrap(), "claude -v1.0");
     }
 
     #[test]

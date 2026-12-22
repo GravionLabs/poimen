@@ -124,6 +124,18 @@ fn the_command_line_quotes_each_argument_for_the_shell() {
 }
 
 #[test]
+fn a_program_path_with_a_space_is_called_in_powershell() {
+    let runner = Runner {
+        command: vec![r"C:\Program Files\x\loop.exe".into()],
+        ..runner()
+    };
+    assert_eq!(
+        line(&runner, &milestone("M016"), None, ShellKind::PowerShell).unwrap(),
+        r"& 'C:\Program Files\x\loop.exe' M016"
+    );
+}
+
+#[test]
 fn a_batch_file_gets_no_title_that_cmd_would_read_as_a_command() {
     let line = |program: &str, title: &str| {
         let program = Some(Path::new(program));
