@@ -2,10 +2,7 @@
 //! `<run>.jsonl` in the shared event directory of the user (attributed to the repository, #1408)
 //! and in `<git-common-dir>/.agents/events` (ADR 0001 of GravionLabs/skills), read by [`Tailer`]
 //! and folded by `poimen_core::agent_events`; interactive `/deliver` sessions and loops alike.
-//! Fallback during the migration: `<repo>/.agents/deliver-loop/status.json` (schema
-//! `deliver-loop-status.schema.json`, `schemaVersion: 1`) when the repository has no events. Both
-//! are watched with `notify`, no polling. The loop writes status.json atomically (temp file, then
-//! rename), so a read never sees a partial file. Read-only: poimen never writes either.
+//! The directories are watched with `notify`, no polling. Read-only: poimen never writes there.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,37 +11,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use notify::{RecursiveMode, Watcher};
 use serde::Serialize;
-use serde_json::Value;
 
 use poimen_core::agent_events::{self, RECENT_SECS, Run, SubjectKey};
 
 mod tail;
 pub use tail::{Context, Sources, Tailer, TerminalDir};
 
-/// The status file relative to a repository root.
-pub const STATUS_PATH: &str = ".agents/deliver-loop/status.json";
-
-/// The schema version this build understands; others are reported, not parsed.
-pub const SUPPORTED_SCHEMA: u64 = 1;
-
-/// A larger file is not a status file.
-const MAX_BYTES: u64 = 1 << 20;
-
-/// What a repository's status file holds right now.
+/// What the events of a repository hold right now.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Read {
-    /// No file: no loop was started here, or its data was removed.
+    /// No run and no event of an unknown version.
     Missing,
-    /// A JSON object of the supported schema version; the frontend validates its fields.
-    Ok { status: Value },
-    /// A JSON object with another `schemaVersion` (or none).
-    Unsupported {
-        #[serde(rename = "schemaVersion")]
-        schema_version: Option<Value>,
-    },
-    /// Not readable, not JSON, not an object, not a regular file or too large.
-    Invalid { error: String },
     /// The runs found in the progress events of the repository, newest first; `unknown_version`
     /// is the first event version this build does not know (those events are skipped).
     Events {
@@ -150,74 +128,15 @@ pub fn now_secs() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// The current state of a repository: its events when there are runs (or events of an unknown
-/// version), else the status file.
-pub fn read_all(root: &Path, sources: &Sources, tailer: &mut Tailer) -> Read {
+/// The current state of the sources of a repository.
+pub fn read_all(sources: &Sources, tailer: &mut Tailer) -> Read {
     let (runs, unknown_version) = tailer.read(sources, now_secs());
-    if !runs.is_empty() || unknown_version.is_some() {
-        return Read::Events {
-            runs,
-            unknown_version,
-        };
+    if runs.is_empty() && unknown_version.is_none() {
+        return Read::Missing;
     }
-    read(root)
-}
-
-/// Reads the status file of the repository at `root`.
-pub fn read(root: &Path) -> Read {
-    let path = root.join(STATUS_PATH);
-    let meta = match std::fs::symlink_metadata(&path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
-        Err(e) => {
-            return Read::Invalid {
-                error: e.to_string(),
-            };
-        }
-    };
-    if !meta.is_file() {
-        return Read::Invalid {
-            error: "status.json is not a regular file".into(),
-        };
-    }
-    if meta.len() > MAX_BYTES {
-        return Read::Invalid {
-            error: "status.json is larger than 1 MiB".into(),
-        };
-    }
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        // Removed between the check and the read.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
-        Err(e) => {
-            return Read::Invalid {
-                error: e.to_string(),
-            };
-        }
-    };
-    parse(&text)
-}
-
-/// Classifies the text of a status file.
-pub fn parse(text: &str) -> Read {
-    let value: Value = match serde_json::from_str(text) {
-        Ok(value) => value,
-        Err(e) => {
-            return Read::Invalid {
-                error: e.to_string(),
-            };
-        }
-    };
-    let Some(object) = value.as_object() else {
-        return Read::Invalid {
-            error: "status.json is not a JSON object".into(),
-        };
-    };
-    match object.get("schemaVersion") {
-        Some(v) if v.as_u64() == Some(SUPPORTED_SCHEMA) => Read::Ok { status: value },
-        other => Read::Unsupported {
-            schema_version: other.cloned(),
-        },
+    Read::Events {
+        runs,
+        unknown_version,
     }
 }
 
@@ -237,7 +156,7 @@ impl Drop for Handle {
     }
 }
 
-/// Whether a changed path can concern the status or event files: anything below a `.agents`
+/// Whether a changed path can concern the event files: anything below a `.agents`
 /// directory, below the shared event directory or on the way to it.
 fn relevant(path: &Path, shared: &[PathBuf]) -> bool {
     path.components().any(|c| c.as_os_str() == ".agents")
@@ -253,20 +172,6 @@ fn spellings(dir: &Path) -> Vec<PathBuf> {
         Some(real.join(dir.strip_prefix(a).ok()?))
     });
     std::iter::once(dir.to_path_buf()).chain(real).collect()
-}
-
-/// The deepest existing directory on the way to the status file; the one to watch, since a
-/// directory that does not exist cannot be watched and its creation is seen one level up.
-fn target(root: &Path) -> PathBuf {
-    let loop_dir = root.join(".agents").join("deliver-loop");
-    let agents = root.join(".agents");
-    if loop_dir.is_dir() {
-        loop_dir
-    } else if agents.is_dir() {
-        agents
-    } else {
-        root.to_path_buf()
-    }
 }
 
 /// The deepest existing directory on the way to the event files of `events_dir`.
@@ -314,8 +219,10 @@ pub fn watch_with(
         loop {
             // Arm before reading, so a change between the two is not lost.
             let events = [&sources.legacy, &sources.shared];
-            let mut wanted = vec![target(&root)];
-            wanted.extend(events.iter().filter_map(|d| events_target(d.as_deref()?)));
+            let mut wanted: Vec<PathBuf> = events
+                .iter()
+                .filter_map(|d| events_target(d.as_deref()?))
+                .collect();
             wanted.sort();
             wanted.dedup();
             if watched != wanted {
@@ -328,7 +235,7 @@ pub fn watch_with(
                     }
                 }
             }
-            let current = read_all(&root, &sources, &mut tailer);
+            let current = read_all(&sources, &mut tailer);
             if last.as_ref() != Some(&current) {
                 emit(current.clone());
                 last = Some(current);

@@ -62,9 +62,8 @@ export function loopPane(
 
 /**
  * The deliver runs of the repositories of the open spaces: the backend watches each repository's
- * progress events (`.agents/events` of the common dir, else the legacy
- * `.agents/deliver-loop/status.json`; `deliver_watch`) and pushes `deliver` events; this keeps one
- * card per run. Runs of the machines (#692) arrive the same way with the machine name: their cards
+ * progress events (the shared event directory and `.agents/events` of the common dir;
+ * `deliver_watch`) and pushes `deliver` events; this keeps one card per run. Runs of the machines (#692) arrive the same way with the machine name: their cards
  * are keyed and labelled by machine, stay with the last known state while it is offline and go
  * when it is removed from the settings.
  */
@@ -86,7 +85,7 @@ export class Deliver {
   /** Every card received, local and remote, in the order they appeared. */
   private readonly received = signal<readonly DeliverCard[]>([]);
   /**
-   * One card per run (progress events) or status file, in the order they appeared; remote cards
+   * One card per run (progress events), in the order they appeared; remote cards
    * only of configured machines, marked `offline` while theirs is not connected.
    */
   readonly cards = computed(() =>

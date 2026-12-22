@@ -2,21 +2,17 @@
  * The live state of agent runs, read from the agent-events core (GravionLabs/agent-events,
  * `SPEC.md`): the backend folds the run files of the event directories (`agent_events.rs`, run
  * state of `run-state.schema.json` plus `tone`, `host`, `agent` and `events`). Displays are core
- * readers: nothing here reads a profile, and a run shows from the core alone. Fallback during the
- * migration: the legacy `.agents/deliver-loop/status.json` (`schemaVersion: 1`), mapped onto the
- * same shape by {@link fromLegacy}. Runs of a remote machine (#692) come the same way, folded by
- * the app from the events its `poimen-server` forwards, with the machine name on each card.
+ * readers: nothing here reads a profile, and a run shows from the core alone. Runs of a remote
+ * machine (#692) come the same way, folded by the app from the events its `poimen-server`
+ * forwards, with the machine name on each card.
  * Everything here is pure; the Tauri side is `deliver.ts`.
  */
 
 import { qualifyId } from "../core/snapshot";
-import { asPullUrl, eventRows, withLeftOpen, type RunEventRow } from "./run-wire";
+import { eventRows, withLeftOpen, type RunEventRow } from "./run-wire";
 import { parseAccepts, parseCommands, type CommandOutcome } from "./run-commands";
 
 export type { RunEventRow };
-
-/** The legacy status file schema version this build understands. */
-export const SUPPORTED_SCHEMA = 1;
 
 /** The version of the events this build reads (`v`, as `SUPPORTED_V` of the backend). */
 export const SUPPORTED_EVENTS = 1;
@@ -128,15 +124,11 @@ export interface DeliverStatus {
 /** What the `deliver` event carries for one repository (`Read` of `deliver.rs`). */
 export type DeliverRead =
   | { kind: "missing" }
-  | { kind: "ok"; status: unknown }
-  | { kind: "unsupported"; schemaVersion?: unknown }
-  | { kind: "invalid"; error: string }
   | { kind: "events"; runs: unknown[]; unknownVersion?: number | null };
 
 /** The state of one card. */
 export type CardState =
   | { kind: "ok"; status: DeliverStatus }
-  | { kind: "unsupported"; version: string }
   | { kind: "events-version"; version: string }
   | { kind: "invalid"; error: string };
 
@@ -300,167 +292,6 @@ export function parseStatus(raw: unknown): DeliverStatus | string {
   };
 }
 
-type LegacyResult = "running" | "done" | "max reached" | "blocked" | "no progress" | "abandoned";
-const LEGACY_RESULTS: readonly string[] = [
-  "running",
-  "done",
-  "max reached",
-  "blocked",
-  "no progress",
-  "abandoned",
-];
-
-/**
- * Maps the legacy `status.json` of the deliver loop onto the core shape: the milestone is the run
- * subject with its progress, the current PBI an open task, delivered PBIs succeeded tasks, the
- * items to decide attentions, the release PR and RC links. A status file has no tone: a blocked
- * result is danger, a running run that asks for the user warning, a finished run success.
- */
-export function fromLegacy(value: unknown): DeliverStatus | string {
-  if (!isObject(value)) return "the status is not an object";
-  const run = str(value["run"]);
-  const updated = value["updatedAt"];
-  const result = value["result"];
-  if (!run) return "run is missing";
-  if (!isString(updated) || Number.isNaN(Date.parse(updated))) return "updatedAt is not a date";
-  if (!isString(result) || !LEGACY_RESULTS.includes(result)) return "result is unknown";
-  const items = (v: unknown): { number: number; url: string; reason: string }[] =>
-    Array.isArray(v)
-      ? v.flatMap((i) =>
-          isObject(i) && isCount(i["number"]) && isString(i["url"]) && isString(i["reason"])
-            ? [{ number: i["number"], url: i["url"], reason: i["reason"] }]
-            : [],
-        )
-      : [];
-  const blocked = items(value["blocked"]);
-  const paused = items(value["paused"]);
-  let needsYou = items(value["needsYou"]);
-  const milestone = isObject(value["milestone"]) ? value["milestone"] : null;
-  const closed = isCount(value["closed"]) ? value["closed"] : 0;
-  const total = isCount(value["total"]) ? value["total"] : 0;
-  const rel = isObject(value["release"]) ? value["release"] : {};
-  // A status file that says "done" while milestone items are still open and nothing is blocked or
-  // paused is a producer artifact between two iterations (#537): the loop still runs.
-  const premature =
-    result === "done" &&
-    milestone !== null &&
-    closed < total &&
-    blocked.length + paused.length === 0 &&
-    value["source"] == null;
-  const releaseRan = [rel["reviewRound"], rel["rcUrl"], rel["rcVersion"]].some((v) => v != null);
-  if (premature && !releaseRan) needsYou = needsYou.filter((i) => !/release pr/i.test(i.reason));
-  const state: LegacyResult = premature ? "running" : (result as LegacyResult);
-  const issue = (n: number, title: string, url: string): Subject => ({
-    kind: "github.issue",
-    id: `#${n}`,
-    title: `#${n} ${title}`.trim(),
-    url,
-  });
-  const cur = isObject(value["current"]) ? value["current"] : null;
-  const curStep = cur && isObject(cur["step"]) ? cur["step"] : null;
-  const curPr = cur ? asPullUrl(cur["prUrl"]) : null;
-  const open: OpenTask[] =
-    cur && isCount(cur["number"]) && isString(cur["title"]) && isString(cur["url"])
-      ? [
-          {
-            task: `#${cur["number"]}`,
-            parent: null,
-            subject: issue(cur["number"], cur["title"], cur["url"]),
-            step: curStep
-              ? {
-                  name: str(curStep["text"]) ?? "",
-                  n: isCount(curStep["n"]) ? curStep["n"] : null,
-                  total: isCount(curStep["total"]) ? curStep["total"] : null,
-                  text: null,
-                }
-              : null,
-            progress: null,
-            links: curPr ? [{ rel: "pull-request", url: curPr, title: null }] : [],
-          },
-        ]
-      : [];
-  const done: FinishedTask[] = Array.isArray(value["delivered"])
-    ? value["delivered"].flatMap((d) => {
-        if (!isObject(d) || !isCount(d["pbi"]) || !isString(d["url"])) return [];
-        const pr = asPullUrl(d["prUrl"]);
-        return [
-          {
-            task: `#${d["pbi"]}`,
-            outcome: "succeeded" as const,
-            subject: issue(d["pbi"], "", d["url"]),
-            reason: null,
-            text: null,
-            links: pr ? [{ rel: "pull-request", url: pr, title: null }] : [],
-          },
-        ];
-      })
-    : [];
-  const asks = (list: typeof blocked, label: string, needs: boolean): Attention[] =>
-    list.map((i) => ({
-      id: `${label}-${i.number}`,
-      task: null,
-      reason: `#${i.number} ${i.reason}`,
-      text: null,
-      tone: null,
-      needsYou: needs,
-      links: [{ rel: "issue", url: i.url, title: null }],
-    }));
-  const list = [
-    ...asks(needsYou, "needs-you", true),
-    ...asks(blocked, "blocked", false),
-    ...asks(paused, "paused", false),
-  ];
-  const runLinks: Link[] = [];
-  const relPr = str(rel["prUrl"]);
-  const relRc = str(rel["rcUrl"]);
-  if (relPr && !(premature && !releaseRan))
-    runLinks.push({ rel: "pull-request", url: relPr, title: "Release" });
-  if (relRc)
-    runLinks.push({
-      rel: "release-candidate",
-      url: relRc,
-      title: str(rel["rcVersion"]),
-    });
-  const tone: Tone =
-    state === "blocked"
-      ? "danger"
-      : list.length > 0 && state === "running"
-        ? "warning"
-        : state === "done"
-          ? "success"
-          : "neutral";
-  const outcome = state === "done" ? "succeeded" : state === "max reached" ? "cancelled" : "failed";
-  const finished = state !== "running" && state !== "abandoned";
-  const ms = milestone && isString(milestone["title"]) ? milestone : null;
-  return {
-    run,
-    status: finished ? "finished" : state === "abandoned" ? "abandoned" : "running",
-    outcome: finished ? outcome : null,
-    reason: finished && state !== "done" ? state : null,
-    text: null,
-    subject: ms
-      ? {
-          kind: "github.milestone",
-          id: str(ms["key"]) ?? "",
-          title: ms["title"] as string,
-          url: str(ms["url"]),
-        }
-      : null,
-    progress: ms ? { done: closed, total, label: null } : null,
-    tasks: finished ? [] : open,
-    finished: done,
-    attentions: list,
-    needsYou: needsYou.length > 0,
-    links: runLinks,
-    tone,
-    host: {},
-    harness: str(value["harness"]),
-    model: str(value["model"]),
-    events: [],
-    updated,
-  };
-}
-
 /**
  * The key of a card: the repository and the run, qualified by the machine of a remote one, so the
  * same run id (or path) on two machines and this Mac stays three cards.
@@ -524,24 +355,6 @@ function localCards(root: string, read: DeliverRead): DeliverCard[] {
   switch (read.kind) {
     case "missing":
       return [];
-    case "invalid":
-      return [{ root, run: "", state: { kind: "invalid", error: read.error } }];
-    case "unsupported":
-      return [
-        {
-          root,
-          run: "",
-          state: {
-            kind: "unsupported",
-            version:
-              read.schemaVersion === undefined || read.schemaVersion === null
-                ? "none"
-                : JSON.stringify(read.schemaVersion),
-          },
-        },
-      ];
-    case "ok":
-      return [card(root, fromLegacy(read.status))];
     case "events": {
       const cards = read.runs.map((run) => card(root, parseStatus(run)));
       if (read.unknownVersion !== undefined && read.unknownVersion !== null)
@@ -731,8 +544,8 @@ export function isAlert(attention: Attention, status: DeliverStatus): boolean {
 }
 
 /**
- * When a run started: the `ts` of its first event that is a date; `null` without one (a legacy
- * status file, or only malformed `ts`).
+ * When a run started: the `ts` of its first event that is a date; `null` without one (no events,
+ * or only malformed `ts`).
  */
 export const startedAt = (status: DeliverStatus): string | null =>
   status.events.find((e) => e.ts && !Number.isNaN(Date.parse(e.ts)))?.ts ?? null;
