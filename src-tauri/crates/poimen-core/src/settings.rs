@@ -582,36 +582,6 @@ pub fn revoke_project(home: &Path, root: &str) -> Result<(), String> {
     })
 }
 
-/// Reads `config.json` under `home`, applies `edit` to its text and writes the result through a
-/// temporary file of its own (the app and the server both write the file). Every writer of the
-/// file goes through here: the text is read right before the write and `edit` changes one key,
-/// so keys and comments it does not touch stay.
-pub fn save_with(home: &Path, edit: impl Fn(&str) -> Result<String, String>) -> Result<(), String> {
-    static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let path = config_path(home);
-    let next = match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            let next = edit(&text)?;
-            if next == text {
-                return Ok(());
-            }
-            next
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => edit("{}").map(|t| t + "\n")?,
-        Err(e) => return Err(format!("cannot read config.json: {e}")),
-    };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let n = NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = path.with_extension(format!("json.{}-{n}.tmp", std::process::id()));
-    std::fs::write(&tmp, next).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
-}
-
 /// poimen's own files live under `<home>/.config/poimen` on every system, Windows included
 /// (deliberately not `%APPDATA%`: one documented location, like `~/.config/poimen/themes`). An
 /// rc build keeps them apart in `<home>/.config/poimen-rc` ([`poimen_protocol::CHANNEL`]).
@@ -902,6 +872,9 @@ fn parse_remote_match(value: &Value) -> Result<crate::remote::Remote, String> {
 #[path = "settings_tasks.rs"]
 mod task_modes;
 pub use task_modes::parse_tasks;
+#[path = "settings_write.rs"]
+mod write;
+pub use write::save_with;
 
 #[cfg(test)]
 #[path = "settings_tests.rs"]
