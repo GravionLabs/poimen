@@ -18,7 +18,7 @@ path = "src/main.rs"
 # No dependency on poimen-server or its protocol: the relay only joins connections (#1992).
 [dependencies]
 # The machine's proof of its key: an Ed25519 signature over the relay's challenge.
-ed25519-dalek = "2"
+ed25519-dalek = "3.0.0"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 # The challenge nonce.
 getrandom = "0.3"
