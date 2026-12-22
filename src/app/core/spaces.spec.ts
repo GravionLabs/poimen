@@ -47,6 +47,14 @@ describe("pane details", () => {
     expect(statusText(pane({ agent_status: "idle" }))).toBeUndefined();
   });
 
+  it.each<[Record<string, string>, string]>([
+    [{ step: "review" }, "working · review"],
+    [{ deliver_step: "build" }, "working · build"],
+    [{ step: "review", deliver_step: "build" }, "working · review"],
+  ])("shows the step of %o in the status text", (tokens, text) => {
+    expect(statusText(pane({ agent: "claude", agent_status: "working", tokens }))).toBe(text);
+  });
+
   it("parses a pinned real `herdr pane list` pane", () => {
     const real = JSON.parse(
       `{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"x"},"agent_status":"working","cwd":"/Users/u/poimen","focused":false,"foreground_cwd":"/Users/u/poimen","terminal_id":"w3:p2","revision":10,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":62},"tab_id":"w3:t2","terminal_id":"term_1","terminal_title":"◐ Deliver milestone 0.1.0","terminal_title_stripped":"Deliver milestone 0.1.0","tokens":{"deliver":"#20","deliver_step":"select: next"},"space_id":"w3"}`,

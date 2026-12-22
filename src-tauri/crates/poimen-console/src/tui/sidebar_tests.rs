@@ -1,6 +1,8 @@
 use super::*;
 use poimen_client::protocol::{AgentInfo, Node, SplitDirection, TerminalStatus};
 use std::collections::BTreeMap;
+#[path = "sidebar_step_tests.rs"]
+mod step_tokens;
 
 fn term(id: &str, space: &str, name: &str, cwd: &str) -> Terminal {
     Terminal {

@@ -15,6 +15,7 @@ import { markStarters } from "./started-by";
 import { qualifyId, splitId } from "./qualified-id";
 import type { Pausable } from "./pause";
 import { tabHeader } from "./tab-header";
+import { agentStep } from "./agent-step";
 
 export { naturalCompare, plainText, qualifyId, splitId, stateText, type StateDetails };
 
@@ -203,7 +204,7 @@ export interface Terminal extends SessionLink, Pausable {
   foreground_cwd?: string;
   /** User-set pane label (e.g. "terminal"). */
   label?: string;
-  /** Free-form key/value tokens set by integrations (e.g. `deliver_step`). */
+  /** Free-form key/value tokens set by integrations (e.g. `step`). */
   tokens?: Record<string, string>;
   /** Runs in a PTY host that a restarted poimen-server adopts (poimen backend, #604). */
   survives_restart?: boolean;
@@ -591,10 +592,7 @@ export function flowSession(pane: Terminal | undefined): string | null {
   return (supportsFlow(pane) && pane?.agent_session?.value) || null;
 }
 
-/**
- * Row text of an agent pane: its state label (`agent_status`) plus the `deliver_step` token when
- * an integration set one; plain terminals and agents with an unknown state have no text.
- */
+/** Row text of an agent pane: state label and step; none for a terminal or an unknown state. */
 export function statusText(pane: Terminal): string | undefined {
   if (pane.paused || pane.hibernated)
     return pane.paused ? "paused" : pane.ended ? "ended, can resume" : "hibernated";
@@ -604,7 +602,7 @@ export function statusText(pane: Terminal): string | undefined {
     progress: pane.agent_progress,
     tone: pane.agent_tone,
   });
-  const step = pane.tokens?.["deliver_step"]?.trim() || undefined;
+  const step = agentStep(pane.tokens);
   return [state, step].filter(Boolean).join(" · ") || undefined;
 }
 

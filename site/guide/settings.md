@@ -13,7 +13,7 @@ This page lists every key. An example to start from:
   "explorer": { "roots": ["~", "/srv/projects"], "showHidden": false },
   "sidebar": {
     "rows": {
-      "agent": [["state_icon", { "token": "name", "bold": true }, "state_text"], ["agent", "$deliver_step", "branch", "dir"]]
+      "agent": [["state_icon", { "token": "name", "bold": true }, "state_text"], ["agent", "$step", "branch", "dir"]]
     }
   }
 }
@@ -129,7 +129,7 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 |---|---|
 | `state_icon` | The status dot. |
 | `name`, `state_text`, `agent`, `tab`, `dir` | The name, the state as text, the agent, the tab and the short path. |
-| `title` | The `deliver_step` token, else the terminal title. |
+| `title` | The `step` token (older name: `deliver_step`), else the terminal title. |
 | `branch` | The git branch (`wt` for a linked worktree). |
 | `dirty` | `●3`: changed plus untracked files; empty when clean. |
 | `sync` | `↑2 ↓1` against the upstream; empty when even or without one. |

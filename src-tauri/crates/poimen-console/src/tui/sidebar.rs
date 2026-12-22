@@ -26,6 +26,8 @@ pub struct Model {
 pub mod git;
 use git::GitView;
 pub use git::{RepoCache, RepoRef};
+#[path = "sidebar_step.rs"]
+mod step;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
@@ -391,10 +393,8 @@ fn value(token: &str, s: &Subject<'_>, home: Option<&str>) -> Option<String> {
         "name" => Some(s.name.to_owned()),
         "state_text" => state_text(s),
         "agent" => t.and_then(|t| t.agent.as_ref()?.agent.clone()),
-        // As the app: an agent's step (`deliver_step`), nothing for a plain terminal.
-        "title" => t
-            .filter(|t| t.agent.is_some())
-            .and_then(|t| t.tokens.get("deliver_step").cloned()),
+        // As the app: an agent's step, nothing for a plain terminal.
+        "title" => t.filter(|t| t.agent.is_some()).and_then(step::agent),
         "tab" => s.tab.map(str::to_owned),
         "started_by" => s.starter.map(|n| format!("↳ {n}")),
         "notification" => t.and_then(|t| t.agent.as_ref()?.message.clone()),
@@ -404,9 +404,7 @@ fn value(token: &str, s: &Subject<'_>, home: Option<&str>) -> Option<String> {
             Some(t) if t.cwd != s.space.cwd => Some(short_path(&t.cwd, home)),
             Some(_) => None,
         },
-        other => other
-            .strip_prefix('$')
-            .and_then(|name| t?.tokens.get(name).cloned()),
+        other => step::named(t?, other.strip_prefix('$')?),
     }
 }
 
