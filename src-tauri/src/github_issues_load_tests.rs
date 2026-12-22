@@ -4,7 +4,7 @@
 use super::*;
 use crate::github::Output;
 use crate::test_dir::TestDir;
-use pinax::{Blocker, IssueRef, State};
+use pinax::{Blocker, IssueRef, PullRequestState, State};
 use std::io;
 use std::sync::Mutex;
 
@@ -13,7 +13,6 @@ struct Gh {
     cache: TestDir,
     issues: Value,
     pulls: Value,
-    closed_pulls: Value,
     queries: Mutex<Vec<String>>,
 }
 
@@ -22,7 +21,6 @@ fn gh(pulls: Value) -> Gh {
         cache: TestDir::new("poimen-issues-load-"),
         issues: serde_json::from_str(include_str!("../fixtures/github-open-issues.json")).unwrap(),
         pulls,
-        closed_pulls: json!({}),
         queries: Mutex::new(vec![]),
     }
 }
@@ -34,10 +32,8 @@ impl Runner for &Gh {
                 self.queries.lock().unwrap().push(query.to_owned());
                 if query.contains("pullRequests(states: OPEN") {
                     self.pulls.to_string()
-                } else if query.contains("subIssuesSummary") {
-                    self.issues.to_string()
                 } else {
-                    self.closed_pulls.to_string()
+                    self.issues.to_string()
                 }
             }
             None if args[..2] == ["issue", "view"] => json!({ "body": "loaded" }).to_string(),
@@ -77,8 +73,10 @@ impl Gh {
 #[derive(Default)]
 struct Fake {
     listed: Vec<ListedIssue>,
+    pulls: Vec<PullRequest>,
     fail_open: bool,
     fail_refresh: bool,
+    fail_pulls: bool,
     fail_mark: bool,
     forces: Mutex<Vec<bool>>,
     marked: Mutex<Vec<Vec<u64>>>,
@@ -111,6 +109,12 @@ impl IssueMirror for Open<'_> {
             result: result.take(limit).cloned().collect(),
         })
     }
+    fn pulls(&self) -> Result<Vec<PullRequest>, String> {
+        if self.0.fail_pulls {
+            return Err("the store is locked".into());
+        }
+        Ok(self.0.pulls.clone())
+    }
     fn mark_stale(&mut self, numbers: &[u64]) -> Result<(), String> {
         if self.0.fail_mark {
             return Err("the store is read-only".into());
@@ -139,6 +143,43 @@ fn listed(number: u64, title: &str) -> ListedIssue {
         sub_issues_total: 0,
         sub_issues_completed: 0,
         blocked_by: vec![],
+        project_items: vec![],
+    }
+}
+
+fn closed(number: u64) -> ListedIssue {
+    ListedIssue {
+        state: State::Closed,
+        ..listed(number, "Done")
+    }
+}
+
+/// A pull request that closes the issues `closes`, as `(repository, number)`.
+fn pull(number: u64, state: PullRequestState, closes: &[(&str, u64)]) -> PullRequest {
+    PullRequest {
+        number,
+        node_id: format!("PR_{number}"),
+        title: "Change".into(),
+        state,
+        is_draft: false,
+        head_ref_name: format!("feat/{number}"),
+        base_ref_name: "main".into(),
+        author: None,
+        author_details: None,
+        review_decision: None,
+        url: format!("https://github.com/GravionLabs/poimen/pull/{number}"),
+        created_at: "2026-12-01T00:00:00Z".into(),
+        updated_at: "2026-12-01T00:00:00Z".into(),
+        closed_at: None,
+        merged_at: None,
+        labels: vec![],
+        closes: closes
+            .iter()
+            .map(|(repo, number)| IssueRef {
+                repo: (*repo).into(),
+                number: *number,
+            })
+            .collect(),
     }
 }
 
@@ -362,19 +403,19 @@ fn open_issues_get_the_open_pull_requests_that_close_them() {
 }
 
 #[test]
-fn the_closed_list_gets_merged_and_closed_pull_requests_from_the_reduced_query() {
-    let mut g = gh(no_pulls());
-    g.closed_pulls = json!({"data":{"repository":{"issues":{
-        "pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
-        {"number":7,"closedByPullRequestsReferences":{"nodes":[
-            {"number":500,"url":"https://github.com/GravionLabs/poimen/pull/500","state":"MERGED","commits":{"nodes":[]}},
-            {"number":501,"url":"https://github.com/GravionLabs/poimen/pull/501","state":"CLOSED","commits":{"nodes":[]}}]}},
-        {"number":8,"closedByPullRequestsReferences":{"nodes":[]}}]}}}});
+fn closed_issues_get_their_pull_requests_from_the_mirror_without_an_issue_query() {
+    let g = gh(no_pulls());
     let mirror = Fake {
-        listed: vec![ListedIssue {
-            state: State::Closed,
-            ..listed(7, "Done")
-        }],
+        listed: vec![closed(3), closed(8)],
+        pulls: vec![
+            pull(501, PullRequestState::Closed, &[("poimen", 3)]),
+            pull(
+                500,
+                PullRequestState::Merged,
+                &[("other", 8), ("poimen", 3)],
+            ),
+            pull(502, PullRequestState::Open, &[("octo/poimen", 8)]),
+        ],
         ..Fake::default()
     };
 
@@ -389,19 +430,33 @@ fn the_closed_list_gets_merged_and_closed_pull_requests_from_the_reduced_query()
     let prs: Vec<_> = issues[0]
         .prs
         .iter()
-        .map(|p| (p.number, p.state.as_str()))
+        .map(|p| (p.number, p.state.as_str(), p.checks.state.as_str()))
         .collect();
-    assert_eq!(prs, [(500, "MERGED"), (501, "CLOSED")]);
-    let queries = g.queries.lock().unwrap();
-    let reduced: Vec<_> = queries
-        .iter()
-        .filter(|q| q.contains("issues(states: CLOSED"))
-        .collect();
-    assert_eq!(reduced.len(), 1);
-    assert!(
-        !reduced[0].contains("title"),
-        "the reduced query asks for nothing else"
+    assert_eq!(prs, [(500, "MERGED", "none"), (501, "CLOSED", "none")]);
+    assert_eq!(
+        issues[0].prs[0].url,
+        "https://github.com/GravionLabs/poimen/pull/500"
     );
+    assert!(
+        issues[1].prs.is_empty(),
+        "closing references of other repositories"
+    );
+    assert_eq!(g.issue_queries(), 0);
+}
+
+#[test]
+fn a_mirror_that_cannot_read_its_pull_requests_falls_back_to_graphql_for_closed_issues() {
+    let g = gh(no_pulls());
+    let mirror = Fake {
+        listed: vec![closed(3)],
+        fail_pulls: true,
+        ..Fake::default()
+    };
+
+    let answer = load_repos(&g.client(), Some(&mirror), &repos(), true, false);
+
+    assert_eq!(answer[0].as_of, None);
+    assert_eq!(g.issue_queries(), 1);
 }
 
 #[test]
