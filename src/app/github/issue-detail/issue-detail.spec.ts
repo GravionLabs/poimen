@@ -303,12 +303,12 @@ describe("issue detail pane", () => {
     expect(tauri.calls("github_issue_detail")).toEqual([]);
   });
 
-  it("overlays the list under 1100 px through the shared stylesheet", () => {
+  it("overlays the list in a view under 1100 px through the shared stylesheet", () => {
     expect(readFileSync("src/app/github/issue-detail/issue-detail.css", "utf8")).toContain(
       "detail-pane.css",
     );
     expect(readFileSync("src/app/github/detail-pane.css", "utf8")).toMatch(
-      /@media \(max-width: 1099\.98px\)[\s\S]*position: absolute/,
+      /@container github \(max-width: 1099\.98px\)[\s\S]*position: absolute/,
     );
   });
 });

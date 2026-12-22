@@ -27,6 +27,7 @@ h3 {
 }
 .pick {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--h-space-2);
   width: 100%;
@@ -34,7 +35,8 @@ h3 {
   text-align: left;
 }
 .title {
-  flex: 1;
+  flex: 1 1 10rem;
+  min-width: min(10rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

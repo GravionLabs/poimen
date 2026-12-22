@@ -53,7 +53,7 @@ h3 {
   text-align: left;
 }
 /* Narrow: drop the due date and the counts, then the badge, so a row never overflows. */
-@media (max-width: 1100px) {
+@container github (max-width: 1100px) {
   .pick {
     grid-template-columns: minmax(6rem, 1fr) 6rem 6rem 3rem;
   }
@@ -62,7 +62,7 @@ h3 {
     display: none;
   }
 }
-@media (max-width: 820px) {
+@container github (max-width: 772px) {
   .pick {
     grid-template-columns: minmax(0, 1fr) 3rem;
   }
@@ -114,4 +114,17 @@ hx-progress-bar {
   display: flex;
   gap: var(--h-space-2);
   justify-content: flex-end;
+}
+/* No room for the title beside the buttons: the row takes the width and the buttons go below. */
+@container github (max-width: 520px) {
+  .item {
+    flex-wrap: wrap;
+  }
+  .pick {
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pct {
+    text-align: left;
+  }
 }

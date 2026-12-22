@@ -16,7 +16,7 @@
   outline: none;
 }
 /* Under 1100 px the pane covers the list instead of squeezing it. */
-@media (max-width: 1099.98px) {
+@container github (max-width: 1099.98px) {
   .pane {
     position: absolute;
     top: 0;
