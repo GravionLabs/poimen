@@ -103,6 +103,22 @@ pub async fn agent_prompt(
     .await
 }
 
+/// Answers the open question `question_id` of an agent with one of its choices; no controller
+/// needed. A refusal is a result: nothing was typed.
+#[tauri::command]
+pub async fn agent_answer(
+    backend: State<'_, crate::Shared>,
+    machines: State<'_, crate::SharedMachines>,
+    target: String,
+    question_id: String,
+    choice: String,
+) -> Result<poimen_client::protocol::AgentAnswerResult, String> {
+    crate::on_routed(backend.inner(), machines.inner(), &target, move |b, id| {
+        b.agent_answer(id, &question_id, &choice)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
