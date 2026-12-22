@@ -65,6 +65,7 @@ describe("CommandPalette", () => {
   let settings: SettingsStore;
   let scriptEntries: ScriptEntries;
   let selections: PreviewSelections;
+  let keymap: Keymap;
   const active = signal<string | null>("w1:p1");
 
   beforeEach(async () => {
@@ -115,6 +116,7 @@ describe("CommandPalette", () => {
     settings = injector.get(SettingsStore);
     scriptEntries = injector.get(ScriptEntries);
     selections = injector.get(PreviewSelections);
+    keymap = injector.get(Keymap);
   });
 
   it("lists snippets as Snippet: <label>, an agent one only while the active pane is an agent", () => {
@@ -165,12 +167,15 @@ describe("CommandPalette", () => {
         .items()
         .filter((i) => i.command === "openPaneEditor")
         .map((i) => [i.title, i.shortcut, i.disabled]);
+    // The default shortcut is Cmd+Shift+E on macOS and Ctrl+Shift+E elsewhere: the platform of
+    // the machine that runs the test decides which one the keymap shows.
+    const shortcut = keymap.mac ? "⇧⌘E" : "Ctrl+Shift+E";
     palette.open();
-    expect(entry()).toEqual([["Open Pane Editor", "Ctrl+Shift+E", undefined]]);
+    expect(entry()).toEqual([["Open Pane Editor", shortcut, undefined]]);
     const local = palette.activePane();
     vi.spyOn(palette, "activePane").mockReturnValue({ ...local!, terminal_id: "box::p1" });
     active.set("w1:p2");
-    expect(entry()).toEqual([["Open Pane Editor", "Ctrl+Shift+E", PANE_EDITOR_REMOTE_REASON]]);
+    expect(entry()).toEqual([["Open Pane Editor", shortcut, PANE_EDITOR_REMOTE_REASON]]);
   });
 
   it("offers New Space… and New Worktree Space…, disabled with the reason on a machine", () => {
