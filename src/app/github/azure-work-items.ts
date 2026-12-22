@@ -6,6 +6,7 @@ import { azureErrors, type AzError } from "./azure-pulls";
 import { GithubFilter } from "./github-filter";
 import { GithubIssues } from "./issues";
 import { GithubPulls, REFRESH_MIN_MS } from "./pulls";
+import { queuedRead } from "./queued-read";
 
 /** `WorkItem` of `azure_work_items.rs`. */
 export interface WorkItem {
@@ -193,10 +194,15 @@ export class AzureWorkItems {
   });
   readonly count = computed(() => this.groups().reduce((n, g) => n + g.count, 0));
 
-  /** As `GithubPulls.load`: not twice at once, and unless `force` not within 30 s. */
+  /** As `GithubPulls.load`: one read at a time, and unless `force` not within 30 s. */
   async load(force = true): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued();
+  }
+
+  private readonly queued = queuedRead(this._loading, () => this.read());
+
+  private async read(): Promise<void> {
     this.last = Date.now();
     try {
       const result = await this.bridge.invoke<{ projects: ProjectItems[] }>("azure_work_items", {
@@ -207,8 +213,6 @@ export class AzureWorkItems {
     } catch (err) {
       console.error("azure_work_items failed", err);
       this._failed.set(true);
-    } finally {
-      this._loading.set(false);
     }
   }
 

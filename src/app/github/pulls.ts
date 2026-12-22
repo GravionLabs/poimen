@@ -8,6 +8,7 @@ import { UiState } from "../core/ui-state";
 import { TauriBridge } from "../core/tauri";
 import { GithubFilter } from "./github-filter";
 import { keyRange, pullGroups, type PullGroup } from "./pull-groups";
+import { queuedRead } from "./queued-read";
 export * from "./pull-badges";
 
 export { groupPulls, keyRange, type PullGroup } from "./pull-groups";
@@ -411,12 +412,17 @@ export class GithubPulls {
   }
 
   /**
-   * Reads the pull requests. A read already running is not repeated; unless `force`, a read within
-   * the last 30 s is not repeated either (the backend would only answer from its cache).
+   * Reads the pull requests; during a running read it reads once more afterwards. Unless `force`,
+   * a read within the last 30 s is not repeated (the backend would only answer from its cache).
    */
   async load(force = true): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued();
+  }
+
+  private readonly queued = queuedRead(this._loading, () => this.read());
+
+  private async read(): Promise<void> {
     this.last = Date.now();
     try {
       const result = await this.bridge.invoke<PullsResult>("github_pulls", {
@@ -429,8 +435,6 @@ export class GithubPulls {
       this._selected.update((s) => new Set([...s].filter((k) => known.has(k))));
     } catch (err) {
       this._error.set(String(err));
-    } finally {
-      this._loading.set(false);
     }
   }
 
