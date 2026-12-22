@@ -46,8 +46,8 @@ The search covers what the terminal holds in the app: the screen and scrollback 
 
 When a program in a terminal listens on a TCP port, for example a dev server, poimen shows it:
 
-- **On the space card**, below the branch line, as a tag such as `:4200`. **Open** opens `http://localhost:4200` in your browser.
-- **In the tab tooltip**, which ends with `listening on 4200`.
+- **On the space card**, below the branch line, as a tag such as `:4200`. **Open** opens `http://localhost:4200` in your browser. The card shows at most three ports, local ones first, then by number. With more, a button such as **+5** follows the tags and opens a list of all of them.
+- **In the tab tooltip**, which ends with `listening on 4200`. It names at most three ports and the number of the others: `listening on 3000, 4200, 5173 and 5 more`.
 
 The server looks at the processes of each terminal about every ten seconds, so a new port can take a moment to appear. It reads them on Linux and macOS; Windows shows no ports. A port on a [remote machine](/guide/remote-machines) shows as `:4200 on build-box` with **remote** instead of **Open**: poimen does not forward ports.
 
