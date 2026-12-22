@@ -18,7 +18,7 @@ pub(crate) struct Rebuilt {
 /// The largest side of a checkpoint's grid; more is damage.
 const MAX_SIDE: u16 = 10_000;
 
-/// An emulator of the checkpoint's size at its state, `None` when it does not restore.
+/// An emulator at the checkpoint's state, `None` when it does not restore.
 pub(crate) fn restore(checkpoint: &Checkpoint, scrollback: usize) -> Option<Emulator> {
     let (cols, rows) = (checkpoint.cols, checkpoint.rows);
     if cols == 0 || rows == 0 || cols > MAX_SIDE || rows > MAX_SIDE {
@@ -30,7 +30,8 @@ pub(crate) fn restore(checkpoint: &Checkpoint, scrollback: usize) -> Option<Emul
     let mut emulator = Emulator::new(cols, rows, scrollback);
     emulator.feed(&checkpoint.grid);
     quiet(&mut emulator);
-    (emulator.size() == (cols, rows)).then_some(emulator)
+    // Its size may be wider than the checkpoint's: an older server wrote one-column ones.
+    Some(emulator)
 }
 
 /// Forgets what the bytes fed so far would have caused: no status signal, no answer to a query.
