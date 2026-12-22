@@ -191,7 +191,12 @@ describe("the Deliver dialog (#746)", () => {
     });
     expect(text("command")).toBe("deliver-loop M017 --watch");
     await click("start");
-    await vi.waitFor(() => expect(tauri.calls("deliver_start")).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(TestBed.inject(Deliver).activeLoop("/work/app")).toEqual({
+        kind: "pending",
+        terminalId: "t9",
+      }),
+    );
     expect(tauri.calls("deliver_start")[0]).toMatchObject({
       spaceId: "s1",
       dir: "/work/app",
@@ -199,10 +204,6 @@ describe("the Deliver dialog (#746)", () => {
       request: { target: { kind: "milestone", name: "M017" }, watch: true },
     });
     expect(launcher.opened()).toBeNull();
-    expect(TestBed.inject(Deliver).activeLoop("/work/app")).toEqual({
-      kind: "pending",
-      terminalId: "t9",
-    });
   });
 
   it("starts nothing while the shown command is not the one of the values", async () => {
