@@ -1,6 +1,7 @@
 import { Injectable, signal, type WritableSignal } from "@angular/core";
 import type { SectionId } from "./change-sections";
 import type { ChangesScope, FileClass } from "./changes";
+import type { LineDraft } from "./line-drafts";
 
 /** What the user chose or typed in the Changes tab of one directory. */
 export interface ChangesDraft {
@@ -15,6 +16,8 @@ export interface ChangesDraft {
   readonly classFilter: WritableSignal<FileClass | null>;
   /** The sections of the uncommitted scope that are collapsed. */
   readonly collapsed: WritableSignal<ReadonlySet<SectionId>>;
+  /** The open line comment boxes by file: they outlive the diff editor that shows them. */
+  readonly lines: Map<string, LineDraft>;
 }
 
 export function emptyDraft(): ChangesDraft {
@@ -26,6 +29,7 @@ export function emptyDraft(): ChangesDraft {
     anchor: signal<string | null>(null),
     classFilter: signal<FileClass | null>(null),
     collapsed: signal<ReadonlySet<SectionId>>(new Set()),
+    lines: new Map(),
   };
 }
 
