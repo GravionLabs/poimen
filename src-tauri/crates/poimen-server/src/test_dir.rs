@@ -10,6 +10,14 @@ use std::path::Path;
 #[path = "../../../test-support/server_dir.rs"]
 pub(crate) mod server_dir;
 
+/// Runs work that could hang on a thread of its own, so the test fails instead of never ending.
+pub(crate) fn within_deadline<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(work()));
+    rx.recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the work hangs or panicked")
+}
+
 pub(crate) struct TestDir(tempfile::TempDir);
 
 impl TestDir {

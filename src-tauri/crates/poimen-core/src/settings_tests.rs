@@ -348,6 +348,90 @@ fn two_writers_in_turn_keep_both_changes() {
 }
 
 #[test]
+fn two_writers_at_the_same_time_lose_no_key() {
+    // Each save opens the lock file itself, so two threads exclude each other like two processes.
+    let home = TestDir::new("poimen-concurrent-");
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|s| {
+        for writer in ["app", "server"] {
+            let (home, start) = (&home, &start);
+            s.spawn(move || {
+                start.wait();
+                for n in 0..20 {
+                    save_with(home, |t| set_key_text(t, &format!("{writer}{n}"), "1")).unwrap();
+                }
+            });
+        }
+    });
+    let text = std::fs::read_to_string(config_path(&home)).unwrap();
+    let saved: BTreeMap<String, u8> = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved.len(), 40, "{text}");
+}
+
+#[test]
+fn save_gives_up_when_another_writer_keeps_the_lock() {
+    let home = TestDir::new("poimen-locked-");
+    save_with(&home, |t| set_key_text(t, "theme", "\"dark\"")).unwrap();
+    let before = std::fs::read_to_string(config_path(&home)).unwrap();
+    let other = std::fs::File::open(config_dir(&home).join("config.json.lock")).unwrap();
+    other.lock().unwrap();
+    let save = || {
+        write::save_within(&home, std::time::Duration::ZERO, |t| {
+            set_key_text(t, "theme", "\"light\"")
+        })
+    };
+    let err = save().unwrap_err();
+    assert!(err.contains("config.json.lock"), "{err}");
+    assert_eq!(std::fs::read_to_string(config_path(&home)).unwrap(), before);
+    // Not a drop: a child another test forks just now keeps a copy of the handle until its exec.
+    other.unlock().unwrap();
+    save().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn save_writes_the_target_of_a_symlinked_config_and_keeps_the_link() {
+    let home = TestDir::new("poimen-symlink-");
+    let dotfiles = home.join("dotfiles");
+    std::fs::create_dir_all(&dotfiles).unwrap();
+    std::fs::create_dir_all(config_dir(&home)).unwrap();
+    std::fs::write(dotfiles.join("poimen.json"), "{\"theme\": \"light\"}").unwrap();
+    // Relative and through a second link, as dotfile managers create them.
+    std::os::unix::fs::symlink("poimen.json", dotfiles.join("current")).unwrap();
+    let link = std::path::Path::new("../../dotfiles/current");
+    std::os::unix::fs::symlink(link, config_path(&home)).unwrap();
+
+    save_with(&home, |t| set_key_text(t, "theme", "\"dark\"")).unwrap();
+
+    assert_eq!(std::fs::read_link(config_path(&home)).unwrap(), link);
+    assert_eq!(
+        std::fs::read_to_string(dotfiles.join("poimen.json")).unwrap(),
+        "{\"theme\": \"dark\"}"
+    );
+    let mut names: Vec<_> = std::fs::read_dir(&dotfiles)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["current", "poimen.json"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn save_through_a_dangling_link_names_it_and_keeps_it() {
+    let home = TestDir::new("poimen-dangling-");
+    std::fs::create_dir_all(config_dir(&home)).unwrap();
+    std::os::unix::fs::symlink("gone.json", config_path(&home)).unwrap();
+    let err = save_with(&home, |t| set_key_text(t, "theme", "\"dark\"")).unwrap_err();
+    assert!(
+        err.contains(config_path(&home).to_str().unwrap()) && err.contains("gone.json"),
+        "{err}"
+    );
+    assert!(config_path(&home).is_symlink());
+    assert!(!config_dir(&home).join("gone.json").exists());
+}
+
+#[test]
 fn tasks_and_templates_parsers_warn_and_skip_invalid_entries() {
     let mut warnings = Vec::new();
     let tasks = parse_tasks(

@@ -16,6 +16,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Flags, Hyperlink};
+use poimen_core::grid_size::MIN_COLS;
 
 mod screen_text;
 mod snapshot_pen;
@@ -185,7 +186,7 @@ impl Emulator {
         let term = Term::new(
             config,
             &Size {
-                cols: usize::from(cols.max(1)),
+                cols: usize::from(cols.max(MIN_COLS)),
                 rows: usize::from(rows.max(1)),
             },
             title.clone(),
@@ -312,7 +313,7 @@ impl Emulator {
 
     pub fn resize(&mut self, cols: u16, rows: u16) {
         self.term.resize(Size {
-            cols: usize::from(cols.max(1)),
+            cols: usize::from(cols.max(MIN_COLS)),
             rows: usize::from(rows.max(1)),
         });
         // The grid resets its scroll region on a resize.

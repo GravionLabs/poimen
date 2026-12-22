@@ -181,6 +181,18 @@ impl History {
         self.dir.join(terminal)
     }
 
+    /// The first id counter value above every log on disk: a new terminal must not take over (and
+    /// so remove) a log that was kept although its terminal is not known any more.
+    pub(crate) fn next_id(&self) -> u64 {
+        let names: Vec<String> = std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        crate::store::next_id(names.iter().map(String::as_str))
+    }
+
     /// Writes nothing.
     pub fn disabled() -> Self {
         Self {
@@ -441,17 +453,23 @@ pub fn sweep_orphans(dir: &Path, keep: &HashSet<String>) -> usize {
     removed
 }
 
-/// Removes the logs of terminals the server no longer has, then starts the writer (#1196).
+/// Removes the logs of terminals the server no longer has, then starts the writer (#1196). After
+/// a damaged state file no log is removed: a terminal may only be missing from what was read.
 pub(crate) fn start_after_sweep(
     config: &crate::Config,
-    terminals: &[crate::store::StoredTerminal],
+    stored: &crate::store::Stored,
     log_file: &Path,
 ) -> std::sync::Arc<History> {
-    let known: HashSet<String> = terminals.iter().map(|t| t.id.clone()).collect();
-    let swept = sweep_orphans(&config.history_dir, &known);
-    if swept > 0 {
-        let note = format!("removed {swept} log(s) of terminals that no longer exist");
-        crate::log::line(log_file, "history", &note);
+    if stored.damaged {
+        let note = "the state file was damaged, so no log is removed";
+        crate::log::line(log_file, "history", note);
+    } else {
+        let known: HashSet<String> = stored.terminals.iter().map(|t| t.id.clone()).collect();
+        let swept = sweep_orphans(&config.history_dir, &known);
+        if swept > 0 {
+            let note = format!("removed {swept} log(s) of terminals that no longer exist");
+            crate::log::line(log_file, "history", &note);
+        }
     }
     let writer = History::start(
         config.history_dir.clone(),

@@ -44,6 +44,44 @@ fn a_log_without_a_checkpoint_replays_from_its_start() {
 }
 
 #[test]
+fn a_logged_resize_to_one_column_is_replayed() {
+    let dir = temp("one-column");
+    let h = history(&dir);
+    h.output_at("t", "😀😀😀".as_bytes(), 1);
+    h.resize("t", 1, 5);
+    h.output_at("t", "😀".as_bytes(), 2);
+    h.flush();
+    let path = dir.join("history").join("t");
+    let (seq, size) = crate::test_dir::within_deadline(move || {
+        let r = rebuild(&path, (20, 5), 100).unwrap();
+        (r.seq, r.emulator.size())
+    });
+    assert_eq!(seq, 2);
+    assert_eq!(size, (2, 5));
+}
+
+#[test]
+fn a_one_column_checkpoint_of_an_older_server_is_restored() {
+    let dir = temp("one-column-checkpoint");
+    let h = history(&dir);
+    h.checkpoint(
+        "t",
+        &Checkpoint {
+            seq: 1,
+            cols: 1,
+            rows: 5,
+            grid: b"\x1bcQ\r\nZ".to_vec(),
+        },
+    );
+    h.flush();
+    let r = rebuild(&dir.join("history").join("t"), (20, 5), 100).unwrap();
+    assert_eq!(r.seq, 1);
+    assert_eq!(r.emulator.size(), (2, 5));
+    let s = text(&r.emulator);
+    assert!(s.contains('Q') && s.contains('Z'), "{s:?}");
+}
+
+#[test]
 fn the_newest_checkpoint_is_the_start_and_the_records_after_it_are_replayed() {
     let dir = temp("newest");
     let h = history(&dir);

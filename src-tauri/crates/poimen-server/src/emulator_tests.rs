@@ -1,4 +1,28 @@
 use super::*;
+use crate::test_dir::within_deadline;
+
+#[test]
+fn a_resize_to_one_column_with_a_wide_character_returns() {
+    let size = within_deadline(|| {
+        let mut e = fresh(10, 3);
+        e.feed("😀😀😀".as_bytes());
+        e.resize(1, 3);
+        e.feed("😀".as_bytes());
+        e.size()
+    });
+    assert_eq!(size, (2, 3));
+}
+
+#[test]
+fn a_wide_character_printed_on_a_one_column_terminal_is_kept() {
+    let (size, text) = within_deadline(|| {
+        let mut e = fresh(1, 3);
+        e.feed("😀".as_bytes());
+        (e.size(), row_text(&e, 0))
+    });
+    assert_eq!(size, (2, 3));
+    assert!(text.starts_with('😀'), "{text:?}");
+}
 
 fn fresh(cols: u16, rows: u16) -> Emulator {
     Emulator::new(cols, rows, 1000)

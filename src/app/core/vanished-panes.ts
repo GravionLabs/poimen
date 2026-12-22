@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, untracked } from "@angular/core";
 import { EditorTabs, tabPaneId } from "./editor-tabs";
+import { PromptDrafts } from "./prompt-drafts";
 import { RemoteSpaces } from "./remote-spaces";
 import { splitId, survivingLeaf, type Snapshot, type Terminal } from "./snapshot";
 import { SpacesStore } from "./spaces-store";
@@ -63,13 +64,14 @@ export class ClosingPanes {
 
 /**
  * Closes the tabs of panes that left the snapshot (another client or the server ended them) and
- * says so. Call it in an injection context.
+ * says so; drops the prompt draft of every pane that left it. Call it in an injection context.
  */
 export function followVanishedPanes(notify: (message: string) => void): void {
   const store = inject(SpacesStore);
   const editor = inject(EditorTabs);
   const remote = inject(RemoteSpaces);
   const closing = inject(ClosingPanes);
+  const drafts = inject(PromptDrafts);
   let previous: ReadonlyMap<string, Terminal> = new Map();
   effect(() => {
     const panes = store.panes();
@@ -80,6 +82,7 @@ export function followVanishedPanes(notify: (message: string) => void): void {
       previous = panes;
       let closed = 0;
       for (const { paneId, successor } of gone) {
+        drafts.set(paneId, "");
         if (closing.take(paneId)) continue;
         closed += [...editor.openIds()].filter(
           (id) => tabPaneId(id) === paneId && !(successor && id === paneId),
