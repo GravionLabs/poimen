@@ -26,7 +26,7 @@ use poimen_protocol::{
 use super::alerts::{Alerts, Subject};
 use super::scripts::{self, AnyTrigger, ScriptRegistration, StoredTrigger};
 use super::{DAY_MS, KEEP_RUNS, SPACES, same_place};
-use crate::{Shared, lock, spawn_terminal_as, store};
+use crate::{Shared, lock, start_terminal, store};
 
 /// What a read of the script file at a sweep found.
 pub(super) struct Reading {
@@ -583,14 +583,14 @@ impl Shared {
             }
         }
         let sandboxed = self.sandboxed(due, &command, &env[0].1, event.as_deref());
-        // Held until the run is recorded, so its exit cannot come first.
-        let mut inner = lock(&self.inner);
+        let inner = lock(&self.inner);
         if inner.schedules.halted {
             return Err("the server is shutting down".into());
         }
-        let terminal = spawn_terminal_as(
+        // The lock it gives back is held until the run is recorded, so its exit cannot come first.
+        let (mut inner, terminal) = start_terminal(
             self,
-            &mut inner,
+            inner,
             TerminalCreate {
                 space_id,
                 name: Some(due.name.clone()),
@@ -601,6 +601,7 @@ impl Shared {
                 ..TerminalCreate::default()
             },
             sandboxed.as_ref(),
+            |_| Ok(()),
         )
         .map_err(|(_, message)| {
             // Nothing reads them: the sandbox settings and the text of the item do not stay.

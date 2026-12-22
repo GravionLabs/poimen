@@ -10,6 +10,10 @@ Read before you touch `poimen-pty-host`, the server's side of the host connectio
   Only a server below `user@<uid>.service` does this: in an SSH session scope the hosts stay with the server, because without lingering the user manager stops with the last session and would end them.
   A host that is already running is never moved.
 - A missing host binary fails `terminal.create` with `spawn_failed`; there is never an in-process PTY.
+- A host starts without the server's `inner` lock, because one slow start stopped the input of every terminal.
+  Whatever was read under the lock before a start is stale after it (the space, tab or split target may be closed), so check it again.
+  Nobody reads a new host before its terminal is listed: an exit reported earlier would find no terminal and be lost.
+  A shutdown and the removal of a worktree wait for the starts that run, or they would miss a terminal about to be listed.
 - On `kill`, the orphan timeout and the child's exit the host ends the whole process tree (Unix: the child's session; Windows: a job object).
   That Unix code is the crate's only `unsafe`.
 - A host that does not answer at adoption is dropped, unless its history log can restore it (see `history.md`).
