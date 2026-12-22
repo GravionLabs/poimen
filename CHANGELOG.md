@@ -5,7 +5,39 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.83.0] — 2026-12-22
+
+### Bug Fixes
+- **prompt-bar**: Typed text is lost on a tab switch (#2413) (#2436)
+- **worktree**: "Clean up merged tasks" can delete untracked files (#2409) (#2435)
+- **server**: A one-column terminal hangs or aborts the server (#2408) (#2437)
+- **store**: One unreadable entry drops the whole server.json (#2410) (#2439)
+- **github**: An unsaved issue edit is dropped without asking (#2415) (#2438)
+- **settings**: Saving replaces a symlinked config.json (#2421) (#2440)
+- **github**: The "Closed" filter can show open issues (#2416) (#2442)
+- **scripts**: Quitting does not ask about edited scripts (#2422) (#2445)
+- **changes**: The comment box is emptied when the agent edits the file (#2414) (#2443)
+- **spaces**: Slow git holds back every snapshot refresh (#2417) (#2444)
+- **server**: A slow git stalls input in every terminal (#2411) (#2446)
+
+
+### Features
+- **shell**: A button with the app icon at the bottom left opens the command palette (#2384) (#2406)
+
+
+### Performance
+- **github**: Closed issues take their pull requests from the pinax mirror (#2404) (#2434)
+
+
+### Refactoring
+- **runs**: Remove the fallback to the deliver loop's status.json (#2427) (#2447)
+
+
 ## [0.82.0] — 2026-12-21
+
+### Documentation
+- Update CHANGELOG.md for v0.82.0 [skip ci]
+
 
 ### Features
 - **github**: A setting turns the pinax issue mirror on or off (default on) (#2397) (#2401)
