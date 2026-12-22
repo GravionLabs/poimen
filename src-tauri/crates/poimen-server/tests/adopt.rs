@@ -575,6 +575,33 @@ fn the_terminals_of_a_backup_are_adopted_when_the_main_file_is_damaged() {
 }
 
 #[test]
+fn a_terminal_of_an_unreadable_space_is_adopted_into_a_bare_one() {
+    let env = Env::new("badspace");
+    let (endpoint, rx) = standing_host(&env, 3);
+    write_state(&env, &endpoint, 3);
+    let mut state = env.state();
+    state["spaces"][0]["repos"] = json!("not a list");
+    std::fs::write(env.state_file(), state.to_string()).unwrap();
+    let logs = env.state_file().with_file_name("history");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("t40"), b"PMNHIST1").unwrap();
+    let (b, _) = start(&env.dir, &env.config(2, no_new_host()));
+    assert_eq!(said(&rx), "Some(Attach { since: 0 })");
+    let layout = b.list_layout().unwrap();
+    assert_eq!(layout.spaces.len(), 1);
+    assert_eq!(
+        (layout.spaces[0].id.as_str(), layout.spaces[0].name.as_str()),
+        ("s1", "work")
+    );
+    // The terminal shows in a tab of its own.
+    assert_eq!(layout.tabs.len(), 1);
+    assert_eq!(layout.tabs[0].root, Node::terminal("t1"));
+    // The log of a terminal nobody knows stays, and its id is not given again.
+    assert!(logs.join("t40").exists());
+    assert_eq!(layout.tabs[0].tab_id, "tab41");
+}
+
+#[test]
 fn a_host_behind_the_seq_read_from_it_is_another_one_and_is_not_adopted() {
     let env = Env::new("behind");
     let (endpoint, _rx) = standing_host(&env, 3);

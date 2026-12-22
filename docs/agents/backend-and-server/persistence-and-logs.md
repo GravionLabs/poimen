@@ -8,6 +8,9 @@ Read before you touch `server.json`, its backup or the server and host logs.
 - A save is synced and keeps `server.json.bak`.
   The backup is a hard link (a copy where links fail) and the new file is renamed over `server.json`, so a process that reads `server.json` meanwhile (the schedule tests' runner copies it) never finds it missing; moving it aside first left such a gap.
   A load falls back to the backup, sets an unreadable file aside, and refuses a newer `version` instead of dropping what it does not know.
+- An entry that does not parse costs only itself (grants: all of them, since a part could be wider than what was given).
+  The file is then copied aside, not moved: a start that fails before its first save would otherwise fall back to the older backup.
+  A terminal whose space was dropped keeps a bare space under the same id, because adoption kills the process of a terminal without a space.
 - The previews of triggered gh-aw runs are files of their own, one per run, so a damaged one costs one preview and `server.json` stays small.
   They can lead to writes on GitHub, so reading fails closed, also on a field this version does not know: add one only with a new format version.
   A run whose end was not noted (reboot) ages from its last write, which is never later than the end.

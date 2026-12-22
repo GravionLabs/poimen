@@ -7,8 +7,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use poimen_protocol::files::state_file_path;
-use poimen_protocol::{AgentInfo, AgentWriteAction, GrantEndReason, Space, Tab};
+use poimen_protocol::{AgentInfo, AgentWriteAction, GrantEndReason, ScheduleAlert, Space, Tab};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::scheduler::{Alerts, Persisted, ScriptRegistration, StoredSchedule};
 use crate::tabs::Layout;
@@ -17,36 +19,201 @@ fn current_version() -> u64 {
     VERSION
 }
 
-#[derive(Default, Serialize, Deserialize)]
+/// What `server.json` holds, as it is written. [`RawFile`] is the same file as it is read.
+#[derive(Default, Serialize)]
 struct File {
+    version: u64,
+    spaces: Vec<Space>,
+    tabs: Vec<Tab>,
+    /// The next value of the id counter, so no id (a `split_id` above all) is given twice, also
+    /// for nodes that were dropped since. Absent from a protocol 3 file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_id: Option<u64>,
+    /// The running terminals; absent from a file of a server before #604 (and when none runs).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    terminals: Vec<StoredTerminal>,
+    /// The scheduler's state (#1000); absent without a schedule.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    schedules: Vec<StoredSchedule>,
+    /// The unacknowledged alerts of the scheduler (#1308); absent while there never was one.
+    #[serde(skip_serializing_if = "Alerts::is_unused")]
+    schedule_alerts: Alerts,
+    /// The registered schedules of agent scripts (#1096); absent without one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    script_schedules: Vec<ScriptRegistration>,
+    /// The active scoped write grants (ADR 0018, #1453); absent without one. Kept as raw values
+    /// so a grant that does not parse costs only the grants, never the spaces and terminals.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    grants: Vec<Value>,
+}
+
+/// [`File`] with every entry as a raw value, so an entry this version cannot parse (a newer
+/// server's enum value after a downgrade) costs that entry and not the file.
+#[derive(Deserialize)]
+struct RawFile {
     /// Absent from a file before #967 (read as today); never above [`VERSION`] when read.
     #[serde(default = "current_version")]
     version: u64,
     #[serde(default)]
-    spaces: Vec<Space>,
+    spaces: Vec<Value>,
     /// Absent from a protocol 3 file.
     #[serde(default)]
-    tabs: Vec<Tab>,
-    /// The next value of the id counter, so no id (a `split_id` above all) is given twice, also
-    /// for nodes that were dropped since. Absent from a protocol 3 file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tabs: Vec<Value>,
+    #[serde(default)]
     next_id: Option<u64>,
-    /// The running terminals; absent from a file of a server before #604 (and when none runs).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    terminals: Vec<StoredTerminal>,
-    /// The scheduler's state (#1000); absent without a schedule.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    schedules: Vec<StoredSchedule>,
-    /// The unacknowledged alerts of the scheduler (#1308); absent while there never was one.
-    #[serde(default, skip_serializing_if = "Alerts::is_unused")]
-    schedule_alerts: Alerts,
-    /// The registered schedules of agent scripts (#1096); absent without one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    script_schedules: Vec<ScriptRegistration>,
-    /// The active scoped write grants (ADR 0018, #1453); absent without one. Kept as raw values
-    /// so a grant that does not parse costs only the grants, never the spaces and terminals.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    grants: Vec<serde_json::Value>,
+    #[serde(default)]
+    terminals: Vec<Value>,
+    #[serde(default)]
+    schedules: Vec<Value>,
+    #[serde(default)]
+    schedule_alerts: Option<Value>,
+    #[serde(default)]
+    script_schedules: Vec<Value>,
+    #[serde(default)]
+    grants: Vec<Value>,
+}
+
+/// An entry of a file that did not parse.
+struct Dropped {
+    kind: &'static str,
+    raw: Value,
+    cause: String,
+}
+
+impl Dropped {
+    fn text(&self, key: &str) -> Option<&str> {
+        self.raw.get(key)?.as_str()
+    }
+
+    /// The id of a space, tab or terminal, the key of a schedule, the path of a script.
+    fn id(&self) -> Option<&str> {
+        ["id", "tab_id", "key", "path"]
+            .iter()
+            .find_map(|key| self.text(key))
+    }
+}
+
+/// A file with what could be read of it.
+struct Parsed {
+    file: File,
+    dropped: Vec<Dropped>,
+    /// What else changed so that the rest fits together, a line each.
+    repairs: Vec<String>,
+}
+
+/// The entries that parse; the others go to `dropped`.
+fn entries<T: DeserializeOwned>(
+    kind: &'static str,
+    raw: Vec<Value>,
+    dropped: &mut Vec<Dropped>,
+) -> Vec<T> {
+    raw.into_iter()
+        .filter_map(|raw| match T::deserialize(&raw) {
+            Ok(entry) => Some(entry),
+            Err(e) => {
+                let cause = e.to_string();
+                dropped.push(Dropped { kind, raw, cause });
+                None
+            }
+        })
+        .collect()
+}
+
+/// The alerts without those that do not parse; the counter beside them stays, so no `seq` is
+/// given twice.
+fn alerts(mut raw: Value, dropped: &mut Vec<Dropped>) -> Alerts {
+    if let Some(list) = raw.get_mut("list").and_then(Value::as_array_mut) {
+        list.retain(|alert| match ScheduleAlert::deserialize(alert) {
+            Ok(_) => true,
+            Err(e) => {
+                dropped.push(Dropped {
+                    kind: "schedule alert",
+                    raw: alert.clone(),
+                    cause: e.to_string(),
+                });
+                false
+            }
+        });
+    }
+    entries("schedule alerts", vec![raw], dropped)
+        .pop()
+        .unwrap_or_default()
+}
+
+impl Parsed {
+    fn new(raw: RawFile) -> Self {
+        let mut dropped = Vec::new();
+        let file = File {
+            version: raw.version,
+            spaces: entries("space", raw.spaces, &mut dropped),
+            tabs: entries("tab", raw.tabs, &mut dropped),
+            next_id: raw.next_id,
+            terminals: entries("terminal", raw.terminals, &mut dropped),
+            schedules: entries("schedule", raw.schedules, &mut dropped),
+            schedule_alerts: raw
+                .schedule_alerts
+                .map_or_else(Alerts::default, |raw| alerts(raw, &mut dropped)),
+            script_schedules: entries("script schedule", raw.script_schedules, &mut dropped),
+            grants: raw.grants,
+        };
+        let mut parsed = Self {
+            file,
+            dropped,
+            repairs: Vec::new(),
+        };
+        if !parsed.dropped.is_empty() {
+            parsed.repair();
+        }
+        parsed
+    }
+
+    /// Makes the rest fit together: the tabs of a dropped space go, and so do the dropped tabs
+    /// from the lists of the spaces. A terminal of a dropped space keeps a bare space under the
+    /// same id, since the adoption ends the process of a terminal that has none; one without a
+    /// tab gets a tab of its own there ([`Layout::reconcile`]).
+    fn repair(&mut self) {
+        let File {
+            spaces,
+            tabs,
+            terminals,
+            ..
+        } = &mut self.file;
+        tabs.retain(|tab| {
+            let kept = spaces.iter().any(|s| s.id == tab.space_id);
+            if !kept {
+                self.repairs.push(format!(
+                    "tab {} is dropped with its space {}",
+                    tab.tab_id, tab.space_id
+                ));
+            }
+            kept
+        });
+        for space in spaces.iter_mut() {
+            space.tabs.retain(|id| tabs.iter().any(|t| t.tab_id == *id));
+            space.active_tab = space.active_tab.take().filter(|id| space.tabs.contains(id));
+        }
+        let lost: Vec<&Dropped> = self.dropped.iter().filter(|d| d.kind == "space").collect();
+        if lost.is_empty() {
+            return;
+        }
+        for terminal in terminals.iter() {
+            if spaces.iter().any(|s| s.id == terminal.space_id) {
+                continue;
+            }
+            let raw = lost.iter().find(|d| d.id() == Some(&terminal.space_id));
+            let text = |key| raw.and_then(|d| d.text(key));
+            spaces.push(Space {
+                id: terminal.space_id.clone(),
+                name: text("name").unwrap_or("recovered").to_owned(),
+                cwd: text("cwd").unwrap_or(&terminal.cwd).to_owned(),
+                ..Default::default()
+            });
+            self.repairs.push(format!(
+                "space {} is kept with only its name and directory for terminal {}",
+                terminal.space_id, terminal.id
+            ));
+        }
+    }
 }
 
 /// A confirmed grant as the next server needs it (ADR 0018 amendment, #1453). An unknown field
@@ -173,6 +340,8 @@ pub(crate) struct Stored {
     /// The grants of the current file; none when it was damaged, missing or any grant in it does
     /// not parse (never a part of them, never the backup's, which may predate a revocation).
     pub(crate) grants: Vec<StoredGrant>,
+    /// A file could not be read, or not all of it: terminals may be missing from the list.
+    pub(crate) damaged: bool,
 }
 
 /// The version of the file this server writes and the highest it reads.
@@ -238,7 +407,7 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 enum Read {
     Missing,
-    Good(File),
+    Good(Box<Parsed>),
     Newer(u64),
     Damaged(String),
 }
@@ -258,8 +427,8 @@ fn read_file(path: &Path) -> Read {
         Ok(_) => {}
         Err(e) => return Read::Damaged(e.to_string()),
     }
-    match serde_json::from_str::<File>(&text) {
-        Ok(file) => Read::Good(file),
+    match serde_json::from_str::<RawFile>(&text) {
+        Ok(raw) => Read::Good(Box::new(Parsed::new(raw))),
         Err(e) => Read::Damaged(e.to_string()),
     }
 }
@@ -268,9 +437,20 @@ fn note(path: &Path, message: &str) {
     crate::log::line(&crate::log::path(path), "store", message);
 }
 
-/// Moves a file that could not be read to `<name>.damaged-<unix seconds>` (a name that is free),
-/// keeps the newest [`KEEP_DAMAGED`] of those and removes the older ones.
-fn set_aside(path: &Path, cause: &str) -> io::Result<()> {
+/// How [`set_aside`] keeps a damaged file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aside {
+    /// Nothing of it was read: it goes away.
+    Move,
+    /// A part of it was read: it also stays in place until the next save replaces it, so a start
+    /// that ends before that save does not fall back to the older backup.
+    Copy,
+}
+
+/// Moves or copies a file that could not be read (or not all of it) to
+/// `<name>.damaged-<unix seconds>` (a name that is free), keeps the newest [`KEEP_DAMAGED`] of
+/// those and removes the older ones.
+fn set_aside(path: &Path, cause: &str, how: Aside) -> io::Result<()> {
     let mut seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -285,12 +465,15 @@ fn set_aside(path: &Path, cause: &str) -> io::Result<()> {
         }
         seconds += 1;
     };
-    let moved = fs::rename(path, &target);
+    let (moved, done) = match how {
+        Aside::Move => (fs::rename(path, &target), "moved"),
+        Aside::Copy => (link_or_copy(path, &target), "copied"),
+    };
     match &moved {
         Ok(()) => note(
             path,
             &format!(
-                "{} is damaged ({cause}), moved to {}",
+                "{} is damaged ({cause}), {done} to {}",
                 path.display(),
                 target.display()
             ),
@@ -329,7 +512,9 @@ fn set_aside(path: &Path, cause: &str) -> io::Result<()> {
 /// Reads the layout from `server.json`; a missing one falls back to `server.json.bak` (the
 /// window between the two renames of [`save`]). A file that does not parse is moved aside to
 /// `.damaged-<unix seconds>` (never overwritten) and the backup is tried, else the layout is
-/// empty; each case writes a line. A file of a newer version is left untouched and refused.
+/// empty; each case writes a line. A file of which only some entries do not parse is used without
+/// them, after a copy of it was set aside. A file of a newer version is left untouched and
+/// refused.
 pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
     let backup = backup_path(path);
     let newer = |file: &Path, found| Newer {
@@ -342,19 +527,45 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
         stuck: Some(e.to_string()),
         ..newer(file, 0)
     };
-    let mut file = match read_file(path) {
-        Read::Good(file) => file,
+    // Sets a copy of a partly read file aside and writes what it lost.
+    let accept = |from: &Path, parsed: Box<Parsed>| -> Result<(File, Vec<Dropped>), Newer> {
+        let Parsed {
+            file,
+            dropped,
+            repairs,
+        } = *parsed;
+        if !dropped.is_empty() {
+            let cause = format!("unreadable entries: {}", dropped.len());
+            set_aside(from, &cause, Aside::Copy).map_err(|e| stuck(from, e))?;
+        }
+        for d in &dropped {
+            let (kind, id) = (d.kind, d.id().unwrap_or("without an id"));
+            note(
+                path,
+                &format!("{kind} {id} of {} is dropped: {}", from.display(), d.cause),
+            );
+        }
+        for repair in repairs {
+            note(path, &repair);
+        }
+        Ok((file, dropped))
+    };
+    let mut damaged = false;
+    let (mut file, dropped) = match read_file(path) {
+        Read::Good(parsed) => accept(path, parsed)?,
         Read::Newer(v) => return Err(newer(path, v)),
         read @ (Read::Missing | Read::Damaged(_)) => {
             let reason = match read {
                 Read::Damaged(cause) => {
-                    set_aside(path, &cause).map_err(|e| stuck(path, e))?;
+                    set_aside(path, &cause, Aside::Move).map_err(|e| stuck(path, e))?;
+                    damaged = true;
                     "damaged"
                 }
                 _ => "missing",
             };
             match read_file(&backup) {
-                Read::Good(mut file) => {
+                Read::Good(parsed) => {
+                    let (mut file, dropped) = accept(&backup, parsed)?;
                     note(
                         path,
                         &format!(
@@ -364,14 +575,15 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
                         ),
                     );
                     file.grants.clear();
-                    file
+                    (file, dropped)
                 }
                 Read::Newer(v) => return Err(newer(&backup, v)),
                 Read::Damaged(cause) => {
-                    set_aside(&backup, &cause).map_err(|e| stuck(&backup, e))?;
-                    File::default()
+                    set_aside(&backup, &cause, Aside::Move).map_err(|e| stuck(&backup, e))?;
+                    damaged = true;
+                    (File::default(), Vec::new())
                 }
-                Read::Missing => File::default(),
+                Read::Missing => (File::default(), Vec::new()),
             }
         }
     };
@@ -379,7 +591,8 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
     let ids = layout
         .ids()
         .into_iter()
-        .chain(file.terminals.iter().map(|t| t.id.as_str()));
+        .chain(file.terminals.iter().map(|t| t.id.as_str()))
+        .chain(dropped.iter().filter_map(Dropped::id));
     let next_id = next_id(ids).max(file.next_id.unwrap_or(1));
     let grants = std::mem::take(&mut file.grants)
         .into_iter()
@@ -402,6 +615,7 @@ pub(crate) fn load(path: &Path) -> Result<Stored, Newer> {
             scripts: file.script_schedules,
         },
         grants,
+        damaged: damaged || !dropped.is_empty(),
     })
 }
 
@@ -446,8 +660,7 @@ pub(crate) fn save(
     Ok(())
 }
 
-/// Makes `server.json.bak` the current `server.json` and leaves `server.json` in place: a hard
-/// link, or a copy where the file system has none.
+/// Makes `server.json.bak` the current `server.json` and leaves `server.json` in place.
 fn keep_backup(path: &Path) -> io::Result<()> {
     let backup = backup_path(path);
     match fs::remove_file(&backup) {
@@ -455,14 +668,18 @@ fn keep_backup(path: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    match fs::hard_link(path, &backup) {
-        Ok(()) => Ok(()),
+    match link_or_copy(path, &backup) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(_) => match fs::copy(path, &backup) {
-            Ok(_) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        },
+        done => done,
+    }
+}
+
+/// Gives the file a second name: a hard link, or a copy where the file system has none. A save
+/// replaces `server.json` and never writes into it, so the second name keeps the old content.
+fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::hard_link(from, to) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => fs::copy(from, to).map(|_| ()),
+        done => done,
     }
 }
 
