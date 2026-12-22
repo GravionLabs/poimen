@@ -1,66 +1,41 @@
-# Helix app
+# Helix desktop
 
-The frame of a desktop or Tauri app, from the [Helix App guide](https://github.com/GravionLabs/helix/blob/release/next/docs/HELIX-APP.md) and the public APIs of Helix `release/next`. Build the toolbar, activity bar and status bar from these; do not hand-build them.
+The frame of a desktop or Tauri app. Build the toolbar, activity bar and status bar from Helix; do not hand-build them. Inputs, outputs, slots and services: read [Helix App](https://github.com/GravionLabs/helix/blob/main/docs/HELIX-APP.md) and [Helix Tauri](https://github.com/GravionLabs/helix/blob/main/docs/HELIX-TAURI.md).
 
-- Check the package: `npm ls @gravionlabs/helix-app`. Peers: `@angular/cdk`, `@gravionlabs/helix-ui`.
-- Styles, once and globally: `@gravionlabs/helix-ui/tokens.css`, then `@gravionlabs/helix-app/styles.css`, and `@gravionlabs/helix-app/frame.css` when the app imports from `@gravionlabs/helix-app/frame`.
-- `@gravionlabs/helix-app` imports nothing from `@tauri-apps/*`: the main entry has the view contract, the platform switch, the settings, the update service and the app info; `/frame` has the frame components. Tauri bindings are a package of their own, `@gravionlabs/helix-tauri` (peer `@tauri-apps/api`).
+A project still on the replaced package `@gravionlabs/helix-desktop`: migrate it first with the [migration note](https://github.com/GravionLabs/helix/blob/main/docs/MIGRATION-helix-app.md).
+
+- Check the packages: `npm ls @gravionlabs/helix-app @gravionlabs/helix-tauri`. Peers: `@angular/cdk` and `@gravionlabs/helix-ui`; a Tauri app also needs `@tauri-apps/api`.
+- Styles, once and globally, in this order: `tokens.css` and `styles.css` of `@gravionlabs/helix-ui`, then `@gravionlabs/helix-app/styles.css` and `@gravionlabs/helix-app/frame.css`.
 - Helix exports no window controls and no title bar component. `HxAppToolbar` is a drag region only: keep the native title bar and its buttons, or ask before building your own.
 
-## Shell: `@gravionlabs/helix-app/frame`
+## Entry points
 
-| Selector          | Class           | Inputs (`[(x)]` two-way)                                                                                                        | Outputs, slots                                                                                  |
-| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `hx-app-shell`    | `HxAppShell`    | `[(sidebarWidth)]`, `[(collapsed)]`, `[(activeId)]`, `minWidth`, `maxWidth`, `fixedWidth`, `[(bottomOpen)]`, `[(bottomHeight)]` | `(sidebarChange)`; slots `toolbar`, `activity`, `sidebar`, `panel`, `bottom`, `status`, default |
-| `hx-app-toolbar`  | `HxAppToolbar`  | `windowButtonsInset` (room for the macOS window buttons)                                                                        | slots `start`, `centre`, `end`                                                                  |
-| `hx-activity-bar` | `HxActivityBar` | `items`, `activeId`, `expanded`, `label`                                                                                        | `(selected)` (the id)                                                                           |
-| `hx-mobile-shell` | `HxMobileShell` | `items`, `[(activeId)]`, `[(drawerOpen)]`, `heading`, `menuLabel`, `closeLabel`, `barLabel`                                     | slots `drawer`, `end`, default                                                                  |
-| `hx-bottom-bar`   | `HxBottomBar`   | `items` (first five), `activeId`, `label`                                                                                       | `(selected)`                                                                                    |
+| Entry                          | What an app takes from it                                                                                                                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@gravionlabs/helix-app`       | `HelixView`, `getHxPlatform`, `setHxPlatform`, `getHxPlatformKind`, `HxUpdateService`, `HX_UPDATE_BACKEND`, `provideHxAppInfo`                                                                             |
+| `@gravionlabs/helix-app/frame` | `HxAppShell`, `HxAppToolbar`, `HxActivityBar`, `HxMobileShell`, `HxBottomBar`, `HxStatusBar`, `HxStatusItem`, `HxStatusPopover`, `HxStatusVersion`, `HxStatusZoom`, `HxStatusUpdate`, `HxStatusAppVersion` |
+| `@gravionlabs/helix-tauri`     | `providePlatform`, `provideTauriUpdater`, `provideTauriAppInfo`, `isTauri`, `tauriUpdateBackend`; the only package that imports `@tauri-apps/*`                                                            |
 
-- `HxAppShell` methods: `selectView(id)` (the active view again collapses the sidebar), `showView(id)` (never collapses), `toggleBottom()`. The app puts the view of `activeId` into the sidebar; the default slot takes its own tab layout.
-- `HxMobileShell.chooseView(id)` activates a view and closes the drawer.
-- `HelixView` (interface, main entry): `id`, `label`, `icon` (`TemplateRef` or icon class name), `placement` (`sidebar`, `tab`), `position` (`top`, `bottom`). Activity and bottom bar items take `id`, `label`, `icon`, `position`, plus `kind` (`view`, `action`) and `badge`.
-- Main entry: `getHxPlatform()` reads `data-platform` of the root element (`web` when absent), `setHxPlatform(p)` sets it before the first render. Pick the shell by platform, not by width: `getHxPlatformKind(getHxPlatform()) === 'mobile'` takes `hx-mobile-shell`.
-
-## Status bar: `@gravionlabs/helix-app/frame`
-
-| Selector            | Class                         | Inputs (`[(x)]` two-way)                                                                                                                  | Outputs     |
-| ------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `hx-status-bar`     | `HxStatusBar`                 | none; items take `slot="start"` or `slot="end"`                                                                                           |             |
-| `hx-status-item`    | `HxStatusItem`                | `kind` (`text`, `button`), `title`, `ariaLabel`, `disabled`, `tone` (`neutral`, `warn`, `error`, `accent`), `announce`, `[(popoverOpen)]` | `(pressed)` |
-| `[hxStatusPopover]` | `HxStatusPopover` (directive) | none; content of the popover of a `kind="button"` item                                                                                    |             |
-| `hx-status-version` | `HxStatusVersion`             | `version` (required), `channel` (badge)                                                                                                   |             |
-| `hx-status-zoom`    | `HxStatusZoom`                | `[(value)]` (percent), `min`, `max`, `step`, `reset`                                                                                      |             |
-
-- Several conditional items need one root with the slot: `<ng-container ngProjectAs="[slot=end]">` inside the `@if`.
-
-## Updates and app info: `@gravionlabs/helix-app`
-
-- `provideHxAppInfo({ version, channel? })`; a `-rc` version gives channel `rc`.
-- `HxUpdateService`: `state()` (`idle`, `checking`, `current`, `available`, `installing`, `error`), `start()` (one check, none on an RC build), `check({ manual: true })`, `installAndRestart()`. The app calls `start()`.
-- `HX_UPDATE_BACKEND`: `noopUpdateBackend` unless provided; `provideTauriUpdater()` sets the Tauri one, an app with its own update commands or a test provides its own `HxUpdateBackend`.
-- From `/frame`: `HxStatusUpdate` (`<hx-status-update />`): the update state with "Install and restart" in a popover. Hidden on mobile, and while idle or current unless `alwaysVisible`. `HxStatusAppVersion` (`<hx-status-app-version />`): version and RC badge from `provideHxAppInfo()`.
-
-## Tauri: `@gravionlabs/helix-tauri`
-
-- `providePlatform()` sets `data-platform` at startup. `isTauri()` is true inside a Tauri webview.
-- `readTauriVersion(fallback)` reads the version, with the fallback outside Tauri.
-- `provideTauriUpdater()` calls the commands of the Rust plugin `tauri-plugin-helix`, which the app registers. Without it and without an own `HX_UPDATE_BACKEND` no update is ever found.
+- Pick the shell by platform, not by width: `getHxPlatformKind(getHxPlatform()) === 'mobile'` takes `hx-mobile-shell`.
+- Without `provideTauriUpdater()` no update is ever found. It needs the Rust plugin `tauri-plugin-helix`, its permission and the updater config: see [the crate](https://github.com/GravionLabs/helix/blob/main/docs/HELIX-TAURI.md#the-crate-tauri-plugin-helix).
+- `provideTauriAppInfo()` reads version and channel of the running app. `provideHxAppInfo()` is for an app that knows them before bootstrap.
+- The app calls `HxUpdateService.start()`. An initializer that calls it comes after `provideTauriAppInfo()`. Angular does not await one initializer before it runs the next, so an initializer still sees the fallback channel `stable`, also for an RC build: call `start()` in the root component, which is created after all initializers have finished.
 
 ## Recipe: app shell with activity bar, version and update item
 
 ```ts
 // main.ts
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHxAppInfo } from '@gravionlabs/helix-app';
-import { providePlatform, provideTauriUpdater, readTauriVersion } from '@gravionlabs/helix-tauri';
+import {
+  providePlatform,
+  provideTauriAppInfo,
+  provideTauriUpdater,
+} from '@gravionlabs/helix-tauri';
 import { App } from './app/app';
 
-readTauriVersion('0.0.0').then((version) =>
-  bootstrapApplication(App, {
-    providers: [providePlatform(), provideTauriUpdater(), provideHxAppInfo({ version })],
-  }),
-);
+bootstrapApplication(App, {
+  providers: [providePlatform(), provideTauriUpdater(), provideTauriAppInfo()],
+});
 ```
 
 ```ts
@@ -83,7 +58,7 @@ import {
 })
 export class App {
   readonly viewId = signal<string | null>('files');
-  readonly items: readonly HxActivityBarItem[] = [
+  readonly items: HxActivityBarItem[] = [
     { id: 'files', label: 'Files', icon: 'icon-files', position: 'top' },
     { id: 'settings', label: 'Settings', icon: 'icon-settings', position: 'bottom' },
   ];

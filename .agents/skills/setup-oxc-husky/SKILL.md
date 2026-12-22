@@ -1,6 +1,6 @@
 ---
 name: setup-oxc-husky
-description: 'Set up oxlint, oxfmt, Husky pre-commit with lint-staged and format-on-save for a TS, Node or Angular project (ESLint for Angular templates only). Use when asked to add or migrate linting, formatting or pre-commit hooks.'
+description: 'Set up oxlint, oxfmt, Husky pre-commit and format-on-save for a TS, Node or Angular project. Use when asked to add or migrate linting, formatting or pre-commit hooks.'
 disable-model-invocation: true
 metadata:
   opencode/autoinvoke: 'false'
@@ -12,7 +12,7 @@ Set up oxlint and oxfmt with Husky for a plain TypeScript, Node.js or Angular pr
 
 - **oxfmt** (`.oxfmtrc.json`): formats `*.ts`, `*.js`, `*.json`, `*.md`, `*.yml`, `*.yaml`, `*.css`, `*.scss`, Angular templates (`associations` with `angular-html`)
 - **oxlint** (`.oxlintrc.json`): correctness rules plus a fixed rule set, type-aware (`options.typeAware`, needs `oxlint-tsgolint`); Angular loads `@angular-eslint/eslint-plugin` as a JS plugin
-- **ESLint** (Angular only, `eslint.config.mjs`): `**/*.html` with `templateRecommended` + `templateAccessibility`, and `**/*.ts` with `processInlineTemplates` (no TypeScript rules) for inline templates up to 3 lines (ADR 0013); oxlint cannot parse templates
+- **ESLint** (Angular only, `eslint.config.mjs`): `**/*.html` with `templateRecommended` + `templateAccessibility`, and `**/*.ts` with `processInlineTemplates` (no TypeScript rules) for inline templates up to 3 lines (ADR 0019); oxlint cannot parse templates
 - **Lint probe** (Angular only, `lint-probe/`): a component and a template that break 9 known rules; `node lint-probe/check.mjs` (part of `lint`) fails when oxlint or ESLint stops reporting one
 - **Stylelint** (`stylelint.config.mjs`, `stylelint-config-standard-scss`; Angular always, plain TS with `-Stylelint`; ADR 0008): lints `*.css`, `*.scss` (`lint:styles`, part of `lint`); oxfmt formats them
 - **Husky** + **lint-staged** running `oxlint --fix` and `oxfmt` (Angular: `eslint --fix` on `*.html` and `*.ts`; Stylelint: `stylelint --fix`, then `oxfmt` on `*.{css,scss}`) on staged files

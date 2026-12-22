@@ -2,7 +2,56 @@
 
 TestBed and the test runner: the skill `ng-test`. Recipes under test: [recipes.md](recipes.md).
 
-Helix ships no component test harnesses and no `testing` entry point yet ([GravionLabs/helix#1226](https://github.com/GravionLabs/helix/issues/1226) plans them in `@gravionlabs/helix-ui/testing`). Until they ship, test through the DOM as a user does.
+From `@gravionlabs/helix-ui` 22.13.0 the entry point `@gravionlabs/helix-ui/testing` ships component test harnesses on the Angular CDK (`@angular/cdk/testing`); import it in tests only. Use a harness instead of writing a DOM helper. Filters, methods and the newest harnesses: [docs/components/testing.md](https://github.com/GravionLabs/helix/blob/main/docs/components/testing.md) of Helix.
+
+## Harness or role query
+
+Use a harness to read or drive a component that has one:
+
+- `HxFieldHarness` (label, hint, shown error, required, invalid)
+- `HxSelectHarness`, `HxSelectOptionHarness`
+- `HxSwitchHarness`, `HxCheckboxHarness`
+- `HxButtonHarness`, `HxSelectButtonHarness`, `HxToggleButtonHarness`
+- `HxDialogHarness`, `HxMessageHarness`
+- `HxListHarness`, `HxListRowHarness`
+
+Use a role query (below) for everything else, for what a harness does not expose (focus position, `aria-busy`, `aria-describedby` wiring, `alertdialog`), and on a helix-ui version before 22.13.0.
+
+## Harnesses
+
+`TestbedHarnessEnvironment.loader(fixture)` finds what is inside the component. Dialogs and other overlays live outside it: load them with `documentRootLoader(fixture)`. `NameForm` and `Opener` are the hosts of the form and dialog sections below.
+
+```ts
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { HxButtonHarness, HxDialogHarness, HxFieldHarness } from '@gravionlabs/helix-ui/testing';
+
+it('shows the error of a field after blur', async () => {
+  const fixture = TestBed.createComponent(NameForm);
+  const loader = TestbedHarnessEnvironment.loader(fixture);
+  const name = await loader.getHarness(HxFieldHarness.with({ label: 'Name' }));
+  expect(await name.getError()).toBeNull();
+
+  const input = (await name.getControl())!;
+  await input.focus();
+  await input.blur();
+
+  expect(await name.getError()).toBe('Enter a name');
+  expect(await name.isInvalid()).toBe(true);
+});
+
+it('opens the dialog with its field', async () => {
+  const fixture = TestBed.createComponent(Opener);
+  const loader = TestbedHarnessEnvironment.loader(fixture);
+  await (await loader.getHarness(HxButtonHarness.with({ text: 'Rename' }))).click();
+
+  const root = TestbedHarnessEnvironment.documentRootLoader(fixture);
+  const dialog = await root.getHarness(HxDialogHarness.with({ title: 'Rename project' }));
+  const name = await dialog.getHarness(HxFieldHarness.with({ label: 'Name' }));
+  expect(await name.isInvalid()).toBe(false);
+});
+```
+
+jsdom has no `scrollIntoView`: before `HxSelectHarness.selectOption` set `Element.prototype.scrollIntoView = () => {};`.
 
 ## Queries
 
@@ -38,19 +87,23 @@ Overlays open and close asynchronously: use `findByRole` to wait for an element 
 
 ## Form: label, hint, error, ARIA wiring
 
-`NameForm` is the host under test:
+`NameForm` is the host under test, a Signal Form:
 
 ```ts
+import { FormField, form, required, submit } from '@angular/forms/signals';
+
 @Component({
-  imports: [ReactiveFormsModule, HxField, HxInput],
+  imports: [FormField, HxField, HxInput],
   template: `
-    <hx-field label="Name" hint="Shown in the sidebar" error="Enter a name">
-      <input hx-input [formControl]="name" />
+    <hx-field label="Name" hint="Shown in the sidebar">
+      <input hx-input [formField]="form.name" />
     </hx-field>
   `,
 })
 class NameForm {
-  readonly name = new FormControl('', { nonNullable: true, validators: Validators.required });
+  readonly form = form(signal({ name: '' }), (path) =>
+    required(path.name, { message: 'Enter a name' }),
+  );
 }
 ```
 
@@ -77,30 +130,31 @@ it('shows the error after touch and wires it to the field', async () => {
 });
 ```
 
-Here `Validators` are Angular's. Reading the elements named by `aria-describedby` is the one lookup by id: the id comes from the control, not from the test.
+The required marker and the error text come from the `required()` rule. Reading the elements named by `aria-describedby` is the one lookup by id: the id comes from the control, not from the test.
 
 ## Dialog: focus, Esc, Enter, loading
 
-`Opener` opens `RenameDialog` with `HxDialogService`. `save` stands for the service call.
+`Opener` opens `RenameDialog` with `HxDialogService`. `save` stands for the service call; it never settles, so the button stays loading.
 
 ```ts
-const save = vi.fn();
+const save = vi.fn(() => new Promise<void>(() => {}));
 
 @Component({
-  imports: [ReactiveFormsModule, HxButton, HxField, HxInput],
+  imports: [FormField, HxButton, HxField, HxInput],
   template: `
-    <form [formGroup]="form" (ngSubmit)="submit()">
-      <hx-field label="Name"><input hx-input formControlName="name" /></hx-field>
-      <button hx-button type="submit" [loading]="saving()">Save</button>
+    <form novalidate (submit)="rename($event)">
+      <hx-field label="Name"><input hx-input [formField]="form.name" /></hx-field>
+      <button hx-button type="submit" [loading]="form().submitting()">Save</button>
     </form>
   `,
 })
 class RenameDialog {
-  readonly saving = signal(false);
-  readonly form = inject(FormBuilder).nonNullable.group({ name: 'Atlas' });
-  submit(): void {
-    this.saving.set(true);
-    save(this.form.getRawValue().name);
+  readonly form = form(signal({ name: 'Atlas' }));
+  rename(event: Event): void {
+    event.preventDefault();
+    submit(this.form, async () => {
+      await save(this.form().value().name);
+    });
   }
 }
 

@@ -2,7 +2,12 @@
 
 <!-- Derived from Google's Angular skill. Copyright 2026 Google LLC, MIT License. -->
 
-Notes for Angular 22.3: what is stable, what changed shape, what was removed and which APIs are still developer preview or experimental (use those only when requested). For anything else, use the Angular MCP server or angular.dev. A project below Angular 22.3: report it and propose `ng update`; there are no version-specific fallback rules.
+Valid for Angular 22.3; review this file at each Angular major. What is stable, what changed shape, what was removed and which APIs are still developer preview or experimental (use those only when requested). For anything else, use the Angular MCP server or angular.dev. A project below Angular 22.3: report it and propose `ng update`; there are no version-specific fallback rules.
+
+## Upgrades
+
+- One major at a time with `ng update @angular/core @angular/cli`; needs TypeScript 6.0 (`>=6.0 <6.1`) and Node `^22.22.3 || ^24.15.0 || >=26`
+- On-demand generators `@angular/core:<name>`: `control-flow`, `inject`, `signal-input-migration`, `signal-queries-migration`, `output-migration`, `service`, `ngclass-to-class`, `ngstyle-to-style`, `cleanup-unused-imports`, `self-closing-tags-migration`
 
 ## File naming
 
@@ -11,9 +16,7 @@ Notes for Angular 22.3: what is stable, what changed shape, what was removed and
 
 ## Signals and resources
 
-- `computed`: strictly derived, read-only
 - `linkedSignal`: derived default, but the user can `.set()` it; resets when the source changes. Keep a still-valid selection on source change: `linkedSignal({ source, computation: (next, previous) => ... })`. A custom `set` is possible since 22.1
-- Never use `effect` to copy one state into another — use `computed` or `linkedSignal`
 - `resource({ params: () => ({...}), loader: async ({ params, abortSignal }) => ... })` is stable — the option is `params`, not `request`; always pass `abortSignal` to `fetch`
 - Signals: `value()`, `hasValue()`, `isLoading()`, `error()`, `status()` (`idle|loading|resolved|error|reloading|local`); `.reload()` re-runs; `value.set()` makes status `local`
 - `httpResource` is stable; with `HttpClient` (and interceptors) prefer it
@@ -51,9 +54,6 @@ Notes for Angular 22.3: what is stable, what changed shape, what was removed and
 - `paramsInheritanceStrategy` defaults to `'always'`
 - `CanMatchFn` receives a required `currentSnapshot`
 - `provideRoutes()` is removed; use `provideRouter`
-- Functional guards: `CanActivateFn`, `CanActivateChildFn`, `CanDeactivateFn`, `CanMatchFn`; use `inject()` inside
-- Return `boolean`, `UrlTree` or `RedirectCommand` (or Observable/Promise of those); `canMatch: false` lets the router try other routes
-- Client guards are not security — verify on the server
 
 ## Templates and compiler
 
