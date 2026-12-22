@@ -1163,17 +1163,14 @@ mod tests {
 
     #[test]
     fn open_issues_parse_without_pull_requests() {
-        // The fixture carries a level of a user's own list (`pbi`).
-        let mut leading = defaults();
-        leading.push(serde_json::from_str(r#"{"name":"pbi","tone":"primary"}"#).unwrap());
-        let (issues, raw) = parse_open_issues(OPEN_ISSUES, &leading).unwrap();
+        let (issues, raw) = parse_open_issues(OPEN_ISSUES, &defaults()).unwrap();
         assert_eq!(raw, 4);
         assert_eq!(
             issues.iter().map(|i| i.number).collect::<Vec<_>>(),
             vec![12, 10, 7]
         );
-        assert_eq!(issues[0].level.as_deref(), Some("pbi"));
-        assert_eq!(issues[0].labels, vec!["pbi", "needs-refinement"]);
+        assert_eq!(issues[0].level.as_deref(), Some("task"));
+        assert_eq!(issues[0].labels, vec!["task", "needs-refinement"]);
         assert_eq!(issues[0].assignees, vec!["octo"]);
         assert_eq!(issues[0].url, "https://github.com/o/r/issues/12");
         // A `[Epic]` title prefix without the label is no level.
