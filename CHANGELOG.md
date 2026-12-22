@@ -5,6 +5,33 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.84.0] — 2026-12-22
+
+### Bug Fixes
+- **terminal**: A lost WebGL context can leave a terminal blank (#2420) (#2450)
+- **notifications**: Done and blocked can be reported twice (#2419) (#2451)
+- **tabs**: The GitHub tab is always named "Pull requests" (#2424) (#2453)
+- **sidebar**: The list jumps back to the active row while agents work (#2418) (#2452)
+- **github**: Issue titles vanish in a narrow window (#2423) (#2458)
+- **server**: A slow terminal start blocks all terminals (#2412) (#2460)
+- **test**: The command palette spec fails on macOS (#2449) (#2462)
+
+
+### Documentation
+- **site**: Correct the comparison with other tools (#2430) (#2457)
+
+
+### Features
+- **board**: Answer an agent's question on its card (#2425) (#2461)
+- **sidebar**: Show at most three ports on the space card and the rest behind "+N" (#2433) (#2463)
+- **runs**: Runners are configured, deliver-loop is not built in (#2431) (#2465)
+
+
+### Refactoring
+- **sidebar**: The step of an agent comes from the token step (#2428) (#2459)
+- **settings**: The default labels name no GravionLabs levels (#2429) (#2464)
+
+
 ## [0.83.0] — 2026-12-22
 
 ### Bug Fixes
@@ -19,6 +46,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **changes**: The comment box is emptied when the agent edits the file (#2414) (#2443)
 - **spaces**: Slow git holds back every snapshot refresh (#2417) (#2444)
 - **server**: A slow git stalls input in every terminal (#2411) (#2446)
+
+
+### Documentation
+- Update CHANGELOG.md for v0.83.0 [skip ci]
 
 
 ### Features
