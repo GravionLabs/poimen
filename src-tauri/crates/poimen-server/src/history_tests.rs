@@ -433,3 +433,38 @@ fn a_reset_while_off_leaves_the_log() {
     h.flush();
     assert_eq!(read(&dir.join("history").join("t1")), vec![out("x")]);
 }
+
+/// Starts the writer over the log `t7`, which no stored terminal has.
+fn start_over_an_unknown_log(dir: &Path, damaged: bool) -> Arc<History> {
+    let config = crate::Config {
+        socket: dir.join("server.sock"),
+        state_file: dir.join("server.json"),
+        history_dir: dir.join("history"),
+        scrollback: 10,
+        home: None,
+        pty_host: crate::PtyHost::launch(|_| unreachable!("no terminal is started")),
+    };
+    std::fs::create_dir_all(&config.history_dir).unwrap();
+    std::fs::write(config.history_dir.join("t7"), MAGIC).unwrap();
+    let stored = crate::store::Stored {
+        damaged,
+        ..Default::default()
+    };
+    start_after_sweep(&config, &stored, &dir.join("server.log"))
+}
+
+#[test]
+fn the_sweep_at_start_removes_an_unknown_log() {
+    let dir = temp("start-sweep");
+    let h = start_over_an_unknown_log(&dir, false);
+    assert!(!dir.join("history").join("t7").exists());
+    assert_eq!(h.next_id(), 1);
+}
+
+#[test]
+fn after_a_damaged_state_file_the_logs_stay_and_their_ids_are_not_given_again() {
+    let dir = temp("start-damaged");
+    let h = start_over_an_unknown_log(&dir, true);
+    assert!(dir.join("history").join("t7").exists());
+    assert_eq!(h.next_id(), 8);
+}

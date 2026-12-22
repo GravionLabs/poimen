@@ -648,13 +648,7 @@ impl Server {
     pub fn bind(config: Config) -> Result<Self, StartError> {
         // Held until `server.shutdown` is done (see `lock_file`).
         let locks = lock_file::acquire(&config.socket, &config.state_file)?;
-        let store::Stored {
-            layout,
-            next_id,
-            terminals,
-            schedules,
-            grants,
-        } = store::load_or_refuse(&config.state_file)?;
+        let stored = store::load_or_refuse(&config.state_file)?;
         match transport::inspect(&config.socket)? {
             Entry::Missing => {}
             Entry::Other => {
@@ -693,12 +687,12 @@ impl Server {
                 std::process::id()
             ),
         );
-        let history = history::start_after_sweep(&config, &terminals, &log_file);
+        let history = history::start_after_sweep(&config, &stored, &log_file);
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
-                layout,
+                layout: stored.layout,
                 terminals: Vec::new(),
-                schedules: scheduler::State::load(schedules),
+                schedules: scheduler::State::load(stored.schedules),
             }),
             subscribers: Mutex::new(Vec::new()),
             runs: Mutex::default(),
@@ -711,7 +705,7 @@ impl Server {
             })),
             limits: limits::Limits::load(&config.state_file),
             confirms: confirm::Confirms::default(),
-            next_id: AtomicU64::new(next_id),
+            next_id: AtomicU64::new(stored.next_id.max(history.next_id())),
             socket: config.socket,
             history,
             history_read: Mutex::new(None),
@@ -747,7 +741,7 @@ impl Server {
             // only once its terminal is in the list.
             let mut guard = lock(&shared.inner);
             let inner = &mut *guard;
-            adopt::adopt_terminals(&shared, inner, terminals);
+            adopt::adopt_terminals(&shared, inner, stored.terminals);
             // The leaves of terminals that did not come back, their splits and empty tabs go (#510).
             let live: Vec<tabs::Live<'_>> = inner
                 .terminals
@@ -761,7 +755,7 @@ impl Server {
             inner
                 .layout
                 .reconcile(&live, &mut |prefix| shared.new_id(prefix));
-            shared.restore_grants(inner, grants, now_millis());
+            shared.restore_grants(inner, stored.grants, now_millis());
             shared.persist(inner);
         }
         Ok(Self { listener, shared })
