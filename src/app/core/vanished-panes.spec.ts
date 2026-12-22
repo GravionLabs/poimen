@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { EditorTabs } from "./editor-tabs";
 import { Machines, type MachineStatus } from "./machines";
 import { PaneActions } from "./pane-actions";
+import { PromptDrafts } from "./prompt-drafts";
 import { RemoteSpaces } from "./remote-spaces";
 import { SpaceActions } from "./space-actions";
 import { qualifySnapshot, type Snapshot, type TabTree, type Terminal } from "./snapshot";
@@ -144,6 +145,27 @@ describe("followVanishedPanes", () => {
     await reread();
     expect([...tabs.openIds()]).toEqual(["poimen:flow:other"]);
     expect(notify.mock.calls).toEqual([["1 tab was closed because its pane no longer exists."]]);
+  });
+
+  it("drops the prompt draft of a terminal that closed, also one the app closed", async () => {
+    local = snap("a", "b");
+    await started();
+    const drafts = TestBed.inject(PromptDrafts);
+    drafts.set("a", "closed by the app");
+    drafts.set("b", "closed elsewhere");
+    drafts.set("other", "stays");
+    tauri.answer("pane_close", () => {
+      local = snap("b");
+    });
+    const actions = TestBed.inject(PaneActions);
+    actions.askClose("a");
+    await actions.confirmClose();
+    await reread();
+    local = snap();
+    await reread();
+    expect(["a", "b", "other"].map((id) => drafts.text(id))).toEqual(["", "", "stays"]);
+    expect(tauri.invoke).toHaveBeenCalledWith("terminal_draft", { target: "a", draft: false });
+    expect(tauri.invoke).toHaveBeenCalledWith("terminal_draft", { target: "b", draft: false });
   });
 
   it("keeps the editor tab of a split tab on the remaining leaf", async () => {
