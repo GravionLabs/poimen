@@ -41,6 +41,7 @@ pub(super) fn snapshot_terminal(
         agent_seen_at: agent.and_then(|a| a.seen_at),
         agent_progress: agent.and_then(|a| a.progress),
         agent_kind: agent.and_then(|a| a.kind.clone()),
+        agent_question: agent.and_then(|a| a.question.clone()),
         agent_tone: agent.and_then(|a| a.tone.clone()),
         agent_title: agent.and_then(|a| a.title.clone()),
         // The model the hooks reported follows a switch; the command line is the fallback.

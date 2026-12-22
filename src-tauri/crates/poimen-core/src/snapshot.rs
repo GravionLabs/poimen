@@ -187,6 +187,9 @@ pub struct Terminal {
     /// Why the agent is blocked: `permission`, `question` or `auth` (#682).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_kind: Option<String>,
+    /// The open question of a blocked agent, with the choices `agent.answer` takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_question: Option<poimen_protocol::AgentQuestion>,
     /// `warning` for a `done` that wants a look (#1152).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_tone: Option<String>,

@@ -16,7 +16,10 @@ import {
   HxField,
   HxInput,
   HxList,
+  HxListItem,
   HxListRow,
+  HxListRowAction,
+  HxMessage,
   HxTag,
   HxToggleButton,
   HxTooltip,
@@ -37,6 +40,8 @@ import {
   type BoardCard,
   type CloudCard,
 } from "../core/agent-board";
+import { AgentAnswers } from "../core/agent-answers";
+import { choiceLabel, type AgentQuestion } from "../core/agent-question";
 import { AgentGlance } from "../core/agent-glance";
 import { AgentBoardFocus } from "../core/agent-board-focus";
 import type { AgentBoardChips } from "../core/agent-board-chips";
@@ -49,6 +54,7 @@ import { TauriBridge } from "../core/tauri";
 import { CloudRuns } from "../deliver/cloud-runs";
 import { isGithubUrl } from "../github/pulls";
 import { Icon } from "../ui/icon/icon";
+import { delayedBusy } from "../ui/loading/delayed";
 import { prChip, prTooltip } from "../sidebar/pr-chip";
 import { AgentTerminalDialog } from "./agent-terminal-dialog";
 
@@ -65,7 +71,10 @@ import { AgentTerminalDialog } from "./agent-terminal-dialog";
     HxField,
     HxInput,
     HxList,
+    HxListItem,
     HxListRow,
+    HxListRowAction,
+    HxMessage,
     HxTag,
     HxToggleButton,
     HxTooltip,
@@ -93,6 +102,9 @@ export class AgentBoard {
   });
 
   private readonly glance = inject(AgentGlance);
+  protected readonly answers = inject(AgentAnswers);
+  /** An answer takes so long (a machine) that its button shows it. */
+  protected readonly slowAnswer = delayedBusy(() => this.answers.busy());
 
   private readonly ui = inject(UiState);
   private readonly focus = inject(AgentBoardFocus);
@@ -188,6 +200,17 @@ export class AgentBoard {
     this.seen.acknowledge(this.preview() ?? undefined);
   }
 
+  /** The question of the card with its choices as buttons; none once it was answered. */
+  protected asksOf(card: BoardCard): AgentQuestion[] {
+    return card.ask && !this.answers.closed(card.paneId, card.ask.id) ? [card.ask] : [];
+  }
+
+  /** Answers the question. Its buttons go away with it, so the focus moves to the card. */
+  protected answer(card: BoardCard, ask: AgentQuestion, choice: string, row: HTMLElement): void {
+    row.focus();
+    void this.answers.answer(card.paneId, ask, choice);
+  }
+
   /** A cloud card has no terminal: it opens its Actions run. */
   protected openRun(card: CloudCard): void {
     if (isGithubUrl(card.url)) void this.bridge.openUrl(card.url);
@@ -204,6 +227,7 @@ export class AgentBoard {
     return card.enteredAt ? shortAge(card.enteredAt, this.now()) : "";
   }
 
+  protected readonly choiceLabel = choiceLabel;
   protected readonly prChip = prChip;
   protected readonly prTooltip = prTooltip;
 }

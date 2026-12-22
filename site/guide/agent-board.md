@@ -1,8 +1,8 @@
 # Agent board and chat
 
-The agent board shows every agent you run as a card, sorted into lanes by what it needs from you. The chat tab shows the conversation of one agent as text, with a prompt bar below it. Both only read: they take no controller and never end a terminal.
+The agent board shows every agent you run as a card, sorted into lanes by what it needs from you. The chat tab shows the conversation of one agent as text, with a prompt bar below it. Both take no controller and never end a terminal; the board can answer an agent's question, and the chat can send a prompt.
 
-<Screenshot src="agent-board-dark.png" light="agent-board-light.png" alt="The Agents tab with four lanes: Needs you holds a Claude Code card that asks to allow cargo test, Working two cards, Done a review agent and a Copilot card, Idle is empty" caption="The agent board with agents in three spaces and on a machine (demo data, follows the site theme)." />
+<Screenshot src="agent-board-dark.png" light="agent-board-light.png" alt="The Agents tab with four lanes: Needs you holds a Claude Code card that asks to allow cargo test with the buttons Allow once and Deny, Working two cards, Done a review agent and a Copilot card, Idle is empty" caption="The agent board with agents in three spaces and on a machine (demo data, follows the site theme)." />
 
 ## Open the board
 
@@ -46,8 +46,21 @@ When a run you saw unfinished fails, or finishes and has created a pull request,
 - The agent's icon and the name of its terminal, in bold while it changed and nobody looked. A done card that ended with a warning says **with a warning**.
 - **no update for 12 min** on a Working or Needs you card whose agent has sent nothing for `agents.silentAfter` minutes (default 10).
 - For Claude Code and GitHub Copilot CLI: your last prompt (**You:** …) and the agent's last answer, one line each, read from the session transcript. Other agents show their last message.
-- The question of a blocked agent, in a box of its own.
+- The question of a blocked agent, in a box of its own, with a button per choice when it can be [answered on the card](#answer-a-question-on-its-card).
 - Below: the repository, the machine (`local` for this computer), the branch with **(worktree)** for a linked worktree, the pull request of the branch, and how long the card has been in its lane.
+
+## Answer a question on its card
+
+When Claude Code asks for a permission or asks you to choose, its card in **Needs you** has a button per choice below the question: **Allow once** and **Deny** for a permission, the agent's own labels for a question.
+
+1. Read the question. For a permission it is the whole call, for example `Bash: cargo test -p billing`.
+2. Click a choice. The agent goes on, and the card leaves **Needs you** with its next report. The card does not open.
+
+With the keyboard: move to the card with the arrow keys, then Right arrow to a choice and Enter.
+
+An answer counts only for the question you see. When it was answered elsewhere or changed meanwhile, nothing is sent and the card says so and shows the current question. **Allow once** allows this one call; there is no lasting permission from the board.
+
+A card without buttons is answered in the terminal, see below. That is the case for other agents, a question with several parts or several answers, a call too long to show whole, and a server too old to report its questions.
 
 ## Open an agent from a card
 
@@ -93,6 +106,9 @@ The chat takes no controller and the terminal runs on as it is. When the agent a
 |---|---|
 | An agent has no card | It has not reported yet, or its hooks are missing: install them under **Settings > Backend > Server**, then restart the agent. An agent on a machine that is not connected has no card either |
 | A card shows no prompt and no answer | Only Claude Code and GitHub Copilot CLI sessions are read. Others show their last message |
+| **Something was typed into the terminal after the question** | The board no longer knows which dialog the terminal shows. Click the card, **Take control** and answer there |
+| **The server on** … **is too old to take an answer here** | Update `poimen-server` on that machine, see [Install or update the server](/guide/remote-machines#install-or-update-the-server), or answer in the terminal |
+| **The answer was not confirmed** | The connection was lost while the answer was on its way. Click the card to see what the terminal shows |
 | A card stays in **Done** | Open the card or look at the agent's tab |
 | **Open as chat** is missing in the tab menu | The pane does not run Claude Code or GitHub Copilot CLI |
 | **Waiting for the agent to report its session.** | The agent has not reported its session yet. It appears after its first hook report |

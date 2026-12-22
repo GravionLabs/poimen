@@ -14,6 +14,7 @@ import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
 import { qualifyId, splitId } from "./qualified-id";
 import type { Pausable } from "./pause";
+import type { Asking } from "./agent-question";
 import { tabHeader } from "./tab-header";
 import { agentStep } from "./agent-step";
 
@@ -166,7 +167,7 @@ export function spaceRoot(snapshot: Snapshot, spaceId: string): Terminal | undef
   return first ?? snapshot.terminals.find((t) => t.space_id === spaceId);
 }
 
-export interface Terminal extends SessionLink, Pausable {
+export interface Terminal extends SessionLink, Pausable, Asking {
   terminal_id: string;
   tab_id: string;
   space_id: string;
@@ -556,12 +557,11 @@ export function applyStatus(
         const text = plainText(message.text);
         if (text) return { ...base, agent_message: text, agent_message_at: message.at };
       }
-      const next = base;
       if (status === "working" || status === "unknown") {
-        delete next.agent_message;
-        delete next.agent_message_at;
+        delete base.agent_message;
+        delete base.agent_message_at;
       }
-      return next;
+      return base;
     }),
   };
 }

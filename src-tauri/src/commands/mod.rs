@@ -47,6 +47,7 @@ commands! {
     // Agents: start, actions, grants, hooks, sessions, skill stubs (agents-and-hooks.md).
     agents {
         agents::agent_action_plan,
+        agent_session::agent_answer,
         agent_grants::agent_confirm_answer,
         agent_grants::agent_grant_answer,
         agent_grants::agent_grant_revoke,

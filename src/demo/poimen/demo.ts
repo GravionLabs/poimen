@@ -34,6 +34,7 @@ import {
   SNAPSHOT,
 } from "./data";
 import { CLOUD_RUNS } from "./cloud-runs";
+import { answerAgent } from "./agent-answer";
 
 const enc = new TextEncoder();
 
@@ -253,6 +254,7 @@ export function createPoimenDemo(): DemoBackend {
       error: null,
       tab: "deliver",
     }),
+    agent_answer: answerAgent,
     agent_prompt_plan: () => [{ kind: "claude", args: ["demo prompt"] }],
     set_terminal_priority: () => null,
     limits_release: () => null,
