@@ -1,8 +1,13 @@
 //! The `runs` settings: `needsYouLabels` (the issue labels the Runs view shows as "needs you") and
-//! `cloudPollSeconds` (how often the gh-aw cloud runs are read); the loader is `settings::resolve`.
+//! `cloudPollSeconds` (how often the gh-aw cloud runs are read), and the `runners`; the loader is
+//! `settings::resolve`.
 
 use serde::Serialize;
 use serde_json::Value;
+
+#[path = "settings_runners.rs"]
+mod runners;
+pub use runners::{Runner, TargetKind};
 
 /// The `runs` settings, flattened into the resolved settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -12,6 +17,8 @@ pub struct RunsSettings {
     pub needs_you_labels: Vec<String>,
     /// `runs.cloudPollSeconds`: how often the gh-aw cloud runs are read.
     pub cloud_poll_seconds: u64,
+    /// `runners`: the programs the deliver dialog can start; none without the setting.
+    pub runners: Vec<Runner>,
 }
 
 impl Default for RunsSettings {
@@ -19,6 +26,7 @@ impl Default for RunsSettings {
         Self {
             needs_you_labels: default_labels(),
             cloud_poll_seconds: DEFAULT_CLOUD_POLL_SECONDS,
+            runners: Vec::new(),
         }
     }
 }
@@ -27,6 +35,7 @@ pub(super) fn from_root(root: &Value, warnings: &mut Vec<String>) -> RunsSetting
     RunsSettings {
         needs_you_labels: labels_from_root(root, warnings),
         cloud_poll_seconds: cloud_poll_from_root(root, warnings),
+        runners: runners::from_root(root, warnings),
     }
 }
 

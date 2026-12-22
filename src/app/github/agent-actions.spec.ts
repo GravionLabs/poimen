@@ -18,6 +18,7 @@ import {
   summaryText,
   FORK_REASON,
   usesLog,
+  milestoneSlug,
   worktreeLabel,
   type ActionTarget,
 } from "./agent-actions";
@@ -149,6 +150,15 @@ describe("reviewSuffix", () => {
       "When you are done, post your review on GitHub with `gh pr review {nr} --comment`.",
     );
     expect(reviewSuffix(true, true)).toBe(`${DIFF_ONLY_SUFFIX}\n\n${POST_REVIEW_SUFFIX}`);
+  });
+});
+
+describe("milestoneSlug", () => {
+  it("makes a branch name part of any title", () => {
+    expect(milestoneSlug("M016")).toBe("m016");
+    expect(milestoneSlug("M016 (0.34.0)")).toBe("m016-0-34-0");
+    expect(milestoneSlug(" Größe: a..b.lock ")).toBe("größe-a-b-lock");
+    expect(milestoneSlug("🚀")).toBe("milestone");
   });
 });
 

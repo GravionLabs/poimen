@@ -9,7 +9,7 @@ Today you (or a lead agent) keep the order between the repositories: start the l
 ## Before you start
 
 - A space per repository. A [remote machine](/guide/remote-machines) shows its runs in the app too, but *Deliver milestone…* is for local spaces only, and the MCP run tools read only the runs of the computer the agent runs on.
-- `deliver-loop` installed and on your `PATH` (`/skills-manage delivery`).
+- `deliver-loop` installed and on your `PATH` (`/skills-manage delivery`), and listed under [`runners`](/guide/settings#runners) in your `config.json` to start it from the app.
 - A GitHub App for the loop's agent sessions: without one every session uses your login and shares its 5 000 requests per hour, which several loops can exhaust; the [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) shows the steps.
 - A loop that writes the `origin` of its run. poimen sets `AGENT_EVENTS_DIR` in its terminals, and it can place a run of that directory in a repository only through `origin`. A loop that follows the variable but writes no `origin` does not show in the Runs view; this is so for the `deliver-loop` of skills 5.16.0. Until your version writes it, start the loop without the variable, so it writes into the repository (macOS and Linux):
 
@@ -51,7 +51,7 @@ The wizard can add the first line to `~/.zshrc` instead, so every new shell load
 
 Each loop runs in a terminal of its repository's space, where you can watch it and stop it.
 
-- **From the app**: *Deliver milestone…* (command palette, a milestone group of the Runs view, or *Deliver…* in the issues tree) opens a tab `deliver <target>` and types the command, see [the Runs view](/guide/runs#the-view). It does not apply the workaround above.
+- **From the app**: *Deliver milestone…* (command palette, a milestone group of the Runs view, or *Deliver…* in the issues tree) starts one of your [`runners`](/guide/settings#runners) in a tab `deliver <target>`, see [the Runs view](/guide/runs#the-view). It does not apply the workaround above.
 - **By hand**: run `deliver-loop` in a shell pane.
 - **Through a lead agent**: an agent uses the [MCP server](/guide/mcp#orchestrating-across-repositories): `create_space` and `start_shell` per repository, one `request_grant` so you confirm the plan once, `wait_any` to wait on all loops, `record_run` to keep the state in a **lead run**.
 

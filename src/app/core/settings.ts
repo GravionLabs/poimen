@@ -8,6 +8,7 @@ import { layoutConfig, parseNamedLayouts, type NamedLayout } from "./named-layou
 import { parseSpaceTemplates, templateConfig, type SpaceTemplate } from "./space-templates";
 import { parseTrusted } from "./trusted-projects";
 import { DEFAULT_PALETTE, parsePalette, type PaletteSettings } from "./palette-settings";
+import { parseRunners, type Runner } from "./runner-settings";
 import { parsePinnedScripts, type PinnedScriptsMap } from "./pinned-scripts-model";
 import { parseColorSchema } from "./color-scheme";
 import { parseRepoColors, type RepoColors } from "./repo-color";
@@ -162,6 +163,8 @@ export interface Settings {
   needsYouLabels: string[];
   /** `runs.cloudPollSeconds`: how often the gh-aw cloud runs are read. */
   cloudPollSeconds: number;
+  /** `runners`: the programs the deliver dialog can start. */
+  runners: Runner[];
   /** `terminalHistory`: the server logs terminal output to disk (#1196). */
   terminalHistory: TerminalHistorySettings;
   /** `terminalPriority` is `low`: new terminals yield the CPU and the disk when it is busy. */
@@ -307,6 +310,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fileLinksOpen: "external",
   needsYouLabels: ["needs-decision"],
   cloudPollSeconds: 60,
+  runners: [],
   notify: DEFAULT_NOTIFY,
   home: null,
   warnings: [],
@@ -412,6 +416,7 @@ export function parseSettings(raw: unknown): Settings {
     fileLinksOpen: r["fileLinksOpen"] === "pane-editor" ? "pane-editor" : "external",
     needsYouLabels: parseLabels(r["needsYouLabels"]),
     cloudPollSeconds: parseCloudPoll(r["cloudPollSeconds"]),
+    runners: parseRunners(r["runners"]),
     notify: parseNotify(r["notify"]),
     home: typeof r["home"] === "string" ? r["home"] : null,
     warnings: Array.isArray(r["warnings"])
@@ -429,8 +434,8 @@ export class SettingsStore {
   readonly settings = this._settings.asReadonly();
 
   /**
-   * Whether the Deliver entries are offered: unless the user turned them off. Without
-   * `deliver-loop` the dialog still starts an agent with a prompt.
+   * Whether the Deliver entries are offered: unless the user turned them off. Without a runner
+   * the dialog still starts an agent with a prompt.
    */
   readonly deliverEnabled = computed(() => this._settings().deliverEnabled !== false);
 

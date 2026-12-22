@@ -8,6 +8,7 @@ import {
   untracked,
 } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage, HxSelect, HxSwitch } from "@gravionlabs/helix-ui";
+import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import {
   AgentActions,
@@ -20,8 +21,8 @@ import { DeliverLauncher } from "./deliver-launcher";
 import { Deliver } from "./deliver";
 import { DeliverPromptMemory, EMPTY_PROMPT, type PromptValues } from "./deliver-prompt-memory";
 import {
-  MISSING_TEXT,
   activeText,
+  missingText,
   requestOf,
   targetError,
   targetText,
@@ -31,15 +32,17 @@ import {
 } from "./deliver-start";
 import { selectOptions } from "../ui/select/select-options";
 
-/** How the dialog starts: the loop of the skills, or one agent with the user's prompt. */
-export type DeliverWay = "loop" | "prompt";
+/** The option of "Start with" that starts one agent with the user's prompt. */
+const PROMPT = "prompt";
+/** The option of a runner; the prefix keeps a runner named "prompt" apart. */
+const runnerOption = (name: string) => `runner:${name}`;
 
 /**
- * The dialog that shows before a deliver loop starts (#746): the target, "Keep watching"
- * (`--watch`), the base branch the loop uses and the exact command line it types. With a loop
- * already running for the repository it says so and offers no second loop. "Agent with prompt"
- * starts one agent for the whole target through the agent actions; without `deliver-loop` on the
- * `PATH` it is all the dialog offers.
+ * The dialog that shows before a runner starts (#746): the runners of the settings that take the
+ * target, "Keep watching" for one that can, the base branch and the exact command line it types.
+ * With a loop already running for the repository it says so and offers no second one. "Agent with
+ * prompt" starts one agent for the whole target through the agent actions; without a runner for
+ * the target it is all the dialog offers.
  */
 @Component({
   selector: "app-deliver-dialog",
@@ -54,10 +57,10 @@ export class DeliverDialog {
   private readonly actions = inject(AgentActions);
   private readonly bridge = inject(TauriBridge);
   private readonly memory = inject(DeliverPromptMemory);
+  private readonly settings = inject(SettingsStore);
   protected readonly milestoneOptions = computed(() =>
     selectOptions(this.launcher.opened()?.milestones ?? []),
   );
-  protected readonly missing = MISSING_TEXT;
   protected readonly targetText = targetText;
 
   protected readonly milestone = signal<string | null>(null);
@@ -67,19 +70,30 @@ export class DeliverDialog {
   private readonly planned = signal<DeliverRequest | null>(null);
   private seq = 0;
 
-  protected readonly ways = [
-    { label: "deliver-loop", value: "loop" },
-    { label: "Agent with prompt", value: "prompt" },
-  ];
+  /** The runners that take the kind of target the dialog is open for. */
+  protected readonly runners = computed(() => {
+    const kind = this.launcher.opened()?.target.kind;
+    return this.settings.settings().runners.filter((r) => kind && r.targets.includes(kind));
+  });
+  protected readonly ways = computed(() => [
+    ...this.runners().map((r) => ({ label: r.name, value: runnerOption(r.name) })),
+    { label: "Agent with prompt", value: PROMPT },
+  ]);
   protected readonly places = [
     { label: "Repository root", value: "root" },
     { label: "Worktree", value: "worktree" },
   ];
-  protected readonly chosenWay = signal<DeliverWay>("loop");
-  /** The way shown: the prompt alone without `deliver-loop`. */
-  protected readonly way = computed<DeliverWay>(() =>
-    this.plan()?.available === false ? "prompt" : this.chosenWay(),
+  private readonly chosenWay = signal<string | null>(null);
+  /** The chosen option of "Start with": the first one until the user picks, or when it is gone. */
+  protected readonly way = computed(() => {
+    const values = this.ways().map((w) => w.value);
+    return values.find((v) => v === this.chosenWay()) ?? values[0]!;
+  });
+  /** The chosen runner; `undefined` for "Agent with prompt". */
+  protected readonly runner = computed(() =>
+    this.runners().find((r) => runnerOption(r.name) === this.way()),
   );
+  protected readonly canWatch = computed(() => (this.runner()?.watchArgs.length ?? 0) > 0);
   protected readonly values = signal<PromptValues>(EMPTY_PROMPT);
   protected readonly promptError = signal<string | null>(null);
   /** The values the backend has checked. */
@@ -98,7 +112,15 @@ export class DeliverDialog {
 
   protected readonly request = computed(() => {
     const target = this.target();
-    return target ? requestOf(target, { watch: this.watch() }) : null;
+    const runner = this.runner()?.name ?? null;
+    return target ? requestOf(target, { runner, watch: this.canWatch() && this.watch() }) : null;
+  });
+
+  /** What to do about the missing program of the chosen runner, else `null`. */
+  protected readonly missing = computed(() => {
+    const runner = this.runner();
+    const known = this.planned() === this.request() && this.plan()?.available === false;
+    return runner && known ? missingText(runner) : null;
   });
 
   /** The refusal of a second start, else `null`. */
@@ -116,6 +138,7 @@ export class DeliverDialog {
 
   protected readonly canStart = computed(
     () =>
+      this.runner() !== undefined &&
       this.request() !== null &&
       this.planned() === this.request() &&
       this.plan()?.available === true &&
@@ -129,7 +152,7 @@ export class DeliverDialog {
     const target = this.target();
     const plan = this.plan();
     const values = this.values();
-    if (!open || !target || !plan || this.way() !== "prompt" || !values.prompt.trim()) return null;
+    if (!open || !target || !plan || this.runner() || !values.prompt.trim()) return null;
     const targets =
       target.kind === "milestone"
         ? [milestoneTarget(open.repo, open.root, target.name)]
@@ -186,7 +209,7 @@ export class DeliverDialog {
         this.watch.set(false);
         this.plan.set(null);
         this.planned.set(null);
-        this.chosenWay.set("loop");
+        this.chosenWay.set(null);
         this.values.set(open ? this.memory.load(open.root) : EMPTY_PROMPT);
         this.promptError.set(null);
         this.checkedStart.set(null);
@@ -221,10 +244,11 @@ export class DeliverDialog {
       const open = this.launcher.opened();
       const request = this.request();
       const target = this.target();
+      const runner = this.runner()?.name ?? null;
       if (!open || !target) return;
       const seq = ++this.seq;
       // An invalid value still asks, to learn whether the command exists.
-      const asked = request ?? { target };
+      const asked = request ?? { runner, target };
       void this.launcher
         .plan(open.root, asked)
         .then((plan) => {
@@ -247,7 +271,7 @@ export class DeliverDialog {
   }
 
   protected setWay(way: string | null): void {
-    this.chosenWay.set(way === "prompt" ? "prompt" : "loop");
+    this.chosenWay.set(way);
   }
 
   protected patch(patch: Partial<PromptValues>): void {

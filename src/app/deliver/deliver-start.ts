@@ -1,16 +1,19 @@
 import type { Terminal } from "../core/snapshot";
 import type { TrustRequest } from "../core/space-actions";
+import type { Runner } from "../core/runner-settings";
 import { runState, startedAt, type DeliverCard } from "./deliver-status";
 
-/** What a loop runs on (the wire shape of `Target` in `deliver_start.rs`). */
+/** What a runner works on (the wire shape of `Target` in `deliver_start.rs`). */
 export type DeliverTarget =
   | { kind: "milestone"; name: string }
   | { kind: "issues"; numbers: number[] };
 
 /** The values of the dialog (the wire shape of `Request` in `deliver_start.rs`). */
 export interface DeliverRequest {
+  /** The name of the runner; `null` asks for a plan without one (agent with prompt). */
+  runner: string | null;
   target: DeliverTarget;
-  /** `--watch`: the loop waits for blockers and new ready issues until it is stopped. */
+  /** Adds the runner's `watchArgs`. */
   watch?: boolean;
 }
 
@@ -30,22 +33,17 @@ export type DeliverOutcome =
   | { kind: "declined" }
   | { kind: "missing" };
 
-/** The text the dialog shows when `deliver-loop` is not installed. */
-export const MISSING_TEXT =
-  "deliver-loop is not on the PATH. Install it with /skills-manage delivery.";
-
-const MILESTONE = /^M\d{1,6}$/;
-
-/** The `M<nnn>` a milestone title or id starts with (`M016 (0.34.0)` gives `M016`), else null. */
-export function milestoneName(text: string): string | null {
-  const name = /^M\d{1,6}(?![\w.])/.exec(text.trim())?.[0];
-  return name ?? null;
+/** What the user reads when the program of `runner` is not installed. */
+export function missingText(runner: Pick<Runner, "command" | "missingHint">): string {
+  const missing = `${runner.command[0]} is not installed or not on the PATH.`;
+  return runner.missingHint ? `${missing} ${runner.missingHint}` : missing;
 }
 
-/** Why `target` cannot start a loop, else null. */
+/** Why `target` cannot start a runner, else null. */
 export function targetError(target: DeliverTarget): string | null {
   if (target.kind === "milestone") {
-    return MILESTONE.test(target.name) ? null : "Pick a milestone named M<nnn>.";
+    if (!target.name.trim()) return "Pick a milestone.";
+    return /\p{Cc}/u.test(target.name) ? "The milestone title has a control character." : null;
   }
   const ok =
     target.numbers.length > 0 && target.numbers.every((n) => Number.isSafeInteger(n) && n > 0);
@@ -58,9 +56,12 @@ export function targetText(target: DeliverTarget): string {
 }
 
 /** The request of the dialog, else null while the target cannot start; `watch` only when on. */
-export function requestOf(target: DeliverTarget, form: { watch: boolean }): DeliverRequest | null {
+export function requestOf(
+  target: DeliverTarget,
+  form: { runner: string | null; watch: boolean },
+): DeliverRequest | null {
   if (targetError(target)) return null;
-  return { target, ...(form.watch ? { watch: true } : {}) };
+  return { runner: form.runner, target, ...(form.watch ? { watch: true } : {}) };
 }
 
 /** A start by this action whose terminal may not have written its run file yet. */

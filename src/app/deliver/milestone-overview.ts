@@ -265,7 +265,7 @@ const emptyCounts = (): Record<IssueState, number> => ({
 });
 
 /** The title of a milestone subject without GitHub: its title, else its id. */
-const subjectTitle = (s: Subject): string => s.title || s.id;
+export const subjectTitle = (s: Subject): string => s.title || s.id;
 
 /**
  * The overview rows: per repository of `milestones` its open milestones (the current one first,

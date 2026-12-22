@@ -224,9 +224,20 @@ fn quote(word: &str, kind: ShellKind) -> String {
     if word.chars().all(plain) {
         word.to_owned()
     } else if kind == ShellKind::PowerShell {
-        format!("'{}'", word.replace('\'', "''"))
+        // PowerShell also ends a string at a typographic single quote.
+        let quotes = ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'];
+        let doubled = |c: char| std::iter::repeat_n(c, if quotes.contains(&c) { 2 } else { 1 });
+        format!("'{}'", word.chars().flat_map(doubled).collect::<String>())
     } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
+        // fish reads `\'` and `\\` inside single quotes, so a backslash goes outside them too.
+        let mut quoted = String::with_capacity(word.len() + 2);
+        for c in word.chars() {
+            match c {
+                '\'' | '\\' => quoted.extend(["'\\", c.encode_utf8(&mut [0; 4]), "'"]),
+                _ => quoted.push(c),
+            }
+        }
+        format!("'{quoted}'")
     }
 }
 
@@ -544,6 +555,23 @@ mod tests {
         assert_eq!(
             line(ShellKind::Posix, &["don't stop"]).unwrap(),
             "claude 'don'\\''t stop'"
+        );
+    }
+
+    /// fish takes `\'` inside single quotes as an apostrophe, so the text after it would run.
+    #[test]
+    fn posix_keeps_a_backslash_outside_the_quotes() {
+        assert_eq!(
+            line(ShellKind::Posix, &[r"a\'; ls"]).unwrap(),
+            r"claude 'a'\\''\''; ls'"
+        );
+    }
+
+    #[test]
+    fn powershell_doubles_a_typographic_quote() {
+        assert_eq!(
+            line(ShellKind::PowerShell, &["Bob\u{2019}; ls"]).unwrap(),
+            "claude 'Bob\u{2019}\u{2019}; ls'"
         );
     }
 

@@ -218,7 +218,7 @@ The defaults hold common labels only. If you work with the [GravionLabs skills](
   - It is released a minute after the last one stopped, when the setting goes off, and when the server ends. The server holds it, so it works with the app closed. The status bar shows `awake` while it is held.
 - `agents.hibernateAfter`: minutes after which `poimen-server` hibernates an agent that has been `done` without change (default absent or `0`: off; [ADR 0014](https://github.com/GravionLabs/poimen/blob/main/docs/adr/0014-hibernate-idle-agents.md)). The rules are in [Accounts and limits](/guide/accounts-and-limits#hibernate-idle-agents). A running server reads the setting on its next pass (every 5 s).
 - `agents.removeFinishedWorktrees`: `poimen-server` removes a worktree that `start_agent` created, with the terminals of its workers and the local branch, two minutes after its agents are `done` and it is detached, or its branch is merged into the base or deleted on the remote (default `true`; `false` turns it off; switch under **Settings > Backend > Agents**; [ADR 0027](https://github.com/GravionLabs/poimen/blob/main/docs/adr/0027-remove-the-worktrees-of-finished-workers.md)). Nothing is forced: with uncommitted changes, commits on no remote branch, a terminal that still works or one you opened, it stays and the tab says why.
-- `deliver.enabled`: whether poimen offers *Deliver milestone…* (command palette and Runs view) and *Deliver…* (agent actions of an issue), which start a `deliver-loop` of the GravionLabs skills or [an agent with your prompt](/guide/runs#agent-with-prompt). Without the setting or with `true` they are offered, also when `deliver-loop` is not found; `false` hides them and refuses a loop start. The Runs view stays in every case. Switch **GravionLabs Deliver** under **Settings > Backend > Agents**.
+- `deliver.enabled`: whether poimen offers *Deliver milestone…* (command palette and Runs view) and *Deliver…* (agent actions of an issue), which start one of your [`runners`](#runners) or [an agent with your prompt](/guide/runs#agent-with-prompt). Without the setting or with `true` they are offered, also without a runner; `false` hides them and refuses the start of a runner. The Runs view stays in every case. Switch **GravionLabs Deliver** under **Settings > Backend > Agents**.
 - `usage`: `{ "claude": true }`. The status bar shows how close you are to the Claude limits; `false` hides the item, and the server still reads the limits for the start gate and the pause. See [Accounts and limits](/guide/accounts-and-limits#the-limit-display).
 - `limits.startGate`: `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) from which agents start no more agents. See [Accounts and limits](/guide/accounts-and-limits#the-start-gate).
 - `limits.pause`: `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`, running Claude agents wait near a limit. See [Accounts and limits](/guide/accounts-and-limits#pause-at-a-limit).
@@ -228,6 +228,38 @@ The defaults hold common labels only. If you work with the [GravionLabs skills](
 - `notify`: a command or URL for the agent states `blocked` and `done`, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
 
 **Feedback.** poimen sends no system notifications (on macOS they froze the window after a few hours); a leftover `notifications` key is ignored. Blocked and done agents show as marks on tabs and sidebar rows, in the notification center and as the dock badge, see [Agents](/guide/agents#attention).
+
+### Runners
+
+`runners` lists the programs that work through issues or a milestone.
+*Deliver milestone…* and *Deliver…* offer them, see [the Runs view](/guide/runs#the-view).
+poimen has none built in; this entry adds `deliver-loop` of the [GravionLabs skills](https://gravionlabs.github.io/skills/delivery):
+
+```json
+{
+  "runners": [
+    {
+      "name": "deliver-loop",
+      "command": ["deliver-loop"],
+      "targets": ["milestone", "issues"],
+      "watchArgs": ["--watch"],
+      "missingHint": "Install it with /skills-manage delivery."
+    }
+  ]
+}
+```
+
+- `name`: what the dialog shows; each name once.
+- `command`: the program and its first arguments, one list element per argument. The program is a name on your `PATH` or an absolute path; a relative path is refused, because it would run a file of the repository.
+- `targets`: `"issues"`, `"milestone"` or both. The issue numbers follow the command as one argument each, the title of a milestone as one argument, quoted for the shell.
+- `watchArgs` (optional): the arguments *Keep watching* adds after the target. Without them the dialog has no such switch.
+- `missingHint` (optional): what the dialog adds when the program is missing.
+
+`deliver-loop` itself takes a milestone only by its short name (`M016`).
+It refuses a longer title such as `M016 (0.34.0)`; start it for the issues then, or in a shell.
+
+An invalid entry is skipped with a warning.
+Only your `config.json` is read: `runners` in a project file is ignored with a warning, so a repository cannot bring its own command.
 
 ## Machines, trust and the server
 
