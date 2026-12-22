@@ -73,7 +73,9 @@ test.describe("fake backend", () => {
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
 
-    await page.getByRole("button", { name: /^Command palette/ }).click();
+    // The start page's own button; the palette button of the shell has the same name.
+    const startPage = page.locator("app-start-page");
+    await startPage.getByRole("button", { name: /^Command palette/ }).click();
     await expect(page.locator("app-command-palette").getByRole("combobox")).toBeVisible();
     await expectNoFailures(page);
     expect(errors()).toEqual([]);

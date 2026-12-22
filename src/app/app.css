@@ -3,6 +3,25 @@
   height: 100%;
 }
 
+/* The activity column: the views over the palette button at the bottom left (#2384). The frame of
+   the shell styles only a direct `hx-activity-bar`, so the column carries the frame. */
+.activity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  margin-inline-end: var(--hx-panel-gap);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--hx-panel-radius);
+  background: var(--h-content-background, var(--h-surface-frame));
+  overflow: hidden;
+}
+
+.activity > hx-activity-bar {
+  flex: 1;
+  min-height: 0;
+}
+
 /* The content slot of the shell: editor area over the bottom panel. */
 .views {
   flex: 1;

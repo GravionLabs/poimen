@@ -35,6 +35,13 @@ describe("app shell (#930)", () => {
     );
   });
 
+  it("puts the palette button under the activity bar at the bottom left (#2384)", () => {
+    expect(html).toMatch(
+      /<div slot="activity" class="activity">\s*<hx-activity-bar\b[\s\S]*?\/>\s*<app-palette-launcher \/>\s*<\/div>/,
+    );
+    expect(ts).toContain("PaletteLauncher,");
+  });
+
   it("has no own resizer", () => {
     expect(html).not.toContain("resizer");
     expect(ts).not.toMatch(/dragStart|dragMove|dragEnd|resizeKey/);
