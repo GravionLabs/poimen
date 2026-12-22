@@ -43,6 +43,14 @@ export interface MachineEvent {
   } | null;
 }
 
+/** A `machine_snapshot` call that has not answered yet. */
+interface PendingRead {
+  machine: string;
+  /** Counts up with every read; a later one has the higher number. */
+  number: number;
+  changes: ((snapshot: Snapshot) => Snapshot)[];
+}
+
 /**
  * Spaces, tabs and terminals of the configured machines (#280). Each machine's server owns its
  * state: the snapshot is read through `machine_snapshot` when the machine connects and again,
@@ -55,6 +63,14 @@ export class RemoteSpaces {
   private readonly read = signal<ReadonlyMap<string, Snapshot>>(new Map());
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private connected = new Set<string>();
+  /**
+   * The running reads with the status events that arrived since each started. An answer may be
+   * older than they are, so they are applied to it again (the event has no `agent_status_since`).
+   */
+  private readonly running = new Set<PendingRead>();
+  private started = 0;
+  /** The number of the newest read whose answer is shown, per machine. */
+  private readonly shown = new Map<string, number>();
 
   /** Spaces, tabs and terminals of every machine, ids qualified by the machine name. */
   readonly snapshot = computed(() => remoteSnapshot(this.machines.machines(), this.read()));
@@ -96,11 +112,19 @@ export class RemoteSpaces {
 
   /** Reads the snapshot of `name`; a failure keeps the last one. */
   async refresh(name: string): Promise<void> {
+    const pending: PendingRead = { machine: name, number: ++this.started, changes: [] };
+    this.running.add(pending);
     try {
       const wire = await this.bridge.invoke<WireSnapshot>("machine_snapshot", { name });
-      this.read.update((m) => new Map(m).set(name, toSnapshot(wire)));
+      // A read that started later has answered already: this one is out of date.
+      if (pending.number < (this.shown.get(name) ?? 0)) return;
+      this.shown.set(name, pending.number);
+      const snapshot = pending.changes.reduce((s, apply) => apply(s), toSnapshot(wire));
+      this.read.update((m) => new Map(m).set(name, snapshot));
     } catch {
       // not connected or the read failed: the last known spaces stay
+    } finally {
+      this.running.delete(pending);
     }
   }
 
@@ -109,20 +133,20 @@ export class RemoteSpaces {
     if (kind === "terminal.agent_status_changed" && data?.terminal_id && data.agent_status) {
       const status = data.agent_status;
       const pane = data.terminal_id;
+      const apply = (s: Snapshot) =>
+        applyStatus(s, pane, status, undefined, {
+          progress: data.agent_progress,
+          kind: data.agent_kind,
+          tone: data.agent_tone,
+          title: data.agent_title,
+        });
       this.read.update((m) => {
         const snapshot = m.get(machine);
-        return snapshot
-          ? new Map(m).set(
-              machine,
-              applyStatus(snapshot, pane, status, undefined, {
-                progress: data.agent_progress,
-                kind: data.agent_kind,
-                tone: data.agent_tone,
-                title: data.agent_title,
-              }),
-            )
-          : m;
+        return snapshot ? new Map(m).set(machine, apply(snapshot)) : m;
       });
+      for (const pending of this.running) {
+        if (pending.machine === machine) pending.changes.push(apply);
+      }
     }
     clearTimeout(this.timers.get(machine));
     this.timers.set(
