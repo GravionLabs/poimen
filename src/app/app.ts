@@ -124,6 +124,7 @@ import { JumpPaletteView } from "./jump-palette/jump-palette";
 import { ExternalEditor } from "./core/external-editor";
 import { ExplorerSelection } from "./core/explorer-selection";
 import { CommandPalette as PaletteView } from "./command-palette/command-palette";
+import { PaletteLauncher } from "./palette-launcher/palette-launcher";
 import { ShortcutsDialog } from "./shortcuts-dialog/shortcuts-dialog";
 import { ShortcutsOverview } from "./core/shortcuts-overview";
 import { SpaceDialog } from "./space-dialog/space-dialog";
@@ -156,11 +157,8 @@ import { StatusBar } from "./status-bar/status-bar";
 import { StartPage } from "./start-page/start-page";
 import { Icon } from "./ui/icon/icon";
 import { SplitLayout } from "./ui/split-layout/split-layout";
-import {
-  TabBar,
-  type TabBarItem,
-  type TabBarMenuItem,
-} from "./ui/helix-candidates/tab-bar/tab-bar";
+import { TabBar } from "./ui/helix-candidates/tab-bar/tab-bar";
+import type { TabBarItem, TabBarMenuItem } from "./ui/helix-candidates/tab-bar/tab-bar";
 
 /** The window: the activity bar, the sidebar and the editor group (tab bar over the live terminal). */
 @Component({
@@ -215,6 +213,7 @@ import {
     DeliverDialog,
     AgentActionDialog,
     PaletteView,
+    PaletteLauncher,
     JumpPaletteView,
     ShortcutsDialog,
   ],

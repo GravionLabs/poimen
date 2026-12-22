@@ -34,6 +34,23 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
+  test("the palette button at the bottom left opens and closes the command palette", async ({
+    page,
+  }) => {
+    const errors = await openDemo(page);
+    await ready(page);
+    const launcher = page.locator("app-palette-launcher").getByRole("button");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await launcher.click();
+    await expect(palette).toBeVisible();
+    // The backdrop of the open palette covers the button: a second click at the same spot closes it.
+    const box = (await launcher.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(palette).toBeHidden();
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
   test("the command palette opens and closes", async ({ page }) => {
     const errors = await openDemo(page);
     await ready(page);

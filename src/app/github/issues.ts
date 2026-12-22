@@ -17,10 +17,18 @@ import {
   parentCandidates,
   type IssueFilter,
   type IssueNode,
-  type RelatedIssue,
 } from "./issue-tree";
+import {
+  ISSUE_ACTION_LABELS,
+  canEditIssue,
+  type IssueAction,
+  type IssueDetail,
+  type IssueEdit,
+} from "./issue-model";
+export * from "./issue-model";
 import { LeadingLabels } from "./leading-labels";
 import { formReady, newIssueForm, type IssueForm } from "./new-issue";
+import { queuedRead } from "./queued-read";
 export * from "./issue-tree";
 export * from "./new-issue";
 
@@ -68,63 +76,6 @@ type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
 export type StateFilter = "open" | "closed";
-
-/** A pull request that closes the issue (`ClosingPr` of `github_issues.rs`). */
-export interface ClosingPr {
-  number: number;
-  title: string;
-  url: string;
-  state: "OPEN" | "MERGED" | "CLOSED";
-  repo: string;
-}
-
-/** An issue in detail (`IssueDetail` of `github_issues.rs`). */
-export interface IssueDetail {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: "OPEN" | "CLOSED";
-  stateReason: string | null;
-  author: string | null;
-  labels: string[];
-  assignees: string[];
-  milestone: string | null;
-  parent: RelatedIssue | null;
-  subIssues: RelatedIssue[];
-  pullRequests: ClosingPr[];
-  viewerCanUpdate: boolean;
-  /** Logins the assignee picker offers. */
-  assignableUsers: string[];
-}
-
-/** What `github_issue_edit` changes (`IssueEdit` of `github_issues.rs`). */
-export interface IssueEdit {
-  title?: string;
-  body?: string;
-  expectedBody?: string;
-  overwrite?: boolean;
-  addLabels?: string[];
-  removeLabels?: string[];
-  addAssignees?: string[];
-  removeAssignees?: string[];
-  milestone?: string;
-  removeMilestone?: boolean;
-}
-
-/** A state change of an issue (`IssueAction` of `github_issues.rs`). */
-export type IssueAction = "completed" | "not_planned" | "reopen";
-
-export const ISSUE_ACTION_LABELS: Record<IssueAction, string> = {
-  completed: "Close as completed",
-  not_planned: "Close as not planned",
-  reopen: "Reopen",
-};
-
-/** Whether the edit controls are shown: only when GitHub says the viewer may update the issue. */
-export function canEditIssue(detail: Pick<IssueDetail, "viewerCanUpdate">): boolean {
-  return detail.viewerCanUpdate;
-}
 
 /** One repository ready for the view. */
 export interface RepoTree {
@@ -812,17 +763,25 @@ export class GithubIssues {
    * the backend read GitHub instead of a recent mirror: only for a refresh the user asked for.
    */
   async load(force = true, fresh = false): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued(fresh);
+  }
+
+  private readonly queued = queuedRead(this._loading, (fresh) => this.read(fresh));
+
+  private async read(fresh: boolean): Promise<void> {
     this.last = Date.now();
+    const state = this.state();
     try {
       const result = await this.bridge.invoke<RepoIssues[]>("github_issues", {
         dirs: this.dirs(),
-        closed: this.state() === "closed",
+        closed: state === "closed",
         ...(fresh && { force: true }),
       });
       // The badges come with the rows: the leading labels of each repository are read first.
       await Promise.all((result ?? []).map((r) => this.leading.load(r.root)));
+      // The filter changed meanwhile: `setState` asked for another read, this answer is stale.
+      if (state !== this.state()) return;
       this._result.set(result);
       this._error.set(null);
       const known = new Set(
@@ -831,8 +790,6 @@ export class GithubIssues {
       this._marked.update((s) => new Set([...s].filter((k) => known.has(k))));
     } catch (err) {
       this._error.set(String(err));
-    } finally {
-      this._loading.set(false);
     }
   }
 

@@ -8,6 +8,7 @@ import { repoCollapsed, revealRepo } from "./repo-collapse";
 import { UiState } from "../core/ui-state";
 import { SpaceActions } from "../core/space-actions";
 import { REFRESH_MIN_MS, errorText, ghErrorOf, isGithubUrl, type GhError } from "./pulls";
+import { queuedRead } from "./queued-read";
 
 /** A milestone as `github_milestones` returns it (`Milestone` of `github_milestones.rs`). */
 export interface Milestone {
@@ -136,8 +137,13 @@ export class GithubMilestones {
   }
 
   async load(force = true): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued();
+  }
+
+  private readonly queued = queuedRead(this._loading, () => this.read());
+
+  private async read(): Promise<void> {
     this.last = Date.now();
     try {
       const result =
@@ -153,8 +159,6 @@ export class GithubMilestones {
       this._error.set(null);
     } catch (err) {
       this._error.set(String(err));
-    } finally {
-      this._loading.set(false);
     }
   }
 

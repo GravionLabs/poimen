@@ -19,10 +19,10 @@
   "src-tauri/src/poimen_server.rs": 1292,
   "src-tauri/src/settings.rs": 2100,
   "src-tauri/src/settings_transfer.rs": 1194,
-  "src/app/app.ts": 944,
+  "src/app/app.ts": 943,
   "src/app/core/snapshot.spec.ts": 1012,
   "src/app/core/snapshot.ts": 939,
   "src/app/deliver/deliver-view.spec.ts": 871,
-  "src/app/github/issues.ts": 853,
+  "src/app/github/issues.ts": 810,
   "src/app/terminal-view/terminal-view.spec.ts": 1258
 }
