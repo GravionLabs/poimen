@@ -133,11 +133,11 @@ export class IssueDetailPane {
   }
 
   protected setTitle(value: string): void {
-    this.issues.titleDraft.set(value);
+    this.issues.typeTitle(value);
   }
 
   protected setBody(value: string): void {
-    this.issues.bodyDraft.set(value);
+    this.issues.typeBody(value);
   }
 
   protected stateLabel(state: string): string {

@@ -6,6 +6,7 @@ import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
+import { IssueDrafts } from "./issue-drafts";
 import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
@@ -443,7 +444,7 @@ export class GithubIssues {
     const key = issueKey(repo, number);
     this._selected.set({ repo, number });
     this._cursor.set(key);
-    this.resetEdit();
+    if (this._detailKey() !== key) this.leaveEdit();
     this.parentQuery.set(null);
     this._detailKey.set(key);
     this._detail.set(null);
@@ -466,7 +467,7 @@ export class GithubIssues {
   }
 
   closeDetail(): void {
-    this.resetEdit();
+    this.leaveEdit();
     this._detailKey.set(null);
     this._detail.set(null);
     this._detailError.set(null);
@@ -582,33 +583,27 @@ export class GithubIssues {
     return parentCandidates(all, d.number, d.parent?.number ?? null, q);
   }
 
+  /** A draft stays with its issue until it is saved or cancelled. */
+  private readonly drafts = new IssueDrafts();
+  private readonly draft = computed(() => this.drafts.get(this._detailKey()));
   /** The title being edited, null while it is not. */
-  readonly titleDraft = signal<string | null>(null);
+  readonly titleDraft = computed(() => this.draft().title);
   /** The description being edited, null while it is not; `previewing` shows it rendered. */
-  readonly bodyDraft = signal<string | null>(null);
+  readonly bodyDraft = computed(() => this.draft().body);
   readonly previewing = signal(false);
-  /** The body the draft started from; a save is checked against it, even after a reload. */
-  private bodyBase = "";
   /** The body on GitHub when it changed since the pane loaded it (Overwrite or Reload). */
-  readonly conflict = signal<string | null>(null);
+  readonly conflict = computed(() => this.draft().conflict);
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
   /** Whether a title or description edit differs from what it started from. */
   hasDraft(): boolean {
-    const title = this.titleDraft();
-    const body = this.bodyDraft();
-    return (
-      (title !== null && title !== this._detail()?.title) ||
-      (body !== null && body !== this.bodyBase)
-    );
+    return this.drafts.changed(this._detailKey());
   }
 
-  private resetEdit(): void {
-    this.titleDraft.set(null);
-    this.bodyDraft.set(null);
+  private leaveEdit(): void {
+    this.drafts.leave(this._detailKey());
     this.previewing.set(false);
-    this.conflict.set(null);
     this.labelOptions.set([]);
     this.milestoneOptions.set([]);
   }
@@ -633,40 +628,49 @@ export class GithubIssues {
 
   startTitle(): void {
     const d = this._detail();
-    if (d && canEditIssue(d)) this.titleDraft.set(d.title);
+    if (d && canEditIssue(d)) {
+      this.drafts.patch(this._detailKey(), { title: d.title, titleBase: d.title });
+    }
+  }
+
+  typeTitle(title: string): void {
+    this.drafts.patch(this._detailKey(), { title });
   }
 
   cancelTitle(): void {
-    this.titleDraft.set(null);
+    this.drafts.cancelTitle(this._detailKey());
   }
 
   /** Writes the title; a blank or unchanged one is not sent. */
   async saveTitle(): Promise<boolean> {
     const d = this._detail();
-    const title = this.titleDraft()?.trim();
-    if (!d || !canEditIssue(d) || title === undefined) return false;
+    const key = this._detailKey();
+    const draft = this.titleDraft();
+    if (!d || key === null || !canEditIssue(d) || draft === null) return false;
+    const title = draft.trim();
     if (title === "" || title === d.title) {
-      this.titleDraft.set(null);
+      this.cancelTitle();
       return false;
     }
     const done = await this.write("Edit", (root) => this.edit(root, d, { title }));
-    if (done) this.titleDraft.set(null);
+    if (done) this.drafts.titleSaved(key, draft);
     return done;
   }
 
   startBody(): void {
     const d = this._detail();
     if (!d || !canEditIssue(d)) return;
-    this.conflict.set(null);
     this.previewing.set(false);
-    this.bodyBase = d.body;
-    this.bodyDraft.set(d.body);
+    this.drafts.patch(this._detailKey(), { body: d.body, bodyBase: d.body, conflict: null });
+  }
+
+  typeBody(body: string): void {
+    this.drafts.patch(this._detailKey(), { body });
   }
 
   cancelBody(): void {
-    this.bodyDraft.set(null);
+    this.drafts.cancelBody(this._detailKey());
     this.previewing.set(false);
-    this.conflict.set(null);
   }
 
   /**
@@ -676,12 +680,13 @@ export class GithubIssues {
    */
   async saveBody(overwrite = false): Promise<boolean> {
     const d = this._detail();
-    const body = this.bodyDraft();
-    if (!d || !canEditIssue(d) || body === null) return false;
+    const key = this._detailKey();
+    const { body, bodyBase } = this.draft();
+    if (!d || key === null || !canEditIssue(d) || body === null) return false;
     const done = await this.write("Edit", (root) =>
-      this.edit(root, d, { body, expectedBody: this.bodyBase, overwrite }),
+      this.edit(root, d, { body, expectedBody: bodyBase, overwrite }),
     );
-    if (done) this.cancelBody();
+    if (done) this.drafts.bodySaved(key, body);
     return done;
   }
 
@@ -718,11 +723,12 @@ export class GithubIssues {
   }
 
   private async edit(root: string, d: IssueDetail, change: IssueEdit): Promise<boolean> {
+    const key = this._detailKey();
     const out = await this.bridge.invoke<
       { status: "saved" } | { status: "conflict"; current: string }
     >("github_issue_edit", { root, number: d.number, edit: change });
     if (out.status === "conflict") {
-      this.conflict.set(out.current);
+      this.drafts.patch(key, { conflict: out.current });
       return false;
     }
     return true;
@@ -753,14 +759,7 @@ export class GithubIssues {
       this._busy.set(false);
     }
     await this.load(true);
-    if (this._detailKey() === key) {
-      const draft = { title: this.titleDraft(), body: this.bodyDraft() };
-      const reload = this.openDetail(repo, number);
-      // Before the answer arrives: `openDetail` drops the drafts, and Escape must still see them.
-      this.titleDraft.set(draft.title);
-      this.bodyDraft.set(draft.body);
-      await reload;
-    }
+    if (this._detailKey() === key) await this.openDetail(repo, number);
     return true;
   }
 
