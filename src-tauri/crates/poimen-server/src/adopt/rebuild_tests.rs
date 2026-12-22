@@ -44,6 +44,23 @@ fn a_log_without_a_checkpoint_replays_from_its_start() {
 }
 
 #[test]
+fn a_logged_resize_to_one_column_is_replayed() {
+    let dir = temp("one-column");
+    let h = history(&dir);
+    h.output_at("t", "😀😀😀".as_bytes(), 1);
+    h.resize("t", 1, 5);
+    h.output_at("t", "😀".as_bytes(), 2);
+    h.flush();
+    let path = dir.join("history").join("t");
+    let (seq, size) = crate::test_dir::within_deadline(move || {
+        let r = rebuild(&path, (20, 5), 100).unwrap();
+        (r.seq, r.emulator.size())
+    });
+    assert_eq!(seq, 2);
+    assert_eq!(size, (2, 5));
+}
+
+#[test]
 fn the_newest_checkpoint_is_the_start_and_the_records_after_it_are_replayed() {
     let dir = temp("newest");
     let h = history(&dir);

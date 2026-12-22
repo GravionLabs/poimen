@@ -14,6 +14,7 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color as AColor, NamedColor, Processor, Rgb, StdSyncHandler};
+use poimen_core::grid_size::MIN_COLS;
 use poimen_core::schemes::Scheme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -205,7 +206,7 @@ impl Grid {
         let term = Term::new(
             config,
             &Size {
-                cols: usize::from(cols.max(1)),
+                cols: usize::from(cols.max(MIN_COLS)),
                 rows: usize::from(rows.max(1)),
             },
             listener.clone(),
@@ -230,10 +231,11 @@ impl Grid {
     }
 
     pub fn resize(&mut self, cols: u16, rows: u16) {
-        if self.size() != (cols.max(1), rows.max(1)) {
+        let (cols, rows) = (cols.max(MIN_COLS), rows.max(1));
+        if self.size() != (cols, rows) {
             self.term.resize(Size {
-                cols: usize::from(cols.max(1)),
-                rows: usize::from(rows.max(1)),
+                cols: usize::from(cols),
+                rows: usize::from(rows),
             });
         }
     }
@@ -393,6 +395,41 @@ mod tests {
                     .to_owned()
             })
             .collect()
+    }
+
+    /// Runs `work` on a thread of its own: a hang fails the test instead of never ending.
+    fn within_deadline<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(work()));
+        rx.recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the work hangs or panicked")
+    }
+
+    #[test]
+    fn a_resize_to_one_column_with_a_wide_character_returns() {
+        let size = within_deadline(|| {
+            let mut g = Grid::new(10, 3);
+            g.feed("😀😀😀".as_bytes());
+            g.resize(1, 3);
+            // The same size again is no change, so nothing reflows.
+            g.resize(1, 3);
+            g.feed("😀".as_bytes());
+            g.size()
+        });
+        assert_eq!(size, (2, 3));
+    }
+
+    #[test]
+    fn a_wide_character_printed_on_a_one_column_grid_is_drawn() {
+        let drawn = within_deadline(|| {
+            let mut g = Grid::new(1, 2);
+            g.feed("😀".as_bytes());
+            let area = Rect::new(0, 0, 2, 2);
+            let mut buf = Buffer::empty(area);
+            g.render(area, &mut buf, &Palette::default());
+            text(&buf)
+        });
+        assert_eq!(drawn, ["😀", ""]);
     }
 
     #[test]
