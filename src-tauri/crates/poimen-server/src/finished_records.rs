@@ -60,10 +60,14 @@ pub(super) struct State {
     pub(super) asked: HashMap<String, (u64, Result<(), String>)>,
 }
 
-/// The records, kept in `worker-worktrees.json` beside `server.json`. Locked after `inner`.
+/// The records, kept in `worker-worktrees.json` beside `server.json`.
 pub(crate) struct Finished {
     pub(super) file: PathBuf,
+    /// Locked after `inner`. Every agent status waits for it with `inner` held, and so does the
+    /// input to every terminal: no process runs while it is held.
     pub(super) state: Mutex<State>,
+    /// One start of a worker at a time, held while git runs; locked before `state`.
+    pub(super) starting: Mutex<()>,
     /// One sweep at a time.
     pub(super) sweeping: Mutex<()>,
 }
@@ -88,6 +92,7 @@ impl Finished {
                 records,
                 ..State::default()
             }),
+            starting: Mutex::new(()),
             sweeping: Mutex::new(()),
         }
     }
