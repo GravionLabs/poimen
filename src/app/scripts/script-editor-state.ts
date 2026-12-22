@@ -60,6 +60,11 @@ export class ScriptEditorState {
   /** Counts the writes, so the list is read again. */
   readonly written = signal(0);
 
+  /** The scripts with unsaved changes; `UnsavedChanges` asks about them. */
+  readonly dirtyPaths = computed(() =>
+    [...this.drafts().values()].filter(isDirty).map((draft) => draft.path),
+  );
+
   unsaved(path: string): boolean {
     const draft = this.drafts().get(path);
     return draft !== undefined && isDirty(draft);
@@ -88,6 +93,16 @@ export class ScriptEditorState {
     }
   }
 
+  /** Shows the draft of `path`, for one that could not be saved. */
+  reveal(path: string): void {
+    if (this.drafts().has(path)) this.show(path);
+  }
+
+  /** The changes of `path` are given up. */
+  discard(path: string): void {
+    this.drop(path);
+  }
+
   /** Back to the list; a draft with changes is kept. */
   close(): void {
     this.error.set(null);
@@ -99,9 +114,9 @@ export class ScriptEditorState {
     if (draft) this.put({ ...draft, text: change(draft.text) });
   }
 
-  /** Reads the open file and notes a change made outside the editor. */
-  async check(): Promise<void> {
-    const draft = this.current();
+  /** Reads the file (default: the open one) and notes a change made outside the editor. */
+  async check(path = this.openPath()): Promise<void> {
+    const draft = this.drafts().get(path ?? "");
     if (!draft) return;
     try {
       const { text: disk } = await this.read(draft);
@@ -117,8 +132,9 @@ export class ScriptEditorState {
     }
   }
 
-  async save(): Promise<void> {
-    const draft = this.current();
+  /** Writes the draft of `path` (default: the open one); it stays unsaved when that fails. */
+  async save(path = this.openPath()): Promise<void> {
+    const draft = this.drafts().get(path ?? "");
     if (!draft || draft.conflict) return;
     const content = onDisk(draft);
     await this.run(async () => {
@@ -140,7 +156,7 @@ export class ScriptEditorState {
       } else {
         this.put({ ...now, conflict: { disk: result.disk } });
       }
-    });
+    }, draft.path);
   }
 
   /** Takes the file as it is on disk; a removed file closes the editor. */
@@ -215,7 +231,7 @@ export class ScriptEditorState {
     return this.bridge.invoke<ScriptFile>("scripts_read", { dir, place, file });
   }
 
-  private async run(work: () => Promise<void>): Promise<void> {
+  private async run(work: () => Promise<void>, path?: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
@@ -224,7 +240,7 @@ export class ScriptEditorState {
     } catch (e) {
       this.error.set(message(e));
       // A failure may come after the write.
-      await this.check();
+      await this.check(path);
       this.written.update((n) => n + 1);
     } finally {
       this.busy.set(false);

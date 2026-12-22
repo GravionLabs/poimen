@@ -6,13 +6,14 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { choose, optionLabels, shown } from "../../testing/select";
-import { EditorTabs } from "../core/editor-tabs";
+import { EditorTabs, SCRIPTS_TAB } from "../core/editor-tabs";
 import { Machines } from "../core/machines";
 import type { FieldError, ScriptList, ScriptRow } from "../core/scripts";
 import type { Space, Terminal } from "../core/snapshot";
 import { SpacesStore } from "../core/spaces-store";
 import { tauri } from "../core/tauri.mock";
 import { UI_STORAGE } from "../core/ui-state";
+import { UnsavedChanges } from "../core/unsaved-changes";
 import { expectFocusInside, press } from "../ui/dialog-shell/dialog-contract";
 import { ScriptEditor } from "./script-editor";
 import { ScriptsView } from "./scripts-view";
@@ -441,6 +442,65 @@ describe("the script editor", () => {
     ]);
     expect(view.$("app-script-editor")).toBeNull();
     expect(view.el().querySelectorAll("[data-testid=script]")).toHaveLength(0);
+  });
+});
+
+describe("unsaved scripts", () => {
+  /** A script edited but not saved, with the app's question wired up. */
+  async function edited() {
+    const view = await render();
+    const unsaved = TestBed.inject(UnsavedChanges);
+    const tabs = TestBed.inject(EditorTabs);
+    await view.open("a");
+    await view.type("[name=description]", "Mine");
+    return { view, unsaved, tabs };
+  }
+
+  it("asks on quit and saves before the app quits", async () => {
+    const { view, unsaved } = await edited();
+    expect(tauri.calls("set_unsaved").at(-1)).toEqual({ unsaved: true });
+    tauri.emit("close-requested", undefined);
+    await view.show();
+    expect(unsaved.question()?.paths).toEqual([path("a.md")]);
+    expect(tauri.calls("app_quit")).toEqual([]);
+    unsaved.question()!.answer("save");
+    await view.show();
+    expect(files.get("a.md")).toContain("description: Mine");
+    expect(tauri.calls("app_quit")).toHaveLength(1);
+  });
+
+  it("keeps the app open and shows the script when the save finds a change on disk", async () => {
+    const { view, unsaved, tabs } = await edited();
+    const theirs = A.replace("Does a", "Theirs");
+    files.set("a.md", theirs);
+    await view.click("[data-testid=back]");
+    tabs.openSettings();
+    tauri.emit("close-requested", undefined);
+    await view.show();
+    unsaved.question()!.answer("save");
+    await view.show();
+    expect(files.get("a.md")).toBe(theirs);
+    expect(tauri.calls("app_quit")).toEqual([]);
+    expect(tabs.activeId()).toBe(SCRIPTS_TAB);
+    expect(view.$("[data-testid=conflict]")).not.toBeNull();
+    expect(view.value("description")).toBe("Mine");
+  });
+
+  it("asks before the Scripts tab closes; Cancel keeps it, Discard drops the changes", async () => {
+    const { view, unsaved, tabs } = await edited();
+    tabs.close(SCRIPTS_TAB);
+    expect(unsaved.question()?.paths).toEqual([path("a.md")]);
+    unsaved.question()!.answer("cancel");
+    await view.show();
+    expect(tabs.openIds().has(SCRIPTS_TAB)).toBe(true);
+    expect(view.value("description")).toBe("Mine");
+
+    tabs.close(SCRIPTS_TAB);
+    unsaved.question()!.answer("discard");
+    await view.show();
+    expect(tabs.openIds().has(SCRIPTS_TAB)).toBe(false);
+    expect(tauri.calls("set_unsaved").at(-1)).toEqual({ unsaved: false });
+    expect(tauri.calls("scripts_save")).toEqual([]);
   });
 });
 
