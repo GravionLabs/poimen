@@ -454,8 +454,8 @@ impl Shared {
     fn remove_worktree(&self, id: &str, path: &Path, removable: &Removable, now_ms: u64) {
         {
             // Judged again under the lock the terminals are closed with: an agent may have got
-            // new work meanwhile.
-            let mut inner = lock(&self.inner);
+            // new work meanwhile, and a terminal that starts now may work in the worktree.
+            let mut inner = self.lock_after_starts(|_| true);
             match self.judge(&inner, id, now_ms) {
                 Some((Verdict::Free, record)) => close_workers(self, &mut inner, &record),
                 _ => return,

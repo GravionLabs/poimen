@@ -202,7 +202,8 @@ fn host_gone(name: &str, reports: &[(AgentStatus, Option<&str>)]) -> (Env, Strin
     (env, id)
 }
 
-/// A host for the second server: reports its start line, shows a prompt and reports every input.
+/// A host for the second server: reports its start line, shows a prompt and reports every input
+/// and the kill.
 fn shell_host() -> (PtyHost, Receiver<String>) {
     fake(|listener, start, tx| {
         let _ = tx.send(format!(
@@ -211,6 +212,16 @@ fn shell_host() -> (PtyHost, Receiver<String>) {
             start.spawn.cwd
         ));
         let mut peer = Peer::accept(&listener, &start.endpoint);
+        // `kill` comes on a connection of its own.
+        let killed = tx.clone();
+        thread::spawn(move || {
+            let mut killer = Peer::accept(&listener, &start.endpoint);
+            while let Some(message) = killer.read() {
+                if message == ClientMessage::Kill {
+                    let _ = killed.send("killed".to_owned());
+                }
+            }
+        });
         while let Some(message) = peer.read() {
             match message {
                 ClientMessage::Attach { .. } => peer.output(1, "$ "),
@@ -358,4 +369,64 @@ fn a_sandboxed_terminal_is_never_started_again() {
         // The next restart still knows.
         assert_eq!(env.state()["terminals"][0]["sandboxed"], true);
     }
+}
+
+/// [`shell_host`] whose start waits for a message on the returned sender after it said so.
+fn slow_shell_host() -> (PtyHost, Receiver<String>, Sender<()>) {
+    let (PtyHost::Launch(launch), rx) = shell_host() else {
+        unreachable!("shell_host is a function");
+    };
+    let (go, wait) = mpsc::channel();
+    let (starting, started) = mpsc::channel();
+    let wait = Mutex::new(wait);
+    let host = PtyHost::launch(move |start: &HostStart| {
+        let _ = starting.send("starting".to_owned());
+        let _ = wait.lock().unwrap().recv_timeout(WAIT);
+        launch(start)
+    });
+    // One receiver: what the start says, then what the shell says.
+    let (tx, both) = mpsc::channel();
+    let also = tx.clone();
+    thread::spawn(move || started.iter().try_for_each(|m| tx.send(m)));
+    thread::spawn(move || rx.iter().try_for_each(|m| also.send(m)));
+    (host, both, go)
+}
+
+#[test]
+fn a_second_attach_while_the_shell_starts_waits_for_it_and_starts_no_other() {
+    let (env, id) = host_gone("two", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (host, rx, go) = slow_shell_host();
+    let (b, _) = start(&env.dir, &env.config(2, host));
+    let attach = || {
+        let (b, id) = (Client::new(b.socket()), id.clone());
+        thread::spawn(move || b.attach(&id, AttachMode::Control, true).unwrap())
+    };
+    let first = attach();
+    assert_eq!(said(&rx), "starting");
+    // The server answers others meanwhile.
+    assert_eq!(b.list_terminals(None).unwrap().len(), 1);
+    let second = attach();
+    go.send(()).unwrap();
+    assert!(!first.join().unwrap().info.read_only);
+    assert!(!second.join().unwrap().info.read_only);
+    assert!(said(&rx).starts_with("start fake-shell -l"));
+    assert_eq!(said(&rx), "input claude --resume sess-1\r");
+}
+
+#[test]
+fn an_ended_terminal_closed_while_its_shell_starts_leaves_no_host() {
+    let (env, id) = host_gone("closed", &[(AgentStatus::Done, Some("sess-1"))]);
+    let (host, rx, go) = slow_shell_host();
+    let (b, _) = start(&env.dir, &env.config(2, host));
+    let attached = {
+        let (b, id) = (Client::new(b.socket()), id.clone());
+        thread::spawn(move || b.attach(&id, AttachMode::Control, false).map(|_| ()))
+    };
+    assert_eq!(said(&rx), "starting");
+    b.close_terminal(&id).unwrap();
+    go.send(()).unwrap();
+    assert!(attached.join().unwrap().is_err());
+    assert!(b.list_terminals(None).unwrap().is_empty());
+    assert!(said(&rx).starts_with("start fake-shell -l"));
+    assert_eq!(said(&rx), "killed");
 }

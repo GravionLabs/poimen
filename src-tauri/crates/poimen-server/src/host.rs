@@ -1,7 +1,7 @@
 //! The server as a client of `poimen-pty-host` (ADR 0009, `docs/protocol.md`, "Host protocol").
 //!
-//! Every terminal runs in a host of its own: [`start`] launches it with the [`HostStart`] line,
-//! connects to its endpoint and attaches. A reader thread takes the output records strictly by
+//! Every terminal runs in a host of its own: [`connect`] launches it with the [`HostStart`] line,
+//! connects to its endpoint and attaches, [`Connected::follow`] reads it. A reader thread takes the output records strictly by
 //! `seq` (a record at or below the last one read is dropped, so none is fed twice) and hands them
 //! to [`pty::coalesce`], which feeds the terminal's stream. A connection the host dropped (the
 //! server read too slowly) is attached again after the last `seq` read. `exit`, or a host that
@@ -101,9 +101,12 @@ pub fn host_beside(exe: &Path, windows: bool, channel: Channel) -> PathBuf {
     }
 }
 
+mod connect;
 mod launch;
 mod scope;
 mod start_line;
+pub(crate) use connect::{Connected, connect};
+use connect::{Hello, attach, hello_within};
 use launch::{launch, prepare_endpoint};
 #[cfg(test)]
 use start_line::default_lc_ctype;
@@ -270,47 +273,6 @@ impl Drop for Handle {
     }
 }
 
-/// Starts the host of a terminal and reads it: `on_output` gets the output in order (`live`
-/// false for a replay, see [`Chunk::Replay`]), `on_exit` the exit code (`None`: unknown, or the
-/// host is gone) once all output before it was handed on. `Err` with a message for
-/// `terminal.create` when the host cannot be started or reached.
-pub(crate) fn start(
-    host: &PtyHost,
-    spec: &Spec<'_>,
-    on_output: impl FnMut(&[u8], bool, u64) + Send + 'static,
-    on_exit: impl FnOnce(Option<u32>) + Send + 'static,
-) -> Result<Handle, String> {
-    let endpoint = endpoint_for(spec.socket, spec.terminal_id);
-    prepare_endpoint(&endpoint)?;
-    let start = start_line(spec, endpoint.clone());
-    // The host's stderr: `hosts/<id>.log`, kept when the host vanishes (see `Reader::run`).
-    let host_log = crate::log::open(&crate::log::host_path(&endpoint));
-    let process = launch(host, spec, &start, host_log)?;
-    let attached = attach(&endpoint, 0);
-    if let Some(mut child) = process {
-        if attached.is_err() {
-            let _ = child.kill();
-        }
-        // Reaped when it ends; the host outlives a connection, never its own child.
-        thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
-    let (conn, lines, version, child_pid) =
-        attached.map_err(|e| format!("could not reach the host: {e}"))?;
-    let source = Source {
-        endpoint,
-        log: spec.log.to_path_buf(),
-        conn,
-        lines,
-        replay_until: 0,
-        read_from: 0,
-        version,
-        child_pid,
-    };
-    Ok(follow(source, on_output, on_exit))
-}
-
 /// A host that already ran when the server started, connected and attached from the start of
 /// its ring ([`reach`]), ready to [`adopt`].
 pub(crate) struct Reached {
@@ -332,19 +294,14 @@ pub(crate) struct Reached {
 /// server read from it: a host behind it is another one. `Err` with the reason when the host does
 /// not answer.
 pub(crate) fn reach(endpoint: &Path, min_seq: u64, timeout: Duration) -> Result<Reached, String> {
-    let (tx, rx) = mpsc::channel();
-    let target = endpoint.to_path_buf();
-    // On a thread: a host that accepts but never answers (and a pipe has no read timeout) must
-    // not hold up the start of the server.
-    thread::spawn(move || {
-        let _ = tx.send(hello_of(&target));
-    });
-    let (conn, lines, seq, size, version, child_pid) = match rx.recv_timeout(timeout) {
-        Ok(result) => result.map_err(|e| e.to_string())?,
-        Err(_) => {
-            return Err(format!("no hello within {} ms", timeout.as_millis()));
-        }
-    };
+    let Hello {
+        conn,
+        lines,
+        seq,
+        size,
+        version,
+        child_pid,
+    } = hello_within(endpoint, timeout).map_err(|e| e.to_string())?;
     if seq < min_seq {
         return Err(format!(
             "the host is at seq {seq}, behind the {min_seq} read from it before (another host)"
@@ -376,30 +333,10 @@ impl Reached {
     }
 }
 
-type HelloOf = io::Result<(Conn, BufReader<Conn>, u64, Size, String, Option<u32>)>;
-
-/// Connects and reads the `hello` line.
-fn hello_of(endpoint: &Path) -> HelloOf {
-    let conn = Conn::connect(endpoint)?;
-    let mut lines = BufReader::new(conn.clone());
-    let mut line = String::new();
-    lines.read_line(&mut line)?;
-    match poimen_protocol::host::parse_host_line(&line) {
-        Ok(HostMessage::Hello {
-            seq,
-            size,
-            version,
-            child_pid,
-            ..
-        }) => Ok((conn, lines, seq, size, version, child_pid)),
-        _ => Err(io::Error::other(format!("no hello: {:?}", line.trim_end()))),
-    }
-}
-
-/// Reads a [`reach`]ed host as [`start`] reads a new one; the records up to its `hello` go to
-/// `on_output` as a replay (`live` false), so their queries are not answered a second time.
-/// The records up to `read_from` are not read again: the grid has them already (a rebuild from
-/// the history log, #1194); with `0` the whole ring is read.
+/// Reads a [`reach`]ed host as [`Connected::follow`] reads a new one; the records up to its
+/// `hello` go to `on_output` as a replay (`live` false), so their queries are not answered a
+/// second time. The records up to `read_from` are not read again: the grid has them already (a
+/// rebuild from the history log, #1194); with `0` the whole ring is read.
 pub(crate) fn adopt(
     reached: Reached,
     log: &Path,
@@ -526,38 +463,6 @@ pub(crate) fn gap_marker(from: u64, to: u64, after_output: bool) -> Vec<u8> {
         .into_bytes()
 }
 
-/// Connects to the host, reads its `hello` and attaches after record `since`.
-fn attach(endpoint: &Path, since: u64) -> io::Result<(Conn, BufReader<Conn>, String, Option<u32>)> {
-    let conn = Conn::connect(endpoint)?;
-    let mut lines = BufReader::new(conn.clone());
-    let mut line = String::new();
-    lines.read_line(&mut line)?;
-    let (version, child_pid) = match poimen_protocol::host::parse_host_line(&line) {
-        // A host behind `since` is another one than the one read so far.
-        Ok(HostMessage::Hello {
-            seq,
-            version,
-            child_pid,
-            ..
-        }) if seq >= since => (version, child_pid),
-        Ok(HostMessage::Hello { seq, .. }) => {
-            return Err(io::Error::other(format!(
-                "the host at {} is at seq {seq}, behind {since}",
-                endpoint.display()
-            )));
-        }
-        _ => {
-            return Err(io::Error::other(format!(
-                "no hello from the host at {}: {:?}",
-                endpoint.display(),
-                line.trim_end()
-            )));
-        }
-    };
-    (&conn).write_all(&to_line(&ClientMessage::Attach { since }))?;
-    Ok((conn, lines, version, child_pid))
-}
-
 /// How a connection to a host ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Ended {
@@ -612,10 +517,11 @@ impl Reader {
                 feed.vanished("the host does not answer any more");
                 break None;
             }
-            match attach(&feed.endpoint, feed.read.load(Ordering::SeqCst)) {
-                Ok((conn, next, ..)) => {
-                    self.conn.replace(conn);
-                    lines = next;
+            let since = feed.read.load(Ordering::SeqCst);
+            match attach(&feed.endpoint, since, START_TIMEOUT) {
+                Ok(hello) => {
+                    self.conn.replace(hello.conn);
+                    lines = hello.lines;
                     // A close while attaching: this connection may have replaced the one `kill`
                     // went on before the host read it.
                     if self.closing.load(Ordering::SeqCst) {
@@ -623,6 +529,8 @@ impl Reader {
                         break None;
                     }
                 }
+                // A busy host is not a gone one: tried again, as an idle reconnect.
+                Err(e) if e.kind() == io::ErrorKind::TimedOut => {}
                 Err(e) => {
                     feed.vanished(&format!("could not attach again: {e}"));
                     break None;

@@ -10,11 +10,9 @@ use poimen_protocol::{
     SpaceCreateResult, SpaceCreated, SpaceRename, SpaceRepo, SpaceSetStatus, is_lane_id,
 };
 
+use crate::space_build::{build_tabs, fill_space, open_space};
 use crate::typing::type_commands;
-use crate::{
-    ApiResult, Inner, Shared, build_space, build_tabs, close_entry, create, lock, not_found,
-    require_name,
-};
+use crate::{ApiResult, Inner, Shared, close_entry, create, lock, not_found, require_name};
 
 /// `space.create`: an empty space (`layout: false`), or the space with the resolved layout built
 /// in it, or the trust question with nothing created (see `create.rs`).
@@ -63,7 +61,8 @@ pub(crate) fn space_create(shared: &Arc<Shared>, p: SpaceCreate) -> ApiResult {
         repos: p.repos,
         ..build
     };
-    let (mut created, typing) = build_space(shared, name, build)?;
+    let space_id = open_space(shared, name, &build);
+    let (mut created, typing) = fill_space(shared, &space_id, build)?;
     type_commands(typing, &mut created);
     Ok(json!(SpaceCreateResult::Created(created)))
 }
@@ -105,12 +104,9 @@ pub(crate) fn space_apply_layout(shared: &Arc<Shared>, p: SpaceApplyLayout) -> A
         ..build
     };
     let (mut applied, typing) = {
-        let mut inner = lock(&shared.inner);
-        // The space may have gone between the lookup and the build.
-        inner.layout.space(&p.space_id)?;
-        let built = build_tabs(shared, &mut inner, &p.space_id, build);
+        let built = build_tabs(shared, &p.space_id, build)?;
+        let inner = lock(&shared.inner);
         shared.persist(&inner);
-        let built = built?;
         let space = inner.layout.space(&p.space_id)?.clone();
         (
             SpaceCreated {

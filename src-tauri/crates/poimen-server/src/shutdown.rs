@@ -35,9 +35,10 @@ pub(crate) fn server_shutdown(shared: &Arc<Shared>, p: ServerShutdown) -> ApiRes
                 }
             ),
         );
+        lock(&shared.inner).schedules.halt();
         {
-            let mut inner = lock(&shared.inner);
-            inner.schedules.halt();
+            // A host that starts right now is ended or kept like the others.
+            let mut inner = shared.lock_after_starts(|_| true);
             if p.keep_terminals {
                 // The list with the last `seq` read from every host, then no write any more: a
                 // host this server lets go is never reported as an exit here.
