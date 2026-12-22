@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::project;
-use crate::worktree::{canonical, git, git_ok, is_protected, listed_path, parse_worktrees};
+use crate::worktree::{
+    canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
+};
 
 /// The file in a worktree's own git directory that says poimen created it. Removing the worktree
 /// removes it, so another worktree later made at the same path does not carry it.
@@ -307,12 +309,12 @@ pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), Str
     }
 }
 
-/// `git worktree remove` (never forced), then the local branch, only while it is still at the
+/// [`remove_worktree`], then the local branch, only while it is still at the
 /// commit that was checked. The error is why the worktree stays; a branch that could not be
 /// deleted is the `Ok` note.
 pub fn remove(path: &Path, removable: &Removable) -> Result<Option<String>, String> {
     let root = &removable.root;
-    git(root, &["worktree", "remove", &path.to_string_lossy()])?;
+    remove_worktree(root, &path.to_string_lossy())?;
     let Some((branch, sha)) = &removable.branch else {
         return Ok(None);
     };

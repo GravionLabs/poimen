@@ -32,12 +32,15 @@ async function mount(outcome: PromptOutcome) {
       template: readFileSync("src/app/prompt-bar/prompt-bar.html", "utf8"),
     },
   });
-  const fixture = TestBed.createComponent(PromptBar);
-  // JIT without the Angular compiler transform cannot resolve signal inputs.
-  Object.assign(fixture.componentInstance, { pane: signal(pane) });
-  fixture.detectChanges();
-  const el: HTMLElement = fixture.nativeElement;
-  const input = el.querySelector("input")!;
+  const create = () => {
+    const fixture = TestBed.createComponent(PromptBar);
+    // JIT without the Angular compiler transform cannot resolve signal inputs.
+    Object.assign(fixture.componentInstance, { pane: signal(pane) });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    return { fixture, el, input: el.querySelector("input")! };
+  };
+  const { fixture, el, input } = create();
   const submit = async (text: string) => {
     input.value = text;
     input.dispatchEvent(new Event("input"));
@@ -52,7 +55,7 @@ async function mount(outcome: PromptOutcome) {
     fixture.detectChanges();
     await fixture.whenStable();
   };
-  return { send, draft, el, input, submit, type, fixture };
+  return { send, draft, el, input, submit, type, fixture, create };
 }
 
 describe("PromptBar", () => {
@@ -119,19 +122,27 @@ describe("PromptBar", () => {
     expect(draft.mock.calls).toEqual([["w1:p2", true]]);
   });
 
-  it("clears the draft when the view closes", async () => {
-    const { draft, type, fixture } = await mount({ kind: "stalled" });
+  it("restores the text and keeps the draft when the bar is destroyed and created again", async () => {
+    const { draft, type, fixture, create } = await mount({ kind: "stalled" });
     await type("later");
     fixture.destroy();
-    expect(draft.mock.calls).toEqual([
-      ["w1:p2", true],
-      ["w1:p2", false],
-    ]);
+    expect(create().input.value).toBe("later");
+    expect(draft.mock.calls).toEqual([["w1:p2", true]]);
   });
 
-  it("tells nothing on close when it holds no text", async () => {
-    const { draft, fixture } = await mount({ kind: "stalled" });
+  it("keeps a bar made during a send from sending again, and empties it after", async () => {
+    const { send, type, el, fixture, create } = await mount({ kind: "stalled" });
+    let answer!: (outcome: PromptOutcome) => void;
+    send.mockImplementation(() => new Promise<PromptOutcome>((resolve) => (answer = resolve)));
+    await type("go");
+    el.querySelector("form")!.dispatchEvent(new Event("submit"));
     fixture.destroy();
-    expect(draft).not.toHaveBeenCalled();
+    const next = create();
+    expect(next.input.disabled).toBe(true);
+    answer({ kind: "started", status: "working" });
+    await next.fixture.whenStable();
+    next.fixture.detectChanges();
+    expect(next.input.value).toBe("");
+    expect(next.input.disabled).toBe(false);
   });
 });

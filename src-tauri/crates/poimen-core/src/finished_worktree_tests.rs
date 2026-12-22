@@ -255,6 +255,17 @@ fn uncommitted_and_untracked_changes_keep_it() {
 }
 
 #[test]
+fn a_file_made_after_the_check_is_not_removed_when_the_git_config_hides_it() {
+    let f = Fixture::new();
+    run(&f.repo, &["config", "status.showUntrackedFiles", "no"]);
+    let removable = check_local(&f.check(None)).unwrap();
+    std::fs::write(f.wt.join("new.txt"), "n").unwrap();
+    let why = remove(&f.wt, &removable).unwrap_err();
+    assert!(why.contains("untracked"), "{why}");
+    assert!(f.wt.join("new.txt").exists());
+}
+
+#[test]
 fn a_commit_that_was_not_pushed_keeps_it_also_after_the_remote_deleted_the_branch() {
     let f = Fixture::new();
     let sha = f.pushed();

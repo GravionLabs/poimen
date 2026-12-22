@@ -13,6 +13,8 @@ Read before you touch the app shell, the split tab, the tab strip or the order o
   A hidden view still holds its controller until it expires.
 - Other tab views are destroyed on a tab switch, with their component state.
   What a user typed or chose there belongs in a root service keyed by what it is about, in memory only.
+- The server holds a prompt draft per attached stream and drops it on detach.
+  A kept prompt text therefore guards its agent against hibernation only while a stream of the terminal is open; the app tells every new stream again.
 - The tab strip activates a tab on `pointerup`, so a drag never switches tabs.
   A keyboard click has `detail` 0.
   Tabs never move during a drag, only an insertion bar is drawn.
