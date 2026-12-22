@@ -57,3 +57,182 @@ fn what_a_terminal_sends_by_itself_is_not_typing() {
         assert!(is_typed(typed), "{typed:?}");
     }
 }
+
+/// Workers in a linked worktree of a real repository whose git can be made to hang.
+#[cfg(unix)]
+mod slow_git {
+    use std::fs::File;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use poimen_client::Client;
+    use poimen_protocol::{TerminalCreate, WorkerWorktree};
+    use serde_json::json;
+
+    use super::super::Record;
+    use crate::test_dir::server_dir::ServerDir;
+    use crate::test_dir::within_deadline;
+    use crate::{Config, PtyHost, Server, Shared, lock, now_millis};
+
+    struct Env {
+        client: Client,
+        shared: Arc<Shared>,
+        space: String,
+        worktree: PathBuf,
+        dir: ServerDir,
+    }
+
+    fn run(program: &str, dir: &Path, args: &[&str]) {
+        let status = poimen_core::gui_path::command(program)
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{program} {args:?}");
+    }
+
+    fn start(name: &str) -> Env {
+        let dir = ServerDir::new(&format!("fi-{name}-"));
+        let repo = dir.join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        run("git", &repo, &["init", "-q", "-b", "main"]);
+        let author = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "init"];
+        run("git", &repo, &[&author[..], &commit[..]].concat());
+        run("git", &repo, &["worktree", "add", "-q", "-b", "x", "../wt"]);
+        let config = Config {
+            socket: dir.join("run").join("server.sock"),
+            state_file: dir.join("state").join("server.json"),
+            history_dir: dir.join("state").join("history"),
+            scrollback: 1000,
+            home: None,
+            pty_host: PtyHost::launch(poimen_pty_host::spawn_in_thread),
+        };
+        let server = Server::bind(config.clone()).unwrap();
+        let shared = Arc::clone(&server.shared);
+        dir.serve(server);
+        let client = Client::new(&config.socket);
+        let space = client
+            .create_space("s", &repo.display().to_string())
+            .unwrap()
+            .id;
+        Env {
+            client,
+            shared,
+            space,
+            worktree: dir.join("wt"),
+            dir,
+        }
+    }
+
+    impl Env {
+        /// Starts `script` in a terminal, as a worker in the worktree with `created`.
+        fn terminal(&self, script: &str, created: Option<bool>) -> String {
+            self.client
+                .create_terminal(&TerminalCreate {
+                    space_id: self.space.clone(),
+                    command: Some(vec!["sh".into(), "-c".into(), script.into()]),
+                    worker_worktree: created.map(|created| WorkerWorktree {
+                        path: self.worktree.display().to_string(),
+                        created,
+                        new_space: false,
+                    }),
+                    ..Default::default()
+                })
+                .unwrap()
+                .id
+        }
+
+        /// From now on every git in the worktree, and only there, waits for its config, a pipe
+        /// nobody writes.
+        fn block_git(&self) -> PathBuf {
+            let pipe = self.dir.join("pipe");
+            run("mkfifo", &self.dir, &["pipe"]);
+            let include = pipe.display().to_string();
+            let per_worktree = ["config", "extensions.worktreeConfig", "true"];
+            run("git", &self.worktree, &per_worktree);
+            let args = ["config", "--worktree", "include.path", &include];
+            run("git", &self.worktree, &args);
+            pipe
+        }
+
+        /// Every git answers again, also one that waits now.
+        fn release_git(&self) {
+            let pipe = self.dir.join("pipe");
+            // Held for writing, so that a git just opening the pipe gets its end too.
+            let Ok(held) = File::options().read(true).write(true).open(&pipe) else {
+                return;
+            };
+            let empty = self.dir.join("empty");
+            let _ = File::create(&empty).and_then(|_| std::fs::rename(&empty, &pipe));
+            drop(held);
+        }
+
+        fn records(&self) -> Vec<Record> {
+            lock(&self.shared.finished.state).records.clone()
+        }
+    }
+
+    /// The server's own sweeper outlives the test: it must leave no git waiting and find no record
+    /// to log about, which would bring the removed directory back.
+    impl Drop for Env {
+        fn drop(&mut self) {
+            self.release_git();
+            let _swept = lock(&self.shared.finished.sweeping);
+            lock(&self.shared.finished.state).records.clear();
+        }
+    }
+
+    fn workers(record: &Record) -> Vec<&str> {
+        record.workers.iter().map(|w| w.terminal.as_str()).collect()
+    }
+
+    #[test]
+    fn input_to_another_terminal_arrives_while_git_blocks_for_a_new_worker() {
+        let env = start("input");
+        let got = env.dir.join("got");
+        let script = format!("read line; echo \"$line\" > '{}'; read more", got.display());
+        let other = env.terminal(&script, None);
+        let pipe = env.block_git();
+        thread::scope(|scope| {
+            let starting = scope.spawn(|| env.terminal("sleep 600", Some(true)));
+            // Opens once a git reads the pipe, which then waits for its end.
+            let at = pipe.clone();
+            let writer = within_deadline(move || File::options().write(true).open(at).unwrap());
+            let client = env.client.clone();
+            within_deadline(move || {
+                let report = json!({"terminal_id": other, "seq": 1, "status": "working"});
+                client.request("terminal.report_agent", report).unwrap();
+                client.input(&other, "hello\n").unwrap();
+                let end = Instant::now() + Duration::from_secs(20);
+                while std::fs::read_to_string(&got).unwrap_or_default() != "hello\n" {
+                    assert!(Instant::now() < end, "the input did not arrive");
+                    thread::yield_now();
+                }
+            });
+            assert!(!starting.is_finished(), "git did not block the start");
+            // Git answers again: the worktree gets its record.
+            env.release_git();
+            drop(writer);
+            let worker = starting.join().unwrap();
+            let records = env.records();
+            assert_eq!(records.len(), 1);
+            assert_eq!(records[0].branch.as_deref(), Some("x"));
+            assert_eq!(workers(&records[0]), [worker]);
+        });
+    }
+
+    #[test]
+    fn a_git_that_never_answers_ends_the_wait_and_keeps_the_record() {
+        let env = start("hang");
+        let first = env.terminal("sleep 600", Some(true));
+        env.block_git();
+        let second = env.terminal("sleep 600", Some(false));
+        env.shared.finished_sweep(now_millis());
+        let records = env.records();
+        assert_eq!(records.len(), 1, "the record is not forgotten");
+        assert_eq!(workers(&records[0]), [first, second]);
+    }
+}
