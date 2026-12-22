@@ -41,6 +41,7 @@ import { ContextMenu } from "../ui/context-menu/context-menu";
 import { plainGroups } from "../ui/context-menu/menu-model";
 import {
   commentExtension,
+  emptyInput,
   movedLines,
   selectionExtension,
   setComments,
@@ -49,10 +50,13 @@ import {
   type DiffComment,
   type FindingMark,
   type Draft,
+  type DraftInput,
   type SelectionHandlers,
   type SelectionRange,
 } from "./comment-extension";
+import { ChangesDrafts } from "./changes-drafts";
 import type { NewComment } from "./line-comments";
+import { placeDraft, quoteLines } from "./line-drafts";
 import { replacement } from "./replacement";
 
 /** The changes that turn `from` into `to`. */
@@ -270,6 +274,7 @@ export class DiffEditor {
   );
   private readonly access = new Compartment();
   private readonly keymap = inject(Keymap);
+  private readonly drafts = inject(ChangesDrafts);
   protected readonly lineMenu = new LineMenu(
     () => {
       const dir = this.repo()?.replace(/\/+$/, "") ?? null;
@@ -389,16 +394,13 @@ export class DiffEditor {
     if (side === "new") this.onLineChosen?.({ path: this.filePath(), line });
     const anchor = this.anchor;
     if (shift && anchor && anchor.side === side && this.draft?.side === side) {
-      this.draft = {
-        side,
-        start: Math.min(anchor.line, line),
-        end: Math.max(anchor.line, line),
-      };
+      // The extended range is the same draft: what is typed stays.
+      const range = { start: Math.min(anchor.line, line), end: Math.max(anchor.line, line) };
+      this.openDraft({ side, ...range, input: this.draft.input });
     } else {
       this.anchor = { side, line };
-      this.draft = { side, start: line, end: line };
+      this.openDraft({ side, start: line, end: line, input: this.inputFor(side, line, line) });
     }
-    this.pushDraft();
   }
 
   protected pickMenu(id: string): void {
@@ -414,8 +416,52 @@ export class DiffEditor {
   private addSelection(selection: SelectionRange & { side: Side }): void {
     const { side, start, end, selected } = selection;
     this.anchor = { side, line: start };
-    this.draft = { side, start, end, selected };
+    this.openDraft({ side, start, end, selected, input: this.inputFor(side, start, end) });
+  }
+
+  /** The typed text of the open draft when it is for these lines, else an empty one. */
+  private inputFor(side: Side, start: number, end: number): DraftInput {
+    const open = this.draft;
+    const same = open?.side === side && open.start === start && open.end === end;
+    return same ? open.input : emptyInput();
+  }
+
+  private openDraft(draft: Draft & { side: Side; selected?: string | null }): void {
+    this.draft = draft;
+    this.keepDraft();
     this.pushDraft();
+  }
+
+  /** Writes the draft, with the text its lines have now, to where it outlives this editor. */
+  private keepDraft(): void {
+    const draft = this.draft;
+    const doc = draft && this.sideView(draft.side)?.state.doc;
+    if (!draft || !doc) return;
+    this.lineDrafts().set(this.filePath(), {
+      ...draft,
+      anchor: (this.anchor?.line ?? draft.start) - draft.start,
+      quote: quoteLines(doc, draft.start, draft.end),
+      doc: doc.toString(),
+    });
+  }
+
+  /** Shows the kept draft of the file where its lines are in the text shown now. */
+  private restoreDraft(): void {
+    const kept = this.commentable ? this.lineDrafts().get(this.filePath()) : undefined;
+    const doc = kept && this.sideView(kept.side)?.state.doc;
+    this.draft = null;
+    this.anchor = null;
+    if (kept && doc) {
+      const { side, selected, input } = kept;
+      const lines = placeDraft(kept, doc);
+      this.draft = { side, selected, input, ...lines };
+      this.anchor = { side, line: lines.start + kept.anchor };
+    }
+    this.pushDraft();
+  }
+
+  private lineDrafts() {
+    return this.drafts.for(this.repo() ?? "").lines;
   }
 
   /** "Send to agent": the selected lines as a comment without a note, sent at once. */
@@ -453,11 +499,7 @@ export class DiffEditor {
     const view = draft && this.sideView(draft.side);
     const value = text.trim();
     if (!draft || !view || !value) return;
-    const doc = view.state.doc;
-    const quote = Array.from(
-      { length: draft.end - draft.start + 1 },
-      (_, i) => doc.line(draft.start + i).text,
-    ).join("\n");
+    const quote = quoteLines(view.state.doc, draft.start, draft.end);
     this.cancelDraft();
     const lines = draft.side === "new" ? this.toStored(draft.start, draft.end) : draft;
     this.commentAdded.emit({
@@ -472,6 +514,7 @@ export class DiffEditor {
   }
 
   private cancelDraft(): void {
+    this.lineDrafts().delete(this.filePath());
     this.draft = null;
     this.anchor = null;
     this.pushDraft();
@@ -611,6 +654,7 @@ export class DiffEditor {
       changes: replacement(shown, text),
       annotations: followed.of(true),
     });
+    this.restoreDraft();
   }
 
   /** An edit of the user in the new side goes to the shared buffer. */
@@ -621,12 +665,24 @@ export class DiffEditor {
       }
     }
     if (!update.docChanged || update.transactions.some((t) => t.annotation(followed))) return;
+    this.moveDraft(update);
     const writer = this.session.doc()?.writer ?? null;
     if (writer === null) this.session.claim();
     this.session.edit({
       text: update.state.doc.toString(),
       history: this.session.history(),
     });
+  }
+
+  /** An edit of the user moves the lines of the draft. */
+  private moveDraft(update: ViewUpdate): void {
+    const draft = this.draft;
+    if (draft?.side !== "new") return;
+    const { changes, startState, state } = update;
+    const lines = movedLines(changes, startState.doc, state.doc, draft.start, draft.end);
+    if (this.anchor) this.anchor.line += lines.start - draft.start;
+    this.draft = { ...draft, ...lines };
+    this.keepDraft();
   }
 
   protected save(): void {
@@ -642,8 +698,6 @@ export class DiffEditor {
     editable: boolean,
   ): void {
     this.dispose();
-    this.draft = null;
-    this.anchor = null;
     const language = new Compartment();
     const comments = (side: Side): Extension =>
       commentExtension({
@@ -714,6 +768,7 @@ export class DiffEditor {
     this.rebase();
     this.pushComments();
     this.pushFindings();
+    this.restoreDraft();
     const generation = this.generation;
     void loadLanguage(path).then((support) => {
       if (!support || generation !== this.generation) return;

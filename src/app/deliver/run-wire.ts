@@ -1,4 +1,4 @@
-/** Small readings of a run as the backend and the legacy status file send it. */
+/** Small readings of a run as the backend sends it. */
 
 import type { Tone } from "./deliver-status";
 
@@ -6,10 +6,6 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 const TONES: readonly Tone[] = ["neutral", "info", "success", "warning", "danger"];
-
-/** Only a `/pull/<n>` URL is a pull request; the producer once wrote the issue URL (#538). */
-export const asPullUrl = (v: unknown): string | null =>
-  typeof v === "string" && /\/pull\/\d+\/?$/.test(v) ? v : null;
 
 /**
  * `run.finished` lists the open tasks as cancelled (agent-events 0.3, #1408); `leftOpen` has them

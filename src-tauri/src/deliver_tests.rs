@@ -16,77 +16,17 @@ fn temp_dir(name: &str) -> TestDir {
     TestDir::new(&format!("poimen-deliver-{name}-"))
 }
 
-fn write_status(root: &Path, text: &str) {
+/// A status file of a deliver loop from before the progress events (no longer read).
+fn write_status(root: &Path) {
     let dir = root.join(".agents/deliver-loop");
     std::fs::create_dir_all(&dir).unwrap();
-    let tmp = dir.join("status.json.tmp");
-    std::fs::write(&tmp, text).unwrap();
-    std::fs::rename(&tmp, dir.join("status.json")).unwrap();
-}
-
-const RUNNING: &str = include_str!("../../src/app/deliver/fixtures/status-running.json");
-
-#[test]
-fn a_missing_file_is_missing() {
-    let root = temp_dir("missing");
-    assert_eq!(read(&root), Read::Missing);
-}
-
-#[test]
-fn a_status_of_the_supported_version_is_ok() {
-    let root = temp_dir("ok");
-    write_status(&root, RUNNING);
-    let Read::Ok { status } = read(&root) else {
-        panic!("not ok");
-    };
-    assert_eq!(status["milestone"]["key"], "M4");
-}
-
-#[test]
-fn another_schema_version_is_unsupported_not_an_error() {
-    assert_eq!(
-        parse(r#"{"schemaVersion":2,"run":"x"}"#),
-        Read::Unsupported {
-            schema_version: Some(Value::from(2))
-        }
-    );
-    assert_eq!(
-        parse(r#"{"run":"x"}"#),
-        Read::Unsupported {
-            schema_version: None
-        }
-    );
-}
-
-#[test]
-fn broken_content_is_invalid() {
-    for text in ["", "{", "[]", "42", "null"] {
-        assert!(matches!(parse(text), Read::Invalid { .. }), "{text:?}");
-    }
-}
-
-#[test]
-fn a_directory_in_place_of_the_file_is_invalid() {
-    let root = temp_dir("dir");
-    std::fs::create_dir_all(root.join(STATUS_PATH)).unwrap();
-    assert!(matches!(read(&root), Read::Invalid { .. }));
-}
-
-#[test]
-fn a_huge_file_is_invalid() {
-    let root = temp_dir("huge");
-    write_status(&root, &" ".repeat(MAX_BYTES as usize + 1));
-    assert!(matches!(read(&root), Read::Invalid { .. }));
+    let text =
+        r#"{"schemaVersion":1,"run":"x","result":"running","updatedAt":"2026-11-06T10:41:37Z"}"#;
+    std::fs::write(dir.join("status.json"), text).unwrap();
 }
 
 #[test]
 fn serializes_with_the_wire_names() {
-    let json = serde_json::to_value(Read::Unsupported {
-        schema_version: Some(Value::from(9)),
-    })
-    .unwrap();
-    assert_eq!(json["kind"], "unsupported");
-    assert_eq!(json["schemaVersion"], 9);
     assert_eq!(
         serde_json::to_value(Read::Missing).unwrap()["kind"],
         "missing"
@@ -102,38 +42,6 @@ fn plan_stops_gone_roots_and_starts_new_ones_once() {
         (vec!["/a".to_string()], vec!["/c".to_string()])
     );
     assert_eq!(plan(&HashSet::new(), &[]), (vec![], vec![]));
-}
-
-#[test]
-fn the_watch_follows_the_file_from_missing_to_written_to_rewritten() {
-    let root = temp_dir("watch");
-    let (tx, rx) = mpsc::channel();
-    let _handle = watch_with(
-        root.to_path_buf(),
-        |_| Sources::default(),
-        move |r| {
-            let _ = tx.send(r);
-        },
-    );
-    let next = |want: &dyn Fn(&Read) -> bool| {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match rx.recv_timeout(left) {
-                Ok(r) if want(&r) => return r,
-                Ok(_) => {}
-                Err(_) => panic!("no matching update"),
-            }
-        }
-    };
-    next(&|r| *r == Read::Missing);
-    // The directories do not exist yet: their creation is seen one level up.
-    write_status(&root, RUNNING);
-    next(&|r| matches!(r, Read::Ok { status } if status["result"] == "running"));
-    write_status(&root, &RUNNING.replace("\"running\"", "\"done\""));
-    next(&|r| matches!(r, Read::Ok { status } if status["result"] == "done"));
-    std::fs::remove_file(root.join(STATUS_PATH)).unwrap();
-    next(&|r| *r == Read::Missing);
 }
 
 /// A `progress` event of the run `r1` with `done` of `total` for the run subject.
@@ -367,9 +275,7 @@ fn an_unknown_event_version_is_reported_and_keeps_the_events_source() {
         "{\"v\":7,\"seq\":1,\"type\":\"run.started\"}\n",
     );
     let mut tailer = Tailer::default();
-    // A status file does not hide the hint.
-    write_status(&root, RUNNING);
-    let read = read_all(&root, &legacy(&dir), &mut tailer);
+    let read = read_all(&legacy(&dir), &mut tailer);
     assert_eq!(
         read,
         Read::Events {
@@ -383,22 +289,20 @@ fn an_unknown_event_version_is_reported_and_keeps_the_events_source() {
 }
 
 #[test]
-fn a_repository_with_a_status_file_but_no_events_falls_back_to_it() {
-    let root = temp_dir("fallback");
-    write_status(&root, RUNNING);
-    let dir = root.join("events");
-    let mut tailer = Tailer::default();
-    assert!(matches!(
-        read_all(&root, &legacy(&dir), &mut tailer),
-        Read::Ok { .. }
-    ));
-    assert!(matches!(
-        read_all(&root, &Sources::default(), &mut tailer),
-        Read::Ok { .. }
-    ));
-    let empty = temp_dir("fallback-none");
+fn a_repository_with_only_a_status_file_has_no_run() {
+    let root = temp_dir("status-only");
+    write_status(&root);
+    let (tx, rx) = mpsc::channel();
+    let events = root.join("events");
+    let _handle = watch_with(
+        root.to_path_buf(),
+        move |_| legacy(&events),
+        move |r| {
+            let _ = tx.send(r);
+        },
+    );
     assert_eq!(
-        read_all(&empty, &legacy(&empty.join("e")), &mut tailer),
+        rx.recv_timeout(Duration::from_secs(10)).unwrap(),
         Read::Missing
     );
 }
@@ -513,7 +417,7 @@ fn the_shared_directory_shows_the_runs_of_this_repository_only() {
     );
     append(&shared.join("nobody.jsonl"), &started("nobody", ""));
     let mut tailer = Tailer::default();
-    let Read::Events { runs, .. } = read_all(&root, &sources, &mut tailer) else {
+    let Read::Events { runs, .. } = read_all(&sources, &mut tailer) else {
         panic!("no events");
     };
     assert_eq!(ids(&runs), ["ours"]);

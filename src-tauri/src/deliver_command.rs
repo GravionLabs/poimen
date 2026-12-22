@@ -39,7 +39,7 @@ fn terminal_dir(backend: Shared) -> deliver::TerminalDir {
 }
 
 /// Watches the deliver runs (progress events in the shared event directory and in
-/// `<git-common-dir>/.agents/events`, else the status file `.agents/deliver-loop/status.json`) of the repositories of `dirs` (one watch per
+/// `<git-common-dir>/.agents/events`) of the repositories of `dirs` (one watch per
 /// repository: its worktrees count as one, named by the toplevel of the first), replacing the
 /// watched set; each change arrives as a `deliver` event `{ root, read }`, first with the current
 /// content. Returns the watched roots. Read-only.

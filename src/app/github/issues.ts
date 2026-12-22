@@ -6,6 +6,7 @@ import { SettingsStore } from "../core/settings";
 import { TauriBridge } from "../core/tauri";
 import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
+import { IssueDrafts } from "./issue-drafts";
 import { bulkSummary, issueKey, type BulkResult } from "./issue-keys";
 import { keyHidden, repoCollapsed, revealRepo, shownKeys } from "./repo-collapse";
 import { flattenTree, type IssueRow } from "./issue-rows";
@@ -16,10 +17,18 @@ import {
   parentCandidates,
   type IssueFilter,
   type IssueNode,
-  type RelatedIssue,
 } from "./issue-tree";
+import {
+  ISSUE_ACTION_LABELS,
+  canEditIssue,
+  type IssueAction,
+  type IssueDetail,
+  type IssueEdit,
+} from "./issue-model";
+export * from "./issue-model";
 import { LeadingLabels } from "./leading-labels";
 import { formReady, newIssueForm, type IssueForm } from "./new-issue";
+import { queuedRead } from "./queued-read";
 export * from "./issue-tree";
 export * from "./new-issue";
 
@@ -67,63 +76,6 @@ type IssuesLoaded = { status: "ok"; issues: Issue[]; truncated: boolean };
 type IssuesFailed = { status: "error"; error: GhError };
 
 export type StateFilter = "open" | "closed";
-
-/** A pull request that closes the issue (`ClosingPr` of `github_issues.rs`). */
-export interface ClosingPr {
-  number: number;
-  title: string;
-  url: string;
-  state: "OPEN" | "MERGED" | "CLOSED";
-  repo: string;
-}
-
-/** An issue in detail (`IssueDetail` of `github_issues.rs`). */
-export interface IssueDetail {
-  number: number;
-  title: string;
-  url: string;
-  body: string;
-  state: "OPEN" | "CLOSED";
-  stateReason: string | null;
-  author: string | null;
-  labels: string[];
-  assignees: string[];
-  milestone: string | null;
-  parent: RelatedIssue | null;
-  subIssues: RelatedIssue[];
-  pullRequests: ClosingPr[];
-  viewerCanUpdate: boolean;
-  /** Logins the assignee picker offers. */
-  assignableUsers: string[];
-}
-
-/** What `github_issue_edit` changes (`IssueEdit` of `github_issues.rs`). */
-export interface IssueEdit {
-  title?: string;
-  body?: string;
-  expectedBody?: string;
-  overwrite?: boolean;
-  addLabels?: string[];
-  removeLabels?: string[];
-  addAssignees?: string[];
-  removeAssignees?: string[];
-  milestone?: string;
-  removeMilestone?: boolean;
-}
-
-/** A state change of an issue (`IssueAction` of `github_issues.rs`). */
-export type IssueAction = "completed" | "not_planned" | "reopen";
-
-export const ISSUE_ACTION_LABELS: Record<IssueAction, string> = {
-  completed: "Close as completed",
-  not_planned: "Close as not planned",
-  reopen: "Reopen",
-};
-
-/** Whether the edit controls are shown: only when GitHub says the viewer may update the issue. */
-export function canEditIssue(detail: Pick<IssueDetail, "viewerCanUpdate">): boolean {
-  return detail.viewerCanUpdate;
-}
 
 /** One repository ready for the view. */
 export interface RepoTree {
@@ -443,7 +395,7 @@ export class GithubIssues {
     const key = issueKey(repo, number);
     this._selected.set({ repo, number });
     this._cursor.set(key);
-    this.resetEdit();
+    if (this._detailKey() !== key) this.leaveEdit();
     this.parentQuery.set(null);
     this._detailKey.set(key);
     this._detail.set(null);
@@ -466,7 +418,7 @@ export class GithubIssues {
   }
 
   closeDetail(): void {
-    this.resetEdit();
+    this.leaveEdit();
     this._detailKey.set(null);
     this._detail.set(null);
     this._detailError.set(null);
@@ -582,33 +534,27 @@ export class GithubIssues {
     return parentCandidates(all, d.number, d.parent?.number ?? null, q);
   }
 
+  /** A draft stays with its issue until it is saved or cancelled. */
+  private readonly drafts = new IssueDrafts();
+  private readonly draft = computed(() => this.drafts.get(this._detailKey()));
   /** The title being edited, null while it is not. */
-  readonly titleDraft = signal<string | null>(null);
+  readonly titleDraft = computed(() => this.draft().title);
   /** The description being edited, null while it is not; `previewing` shows it rendered. */
-  readonly bodyDraft = signal<string | null>(null);
+  readonly bodyDraft = computed(() => this.draft().body);
   readonly previewing = signal(false);
-  /** The body the draft started from; a save is checked against it, even after a reload. */
-  private bodyBase = "";
   /** The body on GitHub when it changed since the pane loaded it (Overwrite or Reload). */
-  readonly conflict = signal<string | null>(null);
+  readonly conflict = computed(() => this.draft().conflict);
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
   /** Whether a title or description edit differs from what it started from. */
   hasDraft(): boolean {
-    const title = this.titleDraft();
-    const body = this.bodyDraft();
-    return (
-      (title !== null && title !== this._detail()?.title) ||
-      (body !== null && body !== this.bodyBase)
-    );
+    return this.drafts.changed(this._detailKey());
   }
 
-  private resetEdit(): void {
-    this.titleDraft.set(null);
-    this.bodyDraft.set(null);
+  private leaveEdit(): void {
+    this.drafts.leave(this._detailKey());
     this.previewing.set(false);
-    this.conflict.set(null);
     this.labelOptions.set([]);
     this.milestoneOptions.set([]);
   }
@@ -633,40 +579,49 @@ export class GithubIssues {
 
   startTitle(): void {
     const d = this._detail();
-    if (d && canEditIssue(d)) this.titleDraft.set(d.title);
+    if (d && canEditIssue(d)) {
+      this.drafts.patch(this._detailKey(), { title: d.title, titleBase: d.title });
+    }
+  }
+
+  typeTitle(title: string): void {
+    this.drafts.patch(this._detailKey(), { title });
   }
 
   cancelTitle(): void {
-    this.titleDraft.set(null);
+    this.drafts.cancelTitle(this._detailKey());
   }
 
   /** Writes the title; a blank or unchanged one is not sent. */
   async saveTitle(): Promise<boolean> {
     const d = this._detail();
-    const title = this.titleDraft()?.trim();
-    if (!d || !canEditIssue(d) || title === undefined) return false;
+    const key = this._detailKey();
+    const draft = this.titleDraft();
+    if (!d || key === null || !canEditIssue(d) || draft === null) return false;
+    const title = draft.trim();
     if (title === "" || title === d.title) {
-      this.titleDraft.set(null);
+      this.cancelTitle();
       return false;
     }
     const done = await this.write("Edit", (root) => this.edit(root, d, { title }));
-    if (done) this.titleDraft.set(null);
+    if (done) this.drafts.titleSaved(key, draft);
     return done;
   }
 
   startBody(): void {
     const d = this._detail();
     if (!d || !canEditIssue(d)) return;
-    this.conflict.set(null);
     this.previewing.set(false);
-    this.bodyBase = d.body;
-    this.bodyDraft.set(d.body);
+    this.drafts.patch(this._detailKey(), { body: d.body, bodyBase: d.body, conflict: null });
+  }
+
+  typeBody(body: string): void {
+    this.drafts.patch(this._detailKey(), { body });
   }
 
   cancelBody(): void {
-    this.bodyDraft.set(null);
+    this.drafts.cancelBody(this._detailKey());
     this.previewing.set(false);
-    this.conflict.set(null);
   }
 
   /**
@@ -676,12 +631,13 @@ export class GithubIssues {
    */
   async saveBody(overwrite = false): Promise<boolean> {
     const d = this._detail();
-    const body = this.bodyDraft();
-    if (!d || !canEditIssue(d) || body === null) return false;
+    const key = this._detailKey();
+    const { body, bodyBase } = this.draft();
+    if (!d || key === null || !canEditIssue(d) || body === null) return false;
     const done = await this.write("Edit", (root) =>
-      this.edit(root, d, { body, expectedBody: this.bodyBase, overwrite }),
+      this.edit(root, d, { body, expectedBody: bodyBase, overwrite }),
     );
-    if (done) this.cancelBody();
+    if (done) this.drafts.bodySaved(key, body);
     return done;
   }
 
@@ -718,11 +674,12 @@ export class GithubIssues {
   }
 
   private async edit(root: string, d: IssueDetail, change: IssueEdit): Promise<boolean> {
+    const key = this._detailKey();
     const out = await this.bridge.invoke<
       { status: "saved" } | { status: "conflict"; current: string }
     >("github_issue_edit", { root, number: d.number, edit: change });
     if (out.status === "conflict") {
-      this.conflict.set(out.current);
+      this.drafts.patch(key, { conflict: out.current });
       return false;
     }
     return true;
@@ -753,14 +710,7 @@ export class GithubIssues {
       this._busy.set(false);
     }
     await this.load(true);
-    if (this._detailKey() === key) {
-      const draft = { title: this.titleDraft(), body: this.bodyDraft() };
-      const reload = this.openDetail(repo, number);
-      // Before the answer arrives: `openDetail` drops the drafts, and Escape must still see them.
-      this.titleDraft.set(draft.title);
-      this.bodyDraft.set(draft.body);
-      await reload;
-    }
+    if (this._detailKey() === key) await this.openDetail(repo, number);
     return true;
   }
 
@@ -813,17 +763,25 @@ export class GithubIssues {
    * the backend read GitHub instead of a recent mirror: only for a refresh the user asked for.
    */
   async load(force = true, fresh = false): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued(fresh);
+  }
+
+  private readonly queued = queuedRead(this._loading, (fresh) => this.read(fresh));
+
+  private async read(fresh: boolean): Promise<void> {
     this.last = Date.now();
+    const state = this.state();
     try {
       const result = await this.bridge.invoke<RepoIssues[]>("github_issues", {
         dirs: this.dirs(),
-        closed: this.state() === "closed",
+        closed: state === "closed",
         ...(fresh && { force: true }),
       });
       // The badges come with the rows: the leading labels of each repository are read first.
       await Promise.all((result ?? []).map((r) => this.leading.load(r.root)));
+      // The filter changed meanwhile: `setState` asked for another read, this answer is stale.
+      if (state !== this.state()) return;
       this._result.set(result);
       this._error.set(null);
       const known = new Set(
@@ -832,8 +790,6 @@ export class GithubIssues {
       this._marked.update((s) => new Set([...s].filter((k) => known.has(k))));
     } catch (err) {
       this._error.set(String(err));
-    } finally {
-      this._loading.set(false);
     }
   }
 

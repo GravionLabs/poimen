@@ -33,6 +33,7 @@ pub mod github_hosts;
 pub mod github_remote;
 pub mod github_runner;
 pub mod github_triggers;
+pub mod grid_size;
 pub mod gui_path;
 pub mod harness;
 pub mod headless;

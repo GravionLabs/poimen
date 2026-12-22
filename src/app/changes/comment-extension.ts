@@ -39,6 +39,21 @@ export interface FindingMark {
 export interface Draft {
   start: number;
   end: number;
+  /** What is typed so far; the owner keeps the object for as long as the draft is open. */
+  input: DraftInput;
+}
+
+/** The text and the cursor of the draft box, written by the box itself. */
+export interface DraftInput {
+  text: string;
+  from: number;
+  to: number;
+  /** A box showed it before: a new one takes the focus only when nothing else has it. */
+  shown: boolean;
+}
+
+export function emptyInput(): DraftInput {
+  return { text: "", from: 0, to: 0, shown: false };
 }
 
 /** What the editor tells its owner: line number clicks and the draft box buttons. */
@@ -215,7 +230,22 @@ class DraftBox extends WidgetType {
     super();
   }
   override eq(other: DraftBox): boolean {
-    return other.draft.start === this.draft.start && other.draft.end === this.draft.end;
+    const a = this.draft;
+    const b = other.draft;
+    return a.input === b.input && a.start === b.start && a.end === b.end;
+  }
+  /** The lines of the same draft moved: the box stays, with its focus and undo history. */
+  override updateDOM(dom: HTMLElement, _view: EditorView, from: DraftBox): boolean {
+    const input = dom.querySelector("textarea");
+    if (!input || from.draft.input !== this.draft.input) return false;
+    this.label(input);
+    return true;
+  }
+  private label(input: HTMLTextAreaElement): void {
+    const { start, end } = this.draft;
+    input.placeholder =
+      start === end ? `Comment on line ${start}` : `Comment on lines ${start}-${end}`;
+    input.setAttribute("aria-label", input.placeholder);
   }
   override toDOM(): HTMLElement {
     const box = document.createElement("div");
@@ -223,11 +253,18 @@ class DraftBox extends WidgetType {
     const input = document.createElement("textarea");
     input.className = "cm-comment-input";
     input.rows = 3;
-    input.placeholder =
-      this.draft.start === this.draft.end
-        ? `Comment on line ${this.draft.start}`
-        : `Comment on lines ${this.draft.start}-${this.draft.end}`;
-    input.setAttribute("aria-label", input.placeholder);
+    this.label(input);
+    const typed = this.draft.input;
+    input.value = typed.text;
+    input.setSelectionRange(typed.from, typed.to);
+    const keep = () => {
+      typed.text = input.value;
+      typed.from = input.selectionStart;
+      typed.to = input.selectionEnd;
+    };
+    for (const type of ["input", "keyup", "mouseup", "select", "blur"]) {
+      input.addEventListener(type, keep);
+    }
     const save = document.createElement("button");
     save.type = "button";
     save.className = "cm-comment-save";
@@ -249,7 +286,13 @@ class DraftBox extends WidgetType {
     actions.className = "cm-comment-actions";
     actions.append(save, cancel);
     box.append(input, actions);
-    queueMicrotask(() => input.focus());
+    const restored = typed.shown;
+    typed.shown = true;
+    queueMicrotask(() => {
+      // A box built again must not take the keyboard from where the user went meanwhile.
+      const active = document.activeElement;
+      if (!restored || !active || active === document.body) input.focus();
+    });
     return box;
   }
   override ignoreEvent(): boolean {

@@ -216,40 +216,33 @@ impl Shared {
         // Compared canonical; git gets the path as given (it cannot read `\\?\` of Windows).
         let (path, given) = (canonical(&worktree.path), Path::new(&worktree.path));
         let finished = &self.finished;
-        let mut state = lock(&finished.state);
-        state
-            .records
-            .retain(|r| canonical(&r.path) != path || git::is_marked(given, &r.id));
-        let known = state
+        let _one = lock(&finished.starting);
+        let here: Vec<String> = lock(&finished.state)
             .records
             .iter()
-            .position(|r| canonical(&r.path) == path);
-        let index = match known {
-            Some(index) => index,
-            None if worktree.created => {
-                let id = self.secret_id("w");
-                let marked = match git::mark(given, &id) {
-                    Ok(marked) => marked,
-                    Err(e) => {
-                        self.log("worktree", &format!("not cleaned up later: {e}"));
-                        return;
-                    }
-                };
-                state.records.push(Record {
-                    id,
-                    path: worktree.path.clone(),
-                    branch: marked.branch,
-                    start: marked.start,
-                    pushed: None,
-                    spaces: Vec::new(),
-                    workers: Vec::new(),
-                    user_opened: false,
-                    torn_down: false,
-                    teardown_failed: None,
-                });
-                state.records.len() - 1
-            }
-            None => return,
+            .filter(|r| canonical(&r.path) == path)
+            .map(|r| r.id.clone())
+            .collect();
+        // Without an answer the record stays and the worker joins it: the sweep asks again.
+        let (stale, known): (Vec<String>, Vec<String>) = here
+            .into_iter()
+            .partition(|id| git::is_marked(given, id) == Ok(false));
+        let new = if known.is_empty() && worktree.created {
+            self.mark_new(worktree)
+        } else {
+            None
+        };
+        // Read again: a sweep may have changed or forgotten a record meanwhile.
+        let mut state = lock(&finished.state);
+        state.records.retain(|r| !stale.contains(&r.id));
+        let joined = new.as_ref().map(|r| &r.id).or(known.first()).cloned();
+        state.records.extend(new);
+        let Some(index) = state
+            .records
+            .iter()
+            .position(|r| Some(&r.id) == joined.as_ref())
+        else {
+            return;
         };
         let record = &mut state.records[index];
         if worktree.new_space {
@@ -264,6 +257,29 @@ impl Shared {
         });
         if let Err(e) = finished.save(&state) {
             self.log("worktree", &format!("the record was not saved: {e}"));
+        }
+    }
+
+    /// The record of a worktree this start made, which is marked with its id.
+    fn mark_new(&self, worktree: &WorkerWorktree) -> Option<Record> {
+        let id = self.secret_id("w");
+        match git::mark(Path::new(&worktree.path), &id) {
+            Ok(marked) => Some(Record {
+                id,
+                path: worktree.path.clone(),
+                branch: marked.branch,
+                start: marked.start,
+                pushed: None,
+                spaces: Vec::new(),
+                workers: Vec::new(),
+                user_opened: false,
+                torn_down: false,
+                teardown_failed: None,
+            }),
+            Err(e) => {
+                self.log("worktree", &format!("not cleaned up later: {e}"));
+                None
+            }
         }
     }
 
@@ -349,11 +365,16 @@ impl Shared {
             return;
         };
         let path = PathBuf::from(&record.path);
-        // Removed by someone else, or another worktree took its place.
-        if !git::is_marked(&path, id) {
-            self.kept(id, None);
-            self.forget(id);
-            return;
+        match git::is_marked(&path, id) {
+            Ok(true) => {}
+            // Removed by someone else, or another worktree took its place.
+            Ok(false) => {
+                self.kept(id, None);
+                self.forget(id);
+                return;
+            }
+            // Nothing is known: the next sweep asks again.
+            Err(_) => return,
         }
         // Remembered while it is there: the remote may delete the branch before the next look.
         if let Some(head) = record

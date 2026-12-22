@@ -237,4 +237,64 @@ describe("editing the new side of the diff", () => {
     expect(marked(".cm-commented-line")).toEqual(["B"]);
     expect(marked(".cm-finding-line")).toEqual(["B"]);
   });
+
+  const draftBox = (root: HTMLElement) =>
+    root.querySelector<HTMLTextAreaElement>(".cm-comment-input");
+
+  function typeDraft(f: ComponentFixture<DiffEditor>, root: HTMLElement) {
+    f.componentInstance.lineClicked("new", 2, false);
+    const box = draftBox(root)!;
+    box.value = "why B?";
+    box.dispatchEvent(new Event("input"));
+  }
+
+  it("keeps the typed comment when a line is inserted above, and saves its new lines", async () => {
+    const { f, root, docs } = await render();
+    const added: unknown[] = [];
+    f.componentInstance.commentAdded.subscribe((c) => added.push(c));
+    typeDraft(f, root);
+    docs.edit(FILE, "x\na\nB\nc\n", undefined);
+    await settle(f);
+    expect(draftBox(root)?.value).toBe("why B?");
+    expect(draftBox(root)?.placeholder).toBe("Comment on line 3");
+    root.querySelector<HTMLButtonElement>(".cm-comment-save")!.click();
+    expect(added).toMatchObject([{ quote: "B", text: "why B?" }]);
+  });
+
+  it("keeps the typed comment when Shift-click extends the range", async () => {
+    const { f, root } = await render();
+    typeDraft(f, root);
+    f.componentInstance.lineClicked("new", 3, true);
+    expect(draftBox(root)?.value).toBe("why B?");
+    expect(draftBox(root)?.placeholder).toBe("Comment on lines 2-3");
+  });
+
+  it("keeps the typed comment when a read-only diff is read again", async () => {
+    const { f, root } = await render(null);
+    typeDraft(f, root);
+    f.componentRef.setInput("new", "x\na\nB\nc\n");
+    await settle(f);
+    expect(draftBox(root)?.value).toBe("why B?");
+    expect(draftBox(root)?.placeholder).toBe("Comment on line 3");
+  });
+
+  it("keeps the typed comment when the layout changes or the editor is built anew", async () => {
+    const first = await render(null);
+    typeDraft(first.f, first.root);
+    first.f.componentRef.setInput("layout", "inline");
+    await settle(first.f);
+    expect(draftBox(first.root)?.value).toBe("why B?");
+    first.f.destroy();
+    const second = await render(null);
+    expect(draftBox(second.root)?.value).toBe("why B?");
+  });
+
+  it("forgets a cancelled comment", async () => {
+    const { f, root } = await render(null);
+    typeDraft(f, root);
+    root.querySelector<HTMLButtonElement>(".cm-comment-cancel")!.click();
+    f.componentRef.setInput("layout", "inline");
+    await settle(f);
+    expect(draftBox(root)).toBeNull();
+  });
 });

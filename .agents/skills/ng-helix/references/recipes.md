@@ -1,16 +1,18 @@
 # Helix recipes
 
-Inputs: [components.md](components.md).
+Inputs: [components.md](components.md). Forms are Signal Forms (`@angular/forms/signals`); Reactive Forms stay in existing code.
 
 ## Labelled field with hint and error
 
 ```html
-<hx-field label="Project name" hint="Shown in the sidebar" [error]="nameError()" required>
-  <input hx-input formControlName="name" fluid />
+<hx-field label="Project name" hint="Shown in the sidebar">
+  <input hx-input [formField]="form.name" fluid />
 </hx-field>
 ```
 
-`hx-field` writes the label and the ARIA wiring; write no `<label for>` or `aria-describedby`.
+`hx-field` writes the label and the ARIA wiring; write no `<label for>` or `aria-describedby`. From the field state it takes the required marker (a `required()` rule) and the error text (the `message` of the first error, shown after touch), so set neither `required` nor `[error]`.
+
+In existing Reactive Forms code the same field binds with `formControlName="name"` (`ReactiveFormsModule`); their errors carry no text, so set `[error]`.
 
 ## Form: one primary action, saving state, focus, Enter and Esc
 
@@ -24,20 +26,23 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormField, form, required, submit, validate } from '@angular/forms/signals';
 import { HxButton, HxField, HxInput } from '@gravionlabs/helix-ui';
-import { ValidatorKey, Validators } from '@gravionlabs/helix-ui/validators';
 
 @Component({
   selector: 'app-project-form',
-  imports: [ReactiveFormsModule, HxButton, HxField, HxInput],
+  imports: [FormField, HxButton, HxField, HxInput],
   templateUrl: './project-form.html',
 })
 export class ProjectForm {
+  private readonly projects = inject(ProjectService);
   readonly cancelled = output<void>();
-  readonly saving = signal(false);
-  readonly form = inject(FormBuilder).nonNullable.group({
-    name: ['', Validators.required('Enter a name')],
+  readonly model = signal({ name: '' });
+  readonly form = form(this.model, (path) => {
+    required(path.name, { message: 'Enter a name' });
+    validate(path.name, ({ value }) =>
+      value() && !value().trim() ? { kind: 'blank', message: 'Enter more than spaces' } : undefined,
+    );
   });
   private readonly first = viewChild.required<ElementRef<HTMLInputElement>>('first');
 
@@ -45,31 +50,29 @@ export class ProjectForm {
     afterNextRender(() => this.first().nativeElement.focus());
   }
 
-  nameError(): string | null {
-    return this.form.controls.name.errors?.[ValidatorKey.Required] ?? null;
-  }
-
-  save(): void {
-    if (this.saving()) return;
-    if (this.form.invalid) return this.form.markAllAsTouched();
-    this.saving.set(true);
-    // call the service; set `saving` back to false when it settles
+  save(event: Event): void {
+    event.preventDefault();
+    submit(this.form, async () => {
+      await this.projects.create(this.model());
+    });
   }
 }
 ```
 
 ```html
-<form [formGroup]="form" (ngSubmit)="save()" (keydown.escape)="cancelled.emit()">
-  <hx-field label="Name" [error]="nameError()" required>
-    <input #first hx-input formControlName="name" />
+<form novalidate (submit)="save($event)" (keydown.escape)="cancelled.emit()">
+  <hx-field label="Name">
+    <input #first hx-input [formField]="form.name" />
   </hx-field>
   <button hx-button type="button" variant="text" severity="secondary" (click)="cancelled.emit()">
     Cancel
   </button>
-  <button hx-button type="submit" [loading]="saving()">Save</button>
+  <button hx-button type="submit" [loading]="form().submitting()">Save</button>
 </form>
 ```
 
+- `submit()` marks every field touched, so their errors show, and runs the action only when the form is valid; `submitting()` is true until the action settles.
+- `preventDefault()` stops the page reload; `novalidate` keeps the browser from blocking the submit for the native `required` that `[formField]` writes.
 - Enter submits through the one `type="submit"` button; every other button is `type="button"`.
 - `[loading]` ignores clicks, including the click Enter triggers, and keeps the focus; do not also set `disabled`.
 
@@ -77,9 +80,9 @@ export class ProjectForm {
 
 ```html
 <hx-dialog [(visible)]="open" header="Rename project" size="md">
-  <form id="rename" [formGroup]="form" (ngSubmit)="save()">
-    <hx-field label="Name" [error]="nameError()" required>
-      <input hx-input formControlName="name" />
+  <form id="rename" novalidate (submit)="save($event)">
+    <hx-field label="Name">
+      <input hx-input [formField]="form.name" />
     </hx-field>
   </form>
   <button
@@ -92,11 +95,13 @@ export class ProjectForm {
   >
     Cancel
   </button>
-  <button hxDialogFooter hx-button type="submit" form="rename" [loading]="saving()">Save</button>
+  <button hxDialogFooter hx-button type="submit" form="rename" [loading]="form().submitting()">
+    Save
+  </button>
 </hx-dialog>
 ```
 
-- `open` is a `signal(false)`; add `HxDialog` to `imports`.
+- `open` is a `signal(false)`, `form` and `save()` are those of the form recipe; add `HxDialog` to `imports`.
 - The footer is outside the form: `form="rename"` keeps Enter and submit working.
 - The first control gets the focus, Escape closes (`closeOnEscape`); no code for either.
 
@@ -138,12 +143,12 @@ An input group is not a field control: label it yourself.
 ```html
 <label for="folder">Folder</label>
 <hx-input-group>
-  <input hx-input id="folder" formControlName="folder" />
+  <input hx-input id="folder" [formField]="form.folder" />
   <button hx-button type="button" variant="outlined" (click)="pickFolder()">Browse…</button>
 </hx-input-group>
 ```
 
-`imports`: `HxInputGroup`, `HxInput`, `HxButton`. The picker writes with `form.controls.folder.setValue(path)`.
+`imports`: `HxInputGroup`, `HxInput`, `HxButton`, `FormField`. The picker writes with `form.folder().value.set(path)`.
 
 ## List of rows
 

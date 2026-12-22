@@ -116,18 +116,18 @@ fn only_a_linked_worktree_is_marked_and_a_new_one_at_its_path_is_not() {
     assert!(mark(&f.repo, "w1").unwrap_err().contains("main worktree"));
     std::fs::create_dir(f.wt.join("sub")).unwrap();
     assert!(mark(&f.wt.join("sub"), "w1").is_err());
-    assert!(!is_marked(&f.wt, "w1"));
+    assert_eq!(is_marked(&f.wt, "w1"), Ok(false));
     let marked = mark(&f.wt, "w1").unwrap();
     assert_eq!(marked.branch.as_deref(), Some("feat/x"));
     assert_eq!(marked.start, f.start);
-    assert!(is_marked(&f.wt, "w1"));
-    assert!(!is_marked(&f.wt, "w2"));
+    assert_eq!(is_marked(&f.wt, "w1"), Ok(true));
+    assert_eq!(is_marked(&f.wt, "w2"), Ok(false));
     // The user removes it and makes one of their own at the same path.
     let path = f.wt.to_str().unwrap();
     run(&f.repo, &["worktree", "remove", path]);
-    assert!(!is_marked(&f.wt, "w1"));
+    assert_eq!(is_marked(&f.wt, "w1"), Ok(false));
     run(&f.repo, &["worktree", "add", "-q", path, "feat/x"]);
-    assert!(!is_marked(&f.wt, "w1"));
+    assert_eq!(is_marked(&f.wt, "w1"), Ok(false));
 }
 
 #[test]
@@ -255,6 +255,17 @@ fn uncommitted_and_untracked_changes_keep_it() {
 }
 
 #[test]
+fn a_file_made_after_the_check_is_not_removed_when_the_git_config_hides_it() {
+    let f = Fixture::new();
+    run(&f.repo, &["config", "status.showUntrackedFiles", "no"]);
+    let removable = check_local(&f.check(None)).unwrap();
+    std::fs::write(f.wt.join("new.txt"), "n").unwrap();
+    let why = remove(&f.wt, &removable).unwrap_err();
+    assert!(why.contains("untracked"), "{why}");
+    assert!(f.wt.join("new.txt").exists());
+}
+
+#[test]
 fn a_commit_that_was_not_pushed_keeps_it_also_after_the_remote_deleted_the_branch() {
     let f = Fixture::new();
     let sha = f.pushed();
@@ -372,4 +383,24 @@ fn an_untrusted_teardown_keeps_it_and_no_teardown_passes() {
     .unwrap();
     let why = teardown(None, &f.repo, &f.wt).unwrap_err();
     assert!(why.contains("not trusted"), "{why}");
+}
+
+/// A git that hangs must not read as "another worktree" or "detached": both let a record or the
+/// worktree go.
+#[cfg(unix)]
+#[test]
+fn a_git_that_hangs_is_an_error_and_not_an_answer() {
+    let f = Fixture::new();
+    mark(&f.wt, "w1").unwrap();
+    let pipe = f.repo.with_file_name("pipe");
+    let made = crate::gui_path::command("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    // Every git in the repository now waits for a config nobody writes.
+    run(&f.repo, &["config", "include.path", pipe.to_str().unwrap()]);
+    let late = |e: String| assert!(e.contains("did not answer in time"), "{e}");
+    std::thread::scope(|s| {
+        s.spawn(|| late(is_marked(&f.wt, "w1").unwrap_err()));
+        s.spawn(|| late(mark(&f.wt, "w2").unwrap_err()));
+        s.spawn(|| late(check_finished(&f.check(None)).unwrap_err()));
+    });
 }

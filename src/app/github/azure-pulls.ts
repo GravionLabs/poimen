@@ -4,6 +4,7 @@ import { UiState } from "../core/ui-state";
 import { GithubFilter } from "./github-filter";
 import { pullGroups } from "./pull-groups";
 import { GithubPulls, REFRESH_MIN_MS, filterPulls, isPullUrl, type Pull } from "./pulls";
+import { queuedRead } from "./queued-read";
 
 /** A failed `az` read (`AzError` of `azure_devops.rs`). */
 export interface AzError {
@@ -123,10 +124,15 @@ export class AzurePulls {
     return github !== null && !github.repos?.length && this.repos().length > 0;
   });
 
-  /** As `GithubPulls.load`: not twice at once, and unless `force` not within 30 s. */
+  /** As `GithubPulls.load`: one read at a time, and unless `force` not within 30 s. */
   async load(force = true): Promise<void> {
-    if (this._loading() || (!force && Date.now() - this.last < REFRESH_MIN_MS)) return;
-    this._loading.set(true);
+    if (!force && Date.now() - this.last < REFRESH_MIN_MS) return;
+    await this.queued();
+  }
+
+  private readonly queued = queuedRead(this._loading, () => this.read());
+
+  private async read(): Promise<void> {
     this.last = Date.now();
     try {
       this._result.set(
@@ -136,8 +142,6 @@ export class AzurePulls {
     } catch (err) {
       console.error("azure_pulls failed", err);
       this._failed.set(true);
-    } finally {
-      this._loading.set(false);
     }
   }
 

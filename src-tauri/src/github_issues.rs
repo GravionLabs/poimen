@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use pinax::{Answer, ListedIssue, RefreshOptions};
+use pinax::{Answer, ListedIssue, PullRequest, RefreshOptions};
 
 use crate::git;
 use crate::github::{Client, GhError, Repo, Runner, repo_of};
@@ -18,7 +18,7 @@ use crate::github_pulls::{self, Checks};
 pub const MAX_ISSUES: usize = 300;
 const PAGE: usize = 100;
 
-pub(crate) const PR_FIELDS: &str = "number url state headRefName \
+const PR_FIELDS: &str = "number url state headRefName \
 commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { \
 checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }";
 
@@ -96,6 +96,8 @@ pub trait IssueMirror {
     fn refresh(&mut self, options: &RefreshOptions) -> Result<(), String>;
     /// The `limit` most recently updated open (or closed) issues.
     fn issues(&self, closed: bool, limit: usize) -> Result<Answer<Vec<ListedIssue>>, String>;
+    /// The pull requests of the repository in every state, with the issues they close.
+    fn pulls(&self) -> Result<Vec<PullRequest>, String>;
     /// Makes the next refresh read these issues again.
     fn mark_stale(&mut self, numbers: &[u64]) -> Result<(), String>;
 }
@@ -114,7 +116,7 @@ fn names(list: &Value, field: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn linked_pr(node: &Value) -> Option<LinkedPr> {
+fn linked_pr(node: &Value) -> Option<LinkedPr> {
     Some(LinkedPr {
         number: node["number"].as_u64()?,
         url: node["url"].as_str().unwrap_or_default().to_owned(),
@@ -250,12 +252,7 @@ fn load_repo<R: Runner>(
 ) -> (Outcome, Option<String>) {
     let mirror_read = mirrors.map(|mirrors| mirror::read(mirrors, repo, closed, force));
     let (mut issues, truncated, as_of) = match mirror_read {
-        Some(Ok((mut issues, truncated, as_of))) => {
-            if closed {
-                mirror::add_closed_pulls(client, repo, &mut issues);
-            }
-            (issues, truncated, as_of)
-        }
+        Some(Ok(read)) => read,
         failed => {
             if let Some(Err(reason)) = failed {
                 eprintln!(

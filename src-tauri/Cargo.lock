@@ -3821,8 +3821,8 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinax"
-version = "0.15.0"
-source = "git+https://github.com/GravionLabs/pinax?tag=v0.15.0#45a64e549c28fc8cc075c7ffd73fa7392d270882"
+version = "0.18.0"
+source = "git+https://github.com/GravionLabs/pinax?tag=v0.18.0#d346bad8226f3b53e447623101716d3a1fe4172f"
 dependencies = [
  "ring",
  "rusqlite",

@@ -409,7 +409,7 @@ export class SpacesStore {
       }
       if (!this._watchLost()) this._connectionError.set(null);
       if (!this._info()) await this.readInfo();
-      await this.readRepos(snapshot);
+      void this.readRepos(snapshot);
     } catch (err) {
       this._watchLost.set(false);
       this._connectionError.set(String(err));
@@ -459,8 +459,28 @@ export class SpacesStore {
     }
   }
 
-  /** Looks up branch and worktree of the pane directories. A failure only leaves them blank. */
+  private readingRepos = false;
+  /** The newest snapshot that arrived while git ran; only this one is read next. */
+  private reposNext: Snapshot | undefined;
+
+  /**
+   * Reads the git state of `snapshot` on its own, so no snapshot read waits for git. One read runs
+   * at a time.
+   */
   private async readRepos(snapshot: Snapshot): Promise<void> {
+    this.reposNext = snapshot;
+    if (this.readingRepos) return;
+    this.readingRepos = true;
+    while (this.reposNext) {
+      const next = this.reposNext;
+      this.reposNext = undefined;
+      await this.readReposOf(next);
+    }
+    this.readingRepos = false;
+  }
+
+  /** Looks up branch and worktree of the pane directories. A failure only leaves them blank. */
+  private async readReposOf(snapshot: Snapshot): Promise<void> {
     const dirs = [
       ...new Set(
         [

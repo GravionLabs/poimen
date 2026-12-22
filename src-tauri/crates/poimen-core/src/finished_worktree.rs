@@ -2,16 +2,24 @@
 //! poimen created, whether it may go, and removing it. Nothing is forced: every doubt is a reason
 //! to keep it. The terminals are the server's business.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::Value;
 
 use crate::project;
-use crate::worktree::{canonical, git, git_ok, is_protected, listed_path, parse_worktrees};
+use crate::worktree::{
+    canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
+};
 
 /// The file in a worktree's own git directory that says poimen created it. Removing the worktree
 /// removes it, so another worktree later made at the same path does not carry it.
 const MARKER: &str = "poimen-worker";
+
+/// How long one read of a worktree's own git state may take. A worker's start waits for it, and
+/// its client gives up after 10 s.
+const READ_LIMIT: Duration = Duration::from_secs(4);
 
 /// `agents.removeFinishedWorktrees`: absent and `null` are on; anything but a boolean is an error
 /// with the reason (the setting then counts as off).
@@ -47,53 +55,68 @@ pub struct Marked {
     pub start: String,
 }
 
+/// A quick local git command that is killed after [`READ_LIMIT`]. The outer error is a git that gave
+/// no answer, which says nothing about the worktree; the inner one is git's own refusal.
+fn read(dir: &Path, args: &[&str]) -> Result<Result<String, String>, String> {
+    let mut cmd = crate::gui_path::command("git");
+    cmd.arg("-C").arg(dir).args(args);
+    let out = crate::bounded::full_output_within(cmd, READ_LIMIT).map_err(|e| match e.kind() {
+        ErrorKind::TimedOut => format!("git {} did not answer in time", args.join(" ")),
+        _ => format!("git could not be started: {e}"),
+    })?;
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+    Ok(if out.status.success() {
+        Ok(text(&out.stdout))
+    } else {
+        Err(format!(
+            "git {} failed: {}",
+            args.join(" "),
+            text(&out.stderr)
+        ))
+    })
+}
+
+const OWN_GIT_DIR: [&str; 3] = ["rev-parse", "--path-format=absolute", "--git-dir"];
+const COMMON_GIT_DIR: [&str; 3] = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+
 fn own_git_dir(worktree: &Path) -> Result<PathBuf, String> {
-    git(
-        worktree,
-        &["rev-parse", "--path-format=absolute", "--git-dir"],
-    )
-    .map(PathBuf::from)
+    read(worktree, &OWN_GIT_DIR)?.map(PathBuf::from)
 }
 
-fn common_git_dir(worktree: &Path) -> Result<PathBuf, String> {
-    git(
-        worktree,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )
-    .map(PathBuf::from)
-}
-
-fn head_branch(worktree: &Path) -> Option<String> {
-    git(worktree, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok()
+/// The branch checked out; `None` when detached.
+fn head_branch(worktree: &Path) -> Result<Option<String>, String> {
+    read(worktree, &["symbolic-ref", "--quiet", "--short", "HEAD"]).map(Result::ok)
 }
 
 /// Marks the linked worktree at `path` with `id` and returns what it was created as. The main
 /// worktree and a directory that is not the top of a worktree are an error.
 pub fn mark(path: &Path, id: &str) -> Result<Marked, String> {
-    let top = crate::worktree::toplevel(path)?;
-    if canonical(&top) != canonical(path) {
+    let top = read(path, &["rev-parse", "--show-toplevel"])??;
+    if canonical(Path::new(&top)) != canonical(path) {
         return Err(format!("{} is not the top of a worktree", path.display()));
     }
     let dir = own_git_dir(path)?;
-    if canonical(&dir) == canonical(&common_git_dir(path)?) {
+    let common = read(path, &COMMON_GIT_DIR)??;
+    if canonical(&dir) == canonical(Path::new(&common)) {
         return Err(format!("{} is the main worktree", path.display()));
     }
-    let start = git(path, &["rev-parse", "HEAD"])?;
+    let start = read(path, &["rev-parse", "HEAD"])??;
+    let branch = head_branch(path)?;
     std::fs::write(dir.join(MARKER), id)
         .map_err(|e| format!("could not mark the worktree: {e}"))?;
-    Ok(Marked {
-        branch: head_branch(path),
-        start,
-    })
+    Ok(Marked { branch, start })
 }
 
-/// Whether the worktree at `path` is still the one marked with `id`.
-pub fn is_marked(path: &Path, id: &str) -> bool {
-    path.is_dir()
-        && own_git_dir(path)
-            .ok()
-            .and_then(|dir| std::fs::read_to_string(dir.join(MARKER)).ok())
-            .is_some_and(|text| text.trim() == id)
+/// Whether the worktree at `path` is still the one marked with `id`. An error is a git that gave no
+/// answer: the worktree may still be the one.
+pub fn is_marked(path: &Path, id: &str) -> Result<bool, String> {
+    if !path.is_dir() {
+        return Ok(false);
+    }
+    Ok(read(path, &OWN_GIT_DIR)?
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join(MARKER)).ok())
+        .is_some_and(|text| text.trim() == id))
 }
 
 /// The commit of `origin/<branch>` as the last fetch or push left it.
@@ -149,7 +172,7 @@ pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
     if own_git_dir(path)?.join("locked").exists() {
         return Err("it is locked".into());
     }
-    let current = head_branch(path);
+    let current = head_branch(path)?;
     if let Some(current) = current.as_deref()
         && check.branch != Some(current)
     {
@@ -209,7 +232,8 @@ pub fn local_state(check: &Check<'_>) -> Result<(Removable, u64), String> {
 /// squash merge), or deleted on the remote after it was there. Asks `origin`. `Err` is why it stays.
 pub fn check_finished(check: &Check<'_>) -> Result<(), String> {
     let path = check.path;
-    let Some(branch) = check.branch.filter(|_| head_branch(path).is_some()) else {
+    let current = head_branch(path)?;
+    let Some(branch) = check.branch.filter(|_| current.is_some()) else {
         return Ok(());
     };
     let heads = git(path, &["ls-remote", "--heads", "origin"])
@@ -307,12 +331,12 @@ pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), Str
     }
 }
 
-/// `git worktree remove` (never forced), then the local branch, only while it is still at the
+/// [`remove_worktree`], then the local branch, only while it is still at the
 /// commit that was checked. The error is why the worktree stays; a branch that could not be
 /// deleted is the `Ok` note.
 pub fn remove(path: &Path, removable: &Removable) -> Result<Option<String>, String> {
     let root = &removable.root;
-    git(root, &["worktree", "remove", &path.to_string_lossy()])?;
+    remove_worktree(root, &path.to_string_lossy())?;
     let Some((branch, sha)) = &removable.branch else {
         return Ok(None);
     };

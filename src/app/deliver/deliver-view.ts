@@ -36,7 +36,6 @@ import {
 } from "./milestone-overview";
 import {
   SUPPORTED_EVENTS,
-  SUPPORTED_SCHEMA,
   ageText,
   cardKey,
   isAlert,
@@ -146,7 +145,6 @@ export class DeliverView {
   protected readonly cloud = inject(CloudRuns);
   protected readonly slowRefresh = delayedBusy(() => this.overview.loading());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly supported = SUPPORTED_SCHEMA;
   protected readonly eventsVersion = SUPPORTED_EVENTS;
   protected readonly cardKey = cardKey;
   protected readonly percent = percent;

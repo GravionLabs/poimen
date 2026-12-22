@@ -12,6 +12,7 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
 use poimen_client::Client;
 use poimen_client::protocol::{AttachMode, TerminalStatus, decode_bytes};
+use poimen_core::grid_size::MIN_COLS;
 use serde_json::{Value, json};
 
 /// The scrollback the private emulator keeps; the server's own limit is the lower one.
@@ -51,7 +52,7 @@ pub(super) fn text_lines(snapshot: &[u8], cols: u16, rows: u16) -> Vec<String> {
             ..Config::default()
         },
         &Size {
-            cols: usize::from(cols.max(1)),
+            cols: usize::from(cols.max(MIN_COLS)),
             rows: usize::from(rows.max(1)),
         },
         Quiet,
@@ -178,6 +179,16 @@ mod tests {
         let snap = b"\x1b[31mred\x1b[0m line\r\n0123456789abcdef\r\n\xe6\x97\xa5\xe6\x9c\xac x\r\n\r\n\r\n";
         let lines = text_lines(snap, 10, 4);
         assert_eq!(lines, ["red line", "0123456789abcdef", "日本 x"]);
+    }
+
+    #[test]
+    fn a_one_column_terminal_with_a_wide_character_is_read() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(text_lines("😀".as_bytes(), 1, 3)));
+        let lines = rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the replay hangs or panicked");
+        assert_eq!(lines, ["😀"]);
     }
 
     #[test]

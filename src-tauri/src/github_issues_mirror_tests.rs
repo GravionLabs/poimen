@@ -21,6 +21,12 @@ fn stored(number: u64, state: State, updated_at: &str) -> pinax::Issue {
         parent: None,
         sub_issues: vec![],
         blocked_by: vec![],
+        node_id: None,
+        author_details: None,
+        milestone_details: None,
+        label_details: vec![],
+        assignee_details: vec![],
+        project_items: vec![],
     }
 }
 

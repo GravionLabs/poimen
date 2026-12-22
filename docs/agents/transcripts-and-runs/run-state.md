@@ -13,4 +13,3 @@ Read before you touch `agent_events::Reducer`, the app's run file reader, its re
 - A file of an old run is read in full only when its subject is shown, and the subject comes from its first line.
 - Older runs of a shown subject stay past the recent limits, and the frontend, not the backend, drops closed milestones: the backend does not know whether one is open.
 - The app watches one root per repository, since worktrees share the events.
-- The legacy `<repo>/.agents/deliver-loop/status.json` is read only when there are no runs; this fallback is to be removed.

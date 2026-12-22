@@ -1,18 +1,18 @@
 //! The issue list read from the local pinax mirror instead of a GraphQL page per load (#2383): the
 //! mirror, its token from `gh`, the mapping to the wire shape of [`Issue`] and the linked pull
-//! requests the mirror does not hold.
+//! requests.
 
 use std::path::PathBuf;
 
 use pinax::sync::{Api, Environment, System, Token};
-use pinax::{IssuesFilter, ListedIssue, Mirror, RefreshOptions, State, StateFilter};
-use serde_json::{Value, json};
-
-use crate::github::{Client, Repo, Runner};
-use crate::github_issues::{
-    Issue, IssueMirror, LinkedPr, MAX_ISSUES, Mirrors, PR_FIELDS, Parent, linked_pr,
+use pinax::{
+    IssuesFilter, ListedIssue, Mirror, PullRequest, PullRequestState, PullRequestStateFilter,
+    PullRequestsFilter, RefreshOptions, State, StateFilter,
 };
-use crate::github_pulls::Pull;
+
+use crate::github::Repo;
+use crate::github_issues::{Issue, IssueMirror, LinkedPr, MAX_ISSUES, Mirrors, Parent};
+use crate::github_pulls::{Checks, Pull};
 use crate::gui_path;
 
 /// Variables `gh` would answer from instead of the account it is asked for (as pinax's `System`).
@@ -58,8 +58,18 @@ impl IssueMirror for Pinax {
         let filter = IssuesFilter {
             state,
             limit: Some(limit),
+            ..IssuesFilter::default()
         };
         self.0.issues(&filter).map_err(|e| e.to_string())
+    }
+
+    fn pulls(&self) -> Result<Vec<PullRequest>, String> {
+        let filter = PullRequestsFilter {
+            state: PullRequestStateFilter::All,
+            limit: None,
+        };
+        let answer = self.0.pull_requests(&filter).map_err(|e| e.to_string())?;
+        Ok(answer.result)
     }
 
     fn mark_stale(&mut self, numbers: &[u64]) -> Result<(), String> {
@@ -129,6 +139,7 @@ pub(crate) fn token_of(success: bool, stdout: &str, stderr: &str) -> Result<Toke
 
 /// The issues of `repo` from its mirror, refreshed first (`force` asks GitHub although the last
 /// refresh is recent): the issues, whether the mirror holds more than [`MAX_ISSUES`] and `as_of`.
+/// Closed issues come with their pull requests; the open ones get theirs from GitHub, with checks.
 pub fn read(
     mirrors: &dyn Mirrors,
     repo: &Repo,
@@ -143,12 +154,15 @@ pub fn read(
     mirror.refresh(&options)?;
     let answer = mirror.issues(closed, MAX_ISSUES + 1)?;
     let truncated = answer.result.len() > MAX_ISSUES;
-    let issues = answer
+    let mut issues: Vec<Issue> = answer
         .result
         .iter()
         .take(MAX_ISSUES)
         .map(|listed| issue_of(repo, listed))
         .collect();
+    if closed {
+        add_mirrored_pulls(&mut issues, mirror.pulls()?, repo);
+    }
     Ok((issues, truncated, answer.as_of))
 }
 
@@ -234,55 +248,35 @@ pub fn add_closing_pulls(issues: &mut [Issue], pulls: &[Pull], repo: &Repo) {
     }
 }
 
-/// The pull requests of the closed issues, open, merged and closed ones, and nothing else.
-fn closed_pulls_query() -> String {
-    format!(
-        "query($owner: String!, $name: String!, $cursor: String) {{ repository(owner: $owner, name: $name) {{ \
-issues(states: CLOSED, first: 100, after: $cursor, orderBy: {{field: UPDATED_AT, direction: DESC}}) {{ \
-pageInfo {{ hasNextPage endCursor }} nodes {{ number \
-closedByPullRequestsReferences(first: 5, includeClosedPrs: true) {{ nodes {{ {PR_FIELDS} }} }} }} }} }} }}"
-    )
-}
-
-/// Adds the pull requests of the closed issues from [`closed_pulls_query`]; a failure only loses
-/// those links.
-pub fn add_closed_pulls<R: Runner>(client: &Client<R>, repo: &Repo, issues: &mut [Issue]) {
-    let query = closed_pulls_query();
-    let mut cursor: Option<String> = None;
-    for _ in 0..MAX_ISSUES.div_ceil(100) {
-        let mut vars = json!({ "owner": repo.owner, "name": repo.name });
-        if let Some(c) = &cursor {
-            vars["cursor"] = json!(c);
-        }
-        let Ok(answer) = client.graphql(&repo.host, &query, &vars) else {
-            return;
-        };
-        let page = &answer["data"]["repository"]["issues"];
-        for node in page["nodes"].as_array().into_iter().flatten() {
-            add_pulls_of(issues, node);
-        }
-        cursor = page["pageInfo"]["hasNextPage"]
-            .as_bool()
-            .unwrap_or(false)
-            .then(|| page["pageInfo"]["endCursor"].as_str().map(str::to_owned))
-            .flatten();
-        if cursor.is_none() {
-            return;
-        }
-    }
-}
-
-fn add_pulls_of(issues: &mut [Issue], node: &Value) {
-    let Some(issue) = issues
-        .iter_mut()
-        .find(|i| Some(i.number) == node["number"].as_u64())
-    else {
-        return;
-    };
-    let pulls = node["closedByPullRequestsReferences"]["nodes"].as_array();
-    for pr in pulls.into_iter().flatten().filter_map(linked_pr) {
-        if !issue.prs.iter().any(|p| p.number == pr.number) {
-            issue.prs.push(pr);
+/// Adds the pull requests of the mirror that close an issue of `repo`, open, merged and closed ones,
+/// by number. The mirror holds no checks, so theirs are `none`.
+fn add_mirrored_pulls(issues: &mut [Issue], mut pulls: Vec<PullRequest>, repo: &Repo) {
+    pulls.sort_by_key(|pull| pull.number);
+    for pull in &pulls {
+        // pinax names a repository of the same owner in lower case, without the owner.
+        let closes = pull
+            .closes
+            .iter()
+            .filter(|c| c.repo.eq_ignore_ascii_case(&repo.name));
+        for closed in closes {
+            if let Some(issue) = issues.iter_mut().find(|i| i.number == closed.number) {
+                issue.prs.push(LinkedPr {
+                    number: pull.number,
+                    url: pull.url.clone(),
+                    state: match pull.state {
+                        PullRequestState::Open => "OPEN",
+                        PullRequestState::Closed => "CLOSED",
+                        PullRequestState::Merged => "MERGED",
+                    }
+                    .to_owned(),
+                    checks: Checks {
+                        state: "none".into(),
+                        passed: 0,
+                        failed: 0,
+                        pending: 0,
+                    },
+                });
+            }
         }
     }
 }

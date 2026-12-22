@@ -14,14 +14,16 @@
     [fixedBy]="fixedBy()"
     (themeChange)="setTheme($event)"
   />
-  <hx-activity-bar
-    slot="activity"
-    label="Views"
-    [items]="activityItems()"
-    [activeId]="activeActivity(ui.activeView(), editor.activeId())"
-    [expanded]="!ui.sidebarCollapsed()"
-    (selected)="selectView($event)"
-  />
+  <div slot="activity" class="activity">
+    <hx-activity-bar
+      label="Views"
+      [items]="activityItems()"
+      [activeId]="activeActivity(ui.activeView(), editor.activeId())"
+      [expanded]="!ui.sidebarCollapsed()"
+      (selected)="selectView($event)"
+    />
+    <app-palette-launcher />
+  </div>
   <div slot="sidebar" class="side">
     @if (!ui.sidebarCollapsed()) {
       @if (ui.activeView() === "explorer") {

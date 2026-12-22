@@ -7,7 +7,6 @@ import {
   barSummary,
   cardKey,
   cardsOf,
-  fromLegacy,
   foldFinished,
   type FinishedTask,
   type Outcome,
@@ -44,7 +43,6 @@ const must = (parsed: DeliverStatus | string): DeliverStatus => {
 };
 /** A run state as the backend folds it from agent-events (`agent_events.rs`). */
 const run = (name: string): DeliverStatus => must(parseStatus(json(`events-${name}`)));
-const legacy = (name: string): DeliverStatus => must(fromLegacy(json(`status-${name}`)));
 
 const MILESTONE = run("milestone");
 const SESSION = run("session");
@@ -171,93 +169,6 @@ describe("cardsOf", () => {
   it("reports a run it cannot read as an invalid card", () => {
     const [card] = cardsOf("/r", { kind: "events", runs: [{ run: "x" }] });
     expect(card!.state.kind).toBe("invalid");
-  });
-
-  it("turns another schema version of the legacy file into a hint and a broken one into an error", () => {
-    expect(cardsOf("/r", { kind: "unsupported", schemaVersion: 2 })[0]!.state).toEqual({
-      kind: "unsupported",
-      version: "2",
-    });
-    expect(cardsOf("/r", { kind: "unsupported" })[0]!.state).toEqual({
-      kind: "unsupported",
-      version: "none",
-    });
-    expect(cardsOf("/r", { kind: "invalid", error: "boom" })[0]!.state).toEqual({
-      kind: "invalid",
-      error: "boom",
-    });
-  });
-
-  it("maps a legacy status file onto the core shape", () => {
-    const [card] = cardsOf("/r", { kind: "ok", status: json("status-running") });
-    expect(card!.state.kind).toBe("ok");
-  });
-});
-
-describe("legacy status.json mapped onto the core shape", () => {
-  it("shows the milestone as subject and progress, the current PBI as an open task", () => {
-    const s = legacy("running");
-    expect(s).toMatchObject({
-      status: "running",
-      subject: { kind: "github.milestone", title: expect.stringContaining("M4") },
-      progress: { done: 3, total: 9 },
-    });
-    expect(s.tasks[0]).toMatchObject({
-      task: "#332",
-      step: { name: "implement: tests green", n: 3, total: 7 },
-    });
-    expect(s.finished.some((t) => t.task === "#325")).toBe(true);
-  });
-
-  it("keeps blocked and paused items as attentions and asks for the user once", () => {
-    const s = legacy("blocked");
-    expect(s.tone).toBe("danger");
-    expect(s.tasks).toEqual([]);
-    expect(s.attentions.some((a) => a.reason.includes("CI red on the PR"))).toBe(true);
-    expect(s.attentions.filter((a) => a.needsYou)).toHaveLength(1);
-    expect(s.needsYou).toBe(true);
-  });
-
-  it("maps a done run to a succeeded finish with the release PR as a link", () => {
-    const s = legacy("done");
-    expect(s).toMatchObject({ status: "finished", outcome: "succeeded", tone: "success" });
-    expect(s.links[0]).toMatchObject({ rel: "pull-request", title: "Release" });
-  });
-
-  it("stays running between two iterations (#537) without a release ask", () => {
-    const raw: Record<string, unknown> = {
-      ...json("status-done"),
-      closed: 2,
-      total: 9,
-      blocked: [],
-      paused: [],
-      release: {},
-      needsYou: [{ number: 1, url: "u", reason: "Release PR is ready" }],
-    };
-    delete raw["source"];
-    const s = must(fromLegacy(raw));
-    expect(s.status).toBe("running");
-    expect(s.attentions).toEqual([]);
-    expect(s.links).toEqual([]);
-  });
-
-  it("drops a pull request URL that is the issue URL (#538)", () => {
-    const issue = "https://github.com/GravionLabs/poimen/issues/334";
-    const s = must(
-      fromLegacy({
-        ...json("status-running"),
-        delivered: [{ pbi: 334, url: issue, prUrl: issue }],
-      }),
-    );
-    expect(s.finished[0]!.links).toEqual([]);
-  });
-
-  it.each([
-    ["not an object", 7],
-    ["a result outside the enum", { ...json("status-running"), result: "paused" }],
-    ["an updatedAt that is no date", { ...json("status-running"), updatedAt: "yesterday" }],
-  ])("reports %s instead of throwing", (_name, value) => {
-    expect(typeof fromLegacy(value)).toBe("string");
   });
 });
 

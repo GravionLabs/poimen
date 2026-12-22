@@ -20,15 +20,25 @@ import {
   indentWithTab,
   isolateHistory,
 } from "@codemirror/commands";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  ChangeSet,
+  Compartment,
+  EditorState,
+  type Extension,
+  type Text,
+  type Transaction,
+} from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
   commentExtension,
   selectionExtension,
   setComments,
   setDraft,
+  emptyInput,
+  movedLines,
   type DiffComment,
   type Draft,
+  type DraftInput,
   type SelectionHandlers,
   type SelectionRange,
 } from "../changes/comment-extension";
@@ -236,7 +246,9 @@ export class SourceView {
       state,
       // Not an extension: the state outlives this component.
       dispatchTransactions: (transactions, target) => {
+        const before = target.state.doc;
         target.update(transactions);
+        this.moveDraft(transactions, before, target.state.doc);
         if (transactions.some((t) => t.selection || t.docChanged)) this.reportSelection(target);
         if (transactions.some((t) => t.docChanged)) {
           const next = target.state.doc.toString();
@@ -278,6 +290,19 @@ export class SourceView {
     });
   }
 
+  /** The lines of the draft follow their text, as the box does. */
+  private moveDraft(transactions: readonly Transaction[], before: Text, after: Text): void {
+    const draft = this.draft;
+    if (!draft || before === after) return;
+    const changes = transactions.reduce(
+      (all, t) => all.compose(t.changes),
+      ChangeSet.empty(before.length),
+    );
+    const lines = movedLines(changes, before, after, draft.start, draft.end);
+    if (this.anchor !== null) this.anchor += lines.start - draft.start;
+    this.draft = { ...draft, ...lines };
+  }
+
   /** Line numbers, with the comment gutter and the selection menu when comments are on. */
   private configureGutter(): void {
     const on = this.commentsOn();
@@ -314,12 +339,20 @@ export class SourceView {
   private lineClicked(line: number, shift: boolean): void {
     const anchor = this.anchor;
     if (shift && anchor !== null && this.draft) {
-      this.draft = { start: Math.min(anchor, line), end: Math.max(anchor, line) };
+      const range = { start: Math.min(anchor, line), end: Math.max(anchor, line) };
+      // The extended range is the same draft: what is typed stays.
+      this.draft = { ...range, input: this.draft.input };
     } else {
       this.anchor = line;
-      this.draft = { start: line, end: line };
+      this.draft = { start: line, end: line, input: this.inputFor(line, line) };
     }
     this.pushDraft();
+  }
+
+  /** The typed text of the open draft when it is for these lines, else an empty one. */
+  private inputFor(start: number, end: number): DraftInput {
+    const open = this.draft;
+    return open?.start === start && open.end === end ? open.input : emptyInput();
   }
 
   private quoteOf(start: number, end: number): string {
@@ -384,7 +417,8 @@ export class SourceView {
       this.selectionSent.emit(this.commentOf(selection, ""));
     } else if (id === "add") {
       this.anchor = selection.start;
-      this.draft = { start: selection.start, end: selection.end, selected: selection.selected };
+      const { start, end, selected } = selection;
+      this.draft = { start, end, selected, input: this.inputFor(start, end) };
       this.pushDraft();
     }
   }
