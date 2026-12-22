@@ -1,8 +1,10 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { PaneEditorStates } from "../pane-editor/pane-editor-state";
+import { ScriptEditorState } from "../scripts/script-editor-state";
 import { EditorDocuments } from "./editor-documents";
 import {
   EditorTabs,
+  SCRIPTS_TAB,
   changesDir,
   paneEditorPane,
   paneEditorTab,
@@ -23,8 +25,9 @@ export interface UnsavedQuestion {
 /**
  * Nothing unsaved is lost without a choice (#1337): closing the last view of a dirty file (a preview
  * tab, a file tab of a pane editor, #1406) or the app asks Save, Discard or Cancel
- * (`UnsavedDialog`). A buffer goes with its last view. Also marks the dirty tabs and tells the backend, which
- * holds a close of the window or "Quit" back while files are unsaved (`quit.rs`).
+ * (`UnsavedDialog`). A buffer goes with its last view; a script draft (#2422) with the Scripts tab.
+ * Also marks the dirty tabs and tells the backend, which holds a close of the window or "Quit" back
+ * while files are unsaved (`quit.rs`).
  */
 @Injectable({ providedIn: "root" })
 export class UnsavedChanges {
@@ -32,16 +35,18 @@ export class UnsavedChanges {
   private readonly editor = inject(EditorTabs);
   private readonly bridge = inject(TauriBridge);
   private readonly paneEditors = inject(PaneEditorStates);
+  private readonly scripts = inject(ScriptEditorState);
   private readonly _question = signal<UnsavedQuestion | null>(null);
   readonly question = this._question.asReadonly();
 
   constructor() {
     this.editor.closeGuard = (ids) => this.closing(ids);
-    inject(QuitGuard).check = () => this.ask(this.docs.dirtyPaths());
+    inject(QuitGuard).check = () => this.ask(this.allDirty());
     inject(PaneCloseGuard).check = (paneIds) => this.editor.releasePaneEditors(paneIds);
     effect(() => {
       const dirty = this.docs.dirtyPaths();
       const ids = new Set(dirty.map(previewTab));
+      if (this.scripts.dirtyPaths().length > 0) ids.add(SCRIPTS_TAB);
       for (const id of this.editor.openIds()) {
         if (changesDir(id) !== null && this.heldIn(id).some((p) => dirty.includes(p))) {
           ids.add(id);
@@ -59,7 +64,7 @@ export class UnsavedChanges {
       }
       untracked(() => this.editor.unsaved.set(ids));
     });
-    const any = computed(() => this.docs.dirtyPaths().length > 0);
+    const any = computed(() => this.allDirty().length > 0);
     // The backend starts with "nothing unsaved": only changes are sent.
     let told = false;
     effect(() => {
@@ -82,9 +87,14 @@ export class UnsavedChanges {
 
   /** The window or "Quit": the app ends once nothing unsaved is left to decide. */
   private async quit(): Promise<void> {
-    if (await this.ask(this.docs.dirtyPaths())) await this.bridge.invoke("app_quit");
+    if (await this.ask(this.allDirty())) await this.bridge.invoke("app_quit");
     // Cancel: the question is answered, so the backend's 5 s deadline for it starts over.
-    else await this.bridge.invoke("set_unsaved", { unsaved: this.docs.dirtyPaths().length > 0 });
+    else await this.bridge.invoke("set_unsaved", { unsaved: this.allDirty().length > 0 });
+  }
+
+  /** The unsaved files of the editors and of the scripts view; a file in both is named once. */
+  private allDirty(): string[] {
+    return [...new Set([...this.docs.dirtyPaths(), ...this.scripts.dirtyPaths()])];
   }
 
   /** Shows `path` in the file tabs of the pane editor of `paneId` (see `PaneEditorState.open`). */
@@ -106,14 +116,18 @@ export class UnsavedChanges {
   /** The tabs `ids` are about to close: buffers without another view go. `null`: close at once. */
   private closing(ids: readonly string[]): Promise<boolean> | null {
     const paths = [...new Set(ids.flatMap((id) => this.pathsOf(id)))];
-    const dirty = this.unheldDirty(paths, this.held(ids));
+    const drafts = ids.includes(SCRIPTS_TAB) ? untracked(() => this.scripts.dirtyPaths()) : [];
+    const dirty = [...new Set([...this.unheldDirty(paths, this.held(ids)), ...drafts])];
     if (dirty.length === 0) {
       this.letGo(paths, this.held(ids), ids);
       return null;
     }
     return this.ask(dirty).then((proceed) => {
-      if (proceed) this.letGo(paths, this.held(ids), ids);
-      return proceed;
+      if (!proceed) return false;
+      this.letGo(paths, this.held(ids), ids);
+      // Still unsaved after the answer: discarded.
+      drafts.forEach((path) => this.scripts.unsaved(path) && this.scripts.discard(path));
+      return true;
     });
   }
 
@@ -179,6 +193,11 @@ export class UnsavedChanges {
 
   /** Brings a view of `path` to the front. */
   private show(path: string): void {
+    if (!this.docs.dirtyPaths().includes(path) && this.scripts.unsaved(path)) {
+      this.scripts.reveal(path);
+      this.editor.openScripts();
+      return;
+    }
     if (!this.editor.openIds().has(previewTab(path))) {
       for (const id of this.editor.openIds()) {
         if (paneEditorPane(id) === null || !this.pathsOf(id).includes(path)) continue;
@@ -203,12 +222,21 @@ export class UnsavedChanges {
     this._question.set(null);
     if (answer !== "save") return answer === "discard";
     for (const path of paths) {
-      const result = await this.docs.save(path);
-      if (result !== "saved" || this.docs.dirtyPaths().includes(path)) {
+      if (!(await this.save(path))) {
         this.show(path);
         return false;
       }
     }
     return true;
+  }
+
+  /** Writes what is unsaved of `path` the way its editor does; `false` when something is left. */
+  private async save(path: string): Promise<boolean> {
+    if (this.docs.dirtyPaths().includes(path)) {
+      const result = await this.docs.save(path);
+      if (result !== "saved" || this.docs.dirtyPaths().includes(path)) return false;
+    }
+    if (this.scripts.unsaved(path)) await this.scripts.save(path);
+    return !this.scripts.unsaved(path);
   }
 }
