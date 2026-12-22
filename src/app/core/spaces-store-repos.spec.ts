@@ -212,6 +212,45 @@ describe("SpacesStore repos", () => {
     expect(store.connectionError()).toBeNull();
   });
 
+  it("shows a new pane while the git state is still being read", async () => {
+    let terminals = [pane("w1:p1", { cwd: "/src/a" })];
+    tauri.answer("snapshot", () => snapshot(...terminals));
+    tauri.answer("repo_info", () => new Promise(() => {}));
+    void store.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    terminals = [...terminals, pane("w1:p2", { cwd: "/src/b" })];
+    void store.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.spaces()[0].rows.map((r) => r.pane.terminal_id)).toEqual(["w1:p1", "w1:p2"]);
+  });
+
+  it("reads git one at a time and only for the latest panes after a burst", async () => {
+    let terminals = [pane("w1:p1", { cwd: "/src/a" })];
+    tauri.answer("snapshot", () => snapshot(...terminals));
+    let finish: (found: unknown) => void = () => {};
+    tauri.answer("repo_info", () => new Promise((resolve) => (finish = resolve)));
+    await store.start();
+
+    for (const dir of ["/src/b", "/src/c", "/src/d"]) {
+      terminals = [...terminals, pane(`w1:${dir}`, { cwd: dir })];
+      await store.refresh();
+    }
+    expect(tauri.calls("repo_info")).toEqual([{ dirs: ["/src/a"] }]);
+
+    finish({});
+    await vi.advanceTimersByTimeAsync(0);
+    finish({ "/src/d": { branch: "feat/d", worktree: false } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tauri.calls("repo_info")).toEqual([
+      { dirs: ["/src/a"] },
+      { dirs: ["/src/a", "/src/b", "/src/c", "/src/d"] },
+    ]);
+    expect(store.spaces()[0].rows.at(-1)?.branch).toBe("feat/d");
+  });
+
   it("keeps the spaces without branches when the lookup fails", async () => {
     tauri.answer("snapshot", () => snapshot(pane("w1:p1", { cwd: "/src/a" })));
     tauri.answer("repo_info", () => {
