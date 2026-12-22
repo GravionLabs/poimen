@@ -59,7 +59,7 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `shortcuts`: an accelerator per command, such as `Cmd+Shift+K`, `CmdOrCtrl+Alt+Left` or `F5`; an empty string unbinds it. It needs `Cmd`, `Ctrl` or `Alt`, or is a function key. Unknown commands, invalid accelerators and keys another command already has log a warning and keep the default. The command names and the defaults are in [Keyboard shortcuts](/guide/shortcuts#change-a-shortcut).
 - `fileLinks.open`: what `Cmd`+click (macOS) or `Ctrl`+click on a file path in a terminal does. `external` (default) shows the link menu (*Open in editor* with the external editor first, then *Open in pane editor* and *Preview*); `pane-editor` opens the file in the pane editor of that pane at its line and column, and a file outside the pane's root in a preview tab. Panes on a remote machine get no file links. Also under **Settings > Workspace > Explorer**.
 - `runs.cloudPollSeconds`: how often the Runs view reads the [cloud runs](/guide/runs#cloud-runs-experimental) (default 60, at least 30). Also under **Settings > Backend > Agents**.
-- `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision", "interactive", "release-test"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**.
+- `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**. Your list replaces the default, see the [example](#labels-of-the-gravionlabs-process).
 - `paneEditor.placement`: where *Open editor* of a pane puts the [pane editor](/guide/files#the-pane-editor): `beside` (default), in the editor group to the right of the pane's group (split off when there is none), or `same-group`, in the pane's group. Not offered for a pane on a remote machine.
 
 ## CPU share of terminals
@@ -167,8 +167,31 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 - `github.agentActions`: your own agent actions, see [GitHub and tasks](/guide/github#agent-actions).
 - `github.hosts`: host names of your GitHub Enterprise Server instances (`["ghe.example.com"]`, default none). Remotes of these hosts (HTTPS, `git@host:` and `ssh://`) are recognized like those of github.com; any other host is not. Switch under **Settings > Backend > Agents**. `poimen-server` and the console read the list when they start; the app reads it again when `config.json` changes.
 - `sandbox`: the default [sandbox profile](/guide/sandbox) `profile` (`none` unless set) and your own `hosts` (`["ghe.example.com", "*.jfrog.io"]`), experimental. Set them under **Settings > Sandbox** ([Profiles and Hosts](/guide/sandbox)).
-- `github.leadingLabels`: the labels that lead an issue row as a colored badge, in order, each `{ "name": "epic", "tone": "accent", "icon": "layers" }` (`tone`: `primary`, `success`, `warning`, `danger`, `accent` or `neutral`, default `neutral`; `icon` optional). Default `objective`, `epic`, `feature`, `pbi`, `task`, `bug`, `issue`. The same list gives the level filters of the Issues page and the task picker, and the entry after the parent's label is the label suggested for a new sub-issue. A [project file](/guide/project-file#the-keys) replaces it for its repository. See [Levels and label icons](/guide/github#levels-and-label-icons).
+- `github.leadingLabels`: the labels that lead an issue row as a colored badge, in order, each `{ "name": "epic", "tone": "accent", "icon": "layers" }` (`tone`: `primary`, `success`, `warning`, `danger`, `accent` or `neutral`, default `neutral`; `icon` optional). Default `epic`, `feature`, `task`, `bug`, `issue`; your list replaces it, see the [example](#labels-of-the-gravionlabs-process). The same list gives the level filters of the Issues page and the task picker, and the entry after the parent's label is the label suggested for a new sub-issue. A [project file](/guide/project-file#the-keys) replaces it for its repository. See [Levels and label icons](/guide/github#levels-and-label-icons).
 - `github.labelIcons`: an icon and tone for any label, `[{ "label": "interactive", "icon": "hand", "tone": "warning" }]` (`icon` and `tone` optional). The `icon` of a `github.leadingLabels` entry wins over this list. Icon names are those of poimen's icon set, for example `target`, `layers`, `puzzle`, `bookmark`, `squareCheck`, `bug`, `issue`, `hand` and `circleHelp`; an unknown name shows no icon and is listed under **Settings > Backend > Agents > Label icons**. A project file's entries replace yours for the same label.
+
+### Labels of the GravionLabs process
+
+The defaults hold common labels only. If you work with the [GravionLabs skills](https://gravionlabs.github.io/skills/overview), which add the levels `objective` and `pbi` and more labels that wait for you, copy this into your `config.json` (merge it with the `github` and `runs` objects you already have):
+
+```json
+{
+  "github": {
+    "leadingLabels": [
+      { "name": "objective", "tone": "success", "icon": "target" },
+      { "name": "epic", "tone": "accent" },
+      { "name": "feature", "tone": "warning" },
+      { "name": "pbi", "tone": "primary" },
+      { "name": "task", "tone": "primary" },
+      { "name": "bug", "tone": "danger" },
+      { "name": "issue", "tone": "neutral" }
+    ]
+  },
+  "runs": {
+    "needsYouLabels": ["needs-decision", "interactive", "release-test"]
+  }
+}
+```
 
 ## Agents
 

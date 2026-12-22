@@ -1163,7 +1163,10 @@ mod tests {
 
     #[test]
     fn open_issues_parse_without_pull_requests() {
-        let (issues, raw) = parse_open_issues(OPEN_ISSUES, &defaults()).unwrap();
+        // The fixture carries a level of a user's own list (`pbi`).
+        let mut leading = defaults();
+        leading.push(serde_json::from_str(r#"{"name":"pbi","tone":"primary"}"#).unwrap());
+        let (issues, raw) = parse_open_issues(OPEN_ISSUES, &leading).unwrap();
         assert_eq!(raw, 4);
         assert_eq!(
             issues.iter().map(|i| i.number).collect::<Vec<_>>(),

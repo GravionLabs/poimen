@@ -24,7 +24,7 @@ The Issues page shows the open issues of each repository (up to 300, the most re
 
 ### Levels and label icons
 
-The first label of an issue that is in `github.leadingLabels` is its level: it leads the row as a colored badge and is not repeated as a chip; an issue without one has no badge. The default list is `objective`, `epic`, `feature`, `pbi`, `task`, `bug` and `issue`, and it also gives the level filters and the label suggested for a new sub-issue. The tree comes only from GitHub's native sub-issues; labels and title prefixes never decide the nesting.
+The first label of an issue that is in `github.leadingLabels` is its level: it leads the row as a colored badge and is not repeated as a chip; an issue without one has no badge. The default list is `epic`, `feature`, `task`, `bug` and `issue` ([your own labels](/guide/settings#labels-of-the-gravionlabs-process)), and it also gives the level filters and the label suggested for a new sub-issue. The tree comes only from GitHub's native sub-issues; labels and title prefixes never decide the nesting.
 
 Labels can carry an icon, in the issue tree, the milestone overview and the issue detail. The default levels and `interactive` and `needs-decision` have one; set others with `github.labelIcons`. Both lists are [settings](/guide/settings#tasks-and-schedules), and a [project file](/guide/project-file#the-keys) can replace them for its repository.
 
