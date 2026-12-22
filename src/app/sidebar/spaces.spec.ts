@@ -94,6 +94,20 @@ describe("paneDetail and subline", () => {
     expect(subline(r)).toBe("claude · review");
   });
 
+  it.each<[Record<string, string>, string]>([
+    [{ step: "review" }, "review"],
+    [{ deliver_step: "build" }, "build"],
+    [{ step: "review", deliver_step: "build" }, "review"],
+    [{ step: " ", deliver_step: "build" }, "build"],
+  ])("shows the step of %o in the title and both layout tokens", (tokens, step) => {
+    const r = row({ agent: "claude", pane: { tokens, terminal_title_stripped: "title" } });
+    expect(paneDetail(r)).toBe(step);
+    for (const token of ["title", "$step", "$deliver_step"]) {
+      const [line] = renderRow("agent", [[{ token }]], r, spaceContext(space([r])));
+      expect(line!.map((s) => s.text)).toEqual([step]);
+    }
+  });
+
   it("falls back to the title and handles plain terminals", () => {
     expect(
       subline(row({ name: "other", agent: "codex", pane: { terminal_title_stripped: "fix bug" } })),
