@@ -344,3 +344,208 @@ fn the_grants_of_a_backup_are_never_loaded() {
         "missing file, backup used"
     );
 }
+
+/// Two spaces with a tab and a terminal each: `s1`/`tab3`/`t5` and `s2`/`tab4`/`t6`.
+fn two_spaces() -> Value {
+    let space = |id: &str, name: &str, tab: &str| serde_json::json!({"id": id, "name": name, "cwd": format!("/{name}"), "tabs": [tab], "active_tab": tab});
+    let tab = |id: &str, space: &str, terminal: &str| {
+        serde_json::json!({
+            "tab_id": id, "space_id": space, "name": "dev", "active_terminal": terminal,
+            "root": {"kind": "terminal", "terminal_id": terminal},
+        })
+    };
+    let terminal = |id: &str, space: &str| {
+        serde_json::json!({
+            "id": id, "space_id": space, "name": "sh", "cwd": "/w", "cols": 80, "rows": 24,
+            "endpoint": format!("/e/{id}"), "agent": {"status": "working"},
+        })
+    };
+    serde_json::json!({
+        "version": 1,
+        "spaces": [space("s1", "api", "tab3"), space("s2", "web", "tab4")],
+        "tabs": [tab("tab3", "s1", "t5"), tab("tab4", "s2", "t6")],
+        "terminals": [terminal("t5", "s1"), terminal("t6", "s2")],
+    })
+}
+
+fn terminal_ids(stored: &Stored) -> Vec<&str> {
+    stored.terminals.iter().map(|t| t.id.as_str()).collect()
+}
+
+fn tab_ids(stored: &Stored) -> Vec<&str> {
+    let tabs = stored.layout.tabs.iter();
+    tabs.map(|t| t.tab_id.as_str()).collect()
+}
+
+fn log_of(path: &Path) -> String {
+    fs::read_to_string(crate::log::path(path)).unwrap()
+}
+
+#[test]
+fn a_file_whose_entries_all_parse_is_not_damaged() {
+    let (_dir, path) = fresh("entries-good");
+    fs::write(&path, two_spaces().to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(ids(&loaded), ["s1", "s2"]);
+    assert_eq!(terminal_ids(&loaded), ["t5", "t6"]);
+    assert!(!loaded.damaged);
+    assert!(damaged_files(&path).is_empty());
+}
+
+#[test]
+fn one_bad_terminal_entry_costs_only_that_terminal() {
+    let (_dir, path) = fresh("bad-terminal");
+    let mut state = two_spaces();
+    state["terminals"][1]["agent"]["status"] = "daydreaming".into();
+    let text = state.to_string();
+    fs::write(&path, &text).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(ids(&loaded), ["s1", "s2"]);
+    assert_eq!(tab_ids(&loaded), ["tab3", "tab4"]);
+    assert_eq!(terminal_ids(&loaded), ["t5"]);
+    assert!(loaded.damaged);
+    assert_eq!(loaded.next_id, 7, "the id of the dropped terminal is taken");
+    let log = log_of(&path);
+    assert!(log.contains("terminal t6 of"), "{log}");
+    assert!(log.contains("daydreaming"), "{log}");
+    // The file is set aside before a save replaces it, and stays in place until then.
+    let aside = damaged_files(&path);
+    assert_eq!(aside.len(), 1);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    let next = loaded.next_id;
+    save(&path, &loaded.layout, next, Vec::new(), Vec::new(), &[]).unwrap();
+    assert_eq!(damaged_files(&path), aside);
+    let kept = fs::read_to_string(path.with_file_name(&aside[0])).unwrap();
+    assert_eq!(kept, text);
+}
+
+#[test]
+fn a_bad_space_entry_drops_its_tabs_and_keeps_its_terminal_in_a_bare_space() {
+    let (_dir, path) = fresh("bad-space");
+    let mut state = two_spaces();
+    state["spaces"][1]["status_order"] = "first".into();
+    fs::write(&path, state.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(tab_ids(&loaded), ["tab3"]);
+    assert_eq!(terminal_ids(&loaded), ["t5", "t6"]);
+    assert_eq!(ids(&loaded), ["s1", "s2"]);
+    let bare = &loaded.layout.spaces[1];
+    assert_eq!((bare.name.as_str(), bare.cwd.as_str()), ("web", "/web"));
+    assert!(bare.tabs.is_empty());
+    assert_eq!(bare.active_tab, None);
+    assert!(loaded.damaged);
+    let log = log_of(&path);
+    assert!(log.contains("space s2 of"), "{log}");
+    assert!(log.contains("tab tab4 is dropped"), "{log}");
+}
+
+#[test]
+fn a_bad_space_entry_without_a_terminal_is_gone() {
+    let (_dir, path) = fresh("bad-empty-space");
+    let mut state = two_spaces();
+    state["spaces"][1]["name"] = 7.into();
+    state["terminals"].as_array_mut().unwrap().pop();
+    fs::write(&path, state.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(ids(&loaded), ["s1"]);
+    assert_eq!(tab_ids(&loaded), ["tab3"]);
+}
+
+#[test]
+fn a_space_entry_without_a_readable_id_still_keeps_its_terminal() {
+    let (_dir, path) = fresh("no-space-id");
+    let mut state = two_spaces();
+    state["spaces"][1] = "garbage".into();
+    fs::write(&path, state.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    let bare = &loaded.layout.spaces[1];
+    assert_eq!(
+        (bare.id.as_str(), bare.name.as_str(), bare.cwd.as_str()),
+        ("s2", "recovered", "/w")
+    );
+    assert_eq!(terminal_ids(&loaded), ["t5", "t6"]);
+}
+
+#[test]
+fn a_bad_tab_entry_leaves_its_space_and_terminal() {
+    let (_dir, path) = fresh("bad-tab");
+    let mut state = two_spaces();
+    state["tabs"][1]["root"]["kind"] = "hologram".into();
+    fs::write(&path, state.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(tab_ids(&loaded), ["tab3"]);
+    assert_eq!(terminal_ids(&loaded), ["t5", "t6"]);
+    let space = &loaded.layout.spaces[1];
+    assert_eq!((space.name.as_str(), space.tabs.len()), ("web", 0));
+    assert_eq!(space.active_tab, None);
+}
+
+#[test]
+fn bad_schedule_entries_cost_only_themselves() {
+    let (_dir, path) = fresh("bad-schedule");
+    let mut state = two_spaces();
+    let schedule =
+        |key: &str| serde_json::json!({"key": key, "dir": "/x", "mode": "m", "handled_ms": 1});
+    state["schedules"] = serde_json::json!([schedule("good"), {"key": "bad"}]);
+    state["script_schedules"] = serde_json::json!([
+        {"root": "/r", "path": "a.ts", "sha256": "ab", "handled_ms": 1},
+        {"root": "/r", "path": "b.ts"},
+    ]);
+    state["schedule_alerts"] = serde_json::json!({"seq": 9, "list": [{"key": "bad"}]});
+    fs::write(&path, state.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(ids(&loaded), ["s1", "s2"]);
+    let keys: Vec<&str> = (loaded.schedules.list.iter())
+        .map(|s| s.key.as_str())
+        .collect();
+    assert_eq!(keys, ["good"]);
+    let scripts: Vec<&str> = (loaded.schedules.scripts.iter())
+        .map(|s| s.path.as_str())
+        .collect();
+    assert_eq!(scripts, ["a.ts"]);
+    // The counter of the alerts goes on, so an app does not take a new alert for a seen one.
+    assert_eq!(
+        serde_json::to_value(&loaded.schedules.alerts).unwrap(),
+        serde_json::json!({"seq": 9, "list": []})
+    );
+    assert!(loaded.damaged);
+}
+
+#[test]
+fn a_file_and_a_backup_with_a_bad_entry_each_keep_the_rest() {
+    let (_dir, path) = fresh("both-bad");
+    let mut state = two_spaces();
+    state["terminals"][1]["agent"]["status"] = "daydreaming".into();
+    let mut older = state.clone();
+    older["spaces"][0]["name"] = "older".into();
+    fs::write(&path, state.to_string()).unwrap();
+    fs::write(backup_path(&path), older.to_string()).unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(ids(&loaded), ["s1", "s2"]);
+    assert_eq!(
+        loaded.layout.spaces[0].name, "api",
+        "the file, not the backup"
+    );
+    assert_eq!(terminal_ids(&loaded), ["t5"]);
+    // Without a readable file the backup is used the same way, and set aside too.
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "{ nope").unwrap();
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.layout.spaces[0].name, "older");
+    assert_eq!(terminal_ids(&loaded), ["t5"]);
+    assert!(loaded.damaged);
+    let dir = path.parent().unwrap();
+    assert!(fs::read_dir(dir).unwrap().flatten().any(|e| {
+        e.file_name()
+            .to_string_lossy()
+            .starts_with("server.json.bak.damaged-")
+    }));
+}
+
+#[test]
+fn an_unreadable_file_counts_as_damaged_and_a_missing_one_does_not() {
+    let (_dir, path) = fresh("damaged-flag");
+    assert!(!load(&path).unwrap().damaged);
+    fs::write(&path, "{ nope").unwrap();
+    assert!(load(&path).unwrap().damaged);
+}

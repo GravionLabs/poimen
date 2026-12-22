@@ -10,6 +10,8 @@ Read before you touch the history log, the rebuild after a restart, ended termin
 - A host that does not answer, whose space exists and whose log rebuilds, becomes a read-only ended terminal.
   It keeps the old host endpoint, so that every later restart finds the log.
 - A resume reuses the terminal id with a new host, which counts records from 1; the checkpoint written then covers record 0, so the log goes on.
+- After a damaged `server.json` the start removes no log, and new ids start above every log on disk: a new terminal with an old id would replace the log that was kept.
+  The next start with a good file sweeps again.
 - The last agent session of a terminal is kept after `/clear` and `gone`, so that an ended terminal can still resume it.
 
 ## Decisions
