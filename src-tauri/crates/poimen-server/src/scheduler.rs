@@ -43,9 +43,9 @@ use alerts::Subject;
 use scripts::Registrations;
 pub(crate) use scripts::ScriptRegistration;
 
+use crate::space_build::{fill_space, open_space};
 use crate::{
-    ApiResult, Inner, Server, Shared, build_space, create, lock, parsed, pty, spawn_terminal_as,
-    type_commands,
+    ApiResult, Inner, Server, Shared, create, lock, parsed, pty, start_terminal, type_commands,
 };
 
 /// How often the scheduler looks at the clock.
@@ -527,7 +527,7 @@ impl Shared {
     /// The space of `dir`; without one it is created with the user's layout. The project file
     /// is not read: it neither asks nor starts anything here.
     fn space_for(self: &Arc<Self>, dir: &str) -> Result<String, String> {
-        let _one = SPACES.lock().unwrap_or_else(|e| e.into_inner());
+        let one = SPACES.lock().unwrap_or_else(|e| e.into_inner());
         let spaces = lock(&self.inner).layout.spaces.clone();
         // The exact directory wins over another one of the same checkout.
         let found = spaces
@@ -555,8 +555,11 @@ impl Shared {
         if lock(&self.inner).schedules.halted {
             return Err("the server is shutting down".into());
         }
+        let space_id = open_space(self, name, &build);
+        // The next one finds the space; it does not wait for the panes.
+        drop(one);
         let (mut created, typing) =
-            build_space(self, name, build).map_err(|(_, message)| message)?;
+            fill_space(self, &space_id, build).map_err(|(_, message)| message)?;
         type_commands(typing, &mut created);
         Ok(created.space.id)
     }
@@ -589,14 +592,14 @@ impl Shared {
             };
             self.wrap_run(profile, &command, &path, &run)
         });
-        // Held until the run is recorded, so its exit cannot come first.
-        let mut inner = lock(&self.inner);
+        let inner = lock(&self.inner);
         if inner.schedules.halted {
             return Err("the server is shutting down".into());
         }
-        let terminal = spawn_terminal_as(
+        // The lock it gives back is held until the run is recorded, so its exit cannot come first.
+        let (mut inner, terminal) = start_terminal(
             self,
-            &mut inner,
+            inner,
             TerminalCreate {
                 space_id,
                 name: Some(format!("schedule {}", s.mode)),
@@ -606,6 +609,7 @@ impl Shared {
                 ..TerminalCreate::default()
             },
             sandboxed.as_ref(),
+            |_| Ok(()),
         )
         .map_err(|(_, message)| message)?;
         let dir = self.sandbox_dir();

@@ -12,7 +12,7 @@ use poimen_protocol::{
 use serde_json::{Value, json};
 
 use crate::space_ops::space_close;
-use crate::{ApiResult, Shared, lock, repos};
+use crate::{ApiResult, Shared, repos};
 
 /// `worktree.create` (#282): `task_worktree` of #190 through `poimen_core::worktree`, with the
 /// task modes of the user config and the trusted project file.
@@ -117,7 +117,8 @@ struct ServerSpaces<'a>(&'a Shared);
 
 impl worktree::Spaces for ServerSpaces<'_> {
     fn view(&self) -> Result<Snapshot, String> {
-        let inner = lock(&self.0.inner);
+        // A terminal that starts right now may work in a worktree that would go.
+        let inner = self.0.lock_after_starts(|_| true);
         let terminals = inner
             .terminals
             .iter()

@@ -383,3 +383,21 @@ fn a_reader_past_the_queue_limit_waits_and_then_gets_every_record() {
     assert_eq!(data(&rx), ["a", "b", "c"]);
     assert_eq!(read, 3);
 }
+
+#[test]
+fn a_host_that_accepts_and_never_says_hello_is_given_up_after_the_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let endpoint = dir.path().join("t1");
+    let listener = transport::Listener::bind(&endpoint).unwrap();
+    let (tx, accepted) = mpsc::channel();
+    thread::spawn(move || {
+        // Kept open, so only the timeout can end the wait.
+        let _ = tx.send(listener.accept());
+    });
+    let Err(e) = attach(&endpoint, 0, Duration::from_millis(50)) else {
+        panic!("attached to a host without a hello");
+    };
+    assert_eq!(e.kind(), io::ErrorKind::TimedOut);
+    assert_eq!(e.to_string(), "no hello within 50 ms");
+    drop(accepted);
+}
