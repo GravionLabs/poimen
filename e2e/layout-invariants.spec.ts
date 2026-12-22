@@ -222,6 +222,68 @@ test("the page fits the window from the minimum size up and gives the layout bac
   expect(errors()).toEqual([]);
 });
 
+// The title is the last thing a row of the GitHub view gives up (#2423).
+test("issue and pull request titles stay visible in small windows", async ({ page }) => {
+  // The demo answers `github_pulls` without a pull request.
+  await page.addInitScript(() => {
+    window.__demoOverrides = {
+      github_pulls: {
+        viewer: "demo",
+        repos: [
+          {
+            root: "/home/demo/code/poimen",
+            repo: "acme/poimen",
+            status: "ok",
+            pulls: [
+              {
+                number: 1112,
+                title: "feat(ui): a demo build with a title that needs room",
+                url: "https://github.com/acme/poimen/pull/1112",
+                author: "demo",
+                isDraft: false,
+                additions: 120,
+                deletions: 14,
+                createdAt: "2026-07-01T10:00:00Z",
+                headRef: "feat/1109-demo",
+                isCrossRepository: false,
+                baseRef: "main",
+                reviewDecision: "REVIEW_REQUIRED",
+                reviewRequests: ["demo"],
+                checks: { passed: 3, failed: 1, pending: 0 },
+              },
+            ],
+          },
+        ],
+      },
+    };
+  });
+  const errors = await openDemo(page);
+  await ready(page);
+  await button(page, "GitHub").click();
+  const view = page.locator("app-github-view");
+  const tabs = [
+    { id: "pulls", title: view.locator("tr.row td.c-title").first() },
+    { id: "issues", title: view.locator("app-github-issues .row .title").first() },
+  ];
+
+  for (const { id, title } of tabs) {
+    await view.locator(`[data-page="${id}"]`).click();
+    for (const size of [
+      { width: 900, height: 600 },
+      { width: 720, height: 480 },
+    ]) {
+      await page.setViewportSize(size);
+      const at = `${id} at ${size.width}×${size.height}`;
+      await expect(title, at).toBeVisible();
+      await title.scrollIntoViewIfNeeded();
+      await expect(title, at).toBeInViewport({ ratio: 1 });
+      expect((await title.boundingBox())!.width, at).toBeGreaterThanOrEqual(120);
+    }
+  }
+  await expectNoFailures(page);
+  expect(errors()).toEqual([]);
+});
+
 for (const size of SIZES) {
   test.describe(`layout invariants at ${size.width}×${size.height}`, () => {
     test.use({ viewport: size });

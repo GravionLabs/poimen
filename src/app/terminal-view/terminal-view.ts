@@ -332,7 +332,11 @@ export class TerminalView implements OnDestroy, Searchable {
       if (this.term === term) term.loadAddon(new ImageAddon(IMAGE_OPTIONS));
     });
     try {
-      term.loadAddon(new WebglAddon());
+      const webgl = new WebglAddon();
+      // A context the browser does not restore leaves the terminal blank; without the addon
+      // xterm.js goes on with its DOM renderer.
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
     } catch {
       // DOM renderer fallback
     }

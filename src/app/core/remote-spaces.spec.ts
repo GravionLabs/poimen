@@ -170,6 +170,59 @@ describe("RemoteSpaces and the store", () => {
     expect(tauri.invoke).toHaveBeenCalledWith("machine_snapshot", { name: "box" });
   });
 
+  /** A `machine_snapshot` answer the test sends by hand. */
+  function held() {
+    let resolve!: (value: Snapshot) => void;
+    const promise = new Promise<Snapshot>((r) => (resolve = r));
+    tauri.answer("machine_snapshot", () => promise);
+    return resolve;
+  }
+
+  const emitStatus = (status: "idle" | "blocked") =>
+    tauri.emit("machine:event", {
+      machine: "box",
+      kind: "terminal.agent_status_changed",
+      data: { terminal_id: "t1", agent_status: status },
+    });
+
+  it("gives one notification when an event arrives between a machine read and its answer", async () => {
+    const { store, remote } = await started();
+    const attention = new Attention();
+    const center = new NotificationCenter();
+    const observe = () => {
+      const statuses = new Map([...store.panes()].map(([id, p]) => [id, p.agent_status] as const));
+      center.record(attention.observe(statuses, new Set()), (id) => id, 1);
+    };
+    observe();
+
+    const answer = held();
+    const read = remote.refresh("box");
+    emitStatus("blocked");
+    observe();
+    answer(snap("idle"));
+    await read;
+    observe();
+
+    tauri.answer("machine_snapshot", () => snap("blocked"));
+    await vi.advanceTimersByTimeAsync(REMOTE_REFRESH_DEBOUNCE_MS);
+    observe();
+
+    expect(center.entries().map((e) => [e.paneId, e.status])).toEqual([["box::t1", "blocked"]]);
+  });
+
+  it("drops the answer of an older machine read that arrives after a newer one", async () => {
+    const { store, remote } = await started();
+    const older = held();
+    const first = remote.refresh("box");
+    tauri.answer("machine_snapshot", () => snap("blocked"));
+    await remote.refresh("box");
+
+    older(snap("idle"));
+    await first;
+
+    expect(store.pane("box::t1")?.agent_status).toBe("blocked");
+  });
+
   it("keeps the last known spaces, greyed, when the machine goes offline", async () => {
     const { store } = await started();
     tauri.emit("machine:state_changed", offline);

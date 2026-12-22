@@ -19,8 +19,17 @@ import {
 } from "./core/snapshot";
 import { tabHeader } from "./core/tab-header";
 import { SOURCE_PROVIDERS, type SourceRoot } from "./core/source-roots-model";
+import type { GithubPage } from "./core/ui-state";
 import { fileName } from "./file-preview/preview-model";
+import type { GithubTab } from "./github/github-tab";
 import type { TabBarItem } from "./ui/helix-candidates/tab-bar/tab-bar";
+
+const GITHUB_PAGE_LABELS: Record<GithubPage, string> = {
+  inbox: "Inbox",
+  pulls: "Pull requests",
+  issues: "Issues",
+  milestones: "Milestones",
+};
 
 /**
  * The tab bar item of a tab that is no terminal (settings, GitHub, Runs, Scripts, space overview, changes,
@@ -31,13 +40,14 @@ export function specialTabItem(
   spaces: readonly Space[],
   editor?: Pick<EditorTabs, "previewTitles" | "unsaved">,
   roots: readonly SourceRoot[] = [],
-  azure?: { only(): boolean },
+  github?: GithubTab,
 ): TabBarItem | null {
   const kind = tabKind(id);
   if (kind === "settings") return { id, label: "Settings", title: "Settings" };
   if (kind === "github") {
-    const group = azure?.only() ? "Azure DevOps" : "GitHub";
-    return { id, label: "Pull requests", group, title: `${group} pull requests` };
+    const group = github?.only() ? "Azure DevOps" : "GitHub";
+    const label = GITHUB_PAGE_LABELS[github?.page() ?? "inbox"];
+    return { id, label, group, title: `${group} ${label.toLowerCase()}` };
   }
   if (kind === "deliver") return { id, label: "Runs", title: "Agent runs" };
   if (kind === "scripts") return { id, label: "Scripts", title: "Agent scripts" };

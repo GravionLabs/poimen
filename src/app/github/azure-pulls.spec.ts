@@ -7,6 +7,7 @@ import { GITHUB_TAB } from "../core/editor-tabs";
 import { UiState } from "../core/ui-state";
 import { tauri } from "../core/tauri.mock";
 import { specialTabItem } from "../tab-bar-special";
+import { injectGithubTab } from "./github-tab";
 import { RESULT } from "../../testing/github-pulls-fixture";
 import { AgentActionMenu } from "./agent-action-menu/agent-action-menu";
 import { AzurePulls, type AzurePull, type AzurePullsResult } from "./azure-pulls";
@@ -244,11 +245,13 @@ describe("Azure DevOps pull requests in the GitHub view", () => {
     const { el } = await render(AZURE, NO_GITHUB);
     expect(el.querySelector("h1")!.textContent).toBe("Azure DevOps");
     expect(el.querySelector("[data-testid=no-repos]")).toBeNull();
-    const azure = TestBed.inject(AzurePulls);
-    expect(specialTabItem(GITHUB_TAB, [], undefined, [], azure)).toMatchObject({
+    const github = TestBed.runInInjectionContext(injectGithubTab);
+    expect(specialTabItem(GITHUB_TAB, [], undefined, [], github)).toMatchObject({
       group: "Azure DevOps",
       title: "Azure DevOps pull requests",
     });
+    TestBed.inject(UiState).selectGithubPage("issues");
+    expect(specialTabItem(GITHUB_TAB, [], undefined, [], github)?.label).toBe("Issues");
   });
 
   it("keeps the name GitHub when both are known", async () => {
