@@ -1,8 +1,8 @@
 # Migration from raw controls to Helix
 
-For an app that still has raw controls or its own control CSS. Take the steps in order; a step is done when its check passes. Which element replaces which: skill `ng-implementation`, `references/helix.md`.
+For an app that still has raw controls or its own control CSS. Take the steps in order; a step is done when its check passes. Which element replaces which: [controls.md](controls.md).
 
-Lint setup (install, configs, scripts, fast checks): skill `ng-implementation`, `references/style-lint.md`, section "Helix projects". Rules and allowlist: [Helix lint preset](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md).
+Lint setup (install, configs, scripts, fast checks): [lint.md](lint.md). Rules and allowlist: [Helix lint preset](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md).
 
 ## 1. Inventory
 
@@ -54,7 +54,7 @@ Check: the CSS search of step 1 has no hit that styles a control in the styleshe
 
 ## 5. Lint with an allowlist
 
-Wire the preset into `pnpm lint` and the fast `checks` as `style-lint.md` says. So that the run is green from the start, list every not yet migrated file in a `helixAllow({ files, rules, reason })` entry: after the preset in the ESLint config, in `overrides` of the Stylelint config. Name files, not whole folders, so new files are checked.
+Wire the preset into `pnpm lint` and the fast `checks` as [lint.md](lint.md) says. So that the run is green from the start, list every not yet migrated file in a `helixAllow({ files, rules, reason })` entry: after the preset in the ESLint config, in `overrides` of the Stylelint config. Name files, not whole folders, so new files are checked.
 
 ```js
 // eslint.config.mjs

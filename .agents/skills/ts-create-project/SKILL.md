@@ -26,7 +26,7 @@ Scaffold a TypeScript/Node.js project with a production-ready baseline. Paths to
 
    It creates the directory, copies the templates, patches `package.json`, installs dependencies and initializes git.
 
-3. **CI:** copy `templates/.github/workflows/ci.yml` into the project. It calls the `GravionLabs/ci` reusable Node workflow, which runs the `build` and `test` scripts (`run-lint: false` until a `lint` script exists); for a pnpm project set `package-manager: pnpm`; if the project publishes, confirm the `NPM_TOKEN` secret is configured.
+3. **CI:** copy `templates/.github/workflows/ci.yml` into the project. Pull requests run the `check` job (action `GravionLabs/ci/node/ci`: `build` and `test` scripts, read access, no secret); pushes to `main` run `build`, the reusable Node workflow that also publishes and releases with `NPM_TOKEN`, so a pull request never gets the token or write access. `run-lint: false` until a `lint` script exists; for a pnpm project set `package-manager: pnpm` in both jobs; if the project publishes, confirm the `NPM_TOKEN` secret is configured.
 4. **Verify:**
 
    ```powershell

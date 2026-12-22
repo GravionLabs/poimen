@@ -5,13 +5,9 @@ description: >
   coverage). Use when writing or running tests in a TypeScript or Node.js project.
 ---
 
-## Prerequisites
-
-- Project root with `vitest.config.ts`
-
 ## Test Runner
 
-The project's test command: the `test` key of `.agents/config.json`, run by `implementation`'s `scripts/Invoke-Tests.ps1`; the list below is the default.
+Defaults below; override: `implementation`.
 
 - **Framework**: Vitest (`globals: true`, `environment: node`)
 - **Config**: `vitest.config.ts` at project root
@@ -33,16 +29,16 @@ npx vitest run --coverage
 - Requires `@vitest/coverage-v8` as a devDependency (`ts-create-project` adds it and the `test:ci` script)
 - Output: `coverage/` directory; CI publishes `cobertura-coverage.xml`
 
-### Mocking
-
-- Function-level: `vi.fn()`
-- Module-level: `vi.mock("module-path")` — only when unavoidable; avoid when inline mocking suffices
-- Reset mocks in `beforeEach` (`vi.clearAllMocks()`) so tests stay isolated
-
 ## Gotchas
 
-- Tests must be hermetic — no network calls, no shared state
-- Use `vi.useFakeTimers()` for timer-dependent code
-- Coverage threshold may be enforced in CI
-- Assert directly in test methods, no test logic in helpers; prefer specific assertions
-- No debug code or `console.log` in committed tests
+- `vi.mock("module-path")` only when unavoidable; prefer inline mocking
+- Assert directly in the test, no test logic in helpers
+
+## Review rules
+
+Bar for a new test: `implementation` `references/test-quality.md`; catalog: `code-review` `references/test-antipatterns.md`. Forms here:
+
+- 🔴 Production code as the oracle: `expect(out).toBe(build(input))`
+- 🔴 A lone `expect(x).toBeDefined()` or `expect(x).toBeTruthy()`, or an unpinned `expect(fn).toThrow()`
+- 🔴 Only `toHaveBeenCalledWith` on a `vi.fn()` the test wired itself
+- 🟡 A Cartesian `it.each`: rows that multiply inputs without a difference in behavior

@@ -4,9 +4,31 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+
+permissions: {}
 
 jobs:
+  # Pull requests and merge queue: build and test only. No secret, no write permission beyond reporting results.
+  check:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Build and test
+        uses: GravionLabs/ci/node/ci@v1
+        with:
+          node-version: '26'
+          package-manager: npm
+          # The template has no lint script; set true after setup-oxc-husky.
+          run-lint: false
+
+  # Pushes to main: build, test, publish and release with the npm token.
   build:
+    if: github.event_name == 'push'
     uses: GravionLabs/ci/.github/workflows/node-package.yml@v1
     permissions:
       contents: write

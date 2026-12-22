@@ -1,6 +1,6 @@
 // @ts-check
 // ESLint lints the Angular templates only; oxlint lints every .ts file (ADR 0006 of GravionLabs/skills).
-// Inline templates (up to 3 lines, ADR 0013) are extracted from the .ts files by processInlineTemplates and
+// Inline templates (up to 3 lines, ADR 0019) are extracted from the .ts files by processInlineTemplates and
 // linted with the rules of the **/*.html block; the .ts block has no TypeScript rules of its own.
 import angular from 'angular-eslint';
 import tseslint from 'typescript-eslint';
