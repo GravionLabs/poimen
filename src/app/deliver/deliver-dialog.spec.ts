@@ -4,6 +4,8 @@ import { TestBed, getTestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpaceActions } from "../core/space-actions";
+import { SettingsStore } from "../core/settings";
+import type { Runner } from "../core/runner-settings";
 import { SpacesStore } from "../core/spaces-store";
 import { EditorTabs } from "../core/editor-tabs";
 import { AgentRuns } from "../github/agent-runs";
@@ -17,6 +19,7 @@ import { Deliver } from "./deliver";
 import { DeliverDialog } from "./deliver-dialog";
 import { DeliverLauncher } from "./deliver-launcher";
 import type { DeliverPlan } from "./deliver-start";
+import type { DeliverRead } from "./deliver-status";
 import { choose, optionLabels, shown } from "../../testing/select";
 
 vi.mock("@tauri-apps/api/core", async () => ({
@@ -39,7 +42,7 @@ beforeAll(() => {
 const PLAN: DeliverPlan = {
   available: true,
   base: null,
-  command: "deliver-loop M016",
+  command: "my-loop 'M016 (0.34.0)'",
   error: null,
   tab: "deliver M016",
 };
@@ -51,6 +54,16 @@ const MILESTONES = [
     milestones: [{ title: "M017 (0.35.0)" }, { title: "M016 (0.34.0)" }, { title: "Ideas" }],
   },
 ];
+const LOOP: Runner = {
+  name: "Loop",
+  command: ["my-loop"],
+  targets: ["milestone", "issues"],
+  watchArgs: ["--watch"],
+  missingHint: "Run its setup.",
+};
+/** What a run names as its subject: the short id only. */
+const M016 = { kind: "github.milestone", id: "M016", title: "", url: null };
+const TITLE = "M016 (0.34.0)";
 const TRUST = {
   root: "/work/app",
   files: ["/work/app/.poimen/config.json"],
@@ -71,8 +84,12 @@ const issues = (...numbers: number[]) =>
   );
 const stored = new Map<string, string>();
 
-async function setup(plan: (args?: Record<string, unknown>) => DeliverPlan = () => PLAN) {
+async function setup(
+  plan: (args?: Record<string, unknown>) => DeliverPlan = () => PLAN,
+  runners: Runner[] = [LOOP],
+) {
   tauri.reset();
+  tauri.answer("get_settings", () => ({ runners }));
   tauri.answer("deliver_plan", plan);
   tauri.answer("github_milestones", () => MILESTONES);
   tauri.answer("create_space", () => ({ space_id: "s1", created: false }));
@@ -102,6 +119,7 @@ async function setup(plan: (args?: Record<string, unknown>) => DeliverPlan = () 
     tabs: [],
     terminals: [{ terminal_id: "t9" }],
   } as never);
+  await TestBed.inject(SettingsStore).start();
   const launcher = TestBed.inject(DeliverLauncher);
   const fixture = TestBed.createComponent(DeliverDialog);
   const root = fixture.nativeElement as HTMLElement;
@@ -135,7 +153,7 @@ describe("the Deliver dialog (#746)", () => {
   it("takes the focus, Escape closes it and the focus goes back", async () => {
     const opener = focusOpener();
     const { launcher, root, settle } = await setup();
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     expectFocusInside(root);
     press("Escape");
@@ -146,22 +164,20 @@ describe("the Deliver dialog (#746)", () => {
 
   it("shows the target, Keep watching off, the base and the exact command", async () => {
     const { launcher, root, settle, text } = await setup();
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     const milestone = root.querySelector("[data-testid=milestone]")!;
-    expect(await optionLabels(milestone, settle)).toEqual(["M016", "M017"]);
-    expect(shown(milestone)).toBe("M016");
+    expect(await optionLabels(milestone, settle)).toEqual(["Ideas", TITLE, "M017 (0.35.0)"]);
+    expect(shown(milestone)).toBe(TITLE);
     for (const gone of ["harness", "model", "max"]) {
       expect(root.querySelector(`[data-testid=${gone}]`), gone).toBeNull();
     }
     const watch = root.querySelector<HTMLInputElement>("[data-testid=watch]")!;
     expect(watch.checked).toBe(false);
     expect(watch.getAttribute("aria-describedby")).toBe("deliver-watch-hint");
-    expect(text("watch-hint")).toContain(
-      "waits for blockers and new ready issues until you stop it",
-    );
+    expect(text("watch-hint")).toContain("waits for more work until you stop it");
     expect(text("base")).toBe("Base branch: loop default");
-    expect(text("command")).toBe("deliver-loop M016");
+    expect(text("command")).toBe("my-loop 'M016 (0.34.0)'");
     const labels = [...root.querySelectorAll("button")].map((b) => b.textContent!.trim());
     // Cancel first, the one primary last.
     expect(labels).toContain("Cancel");
@@ -170,7 +186,7 @@ describe("the Deliver dialog (#746)", () => {
 
   it("shows the base branch the loop uses", async () => {
     const { launcher, settle, text } = await setup(() => ({ ...PLAN, base: "release/next" }));
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     expect(text("base")).toBe("Base branch: release/next");
   });
@@ -178,18 +194,22 @@ describe("the Deliver dialog (#746)", () => {
   it("sends Keep watching to the plan and to the start, and shows the planned command", async () => {
     const { launcher, field, toggle, click, settle, text } = await setup((args) => {
       const request = args?.["request"] as { target: { name: string }; watch?: boolean };
-      const line = `deliver-loop ${request.target.name}${request.watch ? " --watch" : ""}`;
+      const line = `my-loop ${request.target.name}${request.watch ? " --watch" : ""}`;
       return { ...PLAN, command: line };
     });
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
-    await field("milestone", "M017");
+    await field("milestone", "M017 (0.35.0)");
     await toggle("watch");
     expect(tauri.calls("deliver_plan").at(-1)).toMatchObject({
       dir: "/work/app",
-      request: { target: { kind: "milestone", name: "M017" }, watch: true },
+      request: {
+        runner: "Loop",
+        target: { kind: "milestone", name: "M017 (0.35.0)" },
+        watch: true,
+      },
     });
-    expect(text("command")).toBe("deliver-loop M017 --watch");
+    expect(text("command")).toBe("my-loop M017 (0.35.0) --watch");
     await click("start");
     await vi.waitFor(() =>
       expect(TestBed.inject(Deliver).activeLoop("/work/app")).toEqual({
@@ -201,7 +221,11 @@ describe("the Deliver dialog (#746)", () => {
       spaceId: "s1",
       dir: "/work/app",
       decision: null,
-      request: { target: { kind: "milestone", name: "M017" }, watch: true },
+      request: {
+        runner: "Loop",
+        target: { kind: "milestone", name: "M017 (0.35.0)" },
+        watch: true,
+      },
     });
     expect(launcher.opened()).toBeNull();
   });
@@ -209,7 +233,7 @@ describe("the Deliver dialog (#746)", () => {
   it("starts nothing while the shown command is not the one of the values", async () => {
     let answer: (plan: DeliverPlan) => void = () => undefined;
     const { launcher, root, settle } = await setup();
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     tauri.answer("deliver_plan", () => new Promise<DeliverPlan>((r) => (answer = r)));
     const watch = root.querySelector<HTMLInputElement>("[data-testid=watch]")!;
@@ -217,7 +241,7 @@ describe("the Deliver dialog (#746)", () => {
     await settle();
     const start = root.querySelector<HTMLButtonElement>("[data-testid=start]")!;
     expect(start.disabled).toBe(true);
-    answer({ ...PLAN, command: "deliver-loop M016 --watch" });
+    answer({ ...PLAN, command: "my-loop M016 --watch" });
     await settle();
     expect(start.disabled).toBe(false);
   });
@@ -225,7 +249,7 @@ describe("the Deliver dialog (#746)", () => {
   it("starts for the marked issues", async () => {
     const { launcher, click, settle, root } = await setup(() => ({
       ...PLAN,
-      command: "deliver-loop 12 15",
+      command: "my-loop 12 15",
     }));
     launcher.openIssues(issues(12, 15));
     await settle();
@@ -233,19 +257,82 @@ describe("the Deliver dialog (#746)", () => {
     await click("start");
     await vi.waitFor(() => expect(tauri.calls("deliver_start")).toHaveLength(1));
     expect(tauri.calls("deliver_start")[0]).toMatchObject({
-      request: { target: { kind: "issues", numbers: [12, 15] } },
+      request: { runner: "Loop", target: { kind: "issues", numbers: [12, 15] } },
     });
   });
 
-  it("offers only the prompt without deliver-loop, and says what is missing", async () => {
-    const { launcher, root, settle, text } = await setup(() => ({ ...PLAN, available: false }));
-    await launcher.openMilestone("/work/app", "M016");
+  it("offers only the prompt without a runner, and says where to add one", async () => {
+    const { launcher, root, settle, text } = await setup(undefined, []);
+    await launcher.openMilestone("/work/app", M016);
     await settle();
-    expect(text("missing")).toContain("/skills-manage delivery");
+    expect(text("no-runner")).toContain("No configured runner takes a milestone");
     expect(root.querySelector("[data-testid=way]")).toBeNull();
     expect(root.querySelector("[data-testid=start]")).toBeNull();
     expect(root.querySelector("[data-testid=prompt]")).not.toBeNull();
     expect(root.querySelector("[data-testid=start-agent]")).not.toBeNull();
+    expect(tauri.calls("deliver_plan").at(-1)).toMatchObject({ request: { runner: null } });
+  });
+
+  it("offers the runners that take the target, and watching for one that can", async () => {
+    const plain: Runner = { ...LOOP, name: "Plain", targets: ["issues"], watchArgs: [] };
+    const other: Runner = { ...LOOP, name: "Other", targets: ["milestone"] };
+    const { launcher, root, settle, field, toggle } = await setup(undefined, [LOOP, plain, other]);
+    const way = () => root.querySelector("[data-testid=way]")!;
+    await launcher.openMilestone("/work/app", M016);
+    await settle();
+    expect(await optionLabels(way(), settle)).toEqual(["Loop", "Other", "Agent with prompt"]);
+    launcher.openIssues(issues(12));
+    await settle();
+    expect(await optionLabels(way(), settle)).toEqual(["Loop", "Plain", "Agent with prompt"]);
+    await toggle("watch");
+    await field("way", "Plain");
+    expect(root.querySelector("[data-testid=watch]")).toBeNull();
+    const request = tauri.calls("deliver_plan").at(-1)!["request"];
+    expect(request).toEqual({ runner: "Plain", target: { kind: "issues", numbers: [12] } });
+  });
+
+  it("starts nothing with a missing program, shows its hint and leaves the prompt", async () => {
+    const { launcher, root, settle, field, text } = await setup(() => ({
+      ...PLAN,
+      available: false,
+    }));
+    await launcher.openMilestone("/work/app", M016);
+    await settle();
+    expect(text("missing")).toBe("my-loop is not installed or not on the PATH. Run its setup.");
+    expect(root.querySelector<HTMLButtonElement>("[data-testid=start]")!.disabled).toBe(true);
+    await field("way", "Agent with prompt");
+    expect(text("missing")).toBeNull();
+    expect(root.querySelector("[data-testid=start-agent]")).not.toBeNull();
+  });
+
+  it("refuses a second start for a run any program reports", async () => {
+    const { launcher, settle, text } = await setup();
+    const updated = new Date().toISOString();
+    TestBed.inject(Deliver).apply("/work/app", {
+      kind: "events",
+      runs: [
+        {
+          run: "nightly-7",
+          status: "running",
+          updated,
+          started: updated,
+          subject: { kind: "nightly", id: "7", title: "", url: null },
+          progress: null,
+          tasks: [],
+          finished: [],
+          attentions: [],
+          needsYou: false,
+          links: [],
+          gaps: [],
+          tone: "neutral",
+          host: {},
+          events: [],
+        },
+      ],
+    } as unknown as DeliverRead);
+    await launcher.openMilestone("/work/app", M016);
+    await settle();
+    expect(text("refusal")).toContain("already running");
   });
 
   it("refuses a second start while a loop runs and points to the run", async () => {
@@ -253,7 +340,7 @@ describe("the Deliver dialog (#746)", () => {
     const deliver = TestBed.inject(Deliver);
     vi.spyOn(deliver, "activeLoop").mockReturnValue({ kind: "running" });
     const reveal = vi.spyOn(deliver, "reveal").mockReturnValue(true);
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     expect(text("refusal")).toContain("already running");
     expect(root.querySelector("[data-testid=start]")).toBeNull();
@@ -261,9 +348,12 @@ describe("the Deliver dialog (#746)", () => {
     expect(reveal).toHaveBeenCalledWith("/work/app");
     expect(launcher.opened()).toBeNull();
     // Not even a direct call starts it.
-    expect(await launcher.start("/work/app", { target: { kind: "milestone", name: "M016" } })).toBe(
-      false,
-    );
+    expect(
+      await launcher.start("/work/app", {
+        runner: "Loop",
+        target: { kind: "milestone", name: "M016" },
+      }),
+    ).toBe(false);
     expect(tauri.calls("deliver_start")).toHaveLength(0);
   });
 
@@ -276,9 +366,17 @@ describe("the Deliver dialog (#746)", () => {
       terminals: [{ terminal_id: "t9" }],
     } as never);
     deliver.markLaunched("/work/app", "t9");
-    await launcher.openMilestone("/work/app", "M016");
+    await launcher.openMilestone("/work/app", M016);
     await settle();
     expect(text("refusal")).toContain("just started");
+  });
+
+  it("takes the title of the run when GitHub does not list the milestone", async () => {
+    const { launcher } = await setup();
+    tauri.answer("github_milestones", () => []);
+    const subject = { ...M016, title: "Autumn release" };
+    expect(await launcher.openMilestone("/work/app", subject)).toBe(true);
+    expect(launcher.opened()?.target).toEqual({ kind: "milestone", name: "Autumn release" });
   });
 
   it("opens no start when the repository has no open milestone", async () => {
@@ -290,7 +388,7 @@ describe("the Deliver dialog (#746)", () => {
 });
 
 describe("the trust path of a loop start (#746)", () => {
-  const request = { target: { kind: "milestone", name: "M016" } } as const;
+  const request = { runner: "Loop", target: { kind: "milestone", name: "M016" } } as const;
 
   it("asks first for an untrusted project and starts only after the answer", async () => {
     const { launcher } = await setup();
@@ -340,7 +438,7 @@ describe("the trust path of a loop start (#746)", () => {
     const notify = vi.spyOn(TestBed.inject(SpaceActions), "notify");
     await launcher.start("/work/app", request);
     await vi.waitFor(() => expect(notify).toHaveBeenCalled());
-    expect(notify.mock.calls[0]![0]).toContain("/skills-manage delivery");
+    expect(notify.mock.calls[0]![0]).toContain("Run its setup.");
     expect(TestBed.inject(Deliver).activeLoop("/work/app")).toBeUndefined();
   });
 
@@ -364,7 +462,7 @@ describe("Agent with prompt in the Deliver dialog (#2107)", () => {
   });
 
   async function open(target: "issues" | "milestone" = "issues") {
-    const ui = await setup(() => ({ ...PLAN, available: false, base: "release/next" }));
+    const ui = await setup(() => ({ ...PLAN, available: false, base: "release/next" }), []);
     tauri.answer("github_milestones", () => MILESTONES);
     tauri.answer("get_agent_actions", () => ({
       actions: [
@@ -386,7 +484,7 @@ describe("Agent with prompt in the Deliver dialog (#2107)", () => {
     tauri.answer("agent_start", () => null);
     tauri.answer("limits_start_gate", () => null);
     if (target === "issues") ui.launcher.openIssues(issues(12, 15));
-    else await ui.launcher.openMilestone("/work/app", "M016");
+    else await ui.launcher.openMilestone("/work/app", M016);
     await ui.settle();
     const prompt = () => ui.root.querySelector<HTMLTextAreaElement>("[data-testid=prompt]")!;
     const type = async (value: string) => {
@@ -481,11 +579,11 @@ describe("Agent with prompt in the Deliver dialog (#2107)", () => {
     await vi.waitFor(() => expect(tauri.calls("agent_start")).toHaveLength(1));
     expect(tauri.calls("branch_worktree")[0]).toEqual({
       repoDir: "/work/app",
-      branch: "deliver/m016",
+      branch: "deliver/m016-0-34-0",
       base: "origin/release/next",
     });
     expect(tauri.calls("agent_prompt_plan").at(-1)).toMatchObject({
-      start: { milestone: "M016", numbers: [], repo: "o/app" },
+      start: { milestone: TITLE, numbers: [], repo: "o/app" },
     });
     expect(TestBed.inject(AgentRuns).runs()).toEqual([]);
   });

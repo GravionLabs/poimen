@@ -377,12 +377,11 @@ pub fn parse(file: &str, text: &str, platform: &str) -> Loaded {
         _ => warn(&mut out, "worktree.copy", "expected a list".into()),
     }
 
-    if !data["schedules"].is_null() {
-        warn(
-            &mut out,
-            "schedules",
-            "ignored; schedules are read from your user config only".into(),
-        );
+    for key in ["schedules", "runners"] {
+        if !data[key].is_null() {
+            let msg = format!("ignored; {key} are read from your user config only");
+            warn(&mut out, key, msg);
+        }
     }
 
     let mut names: HashSet<String> = HashSet::new();
@@ -578,6 +577,13 @@ mod tests {
         assert_eq!(c.commands[1].target, Target::Agent);
         assert_eq!(c.presets[0].name, "duo");
         assert_eq!(c.presets[0].layout.panes.len(), 2);
+    }
+
+    #[test]
+    fn runners_of_a_repository_are_ignored_with_a_warning() {
+        let l = parse(FILE, r#"{"runners": [{"name": "x"}]}"#, "macos");
+        let why = "runners: ignored; runners are read from your user config only";
+        assert_eq!(l.warnings, [format!("{FILE}: {why}")]);
     }
 
     #[test]

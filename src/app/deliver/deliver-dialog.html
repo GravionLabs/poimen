@@ -1,20 +1,24 @@
 @if (launcher.opened(); as open) {
   <app-dialog-shell size="md" heading="Deliver" (cancelled)="launcher.close()">
-    @if (plan()?.available === false) {
-      <p class="hint" data-testid="missing">{{ missing }}</p>
+    @if (runners().length === 0) {
+      <p class="hint" data-testid="no-runner">
+        No configured runner takes
+        {{ open.target.kind === "milestone" ? "a milestone" : "issues" }}. Add one under
+        <code>runners</code> in config.json.
+      </p>
     } @else {
       <hx-field class="choice" label="Start with">
         <hx-select
           size="small"
           ariaLabel="Start with"
           data-testid="way"
-          [options]="ways"
+          [options]="ways()"
           [value]="way()"
           (valueChange)="setWay($event)"
         />
       </hx-field>
     }
-    @if (way() === "loop" && refusal(); as why) {
+    @if (runner() && refusal(); as why) {
       <p class="hint" data-testid="refusal">{{ why }}</p>
       <div class="dialog-buttons">
         <button
@@ -30,10 +34,10 @@
         <button type="button" hx-button data-testid="show-run" (click)="showRun()">Show run</button>
       </div>
     } @else {
-      @if (way() === "loop") {
+      @if (runner(); as chosen) {
         <p class="hint">
-          Starts <code>deliver-loop</code> in a new tab of this repository's space. The loop starts
-          its agent sessions itself.
+          Starts <code>{{ chosen.command[0] }}</code> in a new tab of this repository's space. It
+          starts its agent sessions itself.
         </p>
       } @else {
         <p class="hint">Starts one agent for the whole target in this repository's space.</p>
@@ -61,21 +65,28 @@
           />
         </hx-field>
       }
-      @if (way() === "loop") {
-        <label class="watch">
-          <input
-            hx-switch
-            type="checkbox"
-            data-testid="watch"
-            aria-describedby="deliver-watch-hint"
-            [checked]="watch()"
-            (change)="watch.set(checked($event))"
-          />
-          Keep watching
-        </label>
-        <p class="hint" id="deliver-watch-hint" data-testid="watch-hint">
-          The loop then waits for blockers and new ready issues until you stop it.
-        </p>
+      @if (runner()) {
+        @if (missing(); as why) {
+          <hx-message class="error" data-testid="missing" severity="error" size="small">{{
+            why
+          }}</hx-message>
+        }
+        @if (canWatch()) {
+          <label class="watch">
+            <input
+              hx-switch
+              type="checkbox"
+              data-testid="watch"
+              aria-describedby="deliver-watch-hint"
+              [checked]="watch()"
+              (change)="watch.set(checked($event))"
+            />
+            Keep watching
+          </label>
+          <p class="hint" id="deliver-watch-hint" data-testid="watch-hint">
+            The runner then waits for more work until you stop it.
+          </p>
+        }
         <p class="hint" data-testid="base">Base branch: {{ plan()?.base ?? "loop default" }}</p>
         @if (invalid(); as why) {
           <hx-message class="error" data-testid="invalid" severity="error" size="small">{{

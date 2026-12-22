@@ -34,6 +34,7 @@ import {
 } from "./data";
 import { CLOUD_RUNS } from "./cloud-runs";
 import { answerAgent } from "./agent-answer";
+import { deliverPlan } from "./deliver-plan";
 import { LEADING_LABELS } from "./leading-labels";
 
 const enc = new TextEncoder();
@@ -61,6 +62,15 @@ export function createPoimenDemo(): DemoBackend {
       githubHosts: ["ghe.example.com"],
       home: HOME,
       theme: "system",
+      runners: [
+        {
+          name: "milestone-runner",
+          command: ["milestone-runner"],
+          targets: ["milestone", "issues"],
+          watchArgs: ["--watch"],
+          missingHint: null,
+        },
+      ],
       accounts: [{ agent: "claude", name: "work", dir: "~/.claude-work" }],
       repoGroups: [
         { name: "checkout", repos: ["acme/billing-api", "acme/web-client"] },
@@ -246,14 +256,7 @@ export function createPoimenDemo(): DemoBackend {
     gh_aw_cloud_trial: () => ({ status: "extensionMissing" }),
     github_aw_runs: () => CLOUD_RUNS,
     set_deliver_enabled: () => null,
-    // Without the skills installed: the deliver dialog offers "Agent with prompt" alone.
-    deliver_plan: () => ({
-      available: false,
-      base: "release/next",
-      command: "",
-      error: null,
-      tab: "deliver",
-    }),
+    deliver_plan: (args) => deliverPlan(args),
     agent_answer: answerAgent,
     agent_prompt_plan: () => [{ kind: "claude", args: ["demo prompt"] }],
     set_terminal_priority: () => null,

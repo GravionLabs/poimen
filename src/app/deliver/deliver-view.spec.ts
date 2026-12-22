@@ -334,7 +334,7 @@ describe("Runs view", () => {
     await vi.waitFor(() => expect(launcher.opened()).not.toBeNull());
     expect(launcher.opened()).toMatchObject({
       root: "/s",
-      target: { kind: "milestone", name: "M4" },
+      target: { kind: "milestone", name: "M4 (0.2.0)" },
     });
   });
 

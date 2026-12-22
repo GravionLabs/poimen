@@ -207,6 +207,7 @@ describe("parseSettings", () => {
       fileLinksOpen: "external",
       needsYouLabels: ["needs-decision"],
       cloudPollSeconds: 60,
+      runners: [],
       home: "/Users/x",
       warnings: ["w"],
     });
@@ -244,6 +245,23 @@ describe("parseSettings", () => {
     const sandbox = { profile: "offline", hosts: ["ghes.example.com"] };
     expect(parseSettings({ sandbox }).sandbox).toEqual(sandbox);
     expect(parseSettings({ sandbox: { profile: "strict" } }).sandbox.profile).toBe("none");
+  });
+
+  it("reads the runners and skips an entry without a name or a command", () => {
+    const loop = {
+      name: "Loop",
+      command: ["my-loop", "run"],
+      targets: ["milestone"],
+      watchArgs: ["--watch"],
+      missingHint: "Install it.",
+    };
+    const bare = { name: "Bare", command: ["bare"], targets: ["issues", "other"] };
+    const runners = [loop, bare, { name: "x" }, { command: ["x"] }, null, 7];
+    expect(parseSettings({ runners }).runners).toEqual([
+      loop,
+      { ...bare, targets: ["issues"], watchArgs: [], missingHint: null },
+    ]);
+    expect(parseSettings({ runners: "x" }).runners).toEqual([]);
   });
 
   it("reads the cloud run interval, at least 30 s, else the default of 60", () => {

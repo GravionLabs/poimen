@@ -1,23 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { cardsOf, type DeliverCard, type DeliverRead } from "./deliver-status";
-import { activeLoop, milestoneName, requestOf, targetError, targetText } from "./deliver-start";
+import { activeLoop, missingText, requestOf, targetError, targetText } from "./deliver-start";
 
 const MILESTONE = { kind: "milestone", name: "M016" } as const;
 
 describe("the target of a loop (#746)", () => {
-  it("takes the M<nnn> a milestone title starts with, never a prefix of another name", () => {
-    expect(milestoneName("M016")).toBe("M016");
-    expect(milestoneName("M016 (0.34.0)")).toBe("M016");
-    expect(milestoneName("M014.1 Runs view")).toBeNull();
-    expect(milestoneName("Roadmap")).toBeNull();
-    expect(milestoneName("M1234567")).toBeNull();
-  });
-
-  it("rejects a bad milestone name or issue number", () => {
-    expect(targetError(MILESTONE)).toBeNull();
-    for (const name of ["", "016", "M", "M1;ls", "m16"]) {
+  it("takes every milestone title but an empty one or one with a control character", () => {
+    for (const name of ["M016", "M016 (0.34.0)", "1.0", "Größe & Farbe; ls"]) {
+      expect(targetError({ kind: "milestone", name }), name).toBeNull();
+    }
+    for (const name of ["", "  ", "a\nls", "a\u001b[A", "a\u0085"]) {
       expect(targetError({ kind: "milestone", name }), name).not.toBeNull();
     }
+  });
+
+  it("rejects a bad issue number", () => {
     expect(targetError({ kind: "issues", numbers: [12, 15] })).toBeNull();
     for (const numbers of [[], [0], [1.5], [-3], [Number.NaN]]) {
       expect(targetError({ kind: "issues", numbers }), String(numbers)).not.toBeNull();
@@ -31,14 +28,26 @@ describe("the target of a loop (#746)", () => {
 });
 
 describe("the request of the dialog", () => {
-  it("sends watch only when it is on", () => {
-    expect(requestOf(MILESTONE, { watch: false })).toEqual({ target: MILESTONE });
-    expect(requestOf(MILESTONE, { watch: true })).toEqual({ target: MILESTONE, watch: true });
+  const runner = "Loop";
+
+  it("names the runner and sends watch only when it is on", () => {
+    const request = { runner, target: MILESTONE };
+    expect(requestOf(MILESTONE, { runner, watch: false })).toEqual(request);
+    expect(requestOf(MILESTONE, { runner, watch: true })).toEqual({ ...request, watch: true });
   });
 
   it("refuses a target that cannot start", () => {
-    expect(requestOf({ kind: "milestone", name: "x" }, { watch: true })).toBeNull();
-    expect(requestOf({ kind: "issues", numbers: [] }, { watch: false })).toBeNull();
+    expect(requestOf({ kind: "milestone", name: "" }, { runner, watch: true })).toBeNull();
+    expect(requestOf({ kind: "issues", numbers: [] }, { runner, watch: false })).toBeNull();
+  });
+});
+
+describe("the text for a missing program", () => {
+  it("names the program and adds the hint of the entry", () => {
+    const command = ["my-loop", "run"];
+    const missing = "my-loop is not installed or not on the PATH.";
+    expect(missingText({ command, missingHint: null })).toBe(missing);
+    expect(missingText({ command, missingHint: "Run setup." })).toBe(`${missing} Run setup.`);
   });
 });
 
