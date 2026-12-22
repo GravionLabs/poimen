@@ -1169,8 +1169,8 @@ mod tests {
             issues.iter().map(|i| i.number).collect::<Vec<_>>(),
             vec![12, 10, 7]
         );
-        assert_eq!(issues[0].level.as_deref(), Some("pbi"));
-        assert_eq!(issues[0].labels, vec!["pbi", "needs-refinement"]);
+        assert_eq!(issues[0].level.as_deref(), Some("task"));
+        assert_eq!(issues[0].labels, vec!["task", "needs-refinement"]);
         assert_eq!(issues[0].assignees, vec!["octo"]);
         assert_eq!(issues[0].url, "https://github.com/o/r/issues/12");
         // A `[Epic]` title prefix without the label is no level.

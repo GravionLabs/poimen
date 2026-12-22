@@ -205,7 +205,7 @@ describe("parseSettings", () => {
       pinnedScripts: {},
       paneEditorPlacement: "beside",
       fileLinksOpen: "external",
-      needsYouLabels: ["needs-decision", "interactive", "release-test"],
+      needsYouLabels: ["needs-decision"],
       cloudPollSeconds: 60,
       home: "/Users/x",
       warnings: ["w"],
@@ -253,8 +253,8 @@ describe("parseSettings", () => {
     expect(parseSettings({ cloudPollSeconds: "90" }).cloudPollSeconds).toBe(60);
   });
 
-  it("reads the needs-you labels and defaults to the three of the Runs view (#2081)", () => {
-    const defaults = ["needs-decision", "interactive", "release-test"];
+  it("reads the needs-you labels and defaults to needs-decision", () => {
+    const defaults = ["needs-decision"];
     expect(parseSettings({}).needsYouLabels).toEqual(defaults);
     expect(parseSettings({ needsYouLabels: ["ask", "review"] }).needsYouLabels).toEqual([
       "ask",

@@ -1,7 +1,6 @@
 // The answers of the demo backend (#1109): the commands the screenshot views call, from `data.ts`.
 // A command that is not answered here fails the run with its name (`kit/backend.ts`).
 import { DEFAULT_SETTINGS } from "../../app/core/settings";
-import { DEFAULT_LEADING_LABELS } from "../../app/github/leading-labels";
 import { DemoBackend, type DemoChannel } from "../kit/backend";
 import { MACHINE_CHECK } from "./machine-check";
 import {
@@ -35,6 +34,7 @@ import {
 } from "./data";
 import { CLOUD_RUNS } from "./cloud-runs";
 import { answerAgent } from "./agent-answer";
+import { LEADING_LABELS } from "./leading-labels";
 
 const enc = new TextEncoder();
 
@@ -83,7 +83,7 @@ export function createPoimenDemo(): DemoBackend {
     get_harnesses: HARNESSES,
     list_agent_sessions: [],
     get_agent_actions: { actions: [] },
-    github_leading_labels: DEFAULT_LEADING_LABELS,
+    github_leading_labels: LEADING_LABELS,
     github_label_icons: [],
     github_configured_icons: [],
     agent_grants: { grants: [] },

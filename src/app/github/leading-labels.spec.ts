@@ -34,10 +34,8 @@ describe("the default list", () => {
     ) as LeadingLabel[];
     expect(DEFAULT_LEADING_LABELS).toEqual(rust);
     expect(DEFAULT_LEADING_LABELS.map((l) => l.name)).toEqual([
-      "objective",
       "epic",
       "feature",
-      "pbi",
       "task",
       "bug",
       "issue",
@@ -54,22 +52,17 @@ describe("the default list", () => {
     expect(listed.match(/"(\w+)"/g)!.map((t) => t.slice(1, -1))).toEqual([...TONES]);
   });
 
-  it("keeps the tones epic, feature, pbi and bug had before", () => {
+  it("keeps the tones epic, feature and bug had before", () => {
     const tone = (name: string) => DEFAULT_LEADING_LABELS.find((l) => l.name === name)?.tone;
-    expect(["epic", "feature", "pbi", "bug"].map(tone)).toEqual([
-      "accent",
-      "warning",
-      "primary",
-      "danger",
-    ]);
+    expect(["epic", "feature", "bug"].map(tone)).toEqual(["accent", "warning", "danger"]);
   });
 });
 
 describe("leadingLabel", () => {
   it("is the first listed label in list order, in any case", () => {
-    expect(leadingLabel(["bug", "x", "OBJECTIVE"], DEFAULT_LEADING_LABELS)).toEqual({
-      name: "objective",
-      tone: "success",
+    expect(leadingLabel(["bug", "x", "EPIC"], DEFAULT_LEADING_LABELS)).toEqual({
+      name: "epic",
+      tone: "accent",
     });
     expect(leadingLabel(["STORY", "goal"], OWN)?.name).toBe("Goal");
   });
@@ -83,8 +76,8 @@ describe("leadingLabel", () => {
 
 describe("childLabel", () => {
   it("is the entry after the parent's in the list", () => {
-    expect(childLabel("objective", DEFAULT_LEADING_LABELS)).toBe("epic");
     expect(childLabel("Epic", DEFAULT_LEADING_LABELS)).toBe("feature");
+    expect(childLabel("feature", DEFAULT_LEADING_LABELS)).toBe("task");
     expect(childLabel("goal", OWN)).toBe("story");
   });
 
@@ -100,11 +93,12 @@ describe("labelMark", () => {
   const mark = (label: string) => labelMark(label, DEFAULT_LEADING_LABELS, []);
 
   it("has a default icon for the levels and hold labels", () => {
-    const names = ["objective", "epic", "feature", "pbi", "task", "bug", "issue"];
+    const names = ["epic", "feature", "pbi", "task", "bug", "issue"];
     for (const name of [...names, "interactive", "Needs-Decision"]) {
       expect(mark(name).icon, name).not.toBeNull();
     }
     expect(mark("docs")).toEqual({ icon: null, tone: null });
+    expect(mark("objective").icon).toBeNull();
     expect(mark("constructor").icon).toBeNull();
   });
 

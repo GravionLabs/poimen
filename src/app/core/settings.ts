@@ -305,7 +305,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lowTerminalPriority: true,
   paneEditorPlacement: "beside",
   fileLinksOpen: "external",
-  needsYouLabels: ["needs-decision", "interactive", "release-test"],
+  needsYouLabels: ["needs-decision"],
   cloudPollSeconds: 60,
   notify: DEFAULT_NOTIFY,
   home: null,

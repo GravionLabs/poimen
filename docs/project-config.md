@@ -81,8 +81,8 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
 - `github.leadingLabels[]`: the labels that lead an issue row as a colored badge, each
   `{ "name": "epic", "tone": "accent" }` (`tone`: `primary`, `success`, `warning`, `danger`,
   `accent` or `neutral`, default `neutral`). It replaces the list of `github.leadingLabels` in the
-  user `config.json` for this repository, which replaces the default `objective`, `epic`,
-  `feature`, `pbi`, `task`, `bug`, `issue`. The first label of an issue that is in the list (in
+  user `config.json` for this repository, which replaces the default `epic`, `feature`,
+  `task`, `bug`, `issue`. The first label of an issue that is in the list (in
   list order) is its badge and is not repeated as a chip; an issue without one has no badge. The
   same list gives the level filters of the GitHub tab and the task picker, and the entry after the
   parent's label is the label suggested for a new sub-issue. The tree comes only from native
@@ -93,7 +93,7 @@ worktree cleanup and from the palette; `commands[]` and `presets[]` are palette 
   Entries replace those of the same label in `github.labelIcons` of the user `config.json`. An
   entry of `github.leadingLabels` may name an `icon` too and wins over this list. The icon shows in
   the issue tree, the milestone overview and the issue detail, with the label name as its
-  accessible text. Without a configured icon, `objective`, `epic`, `feature`, `pbi`, `task`,
+  accessible text. Without a configured icon, `epic`, `feature`, `pbi`, `task`,
   `bug`, `issue`, `interactive` and `needs-decision` have a default one. Icon names are those of
   poimen's own icon set (`src/app/ui/icon/icon.ts`), for example `target`, `layers`, `puzzle`,
   `bookmark`, `squareCheck`, `bug`, `issue`, `hand` and `circleHelp`; an unknown name shows no

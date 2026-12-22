@@ -32,9 +32,7 @@ pub(super) fn from_root(root: &Value, warnings: &mut Vec<String>) -> RunsSetting
 
 /// The labels that ask for the user when the setting is absent or invalid.
 pub fn default_labels() -> Vec<String> {
-    ["needs-decision", "interactive", "release-test"]
-        .map(String::from)
-        .to_vec()
+    vec!["needs-decision".to_owned()]
 }
 
 /// How often the cloud runs are read when the setting is absent or invalid.
@@ -118,8 +116,8 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_the_three_labels_of_the_runs_view() {
-        let expected = ["needs-decision", "interactive", "release-test"];
+    fn the_default_is_needs_decision_alone() {
+        let expected = ["needs-decision"];
         assert_eq!(read(json!({})), (expected.map(String::from).to_vec(), 0));
         assert_eq!(read(json!({ "runs": {} })).0, expected);
     }
