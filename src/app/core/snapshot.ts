@@ -14,7 +14,9 @@ import { plainText } from "./plain-text";
 import { markStarters } from "./started-by";
 import { qualifyId, splitId } from "./qualified-id";
 import type { Pausable } from "./pause";
+import type { Asking } from "./agent-question";
 import { tabHeader } from "./tab-header";
+import { agentStep } from "./agent-step";
 
 export { naturalCompare, plainText, qualifyId, splitId, stateText, type StateDetails };
 
@@ -165,7 +167,7 @@ export function spaceRoot(snapshot: Snapshot, spaceId: string): Terminal | undef
   return first ?? snapshot.terminals.find((t) => t.space_id === spaceId);
 }
 
-export interface Terminal extends SessionLink, Pausable {
+export interface Terminal extends SessionLink, Pausable, Asking {
   terminal_id: string;
   tab_id: string;
   space_id: string;
@@ -203,7 +205,7 @@ export interface Terminal extends SessionLink, Pausable {
   foreground_cwd?: string;
   /** User-set pane label (e.g. "terminal"). */
   label?: string;
-  /** Free-form key/value tokens set by integrations (e.g. `deliver_step`). */
+  /** Free-form key/value tokens set by integrations (e.g. `step`). */
   tokens?: Record<string, string>;
   /** Runs in a PTY host that a restarted poimen-server adopts (poimen backend, #604). */
   survives_restart?: boolean;
@@ -555,12 +557,11 @@ export function applyStatus(
         const text = plainText(message.text);
         if (text) return { ...base, agent_message: text, agent_message_at: message.at };
       }
-      const next = base;
       if (status === "working" || status === "unknown") {
-        delete next.agent_message;
-        delete next.agent_message_at;
+        delete base.agent_message;
+        delete base.agent_message_at;
       }
-      return next;
+      return base;
     }),
   };
 }
@@ -591,10 +592,7 @@ export function flowSession(pane: Terminal | undefined): string | null {
   return (supportsFlow(pane) && pane?.agent_session?.value) || null;
 }
 
-/**
- * Row text of an agent pane: its state label (`agent_status`) plus the `deliver_step` token when
- * an integration set one; plain terminals and agents with an unknown state have no text.
- */
+/** Row text of an agent pane: state label and step; none for a terminal or an unknown state. */
 export function statusText(pane: Terminal): string | undefined {
   if (pane.paused || pane.hibernated)
     return pane.paused ? "paused" : pane.ended ? "ended, can resume" : "hibernated";
@@ -604,7 +602,7 @@ export function statusText(pane: Terminal): string | undefined {
     progress: pane.agent_progress,
     tone: pane.agent_tone,
   });
-  const step = pane.tokens?.["deliver_step"]?.trim() || undefined;
+  const step = agentStep(pane.tokens);
   return [state, step].filter(Boolean).join(" · ") || undefined;
 }
 

@@ -25,7 +25,7 @@ pub struct LeadingLabel {
 
 const DEFAULTS: &str = include_str!("leading-labels.json");
 
-/// `objective`, `epic`, `feature`, `pbi`, `task`, `bug` and `issue`, in this order.
+/// `epic`, `feature`, `task`, `bug` and `issue`, in this order.
 pub fn defaults() -> Vec<LeadingLabel> {
     serde_json::from_str(DEFAULTS).expect("leading-labels.json is a valid list")
 }
@@ -137,33 +137,22 @@ mod tests {
     }
 
     #[test]
-    fn the_default_list_leads_with_objective_and_ends_with_issue() {
+    fn the_default_list_holds_common_labels_only() {
         let d = defaults();
-        assert_eq!(
-            names(&d),
-            [
-                "objective",
-                "epic",
-                "feature",
-                "pbi",
-                "task",
-                "bug",
-                "issue"
-            ]
-        );
-        assert_eq!(d[1], label("epic", "accent"));
-        assert_eq!(d[5], label("bug", "danger"));
+        assert_eq!(names(&d), ["epic", "feature", "task", "bug", "issue"]);
+        assert_eq!(d[0], label("epic", "accent"));
+        assert_eq!(d[3], label("bug", "danger"));
         assert!(d.iter().all(|l| TONES.contains(&l.tone.as_str())));
     }
 
     #[test]
     fn the_first_listed_label_leads_in_list_order_not_label_order() {
         let d = defaults();
-        let lead = leading(&strings(&["bug", "x", "Objective"]), &d);
-        assert_eq!(lead, Some(&label("objective", "success")));
+        let lead = leading(&strings(&["bug", "x", "Epic"]), &d);
+        assert_eq!(lead, Some(&label("epic", "accent")));
         assert_eq!(
-            leading(&strings(&["PBI"]), &d).map(|l| l.name.as_str()),
-            Some("pbi")
+            leading(&strings(&["TASK"]), &d).map(|l| l.name.as_str()),
+            Some("task")
         );
     }
 

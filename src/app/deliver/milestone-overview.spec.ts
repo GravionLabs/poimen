@@ -57,12 +57,14 @@ describe("issueState (#585)", () => {
     );
   });
 
-  it.each(["needs-decision", "interactive", "release-test"])(
-    "is needs-you for the label %s",
-    (label) => {
-      expect(issueState(issue(1, { labels: ["pbi", label] }), none)).toBe("needs-you");
-    },
-  );
+  it("is needs-you for the label needs-decision, the only one by default", () => {
+    const state = (label: string) => issueState(issue(1, { labels: ["pbi", label] }), none);
+    expect(["needs-decision", "interactive", "release-test"].map(state)).toEqual([
+      "needs-you",
+      "next",
+      "next",
+    ]);
+  });
 
   it("is needs-you when a run asks about it, before in-progress", () => {
     const runs = { working: new Set([2]), needsYou: new Set([2]) };
@@ -187,7 +189,10 @@ describe("milestone tree of any depth (#2081)", () => {
   });
 
   it("uses the labels given for needs-you, the default list without them", () => {
-    const list = [plain(1, null, { labels: ["ask"] }), plain(2, null, { labels: ["interactive"] })];
+    const list = [
+      plain(1, null, { labels: ["ask"] }),
+      plain(2, null, { labels: ["needs-decision"] }),
+    ];
     const state = (labels?: string[]) =>
       milestoneIssues(list, "M014.1 Runs view", none, labels ? { needsYouLabels: labels } : {}).map(
         (e) => e.state,

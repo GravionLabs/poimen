@@ -354,3 +354,71 @@ fn the_agent_session_is_the_id_and_directory_the_hooks_reported() {
         (crate::agent_session::TranscriptAgent::Claude, "abc-2")
     );
 }
+
+/// A server that answers `agent.answer` with `answer`.
+fn answering_backend(
+    name: &str,
+    answer: Result<Value, (&'static str, &'static str)>,
+) -> (PoimenBackend, Arc<Mutex<Vec<String>>>, TestDir) {
+    let (dir, path) = temp_socket(name);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    serve(
+        &path,
+        log.clone(),
+        move |method, _| match method {
+            "agent.answer" => answer.clone(),
+            _ => Err(("unknown_method", "no")),
+        },
+        vec![],
+    );
+    (PoimenBackend::new(Client::new(path)), log, dir)
+}
+
+#[test]
+fn an_answer_names_the_terminal_the_question_and_the_choice() {
+    let (backend, log, _dir) = answering_backend("answer", Ok(json!({"answered": true})));
+    let result = backend.agent_answer("t1", "q-7", "allow once").unwrap();
+    assert_eq!(
+        serde_json::to_value(&result).unwrap(),
+        json!({"answered": true})
+    );
+    assert_eq!(
+        params_of(&log, "agent.answer"),
+        json!({"terminal_id": "t1", "question_id": "q-7", "choice": "allow once"})
+    );
+}
+
+#[test]
+fn a_refused_answer_is_a_result_with_its_reason() {
+    let refused = json!({"answered": false, "refused": "draft"});
+    let (backend, _, _dir) = answering_backend("answer-no", Ok(refused.clone()));
+    let result = backend.agent_answer("t1", "q-7", "deny").unwrap();
+    assert_eq!(serde_json::to_value(&result).unwrap(), refused);
+}
+
+#[test]
+fn a_server_without_agent_answer_is_told_apart_by_its_error_text() {
+    let (backend, _, _dir) = answering_backend("answer-old", Err(("unknown_method", "no")));
+    let err = backend.agent_answer("t1", "q-7", "deny").unwrap_err();
+    assert_eq!(err, "unknown_method");
+}
+
+#[test]
+fn the_open_question_of_an_agent_reaches_the_snapshot() {
+    let mut asking = terminal("t1", "s1", "a");
+    asking.agent = serde_json::from_value(json!({
+        "status": "blocked", "agent": "claude",
+        "question": {"id": "q-7", "kind": "permission", "text": "Bash: ls",
+                     "choices": ["allow once", "deny"], "asked_at": 5}
+    }))
+    .unwrap();
+    let mut silent = terminal("t2", "s1", "b");
+    silent.agent = serde_json::from_value(json!({"status": "blocked", "agent": "claude"})).unwrap();
+    let panes = snap(&[space("s1", "api")], &[asking, silent])["terminals"].clone();
+    assert_eq!(
+        panes[0]["agent_question"],
+        json!({"id": "q-7", "kind": "permission", "text": "Bash: ls",
+               "choices": ["allow once", "deny"], "asked_at": 5})
+    );
+    assert!(panes[1].get("agent_question").is_none());
+}

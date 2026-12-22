@@ -25,7 +25,6 @@ import { plainGroups, type MenuGroup } from "../ui/context-menu/menu-model";
 import { rowName, type Terminal } from "../core/snapshot";
 import { DeliverLauncher } from "./deliver-launcher";
 import { SettingsStore } from "../core/settings";
-import { milestoneName } from "./deliver-start";
 import { OVERVIEW_REFRESH_MS, Overview } from "./overview";
 import {
   issueSubjectNumber,
@@ -258,9 +257,7 @@ export class DeliverView {
 
   /** "Deliver milestone": the dialog for the milestone of the group (#746). */
   protected startLoop(group: RunGroup): void {
-    const subject = group.subject;
-    const name = subject ? (milestoneName(subject.id) ?? milestoneName(subject.title)) : null;
-    void this.launcher.openMilestone(group.root, name ?? undefined);
+    void this.launcher.openMilestone(group.root, group.subject ?? undefined);
   }
 
   /** The terminal of a group's running run, else of its newest run. */

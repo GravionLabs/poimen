@@ -211,7 +211,7 @@ describe("registered Backend pages", () => {
   it("shows the needs-you labels comma-separated and writes the edited list", async () => {
     const { host, until } = setup("agents");
     const input = () => host.querySelector<HTMLInputElement>("input.needs-you-labels")!;
-    expect(input().value).toBe("needs-decision, interactive, release-test");
+    expect(input().value).toBe("needs-decision");
     const calls: unknown[] = [];
     tauri.answer("set_needs_you_labels", (args) => {
       calls.push(args);

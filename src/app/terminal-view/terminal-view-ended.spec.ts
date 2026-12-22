@@ -11,7 +11,13 @@ import { SpaceActions } from "../core/space-actions";
 import { TauriBridge } from "../core/tauri";
 import { TerminalStreamService } from "../core/terminal-stream";
 
-const fake = vi.hoisted(() => ({ selection: "", wheelHandlers: 0, focus: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  selection: "",
+  wheelHandlers: 0,
+  focus: vi.fn(),
+  loseContext: () => {},
+  webglDisposed: false,
+}));
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
@@ -53,7 +59,16 @@ vi.mock("@xterm/addon-search", () => ({
   },
 }));
 vi.mock("@xterm/addon-image", () => ({ ImageAddon: class {} }));
-vi.mock("@xterm/addon-webgl", () => ({ WebglAddon: class {} }));
+vi.mock("@xterm/addon-webgl", () => ({
+  WebglAddon: class {
+    onContextLoss(handler: () => void) {
+      fake.loseContext = handler;
+    }
+    dispose() {
+      fake.webglDisposed = true;
+    }
+  },
+}));
 
 import { TerminalView } from "./terminal-view";
 
@@ -186,5 +201,15 @@ describe("TerminalView wheel (#504)", () => {
     fake.wheelHandlers = 0;
     await setup();
     expect(fake.wheelHandlers).toBe(0);
+  });
+});
+
+describe("TerminalView with a lost WebGL context (#2420)", () => {
+  it("disposes the WebGL addon, so xterm.js draws with its DOM renderer", async () => {
+    fake.webglDisposed = false;
+    await setup();
+    expect(fake.webglDisposed).toBe(false);
+    fake.loseContext();
+    expect(fake.webglDisposed).toBe(true);
   });
 });

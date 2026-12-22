@@ -1,25 +1,25 @@
-//! Start a deliver loop from the app (#746): the user's explicit action opens a tab named
-//! `deliver <target>` in the space of the repository and types `deliver-loop …` into it. poimen
-//! is only the launcher; the loop starts its agent sessions itself. The arguments are built here
-//! from validated values (never concatenated from free text) and quoted for the shell of the
-//! terminal with `poimen_client::agent::command_line`.
+//! Start a runner from the app (#746): the user's explicit action opens a tab named
+//! `deliver <target>` in the space of the repository and types the command of one of the user's
+//! `runners` into it. poimen is only the launcher; the runner starts its agent sessions itself.
+//! The webview names the runner, its command comes from the user's settings. The arguments are
+//! built here from validated values (never concatenated from free text) and quoted for the shell
+//! of the terminal with `poimen_client::agent::command_line`.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use poimen_client::agent::{ShellKind, command_line};
 use serde::{Deserialize, Serialize};
 
 use crate::backend::Backend;
+use crate::settings::runs_setting::{Runner, TargetKind};
 use crate::trust::{self, Decision, Gate, Sources, TrustRequest};
 
-/// The installed command (the shim of skills-manage).
-pub const COMMAND: &str = "deliver-loop";
-
-/// What the loop runs on.
+/// What the runner works on.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Target {
-    /// `M<nnn>`.
+    /// The title of the milestone.
     Milestone { name: String },
     /// `12 15`.
     Issues { numbers: Vec<u64> },
@@ -29,23 +29,44 @@ pub enum Target {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
+    /// The name of the entry in `runners`; `None` asks for a plan without one (agent with prompt).
+    #[serde(default)]
+    pub runner: Option<String>,
     pub target: Target,
-    /// `--watch`: the loop waits for blockers and new ready issues until it is stopped.
+    /// Adds the `watchArgs` of the runner.
     #[serde(default)]
     pub watch: bool,
 }
 
-/// The arguments of `deliver-loop` for `request`, or why a value is rejected.
-pub fn args(request: &Request) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
+/// The runner `request` names, which must take its target.
+fn runner_of<'a>(runners: &'a [Runner], request: &Request) -> Result<&'a Runner, String> {
+    let name = request.runner.as_deref().ok_or("no runner is chosen")?;
+    let runner = runners
+        .iter()
+        .find(|r| r.name == name)
+        .ok_or_else(|| format!("no runner named \"{name}\" in the settings"))?;
+    let (kind, what) = match request.target {
+        Target::Milestone { .. } => (TargetKind::Milestone, "a milestone"),
+        Target::Issues { .. } => (TargetKind::Issues, "issues"),
+    };
+    if !runner.targets.contains(&kind) {
+        return Err(format!("the runner \"{name}\" does not take {what}"));
+    }
+    Ok(runner)
+}
+
+/// The arguments after the program of `runner` for `request`, or why a value is rejected.
+pub fn args(runner: &Runner, request: &Request) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = runner.command.iter().skip(1).cloned().collect();
     match &request.target {
         Target::Milestone { name } => {
-            let digits = name.strip_prefix('M').unwrap_or("");
-            if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
-            {
-                return Err(format!("\"{name}\" is not a milestone name (M<nnn>)"));
+            let name = name.trim();
+            if name.is_empty() || name.chars().any(char::is_control) {
+                return Err(
+                    "a milestone title must not be empty or have control characters".into(),
+                );
             }
-            out.push(name.clone());
+            out.push(name.to_owned());
         }
         Target::Issues { numbers } => {
             if numbers.is_empty() || numbers.contains(&0) {
@@ -55,12 +76,12 @@ pub fn args(request: &Request) -> Result<Vec<String>, String> {
         }
     }
     if request.watch {
-        out.push("--watch".to_owned());
+        out.extend(runner.watch_args.iter().cloned());
     }
     Ok(out)
 }
 
-/// The name of the tab: `deliver M016` or `deliver #12,#15`.
+/// The name of the tab: `deliver <title>` or `deliver #12,#15`.
 pub fn tab_name(request: &Request) -> String {
     match &request.target {
         Target::Milestone { name } => format!("deliver {name}"),
@@ -71,11 +92,36 @@ pub fn tab_name(request: &Request) -> String {
     }
 }
 
-/// The command line to type, quoted for a shell of `kind`.
-pub fn line(request: &Request, kind: ShellKind) -> Result<String, String> {
-    let args = args(request)?;
-    command_line(COMMAND, &args, kind)
+/// The command line to type, quoted for a shell of `kind`; `program` is where it was found.
+pub fn line(
+    runner: &Runner,
+    request: &Request,
+    program: Option<&Path>,
+    kind: ShellKind,
+) -> Result<String, String> {
+    let args = args(runner, request)?;
+    if let (Target::Milestone { name }, Some(program)) = (&request.target, program)
+        && !survives_batch(program, name.trim())
+    {
+        return Err(format!(
+            "{} is a batch file, which cannot take this milestone title safely",
+            program.display()
+        ));
+    }
+    command_line(&runner.command[0], &args, kind)
         .ok_or_else(|| "cmd.exe cannot take the command line; use PowerShell".to_owned())
+}
+
+/// Whether `arg` reaches `program` as it is. cmd.exe parses the arguments of a batch file again
+/// after PowerShell, which wraps only an argument with a space in double quotes: `a&calc` would
+/// start `calc`.
+fn survives_batch(program: &Path, arg: &str) -> bool {
+    let batch = program
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+    !batch
+        || !(arg.contains(['"', '%'])
+            || (arg.contains(['&', '|', '<', '>', '^']) && !arg.contains(' ')))
 }
 
 /// The kind of the shell a new local terminal runs (`poimen-server`'s default shell).
@@ -86,9 +132,9 @@ fn local_shell() -> ShellKind {
     ShellKind::of(&std::env::var("SHELL").unwrap_or_default())
 }
 
-/// Whether `deliver-loop` is a file in a directory of `path`.
-pub fn available_in(path: &str) -> bool {
-    poimen_core::gui_path::resolve_program(COMMAND, path).is_some()
+/// The file of the program of `runner`: looked up in `path`, or the absolute path of its command.
+fn program_in(runner: &Runner, path: &str) -> Option<PathBuf> {
+    poimen_core::gui_path::resolve_program(&runner.command[0], path).filter(|p| p.is_file())
 }
 
 /// Refuses a start while the user turned Deliver off (`deliver.enabled: false`). Automatic is not
@@ -100,16 +146,15 @@ fn check_enabled(enabled: Option<bool>) -> Result<(), String> {
     Ok(())
 }
 
-/// `deliver.base` of `<root>/.agents/config.json`: the base branch the loop will use, if set.
+/// `deliver.base` of `<root>/.agents/config.json`: the base branch of the work, if set.
 pub fn configured_base(root: &str) -> Option<String> {
-    let text =
-        std::fs::read_to_string(std::path::Path::new(root).join(".agents/config.json")).ok()?;
+    let text = std::fs::read_to_string(Path::new(root).join(".agents/config.json")).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
     let base = json.get("deliver")?.get("base")?.as_str()?.trim();
     (!base.is_empty()).then(|| base.to_owned())
 }
 
-/// The base branch the loop uses in the repository at `root`: `deliver.base`, else
+/// The base branch of the work in the repository at `root`: `deliver.base`, else
 /// `release/next` when `origin` has it, else the default branch of `origin`; `None` when git
 /// knows neither.
 pub fn loop_base(root: &str) -> Option<String> {
@@ -122,11 +167,11 @@ pub fn loop_base(root: &str) -> Option<String> {
 /// What the dialog shows before anything starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Plan {
-    /// `deliver-loop` is on the `PATH`.
+    /// The program of the runner is installed; `false` without a runner.
     pub available: bool,
-    /// The base branch the loop uses (`loop_base`); `None` when it cannot be told.
+    /// The base branch of the work (`loop_base`); `None` when it cannot be told.
     pub base: Option<String>,
-    /// The exact command line, empty while a value is rejected.
+    /// The exact command line, empty without a runner and while a value is rejected.
     pub command: String,
     /// The first rejected value, if any.
     pub error: Option<String>,
@@ -134,19 +179,28 @@ pub struct Plan {
 }
 
 /// The plan for `request` in the repository of `dir`. Read-only.
-pub fn plan(dir: &str, request: &Request, path: &str, kind: ShellKind) -> Plan {
+pub fn plan(dir: &str, runners: &[Runner], request: &Request, path: &str, kind: ShellKind) -> Plan {
     let root = poimen_core::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());
-    let (command, error) = match line(request, kind) {
-        Ok(command) => (command, None),
-        Err(e) => (String::new(), Some(e)),
-    };
-    Plan {
-        available: available_in(path),
+    let mut plan = Plan {
+        available: false,
         base: loop_base(&root),
-        command,
-        error,
+        command: String::new(),
+        error: None,
         tab: tab_name(request),
+    };
+    if request.runner.is_none() {
+        return plan;
     }
+    let line = runner_of(runners, request).and_then(|runner| {
+        let program = program_in(runner, path);
+        plan.available = program.is_some();
+        line(runner, request, program.as_deref(), kind)
+    });
+    match line {
+        Ok(command) => plan.command = command,
+        Err(e) => plan.error = Some(e),
+    }
+    plan
 }
 
 /// What a start answers.
@@ -159,13 +213,13 @@ pub enum Outcome {
     Ask { request: TrustRequest },
     /// The user declined the trust.
     Declined,
-    /// `deliver-loop` is not installed; nothing was started.
+    /// The program of the runner is not installed; nothing was started.
     Missing,
 }
 
-/// Starts the loop in a new tab of the space `space_id`. The project file goes through
-/// `trust::gate` first (the shim can run a project-local copy of the skill, which is project
-/// code); `persist(hash)` stores a fresh trust. Nothing is started without the command on `path`.
+/// Starts the runner in a new tab of the space `space_id`. The project file goes through
+/// `trust::gate` first (a runner can run code of the project); `persist(hash)` stores a fresh
+/// trust. Nothing is started without the program on `path`.
 #[allow(clippy::too_many_arguments)]
 pub fn start(
     enabled: Option<bool>,
@@ -178,11 +232,14 @@ pub fn start(
     kind: ShellKind,
     space_id: &str,
     dir: &str,
+    runners: &[Runner],
     request: &Request,
 ) -> Result<Outcome, String> {
     check_enabled(enabled)?;
-    let command = line(request, kind)?;
-    if !available_in(path) {
+    let runner = runner_of(runners, request)?;
+    let program = program_in(runner, path);
+    let command = line(runner, request, program.as_deref(), kind)?;
+    if program.is_none() {
         return Ok(Outcome::Missing);
     }
     match trust::gate(sources, trusted, decision) {
@@ -208,6 +265,7 @@ pub async fn deliver_plan(dir: String, request: Request) -> Result<Plan, String>
     tauri::async_runtime::spawn_blocking(move || {
         plan(
             &dir,
+            &crate::commands::settings::get_settings().runs.runners,
             &request,
             &poimen_core::gui_path::child_path(),
             local_shell(),
@@ -217,7 +275,7 @@ pub async fn deliver_plan(dir: String, request: Request) -> Result<Plan, String>
     .map_err(|e| e.to_string())
 }
 
-/// Starts the loop in a new tab of the space `space_id` (a user action, from the dialog).
+/// Starts the runner in a new tab of the space `space_id` (a user action, from the dialog).
 #[tauri::command]
 pub async fn deliver_start(
     backend: tauri::State<'_, crate::Shared>,
@@ -247,6 +305,7 @@ pub async fn deliver_start(
             local_shell(),
             &space_id,
             &dir,
+            &settings.runs.runners,
             &request,
         )
     })
@@ -254,392 +313,5 @@ pub async fn deliver_start(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend_fake::FakeBackend;
-    use crate::test_dir::TestDir;
-
-    fn milestone(name: &str) -> Request {
-        Request {
-            target: Target::Milestone { name: name.into() },
-            watch: false,
-        }
-    }
-
-    fn issues(numbers: &[u64]) -> Request {
-        Request {
-            target: Target::Issues {
-                numbers: numbers.to_vec(),
-            },
-            ..milestone("M1")
-        }
-    }
-
-    fn words(args: Vec<String>) -> Vec<String> {
-        args
-    }
-
-    /// A directory with an executable named `deliver-loop`, as a `PATH`.
-    fn path_with_loop() -> (TestDir, String) {
-        let dir = TestDir::new("poimen-deliver-");
-        let name = if cfg!(windows) {
-            "deliver-loop.cmd"
-        } else {
-            COMMAND
-        };
-        std::fs::write(dir.join(name), "").unwrap();
-        let path = dir.to_string_lossy().into_owned();
-        (dir, path)
-    }
-
-    const NOTHING: &str = "";
-
-    fn untrusted_sources() -> Sources {
-        Sources {
-            root: "/work/app".into(),
-            project: Some((
-                "/work/app/.poimen/config.json".into(),
-                r#"{"setup": "pnpm install"}"#.into(),
-            )),
-            legacy: None,
-            include: None,
-        }
-    }
-
-    fn ok_persist(_: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    #[test]
-    fn a_milestone_target_is_one_argument() {
-        assert_eq!(words(args(&milestone("M016")).unwrap()), ["M016"]);
-    }
-
-    #[test]
-    fn issue_targets_are_one_argument_each() {
-        assert_eq!(words(args(&issues(&[12, 15])).unwrap()), ["12", "15"]);
-    }
-
-    #[test]
-    fn a_bad_milestone_is_rejected() {
-        for name in [
-            "",
-            "M",
-            "016",
-            "m16",
-            "M1 --max 9",
-            "M1;ls",
-            "M-1",
-            "M1234567",
-        ] {
-            assert!(args(&milestone(name)).is_err(), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_bad_issue_list_is_rejected() {
-        assert!(args(&issues(&[])).is_err());
-        assert!(args(&issues(&[12, 0])).is_err());
-    }
-
-    #[test]
-    fn watch_follows_the_target() {
-        let request = Request {
-            watch: true,
-            ..issues(&[12, 15])
-        };
-        assert_eq!(words(args(&request).unwrap()), ["12", "15", "--watch"]);
-    }
-
-    #[test]
-    fn the_command_line_is_the_loop_and_its_arguments() {
-        let request = Request {
-            watch: true,
-            ..milestone("M016")
-        };
-        for kind in [ShellKind::Posix, ShellKind::PowerShell] {
-            assert_eq!(
-                line(&request, kind).unwrap(),
-                "deliver-loop M016 --watch",
-                "{kind:?}"
-            );
-        }
-        assert!(line(&request, ShellKind::Cmd).is_err());
-    }
-
-    #[test]
-    fn a_request_without_watch_parses_as_off() {
-        let request: Request =
-            serde_json::from_str(r#"{"target": {"kind": "milestone", "name": "M2"}}"#).unwrap();
-        assert!(!request.watch);
-    }
-
-    #[test]
-    fn the_tab_is_named_after_the_target() {
-        assert_eq!(tab_name(&milestone("M016")), "deliver M016");
-        assert_eq!(tab_name(&issues(&[12, 15])), "deliver #12,#15");
-    }
-
-    #[test]
-    fn the_command_is_found_only_on_the_path() {
-        assert!(available_in(&path_with_loop().1));
-        assert!(!available_in(NOTHING));
-        let dir = TestDir::new("poimen-deliver-");
-        assert!(!available_in(dir.join("nothing-here").to_str().unwrap()));
-    }
-
-    #[test]
-    fn the_base_is_read_from_the_agents_config() {
-        let dir = TestDir::new("poimen-deliver-base-");
-        std::fs::create_dir_all(dir.join(".agents")).unwrap();
-        let root = dir.to_string_lossy().into_owned();
-        assert_eq!(configured_base(&root), None);
-        std::fs::write(
-            dir.join(".agents/config.json"),
-            r#"{"deliver": {"base": "release/next"}}"#,
-        )
-        .unwrap();
-        assert_eq!(configured_base(&root).as_deref(), Some("release/next"));
-        std::fs::write(dir.join(".agents/config.json"), r#"{"deliver": {}}"#).unwrap();
-        assert_eq!(configured_base(&root), None);
-    }
-
-    /// A repository whose `origin` has `main` as its default branch, and `release/next` if asked.
-    fn repo(release_next: bool) -> TestDir {
-        let dir = TestDir::new("poimen-deliver-repo-");
-        let git = |args: &[&str]| {
-            let out = crate::gui_path::command("git")
-                .arg("-C")
-                .arg(&*dir)
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(out.status.success(), "git {args:?}");
-        };
-        git(&["init", "-q", "-b", "work"]);
-        git(&["config", "user.name", "t"]);
-        git(&["config", "user.email", "t@example.com"]);
-        git(&["config", "commit.gpgsign", "false"]);
-        git(&["commit", "-q", "--allow-empty", "-m", "init"]);
-        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        git(&[
-            "symbolic-ref",
-            "refs/remotes/origin/HEAD",
-            "refs/remotes/origin/main",
-        ]);
-        if release_next {
-            git(&["update-ref", "refs/remotes/origin/release/next", "HEAD"]);
-        }
-        dir
-    }
-
-    #[test]
-    fn the_base_is_deliver_base_else_release_next_else_the_default_branch() {
-        let plain = repo(false);
-        let root = plain.to_string_lossy().into_owned();
-        assert_eq!(loop_base(&root).as_deref(), Some("main"));
-        let next = repo(true);
-        let root = next.to_string_lossy().into_owned();
-        assert_eq!(loop_base(&root).as_deref(), Some("release/next"));
-        std::fs::create_dir_all(next.join(".agents")).unwrap();
-        std::fs::write(
-            next.join(".agents/config.json"),
-            r#"{"deliver": {"base": "develop"}}"#,
-        )
-        .unwrap();
-        assert_eq!(loop_base(&root).as_deref(), Some("develop"));
-        let shown = plan(&root, &milestone("M2"), NOTHING, ShellKind::Posix);
-        assert_eq!(shown.base.as_deref(), Some("develop"));
-    }
-
-    #[test]
-    fn a_start_opens_a_named_tab_and_types_the_command() {
-        let fake = FakeBackend::default();
-        let outcome = start(
-            None,
-            &fake,
-            &Sources::default(),
-            &BTreeMap::new(),
-            None,
-            &ok_persist,
-            &path_with_loop().1,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        )
-        .unwrap();
-        assert!(matches!(outcome, Outcome::Started { .. }), "{outcome:?}");
-        let calls = fake.calls();
-        assert!(
-            calls[0].starts_with("create_terminal w1 /work/app"),
-            "{calls:?}"
-        );
-        assert!(calls[1].contains("deliver M016"), "{calls:?}");
-        assert!(calls[2].contains("deliver-loop M016"), "{calls:?}");
-    }
-
-    #[test]
-    fn turned_off_refuses_and_starts_nothing_on_and_automatic_start() {
-        let run = |enabled| {
-            let fake = FakeBackend::default();
-            let outcome = start(
-                enabled,
-                &fake,
-                &Sources::default(),
-                &BTreeMap::new(),
-                None,
-                &ok_persist,
-                &path_with_loop().1,
-                ShellKind::Posix,
-                "w1",
-                "/work/app",
-                &milestone("M016"),
-            );
-            (outcome, fake.calls().len())
-        };
-        let (off, calls) = run(Some(false));
-        assert!(off.unwrap_err().contains("turned off"));
-        assert_eq!(calls, 0);
-        for enabled in [Some(true), None] {
-            let (outcome, _) = run(enabled);
-            assert!(
-                matches!(outcome, Ok(Outcome::Started { .. })),
-                "{enabled:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn without_the_command_nothing_starts() {
-        let fake = FakeBackend::default();
-        let outcome = start(
-            None,
-            &fake,
-            &Sources::default(),
-            &BTreeMap::new(),
-            None,
-            &ok_persist,
-            NOTHING,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        )
-        .unwrap();
-        assert_eq!(outcome, Outcome::Missing);
-        assert!(fake.calls().is_empty());
-    }
-
-    #[test]
-    fn an_untrusted_project_asks_and_starts_nothing() {
-        let fake = FakeBackend::default();
-        let outcome = start(
-            None,
-            &fake,
-            &untrusted_sources(),
-            &BTreeMap::new(),
-            None,
-            &ok_persist,
-            &path_with_loop().1,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        )
-        .unwrap();
-        assert!(matches!(outcome, Outcome::Ask { .. }), "{outcome:?}");
-        assert!(fake.calls().is_empty());
-    }
-
-    #[test]
-    fn a_trust_answer_stores_the_hash_and_starts() {
-        let fake = FakeBackend::default();
-        let sources = untrusted_sources();
-        let stored = std::sync::Mutex::new(Vec::new());
-        let persist = |hash: &str| -> Result<(), String> {
-            stored.lock().unwrap().push(hash.to_owned());
-            Ok(())
-        };
-        let decision = Decision::Trust {
-            hash: sources.hash().unwrap(),
-        };
-        let outcome = start(
-            None,
-            &fake,
-            &sources,
-            &BTreeMap::new(),
-            Some(&decision),
-            &persist,
-            &path_with_loop().1,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        )
-        .unwrap();
-        assert!(matches!(outcome, Outcome::Started { .. }), "{outcome:?}");
-        assert_eq!(stored.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn a_declined_trust_starts_nothing() {
-        let fake = FakeBackend::default();
-        let outcome = start(
-            None,
-            &fake,
-            &untrusted_sources(),
-            &BTreeMap::new(),
-            Some(&Decision::Without),
-            &ok_persist,
-            &path_with_loop().1,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        )
-        .unwrap();
-        assert_eq!(outcome, Outcome::Declined);
-        assert!(fake.calls().is_empty());
-    }
-
-    #[test]
-    fn a_failing_backend_step_is_an_error() {
-        let fake = FakeBackend::default();
-        fake.fail_on("create_terminal");
-        let result = start(
-            None,
-            &fake,
-            &Sources::default(),
-            &BTreeMap::new(),
-            None,
-            &ok_persist,
-            &path_with_loop().1,
-            ShellKind::Posix,
-            "w1",
-            "/work/app",
-            &milestone("M016"),
-        );
-        assert_eq!(result, Err("boom".into()));
-    }
-
-    #[test]
-    fn the_plan_shows_the_command_and_the_missing_command() {
-        let plan = plan(
-            "/nonexistent-dir",
-            &milestone("M2"),
-            NOTHING,
-            ShellKind::Posix,
-        );
-        assert!(!plan.available);
-        assert_eq!(plan.base, None);
-        assert_eq!(plan.command, "deliver-loop M2");
-        let bad = super::plan(
-            "/nonexistent-dir",
-            &milestone("x"),
-            NOTHING,
-            ShellKind::Posix,
-        );
-        assert!(bad.command.is_empty() && bad.error.is_some());
-    }
-}
+#[path = "deliver_start_tests.rs"]
+mod tests;

@@ -10,7 +10,7 @@ use poimen_protocol::{
 
 use crate::{
     ApiResult, Inner, Shared, TerminalEntry, invalid, lock, not_found, require_name, scripts,
-    spawn_terminal, tab_json, terminal_mut,
+    start_terminal, tab_json, terminal_mut,
 };
 use poimen_protocol::{ErrorCode, Event, Terminal, TerminalStatus};
 
@@ -150,15 +150,16 @@ pub(super) fn tab_create(shared: &std::sync::Arc<Shared>, p: TabCreate) -> ApiRe
             events.extend(inner.layout.remove_terminal(id));
             terminal
         }
-        None => spawn_terminal(
-            shared,
-            &mut inner,
-            TerminalCreate {
+        None => {
+            let new = TerminalCreate {
                 space_id: p.space_id.clone(),
                 env: p.env.clone(),
                 ..Default::default()
-            },
-        )?,
+            };
+            let (again, terminal) = start_terminal(shared, inner, new, None, |_| Ok(()))?;
+            inner = again;
+            terminal
+        }
     };
     let tab_id = shared.new_id("tab");
     let name = name.unwrap_or_else(|| terminal.name.clone());

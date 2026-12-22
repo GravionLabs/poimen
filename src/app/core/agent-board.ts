@@ -1,4 +1,5 @@
 import type { Glance } from "./agent-glance";
+import { openQuestion, type AgentQuestion } from "./agent-question";
 import { agentName } from "./backend";
 import { paneKindIcon, paneKindLabel } from "./pane-kind";
 import { plainText } from "./plain-text";
@@ -92,6 +93,8 @@ export interface BoardCard {
   answer?: string;
   /** The text an agent waits on (blocked), in a box of its own. */
   question?: string;
+  /** The open question the card can answer; its text is `question`. */
+  ask?: AgentQuestion;
   repository?: string;
   /** `local` or the name of the machine. */
   machine: string;
@@ -281,7 +284,8 @@ export function boardLanes(
     const detail = details.get(pane.terminal_id);
     const glance = glances.get(pane.terminal_id);
     const message = plainText(pane.agent_message);
-    const asking = pane.agent_status === "blocked" && message !== "";
+    const ask = openQuestion(pane);
+    const question = ask?.text ?? (pane.agent_status === "blocked" ? message : "");
     lanes[lane].push({
       paneId: pane.terminal_id,
       lane,
@@ -289,14 +293,15 @@ export function boardLanes(
       agent: agentName(pane.hook_agent!.trim()),
       spaceName: space,
       space: pane.machine ? `${pane.machine}: ${space}` : space,
-      message: asking ? "" : message,
+      message: question ? "" : message,
       icon: paneKindIcon(pane),
       kindLabel: paneKindLabel(pane, false),
       unseen: !agentSeen(pane) && pane.agent_status !== "working" && pane.agent_status !== "idle",
       session: flowSession(pane),
       prompt: oneLine(glance?.prompt),
       answer: oneLine(glance?.answer),
-      ...(asking ? { question: message } : {}),
+      ...(question ? { question } : {}),
+      ...(ask ? { ask } : {}),
       repository: repositoryName(detail?.repo?.common_dir),
       machine: pane.machine ?? "local",
       branch: detail?.branch,

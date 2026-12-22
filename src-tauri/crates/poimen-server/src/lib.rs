@@ -62,17 +62,20 @@ mod scheduler;
 mod scripts;
 mod settings_reread;
 mod shutdown;
+mod space_build;
 mod space_ops;
 mod tab_split;
 mod test_dir;
-use space_ops::{push_space, space_apply_layout, space_create};
+use space_ops::{space_apply_layout, space_create};
 pub mod stdio;
 mod store;
 mod stream;
 mod tab_ops;
+mod terminal_start;
+use terminal_start::{start_terminal, terminal_create};
 mod tokens;
 use records::records_event;
-use tab_ops::{close_entry, drop_terminal, publish_all};
+use tab_ops::{close_entry, publish_all};
 use tokens::{terminal_clear_tokens, terminal_report_tokens, tokens_changed};
 mod tabs;
 mod transcript;
@@ -90,7 +93,7 @@ use std::sync::mpsc::{self, Sender, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
-use typing::{Kind, Typing, type_commands};
+use typing::type_commands;
 
 pub use config::Config;
 pub use devices::DeviceLink;
@@ -99,9 +102,9 @@ use poimen_core::agent_events::{self, RepoCache};
 use poimen_core::repos;
 use poimen_protocol::{
     self as proto, AgentInfo, AgentStatus, AttachMode, ClientKind, ErrorCode, Event,
-    EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, Space, SpaceCreated,
-    SpaceList, TabPlace, Terminal, TerminalAttach, TerminalCreate, TerminalDetach, TerminalInput,
-    TerminalReportAgent, TerminalResize, TerminalStatus,
+    EventsSubscribe, PROTOCOL_VERSION, PingResult, Request, Response, SpaceList, Terminal,
+    TerminalAttach, TerminalDetach, TerminalInput, TerminalReportAgent, TerminalResize,
+    TerminalStatus,
 };
 use serde_json::{Value, json};
 
@@ -120,7 +123,6 @@ const SETTINGS_REREAD: Duration = Duration::from_secs(30);
 
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-use adopt::{exit_to, fresh_stream, output_to};
 use poimen_client::transport::{self, Conn, Entry, Listener};
 
 impl Config {
@@ -455,6 +457,8 @@ pub(crate) struct Shared {
     stopped: AtomicBool,
     /// Set by the first `server.shutdown`: a later one only answers.
     shutting_down: AtomicBool,
+    /// The terminals and layouts that start right now, without `inner`.
+    starts: terminal_start::Starts,
     /// The locks next to the socket and in the state directory, held until `server.shutdown` is
     /// done.
     server_lock: Mutex<Option<lock_file::Held>>,
@@ -732,6 +736,7 @@ impl Server {
             on_shutdown: Mutex::new(None),
             stopped: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
+            starts: terminal_start::Starts::default(),
             server_lock: Mutex::new(Some(locks)),
         });
         let _ = shared.me.set(Arc::downgrade(&shared));
@@ -916,429 +921,4 @@ fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
     } else {
         Ok(name.to_string())
     }
-}
-
-/// What [`build_tabs`] built.
-struct Built {
-    tab_ids: Vec<String>,
-    warnings: Vec<String>,
-    setup_started: bool,
-    typing: Vec<Typing>,
-}
-
-impl Built {
-    fn tabs(&self, inner: &Inner) -> Vec<proto::Tab> {
-        self.tab_ids
-            .iter()
-            .filter_map(|id| inner.layout.tab(id).ok().cloned())
-            .collect()
-    }
-}
-
-/// Creates the space and builds the panes of `build` in it under one lock (see [`build_tabs`]).
-/// When not even the root pane can be made, nothing of the space is left behind.
-fn build_space(
-    shared: &Arc<Shared>,
-    name: String,
-    build: create::Build,
-) -> Result<(SpaceCreated, Vec<Typing>), (ErrorCode, String)> {
-    let mut inner = lock(&shared.inner);
-    let space_id = shared.new_id("s");
-    let space = Space {
-        id: space_id.clone(),
-        name,
-        cwd: build.dir.clone(),
-        issue: build.issue.clone(),
-        repos: build.repos.clone(),
-        ..Default::default()
-    };
-    let space = push_space(shared, &mut inner, space, build.status.as_deref());
-    shared.publish(Event::SpaceCreated { space });
-    let built = match build_tabs(shared, &mut inner, &space_id, build) {
-        Ok(built) => built,
-        Err(e) => {
-            inner.layout.spaces.retain(|s| s.id != space_id);
-            shared.persist(&inner);
-            shared.publish(Event::SpaceClosed { space_id });
-            return Err(e);
-        }
-    };
-    shared.persist(&inner);
-    let space = inner.layout.space(&space_id)?.clone();
-    let tabs = space
-        .tabs
-        .iter()
-        .filter_map(|id| inner.layout.tab(id).ok().cloned())
-        .collect();
-    Ok((
-        SpaceCreated {
-            space,
-            tabs,
-            warnings: built.warnings,
-            setup_started: built.setup_started,
-        },
-        built.typing,
-    ))
-}
-
-/// Builds the panes of `build` into the space `space_id`, under the caller's lock: the root pane
-/// in a new tab at the end of the space, every later pane as a split of its `from`, then the
-/// `setup` tab. A pane after the root that cannot be made stops the layout with a warning; the
-/// space keeps what was built. `Err` only when the root pane (or its tab) cannot be made; nothing
-/// was built then. The caller persists.
-fn build_tabs(
-    shared: &Arc<Shared>,
-    inner: &mut Inner,
-    space_id: &str,
-    build: create::Build,
-) -> Result<Built, (ErrorCode, String)> {
-    let shell = |name: &str| TerminalCreate {
-        space_id: space_id.to_owned(),
-        cwd: Some(build.dir.clone()),
-        name: Some(name.to_string()).filter(|n| !n.is_empty()),
-        env: build.env.clone(),
-        ..Default::default()
-    };
-    let mut warnings = build.warnings;
-    let mut typing = Vec::new();
-    let mut tab_ids = Vec::new();
-    let writer = |inner: &Inner, id: &str| {
-        inner
-            .terminals
-            .iter()
-            .find(|t| t.info.id == id)
-            .and_then(|t| t.host.as_ref())
-            .map(host::Handle::writer)
-    };
-    let mut queue = |inner: &Inner, pane: &str, id: &str, command: Option<&String>, kind: Kind| {
-        if let (Some(command), Some(writer)) = (command, writer(inner, id)) {
-            typing.push(Typing {
-                pane: pane.to_string(),
-                writer,
-                command: command.clone(),
-                setup: kind == Kind::Setup,
-                wait: None,
-                root: kind == Kind::Root,
-            });
-        }
-    };
-    // Every tab of the layout (a parent before its children) as the panes that build it; a space
-    // with no layout gets one tab with one terminal. The server has no parent link of a tab yet
-    // (ADR 0011), so a child tab is a tab of the space after its parent.
-    let places = build
-        .layout
-        .as_ref()
-        .map(|l| l.tab_places())
-        .unwrap_or_default();
-    let mut tab_panes = build.layout.map(|l| l.tab_plan()).unwrap_or_default();
-    if tab_panes.is_empty() {
-        tab_panes.push((None, Vec::new()));
-    }
-    // The tab id each tab of the plan got (the plan lists a parent before its children).
-    let mut built_ids: Vec<String> = Vec::new();
-    'tabs: for (index, (parent, panes)) in tab_panes.iter().enumerate() {
-        let root_name = panes.first().map(|p| p.name.clone()).unwrap_or_default();
-        let root = match spawn_terminal(shared, inner, shell(&root_name)) {
-            Ok(t) => t,
-            Err(e) if index == 0 => return Err(e),
-            Err((_, e)) => {
-                warnings.push(format!(
-                    "layout not fully applied: tab \"{root_name}\": {e}"
-                ));
-                break 'tabs;
-            }
-        };
-        let root_tab = shared.new_id("tab");
-        let events = match inner.layout.add_child_tab(
-            space_id,
-            root_tab.clone(),
-            root.name.clone(),
-            &root.id,
-            parent.and_then(|p| built_ids.get(p)).map(String::as_str),
-        ) {
-            Ok(events) => events,
-            Err(e) => {
-                // A terminal is never left without a leaf.
-                drop_terminal(shared, inner, &root.id);
-                if index == 0 {
-                    return Err(e);
-                }
-                warnings.push(format!(
-                    "layout not fully applied: tab \"{root_name}\": {}",
-                    e.1
-                ));
-                break 'tabs;
-            }
-        };
-        publish_all(shared, events);
-        built_ids.push(root_tab.clone());
-        tab_ids.push(root_tab);
-        queue(
-            inner,
-            &root.name,
-            &root.id,
-            panes.first().and_then(|p| p.command.as_ref()),
-            if index == 0 { Kind::Root } else { Kind::Pane },
-        );
-        let mut ids = vec![(root_name, root.id)];
-        for spec in panes.iter().skip(1) {
-            let Some(split) = &spec.split else { continue };
-            let Some(from) = ids
-                .iter()
-                .find(|(n, _)| *n == split.from)
-                .map(|(_, id)| id.clone())
-            else {
-                warnings.push(format!(
-                    "layout not fully applied: pane \"{}\": unknown split.from \"{}\"",
-                    spec.name, split.from
-                ));
-                break;
-            };
-            let terminal = match spawn_terminal(shared, inner, shell(&spec.name)) {
-                Ok(t) => t,
-                Err((_, e)) => {
-                    warnings.push(format!(
-                        "layout not fully applied: pane \"{}\": {e}",
-                        spec.name
-                    ));
-                    break;
-                }
-            };
-            let split_id = shared.new_id("split");
-            match inner.layout.split(
-                &from,
-                &terminal.id,
-                create::direction(split.direction),
-                split.ratio,
-                split_id,
-            ) {
-                Ok(events) => publish_all(shared, events),
-                Err((_, e)) => {
-                    // A terminal is never left without a leaf.
-                    drop_terminal(shared, inner, &terminal.id);
-                    warnings.push(format!(
-                        "layout not fully applied: pane \"{}\": {e}",
-                        spec.name
-                    ));
-                    break;
-                }
-            }
-            queue(
-                inner,
-                &spec.name,
-                &terminal.id,
-                spec.command.as_ref(),
-                Kind::Pane,
-            );
-            ids.push((spec.name.clone(), terminal.id));
-        }
-    }
-    // The app-only placements, now that every tab of the plan has its id.
-    for (index, place) in places.iter().enumerate() {
-        let (Some(place), Some(id)) = (place, built_ids.get(index)) else {
-            continue;
-        };
-        let Some(of) = built_ids.get(place.of) else {
-            continue;
-        };
-        let events = inner.layout.set_place(
-            id,
-            TabPlace {
-                direction: create::direction(place.direction),
-                of: of.clone(),
-                ratio: place.ratio,
-            },
-        );
-        publish_all(shared, events);
-    }
-    let mut setup_started = false;
-    let mut setup_terminal: Option<String> = None;
-    if let Some(setup) = &build.setup {
-        let label = poimen_core::project::SETUP_LABEL;
-        match spawn_terminal(shared, inner, shell(label)) {
-            Ok(t) => {
-                let tab_id = shared.new_id("tab");
-                match inner
-                    .layout
-                    .add_tab(space_id, tab_id.clone(), label.to_string(), &t.id)
-                {
-                    Ok(events) => {
-                        publish_all(shared, events);
-                        tab_ids.push(tab_id);
-                        queue(inner, label, &t.id, Some(setup), Kind::Setup);
-                        setup_terminal = Some(t.id.clone());
-                        setup_started = true;
-                    }
-                    Err((_, e)) => {
-                        drop_terminal(shared, inner, &t.id);
-                        warnings.push(format!("setup not started: {e}"));
-                    }
-                }
-            }
-            Err((_, e)) => warnings.push(format!("setup not started: {e}")),
-        }
-    }
-    if let (true, Some(id)) = (build.setup_wait, &setup_terminal) {
-        typing::hold_root(&mut typing, id);
-    }
-    Ok(Built {
-        tab_ids,
-        warnings,
-        setup_started,
-        typing,
-    })
-}
-
-/// `terminal.create`: the terminal gets a tab of its own at the end of its space (named like
-/// the terminal), so callers that know nothing of tabs keep working.
-fn terminal_create(shared: &Arc<Shared>, p: TerminalCreate) -> ApiResult {
-    let worktree = p.worker_worktree.clone();
-    let mut inner = lock(&shared.inner);
-    let terminal = spawn_terminal(shared, &mut inner, p)?;
-    let events = inner.layout.add_tab(
-        &terminal.space_id,
-        shared.new_id("tab"),
-        terminal.name.clone(),
-        &terminal.id,
-    )?;
-    shared.apply(&inner, events);
-    drop(inner);
-    if let Some(worktree) = worktree {
-        shared.worker_started(&terminal.id, &terminal.space_id, &worktree);
-    }
-    Ok(json!({ "terminal": terminal }))
-}
-
-/// Starts a terminal in its space and publishes `terminal.created`; the caller puts it into a
-/// leaf under the same lock.
-fn spawn_terminal(
-    shared: &Arc<Shared>,
-    inner: &mut Inner,
-    p: TerminalCreate,
-) -> Result<Terminal, (ErrorCode, String)> {
-    spawn_terminal_as(shared, inner, p, None)
-}
-
-/// [`spawn_terminal`] whose host starts `wrapped` in place of the command; the terminal still
-/// names the command.
-fn spawn_terminal_as(
-    shared: &Arc<Shared>,
-    inner: &mut Inner,
-    p: TerminalCreate,
-    wrapped: Option<&sandbox::Wrapped>,
-) -> Result<Terminal, (ErrorCode, String)> {
-    let space = inner.layout.space(&p.space_id)?;
-    let cwd = p.cwd.clone().unwrap_or_else(|| space.cwd.clone());
-    // `POIMEN_ROOT_PATH`, `POIMEN_WORKTREE_PATH` and `POIMEN_SPACE` for every terminal of a space
-    // (the project's setup, teardown and commands read them); the client adds the task's
-    // `POIMEN_ISSUE` and `POIMEN_BRANCH` and cannot override these three.
-    let mut env = p.env.clone();
-    let space_dir = if space.cwd.is_empty() {
-        &cwd
-    } else {
-        &space.cwd
-    };
-    env.extend(poimen_core::project::dir_env(space_dir, &space.name));
-    env.extend(wrapped.into_iter().flat_map(|w| w.env.clone()));
-    // What a typed `sandbox-run` line names (ADR 0044).
-    if let Ok(exe) = std::env::current_exe() {
-        let exe = exe.to_string_lossy().into_owned();
-        env.insert(poimen_core::sandbox_profile::ENV_SERVER.to_owned(), exe);
-    }
-    let (command, from_command) = pty::command_of(p.command)?;
-    let program = command[0].clone();
-    let id = shared.new_id("t");
-    let (cols, rows) = (p.cols.unwrap_or(80).max(1), p.rows.unwrap_or(24).max(1));
-    let name = p
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| pty::program_name(&command[0]));
-    let stream = fresh_stream(shared, &id, cols, rows);
-    let term = std::env::var("TERM").ok();
-    let events_dir = lock(&shared.events_dir).clone();
-    let spawned = host::start(
-        &shared.pty_host,
-        &host::Spec {
-            terminal_id: &id,
-            log: &log::path(&shared.state_file),
-            socket: &shared.socket,
-            command: wrapped.map_or(command.as_slice(), |w| &w.argv),
-            cwd: &cwd,
-            cols,
-            rows,
-            term: term.as_deref(),
-            locale_set: host::locale_set(|name| std::env::var(name).ok()),
-            events_dir: events_dir.as_deref(),
-            env: &env,
-            priority: shared.terminal_priority(),
-        },
-        output_to(&stream),
-        exit_to(shared, &id),
-    )
-    .map_err(|e| (ErrorCode::SpawnFailed, e))?;
-    stream.set_writer(spawned.writer());
-    let info = Terminal {
-        id,
-        space_id: p.space_id,
-        name,
-        cwd,
-        cols,
-        rows,
-        status: TerminalStatus::Running,
-        exit_code: None,
-        program: Some(program),
-        args: command[1..].to_vec(),
-        from_command,
-        agent: None,
-        tokens: Default::default(),
-        survives_restart: true,
-        host_version: Some(spawned.version().to_string()),
-        host_bundled_version: Some(host::bundled_version()),
-        records: Vec::new(),
-        hibernated: None,
-        started_by: p.started_by.clone(),
-        run: p.run.clone(),
-        task: p.task.clone(),
-        report: None,
-        dispatch: None,
-        agent_source: None,
-        hook_agent: None,
-        status_history: Vec::new(),
-        memory_bytes: None,
-        memory_kind: None,
-        cpu_percent: None,
-        listening_ports: None,
-        from_history: false,
-        account: None,
-        sandbox: wrapped
-            .filter(|w| w.profile != sandbox::Profile::None)
-            .map(|w| w.profile.name().to_owned()),
-        paused: None,
-    };
-    inner.terminals.push(TerminalEntry {
-        info: info.clone(),
-        host: Some(spawned),
-        ended_endpoint: None,
-        stream,
-        agent_seq: None,
-        agent_persisted: None,
-        osc: None,
-        hook_agent: None,
-        records: records::Records::default(),
-        tokens: Vec::new(),
-        sandboxed: wrapped.is_some(),
-        resuming: false,
-        last_input_ms: None,
-        last_typed_ms: None,
-        question_reported_ms: None,
-        last_agent: None,
-    });
-    shared.publish(Event::TerminalCreated {
-        terminal: info.clone(),
-    });
-    resources::start(shared);
-    Ok(info)
 }

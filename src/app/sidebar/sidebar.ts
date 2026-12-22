@@ -13,7 +13,14 @@ import {
   output,
   signal,
 } from "@angular/core";
-import { HxButton, HxInput, HxMessage, HxTooltip, HxField } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxInput,
+  HxMessage,
+  HxTooltip,
+  HxField,
+  type HxTreeNode,
+} from "@gravionlabs/helix-ui";
 import { cardKeyboard } from "./card-keys";
 import {
   CHANGE_COLOR,
@@ -92,6 +99,11 @@ export function isDoubleClick(
   now: number,
 ): boolean {
   return last !== null && last.key === key && now - last.at <= DOUBLE_CLICK_MS;
+}
+
+/** The keys of `nodes` and of their children, nested. */
+function rowKeys(nodes: readonly HxTreeNode[]): unknown[] {
+  return nodes.map((n) => [n.key, rowKeys(n.children ?? [])]);
 }
 
 /** Workspaces and their panes with live agent status; a click or Enter opens the pane. */
@@ -422,17 +434,6 @@ export class Sidebar {
   }
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** A re-sort keeps the selected row in view (#712). */
-  protected readonly keepSelectedInView = effect(() => {
-    this.store.spaces();
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(".row.active, [aria-selected='true']")
-          ?.scrollIntoView?.({ block: "nearest" }),
-      { injector: this.injector },
-    );
-  });
   /** Where the sort menu of the header is open (below its button); `null` when closed. */
   protected readonly sortMenuAt = signal<{ x: number; y: number } | null>(null);
 
@@ -475,6 +476,23 @@ export class Sidebar {
   protected readonly nodes = computed(() =>
     spaceNodes(this.filtered(), this.rows(), this.showBase(), this.repoColors()),
   );
+
+  /** The keys of the rows as shown; a string, so a snapshot that moves no row changes nothing. */
+  private readonly rowOrder = computed(() =>
+    JSON.stringify([rowKeys(this.nodes()), [...this.remoteNodes().values()].map(rowKeys)]),
+  );
+  /** A re-sort keeps the selected row in view (#712); else the user's scroll position stays. */
+  protected readonly keepSelectedInView = effect(() => {
+    this.rowOrder();
+    this.activeId();
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>(".row.active, [aria-selected='true']")
+          ?.scrollIntoView?.({ block: "nearest" }),
+      { injector: this.injector },
+    );
+  });
 
   /** Keyboard navigation of the cards layout (#937). */
   private readonly cardKeys = cardKeyboard({

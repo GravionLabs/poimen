@@ -116,6 +116,29 @@
   text-align: start;
 }
 
+/* The row and its answer buttons are siblings: a button holds no other button. */
+.card-item {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.card-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
+  padding: 0 var(--h-space-3) var(--h-space-2);
+}
+
+.card-choice {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.card-note {
+  margin: 0 var(--h-space-3) var(--h-space-2);
+}
+
 .card-name {
   display: flex;
   align-items: center;
@@ -183,6 +206,12 @@
   line-clamp: 3;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+/* What a click approves is never cut off and reads as plain text. */
+.card-question-text.whole {
+  display: block;
+  color: var(--h-text-color);
 }
 
 .card-foot {

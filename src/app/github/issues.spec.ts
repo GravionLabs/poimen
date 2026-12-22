@@ -67,13 +67,13 @@ describe("buildTree", () => {
   it("gives each node its leading label, none for a title prefix or no listed label", () => {
     const leads = buildTree("o/n", [
       issue(1, { labels: ["bug", "x"] }),
-      issue(2, { labels: ["Objective"] }),
+      issue(2, { labels: ["Epic"] }),
       issue(3, { title: "[Epic] Views" }),
       issue(4, { labels: ["docs"] }),
     ]).map((n) => n.lead);
     expect(leads).toEqual([
       { name: "bug", tone: "danger" },
-      { name: "objective", tone: "success" },
+      { name: "epic", tone: "accent" },
       null,
       null,
     ]);
@@ -271,7 +271,7 @@ const RESULT: RepoIssues[] = [
         subCompleted: 1,
       }),
       issue(2, {
-        labels: ["pbi", "needs-refinement", "needs-decision"],
+        labels: ["task", "needs-refinement", "needs-decision"],
         parent: parent(1),
         assignees: ["jk"],
         prs: [
@@ -344,7 +344,7 @@ describe("IssuesSection", () => {
     expect(
       [...items(el)[1].querySelectorAll("[data-testid=chip]")].map((c) => c.textContent!.trim()),
     ).toEqual(["needs-refinement", "needs-decision"]);
-    expect(items(el)[1].querySelector("[data-testid=level]")!.textContent!.trim()).toBe("pbi");
+    expect(items(el)[1].querySelector("[data-testid=level]")!.textContent!.trim()).toBe("task");
     expect(items(el)[1].querySelector("[data-testid=progress]")).toBeNull();
     expect(child).toContain("@jk");
     expect(child).toContain("PR #40");
@@ -358,17 +358,15 @@ describe("IssuesSection", () => {
     expect(el.querySelector("[data-testid=issue-error]")!.textContent).toContain("o/m");
   });
 
-  it("leads with objective and shows no badge without a leading label", async () => {
+  it("leads with epic and shows no badge without a leading label", async () => {
     const fixture = await render([
       {
         ...(RESULT[0] as RepoIssues & { status: "ok" }),
-        issues: [issue(1, { labels: ["objective", "x"] }), issue(2, { labels: ["docs"] })],
+        issues: [issue(1, { labels: ["epic", "x"] }), issue(2, { labels: ["docs"] })],
       },
     ]);
     const el: HTMLElement = fixture.nativeElement;
-    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent!.trim()).toBe(
-      "objective",
-    );
+    expect(items(el)[0].querySelector("[data-testid=level]")!.textContent!.trim()).toBe("epic");
     const chips = (row: Element) =>
       [...row.querySelectorAll("[data-testid=chip]")].map((c) => c.textContent!.trim());
     expect(chips(items(el)[0])).toEqual(["x"]);

@@ -21,13 +21,15 @@ h3 {
 }
 .entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--h-space-2);
   flex: 1;
   min-width: 0;
 }
 .title {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: min(10rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

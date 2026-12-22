@@ -13,7 +13,7 @@ This page lists every key. An example to start from:
   "explorer": { "roots": ["~", "/srv/projects"], "showHidden": false },
   "sidebar": {
     "rows": {
-      "agent": [["state_icon", { "token": "name", "bold": true }, "state_text"], ["agent", "$deliver_step", "branch", "dir"]]
+      "agent": [["state_icon", { "token": "name", "bold": true }, "state_text"], ["agent", "$step", "branch", "dir"]]
     }
   }
 }
@@ -59,7 +59,7 @@ The view has two panes like the JetBrains settings: a category tree on the left 
 - `shortcuts`: an accelerator per command, such as `Cmd+Shift+K`, `CmdOrCtrl+Alt+Left` or `F5`; an empty string unbinds it. It needs `Cmd`, `Ctrl` or `Alt`, or is a function key. Unknown commands, invalid accelerators and keys another command already has log a warning and keep the default. The command names and the defaults are in [Keyboard shortcuts](/guide/shortcuts#change-a-shortcut).
 - `fileLinks.open`: what `Cmd`+click (macOS) or `Ctrl`+click on a file path in a terminal does. `external` (default) shows the link menu (*Open in editor* with the external editor first, then *Open in pane editor* and *Preview*); `pane-editor` opens the file in the pane editor of that pane at its line and column, and a file outside the pane's root in a preview tab. Panes on a remote machine get no file links. Also under **Settings > Workspace > Explorer**.
 - `runs.cloudPollSeconds`: how often the Runs view reads the [cloud runs](/guide/runs#cloud-runs-experimental) (default 60, at least 30). Also under **Settings > Backend > Agents**.
-- `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision", "interactive", "release-test"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**.
+- `runs.needsYouLabels`: the issue labels the Runs view shows as *needs you* (default `["needs-decision"]`; an empty list shows none; case is ignored). Also under **Settings > Backend > Agents**. Your list replaces the default, see the [example](#labels-of-the-gravionlabs-process).
 - `paneEditor.placement`: where *Open editor* of a pane puts the [pane editor](/guide/files#the-pane-editor): `beside` (default), in the editor group to the right of the pane's group (split off when there is none), or `same-group`, in the pane's group. Not offered for a pane on a remote machine.
 
 ## CPU share of terminals
@@ -129,7 +129,7 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 |---|---|
 | `state_icon` | The status dot. |
 | `name`, `state_text`, `agent`, `tab`, `dir` | The name, the state as text, the agent, the tab and the short path. |
-| `title` | The `deliver_step` token, else the terminal title. |
+| `title` | The `step` token (older name: `deliver_step`), else the terminal title. |
 | `branch` | The git branch (`wt` for a linked worktree). |
 | `dirty` | `●3`: changed plus untracked files; empty when clean. |
 | `sync` | `↑2 ↓1` against the upstream; empty when even or without one. |
@@ -167,8 +167,31 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 - `github.agentActions`: your own agent actions, see [GitHub and tasks](/guide/github#agent-actions).
 - `github.hosts`: host names of your GitHub Enterprise Server instances (`["ghe.example.com"]`, default none). Remotes of these hosts (HTTPS, `git@host:` and `ssh://`) are recognized like those of github.com; any other host is not. Switch under **Settings > Backend > Agents**. `poimen-server` and the console read the list when they start; the app reads it again when `config.json` changes.
 - `sandbox`: the default [sandbox profile](/guide/sandbox) `profile` (`none` unless set) and your own `hosts` (`["ghe.example.com", "*.jfrog.io"]`), experimental. Set them under **Settings > Sandbox** ([Profiles and Hosts](/guide/sandbox)).
-- `github.leadingLabels`: the labels that lead an issue row as a colored badge, in order, each `{ "name": "epic", "tone": "accent", "icon": "layers" }` (`tone`: `primary`, `success`, `warning`, `danger`, `accent` or `neutral`, default `neutral`; `icon` optional). Default `objective`, `epic`, `feature`, `pbi`, `task`, `bug`, `issue`. The same list gives the level filters of the Issues page and the task picker, and the entry after the parent's label is the label suggested for a new sub-issue. A [project file](/guide/project-file#the-keys) replaces it for its repository. See [Levels and label icons](/guide/github#levels-and-label-icons).
+- `github.leadingLabels`: the labels that lead an issue row as a colored badge, in order, each `{ "name": "epic", "tone": "accent", "icon": "layers" }` (`tone`: `primary`, `success`, `warning`, `danger`, `accent` or `neutral`, default `neutral`; `icon` optional). Default `epic`, `feature`, `task`, `bug`, `issue`; your list replaces it, see the [example](#labels-of-the-gravionlabs-process). The same list gives the level filters of the Issues page and the task picker, and the entry after the parent's label is the label suggested for a new sub-issue. A [project file](/guide/project-file#the-keys) replaces it for its repository. See [Levels and label icons](/guide/github#levels-and-label-icons).
 - `github.labelIcons`: an icon and tone for any label, `[{ "label": "interactive", "icon": "hand", "tone": "warning" }]` (`icon` and `tone` optional). The `icon` of a `github.leadingLabels` entry wins over this list. Icon names are those of poimen's icon set, for example `target`, `layers`, `puzzle`, `bookmark`, `squareCheck`, `bug`, `issue`, `hand` and `circleHelp`; an unknown name shows no icon and is listed under **Settings > Backend > Agents > Label icons**. A project file's entries replace yours for the same label.
+
+### Labels of the GravionLabs process
+
+The defaults hold common labels only. If you work with the [GravionLabs skills](https://gravionlabs.github.io/skills/overview), which add the levels `objective` and `pbi` and more labels that wait for you, copy this into your `config.json` (merge it with the `github` and `runs` objects you already have):
+
+```json
+{
+  "github": {
+    "leadingLabels": [
+      { "name": "objective", "tone": "success", "icon": "target" },
+      { "name": "epic", "tone": "accent" },
+      { "name": "feature", "tone": "warning" },
+      { "name": "pbi", "tone": "primary" },
+      { "name": "task", "tone": "primary" },
+      { "name": "bug", "tone": "danger" },
+      { "name": "issue", "tone": "neutral" }
+    ]
+  },
+  "runs": {
+    "needsYouLabels": ["needs-decision", "interactive", "release-test"]
+  }
+}
+```
 
 ## Agents
 
@@ -195,7 +218,7 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
   - It is released a minute after the last one stopped, when the setting goes off, and when the server ends. The server holds it, so it works with the app closed. The status bar shows `awake` while it is held.
 - `agents.hibernateAfter`: minutes after which `poimen-server` hibernates an agent that has been `done` without change (default absent or `0`: off; [ADR 0014](https://github.com/GravionLabs/poimen/blob/main/docs/adr/0014-hibernate-idle-agents.md)). The rules are in [Accounts and limits](/guide/accounts-and-limits#hibernate-idle-agents). A running server reads the setting on its next pass (every 5 s).
 - `agents.removeFinishedWorktrees`: `poimen-server` removes a worktree that `start_agent` created, with the terminals of its workers and the local branch, two minutes after its agents are `done` and it is detached, or its branch is merged into the base or deleted on the remote (default `true`; `false` turns it off; switch under **Settings > Backend > Agents**; [ADR 0027](https://github.com/GravionLabs/poimen/blob/main/docs/adr/0027-remove-the-worktrees-of-finished-workers.md)). Nothing is forced: with uncommitted changes, commits on no remote branch, a terminal that still works or one you opened, it stays and the tab says why.
-- `deliver.enabled`: whether poimen offers *Deliver milestone…* (command palette and Runs view) and *Deliver…* (agent actions of an issue), which start a `deliver-loop` of the GravionLabs skills or [an agent with your prompt](/guide/runs#agent-with-prompt). Without the setting or with `true` they are offered, also when `deliver-loop` is not found; `false` hides them and refuses a loop start. The Runs view stays in every case. Switch **GravionLabs Deliver** under **Settings > Backend > Agents**.
+- `deliver.enabled`: whether poimen offers *Deliver milestone…* (command palette and Runs view) and *Deliver…* (agent actions of an issue), which start one of your [`runners`](#runners) or [an agent with your prompt](/guide/runs#agent-with-prompt). Without the setting or with `true` they are offered, also without a runner; `false` hides them and refuses the start of a runner. The Runs view stays in every case. Switch **GravionLabs Deliver** under **Settings > Backend > Agents**.
 - `usage`: `{ "claude": true }`. The status bar shows how close you are to the Claude limits; `false` hides the item, and the server still reads the limits for the start gate and the pause. See [Accounts and limits](/guide/accounts-and-limits#the-limit-display).
 - `limits.startGate`: `{ "fiveHour": 80, "sevenDay": 85 }`, the used percentage (1 to 100) from which agents start no more agents. See [Accounts and limits](/guide/accounts-and-limits#the-start-gate).
 - `limits.pause`: `{ "enabled": false, "fiveHour": 90, "sevenDay": 95 }`, running Claude agents wait near a limit. See [Accounts and limits](/guide/accounts-and-limits#pause-at-a-limit).
@@ -205,6 +228,38 @@ It acts only when the machine is busy: on an idle machine a terminal gets all it
 - `notify`: a command or URL for the agent states `blocked` and `done`, see [Notifications on your phone](/guide/installation#notifications-on-your-phone).
 
 **Feedback.** poimen sends no system notifications (on macOS they froze the window after a few hours); a leftover `notifications` key is ignored. Blocked and done agents show as marks on tabs and sidebar rows, in the notification center and as the dock badge, see [Agents](/guide/agents#attention).
+
+### Runners
+
+`runners` lists the programs that work through issues or a milestone.
+*Deliver milestone…* and *Deliver…* offer them, see [the Runs view](/guide/runs#the-view).
+poimen has none built in; this entry adds `deliver-loop` of the [GravionLabs skills](https://gravionlabs.github.io/skills/delivery):
+
+```json
+{
+  "runners": [
+    {
+      "name": "deliver-loop",
+      "command": ["deliver-loop"],
+      "targets": ["milestone", "issues"],
+      "watchArgs": ["--watch"],
+      "missingHint": "Install it with /skills-manage delivery."
+    }
+  ]
+}
+```
+
+- `name`: what the dialog shows; each name once.
+- `command`: the program and its first arguments, one list element per argument. The program is a name on your `PATH` or an absolute path; a relative path is refused, because it would run a file of the repository.
+- `targets`: `"issues"`, `"milestone"` or both. The issue numbers follow the command as one argument each, the title of a milestone as one argument, quoted for the shell.
+- `watchArgs` (optional): the arguments *Keep watching* adds after the target. Without them the dialog has no such switch.
+- `missingHint` (optional): what the dialog adds when the program is missing.
+
+`deliver-loop` itself takes a milestone only by its short name (`M016`).
+It refuses a longer title such as `M016 (0.34.0)`; start it for the issues then, or in a shell.
+
+An invalid entry is skipped with a warning.
+Only your `config.json` is read: `runners` in a project file is ignored with a warning, so a repository cannot bring its own command.
 
 ## Machines, trust and the server
 

@@ -4,7 +4,9 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use poimen_client::protocol::{AgentTranscript, AgentTranscriptResult, TranscriptState};
+use poimen_client::protocol::{
+    AgentAnswerResult, AgentTranscript, AgentTranscriptResult, TranscriptState,
+};
 
 use serde_json::json;
 
@@ -282,6 +284,19 @@ impl Backend for FakeBackend {
             },
             Err(message) => PromptOutcome::Failed { message },
         }
+    }
+
+    fn agent_answer(
+        &self,
+        target: &str,
+        question_id: &str,
+        choice: &str,
+    ) -> Result<AgentAnswerResult, String> {
+        self.record(format!("agent_answer {target} {question_id} {choice}"))?;
+        Ok(AgentAnswerResult {
+            answered: true,
+            refused: None,
+        })
     }
 
     fn agent_session(&self, terminal_id: &str) -> Result<Option<AgentSession>, String> {

@@ -153,10 +153,8 @@ describe("TaskDialog", () => {
     const levels = () => [...root.querySelectorAll<HTMLButtonElement>(".level")];
     const level = (name: string) => levels().find((b) => b.textContent!.trim() === name)!;
     expect(levels().map((b) => b.textContent!.trim())).toEqual([
-      "objective",
       "epic",
       "feature",
-      "pbi",
       "task",
       "bug",
       "issue",

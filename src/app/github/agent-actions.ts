@@ -75,10 +75,16 @@ export interface ActionTarget {
   state: string;
   review: string | null;
   /**
-   * Set for the milestone target of the deliver dialog (`M<nnn>`): there is no issue then, so
+   * Set for the milestone target of the deliver dialog (its title): there is no issue then, so
    * `number` is 0 and no row carries the run.
    */
   milestone?: string;
+}
+
+/** A milestone title as the last part of a branch name: `M016 (0.34.0)` gives `m016-0-34-0`. */
+export function milestoneSlug(title: string): string {
+  const words = title.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+  return words?.join("-") ?? "milestone";
 }
 
 /** The milestone of the deliver dialog as a target. */
@@ -578,13 +584,13 @@ export class AgentActions {
 
   /**
    * The task worktree of an issue, the PR worktree or, for a milestone, the worktree of the branch
-   * `deliver/<name>` from `base`; throws with the reason.
+   * `deliver/<slug of the title>` from `base`; throws with the reason.
    */
   private async worktreePath(root: string, target: ActionTarget, base: string): Promise<string> {
     if (target.milestone) {
       const wt = await this.bridge.invoke<{ path: string }>("branch_worktree", {
         repoDir: root,
-        branch: `deliver/${target.milestone.toLowerCase()}`,
+        branch: `deliver/${milestoneSlug(target.milestone)}`,
         base: base ? `origin/${base}` : null,
       });
       return wt.path;

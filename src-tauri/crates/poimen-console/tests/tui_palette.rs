@@ -244,11 +244,14 @@ fn a_new_space_is_made_from_a_typed_directory_with_completion() {
     r.key(KeyCode::Tab);
     r.wait_for("projects/alpha/");
     r.key(KeyCode::Enter);
-    wait_until("the space exists", || {
-        f.space_names().contains(&"alpha".to_owned())
+    // The new space gets its layout and the TUI shows it.
+    wait_until("the space has its layout", || {
+        let spaces = f.model().spaces;
+        spaces
+            .iter()
+            .any(|s| s.name == "alpha" && !s.tabs.is_empty())
     });
     r.wait_gone("Command palette");
-    // The new space got its layout and the TUI shows it.
     let space = f
         .model()
         .spaces
@@ -256,7 +259,6 @@ fn a_new_space_is_made_from_a_typed_directory_with_completion() {
         .find(|s| s.name == "alpha")
         .unwrap();
     assert_eq!(space.cwd, target.display().to_string());
-    assert!(!space.tabs.is_empty());
     r.wait_for("alpha");
     r.detach();
 }
@@ -354,15 +356,12 @@ fn an_untrusted_project_asks_with_hash_and_commands_then_sends_the_request_again
     r.key(KeyCode::Enter);
     assert_eq!(f.space_names(), ["work"]);
     r.key(KeyCode::Char('t'));
-    wait_until("the space exists", || {
-        f.space_names().contains(&"proj".to_owned())
+    // The setup tab is the last one built.
+    wait_until("the setup tab exists", || {
+        f.tab_names().contains(&"setup".to_owned())
     });
     r.wait_gone("Command palette");
-    assert!(
-        f.tab_names().contains(&"setup".to_owned()),
-        "{:?}",
-        f.tab_names()
-    );
+    assert!(f.space_names().contains(&"proj".to_owned()));
     // The server stored the trust for exactly this content.
     assert!(f.config_text().contains(&hash), "{}", f.config_text());
     r.detach();

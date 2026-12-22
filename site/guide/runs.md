@@ -24,19 +24,22 @@ Runs are grouped by subject (repository, kind and id), because a deliver loop st
 - `Up` and `Down` move over groups and lines, `Enter` expands, `Escape` collapses; what you expanded is remembered.
 - Links open in the browser (GitHub links only).
 
-*Deliver milestone* on a milestone group opens a dialog that starts a deliver loop for the milestone. The same dialog opens from the command palette (*Deliver milestone…*, a picker of the open milestones of the active repository) and from *Deliver…* in the row menu of the issues tree (for the marked issues, else the row's issue).
+*Deliver milestone* on a milestone group opens a dialog that starts one of your runners for the milestone. The same dialog opens from the command palette (*Deliver milestone…*, a picker of the open milestones of the active repository) and from *Deliver…* in the row menu of the issues tree (for the marked issues, else the row's issue).
 
-The dialog shows the target (`deliver-loop M016` for a milestone, `deliver-loop 12 15` for issues), the switch *Keep watching* (off by default; on, it adds `--watch` and the loop then waits for blockers and new ready issues until you stop it), the base branch the loop uses (`deliver.base` in `.agents/config.json`, else `release/next` when it exists, else the default branch) and the command line. *Start loop* types exactly that command line into a new tab named `deliver <target>` in the repository's space. poimen only launches it: the loop starts its agent sessions itself, and poimen never starts a loop on its own, on a timer or again after it ended.
+A **runner** is a program that works through issues or a milestone. poimen has none built in: you list yours under [`runners`](/guide/settings#runners) in your `config.json`, for example `deliver-loop` of the GravionLabs skills.
 
-- `deliver-loop` must be installed and on your `PATH` (`/skills-manage delivery`); without it the dialog says so and offers only *Agent with prompt* (below).
-- Give the loop's agent sessions a GitHub App: without one every session uses your login and shares its 5 000 requests per hour, which several loops started from poimen can exhaust; the [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) shows the steps.
-- A project that is not trusted yet asks you to review and trust it first, because the command can run a copy of the skill that lives in the repository.
-- While a loop runs for the repository (or one you just started has not written its run yet) a second start is refused with *Show run*.
+Under *Start with* the dialog offers the runners that take the target. It shows the target (the title of the milestone, or the issue numbers), the switch *Keep watching* for a runner with `watchArgs` (off by default; on, it adds them, and the runner then waits for more work until you stop it), the base branch (`deliver.base` in `.agents/config.json`, else `release/next` when it exists, else the default branch) and the command line. *Start loop* types exactly that command line into a new tab named `deliver <target>` in the repository's space. poimen only launches it: the runner starts its agent sessions itself, and poimen never starts one on its own, on a timer or again after it ended.
+
+- Without a runner that takes the target the dialog offers only *Agent with prompt* (below). When the program of a runner is not installed or not on your `PATH`, the dialog says so with the `missingHint` of its entry and does not start it.
+- The runner gets the whole title of the milestone as one argument, such as `'M016 (0.34.0)'`. A title with a control character is refused, and so is one that a Windows batch file (`.cmd`, `.bat`) would read as a command.
+- Give the agent sessions of `deliver-loop` a GitHub App: without one every session uses your login and shares its 5 000 requests per hour, which several loops started from poimen can exhaust; the [machine setup guide](https://gravionlabs.github.io/skills/guides/machine-setup) shows the steps.
+- A project that is not trusted yet asks you to review and trust it first, because a runner can run code that lives in the repository.
+- While a run is running for the repository (or a runner you just started has not written its run yet) a second start is refused with *Show run*. This works for every runner that [writes agent events](#report-your-own-runs); one that writes none blocks the next start until its terminal is closed.
 - Only spaces on this Mac: a space on a machine has no such action.
 
 ### Agent with prompt
 
-Under *Start with*, *Agent with prompt* starts one agent for the whole target with a prompt of your own, without any skill. It takes the prompt, a harness and model (default: the default harness) and where the agent runs: the repository root or a worktree (for issues the task worktree of the first one, for a milestone a worktree on the branch `deliver/<name>` from the base branch).
+Under *Start with*, *Agent with prompt* starts one agent for the whole target with a prompt of your own, without any skill. It takes the prompt, a harness and model (default: the default harness) and where the agent runs: the repository root or a worktree (for issues the task worktree of the first one, for a milestone a worktree on a branch named after its title, `deliver/m016-0-34-0` for *M016 (0.34.0)*, from the base branch).
 
 - Placeholders: `{repo}`, `{base}` and, for issues, `{nrs}` (all numbers, separated by spaces) or, for a milestone, `{milestone}`. Any other one is shown as an error before the start. They expand into one argument of the program, never through a shell.
 - *Preset* fills the prompt from an [agent action](/guide/github#agent-actions) that fits: `on: "issue"` with `batch: "once"` and a matching `when` for issues, `on: "milestone"` for a milestone.

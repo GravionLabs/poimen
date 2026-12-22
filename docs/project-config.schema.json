@@ -122,7 +122,7 @@
         },
         "leadingLabels": {
           "type": "array",
-          "description": "Labels that lead an issue row as a colored badge, in order; replaces the user's list (default: objective, epic, feature, pbi, task, bug, issue). The first label of an issue in the list is its badge, the entry after it the label suggested for a sub-issue.",
+          "description": "Labels that lead an issue row as a colored badge, in order; replaces the user's list (default: epic, feature, task, bug, issue). The first label of an issue in the list is its badge, the entry after it the label suggested for a sub-issue.",
           "items": {
             "type": "object",
             "required": ["name"],

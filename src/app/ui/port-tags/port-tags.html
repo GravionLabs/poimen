@@ -1,4 +1,41 @@
-@for (tag of tags; track tag.machine + ":" + tag.port) {
+@for (tag of tags.slice(0, limit); track tag.machine + ":" + tag.port) {
+  <ng-container
+    [ngTemplateOutlet]="portTag"
+    [ngTemplateOutletContext]="{ $implicit: tag, stop: tabbable }"
+  />
+}
+@if (tags.length > limit) {
+  <button
+    type="button"
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    class="more-ports"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="all.open()"
+    [attr.tabindex]="tabbable ? 0 : -1"
+    [attr.aria-label]="'Show all ' + tags.length + ' ports'"
+    [hx-tooltip]="'Show all ' + tags.length + ' ports'"
+    #more
+    (click)="$event.stopPropagation(); all.toggle($event)"
+  >
+    +{{ tags.length - limit }}
+  </button>
+  <!-- A click outside closes without a focus move of its own, so the button takes it here. -->
+  <hx-popover #all ariaLabel="Listening ports" (hidden)="more.focus()">
+    <div class="all-ports" role="presentation" (click)="$event.stopPropagation()">
+      @for (tag of tags; track tag.machine + ":" + tag.port) {
+        <ng-container
+          [ngTemplateOutlet]="portTag"
+          [ngTemplateOutletContext]="{ $implicit: tag, stop: true }"
+        />
+      }
+    </div>
+  </hx-popover>
+}
+
+<ng-template #portTag let-tag let-stop="stop">
   <hx-tag class="port" severity="info" [attr.aria-label]="name(tag)">
     <span class="port-label">{{ tag.label }}</span>
     @if (tag.open; as open) {
@@ -9,7 +46,7 @@
         severity="secondary"
         size="small"
         class="open-port"
-        [attr.tabindex]="tabbable ? 0 : -1"
+        [attr.tabindex]="stop ? 0 : -1"
         [attr.aria-label]="open"
         [hx-tooltip]="open"
         (click)="openPort(tag.port, $event)"
@@ -20,4 +57,4 @@
       <span hx-tooltip="Remote: no localhost link">remote</span>
     }
   </hx-tag>
-}
+</ng-template>

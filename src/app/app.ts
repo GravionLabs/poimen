@@ -32,7 +32,7 @@ import { Machines } from "./core/machines";
 import { RemoteSpaces } from "./core/remote-spaces";
 import { Attention, canMarkUnread, warningIds } from "./core/attention";
 import { Presence } from "./core/presence";
-import { AzurePulls } from "./github/azure-pulls";
+import { injectGithubTab } from "./github/github-tab";
 import { AgentRuns } from "./github/agent-runs";
 import { DockBadge } from "./core/dock-badge";
 import { NotificationCenter } from "./core/notification-center";
@@ -252,7 +252,7 @@ export class App {
   private readonly projectEntries = inject(ProjectEntries);
   protected readonly agentActions = inject(AgentActions);
   protected readonly pulls = inject(GithubPulls);
-  private readonly azure = inject(AzurePulls);
+  private readonly github = injectGithubTab();
   protected readonly deliver = inject(Deliver);
   protected readonly deliverLauncher = inject(DeliverLauncher);
   protected readonly claudeLimits = inject(ClaudeLimits);
@@ -325,7 +325,7 @@ export class App {
       this.editor.groups().map((group) => [
         group.id,
         group.tabs.map((tab): TabBarItem => {
-          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots, this.azure);
+          const special = specialTabItem(tab.paneId, snap.spaces, this.editor, roots, this.github);
           if (special) return { ...special, preview: !tab.pinned };
           const paneId = tabPaneId(tab.paneId) ?? tab.paneId;
           const pane = this.pane(paneId);

@@ -152,6 +152,12 @@ export const SNAPSHOT: Snapshot = {
       agent_message: "Allow `cargo test -p billing`?",
       agent_message_at: ago(3),
       agent_status_since: ago(3),
+      agent_question: {
+        id: "q-demo-1",
+        kind: "permission",
+        text: "Bash: cargo test -p billing",
+        choices: ["allow once", "deny"],
+      },
       cwd: `${HOME}/code/billing-api`,
       program: "claude",
       label: "claude",

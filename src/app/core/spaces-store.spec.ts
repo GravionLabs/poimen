@@ -1,5 +1,7 @@
 import { Injector } from "@angular/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Attention } from "./attention";
+import { NotificationCenter } from "./notification-center";
 import type { Terminal, Snapshot } from "./snapshot";
 import { SpacesStore, REFRESH_DEBOUNCE_MS } from "./spaces-store";
 import { TauriBridge } from "./tauri";
@@ -192,6 +194,53 @@ describe("SpacesStore", () => {
 
     await vi.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
     expect(tauri.calls("snapshot")).toHaveLength(2);
+  });
+
+  it("gives one notification when an event arrives between a read and its answer", async () => {
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { agent_status: "working" })));
+    await store.start();
+    const attention = new Attention();
+    const center = new NotificationCenter();
+    const observe = () => {
+      const statuses = new Map([...store.panes()].map(([id, p]) => [id, p.agent_status] as const));
+      center.record(attention.observe(statuses, new Set()), (id) => id, 1);
+    };
+    observe();
+
+    const pending = deferred<Snapshot>();
+    tauri.answer("snapshot", () => pending.promise);
+    const read = store.refresh();
+    tauri.emit("backend", {
+      kind: "terminal.agent_status_changed",
+      data: { terminal_id: "w1:p1", agent_status: "done", agent_message: "all green" },
+    });
+    observe();
+    pending.resolve(snapshot(pane("w1:p1", { agent_status: "working" })));
+    await read;
+    observe();
+    expect(store.pane("w1:p1")).toMatchObject({
+      agent_status: "done",
+      agent_message: "all green",
+    });
+
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { agent_status: "done" })));
+    await vi.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
+    observe();
+
+    expect(center.entries().map((e) => [e.paneId, e.status])).toEqual([["w1:p1", "done"]]);
+  });
+
+  it("takes the status of a read that started after an event, also without a status time", async () => {
+    await store.start();
+    tauri.emit("backend", {
+      kind: "terminal.agent_status_changed",
+      data: { terminal_id: "w1:p1", agent_status: "blocked" },
+    });
+    tauri.answer("snapshot", () => snapshot(pane("w1:p1", { agent_status: "working" })));
+
+    await store.refresh();
+
+    expect(store.pane("w1:p1")?.agent_status).toBe("working");
   });
 
   it("ignores a status change without pane id or status", async () => {

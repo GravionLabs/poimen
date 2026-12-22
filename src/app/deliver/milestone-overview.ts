@@ -15,11 +15,7 @@ import {
 export type IssueState = "in-progress" | "needs-you" | "blocked" | "next" | "done";
 
 /** Labels that ask for the user: the issue is not for an unattended run (the setting's default). */
-export const NEEDS_YOU_LABELS: readonly string[] = [
-  "needs-decision",
-  "interactive",
-  "release-test",
-];
+export const NEEDS_YOU_LABELS: readonly string[] = ["needs-decision"];
 
 /** What the runs say about the issues of a milestone, by issue number. */
 export interface RunContext {
@@ -269,7 +265,7 @@ const emptyCounts = (): Record<IssueState, number> => ({
 });
 
 /** The title of a milestone subject without GitHub: its title, else its id. */
-const subjectTitle = (s: Subject): string => s.title || s.id;
+export const subjectTitle = (s: Subject): string => s.title || s.id;
 
 /**
  * The overview rows: per repository of `milestones` its open milestones (the current one first,

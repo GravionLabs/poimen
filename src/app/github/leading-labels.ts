@@ -24,9 +24,8 @@ export interface LabelIcon {
   tone?: Tone;
 }
 
-/** The icons of the GravionLabs levels and hold labels, for a label without a configured one. */
+/** The icons of common level and hold labels, for a label without a configured one. */
 export const DEFAULT_LABEL_ICONS: Readonly<Record<string, IconName>> = {
-  objective: "target",
   epic: "layers",
   feature: "puzzle",
   pbi: "bookmark",
@@ -62,10 +61,8 @@ export function labelMark(
 
 /** The default list; `leading-labels.json` of `poimen-core` holds the same (a test compares). */
 export const DEFAULT_LEADING_LABELS: readonly LeadingLabel[] = [
-  { name: "objective", tone: "success" },
   { name: "epic", tone: "accent" },
   { name: "feature", tone: "warning" },
-  { name: "pbi", tone: "primary" },
   { name: "task", tone: "primary" },
   { name: "bug", tone: "danger" },
   { name: "issue", tone: "neutral" },

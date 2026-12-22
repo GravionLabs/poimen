@@ -32,7 +32,7 @@ beforeAll(() => {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 });
 
-function issue(number: number, labels: string[] = ["pbi"]): Issue {
+function issue(number: number, labels: string[] = ["task"]): Issue {
   return {
     number,
     title: `title ${number}`,
@@ -89,7 +89,7 @@ const DETAIL: IssueDetail = {
   state: "CLOSED",
   stateReason: "NOT_PLANNED",
   author: "jk",
-  labels: ["pbi", "frontend"],
+  labels: ["task", "frontend"],
   assignees: ["octocat"],
   milestone: "M2",
   parent: { number: 9, title: "The parent", state: "", repo: "o/n" },
@@ -178,7 +178,7 @@ describe("issue detail pane", () => {
     await settle(fixture);
     expect(tauri.calls("github_issue_detail")).toEqual([{ root: "/src/n", number: 1 }]);
     expect(q(el, "[data-testid=detail-number]")!.textContent).toBe("#1");
-    expect(q(el, "[data-testid=detail-level]")!.textContent!.trim()).toBe("pbi");
+    expect(q(el, "[data-testid=detail-level]")!.textContent!.trim()).toBe("task");
   });
 
   it("leads with the badge of the repository's list, none without a listed label", async () => {
@@ -303,12 +303,12 @@ describe("issue detail pane", () => {
     expect(tauri.calls("github_issue_detail")).toEqual([]);
   });
 
-  it("overlays the list under 1100 px through the shared stylesheet", () => {
+  it("overlays the list in a view under 1100 px through the shared stylesheet", () => {
     expect(readFileSync("src/app/github/issue-detail/issue-detail.css", "utf8")).toContain(
       "detail-pane.css",
     );
     expect(readFileSync("src/app/github/detail-pane.css", "utf8")).toMatch(
-      /@media \(max-width: 1099\.98px\)[\s\S]*position: absolute/,
+      /@container github \(max-width: 1099\.98px\)[\s\S]*position: absolute/,
     );
   });
 });

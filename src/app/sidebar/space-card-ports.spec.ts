@@ -138,4 +138,90 @@ describe("space card ports (#1376)", () => {
     const { root } = await setup([{}, { listening_ports: [] }]);
     expect(root.querySelector(".ports")).toBeNull();
   });
+
+  const eight = [9004, 9003, 9002, 9001, 9000, 5173, 4200, 3000];
+  const texts = (nodes: Iterable<Element>) =>
+    [...nodes].map((n) => n.textContent?.replace(/\s+/g, " ").trim());
+
+  const line = (root: HTMLElement) =>
+    root.querySelector<HTMLElement>('[role="group"][aria-label="Listening ports"]')!;
+  const moreButton = (root: HTMLElement) =>
+    line(root).querySelector<HTMLButtonElement>('button[aria-label^="Show all"]');
+
+  async function openAll(panes: Partial<Terminal>[]) {
+    const view = await setup(panes);
+    document.body.appendChild(view.root);
+    const more = moreButton(view.root)!;
+    more.focus();
+    more.click();
+    view.fixture.detectChanges();
+    await view.fixture.whenStable();
+    const popover = () =>
+      document.querySelector<HTMLElement>('[role="dialog"][aria-label="Listening ports"]');
+    return { ...view, more, popover };
+  }
+
+  it("shows three ports as three tags without a button for more (#2433)", async () => {
+    const { root } = await setup([{ listening_ports: [3000, 4200, 5173] }]);
+    expect(line(root).querySelectorAll("hx-tag")).toHaveLength(3);
+    expect(moreButton(root)).toBeNull();
+  });
+
+  it("shows the first three of eight ports and a button for the rest", async () => {
+    const { root } = await setup([{ listening_ports: eight }]);
+    expect(texts(line(root).querySelectorAll("hx-tag"))).toEqual([
+      ":3000 Open",
+      ":4200 Open",
+      ":5173 Open",
+    ]);
+    const more = moreButton(root)!;
+    expect(more.textContent?.trim()).toBe("+5");
+    expect(more.getAttribute("aria-label")).toBe("Show all 8 ports");
+    expect(more.getAttribute("tabindex")).toBe(
+      line(root).querySelector('button[aria-label^="Open"]')!.getAttribute("tabindex"),
+    );
+  });
+
+  it("lists all ports in a popover that does not select the space", async () => {
+    const { root, fixture, openUrl, popover } = await openAll([
+      { listening_ports: eight },
+      { listening_ports: [8080], machine: "build" },
+    ]);
+    const opened = vi.fn();
+    root.addEventListener("click", opened);
+    const tags = [...popover()!.querySelectorAll("hx-tag")];
+    expect(tags).toHaveLength(9);
+    expect(texts(tags.slice(7))).toEqual([":9004 Open", ":8080 on buildremote"]);
+    expect(tags[8].querySelector("button")).toBeNull();
+    tags[7].querySelector<HTMLButtonElement>("button")!.click();
+    moreButton(root)!.click();
+    fixture.detectChanges();
+    expect(openUrl).toHaveBeenCalledWith("http://localhost:9004");
+    expect(opened).not.toHaveBeenCalled();
+    root.remove();
+  });
+
+  it("closes the popover on Escape and returns the focus to the button", async () => {
+    const { root, fixture, more, popover } = await openAll([{ listening_ports: eight }]);
+    expect(popover()!.contains(document.activeElement)).toBe(true);
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(more);
+    root.remove();
+  });
+
+  it("closes the popover on a click outside and returns the focus to the button", async () => {
+    const { root, fixture, more, popover } = await openAll([{ listening_ports: eight }]);
+    const outside = document.body.appendChild(document.createElement("button"));
+    outside.focus();
+    outside.click();
+    fixture.detectChanges();
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(more);
+    outside.remove();
+    root.remove();
+  });
 });

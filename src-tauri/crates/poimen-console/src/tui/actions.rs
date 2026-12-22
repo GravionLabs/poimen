@@ -488,7 +488,7 @@ mod tests {
 
     const ISSUE_12: &str = r#"[
         {"number": 12, "title": "Add picker", "html_url": "https://github.com/o/r/issues/12",
-         "labels": [{"name": "pbi"}], "assignees": []},
+         "labels": [{"name": "task"}], "assignees": []},
         {"number": 13, "title": "A pull request", "html_url": "x", "pull_request": {}}
     ]"#;
 
@@ -541,7 +541,7 @@ mod tests {
                 issues[0].title.as_str(),
                 issues[0].level.as_deref()
             ),
-            (12, "Add picker", Some("pbi"))
+            (12, "Add picker", Some("task"))
         );
         let calls = gh.calls.borrow();
         assert!(

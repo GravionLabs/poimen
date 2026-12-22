@@ -7,6 +7,7 @@
 //! `hibernate.rs::resume_hibernated`, as for #904. An observer starts nothing.
 
 use super::*;
+use crate::adopt::{exit_to, output_to};
 
 impl TerminalEntry {
     /// Keeps the latest agent session a report names: it survives `/clear` and `gone`.
@@ -30,43 +31,40 @@ impl TerminalEntry {
     }
 }
 
+/// Where `terminal_id` is in the list when it is an ended terminal with a session to resume.
+fn resumable(inner: &Inner, terminal_id: &str) -> Option<usize> {
+    inner.terminals.iter().position(|t| {
+        t.info.id == terminal_id
+            && t.info.from_history
+            && t.host.is_none()
+            && t.info.hibernated.is_some()
+    })
+}
+
 impl Shared {
-    /// For a control attach: starts a shell for `terminal_id` when it is an ended terminal with a session to resume;
-    /// does nothing for any other terminal. A failed start publishes `terminal.resume_failed`
+    /// For a control attach: starts a shell for `terminal_id` when it is an ended terminal with a
+    /// session to resume; does nothing for any other terminal. A second attach meanwhile waits for
+    /// the shell instead of starting another. A failed start publishes `terminal.resume_failed`
     /// and leaves the terminal as it was.
     pub(crate) fn revive_ended(self: &Arc<Self>, terminal_id: &str, mode: AttachMode) {
         if mode != AttachMode::Control {
             return;
         }
-        let mut inner = lock(&self.inner);
-        let Some(index) = inner.terminals.iter().position(|t| {
-            t.info.id == terminal_id
-                && t.info.from_history
-                && t.host.is_none()
-                && t.info.hibernated.is_some()
-        }) else {
+        let inner = self.lock_after_starts(|key| key == terminal_id);
+        let Some(index) = resumable(&inner, terminal_id) else {
             return;
         };
-        let (space_id, program, args, cols, rows, own_cwd) = {
-            let info = &inner.terminals[index].info;
-            (
-                info.space_id.clone(),
-                info.program.clone(),
-                info.args.clone(),
-                info.cols,
-                info.rows,
-                info.cwd.clone(),
-            )
-        };
+        let entry = &inner.terminals[index];
+        let info = &entry.info;
         // The agent's cwd while it still exists, else the terminal's own.
-        let cwd = inner.terminals[index]
+        let cwd = entry
             .last_agent
             .as_ref()
             .map(|a| a.cwd.clone())
             .filter(|c| Path::new(c).is_dir())
-            .unwrap_or(own_cwd);
+            .unwrap_or_else(|| info.cwd.clone());
         let mut env = std::collections::BTreeMap::new();
-        if let Ok(space) = inner.layout.space(&space_id) {
+        if let Ok(space) = inner.layout.space(&info.space_id) {
             let dir = if space.cwd.is_empty() {
                 &cwd
             } else {
@@ -74,36 +72,25 @@ impl Shared {
             };
             env.extend(poimen_core::project::dir_env(dir, &space.name));
         }
-        let mut command = vec![program.unwrap_or_else(pty::default_shell)];
-        command.extend(args);
-        let term = std::env::var("TERM").ok();
+        let mut command = vec![info.program.clone().unwrap_or_else(pty::default_shell)];
+        command.extend(info.args.clone());
+        let size = (info.cols, info.rows);
+        let Ok(_starting) = self.starting(&inner, terminal_id) else {
+            return;
+        };
+        drop(inner);
+
+        let connected = self.connect_host(terminal_id, &command, &cwd, size, &env);
+
+        let mut inner = lock(&self.inner);
+        // Closed meanwhile: the new host is ended.
+        let Some(index) = resumable(&inner, terminal_id) else {
+            return;
+        };
         let entry = &mut inner.terminals[index];
-        // Before the host starts: its first output must find the stream revived.
-        entry.stream.revive();
-        let events_dir = lock(&self.events_dir).clone();
-        let spawned = host::start(
-            &self.pty_host,
-            &host::Spec {
-                terminal_id,
-                log: &log::path(&self.state_file),
-                socket: &self.socket,
-                command: &command,
-                cwd: &cwd,
-                cols,
-                rows,
-                term: term.as_deref(),
-                locale_set: host::locale_set(|name| std::env::var(name).ok()),
-                events_dir: events_dir.as_deref(),
-                env: &env,
-                priority: self.terminal_priority(),
-            },
-            output_to(&entry.stream),
-            exit_to(self, terminal_id),
-        );
-        let spawned = match spawned {
-            Ok(spawned) => spawned,
+        let connected = match connected {
+            Ok(connected) => connected,
             Err(e) => {
-                entry.stream.unrevive();
                 // Not retried on every attach: the terminal stays read-only history.
                 entry.info.hibernated = None;
                 self.publish(Event::TerminalHibernatedChanged {
@@ -118,6 +105,9 @@ impl Shared {
                 return;
             }
         };
+        // Before the host is read: its first output must find the stream revived.
+        entry.stream.revive();
+        let spawned = connected.follow(output_to(&entry.stream), exit_to(self, terminal_id));
         entry.stream.set_writer(spawned.writer());
         entry.info.status = TerminalStatus::Running;
         entry.info.exit_code = None;

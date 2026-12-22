@@ -13,6 +13,9 @@ export interface PortTag {
   open?: string;
 }
 
+/** How many ports the space card and the tab tooltip name; the rest is counted (#2433). */
+export const PORT_LIMIT = 3;
+
 /** The URL a local port opens in the browser. */
 export function portUrl(port: number): string {
   return `http://localhost:${port}`;
@@ -53,7 +56,10 @@ export function portName(tag: PortTag): string {
     : `Port ${tag.port}, remote on ${tag.machine}`;
 }
 
-/** The tooltip of a tab: the title with its ports; a remote port says that it is remote. */
+/**
+ * The tooltip of a tab: the title with its first ports and the number of the others; a remote
+ * port says that it is remote.
+ */
 export function withPorts(
   title: string,
   pane: Pick<Terminal, "listening_ports" | "machine"> | undefined,
@@ -61,7 +67,9 @@ export function withPorts(
   const tags = portTags(pane ? [pane] : []);
   if (!tags.length) return title;
   const text = tags
+    .slice(0, PORT_LIMIT)
     .map((t) => (t.machine === undefined ? `${t.port}` : `${t.port} (remote)`))
     .join(", ");
-  return `${title} · listening on ${text}`;
+  const rest = tags.length - PORT_LIMIT;
+  return `${title} · listening on ${text}${rest > 0 ? ` and ${rest} more` : ""}`;
 }

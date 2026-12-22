@@ -372,6 +372,21 @@ pub trait Backend: Send + Sync {
     ) -> Result<(), String>;
     fn agent_rename(&self, target: &str, name: Option<&str>) -> Result<(), String>;
     fn agent_prompt(&self, target: &str, text: &str) -> PromptOutcome;
+    /// Selects `choice` of the open question `question_id` of an agent (`agent.answer`). The
+    /// error of a server that predates the request is `space_status::UNKNOWN_METHOD` alone.
+    fn agent_answer(
+        &self,
+        target: &str,
+        question_id: &str,
+        choice: &str,
+    ) -> Result<poimen_client::protocol::AgentAnswerResult, String> {
+        let client = self
+            .agent_client()
+            .ok_or("this backend cannot answer an agent")?;
+        client
+            .answer_agent(target, question_id, choice)
+            .map_err(crate::space_status::error_text)
+    }
     /// The client of the poimen-server behind this backend; only the poimen backend has one.
     /// The confirmations and grants of agents (ADR 0012, ADR 0018) go through it.
     fn agent_client(&self) -> Option<&poimen_client::Client> {

@@ -205,8 +205,9 @@ describe("parseSettings", () => {
       pinnedScripts: {},
       paneEditorPlacement: "beside",
       fileLinksOpen: "external",
-      needsYouLabels: ["needs-decision", "interactive", "release-test"],
+      needsYouLabels: ["needs-decision"],
       cloudPollSeconds: 60,
+      runners: [],
       home: "/Users/x",
       warnings: ["w"],
     });
@@ -246,6 +247,23 @@ describe("parseSettings", () => {
     expect(parseSettings({ sandbox: { profile: "strict" } }).sandbox.profile).toBe("none");
   });
 
+  it("reads the runners and skips an entry without a name or a command", () => {
+    const loop = {
+      name: "Loop",
+      command: ["my-loop", "run"],
+      targets: ["milestone"],
+      watchArgs: ["--watch"],
+      missingHint: "Install it.",
+    };
+    const bare = { name: "Bare", command: ["bare"], targets: ["issues", "other"] };
+    const runners = [loop, bare, { name: "x" }, { command: ["x"] }, null, 7];
+    expect(parseSettings({ runners }).runners).toEqual([
+      loop,
+      { ...bare, targets: ["issues"], watchArgs: [], missingHint: null },
+    ]);
+    expect(parseSettings({ runners: "x" }).runners).toEqual([]);
+  });
+
   it("reads the cloud run interval, at least 30 s, else the default of 60", () => {
     expect(parseSettings({}).cloudPollSeconds).toBe(60);
     expect(parseSettings({ cloudPollSeconds: 120 }).cloudPollSeconds).toBe(120);
@@ -253,8 +271,8 @@ describe("parseSettings", () => {
     expect(parseSettings({ cloudPollSeconds: "90" }).cloudPollSeconds).toBe(60);
   });
 
-  it("reads the needs-you labels and defaults to the three of the Runs view (#2081)", () => {
-    const defaults = ["needs-decision", "interactive", "release-test"];
+  it("reads the needs-you labels and defaults to needs-decision", () => {
+    const defaults = ["needs-decision"];
     expect(parseSettings({}).needsYouLabels).toEqual(defaults);
     expect(parseSettings({ needsYouLabels: ["ask", "review"] }).needsYouLabels).toEqual([
       "ask",
