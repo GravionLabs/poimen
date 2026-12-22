@@ -306,6 +306,12 @@ export class SpacesStore {
   private refreshAgain = false;
   /** Callers waiting for the queued re-read. */
   private refreshWaiters: (() => void)[] = [];
+  /**
+   * The status events that arrived since the running read started. Its answer may be older than
+   * they are, so they are applied to it again. `agent_status_since` cannot decide this: the event
+   * carries none, and the end of a status a program reported brings an older one back.
+   */
+  private duringRead: ((snapshot: Snapshot) => Snapshot)[] = [];
   private unlisten: Promise<Unlisten> | undefined;
   private reposKey: string | undefined;
   private reposStale = false;
@@ -381,8 +387,10 @@ export class SpacesStore {
       return new Promise<void>((resolve) => this.refreshWaiters.push(resolve));
     }
     this.refreshing = true;
+    this.duringRead = [];
     try {
-      const snapshot = toSnapshot(await this.bridge.invoke<WireSnapshot>("snapshot"));
+      const read = toSnapshot(await this.bridge.invoke<WireSnapshot>("snapshot"));
+      const snapshot = this.duringRead.reduce((s, apply) => apply(s), read);
       this._snapshot.set(snapshot);
       // Closed spaces leave the stored order (not on an empty read, which may be transient).
       if (snapshot.spaces.length) {
@@ -573,25 +581,19 @@ export class SpacesStore {
         return;
       case "terminal.agent_status_changed":
         if (event.data?.terminal_id && event.data.agent_status) {
-          this._snapshot.update((s) =>
-            applyStatus(
-              s,
-              event.data!.terminal_id!,
-              event.data!.agent_status!,
-              event.data!.agent_message
-                ? {
-                    text: event.data!.agent_message,
-                    at: event.data!.agent_message_at ?? Date.now(),
-                  }
-                : undefined,
-              {
-                progress: event.data!.agent_progress,
-                kind: event.data!.agent_kind,
-                tone: event.data!.agent_tone,
-                title: event.data!.agent_title,
-              },
-            ),
-          );
+          const data = event.data;
+          const message = data.agent_message
+            ? { text: data.agent_message, at: data.agent_message_at ?? Date.now() }
+            : undefined;
+          const apply = (s: Snapshot) =>
+            applyStatus(s, data.terminal_id!, data.agent_status!, message, {
+              progress: data.agent_progress,
+              kind: data.agent_kind,
+              tone: data.agent_tone,
+              title: data.agent_title,
+            });
+          this._snapshot.update(apply);
+          if (this.refreshing) this.duringRead.push(apply);
           const status = event.data.agent_status;
           // An agent that finished may have changed the working tree; skip it in the background.
           if ((status === "done" || status === "idle") && windowFocused()) {
