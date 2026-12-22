@@ -193,11 +193,6 @@
           Some events use version {{ $any(card.state).version }}, which this version of poimen does
           not know (it reads version {{ eventsVersion }}). Update poimen to see those runs.
         </p>
-      } @else if (card.state.kind === "unsupported") {
-        <p class="hint" data-testid="unsupported">
-          This status file uses schema version {{ $any(card.state).version }}, which this version of
-          poimen does not know (it reads version {{ supported }}). Update poimen to see this run.
-        </p>
       } @else {
         <hx-message class="problem" data-testid="invalid" severity="error" size="small">
           The run cannot be shown: {{ $any(card.state).error }}

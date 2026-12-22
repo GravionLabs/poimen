@@ -42,11 +42,6 @@ const events = (...names: string[]): Extract<DeliverRead, { kind: "events" }> =>
   ),
 });
 
-const read = (name: string): DeliverRead => ({
-  kind: "ok",
-  status: JSON.parse(readFileSync(`src/app/deliver/fixtures/status-${name}.json`, "utf8")),
-});
-
 /** The UI state storage of a test: empty at each render. */
 const storage = new Map<string, string>();
 
@@ -472,22 +467,19 @@ describe("Runs view", () => {
     expect(el.querySelectorAll("[data-testid=group]")).toHaveLength(1);
   });
 
-  it("shows a hint for an unknown legacy schema version and for a broken file", async () => {
+  it("shows an error for a run it cannot read", async () => {
     const { el, deliver, show } = await render();
-    deliver.apply("/a", { kind: "unsupported", schemaVersion: 2 });
-    deliver.apply("/b", { kind: "invalid", error: "expected value at line 1" });
+    deliver.apply("/b", { kind: "events", runs: [{ run: "x" }] });
     await show();
-    expect(text(el.querySelector("[data-testid=unsupported]"))).toContain("schema version 2");
-    expect(text(el.querySelector("[data-testid=invalid]"))).toContain("expected value");
-    expect(el.querySelectorAll("[data-testid=problem]")).toHaveLength(2);
+    expect(text(el.querySelector("[data-testid=invalid]"))).toContain("status is unknown");
+    expect(el.querySelectorAll("[data-testid=problem]")).toHaveLength(1);
   });
 
-  it("shows a legacy status file like any other run and drops it when it disappears", async () => {
+  it("drops the card of a run when the repository has none anymore", async () => {
     const { el, deliver, show } = await render();
-    deliver.apply("/src/skills", read("running"));
+    deliver.apply("/src/skills", events("milestone"));
     await show();
-    expect(text(el.querySelector(".group-name"))).toContain("M4");
-    expect(text(el.querySelector("[data-testid=progress]"))).toBe("3/9");
+    expect(el.querySelectorAll("[data-testid=group]")).toHaveLength(1);
     deliver.apply("/src/skills", { kind: "missing" });
     await show();
     expect(el.querySelectorAll("[data-testid=group]")).toHaveLength(0);
@@ -530,19 +522,19 @@ describe("Deliver service", () => {
     const { deliver } = await render();
     const stop = deliver.start();
     await vi.waitFor(() => expect(tauri.listen).toHaveBeenCalledWith("deliver", expect.anything()));
-    tauri.emit("deliver", { root: "/r", read: read("running") });
+    tauri.emit("deliver", { root: "/r", read: events("milestone") });
     expect(deliver.cards()).toHaveLength(1);
     stop();
     await vi.waitFor(() => expect(tauri.unlisten).toHaveBeenCalledWith("deliver"));
-    tauri.emit("deliver", { root: "/r2", read: read("running") });
+    tauri.emit("deliver", { root: "/r2", read: events("milestone") });
     expect(deliver.cards()).toHaveLength(1);
   });
 
   it("watches the directories once and forgets cards of repositories that are gone", async () => {
     tauri.answer("deliver_watch", () => ["/a"]);
     const { deliver } = await render();
-    deliver.apply("/a", read("running"));
-    deliver.apply("/gone", read("done"));
+    deliver.apply("/a", events("milestone"));
+    deliver.apply("/gone", events("failed"));
     await deliver.watch(["/a/x", "/a", "/a/x"]);
     await deliver.watch(["/a", "/a/x"]);
     expect(tauri.calls("deliver_watch")).toEqual([{ dirs: ["/a/x", "/a"] }]);
@@ -617,7 +609,7 @@ describe("remote runs (#692)", () => {
   it("keeps the remote cards when the local watch changes", async () => {
     tauri.answer("deliver_watch", () => ["/a"]);
     const { deliver } = await withBox();
-    deliver.apply("/a", read("running"));
+    deliver.apply("/a", events("milestone"));
     deliver.apply("/remote", events("session"), "box");
     await deliver.watch(["/a"]);
     expect(deliver.cards().map((c) => c.root)).toEqual(["/a", "/remote"]);
