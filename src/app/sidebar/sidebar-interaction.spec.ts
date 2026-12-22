@@ -37,7 +37,11 @@ const spaces: SpaceNode[] = [
   },
 ];
 
-async function setup(message: string | null = null, nodes: SpaceNode[] = spaces) {
+async function setup(
+  message: string | null = null,
+  nodes: SpaceNode[] = spaces,
+  activeId = signal<string | null>(null),
+) {
   const ensureBackend = vi.fn();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -62,6 +66,8 @@ async function setup(message: string | null = null, nodes: SpaceNode[] = spaces)
     },
   });
   const fixture = TestBed.createComponent(Sidebar);
+  // JIT knows no signal inputs, so the test hands the component a signal of its own.
+  Object.assign(fixture.componentInstance, { activeId });
   const selected: string[] = [];
   const pinned: string[] = [];
   fixture.componentInstance.selected.subscribe((p) => selected.push(p.terminal_id));
@@ -177,6 +183,41 @@ describe("Sidebar cards", () => {
     await click("claude");
     expect(opened).toEqual(["w1"]);
     expect(selected).toEqual(["w1:p1"]);
+  });
+
+  it("scrolls the active row into view for a new order or active row, not for the same one", async () => {
+    const two: SpaceNode[] = [
+      spaces[0],
+      { workspace: { ...spaces[0].workspace, space_id: "w2", label: "Two" }, rows: [] },
+    ];
+    const active = signal<string | null>(null);
+    const { settle } = await setup(null, two, active);
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.querySelector(".name")?.textContent?.trim() ?? "");
+    };
+    try {
+      active.set("w1:p1");
+      await settle();
+      expect(scrolled).toEqual(["claude"]);
+
+      const store = TestBed.inject(SpacesStore) as unknown as {
+        spaces: { set: (n: SpaceNode[]) => void };
+      };
+      store.spaces.set(structuredClone(two));
+      await settle();
+      expect(scrolled).toEqual(["claude"]);
+
+      store.spaces.set(structuredClone([two[1], two[0]]));
+      await settle();
+      expect(scrolled).toEqual(["claude", "claude"]);
+
+      active.set("w1:p2");
+      await settle();
+      expect(scrolled).toEqual(["claude", "claude", "shell"]);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
   });
 
   describe("inline rename", () => {
