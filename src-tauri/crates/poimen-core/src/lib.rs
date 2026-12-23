@@ -89,6 +89,7 @@ pub mod terminal_history;
 pub mod terminal_priority;
 pub mod transcripts;
 pub mod trust;
+pub mod typed_line;
 pub mod usage;
 pub mod worktree;
 pub mod worktree_copy;

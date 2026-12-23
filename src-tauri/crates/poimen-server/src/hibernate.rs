@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use poimen_client::agent::{ShellKind, command_line_with_env};
 use poimen_core::settings::{config_path, hibernate_after_minutes};
+use poimen_core::typed_line::typed;
 use poimen_core::{accounts, harness, task_reach};
 use poimen_protocol::account::{AccountEnv, TerminalSetAccount};
 use poimen_protocol::{AgentStatus, Event, Hibernated, TerminalStatus};
@@ -346,7 +347,7 @@ impl Shared {
             thread::sleep(POLL);
         }
         thread::sleep(PROMPT_SETTLE);
-        if let Err(e) = plan.writer.write(format!("{}\r", plan.line).as_bytes()) {
+        if let Err(e) = plan.writer.write(typed(&plan.line).as_bytes()) {
             self.end_hibernation(id, Some(&format!("the resume command was not typed: {e}")));
             return;
         }

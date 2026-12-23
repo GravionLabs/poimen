@@ -21,6 +21,7 @@ use poimen_core::settings;
 use poimen_core::task_start;
 use poimen_core::tasks;
 use poimen_core::trust::{self, Decision, Gate, Sources};
+use poimen_core::typed_line::typed;
 use poimen_core::worktree::{self, Issue};
 use serde_json::Value;
 
@@ -189,9 +190,7 @@ fn tab_with_command(
             env: Default::default(),
         })
         .map_err(text)?;
-    client
-        .input(&terminal.id, &format!("{command}\r"))
-        .map_err(text)?;
+    client.input(&terminal.id, &typed(command)).map_err(text)?;
     Ok(terminal.id)
 }
 
@@ -275,7 +274,7 @@ pub fn run_entry(
             }
         };
         if let Some(command) = &pane.command {
-            client.input(&id, &format!("{command}\r")).map_err(text)?;
+            client.input(&id, &typed(command)).map_err(text)?;
         }
         ids.insert(pane.name.as_str(), id);
     }

@@ -180,7 +180,7 @@ fn slug_is_at_most_40_chars_without_trailing_dash() {
 #[test]
 fn shell_quote_escapes_single_quotes() {
     assert_eq!(shell_quote("a b"), "'a b'");
-    assert_eq!(shell_quote("it's"), "'it'\\''s'");
+    assert_eq!(shell_quote("it's"), "'it'\"'\"'s'");
 }
 
 const TITLE: &str = "fix: it's $(rm -rf ~); echo `x` a b";
@@ -293,7 +293,7 @@ fn a_string_command_is_still_expanded_with_shell_quoting() {
     assert_eq!(
         e.command,
         Cmd::Shell(
-            "claude 'Work on GitHub issue #7: fix: it'\\''s $(rm -rf ~); echo `x` a b (https://x/7)'"
+            "claude 'Work on GitHub issue #7: fix: it'\"'\"'s $(rm -rf ~); echo `x` a b (https://x/7)'"
                 .into()
         )
     );
@@ -329,7 +329,7 @@ fn an_argv_is_typed_as_a_line_with_quotes_only_where_needed() {
             .to_vec(),
     )
     .line();
-    assert_eq!(line, "claude --model 'a b' 'it'\\''s' ''");
+    assert_eq!(line, "claude --model 'a b' 'it'\"'\"'s' ''");
 }
 
 #[test]

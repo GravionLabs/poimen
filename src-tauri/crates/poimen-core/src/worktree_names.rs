@@ -141,7 +141,7 @@ mod tests {
     fn the_manual_command_is_for_the_shell_of_the_platform() {
         assert_eq!(
             manual_command("/w/it's", "feat/7-x", false),
-            r"git worktree remove '/w/it'\''s' && git branch -d 'feat/7-x'"
+            r#"git worktree remove '/w/it'"'"'s' && git branch -d 'feat/7-x'"#
         );
         assert_eq!(
             manual_command(r"C:\w\it's", "feat/7-x", true),

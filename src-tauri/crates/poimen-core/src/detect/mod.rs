@@ -70,6 +70,6 @@ mod tests {
         let argv = ["npm", "run", "a b;rm"].map(String::from);
         assert_eq!(command_line(&argv), "npm run 'a b;rm'");
         let argv = ["npm", "run", "it's"].map(String::from);
-        assert_eq!(command_line(&argv), "npm run 'it'\\''s'");
+        assert_eq!(command_line(&argv), "npm run 'it'\"'\"'s'");
     }
 }

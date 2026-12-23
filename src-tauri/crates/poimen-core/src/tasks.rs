@@ -284,10 +284,7 @@ pub fn unknown_placeholder(template: &str, allowed: &[&str]) -> Option<String> {
         .find(|p| !allowed.contains(&p.as_str()))
 }
 
-/// Single-quotes `value` for a POSIX shell (embedded `'` becomes `'\''`).
-pub fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
+pub use crate::typed_line::quoted as shell_quote;
 
 fn strip_level(title: &str) -> &str {
     let t = title.trim_start();

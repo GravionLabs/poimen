@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
+use poimen_core::typed_line::{self, typed};
 use poimen_protocol::{AgentInfo, AgentStatus, Terminal, TerminalSetDraft, TerminalStatus};
 
 pub use session::{
@@ -193,7 +194,7 @@ pub fn command_line_under(
         _ => {
             let set: Vec<String> = env
                 .iter()
-                .map(|(k, v)| format!("{k}='{}'", v.replace('\'', r"'\''")))
+                .map(|(k, v)| format!("{k}={}", typed_line::quoted(v)))
                 .collect();
             format!("{} {line}", set.join(" "))
         }
@@ -236,15 +237,7 @@ fn quote(word: &str, kind: ShellKind) -> String {
         let doubled = |c: char| std::iter::repeat_n(c, if quotes.contains(&c) { 2 } else { 1 });
         format!("'{}'", word.chars().flat_map(doubled).collect::<String>())
     } else {
-        // fish reads `\'` and `\\` inside single quotes, so a backslash goes outside them too.
-        let mut quoted = String::with_capacity(word.len() + 2);
-        for c in word.chars() {
-            match c {
-                '\'' | '\\' => quoted.extend(["'\\", c.encode_utf8(&mut [0; 4]), "'"]),
-                _ => quoted.push(c),
-            }
-        }
-        format!("'{quoted}'")
+        typed_line::quoted(word)
     }
 }
 
@@ -357,7 +350,7 @@ impl Client {
             .map_or(ShellKind::Posix, ShellKind::of);
         let line = command_line_under(env, under, program, args, kind)
             .ok_or(AgentError::UnsupportedShell)?;
-        self.input(terminal_id, &format!("{line}\r"))?;
+        self.input(terminal_id, &typed(&line))?;
         let deadline = Instant::now() + timeout;
         loop {
             let terminal = self.find_terminal(terminal_id)?;
@@ -416,7 +409,7 @@ impl Client {
             .map_or(ShellKind::Posix, ShellKind::of);
         let line = command_line_under(env, under, program, args, kind)
             .ok_or(AgentError::UnsupportedShell)?;
-        self.input(terminal_id, &format!("{line}\r"))?;
+        self.input(terminal_id, &typed(&line))?;
         Ok(())
     }
 
@@ -508,7 +501,7 @@ mod tests {
         let args = words(&["--resume", "s 1"]);
         assert_eq!(
             command_line_with_env(&env, "claude", &args, ShellKind::Posix).unwrap(),
-            r"CLAUDE_CONFIG_DIR='/h/it'\''s dir' claude --resume 's 1'"
+            r#"CLAUDE_CONFIG_DIR='/h/it'"'"'s dir' claude --resume 's 1'"#
         );
         assert_eq!(
             command_line_with_env(&env, "claude", &args, ShellKind::PowerShell).unwrap(),
@@ -557,11 +550,11 @@ mod tests {
     fn posix_quotes_an_apostrophe_with_the_escape_sequence() {
         assert_eq!(
             line(ShellKind::Posix, &["fix it's \"bug\" $(x)\nnow"]).unwrap(),
-            "claude 'fix it'\\''s \"bug\" $(x)\nnow'"
+            "claude 'fix it'\"'\"'s \"bug\" $(x)\nnow'"
         );
         assert_eq!(
             line(ShellKind::Posix, &["don't stop"]).unwrap(),
-            "claude 'don'\\''t stop'"
+            "claude 'don'\"'\"'t stop'"
         );
     }
 
@@ -570,7 +563,7 @@ mod tests {
     fn posix_keeps_a_backslash_outside_the_quotes() {
         assert_eq!(
             line(ShellKind::Posix, &[r"a\'; ls"]).unwrap(),
-            r"claude 'a'\\''\''; ls'"
+            r#"claude 'a'\\''"'"'; ls'"#
         );
     }
 
