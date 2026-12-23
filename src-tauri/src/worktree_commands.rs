@@ -5,7 +5,7 @@ use crate::{git, tasks, trust, worktree};
 use poimen_core::{multi_task, repos};
 
 /// The task modes of the repository of `repo_dir` (the user's, with a trusted project file's).
-fn task_modes(repo_dir: &str) -> tasks::Resolved {
+pub(crate) fn task_modes(repo_dir: &str) -> tasks::Resolved {
     let settings = get_settings();
     let root = git::toplevel(repo_dir).unwrap_or_else(|| repo_dir.to_owned());
     let sources = trust::Sources::read(&root);

@@ -9,6 +9,7 @@ pub(crate) mod agents;
 pub(crate) mod app;
 pub(crate) mod changes;
 pub(crate) mod github;
+pub(crate) mod items;
 pub(crate) mod machines;
 pub(crate) mod sandbox;
 pub(crate) mod settings;
@@ -133,7 +134,7 @@ commands! {
         file_write::preview_write,
         editor::resolve_file_links,
     }
-    // GitHub views and the task picker (github.md).
+    // GitHub views, the task picker and item links (github.md).
     github {
         github::azure_pulls,
         github::azure_work_items,
@@ -168,6 +169,8 @@ commands! {
         github::github_pull_detail,
         github::github_pulls,
         github::github_repo,
+        items::item_link_parse,
+        items::item_preview,
         github::task_issues,
     }
     // Remote machines (remote-machines.md).

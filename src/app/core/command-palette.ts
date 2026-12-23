@@ -65,6 +65,7 @@ export interface PoimenCommand {
     | "sortSpacesNow"
     | "startTask"
     | "startMultiTask"
+    | "openItemLink"
     | "newSpace"
     | "newWorktreeSpace"
     | "newBot"
@@ -143,6 +144,7 @@ export const POIMEN_COMMANDS: readonly PoimenCommand[] = [
   { id: "showSpaceOverview", title: "Show Space Overview" },
   { id: "startTask", title: "Start task from issue…" },
   { id: "startMultiTask", title: "Start multi-repo task…" },
+  { id: "openItemLink", title: "Open Item from Link…" },
   { id: "openTerminalHere", title: "Open terminal in the selected folder" },
   { id: "resumeSession", title: "Resume session..." },
   { id: "openInEditor", title: "Open in Editor" },
@@ -274,6 +276,7 @@ export class CommandPalette {
         c.id === "sortSpacesNow" ||
         c.id === "startTask" ||
         c.id === "startMultiTask" ||
+        c.id === "openItemLink" ||
         c.id === "newSpace" ||
         c.id === "newWorktreeSpace" ||
         c.id === "newBot" ||

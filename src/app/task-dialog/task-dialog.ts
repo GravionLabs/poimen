@@ -11,6 +11,7 @@ import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { HxButton, HxField, HxSelect, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { MultiTaskDialog } from "./multi-task-dialog";
 import { TaskStarter } from "../core/task-start";
+import { ItemDialog } from "../item-dialog/item-dialog";
 import { LoadingRows } from "../ui/loading/loading-rows";
 import { selectOptions } from "../ui/select/select-options";
 
@@ -22,6 +23,7 @@ import { selectOptions } from "../ui/select/select-options";
   selector: "app-task-dialog",
   imports: [
     MultiTaskDialog,
+    ItemDialog,
     LoadingRows,
     DialogShell,
     HxButton,

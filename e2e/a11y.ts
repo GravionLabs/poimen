@@ -19,6 +19,7 @@ export const SCREENS = [
   "space-dialog",
   "pane-editor",
   "space-panel",
+  "item-dialog",
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 

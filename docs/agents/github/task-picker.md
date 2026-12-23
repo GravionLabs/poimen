@@ -1,6 +1,6 @@
 # Task picker
 
-Read before you touch the task picker or starting a task for an issue.
+Read before you touch the task picker, starting a task for an issue or opening an item from a link.
 
 ## Notes
 
@@ -10,3 +10,13 @@ Read before you touch the task picker or starting a task for an issue.
   An untrusted project file is an error there, and no local path is checked.
 - The issue list and the plan of a remote task stay local.
 - A modifier click on an issue link in a terminal opens the picker only when the link belongs to the `origin` of the pane's directory; otherwise it opens in the browser.
+
+## Item links
+
+- The link and the handover comment come from outside: on a public repository anyone can write the comment.
+  So the comment is shown as plain text with its author, and the prompt holds only the checked repository and numbers; a title or branch in it would let GitHub text steer the agent.
+- Everything before the click only reads: `repos::locate`, never `ensure`, which clones and fetches.
+- The dialog takes a text or a parsed target, so whoever receives a `poimen://` link (the system, the command line) only hands over the text to `ItemOpener.openText`.
+- A link names no host, so it means github.com; a clone of the same `owner/name` on another configured host is not taken.
+- A pull request from a fork is refused, although `pr_worktree` could check it out: a link must not bring the code of a stranger under an agent.
+- `SpaceCommands` runs the palette entry and `TaskDialog` mounts the dialog, because `app.ts` may not grow.

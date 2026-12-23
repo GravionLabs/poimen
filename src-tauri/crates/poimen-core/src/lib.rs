@@ -37,6 +37,8 @@ pub mod grid_size;
 pub mod gui_path;
 pub mod harness;
 pub mod headless;
+pub mod item_link;
+pub mod item_preview;
 pub mod keep_awake;
 pub mod label_icons;
 pub mod layout;

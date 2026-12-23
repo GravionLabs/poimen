@@ -175,6 +175,17 @@ fn candidates(
     Ok(paths)
 }
 
+/// Where `ensure` would clone `owner/repo`: the first path it may be at. Only computed.
+pub fn expected(
+    home: Option<&Path>,
+    template: &str,
+    roots: &[SourceRoot],
+    owner: &str,
+    repo: &str,
+) -> Result<PathBuf, EnsureError> {
+    Ok(candidates(home, template, roots, owner, repo)?.remove(0))
+}
+
 fn home_or_err(home: Option<&Path>) -> Result<PathBuf, EnsureError> {
     home.map(Path::to_path_buf)
         .ok_or_else(|| EnsureError::Invalid("reposDir starts with ~ and there is no home".into()))
@@ -287,7 +298,7 @@ pub fn ensure(
             cloned: false,
         });
     }
-    let path = candidates(home, template, roots, owner, repo)?.remove(0);
+    let path = expected(home, template, roots, owner, repo)?;
     let path_str = path.to_string_lossy().into_owned();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
