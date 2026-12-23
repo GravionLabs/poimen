@@ -44,7 +44,7 @@ pub fn trusted_projects(home: &Path) -> BTreeMap<String, String> {
     let Ok(text) = std::fs::read_to_string(config_path(home)) else {
         return BTreeMap::new();
     };
-    match serde_json::from_str::<Value>(&text) {
+    match crate::jsonc::from_str::<Value>(&text) {
         Ok(root) => root
             .get("trustedProjects")
             .map(|v| parse_trusted_projects(v, &mut Vec::new()))
@@ -234,7 +234,7 @@ pub fn resolve_silent_after(agents: &Value, warnings: &mut Vec<String>) -> u64 {
 
 /// `agents.silentAfter` in minutes from the config `text`; an unreadable text is the default.
 pub fn silent_after_text(text: &str) -> u64 {
-    serde_json::from_str::<Value>(text)
+    crate::jsonc::from_str::<Value>(text)
         .ok()
         .and_then(|root| root.get("agents").cloned())
         .filter(Value::is_object)
@@ -543,10 +543,7 @@ pub fn trusted_projects_text(text: &str) -> Result<BTreeMap<String, String>, Str
     let Some((start, _)) = find_value(text, root_open(text)?, "trustedProjects") else {
         return Ok(BTreeMap::new());
     };
-    let value = serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .and_then(Result::ok)
+    let value = crate::jsonc::leading_value(&text[start..])
         .ok_or("trustedProjects in config.json is not valid JSON; it was not changed")?;
     if !value.is_object() {
         return Err("trustedProjects in config.json is not an object; it was not changed".into());
@@ -656,10 +653,7 @@ pub(crate) fn top_value(text: &str, key: &str) -> Result<Option<Value>, String> 
     let Some((start, _)) = find_value(text, root_open(text)?, key) else {
         return Ok(None);
     };
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .and_then(Result::ok)
+    crate::jsonc::leading_value(&text[start..])
         .map(Some)
         .ok_or(format!(
             "{key} in config.json is not valid JSON; it was not changed"

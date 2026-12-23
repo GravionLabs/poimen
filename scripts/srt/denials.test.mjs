@@ -144,3 +144,29 @@ test("ever new hosts fill the file no further", async (t) => {
   for (let i = 0; i < MAX_HOSTS + 5; i++) await ask({ host: `h${i}.test`, port: 443 });
   assert.equal(lines().length, MAX_HOSTS);
 });
+
+test("a commented config file gives its hosts, a // inside a string stays", async (t) => {
+  const { config } = scratch(t);
+  fs.writeFileSync(
+    config,
+    `{
+  // mine
+  "relay": { "url": "https://relay.example/*x*/" }, /* one
+  "sandbox": { "hosts": ["off.corp.example"] }, */
+  "sandbox": { "hosts": [ /* git */ "git.corp.example" // "no.corp.example"
+  ] }
+}
+// end`,
+  );
+  const ask = asker({ POIMEN_SRT_USER_HOSTS: config });
+  assert.equal(await ask({ host: "git.corp.example", port: 443 }), true);
+  assert.equal(await ask({ host: "no.corp.example", port: 443 }), false);
+  assert.equal(await ask({ host: "off.corp.example", port: 443 }), false);
+});
+
+test("a file with an unterminated comment gives no hosts", async (t) => {
+  const { config } = scratch(t);
+  fs.writeFileSync(config, `{ "sandbox": { "hosts": ["git.corp.example"] } } /* open`);
+  const ask = asker({ POIMEN_SRT_USER_HOSTS: config });
+  assert.equal(await ask({ host: "git.corp.example", port: 443 }), false);
+});

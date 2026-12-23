@@ -106,3 +106,17 @@ fn a_sandboxed_caller_cannot_start_a_looser_session() {
         assert!(line.contains("--profile=offline "), "{default:?}: {line}");
     }
 }
+
+#[test]
+fn the_harnesses_of_a_commented_config_file_are_read() {
+    let home = tempfile::TempDir::new().unwrap();
+    let config = poimen_core::settings::config_path(home.path());
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(
+        &config,
+        "// mine\n{ \"harnesses\": { /* h */ \"mine\": { \"command\": [\"mine\"] } } }",
+    )
+    .unwrap();
+    let found = super::harnesses_of(Some(home.path()));
+    assert!(found.iter().any(|h| h.id == "mine"));
+}

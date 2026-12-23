@@ -67,7 +67,7 @@ pub fn run(
 /// `relay.url` of the user's config.json, the setting the app writes.
 fn configured_relay(home: Option<&Path>) -> Result<String, Failure> {
     let root = match home.map(|h| std::fs::read_to_string(poimen_core::settings::config_path(h))) {
-        Some(Ok(text)) => serde_json::from_str::<Value>(&text)
+        Some(Ok(text)) => poimen_core::jsonc::from_str::<Value>(&text)
             .map_err(|e| Failure(format!("config.json is not valid JSON ({e})")))?,
         Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
             return Err(Failure(format!("config.json cannot be read ({e})")));

@@ -121,7 +121,7 @@ pub fn answered(params: &SpaceCreate, hash: &str, choice: TrustChoice) -> SpaceC
 
 fn config_json(home: Option<&Path>) -> Value {
     home.and_then(|h| std::fs::read_to_string(settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| poimen_core::jsonc::from_str(&t).ok())
         .unwrap_or(Value::Null)
 }
 

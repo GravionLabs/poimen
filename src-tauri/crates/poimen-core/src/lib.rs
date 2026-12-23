@@ -39,6 +39,7 @@ pub mod harness;
 pub mod headless;
 pub mod item_link;
 pub mod item_preview;
+pub mod jsonc;
 pub mod keep_awake;
 pub mod label_icons;
 pub mod layout;

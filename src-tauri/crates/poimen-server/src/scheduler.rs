@@ -270,7 +270,7 @@ fn configured(home: Option<&Path>) -> Option<Schedules> {
         None => Value::Null,
         Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
         Some(Err(_)) => return None,
-        Some(Ok(text)) => serde_json::from_str::<Value>(&text)
+        Some(Ok(text)) => poimen_core::jsonc::from_str::<Value>(&text)
             .ok()
             .filter(Value::is_object)?,
     };

@@ -149,7 +149,7 @@ fn entries_of(text: &str, agent: &str) -> Result<Vec<Value>, String> {
     let root: Value = if text.trim().is_empty() {
         Value::Object(Default::default())
     } else {
-        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?
+        crate::jsonc::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?
     };
     match root.get("accounts").map(|a| a.get(agent)) {
         None | Some(None) => Ok(Vec::new()),

@@ -102,10 +102,7 @@ fn raw_machines(text: &str) -> Result<Vec<Value>, String> {
     let Some((start, _)) = find_value(text, root_open(text)?, "machines") else {
         return Ok(Vec::new());
     };
-    let value = serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .and_then(Result::ok)
+    let value = poimen_core::jsonc::leading_value(&text[start..])
         .ok_or("machines in config.json is not valid JSON; it was not changed")?;
     match value {
         Value::Array(list) => Ok(list),

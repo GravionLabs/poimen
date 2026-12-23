@@ -232,7 +232,7 @@ fn parse_with(
 pub fn user_roots(home: Option<&Path>) -> Vec<SourceRoot> {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        .and_then(|t| crate::jsonc::from_str::<Value>(&t).ok());
     match config.as_ref().and_then(|c| c.get("sourceRoots")) {
         Some(v) => parse_with(v, &mut Vec::new(), home, folds_case()),
         None => Vec::new(),

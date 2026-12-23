@@ -418,7 +418,7 @@ pub fn set_enabled_text(
     enabled: bool,
 ) -> Result<String, String> {
     let root: Value =
-        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+        crate::jsonc::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
     let modes = user_modes(&root, &mut Vec::new());
     let mut items = root
         .get("schedules")
@@ -445,7 +445,7 @@ pub fn set_script_enabled_text(
     enabled: bool,
 ) -> Result<String, String> {
     let config: Value =
-        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+        crate::jsonc::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
     let path = script_path(path);
     if path.is_empty() {
         return Err("the script path is empty".into());
@@ -498,7 +498,7 @@ pub fn set_workflow_sandbox_text(
         return Err("the sandbox profile must be none, worktree or offline".into());
     }
     let config: Value =
-        serde_json::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
+        crate::jsonc::from_str(text).map_err(|e| format!("config.json is not valid JSON: {e}"))?;
     let path = script_path(path);
     if root.trim().is_empty() || !is_workflow(&path) {
         return Err("not a workflow of a repository".into());

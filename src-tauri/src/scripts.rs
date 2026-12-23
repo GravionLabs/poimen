@@ -332,7 +332,7 @@ pub async fn scripts_list(dir: Option<String>) -> Result<ScriptList, String> {
 pub fn record_sandboxes(list: &mut ScriptList, home: &Path) {
     let config = std::fs::read_to_string(poimen_core::settings::config_path(home))
         .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| poimen_core::jsonc::from_str(&text).ok())
         .unwrap_or_default();
     let schedules = poimen_core::schedules::parse(&config, Some(home), &mut Vec::new());
     // `<root>/.agents/scripts`.

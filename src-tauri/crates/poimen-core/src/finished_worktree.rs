@@ -39,7 +39,7 @@ pub fn enabled(root: &Value) -> Result<bool, String> {
 pub fn enabled_in(home: &Path) -> bool {
     match std::fs::read_to_string(crate::settings::config_path(home)) {
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
-        Ok(text) => serde_json::from_str::<Value>(&text)
+        Ok(text) => crate::jsonc::from_str::<Value>(&text)
             .ok()
             .and_then(|root| enabled(&root).ok())
             .unwrap_or(false),
@@ -304,7 +304,7 @@ fn adds_nothing(git: &dyn Fn(&[&str]) -> Result<String, String>, base: &str, hea
 pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), String> {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| crate::jsonc::from_str::<Value>(&t).ok())
         .unwrap_or(Value::Null);
     let user = crate::tasks::user_modes(&config, &mut Vec::new());
     let trusted = home

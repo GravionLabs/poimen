@@ -155,7 +155,7 @@ pub fn check_settings(root: &Value, warnings: &mut Vec<String>) {
 /// The user config below `home`, read now; `null` when there is none or it cannot be read.
 fn config_in(home: Option<&Path>) -> Value {
     home.and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
+        .and_then(|text| crate::jsonc::from_str(&text).ok())
         .unwrap_or(Value::Null)
 }
 

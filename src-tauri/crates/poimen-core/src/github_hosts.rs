@@ -45,7 +45,7 @@ pub fn parse(value: &Value, warnings: &mut Vec<String>) -> Vec<String> {
 
 /// The `github.hosts` of the config text; empty when absent or unreadable.
 pub fn from_config_text(text: &str) -> Vec<String> {
-    serde_json::from_str::<Value>(text)
+    crate::jsonc::from_str::<Value>(text)
         .ok()
         .and_then(|root| root.get("github")?.get("hosts").cloned())
         .map(|v| parse(&v, &mut Vec::new()))

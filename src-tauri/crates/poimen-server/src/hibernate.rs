@@ -84,7 +84,7 @@ const POLL: Duration = Duration::from_millis(50);
 pub(crate) fn config_root(shared: &Shared) -> Option<Value> {
     let home = shared.home.as_deref()?;
     let text = std::fs::read_to_string(config_path(home)).ok()?;
-    serde_json::from_str(&text).ok()
+    poimen_core::jsonc::from_str(&text).ok()
 }
 
 /// The environment of the account `name` for the harness `agent`, from the user config read now.

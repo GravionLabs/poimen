@@ -142,3 +142,17 @@ fn a_config_of_an_earlier_release_is_read_completely() {
         );
     }
 }
+
+#[test]
+fn a_commented_config_is_applied_without_a_warning() {
+    let text = "// mine\n{\n  \"theme\": /* t */ \"dark\",\n  \"editor\": \"zed\" // e\n}";
+    let s = resolve_with(Some(text), &super::terminal_import::ghostty_only(|| None));
+    assert_eq!(s.theme, "dark");
+    assert_eq!(s.warnings, Vec::<String>::new());
+    assert!(crate::editor::parse_setting(text).unwrap().is_some());
+    let relay = "{ \"relay\": { // r\n \"url\": \"https://relay.example\" } }";
+    assert_eq!(
+        crate::devices::relay_url_of(relay).as_deref(),
+        Some("https://relay.example")
+    );
+}
