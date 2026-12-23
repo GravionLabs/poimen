@@ -1,8 +1,12 @@
 //! The Copilot premium request quota as a limit source (ADR 0033, #1514): `copilot_internal/user`
-//! of GitHub, asked with the token of `gh auth token`. The token is read at each request, handed to
-//! `curl` through its standard input and never stored, logged or part of an error text.
+//! of GitHub, asked with the token of `gh auth token`. The token is kept in memory for [`TOKEN_TTL`]
+//! ([`TokenCache`]), handed to `curl` through its standard input and never written to disk, logged
+//! or part of an error text.
 //!
 //! The endpoint is not documented, so anything unexpected is an error and never a guessed window.
+
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use jiff::civil::Date;
 use serde_json::Value;
@@ -12,6 +16,9 @@ use crate::usage::{COPILOT_WINDOW, Window, curl_get};
 
 /// The endpoint of the quota.
 pub const URL: &str = "https://api.github.com/copilot_internal/user";
+
+/// How long a token is reused before `gh` is asked again.
+pub const TOKEN_TTL: Duration = Duration::from_secs(3600);
 
 /// Where the token and the answer come from; faked in tests.
 pub trait Source {
@@ -53,10 +60,48 @@ fn token_from(gh: &dyn Runner) -> Result<String, String> {
     Ok(token.to_owned())
 }
 
-/// Reads the token and asks the endpoint.
-pub fn windows(source: &dyn Source) -> Result<Vec<Window>, String> {
-    let token = source.token()?;
-    parse(&source.fetch(&token)?)
+/// The token of the last read, in memory only, and when it was read.
+#[derive(Default)]
+pub struct TokenCache(Mutex<Option<(String, Instant)>>);
+
+impl TokenCache {
+    /// The kept token while it is younger than [`TOKEN_TTL`] at `now`, else a new one of `source`.
+    fn get(&self, source: &dyn Source, now: Instant) -> Result<String, String> {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((token, read)) = kept.as_ref()
+            && now.saturating_duration_since(*read) < TOKEN_TTL
+        {
+            return Ok(token.clone());
+        }
+        *kept = None;
+        let token = source.token()?;
+        *kept = Some((token.clone(), now));
+        Ok(token)
+    }
+
+    fn clear(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+}
+
+/// Asks the endpoint with the token of `cache`. After a 401 the token is read again and the request
+/// made once more.
+pub fn windows(
+    source: &dyn Source,
+    cache: &TokenCache,
+    now: Instant,
+) -> Result<Vec<Window>, String> {
+    let mut answer = source.fetch(&cache.get(source, now)?);
+    if answer.as_ref().is_err_and(|e| is_unauthorized(e)) {
+        cache.clear();
+        answer = source.fetch(&cache.get(source, now)?);
+    }
+    parse(&answer?)
+}
+
+/// Whether the error of [`Source::fetch`] is a 401, as `curl --fail` names it.
+fn is_unauthorized(error: &str) -> bool {
+    error.contains("returned error: 401")
 }
 
 /// The `premium_interactions` snapshot as the window `premium_monthly`; no window for an unlimited
