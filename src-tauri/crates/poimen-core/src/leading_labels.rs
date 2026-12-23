@@ -77,7 +77,7 @@ pub fn parse(value: &Value, at: &str, warnings: &mut Vec<String>) -> Option<Vec<
 /// The user's `github.leadingLabels` from the text of `config.json`; `None` when absent, not a list
 /// or the text does not parse.
 pub fn from_config_text(text: &str) -> Option<Vec<LeadingLabel>> {
-    let root: Value = serde_json::from_str(text).ok()?;
+    let root: Value = crate::jsonc::from_str(text).ok()?;
     parse(
         root.get("github")?.get("leadingLabels")?,
         "",

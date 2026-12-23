@@ -66,7 +66,7 @@ impl Shared {
         };
         let Some(root) = std::fs::read_to_string(config_path(home))
             .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|t| poimen_core::jsonc::from_str::<serde_json::Value>(&t).ok())
         else {
             return;
         };

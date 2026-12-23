@@ -15,9 +15,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use poimen_core::settings::{
-    config_path, remove_path_text, save_with, set_path_text, skip_string, skip_trivia,
-};
+use poimen_core::settings::{config_path, remove_path_text, save_with, set_path_text};
 
 /// Keys that belong to one machine: never exported, imported or written by an import.
 pub const PER_MACHINE: &[&str] = &["trustedProjects", "trustedScripts", "sourceRoots"];
@@ -79,30 +77,9 @@ pub struct Plan {
     pub skipped: Vec<Rejected>,
 }
 
-/// `text` without `//` and `/* */` comments (strings kept), so a commented config parses.
-fn without_comments(text: &str) -> String {
-    let b = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let (mut i, mut last) = (0, 0);
-    while i < b.len() {
-        match b[i] {
-            b'"' => i = skip_string(b, i),
-            b'/' if matches!(b.get(i + 1), Some(b'/' | b'*')) => {
-                out.push_str(&text[last..i]);
-                out.push(' ');
-                i = skip_trivia(b, i);
-                last = i;
-            }
-            _ => i += 1,
-        }
-    }
-    out.push_str(&text[last..]);
-    out
-}
-
 /// The top-level object of a config text (comments allowed).
 pub fn parse_object(text: &str) -> Result<Map<String, Value>, String> {
-    match serde_json::from_str(&without_comments(text)) {
+    match poimen_core::jsonc::from_str(text) {
         Ok(Value::Object(map)) => Ok(map),
         Ok(_) => Err("the file is not a JSON object".into()),
         Err(e) => Err(format!("the file is not valid JSON: {e}")),

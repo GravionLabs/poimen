@@ -102,10 +102,7 @@ pub async fn device_set(
 pub(crate) fn relay_url_of(text: &str) -> Option<String> {
     use poimen_core::settings::{find_value, root_open};
     let (start, _) = find_value(text, root_open(text).ok()?, RELAY_URL[0])?;
-    let relay: Value = serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()?
-        .ok()?;
+    let relay = poimen_core::jsonc::leading_value(&text[start..])?;
     let url = relay.get(RELAY_URL[1])?.as_str()?.trim();
     (!url.is_empty()).then(|| url.to_owned())
 }

@@ -44,7 +44,7 @@ impl UserSpaces {
     /// Parses the text of `config.json`; anything invalid warns and keeps the default.
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
-        let root = match serde_json::from_str::<Value>(text) {
+        let root = match crate::jsonc::from_str::<Value>(text) {
             Ok(v @ Value::Object(_)) => v,
             _ => {
                 s.warnings

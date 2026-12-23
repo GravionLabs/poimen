@@ -59,7 +59,7 @@ pub(crate) fn worktree_cleanup(shared: &Arc<Shared>, p: WorktreeCleanup) -> ApiR
     let root = worktree::main_worktree(&path).map_err(|e| (ErrorCode::Internal, e))?;
     let config = home
         .and_then(|h| std::fs::read_to_string(poimen_core::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| poimen_core::jsonc::from_str::<Value>(&t).ok())
         .unwrap_or(Value::Null);
     let user = poimen_core::tasks::user_modes(&config, &mut Vec::new());
     let trusted = home

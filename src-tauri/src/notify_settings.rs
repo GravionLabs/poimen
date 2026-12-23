@@ -11,8 +11,8 @@ use poimen_core::notify;
 pub fn run_test(home: &Path, status: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(poimen_core::settings::config_path(home))
         .map_err(|_| "there is no config.json with a notify setting".to_string())?;
-    let root: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("config.json is not valid: {e}"))?;
+    let root: serde_json::Value = poimen_core::jsonc::from_str(&text)
+        .map_err(|e| format!("config.json is not valid: {e}"))?;
     let setting = notify::from_root(&root, &mut Vec::new());
     let hook = setting
         .hook_for(status)

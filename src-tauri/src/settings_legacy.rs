@@ -6,7 +6,7 @@ use serde_json::Value;
 /// `backend` and `herdr` settings and `colorSchema: "herdr"`. Each one is named once in a log
 /// line; none is an error.
 pub fn ignored_herdr_keys(text: &str) -> Vec<&'static str> {
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(text) else {
+    let Ok(Value::Object(root)) = poimen_core::jsonc::from_str::<Value>(text) else {
         return Vec::new();
     };
     let mut keys = Vec::new();

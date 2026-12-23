@@ -444,7 +444,7 @@ pub fn try_load(home: Option<&Path>) -> Result<Config, String> {
         return Ok(Config::default());
     };
     let root = match std::fs::read_to_string(poimen_core::settings::config_path(home)) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
+        Ok(text) => poimen_core::jsonc::from_str::<Value>(&text)
             .map_err(|e| format!("config.json is not valid JSON ({e}); keeping the last config"))?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
         Err(e) => {

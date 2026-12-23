@@ -39,7 +39,7 @@ pub fn start_lane_of_home(home: Option<&Path>) -> Option<String> {
         return Some(DEFAULT_START_LANE.to_owned());
     };
     match std::fs::read_to_string(config_path(home)) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
+        Ok(text) => crate::jsonc::from_str::<Value>(&text)
             .ok()
             .filter(Value::is_object)
             .and_then(|root| start_lane(&root)),

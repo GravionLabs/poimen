@@ -249,7 +249,7 @@ pub fn user_modes(config: &serde_json::Value, warnings: &mut Vec<String>) -> Tas
 pub fn for_dir(home: Option<&std::path::Path>, dir: &str) -> Resolved {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| crate::jsonc::from_str(&t).ok())
         .unwrap_or(serde_json::Value::Null);
     let user = user_modes(&config, &mut Vec::new());
     let root = crate::git::toplevel(dir).unwrap_or_else(|| dir.to_owned());

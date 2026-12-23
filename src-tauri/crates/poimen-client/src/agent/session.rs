@@ -278,7 +278,7 @@ mod grant_tests;
 pub fn harnesses_of(home: Option<&Path>) -> Vec<harness::Harness> {
     let config = home
         .and_then(|h| std::fs::read_to_string(settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        .and_then(|t| poimen_core::jsonc::from_str::<Value>(&t).ok());
     match config.as_ref().and_then(|c| c.get("harnesses")) {
         Some(v) => harness::resolve(v, &mut Vec::new()),
         None => harness::default_harnesses(),

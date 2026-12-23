@@ -157,7 +157,7 @@ pub fn tasks_dir(config: &Value, home: Option<&Path>) -> Result<PathBuf, String>
 pub fn user_tasks_dir(home: Option<&Path>) -> Result<PathBuf, String> {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| crate::jsonc::from_str::<Value>(&t).ok())
         .unwrap_or(Value::Null);
     tasks_dir(&config, home)
 }
