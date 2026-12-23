@@ -34,6 +34,48 @@ test.describe("demo backend", () => {
     expect(errors()).toEqual([]);
   });
 
+  test("the pull request page lists the pull request of the demo", async ({ page }) => {
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "GitHub").click();
+    const view = page.locator("app-github-view");
+    await view.locator('[data-page="pulls"]').click();
+    await expect(view.locator("tr.row td.c-title")).toContainText(
+      "feat(demo): a demo backend for the screenshots",
+    );
+    await expect(view.getByText("Could not read the pull requests")).toHaveCount(0);
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
+  test("each issue of the demo opens with its title, state and labels", async ({ page }) => {
+    const errors = await openDemo(page);
+    await ready(page);
+    await button(page, "GitHub").click();
+    const view = page.locator("app-github-view");
+    await view.locator('[data-page="issues"]').click();
+    const issues = view.locator("app-github-issues");
+    const detail = view.locator("app-issue-detail");
+    const open = async (title: string, state: string, label: string) => {
+      await issues.locator(".row .title", { hasText: title }).click();
+      await expect(detail).toContainText(title);
+      await expect(detail).toContainText(`State ${state}`);
+      await expect(detail).toContainText(`Labels ${label}`);
+      // The pane covers the list in this window.
+      await detail.getByRole("button", { name: "Close detail" }).click();
+    };
+
+    await open("tooltip delay", "open", "pbi");
+    await open("new screenshots from component fixtures", "open", "pbi");
+    await open("card height jumps while an agent works", "open", "bug");
+    await issues.getByRole("combobox", { name: "State" }).click();
+    await page.getByRole("option", { name: "Closed" }).click();
+    await open("space cards", "closed", "pbi");
+    await open("tab strip in the shell", "closed", "pbi");
+    await expectNoFailures(page);
+    expect(errors()).toEqual([]);
+  });
+
   test("the palette button at the bottom left opens and closes the command palette", async ({
     page,
   }) => {
