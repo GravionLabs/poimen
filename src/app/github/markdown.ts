@@ -87,8 +87,11 @@ export function renderMarkdown(source: string): string {
       "audio",
       "source",
       "track",
+      // An `area` is a link outside the click handlers of the views, which look for `a`.
+      "map",
+      "area",
     ],
-    FORBID_ATTR: ["style", "srcset", "poster", "background"],
+    FORBID_ATTR: ["style", "srcset", "poster", "background", "usemap", "ismap"],
     ALLOWED_URI_REGEXP: SAFE_URI,
     RETURN_DOM: true,
   });

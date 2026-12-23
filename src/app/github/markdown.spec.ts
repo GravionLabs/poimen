@@ -34,6 +34,14 @@ describe("renderMarkdown", () => {
     expect(html).not.toMatch(/data:/i);
   });
 
+  it("drops image maps, whose areas are links no click handler sees", () => {
+    const html = renderMarkdown(
+      '<img src="./a.png" usemap="#m" ismap><map name="m"><area shape="default" href="https://example.com/"></map>',
+    );
+    expect(html).toContain("<img");
+    expect(html).not.toMatch(/<map|<area|usemap|ismap|example\.com/i);
+  });
+
   const parse = (source: string): HTMLElement => {
     const root = document.createElement("template");
     root.innerHTML = renderMarkdown(source);
