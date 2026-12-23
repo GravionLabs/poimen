@@ -21,7 +21,7 @@ use poimen_core::settings;
 use poimen_core::task_start;
 use poimen_core::tasks;
 use poimen_core::trust::{self, Decision, Gate, Sources};
-use poimen_core::typed_line::typed;
+use poimen_core::typed_line::{Shell, typed};
 use poimen_core::worktree::{self, Issue};
 use serde_json::Value;
 
@@ -336,8 +336,11 @@ pub fn prepare_task(
         &resolved.modes,
         &harnesses,
         &sandbox_profile::settings_of_home(home),
-        Path::new(dir),
-        &repo,
+        task_start::Place {
+            dir: Path::new(dir),
+            repo: &repo,
+            shell: Shell::local(),
+        },
         issue,
         mode,
     )

@@ -52,7 +52,7 @@ pub(crate) fn dir_name(name: String, windows: bool) -> String {
 /// stay as they are, and a `/` in the template or a value is a separator.
 pub(crate) fn expand_dir(template: &str, vars: &TaskVars, windows: bool) -> String {
     if !windows {
-        return expand(template, vars, false);
+        return expand(template, vars, None);
     }
     template
         .split_inclusive(['/', '\\'])
@@ -61,7 +61,7 @@ pub(crate) fn expand_dir(template: &str, vars: &TaskVars, windows: bool) -> Stri
                 return part.to_owned();
             }
             let name = part.trim_end_matches(['/', '\\']);
-            let dirs: Vec<String> = expand(name, vars, false)
+            let dirs: Vec<String> = expand(name, vars, None)
                 .split('/')
                 .map(windows_dir_name)
                 .collect();

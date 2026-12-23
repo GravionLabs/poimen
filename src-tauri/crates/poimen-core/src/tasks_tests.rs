@@ -192,7 +192,14 @@ fn agent_mode() -> TaskMode {
 
 fn expand_for(mode: &TaskMode) -> Expanded {
     let vars = TaskVars::new(7, TITLE, "https://x/7", "poimen");
-    expand_mode(mode, "../{repo}-{nr}", vars, &default_harnesses()).unwrap()
+    expand_mode(
+        mode,
+        "../{repo}-{nr}",
+        vars,
+        &default_harnesses(),
+        Shell::Posix,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -232,7 +239,7 @@ fn an_unknown_harness_is_an_error_naming_the_mode() {
     let mut mode = agent_mode();
     mode.harness = Some("nope".into());
     let vars = TaskVars::new(7, "t", "u", "r");
-    let err = expand_mode(&mode, "d", vars, &default_harnesses()).unwrap_err();
+    let err = expand_mode(&mode, "d", vars, &default_harnesses(), Shell::Posix).unwrap_err();
     assert!(err.contains("agent") && err.contains("nope"), "{err}");
 }
 
@@ -313,7 +320,7 @@ fn each_placeholder_is_quoted_separately_in_a_string_command() {
         "run {nr} {title} {url} {repo} {slug} {type}".into(),
     ));
     let vars = TaskVars::new(3, "Hello; world", "u", "r");
-    let e = expand_mode(&mode, "{slug}", vars, &default_harnesses()).unwrap();
+    let e = expand_mode(&mode, "{slug}", vars, &default_harnesses(), Shell::Posix).unwrap();
     assert_eq!(
         e.command,
         Cmd::Shell("run '3' 'Hello; world' 'u' 'r' 'hello-world' 'issue'".into())
@@ -358,7 +365,7 @@ fn unknown_placeholders_are_found_and_kept() {
     );
     assert_eq!(unknown_placeholder("no braces {", PATH_PLACEHOLDERS), None);
     assert_eq!(
-        expand("{x}-{nr}", &TaskVars::new(1, "t", "u", "r"), false),
+        expand("{x}-{nr}", &TaskVars::new(1, "t", "u", "r"), None),
         "{x}-1"
     );
 }

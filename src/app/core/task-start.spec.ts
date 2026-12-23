@@ -331,6 +331,9 @@ describe("TaskStarter", () => {
 
     it("ensures the clone, creates the worktree and the space on the machine and focuses it", async () => {
       expect(await starter.run("/work/app", REMOTE)).toBe(true);
+      expect(tauri.calls("task_plan")).toEqual([
+        { repoDir: "/work/app", issue: ISSUE, mode: "agent", machine: "dev" },
+      ]);
       expect(tauri.calls("machine_repo_ensure")).toEqual([{ name: "dev", owner: "o", repo: "r" }]);
       expect(tauri.calls("machine_worktree_create")).toEqual([
         { name: "dev", repoDir: "/srv/o/r", issue: ISSUE, mode: "agent" },

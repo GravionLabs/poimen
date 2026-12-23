@@ -112,7 +112,7 @@ pub fn ensure(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let vars = TaskVars::new(issue.nr, &issue.title, &issue.url, &repo);
-    let branch = expand(branch_template, &vars, false);
+    let branch = expand(branch_template, &vars, None);
     if branch.trim().is_empty() || git(&root, &["check-ref-format", "--branch", &branch]).is_err() {
         return Err(format!("{branch:?} is not a valid branch name"));
     }
@@ -545,7 +545,7 @@ pub fn cleanup(
                 let mut vars = TaskVars::new(nr, "", "", &repo);
                 vars.branch = branch.clone();
                 vars.pr = pr.number.to_string();
-                let command = crate::tasks::expand_command(template, &vars);
+                let command = crate::tasks::expand_command(template, &vars, Shell::local());
                 match run_cleanup_command(&root, &command) {
                     Ok(()) => report.removed.push(Removed {
                         path: path.clone(),

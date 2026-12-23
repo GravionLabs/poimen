@@ -286,7 +286,7 @@ fn argv_of(s: &Schedule) -> Vec<String> {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
         ..TaskVars::default()
     };
-    match tasks::expand_command(&s.command, &vars) {
+    match tasks::expand_command(&s.command, &vars, poimen_core::typed_line::Shell::local()) {
         Cmd::Argv(argv) => argv,
         Cmd::Shell(line) => {
             let shell = pty::default_shell();

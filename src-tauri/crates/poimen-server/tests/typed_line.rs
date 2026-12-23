@@ -28,7 +28,7 @@ fn lines(value: &str) -> Vec<String> {
     let mut lines: Vec<String> = ["{title}", "{branch}", "{prompt}"]
         .map(|v| CommandSpec::Shell(format!("true {v}")))
         .iter()
-        .map(|spec| expand_command(spec, &vars).line(Shell::Posix))
+        .map(|spec| expand_command(spec, &vars, Shell::Posix).line(Shell::Posix))
         .collect();
     lines.push(Cmd::Argv(vec!["true".into(), value.into()]).line(Shell::Posix));
     lines

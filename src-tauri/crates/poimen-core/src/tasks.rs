@@ -373,8 +373,9 @@ impl TaskVars {
     }
 }
 
-/// Expands `template`; values are quoted for the local shell when `quote` is set. Unknown placeholders stay.
-pub fn expand(template: &str, vars: &TaskVars, quote: bool) -> String {
+/// Expands `template`; for a line of `shell` each value is quoted, else it goes in as it is.
+/// Unknown placeholders stay.
+pub fn expand(template: &str, vars: &TaskVars, shell: Option<Shell>) -> String {
     let mut out = String::new();
     let mut rest = template;
     while let Some(start) = rest.find('{') {
@@ -384,10 +385,10 @@ pub fn expand(template: &str, vars: &TaskVars, quote: bool) -> String {
             out.push_str(&rest[start..]);
             return out;
         };
-        match vars.value(&after[..end]) {
-            Some(v) if quote => out.push_str(&Shell::local().quoted(&v)),
-            Some(v) => out.push_str(&v),
-            None => out.push_str(&rest[start..start + end + 2]),
+        match (vars.value(&after[..end]), shell) {
+            (Some(v), Some(shell)) => out.push_str(&shell.quoted(&v)),
+            (Some(v), None) => out.push_str(&v),
+            (None, _) => out.push_str(&rest[start..start + end + 2]),
         }
         rest = &after[end + 1..];
     }
@@ -395,11 +396,12 @@ pub fn expand(template: &str, vars: &TaskVars, quote: bool) -> String {
     out
 }
 
-/// Expands a command spec: argv elements one by one, never quoted; a shell string with quoted values.
-pub fn expand_command(spec: &CommandSpec, vars: &TaskVars) -> Cmd {
+/// Expands a command spec: argv elements one by one, never quoted; a shell string with values quoted
+/// for `shell`, the one that reads the line.
+pub fn expand_command(spec: &CommandSpec, vars: &TaskVars, shell: Shell) -> Cmd {
     match spec {
-        CommandSpec::Argv(argv) => Cmd::Argv(argv.iter().map(|a| expand(a, vars, false)).collect()),
-        CommandSpec::Shell(line) => Cmd::Shell(expand(line, vars, true)),
+        CommandSpec::Argv(argv) => Cmd::Argv(argv.iter().map(|a| expand(a, vars, None)).collect()),
+        CommandSpec::Shell(line) => Cmd::Shell(expand(line, vars, Some(shell))),
     }
 }
 
@@ -414,17 +416,18 @@ pub struct Expanded {
 
 /// Expands branch, worktree directory, command and cleanup of `mode` for the issue in `vars`.
 /// An agent mode (no `command`) becomes the argv of its harness from `harnesses`; an unknown
-/// harness is an error.
+/// harness is an error. `shell` reads the command.
 pub fn expand_mode(
     mode: &TaskMode,
     worktree_dir: &str,
     mut vars: TaskVars,
     harnesses: &[crate::harness::Harness],
+    shell: Shell,
 ) -> Result<Expanded, String> {
-    vars.branch = expand(&mode.branch, &vars, false);
-    vars.prompt = expand(DEFAULT_PROMPT, &vars, false);
+    vars.branch = expand(&mode.branch, &vars, None);
+    vars.prompt = expand(DEFAULT_PROMPT, &vars, None);
     let command = match &mode.command {
-        Some(spec) => expand_command(spec, &vars),
+        Some(spec) => expand_command(spec, &vars, shell),
         None => {
             let harness = match &mode.harness {
                 Some(id) => harnesses.iter().find(|h| h.id == *id),
@@ -437,7 +440,7 @@ pub fn expand_mode(
             let prompt = expand(
                 mode.prompt.as_deref().unwrap_or(DEFAULT_PROMPT),
                 &vars,
-                false,
+                None,
             );
             // The cwd is the worktree or the task folder, which holds every worktree.
             Cmd::Argv(crate::harness::build_argv(
@@ -450,9 +453,12 @@ pub fn expand_mode(
     };
     Ok(Expanded {
         branch: vars.branch.clone(),
-        worktree_dir: expand(worktree_dir, &vars, false),
+        worktree_dir: expand(worktree_dir, &vars, None),
         command,
-        cleanup: mode.cleanup.as_ref().map(|c| expand_command(c, &vars)),
+        cleanup: mode
+            .cleanup
+            .as_ref()
+            .map(|c| expand_command(c, &vars, shell)),
     })
 }
 

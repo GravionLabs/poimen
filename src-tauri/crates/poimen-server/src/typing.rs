@@ -106,7 +106,7 @@ fn type_after_setup(typed: Typing, marker: std::path::PathBuf) {
                 "echo {}",
                 quote(
                     &format!("poimen: {why}; not started: {}", typed.command),
-                    false
+                    cfg!(windows)
                 )
             )
         };
