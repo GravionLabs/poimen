@@ -7,8 +7,7 @@ Read before you touch what a sandboxed process can make poimen do: its socket an
   In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.
   In the user's checkout of the same repository only `commit` and `push` run them; any other call may bring files of a branch the agent wrote.
 - The profile denies the files of a git directory that name programs or another configuration.
-  A file git never makes there is removed at the end of the sandbox instead where denying it would leave an empty one, on which git fails.
-- `git worktree remove` starts a second git in the worktree, which reads its `config.worktree` unchecked, so such a worktree is removed by poimen itself (`worktree_remove`); no `git worktree prune`, which also forgets a worktree on a drive that is not mounted.
+- A worktree of such a repository is removed by poimen itself (`worktree_remove`), without `git worktree prune`, which also forgets a worktree on a drive that is not mounted.
 - The trust in a project file covers its commands, not the files they start: teardown and cleanup command do not run where a sandboxed agent could write.
 - What poimen writes at a path an agent could have led elsewhere (a new worktree, `info/exclude`, the worker marker) goes through `worktree_dir::place_of`.
   `git rev-parse --git-path` prints a path after following links, so it hides one.
