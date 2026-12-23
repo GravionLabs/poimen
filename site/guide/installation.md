@@ -95,6 +95,16 @@ Pick one:
 - **Fedora, openSUSE:** `sudo rpm -i poimen-*.x86_64.rpm` (or `sudo dnf install ./poimen-*.x86_64.rpm`)
 - **Arch Linux:** use the AppImage. An AUR package `poimen-bin` is prepared, but it is not published yet.
 
+## Links that open poimen
+
+A `poimen://` link in the browser [opens an item in poimen](/guide/github#opening-an-item-from-a-link). These packages register the scheme:
+
+- macOS: the app, from the `.dmg` or Homebrew, once it is in `Applications`
+- Windows: the `-setup.exe` and the `.msi`
+- Linux: the `.deb` and the `.rpm`
+
+The AppImage does not register it. There, paste the link into **Open Item from Link…** in the command palette.
+
 ## Console
 
 The `poimen` binary (TUI and CLI, see [Console](/guide/console)) ships with every installer and as its own download:

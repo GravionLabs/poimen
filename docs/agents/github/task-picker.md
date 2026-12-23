@@ -17,6 +17,8 @@ Read before you touch the task picker, starting a task for an issue or opening a
   So the comment is shown as plain text with its author, and the prompt holds only the checked repository and numbers; a title or branch in it would let GitHub text steer the agent.
 - Everything before the click only reads: `repos::locate`, never `ensure`, which clones and fetches.
 - The dialog takes a text or a parsed target, so whoever receives a `poimen://` link (the system, the command line) only hands over the text to `ItemOpener.openText`.
+- A link of the system waits in the backend and the event carries no text: the webview may not listen yet when a link starts the app, and taking it is what makes it open only once.
+- The reason of a refusal can quote the link, so it goes to the user but not into the log.
 - A link names no host, so it means github.com; a clone of the same `owner/name` on another configured host is not taken.
 - A pull request from a fork is refused, although `pr_worktree` could check it out: a link must not bring the code of a stranger under an agent.
 - `SpaceCommands` runs the palette entry and `TaskDialog` mounts the dialog, because `app.ts` may not grow.

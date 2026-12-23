@@ -1,6 +1,6 @@
 # Builds and signing
 
-Read before you touch sidecars, the server archive, the portable build or macOS signing.
+Read before you touch sidecars, the server archive, the `poimen://` scheme, the portable build or macOS signing.
 
 ## Sidecars
 
@@ -16,9 +16,16 @@ Read before you touch sidecars, the server archive, the portable build or macOS 
 - It is in no package and not in the server archive (ADR 0044: size); it is only a release asset.
 - The Bun license in the asset is fetched from the tag of the Bun that builds, so a Bun update needs no copy in the repository.
 
+## The `poimen://` scheme
+
+- The bundler registers it from `plugins.deep-link` in `tauri.conf.json`; the app never registers it at runtime, or a debug build and the AppImage would take the links from the installed app.
+- The rc overlay empties the list: with both apps installed the last one would own the scheme, and its uninstall would remove it for the stable app.
+- Tauri and the updater restart the app with its old arguments, so the link that started it is taken out of them (`restart_env`); otherwise its dialog opens again after an update.
+
 ## Portable build
 
 - `pnpm portable` is for local use only: no updater, no `PATH` entry, no hooks install, no `.app` bundle on macOS.
+- It is a release build with the identifier of the stable app: on Windows and Linux it hands over to a running installed poimen and ends.
 
 ## macOS signing
 

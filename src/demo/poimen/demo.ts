@@ -196,6 +196,7 @@ export function createPoimenDemo(): DemoBackend {
     changes_findings: { state: "none" },
     worktree_branches: [],
     item_link_parse: ITEM_TARGET,
+    item_link_take: null,
     item_preview: ITEM_PREVIEW,
     pr_worktree: { path: `${HOME}/code/poimen`, branch: "feat/1109-demo-backend", created: false },
     // The worktree has a space already: it is only focused.

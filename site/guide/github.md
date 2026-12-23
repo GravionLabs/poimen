@@ -46,13 +46,15 @@ Buttons and the `⋯` menu on issues and pull requests start an agent with a pro
 
 ## Opening an item from a link
 
-**Open Item from Link…** in the command palette takes a link that names an issue of a repository on github.com, with its pull request if it has one:
+A click on a `poimen://` link in the browser, or **Open Item from Link…** in the command palette, takes a link that names an issue of a repository on github.com, with its pull request if it has one:
 
 ```text
 poimen://task?repo=<owner/name>&issue=<n>&pr=<n>
 ```
 
 `pr` is optional. Anything else in the link is refused with the reason, and so is a link over 300 characters.
+
+A clicked link brings the running poimen to the front, or starts it. The macOS app, both Windows installers, the `.deb` and the `.rpm` register the scheme `poimen`; the [AppImage does not](/guide/installation#links-that-open-poimen).
 
 poimen then shows the repository, the issue, the pull request with its branch, the directory of your clone, the agent it would start and why the item was handed over: the newest comment on the issue that starts with `Handed over to a person by the partition dispatcher:`, with its author. Anyone who may comment can write such a text, so read it as a hint, not as a fact. Up to here nothing is written, fetched or started.
 
