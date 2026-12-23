@@ -224,39 +224,6 @@ test("the page fits the window from the minimum size up and gives the layout bac
 
 // The title is the last thing a row of the GitHub view gives up (#2423).
 test("issue and pull request titles stay visible in small windows", async ({ page }) => {
-  // The demo answers `github_pulls` without a pull request.
-  await page.addInitScript(() => {
-    window.__demoOverrides = {
-      github_pulls: {
-        viewer: "demo",
-        repos: [
-          {
-            root: "/home/demo/code/poimen",
-            repo: "acme/poimen",
-            status: "ok",
-            pulls: [
-              {
-                number: 1112,
-                title: "feat(ui): a demo build with a title that needs room",
-                url: "https://github.com/acme/poimen/pull/1112",
-                author: "demo",
-                isDraft: false,
-                additions: 120,
-                deletions: 14,
-                createdAt: "2026-07-01T10:00:00Z",
-                headRef: "feat/1109-demo",
-                isCrossRepository: false,
-                baseRef: "main",
-                reviewDecision: "REVIEW_REQUIRED",
-                reviewRequests: ["demo"],
-                checks: { passed: 3, failed: 1, pending: 0 },
-              },
-            ],
-          },
-        ],
-      },
-    };
-  });
   const errors = await openDemo(page);
   await ready(page);
   await button(page, "GitHub").click();
