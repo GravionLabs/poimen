@@ -73,6 +73,30 @@ pub(crate) fn handle_connection(shared: &Arc<Shared>, stream: Conn, conn: &Conne
     }
 }
 
+/// The longest request on the local socket; the largest ones carry a pasted text or a chunk of a
+/// file.
+const MAX_LOCAL_LINE: u64 = 64 * 1024 * 1024;
+/// The longest request of a device or a sandbox, whose largest one is a prompt.
+const MAX_LIMITED_LINE: u64 = 1024 * 1024;
+
+/// The next line without its end, `None` at the end of the stream, `FileTooLarge` for one of more
+/// than `limit` bytes, of which no more than that is kept.
+fn request_line(reader: &mut impl BufRead, limit: u64) -> io::Result<Option<String>> {
+    let mut line = Vec::new();
+    // One more for the line end.
+    let read = io::Read::take(reader, limit + 1).read_until(b'\n', &mut line)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if line.last() == Some(&b'\n') {
+        line.pop();
+    } else if read as u64 > limit {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    let line = String::from_utf8(line).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    Ok(Some(line))
+}
+
 fn serve_requests(
     shared: &Arc<Shared>,
     stream: Conn,
@@ -80,8 +104,27 @@ fn serve_requests(
     attachment: &mut Option<Attachment>,
 ) {
     let mut out = Out::Direct(stream.clone());
-    for line in BufReader::new(stream.clone()).lines() {
-        let Ok(line) = line else { return };
+    let mut reader = BufReader::new(stream.clone());
+    let limit = match conn.role {
+        Role::Local => MAX_LOCAL_LINE,
+        Role::Device { .. } | Role::Sandbox { .. } => MAX_LIMITED_LINE,
+    };
+    loop {
+        let line = match request_line(&mut reader, limit) {
+            Ok(Some(line)) => line,
+            Ok(None) => return,
+            Err(e) => {
+                // The rest of a line that is too long is not read: the connection ends.
+                if e.kind() == io::ErrorKind::FileTooLarge {
+                    let _ = out.send(&Response::err(
+                        None,
+                        ErrorCode::InvalidRequest,
+                        format!("a request is at most {limit} bytes"),
+                    ));
+                }
+                return;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
@@ -338,5 +381,23 @@ impl Server {
             }
         });
         Ok(device_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_read_up_to_the_limit_and_no_further() {
+        let mut input = &b"12345\n\n123456\nrest"[..];
+        assert_eq!(request_line(&mut input, 5).unwrap().unwrap(), "12345");
+        assert_eq!(request_line(&mut input, 5).unwrap().unwrap(), "");
+        let e = request_line(&mut input, 5).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::FileTooLarge);
+
+        let mut last = &b"12345"[..];
+        assert_eq!(request_line(&mut last, 5).unwrap().unwrap(), "12345");
+        assert_eq!(request_line(&mut last, 5).unwrap(), None);
     }
 }

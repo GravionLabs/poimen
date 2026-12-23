@@ -13,6 +13,7 @@ usage: poimen-relay --listen <addr> --token-file <path> [options]
   --tls-key <path>                 PEM private key of the certificate
   --max-frame-bytes <n>            largest payload of one frame (default 1048576)
   --max-connections-per-ip <n>     most open connections from one address (default 32)
+  --max-connections <n>            most open connections in all (default 512)
   --heartbeat-secs <n>             seconds between pings (default 20)
   --idle-timeout-secs <n>          close a connection silent this long (default 60)";
 
@@ -23,6 +24,7 @@ struct Args {
     tls_key: Option<PathBuf>,
     max_frame_bytes: Option<usize>,
     max_connections_per_ip: Option<usize>,
+    max_connections: Option<usize>,
     heartbeat_secs: Option<u64>,
     idle_timeout_secs: Option<u64>,
 }
@@ -37,6 +39,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         tls_key: None,
         max_frame_bytes: None,
         max_connections_per_ip: None,
+        max_connections: None,
         heartbeat_secs: None,
         idle_timeout_secs: None,
     };
@@ -50,6 +53,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--tls-key" => parsed.tls_key = Some(PathBuf::from(value()?)),
             "--max-frame-bytes" => parsed.max_frame_bytes = Some(number(value()?)?),
             "--max-connections-per-ip" => parsed.max_connections_per_ip = Some(number(value()?)?),
+            "--max-connections" => parsed.max_connections = Some(number(value()?)?),
             "--heartbeat-secs" => parsed.heartbeat_secs = Some(number(value()?)? as u64),
             "--idle-timeout-secs" => parsed.idle_timeout_secs = Some(number(value()?)? as u64),
             "-h" | "--help" => return Err(String::new()),
@@ -77,6 +81,9 @@ fn config(args: &Args) -> Result<Config, String> {
     }
     if let Some(n) = args.max_connections_per_ip {
         config.max_connections_per_ip = n;
+    }
+    if let Some(n) = args.max_connections {
+        config.max_connections = n;
     }
     if let Some(n) = args.heartbeat_secs {
         config.heartbeat_interval = Duration::from_secs(n.max(1));
