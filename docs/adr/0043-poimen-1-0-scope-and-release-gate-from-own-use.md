@@ -2,7 +2,7 @@
 
 - Status: Accepted (owner decision 2026-12-18)
 - Date: 2026-12-17
-- Amended: 2026-12-22 (#2425, answers on the agent board)
+- Amended: 2026-12-22 (#2425, answers on the agent board), 2026-12-23 (#2426, items handed over by partition)
 - Issues: #2069
 - Supersedes: [ADR 0039](0039-what-poimen-1-0-promises.md) in part: the release gate, the experimental items, what is not part of 1.0 and the scope of the feature freeze
 - Builds on: [ADR 0037](0037-phone-app-and-relay.md), [ADR 0038](0038-github-agentic-workflows-in-poimen.md)
@@ -55,7 +55,12 @@ Experimental features carry none of the compatibility promises of ADR 0039.
 
 This replaces "Not part of 1.0" and "Feature freeze" of ADR 0039.
 Until the freeze, `release/next` takes only the items of Feature #2069 and the three features above.
-One exception (owner decision 2026-12-22): answering an agent's question on its card of the agent board (#2425), built before the freeze.
+Two exceptions, built before the freeze:
+
+- Answering an agent's question on its card of the agent board (#2425, owner decision 2026-12-22).
+- Opening an item that partition hands over, from a link or the command line (Feature #2426, owner decision 2026-12-23).
+  What is not merged by the freeze follows 1.0; it does not move the date.
+
 Linear as a task source (#1984), checkpoints (#1983), worktree run scripts (#1982), the deliver prompt (#2107) and the faster Windows hooks (#1713) follow 1.0.
 From 2027-01-10 on, `release/next` takes fixes only; if one of the three features is not done by then, the owner moves the date or moves the rest of that feature after 1.0.
 The plugin system (ADR 0007) is still not built for 1.0.
