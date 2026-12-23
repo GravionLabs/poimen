@@ -76,6 +76,27 @@ agent-scripts run <name>
 
 The command line does not check trust: read a project script before you run it.
 
+### Script buttons in the toolbar
+
+To run a script with one click, pin it: **Pin to toolbar** on its row in the Scripts tab, **Unpin** to remove it. The bar at the top of the window then has a button with the script's name, which runs it in the focused space as **Run** does. Pins are kept per repository, so the buttons follow the space you are in. Four scripts have a button of their own, the others are in the **+N** menu. A script that cannot run now has a disabled button, and hovering it says why. A pinned script that was removed or became invalid is listed under **Pinned scripts** in the Scripts tab, with **Unpin**. The list is `pinnedScripts` in your settings file.
+
+## Schedules
+
+A script can also start by itself at set times, run by `poimen-server` while the app is closed too:
+
+```yaml
+triggers:
+  - schedule: "0 6 * * 1-5"
+    timezone: Europe/Zurich
+```
+
+Both keys are required: a cron expression of five fields and an IANA time zone.
+
+1. Consent in the trust dialog, with **Trust, schedule and run** or **Trust and schedule**. **Trust for manual runs only** schedules nothing; the row then says *Schedule needs consent* and has **Review schedule**. A changed script asks again.
+2. The row shows the next run, how the last one ended and the switch **Schedule on/off**; **Settings > Workspace > Schedules** has the same switch. *Not scheduled:* names why a script does not run.
+
+The limits of [`triggers`](/guide/settings#tasks-and-schedules) apply, and the Runs view lists the runs under [Scheduled runs](/guide/runs#scheduled-runs). For a script of a [remote space](/guide/remote-machines), this computer holds the schedule and starts the run on the machine: a due run starts only while the machine is connected.
+
 ## Tokens in the sidebar
 
 Any tool inside a poimen terminal, a script, a loop or your own command, can show its state in the sidebar rows with **tokens**:

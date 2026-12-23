@@ -57,6 +57,8 @@ The graph is laid out automatically, left to right or top to bottom (no manual p
 - A click on a subagent node opens its transcript in the Output tab.
 - The canvas zooms (buttons, `Ctrl`+wheel), pans (drag), fits, has a minimap and a direction toggle (kept), and keeps its view while new nodes appear.
 
+**A script's run.** When the terminal runs a script that [writes a run](/guide/runs#report-your-own-runs), such as a loop with several agent sessions, the Flow draws the run: its tasks and workers instead of one agent's transcript. A worker of Claude Code or Copilot CLI on this computer whose session was recorded has an arrow (**Show session of** …) that opens its skills and subagents below it; **Retry** reads a session again that could not be loaded.
+
 Known limits: a skill node shows no tool count (the transcript cannot attribute tool calls to a skill); a skill counts as done once its call has a result, so its duration is the call, not the work that follows, and skills are rarely shown running; the main node has no duration; *failed* comes from an error result of a skill or agent call.
 
 <Screenshot src="flow-dark.png" light="flow-light.png" alt="The Flow tab: the main agent connected to two skill nodes and a started agent node" caption="The Flow of an agent that started another agent (node Started agent) and called two skills (demo data)." />

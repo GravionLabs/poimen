@@ -12,7 +12,7 @@ To drive several repositories at once, see [Objective runs](/guide/objective-run
 
 ## The view
 
-- **Milestones** at the top shows each milestone with GitHub's closed and total counts and its issues in states: done, needs you, in progress, blocked and next.
+- **Milestones** at the top shows each milestone with GitHub's closed and total counts and, opened, its issues as a tree of their sub-issues, of any depth, in states: done, needs you, in progress, blocked and next.
 - **Running now** lists runs that are working: the subject, the current task with its step, how long ago the last event was and *Focus terminal*.
 - **Needs you** lists the gates a run waits on for a human.
 - **History** groups finished runs by subject, newest first. Expanding a group shows a timeline: outcome, pull requests, what was skipped or left open, tokens per run and the events.
@@ -23,6 +23,10 @@ Runs are grouped by subject (repository, kind and id), because a deliver loop st
 - A run that is `running` but not updated for over an hour, and an abandoned run, is stale.
 - `Up` and `Down` move over groups and lines, `Enter` expands, `Escape` collapses; what you expanded is remembered.
 - Links open in the browser (GitHub links only).
+
+### Stop a run and answer it
+
+A run that says which commands it accepts has controls on its row, also for a run on a [remote machine](/guide/remote-machines) while that is connected. **Stop after this task** and **Stop now** (behind a confirmation) ask the run to stop. An open item under **Needs you** that takes an answer has an **Answer** field, with its choices if it offers some. The run decides what to do; the line below the control shows whether it accepted.
 
 *Deliver milestone* on a milestone group opens a dialog that starts one of your runners for the milestone. The same dialog opens from the command palette (*Deliver milestone…*, a picker of the open milestones of the active repository) and from *Deliver…* in the row menu of the issues tree (for the marked issues, else the row's issue).
 

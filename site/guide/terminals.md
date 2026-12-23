@@ -53,6 +53,25 @@ The server looks at the processes of each terminal about every ten seconds, so a
 
 <Screenshot src="terminal-ports-dark.png" light="terminal-ports-light.png" alt="A space card with a port tag :4200 and an Open button below the branch line" caption="A dev server in the tests terminal listens on port 4200; the card offers to open it (demo data, follows the site theme)." />
 
+## CPU, memory and processes
+
+On Linux and macOS a sidebar row shows the memory and the CPU load of a terminal's process tree, such as `340 MB` and `12% CPU` (percent of one core), and a space sums its terminals. Hover the memory to see whether it is measured as PSS or RSS. Windows shows neither.
+
+Where a row shows these values, the activity button next to it (**Processes of** and the terminal's name) opens a popover with:
+
+- **Processes**: each process of the terminal with its memory and CPU, read when you open it.
+- **Memory peak** and **CPU peak**: the highest values of the last samples, with their time and the largest processes then. The server samples every ten seconds while a terminal runs a process and forgets the samples when it restarts.
+
+A space card has the same button in its header (**Processes of** and the space's name) for all its terminals at once. A server that is too old to answer hides the button. Every sample is also written to the [samples file](#the-samples-file).
+
+### The samples file
+
+`poimen-server` appends each sample to `resources.jsonl` in its state directory, next to `server.json`, so other tools can read the load of your terminals without calling poimen. It is one JSON object per line with the time, the terminal, space, working directory, agent and session, memory, CPU and the three largest processes. The file is readable only by you, holds working directories and session ids, and stays on your machine. At 8 MiB it moves to `resources.1.jsonl` and a new one starts. The [protocol](https://github.com/GravionLabs/poimen/blob/main/docs/protocol.md#resource-samples-file) describes every field. Windows writes nothing.
+
+## The model of an agent
+
+A sidebar row of a Claude Code pane shows the size of its model as three bars of rising height, once Claude Code's hooks have reported the model: three filled for a large model (Fable, Opus), two for a medium one (Sonnet), one for a small one (Haiku). Hover them for the name and the model, for example *Opus 5.5* and *large*. A shell and an unknown model show no bars.
+
 ## Copy, paste, files and images
 
 | Action | macOS | Windows and Linux |

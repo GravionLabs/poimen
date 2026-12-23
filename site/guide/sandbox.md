@@ -87,8 +87,29 @@ The sandbox protects your machine. It does not stop data from leaving through a 
 - **ssh-agent**: its socket is hidden and `~/.ssh` is not readable, so git over SSH does not work. Use HTTPS remotes.
 - **Commit signing**: not solved yet. The agent cannot reach a signing agent such as `op-ssh-sign`.
 - **Other sockets on Linux**: apart from the hidden ones, local Unix sockets stay reachable, because poimen needs its own.
-- **Secrets from 1Password**: `op` does not work inside. Handing secrets to a sandboxed agent follows after 1.0.
+- **1Password inside**: `op` and the 1Password SSH agent are not reachable from the sandbox. To give an agent a secret, name it in [Secrets from 1Password](#secrets-from-1password).
 - **Plugins**: they have their own sandbox, which this setting does not change.
+
+## Secrets from 1Password
+
+A sandboxed agent can use a credential from 1Password without seeing it. Name it in `sandbox.secrets` of your own `config.json`, on the machine the agent runs on:
+
+```json
+{
+  "sandbox": {
+    "hosts": ["api.example.com"],
+    "secrets": [
+      { "reference": "op://Work/api/token", "hosts": ["api.example.com"], "env": "EXAMPLE_TOKEN" }
+    ]
+  }
+}
+```
+
+- `reference` is `op://vault/item/field` (or `op://vault/item/section/field`), `hosts` are the hosts the secret is for, without a port, and `env` is the variable your tools read it from.
+- At the start of the agent, poimen reads the value with the 1Password CLI `op`, outside the sandbox (in WSL without a Linux `op`, with the Windows `op.exe`). The command inside gets a placeholder in `env`; the proxy of the sandbox puts the value into the requests to those hosts. For them it decrypts and re-encrypts the HTTPS traffic; every other host stays untouched.
+- Naming a secret allows no host: its hosts must be ones the profile reaches, so add them to `sandbox.hosts`. A secret none of whose hosts the profile reaches, as in `offline`, is not read, and the terminal says so.
+- A secret that cannot be read stops the start with its reference and the cause.
+- A project file and an agent script cannot name secrets.
 
 ## Set up `srt`
 

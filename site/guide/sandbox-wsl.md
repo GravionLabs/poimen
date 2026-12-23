@@ -40,6 +40,8 @@ To open such a repository with a Windows program, use its path under `\\wsl$\<di
 - Windows programs are expected not to start (not verified on Windows yet), so neither `op.exe` nor `ssh.exe` nor a credential helper that is a Windows program (such as Git Credential Manager of Git for Windows).
 - The socket that `SSH_AUTH_SOCK` names is hidden, like `~/.ssh`. A relay socket that `SSH_AUTH_SOCK` does not name stays reachable from the sandbox, as every other local socket on Linux. To hide it, keep it in `~/.ssh` or point `SSH_AUTH_SOCK` to it.
 
+To give a sandboxed agent a credential from 1Password, name it in [`sandbox.secrets`](/guide/sandbox#secrets-from-1password): poimen reads it outside the sandbox, with the Linux `op` or, without one, with the Windows `op.exe`.
+
 Push over HTTPS, with a credential helper that runs in Linux, for example `gh auth setup-git` with the Linux `gh`. As on Linux, the agent can then do on your git host what those credentials allow (see [What the sandbox does not cover](/guide/sandbox#what-the-sandbox-does-not-cover)).
 
 ## Why Windows TLS does not matter here
