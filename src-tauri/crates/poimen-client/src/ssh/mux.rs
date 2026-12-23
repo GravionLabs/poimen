@@ -11,6 +11,9 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use poimen_protocol::current_uid;
+
 /// How long the master stays after its last client (seconds).
 const PERSIST: &str = "600";
 
@@ -110,21 +113,6 @@ pub fn socket_dir() -> Result<PathBuf, String> {
 #[cfg(not(unix))]
 pub fn socket_dir() -> Result<PathBuf, String> {
     Err("OpenSSH on this system has no connection sharing".into())
-}
-
-/// The effective user id, read from the owner of a file this process creates (the code base
-/// forbids `unsafe`, so no `geteuid`).
-#[cfg(unix)]
-fn current_uid() -> std::io::Result<u32> {
-    use std::os::unix::fs::MetadataExt;
-    let probe = std::env::temp_dir().join(format!(".poimen-uid-{}", std::process::id()));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe);
-    let uid = file.and_then(|f| f.metadata()).map(|m| m.uid());
-    let _ = std::fs::remove_file(&probe);
-    uid
 }
 
 /// How the log names the control directory: its path holds the user id, which stays out of messages.
@@ -332,6 +320,26 @@ mod tests {
         );
         std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(ensure_dir(&base, uid).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn simultaneous_callers_all_get_the_socket_dir() {
+        let threads = 32;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    socket_dir()
+                })
+            })
+            .collect();
+        for handle in handles {
+            let dir = handle.join().unwrap();
+            assert!(dir.is_ok(), "{dir:?}");
+        }
     }
 
     #[cfg(unix)]
