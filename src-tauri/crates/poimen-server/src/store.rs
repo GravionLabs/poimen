@@ -278,6 +278,12 @@ pub(crate) struct StoredTerminal {
     /// `args` do not name: a new process for it would run unsandboxed, so none is started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) sandboxed: bool,
+    /// The socket of that sandbox and what its processes may do; opened again after a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<crate::sandbox::Access>,
+    /// The terminal whose sandboxed process started this one, which may type into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) boxed_by: Option<String>,
     /// The profile it runs under ([`poimen_protocol::Terminal::sandbox`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sandbox: Option<String>,

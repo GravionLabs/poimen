@@ -51,6 +51,7 @@ impl Dirs {
     fn engine(&self, os: &'static str) -> SrtEngine {
         // An empty search path of its own: no `op` of this machine in the settings.
         let path = self.root.join("bin").display().to_string();
+        let tmux = self.root.display().to_string();
         SrtEngine {
             os,
             home: Some(self.root.join("home")),
@@ -59,6 +60,7 @@ impl Dirs {
             has_program: Box::new(|_, _| true),
             var: Box::new(move |name| match name {
                 "SSH_AUTH_SOCK" => Some("/run/agent.sock".to_owned()),
+                "TMUX_TMPDIR" => Some(tmux.clone()),
                 "PATH" => Some(path.clone()),
                 _ => None,
             }),
@@ -79,7 +81,9 @@ impl Dirs {
                 cwd: &cwd,
                 env: &self.env,
                 harness: "claude",
-                socket: Path::new("/run/poimen/server.sock"),
+                socket: Some(Path::new("/run/poimen/box/b1/s")),
+                server_dir: Some(Path::new("/run/poimen")),
+                root: None,
                 events_dir: Some(&events),
                 write: &[],
                 denials: None,
@@ -110,6 +114,11 @@ fn git(dir: &Path, args: &[&str]) {
         .status()
         .unwrap();
     assert!(status.success(), "git {args:?}");
+}
+
+#[cfg(unix)]
+fn uid(path: &Path) -> u32 {
+    std::os::unix::fs::MetadataExt::uid(&path.metadata().unwrap())
 }
 
 fn strings(value: &Value) -> Vec<&str> {
@@ -170,6 +179,8 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
             d.path("home/.local/share/NuGet"),
         ]
     );
+    let tmux = format!("tmux-{}", uid(&d.root));
+    let tmux = d.path(&tmux);
     assert_eq!(
         strings(&settings["filesystem"]["denyRead"]),
         [
@@ -181,7 +192,10 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
             &d.path("home/.1password"),
             "/var/run/docker.sock",
             "/run/docker.sock",
+            "/tmp/.X11-unix",
+            &tmux,
             "/run/agent.sock",
+            "/run/poimen",
         ]
     );
     assert_eq!(
@@ -237,11 +251,89 @@ fn macos_allows_the_one_socket_instead_of_all() {
     let d = Dirs::new();
     let settings = d.settings(&d.engine("macos"), Profile::Worktree, "repo");
     let network = &settings["network"];
-    assert_eq!(
-        network["allowUnixSockets"],
-        json!(["/run/poimen/server.sock"])
-    );
+    assert_eq!(network["allowUnixSockets"], json!(["/run/poimen/box/b1/s"]));
     assert_eq!(network.get("allowAllUnixSockets"), None);
+}
+
+#[test]
+fn only_its_own_socket_of_the_server_is_in_reach() {
+    let d = Dirs::new();
+    let linux = d.settings(&d.engine("linux"), Profile::Worktree, "repo");
+    let filesystem = &linux["filesystem"];
+    assert!(strings(&filesystem["denyRead"]).contains(&"/run/poimen"));
+    assert_eq!(filesystem["allowRead"], json!(["/run/poimen/box/b1"]));
+    // Bound read-only over the hidden directory, it would be there again.
+    assert!(!strings(&filesystem["denyWrite"]).contains(&"/run/poimen"));
+    let macos = d.settings(&d.engine("macos"), Profile::Worktree, "repo");
+    assert!(strings(&macos["filesystem"]["denyWrite"]).contains(&"/run/poimen"));
+}
+
+#[test]
+fn sockets_that_start_or_type_into_programs_outside_are_hidden() {
+    let d = Dirs::new();
+    let mut engine = d.engine("linux");
+    let path = std::env::var("PATH").unwrap();
+    let tmux = d.path("tmux");
+    std::fs::create_dir_all(&tmux).unwrap();
+    engine.var = Box::new(move |name| match name {
+        "PATH" => Some(path.clone()),
+        "XDG_RUNTIME_DIR" => Some("/run/user/7".into()),
+        "DBUS_SESSION_BUS_ADDRESS" => Some("unix:path=/run/bus7,guid=1;tcp:host=h".into()),
+        "TMUX_TMPDIR" => Some(tmux.clone()),
+        _ => None,
+    });
+    let settings = d.settings(&engine, Profile::Worktree, "repo");
+    let hidden = strings(&settings["filesystem"]["denyRead"]);
+    for path in [
+        "/run/user/7/bus",
+        "/run/user/7/systemd",
+        "/run/bus7",
+        "/tmp/.X11-unix",
+    ] {
+        assert!(hidden.contains(&path), "{path}: {hidden:?}");
+    }
+    #[cfg(unix)]
+    {
+        let dir = hidden.iter().find(|p| p.starts_with(&d.path("tmux/tmux-")));
+        assert!(Path::new(dir.expect("tmux")).is_dir());
+    }
+}
+
+#[test]
+fn a_root_decided_before_is_not_looked_up_again() {
+    let d = Dirs::new();
+    let engine = d.engine("linux");
+    let (repo, other) = (d.root.join("repo"), d.root.join("other"));
+    std::fs::create_dir_all(&other).unwrap();
+    let start = |root: &Path, cwd: &Path| {
+        wrap(
+            &engine,
+            &SandboxStart {
+                profile: Profile::Worktree,
+                id: "s1",
+                argv: &["claude".to_owned()],
+                cwd,
+                env: &d.env,
+                harness: "claude",
+                root: Some(root),
+                socket: None,
+                server_dir: None,
+                events_dir: None,
+                write: &[],
+                denials: None,
+                hosts: &[],
+                secrets: &[],
+            },
+        )
+    };
+    assert!(start(&repo, &repo).is_ok());
+    assert!(start(&repo, &other).unwrap_err().contains("replaced"));
+    #[cfg(unix)]
+    {
+        let link = d.root.join("link");
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        assert!(start(&link, &link).unwrap_err().contains("replaced"));
+    }
 }
 
 #[cfg(unix)]
@@ -428,7 +520,9 @@ fn the_engine_tells_srt_where_the_refused_hosts_go_and_offline_gets_no_user_host
                 cwd: &fixture.root.join("repo"),
                 env: &fixture.env,
                 harness: "claude",
-                socket: Path::new("/run/poimen/server.sock"),
+                socket: Some(Path::new("/run/poimen/box/b1/s")),
+                server_dir: Some(Path::new("/run/poimen")),
+                root: None,
                 events_dir: None,
                 write: &[],
                 hosts: &[],
@@ -462,7 +556,9 @@ fn only_valid_hosts_of_the_user_reach_srt() {
             cwd: &fixture.root.join("repo"),
             env: &fixture.env,
             harness: "none",
-            socket: Path::new("/run/poimen/server.sock"),
+            socket: Some(Path::new("/run/poimen/box/b1/s")),
+            server_dir: Some(Path::new("/run/poimen")),
+            root: None,
             events_dir: None,
             write: &[],
             hosts: &hosts,
@@ -544,7 +640,9 @@ fn an_excluded_host_holds_for_every_port_and_a_wider_wildcard_stays_tunnelled() 
             cwd: &fixture.root.join("repo"),
             env: &fixture.env,
             harness: "none",
-            socket: Path::new("/run/poimen/server.sock"),
+            socket: Some(Path::new("/run/poimen/box/b1/s")),
+            server_dir: Some(Path::new("/run/poimen")),
+            root: None,
             events_dir: None,
             write: &[],
             hosts: &hosts,

@@ -30,3 +30,13 @@ pub(crate) fn now_millis() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
+
+/// `name` trimmed; an empty one is refused.
+pub(crate) fn require_name(name: &str) -> Result<String, (ErrorCode, String)> {
+    let name = name.trim();
+    if name.is_empty() {
+        Err((ErrorCode::InvalidParams, "name must not be empty".into()))
+    } else {
+        Ok(name.to_string())
+    }
+}

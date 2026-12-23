@@ -114,9 +114,15 @@ impl SrtEngine {
 
     /// The directory the agent works in: its worktree, else `cwd`. Refused when writing it
     /// would open the whole home directory.
-    fn worktree(&self, cwd: &Path, home: &Path) -> Result<PathBuf, String> {
-        let top = git::toplevel(&cwd.to_string_lossy()).map(PathBuf::from);
-        let dir = canonical(&top.unwrap_or_else(|| cwd.to_owned()));
+    fn worktree(&self, start: &SandboxStart<'_>, home: &Path) -> Result<PathBuf, String> {
+        let dir = match start.root {
+            // Decided before: a link put in its place, or a `cwd` that left it, opens nothing.
+            Some(root) if canonical(root) == root && canonical(start.cwd).starts_with(root) => {
+                root.to_owned()
+            }
+            Some(root) => return Err(format!("{} was replaced", root.display())),
+            None => super::root_of(start.cwd),
+        };
         if canonical(home).starts_with(&dir) {
             return Err(holds_home(&dir));
         }
@@ -155,15 +161,28 @@ impl SrtEngine {
         ]
     }
 
-    /// The sockets that reach outside the sandbox: Docker and the SSH agent.
+    /// The sockets and directories of sockets that reach outside the sandbox: Docker and Podman,
+    /// the SSH agent, the session bus and systemd (which start programs), tmux and X11 (which
+    /// type into others).
     fn hidden_sockets(&self, start: &SandboxStart<'_>) -> Vec<PathBuf> {
         let mut sockets = vec![
             PathBuf::from("/var/run/docker.sock"),
             PathBuf::from("/run/docker.sock"),
         ];
         if let Some(dir) = self.var(start, "XDG_RUNTIME_DIR") {
-            sockets.push(Path::new(&dir).join("docker.sock"));
+            let names = ["docker.sock", "podman", "bus", "systemd"];
+            sockets.extend(names.map(|name| Path::new(&dir).join(name)));
         }
+        let bus = self.var(start, "DBUS_SESSION_BUS_ADDRESS");
+        sockets.extend(bus.iter().flat_map(|all| {
+            let addresses = all.split(';').filter_map(|a| a.strip_prefix("unix:path="));
+            addresses.map(|a| PathBuf::from(a.split(',').next().unwrap_or(a)))
+        }));
+        sockets.push(PathBuf::from("/tmp/.X11-unix"));
+        sockets.extend(tmux_dir(
+            self.var(start, "TMUX_TMPDIR").as_deref(),
+            self.home.as_deref(),
+        ));
         let docker = self.var(start, "DOCKER_HOST");
         sockets.extend(
             docker
@@ -217,7 +236,7 @@ impl SrtEngine {
         start: &SandboxStart<'_>,
         home: &Path,
     ) -> Result<(Value, Vec<Secret>), String> {
-        let worktree = self.worktree(start.cwd, home)?;
+        let worktree = self.worktree(start, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
         write.extend(self.var(start, "TMPDIR").map(PathBuf::from));
         let common = linked_git_dir(&worktree);
@@ -297,12 +316,34 @@ impl SrtEngine {
             network["allowAllUnixSockets"] = json!(true);
             deny_read.extend(self.hidden_sockets(start));
         } else {
-            network["allowUnixSockets"] = json!([start.socket]);
+            network["allowUnixSockets"] = json!(start.socket.as_slice());
+        }
+        let mut allow_read = Vec::new();
+        if let Some(dir) = start.server_dir {
+            let dir = canonical(dir);
+            // Hidden with everything in it, so nothing the process needs may be there.
+            if let Some(inside) = write.iter().find(|w| canonical(w).starts_with(&dir)) {
+                return Err(format!(
+                    "{} is in {}, the directory of poimen's sockets",
+                    inside.display(),
+                    dir.display()
+                ));
+            }
+            if self.os == "linux" {
+                // Also the sockets of the terminals and of other sandboxes, which take input.
+                let own = start.socket.and_then(Path::parent);
+                allow_read.extend(own.map(canonical));
+                deny_read.push(dir);
+            } else {
+                // Sockets are allowed by path there; none may be put in the place of another.
+                deny_write.push(dir);
+            }
         }
         let mut settings = json!({
             "network": network,
             "filesystem": {
                 "denyRead": deny_read,
+                "allowRead": allow_read,
                 "allowWrite": write,
                 "denyWrite": deny_write,
             },
@@ -398,6 +439,22 @@ fn holds_home(dir: &Path) -> String {
         "{} holds the home directory, which must stay read-only",
         dir.display()
     )
+}
+
+/// The directory of tmux's sockets. Made when absent, as tmux itself would: a path that does not
+/// exist cannot be hidden, and a tmux started later would be in reach.
+#[cfg(unix)]
+fn tmux_dir(base: Option<&str>, home: Option<&Path>) -> Option<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let user = home?.metadata().ok()?.uid();
+    let dir = Path::new(base.unwrap_or("/tmp")).join(format!("tmux-{user}"));
+    let _ = std::fs::DirBuilder::new().mode(0o700).create(&dir);
+    Some(dir)
+}
+
+#[cfg(not(unix))]
+fn tmux_dir(_: Option<&str>, _: Option<&Path>) -> Option<PathBuf> {
+    None
 }
 
 fn canonical(path: &Path) -> PathBuf {

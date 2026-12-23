@@ -213,13 +213,18 @@ pub const ENV_SANDBOXED: &str = "POIMEN_SANDBOXED";
 /// The environment variable of every terminal that names its `poimen-server` program.
 pub const ENV_SERVER: &str = "POIMEN_SERVER";
 
+/// The harness of a profile for the program `name`.
+pub fn harness_name(name: &str) -> &str {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    match !name.is_empty() && name.chars().all(plain) {
+        true => name,
+        false => "unknown",
+    }
+}
+
 /// The arguments of `sandbox-run` for `profile`, up to the `--` before the command.
 fn run_args(profile: Profile, harness: &str, hosts: &[String]) -> Vec<String> {
-    let plain = !harness.is_empty()
-        && harness
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let harness = if plain { harness } else { "unknown" };
+    let harness = harness_name(harness);
     let mut args = vec![
         "sandbox-run".to_owned(),
         format!("--profile={}", profile.name()),
@@ -230,6 +235,19 @@ fn run_args(profile: Profile, harness: &str, hosts: &[String]) -> Vec<String> {
         args.extend(hosts.map(|h| format!("--allow-host={h}")));
     }
     args.push("--".into());
+    args
+}
+
+/// [`run_args`] for a start whose directory `root` is decided already, instead of by
+/// `sandbox-run` from the one it runs in.
+pub fn run_args_in(
+    profile: Profile,
+    harness: &str,
+    hosts: &[String],
+    root: &std::path::Path,
+) -> Vec<String> {
+    let mut args = run_args(profile, harness, hosts);
+    args.insert(1, format!("--root={}", root.display()));
     args
 }
 

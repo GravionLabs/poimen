@@ -1,6 +1,7 @@
 //! Sandbox profiles for agent processes (ADR 0044). The server knows profiles; only
 //! [`SrtEngine`] knows `srt`, so another engine can replace it behind [`SandboxEngine`].
 
+mod access;
 mod denials;
 pub mod secrets;
 mod srt;
@@ -8,6 +9,8 @@ mod srt;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub use access::Access;
+pub(crate) use access::{Open, admit, dispatch, shows, socket_of};
 pub(crate) use denials::DenialFeed;
 pub use denials::{DenialSpec, Follower, follow};
 pub use poimen_core::sandbox_profile::{Profile, Secret};
@@ -25,8 +28,13 @@ pub struct SandboxStart<'a> {
     pub env: &'a BTreeMap<String, String>,
     /// The id of the agent's harness (`claude`, `copilot`, …).
     pub harness: &'a str,
-    /// The server's socket, which the process must reach.
-    pub socket: &'a Path,
+    /// The directory to write instead of the one found from `cwd`: `cwd` may be in the hands of
+    /// another sandboxed process.
+    pub root: Option<&'a Path>,
+    /// The socket the process reaches the server by ([`Access`]); none without a terminal.
+    pub socket: Option<&'a Path>,
+    /// The directory of the server's own socket and those of the terminals, out of reach.
+    pub server_dir: Option<&'a Path>,
     /// The shared event directory the process writes to.
     pub events_dir: Option<&'a Path>,
     /// Further directories the process must write to.
@@ -55,6 +63,10 @@ pub struct Wrapped {
     /// engine), never into the command's ([`secrets::environment`]). A secret of the start
     /// that is not here reaches none of its hosts under the profile.
     pub secrets: Vec<Secret>,
+    /// The process's way to the server; kept with its terminal.
+    pub access: Option<Access>,
+    /// The terminal whose sandboxed process started this one.
+    pub boxed_by: Option<String>,
 }
 
 pub trait SandboxEngine: Send + Sync {
@@ -75,6 +87,13 @@ pub fn wrap(engine: &dyn SandboxEngine, start: &SandboxStart<'_>) -> Result<Wrap
             ..wrapped
         }),
     }
+}
+
+/// The directory a process started in `cwd` works in: its worktree, else `cwd`.
+pub fn root_of(cwd: &Path) -> PathBuf {
+    let top = poimen_core::git::toplevel(&cwd.to_string_lossy()).map(PathBuf::from);
+    let root = top.unwrap_or_else(|| cwd.to_owned());
+    root.canonicalize().unwrap_or(root)
 }
 
 /// The command of a terminal whose sandbox is not available: it says why and fails, so the agent

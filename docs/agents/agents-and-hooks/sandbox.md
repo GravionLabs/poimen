@@ -6,14 +6,7 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - `srt` leaves a write path that does not exist out of the sandbox, so the server creates the directories the agent owns first.
 - `srt` sets `TMPDIR` to `/tmp/claude` inside.
 - On Linux the sandbox has its own network namespace, so an sccache server of the host is out of reach; `RUSTC_WRAPPER` is emptied.
-- A repository names programs in its configuration, and git outside the sandbox runs them.
-  So each start records what it may write (`sandbox_roots`, kept until the worktree is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
-  In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.
-- git takes `GIT_COMMON_DIR` for the configuration but still reads refs through a planted `commondir`, so the profile denies that file too.
-  On Linux an absent one is not denied: `srt` would put an empty file there, on which every git of the user fails.
-- A submodule has its own configuration and `.gitmodules` overrides `diff.ignoreSubmodules`, so only the flag `--ignore-submodules=dirty` keeps `status` and `diff` out; `git add` has no such flag, which is why staging uses `update-index`.
 - A sandboxed process cannot delete a file outside its write paths: the server removes the event file of a triggered run.
-- The poimen socket is reachable from inside, so the permissions of the session operations are what keeps a sandboxed agent from starting an unsandboxed one.
 - poimen's `srt` (`scripts/srt/entry.mjs`) patches `SandboxManager.initialize` before it imports the stock command line, so arguments, signals and `--version` stay `srt`'s; `entry.test.mjs` fails when an upgrade breaks that.
 - Another `srt` of the pinned version (npm, `PATH`) is still accepted: it restricts the same and writes no denials, which is why the channel is an environment variable it ignores and not an argument.
 - The proxy lives in the `srt` process, so a server restart does not cut a sandbox off; only the reading of its denials is picked up again, from `denials-<terminal>.json`.
@@ -33,7 +26,6 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
 - `op` runs with no input: an `op` without the app integration fails with its own message instead of waiting for a password in the agent's terminal.
 - In WSL without a Linux `op`, `op.exe` reads the secrets from `sandbox-run`, outside the sandbox, so interop stays hidden inside.
   It runs with Windows' environment: an `OP_*` variable of the Linux shell reaches it only through `WSLENV`.
-- On Linux every unix socket is reachable, so the 1Password app's and its SSH agent's are kept out by hiding the `op` program and its directories, not by socket rules.
 - Through the terminating proxy, the test's echo host sees one connection without a request before the first request (measured on macOS); it skips such connections.
 - A sandboxed process writes the event directory: the run file of the denials is created new (no link is followed) and stays open.
   A sandboxed process can also write a forged denial; "Allow this host" adds only the host it shows.
@@ -42,7 +34,6 @@ Read before you touch the sandbox profiles, the `srt` settings or what starts un
   it works for a typed command, a space's start command and a program terminal alike, and a shell or server that cannot run it starts nothing.
   The client resolves the profile (its own settings, also for a remote machine).
 - A sandboxed terminal is neither hibernated nor revived: the resume types the bare harness command.
-  A sandboxed process can report the end of its own sandbox over the socket, like every other session operation.
 - A gh-aw workflow's frontmatter `sandbox:` is gh-aw's own key; only an agent script's is read as a profile.
 - In WSL, Windows programs start through the interop handler of `binfmt_misc`, which the sandbox cannot block; hiding what the handler needs keeps interop on for the user's own shells.
   Windows drives are read from `/proc/self/mounts`, since `[automount] root` or an `fstab` entry puts them outside `/mnt`.

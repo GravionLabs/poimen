@@ -32,6 +32,8 @@ pub use private_dir::{check_private_dir, current_uid};
 pub mod report;
 mod run_command;
 pub mod sandbox;
+mod worktree_create;
+pub use worktree_create::*;
 mod schedule;
 mod scripts;
 mod space_create;
@@ -678,33 +680,6 @@ pub struct PingResult {
     /// sorted. Absent from older servers.
     #[serde(default)]
     pub clients: Vec<ClientKind>,
-}
-
-/// The issue of `worktree.create`; its fields fill the task mode's templates.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskIssue {
-    pub nr: u64,
-    pub title: String,
-    #[serde(default)]
-    pub url: String,
-}
-
-/// Params of `worktree.create` (#282): the worktree of `issue` for task mode `mode` of the
-/// repository of `repo_dir`, as `task_worktree` of the app.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorktreeCreate {
-    pub repo_dir: String,
-    pub issue: TaskIssue,
-    pub mode: String,
-}
-
-/// Result of `worktree.create`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorktreeCreateResult {
-    pub path: String,
-    pub branch: String,
-    /// `false` when an existing worktree of the branch was returned.
-    pub created: bool,
 }
 
 /// What a client is, said on `events.subscribe` (ADR 0006).

@@ -7,8 +7,6 @@
 //! resume command line; an observer never does. An agent started with an account
 //! (`terminal.set_account`, ADR 0031, #1351) is resumed with the same account's environment.
 
-use poimen_core::sandbox_profile::Profile;
-use poimen_protocol::sandbox::TerminalReportSandbox;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -130,32 +128,6 @@ impl Shared {
         entry.info.account = name.map(str::to_owned);
         self.persist(&inner);
         Ok(json!(AccountEnv { env }))
-    }
-}
-
-impl Shared {
-    /// `terminal.report_sandbox` (ADR 0044): what `sandbox-run` started in the terminal, and its
-    /// end.
-    pub(crate) fn report_sandbox(&self, p: TerminalReportSandbox) -> ApiResult {
-        let profile = match p.profile.as_deref() {
-            None => None,
-            Some(name) => match Profile::parse(name) {
-                Some(Profile::None) => None,
-                Some(profile) => Some(profile.name().to_owned()),
-                None => return Err(invalid(format!("unknown sandbox profile {name}"))),
-            },
-        };
-        let mut inner = lock(&self.inner);
-        let entry = terminal_mut(&mut inner, &p.terminal_id)?;
-        entry.sandboxed = profile.is_some();
-        entry.info.sandbox.clone_from(&profile);
-        self.persist(&inner);
-        drop(inner);
-        self.publish(Event::TerminalSandboxChanged {
-            terminal_id: p.terminal_id,
-            profile,
-        });
-        Ok(json!({}))
     }
 }
 

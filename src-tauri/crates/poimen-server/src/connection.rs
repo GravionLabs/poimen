@@ -13,7 +13,15 @@ impl ConnectionContext {
     /// A connection on the local socket: every request the protocol has.
     pub(crate) const LOCAL: Self = Self { role: Role::Local };
 
-    /// `Err(not_allowed)` for a method this connection may not call (ADR 0037).
+    /// `Err(not_allowed)` for a request this connection may not make.
+    fn admit(&self, shared: &Shared, request: &Request) -> Result<(), (ErrorCode, String)> {
+        match &self.role {
+            Role::Sandbox { key } => sandbox::admit(shared, key, request),
+            _ => self.check(&request.method),
+        }
+    }
+
+    /// `Err(not_allowed)` for a method a device may not call (ADR 0037).
     pub(crate) fn check(&self, method: &str) -> Result<(), (ErrorCode, String)> {
         match &self.role {
             Role::Local => Ok(()),
@@ -22,6 +30,8 @@ impl ConnectionContext {
                 ErrorCode::NotAllowed,
                 format!("{method} is not allowed on a device connection"),
             )),
+            // By its parameters too, see `admit`.
+            Role::Sandbox { .. } => Ok(()),
         }
     }
 }
@@ -93,8 +103,8 @@ fn serve_requests(
             ));
             return;
         }
-        // Before every other branch: a device connection never reaches a method outside its list.
-        if let Err((code, message)) = conn.check(&request.method) {
+        // Before every other branch: a device or a sandbox never reaches a method outside its list.
+        if let Err((code, message)) = conn.admit(shared, &request) {
             if let Role::Device { device_id } = &conn.role {
                 shared.log(
                     "device",
@@ -123,11 +133,12 @@ fn serve_requests(
                 }
             };
             let device = matches!(conn.role, Role::Device { .. });
-            // A device is no app: it gets no run events, answers no confirmation and is not
-            // counted among the clients.
-            let declared = info.client.is_some() && !device;
+            // A device or a sandbox is no app: it answers no confirmation and is not counted among
+            // the clients; a device gets no run events either.
+            let app = conn.role == Role::Local;
+            let declared = info.client.is_some() && app;
             let kind = match info.client {
-                Some(c) if !device => c.kind,
+                Some(c) if app => c.kind,
                 _ => ClientKind::Unknown,
             };
             let (tx, rx) = mpsc::channel();
@@ -135,7 +146,7 @@ fn serve_requests(
                 kind,
                 declared,
                 info.run_events && !device,
-                info.confirms && !device,
+                info.confirms && app,
                 tx,
             );
             // The client sends nothing more; the end of its side of the connection removes
@@ -163,7 +174,7 @@ fn serve_requests(
                         }
                     }
                 }
-                Role::Local => None,
+                Role::Local | Role::Sandbox { .. } => None,
             };
             let ok = Response::ok(&request.id, json!({ "subscribed": true }));
             if out.send(&ok).is_err() {
@@ -172,6 +183,14 @@ fn serve_requests(
             // From here the connection only carries events.
             let mut writer = stream;
             for event in rx {
+                if let Role::Sandbox { key } = &conn.role {
+                    if !shared.has_access(key) {
+                        break;
+                    }
+                    if !sandbox::shows(&event) {
+                        continue;
+                    }
+                }
                 if device && (devices::revoked(shared, &conn.role) || !device_allow::shows(&event))
                 {
                     continue;

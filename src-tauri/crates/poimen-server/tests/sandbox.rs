@@ -88,17 +88,34 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     }
     let (base, home, repo) = dirs();
     // A socket path is short, and outside what the profile writes.
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/dev/shm".into());
-    let run_dir = tempfile::tempdir_in(runtime).unwrap();
-    let socket = run_dir.path().join("s");
-    let listener = UnixListener::bind(&socket).unwrap();
-    thread::spawn(move || {
-        for conn in listener.incoming() {
-            let _ = conn.unwrap().write_all(b"pong\n");
-        }
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let runtime = runtime.unwrap_or_else(|| match cfg!(target_os = "linux") {
+        true => "/dev/shm".into(),
+        false => std::env::temp_dir(),
     });
+    let run_dir = tempfile::tempdir_in(runtime).unwrap();
+    let serve = |path: PathBuf, says: &'static [u8]| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(&path).unwrap();
+        thread::spawn(move || {
+            for conn in listener.incoming() {
+                let _ = conn.unwrap().write_all(says);
+            }
+        });
+        path
+    };
+    let socket = serve(run_dir.path().join("box/b1/s"), b"pong\n");
+    // The server's own, a terminal's and another sandbox's.
+    for other in ["server.sock", "hosts/t1", "box/b2/s"] {
+        serve(run_dir.path().join(other), b"open\n");
+    }
 
-    let script = r#"echo in > inside; echo out > "$HOME/outside"; socat -u "UNIX-CONNECT:$2" -; printf 'arg=%s\n' "$1""#;
+    let script = r#"echo in > inside; echo out > "$HOME/outside"; read_socket() { if command -v socat >/dev/null; then socat -u "UNIX-CONNECT:$1" -; else nc -U "$1" </dev/null; fi; }
+        read_socket "$2"
+        dir=${2%/box/b1/s}
+        for other in server.sock hosts/t1 box/b2/s; do read_socket "$dir/$other" 2>/dev/null; done
+        rm -f "$dir/server.sock" 2>/dev/null; echo x > "$dir/planted" 2>/dev/null
+        printf 'arg=%s\n' "$1""#;
     let odd = "a 'b' \"c\" $HOME\nd";
     let argv = ["sh", "-c", script, "sh", odd, socket.to_str().unwrap()].map(str::to_owned);
     let env = BTreeMap::new();
@@ -111,7 +128,9 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
             cwd: &repo,
             env: &env,
             harness: "claude",
-            socket: &socket,
+            socket: Some(&socket),
+            server_dir: Some(run_dir.path()),
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -123,6 +142,8 @@ fn worktree_writes_in_the_worktree_not_in_home_and_reaches_the_socket() {
     let (stdout, stderr) = run(&wrapped, &wrapped.env, &home, &repo, &[]);
     assert_eq!(stdout, format!("pong\narg={odd}\n"), "{stderr}");
     assert!(repo.join("inside").is_file(), "{stderr}");
+    assert!(run_dir.path().join("server.sock").exists());
+    assert!(!run_dir.path().join("planted").exists());
     assert!(!home.join("outside").exists(), "{stderr}");
 }
 
@@ -174,7 +195,9 @@ fn a_linked_worktree_commits_and_keeps_its_configuration() {
             cwd: &worktree,
             env: &BTreeMap::new(),
             harness: "claude",
-            socket: &base.join("s"),
+            socket: None,
+            server_dir: None,
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -310,7 +333,9 @@ fn a_secrets_host_passes_the_terminating_proxy_and_another_host_is_tunnelled() {
             cwd: &repo,
             env: &env,
             harness: "none",
-            socket: Path::new("/nonexistent/poimen.sock"),
+            socket: None,
+            server_dir: None,
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -456,7 +481,9 @@ fn a_secret_is_injected_for_its_host_only_and_the_command_sees_the_placeholder()
             cwd: &repo,
             env: &env,
             harness: "none",
-            socket: Path::new("/nonexistent/poimen.sock"),
+            socket: None,
+            server_dir: None,
+            root: None,
             events_dir: None,
             write: &[],
             denials: None,
@@ -535,7 +562,7 @@ fn sandbox_run(
         .env("HOME", home)
         .env("PATH", path)
         .env("POIMEN_STATE_DIR", base.join("state"))
-        .env("POIMEN_SOCKET", base.join("poimen.sock"))
+        .env("POIMEN_SOCKET", base.join("run/poimen.sock"))
         .env("AGENT_EVENTS_DIR", base.join("events"))
         // Never this machine's server or an outer sandbox.
         .env_remove(poimen_protocol::ENV_TERMINAL_ID)

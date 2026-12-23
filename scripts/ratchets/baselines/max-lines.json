@@ -1,5 +1,5 @@
 {
-  "src-tauri/crates/poimen-client/src/lib.rs": 1215,
+  "src-tauri/crates/poimen-client/src/lib.rs": 1195,
   "src-tauri/crates/poimen-console/src/tui/mod.rs": 1197,
   "src-tauri/crates/poimen-console/src/tui/palette.rs": 1094,
   "src-tauri/crates/poimen-console/src/tui/sidebar.rs": 884,
@@ -9,8 +9,7 @@
   "src-tauri/crates/poimen-core/src/settings.rs": 875,
   "src-tauri/crates/poimen-core/src/transcripts.rs": 1089,
   "src-tauri/crates/poimen-core/src/worktree.rs": 1071,
-  "src-tauri/crates/poimen-protocol/src/lib.rs": 805,
-  "src-tauri/crates/poimen-server/src/lib.rs": 924,
+  "src-tauri/crates/poimen-server/src/lib.rs": 917,
   "src-tauri/crates/poimen-server/src/tabs.rs": 986,
   "src-tauri/src/changes.rs": 870,
   "src-tauri/src/github_issues.rs": 907,

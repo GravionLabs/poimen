@@ -10,7 +10,8 @@ use std::process::ExitStatus;
 use poimen_client::Client;
 use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile::{ENV_SANDBOXED, Profile, settings_of_home};
-use poimen_protocol::sandbox::TerminalReportSandbox;
+use poimen_protocol::ENV_SOCKET;
+use poimen_protocol::sandbox::{SandboxSocket, TerminalReportSandbox};
 use poimen_server::sandbox::{self, DenialSpec, SandboxStart, SrtEngine};
 
 /// The exit code of a command that was not started.
@@ -21,6 +22,8 @@ struct Args {
     profile: Profile,
     harness: String,
     hosts: Vec<String>,
+    /// The directory to write, when the server decided it.
+    root: Option<PathBuf>,
     argv: Vec<String>,
 }
 
@@ -30,6 +33,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         .position(|a| a == "--")
         .ok_or("`--` is missing")?;
     let (mut profile, mut harness, mut hosts) = (None, String::new(), Vec::new());
+    let mut root = None;
     for arg in &args[..split] {
         if let Some(name) = arg.strip_prefix("--profile=") {
             profile = Some(Profile::parse(name).ok_or_else(|| format!("unknown profile {name}"))?);
@@ -37,6 +41,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             harness = name.to_owned();
         } else if let Some(host) = arg.strip_prefix("--allow-host=") {
             hosts.push(host.to_owned());
+        } else if let Some(dir) = arg.strip_prefix("--root=") {
+            root = Some(PathBuf::from(dir));
         } else {
             return Err(format!("unknown argument {arg}"));
         }
@@ -49,6 +55,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         profile: profile.ok_or("--profile is missing")?,
         harness,
         hosts,
+        root,
         argv,
     })
 }
@@ -75,21 +82,29 @@ fn start(args: &[String]) -> Result<u8, String> {
     }
     let terminal = std::env::var(poimen_protocol::ENV_TERMINAL_ID).ok();
     let socket = poimen_protocol::terminal_socket_path();
-    let report = |profile: Option<Profile>| -> Result<(), String> {
+    let cwd = std::env::current_dir().map_err(|e| failed(e.to_string()))?;
+    let root = args.root.clone();
+    let root = root.unwrap_or_else(|| sandbox::root_of(&cwd));
+    let report = |profile: Option<Profile>| -> Result<Option<PathBuf>, String> {
         let Some(terminal_id) = terminal.clone() else {
-            return Ok(());
+            return Ok(None);
         };
         let params = TerminalReportSandbox {
             terminal_id,
             profile: profile.map(|p| p.name().to_owned()),
+            root: profile.map(|_| root.clone()),
+            harness: profile.map(|_| args.harness.clone()),
         };
         let params = serde_json::to_value(params).map_err(|e| e.to_string())?;
-        Client::new(socket.clone())
+        let answer = Client::new(socket.clone())
             .request("terminal.report_sandbox", params)
-            .map(drop)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        let answer: SandboxSocket = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+        if profile.is_some() && answer.socket.is_none() {
+            return Err("it is of an older version".into());
+        }
+        Ok(answer.socket)
     };
-    let cwd = std::env::current_dir().map_err(|e| failed(e.to_string()))?;
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
     // Of this machine's user, where the secrets are resolved; the typed line carries none.
     let secrets = settings_of_home(home.as_deref().map(std::path::Path::new)).secrets;
@@ -101,6 +116,10 @@ fn start(args: &[String]) -> Result<u8, String> {
     let events = events.or_else(shared_dir_here);
     // The run lock of `agent-scripts`.
     let locks = agent_scripts::dir::state_dir().map(|dir| dir.join("locks"));
+    // First, and never without: the process gets this socket instead of the server's own.
+    let own_socket = report(Some(args.profile))
+        .map_err(|e| failed(format!("poimen-server cannot record it (restart it): {e}")))?;
+    let _ended = Ended(|| drop(report(None)));
     let wrapped = sandbox::wrap(
         &engine,
         &SandboxStart {
@@ -110,7 +129,9 @@ fn start(args: &[String]) -> Result<u8, String> {
             cwd: &cwd,
             env: &BTreeMap::new(),
             harness: &args.harness,
-            socket: &socket,
+            root: Some(&root),
+            socket: own_socket.as_deref(),
+            server_dir: socket.parent().filter(|dir| dir.is_dir()),
             events_dir: events.as_deref(),
             write: locks.as_slice(),
             hosts: &args.hosts,
@@ -130,7 +151,7 @@ fn start(args: &[String]) -> Result<u8, String> {
     let path = std::env::var("PATH").unwrap_or_else(|_| poimen_core::gui_path::child_path());
     // The detection that hides interop inside the sandbox.
     let wsl = engine.windows.var.is_some();
-    let env = match sandbox::secrets::environment(&wrapped, &path, wsl) {
+    let mut env = match sandbox::secrets::environment(&wrapped, &path, wsl) {
         Ok(env) => env,
         Err(reason) => {
             for file in &wrapped.files {
@@ -149,17 +170,24 @@ fn start(args: &[String]) -> Result<u8, String> {
         read: 0,
     };
     let follower = sandbox::follow(spec, terminal.as_deref().unwrap_or_default());
-    // Without the mark, the server could resume the agent unsandboxed.
-    let code = report(Some(args.profile))
-        .map_err(|e| failed(format!("poimen-server cannot record it (restart it): {e}")))
-        .and_then(|()| wait(&wrapped.argv, &env, true).map_err(failed));
+    let own_socket = own_socket.unwrap_or_default();
+    env.insert(ENV_SOCKET.to_owned(), own_socket.display().to_string());
+    let code = wait(&wrapped.argv, &env, true).map_err(failed);
     drop(env);
     drop(follower);
     for file in &wrapped.files {
         let _ = std::fs::remove_file(file);
     }
-    let _ = report(None);
     code
+}
+
+/// Runs at the end, whatever it was.
+struct Ended<F: Fn()>(F);
+
+impl<F: Fn()> Drop for Ended<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
 }
 
 /// Runs `argv` in this terminal and waits; signals of the terminal reach it, not only us.
@@ -222,6 +250,7 @@ mod tests {
                 profile: Profile::Worktree,
                 harness: "claude".into(),
                 hosts: args(&["a.example.com"]),
+                root: None,
                 argv: args(&["claude", "--", "x"]),
             }
         );

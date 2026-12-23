@@ -611,7 +611,10 @@ impl Shared {
             sandboxed.as_ref(),
             |_| Ok(()),
         )
-        .map_err(|(_, message)| message)?;
+        .map_err(|(_, message)| {
+            self.drop_wrapped(sandboxed.as_ref());
+            message
+        })?;
         let dir = self.sandbox_dir();
         inner
             .schedules
