@@ -317,7 +317,7 @@ describe("pull request detail pane", () => {
 
   it("overlays the list in a view under 1100 px through its stylesheet", () => {
     const css = readFileSync("src/app/github/detail-pane.css", "utf8");
-    expect(css).toMatch(/@container github \(max-width: 1099\.98px\)[\s\S]*position: absolute/);
+    expect(css).toMatch(/@container github \(max-width: 1099\.98px\)[\s\S]*position: sticky/);
   });
 });
 

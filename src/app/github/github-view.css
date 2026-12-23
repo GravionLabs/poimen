@@ -1,12 +1,20 @@
 /* Rows are 34px. */
 @import "./github-badges.css";
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--h-content-background);
+  color: var(--h-text-color);
+}
+/* The visible part of the view: the detail panes size themselves by its height (`cqh`). The agent
+   menu stays outside, as a size container may become the containing block of its fixed position. */
+.scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--h-content-background);
-  color: var(--h-text-color);
+  container: github-scroll / size;
 }
 /* The breakpoints measure the space beside the sidebar, not the window: `github` is the page without
    its padding, also for the styles of the sections and the detail panes. */
@@ -71,6 +79,9 @@ th {
   gap: var(--h-space-2);
   margin: var(--h-space-3) 0;
 }
+.scope-select {
+  display: none;
+}
 .count {
   margin-left: auto;
   font-size: var(--h-font-size-xs);
@@ -97,9 +108,11 @@ tbody:focus-visible {
   outline: none;
 }
 .layout {
+  /* The overlaying detail pane takes its gap back. */
+  --github-layout-gap: var(--h-space-6);
   position: relative;
   display: flex;
-  gap: var(--h-space-6);
+  gap: var(--github-layout-gap);
   align-items: flex-start;
   margin-top: var(--h-space-3);
 }
@@ -176,7 +189,7 @@ td.c-title {
     display: none;
   }
   .layout {
-    gap: var(--h-space-3);
+    --github-layout-gap: var(--h-space-3);
   }
   .side {
     width: 56px;
@@ -241,5 +254,14 @@ td.c-title {
   td.actions {
     gap: var(--h-space-1);
     margin-left: auto;
+  }
+}
+/* The scope buttons need 520 px; below, the select offers the same choices. */
+@container github (max-width: 519.98px) {
+  .scope-buttons {
+    display: none;
+  }
+  .scope-select {
+    display: block;
   }
 }

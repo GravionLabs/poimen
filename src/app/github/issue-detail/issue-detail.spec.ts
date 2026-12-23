@@ -308,7 +308,7 @@ describe("issue detail pane", () => {
       "detail-pane.css",
     );
     expect(readFileSync("src/app/github/detail-pane.css", "utf8")).toMatch(
-      /@container github \(max-width: 1099\.98px\)[\s\S]*position: absolute/,
+      /@container github \(max-width: 1099\.98px\)[\s\S]*position: sticky/,
     );
   });
 });
