@@ -17,6 +17,6 @@ Read before you touch what a sandboxed process can make poimen do: its socket an
   The directory of a sandbox's own socket stays the same over a restart, since the sandbox has it mounted.
 - On macOS sockets are allowed by path, so nobody may put another one there: the directory is write-protected.
 - The end of a sandbox forgets the session its agent reported; a resume would type a value chosen inside into the shell outside.
-- On Linux every unix socket is reachable, so those that start programs or type into them are hidden one by one: the session bus and systemd (`systemd-run --user`), tmux, X11, Docker, Podman.
-  tmux's directory is made when absent, because a path that does not exist cannot be hidden.
+- On Linux every unix socket is reachable, so those that start programs or type into them are hidden one by one: the session bus and systemd (`systemd-run --user`), tmux, X11, Docker, Podman, the shared ssh connections of poimen (a command through one runs on the remote machine).
+  The directories of tmux and of those connections are made when absent, because a path that does not exist cannot be hidden.
   Also the 1Password app's and its SSH agent's are kept out by hiding the `op` program and its directories, not by socket rules.

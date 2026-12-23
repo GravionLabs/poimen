@@ -163,7 +163,7 @@ impl SrtEngine {
 
     /// The sockets and directories of sockets that reach outside the sandbox: Docker and Podman,
     /// the SSH agent, the session bus and systemd (which start programs), tmux and X11 (which
-    /// type into others).
+    /// type into others), and the connections to remote machines.
     fn hidden_sockets(&self, start: &SandboxStart<'_>) -> Vec<PathBuf> {
         let mut sockets = vec![
             PathBuf::from("/var/run/docker.sock"),
@@ -183,6 +183,8 @@ impl SrtEngine {
             self.var(start, "TMUX_TMPDIR").as_deref(),
             self.home.as_deref(),
         ));
+        // poimen's open ssh connections: a command through one runs on the remote machine.
+        sockets.extend(poimen_client::ssh::mux::socket_dir());
         let docker = self.var(start, "DOCKER_HOST");
         sockets.extend(
             docker
@@ -316,7 +318,13 @@ impl SrtEngine {
             network["allowAllUnixSockets"] = json!(true);
             deny_read.extend(self.hidden_sockets(start));
         } else {
-            network["allowUnixSockets"] = json!(start.socket.as_slice());
+            // Seatbelt compares real paths, and the default place of the socket is below the link
+            // `/var`. By its directory: the socket itself may not be there yet.
+            let real = |socket: &Path| match (socket.parent(), socket.file_name()) {
+                (Some(dir), Some(name)) => canonical(dir).join(name),
+                _ => socket.to_owned(),
+            };
+            network["allowUnixSockets"] = json!(start.socket.map(real).as_slice());
         }
         let mut allow_read = Vec::new();
         if let Some(dir) = start.server_dir {

@@ -18,6 +18,7 @@ mod wsl;
 struct Dirs {
     root: PathBuf,
     env: BTreeMap<String, String>,
+    hosts: Vec<String>,
     secrets: Vec<Secret>,
     _dir: tempfile::TempDir,
 }
@@ -38,6 +39,7 @@ impl Dirs {
         Self {
             root,
             env: BTreeMap::new(),
+            hosts: vec!["artifactory.example.com".to_owned()],
             secrets: Vec::new(),
             _dir: dir,
         }
@@ -72,25 +74,31 @@ impl Dirs {
         let argv = ["claude".to_owned(), "fix it".to_owned()];
         let cwd = self.root.join(cwd);
         let events = self.root.join("events");
-        wrap(
-            engine,
-            &SandboxStart {
-                profile,
-                id: "s1",
-                argv: &argv,
-                cwd: &cwd,
-                env: &self.env,
-                harness: "claude",
-                socket: Some(Path::new("/run/poimen/box/b1/s")),
-                server_dir: Some(Path::new("/run/poimen")),
-                root: None,
-                events_dir: Some(&events),
-                write: &[],
-                denials: None,
-                hosts: &["artifactory.example.com".to_owned()],
-                secrets: &self.secrets,
-            },
-        )
+        let start = SandboxStart {
+            profile,
+            events_dir: Some(&events),
+            ..self.start(&argv, &cwd)
+        };
+        wrap(engine, &start)
+    }
+
+    fn start<'a>(&'a self, argv: &'a [String], cwd: &'a Path) -> SandboxStart<'a> {
+        SandboxStart {
+            profile: Profile::Worktree,
+            id: "s1",
+            argv,
+            cwd,
+            env: &self.env,
+            harness: "claude",
+            socket: Some(Path::new("/run/poimen/box/b1/s")),
+            server_dir: Some(Path::new("/run/poimen")),
+            root: None,
+            events_dir: None,
+            write: &[],
+            denials: None,
+            hosts: &self.hosts,
+            secrets: &self.secrets,
+        }
     }
 
     fn settings(&self, engine: &SrtEngine, profile: Profile, cwd: &str) -> Value {
@@ -181,6 +189,7 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
     );
     let tmux = format!("tmux-{}", uid(&d.root));
     let tmux = d.path(&tmux);
+    let ssh = poimen_client::ssh::mux::socket_dir().unwrap();
     assert_eq!(
         strings(&settings["filesystem"]["denyRead"]),
         [
@@ -194,6 +203,7 @@ fn worktree_writes_and_reaches_what_the_profile_says() {
             "/run/docker.sock",
             "/tmp/.X11-unix",
             &tmux,
+            ssh.to_str().unwrap(),
             "/run/agent.sock",
             "/run/poimen",
         ]
@@ -255,6 +265,33 @@ fn macos_allows_the_one_socket_instead_of_all() {
     assert_eq!(network.get("allowAllUnixSockets"), None);
 }
 
+#[cfg(unix)]
+#[test]
+fn macos_allows_the_real_path_of_a_socket_behind_a_link() {
+    let d = Dirs::new();
+    let (repo, real, link) = (
+        d.root.join("repo"),
+        d.root.join("real"),
+        d.root.join("link"),
+    );
+    std::fs::create_dir_all(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let socket = link.join("s");
+    let argv = ["claude".to_owned()];
+    let wrapped = wrap(
+        &d.engine("macos"),
+        &SandboxStart {
+            socket: Some(&socket),
+            ..d.start(&argv, &repo)
+        },
+    )
+    .unwrap();
+    let settings = std::fs::read_to_string(&wrapped.files[0]).unwrap();
+    let settings: Value = serde_json::from_str(&settings).unwrap();
+    let real = real.canonicalize().unwrap().join("s");
+    assert_eq!(settings["network"]["allowUnixSockets"], json!([real]));
+}
+
 #[test]
 fn only_its_own_socket_of_the_server_is_in_reach() {
     let d = Dirs::new();
@@ -296,6 +333,18 @@ fn sockets_that_start_or_type_into_programs_outside_are_hidden() {
     {
         let dir = hidden.iter().find(|p| p.starts_with(&d.path("tmux/tmux-")));
         assert!(Path::new(dir.expect("tmux")).is_dir());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_shared_ssh_connections_of_poimen_are_hidden() {
+    let d = Dirs::new();
+    let dir = poimen_client::ssh::mux::socket_dir().unwrap();
+    for profile in [Profile::Worktree, Profile::Offline] {
+        let settings = d.settings(&d.engine("linux"), profile, "repo");
+        let hidden = strings(&settings["filesystem"]["denyRead"]);
+        assert!(hidden.contains(&dir.to_str().unwrap()), "{hidden:?}");
     }
 }
 
