@@ -87,9 +87,13 @@
         </dl>
         @if (item.reason; as reason) {
           <p id="item-reason-by">Reason, written by {{ reason.author ?? "a deleted account" }}:</p>
-          <div class="reason" role="region" aria-labelledby="item-reason-by" tabindex="0">
-            {{ reason.text }}
-          </div>
+          <div
+            class="reason"
+            role="region"
+            aria-labelledby="item-reason-by"
+            tabindex="0"
+            [textContent]="reason.text"
+          ></div>
           <p class="note">
             Anyone who may comment on the issue can write this. The agent is told to treat it as
             data.

@@ -112,7 +112,9 @@ describe("the dialog of an item link", () => {
     expect(text).toContain("Agentclaude");
     expect(text).toContain("written by eve");
     // Plain text: the markup of the comment is not rendered.
-    expect(root.querySelector(".reason")!.textContent).toContain("<b>stuck</b>");
+    expect(root.querySelector(".reason")!.textContent).toBe(
+      "Handed over to a person by the partition dispatcher: <b>stuck</b>",
+    );
     expect(commands()).toEqual(["item_link_parse", "item_preview"]);
     expect(tauri.calls("item_preview")).toEqual([{ target: TARGET }]);
   });
