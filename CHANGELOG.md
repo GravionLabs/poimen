@@ -5,6 +5,23 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.85.0] — 2026-12-23
+
+### Bug Fixes
+- **server**: Mouse movement types text into the shell of a resumed terminal (#2473) (#2474)
+- **deps**: Update pinax to v0.19.0 (#2475) (#2476)
+
+
+### Documentation
+- **adr**: Opening an item from partition is built before the freeze (#2426) (#2471)
+
+
+### Features
+- **task**: An item opens from a link, after a question (#2468) (#2477)
+- **app**: Poimen:// links open the item in the app (#2469) (#2478)
+- **cli**: Poimen open shows an item in the app (#2470) (#2479)
+
+
 ## [0.84.0] — 2026-12-22
 
 ### Bug Fixes
@@ -19,6 +36,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **site**: Correct the comparison with other tools (#2430) (#2457)
+- Update CHANGELOG.md for v0.84.0 [skip ci]
 
 
 ### Features
