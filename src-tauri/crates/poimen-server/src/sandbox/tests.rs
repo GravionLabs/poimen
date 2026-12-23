@@ -163,7 +163,8 @@ fn worktree_starts_srt_with_the_settings_of_this_start() {
             "fix it"
         ]
     );
-    assert_eq!(wrapped.files, [PathBuf::from(&settings)]);
+    let added = d.root.join("repo/.git/commondir");
+    assert_eq!(wrapped.files, [PathBuf::from(&settings), added]);
     assert_eq!(wrapped.env["RUSTC_WRAPPER"], "");
 }
 
@@ -419,10 +420,16 @@ fn a_linked_worktree_commits_to_its_repository_but_cannot_add_hooks() {
             d.path("wt/.git"),
         ]
     );
-    // macOS denies a path that does not exist without making it.
     let settings = d.settings(&d.engine("macos"), Profile::Worktree, "wt");
     let deny = &settings["filesystem"]["denyWrite"];
     assert!(strings(deny).contains(&d.path("repo/.git/commondir").as_str()));
+
+    // Otherwise it goes with the files of the start, and before the next one.
+    let added = repo.join(".git/commondir");
+    std::fs::write(&added, "x").unwrap();
+    let wrapped = d.wrap(&d.engine("linux"), Profile::Worktree, "wt").unwrap();
+    assert!(!added.exists());
+    assert!(wrapped.files.contains(&added), "{:?}", wrapped.files);
 
     // A `.git` file that names a directory which does not point back is not followed.
     std::fs::write(

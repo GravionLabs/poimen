@@ -28,9 +28,14 @@ pub struct Roots {
 
 #[derive(Serialize, Deserialize)]
 struct Record {
+    /// The record goes with it.
     worktree: PathBuf,
     #[serde(flatten)]
     roots: Roots,
+    /// Files that were not there and that git never makes there: one that is there now came from
+    /// a sandboxed process.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    absent: Vec<PathBuf>,
 }
 
 impl Roots {
@@ -123,29 +128,81 @@ fn submodules(modules: &Path, depth: usize, left: &mut usize, out: &mut Vec<Path
 }
 
 /// Records what a start in `worktree` may write, on top of its earlier starts, in the settings
-/// directory `dir`, which no sandboxed process writes. Records of worktrees that are gone go.
-pub fn record(dir: &Path, worktree: &Path, new: Roots) -> std::io::Result<()> {
+/// directory `dir`, which no sandboxed process writes. Of a worktree that is gone only its git
+/// directory stays recorded, as long as that is there. `absent` are files that are not there and
+/// that git never makes there; [`remove_added`] removes them.
+pub fn record(
+    dir: &Path,
+    worktree: &Path,
+    new: Roots,
+    mut absent: Vec<PathBuf>,
+) -> std::io::Result<()> {
     let dir = dir.join(DIR);
     std::fs::create_dir_all(&dir)?;
     let mut roots = Roots::default();
     for (file, old) in read(&dir)? {
         if old.worktree == worktree {
             roots.add(old.roots);
+            absent.extend(old.absent);
         } else if matches!(old.worktree.try_exists(), Ok(false)) {
+            keep_repositories(&dir, &old)?;
             let _ = std::fs::remove_file(file);
         }
     }
+    absent.sort();
+    absent.dedup();
     roots.add(Roots {
         common: new.common,
         write: new.write.iter().map(|p| canonical(p)).collect(),
     });
-    let name = &sha256_hex(worktree.to_string_lossy().as_bytes())[..16];
-    let record = Record {
-        worktree: worktree.to_owned(),
-        roots,
-    };
-    let file = tempfile_in(&dir, &serde_json::to_vec(&record)?)?;
+    write(
+        &dir,
+        &Record {
+            worktree: worktree.to_owned(),
+            roots,
+            absent,
+        },
+    )
+}
+
+/// A record per git directory of `gone` that is still there, by the name of that directory, so
+/// two starts at once write the same.
+fn keep_repositories(dir: &Path, gone: &Record) -> std::io::Result<()> {
+    for common in &gone.roots.common {
+        if !gone.roots.writable(common) || !common.is_dir() {
+            continue;
+        }
+        let absent = gone.absent.iter().filter(|file| file.starts_with(common));
+        write(
+            dir,
+            &Record {
+                worktree: common.clone(),
+                roots: Roots {
+                    common: vec![common.clone()],
+                    write: vec![common.clone()],
+                },
+                absent: absent.cloned().collect(),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn write(dir: &Path, record: &Record) -> std::io::Result<()> {
+    let name = &sha256_hex(record.worktree.to_string_lossy().as_bytes())[..16];
+    let file = tempfile_in(dir, &serde_json::to_vec(record)?)?;
     std::fs::rename(file, dir.join(format!("{name}.json")))
+}
+
+/// Removes the files sandboxed processes added where none was ([`record`]) and returns them. At
+/// the end of each sandbox, and before the next start and at the server's start for one that did
+/// not end in order.
+pub fn remove_added(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let records = read(&dir.join(DIR))?;
+    let absent = records.into_iter().flat_map(|(_, record)| record.absent);
+    Ok(absent
+        .filter(|file| std::fs::remove_file(file).is_ok())
+        .collect())
 }
 
 fn tempfile_in(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
@@ -195,8 +252,8 @@ thread_local! {
     static OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
-/// Runs `f` with the records of the settings directory `dir` on this thread, for tests.
-#[doc(hidden)]
+/// Runs `f` with the records of the settings directory `dir` on this thread: the server's own,
+/// or a test's.
 pub fn with_dir<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
     let before = OVERRIDE.replace(Some(dir.to_owned()));
     let result = f();
@@ -220,6 +277,16 @@ fn in_cargo_test() -> bool {
     })
 }
 
+/// Why the teardown of a worktree a sandboxed agent could write does not run: the trust is in the
+/// command, not in the files it starts.
+pub const TEARDOWN_NOT_RUN: &str = "its teardown did not run, because a sandboxed agent could \
+    change the files it uses: look at them, run the teardown yourself and remove the worktree";
+
+/// Whether a sandboxed process could write the files in `dir`; also when nobody can tell.
+pub fn could_write(dir: &Path) -> bool {
+    load().map_or(true, |roots| roots.writable(&canonical(dir)))
+}
+
 /// What the sandboxed processes of this user could write.
 pub fn load() -> Result<Roots, String> {
     if let Some(dir) = OVERRIDE.with_borrow(Clone::clone) {
@@ -229,4 +296,66 @@ pub fn load() -> Result<Roots, String> {
         return Ok(Roots::default());
     }
     load_from(&poimen_protocol::files::state_file_path().with_file_name("sandbox"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn the_repository_of_a_gone_worktree_stays_recorded_until_it_is_gone() {
+        let dir = TestDir::new("poimen-sandbox-roots-");
+        let root = dir.canonicalize().unwrap();
+        let (settings, common) = (root.join("settings"), root.join("main/.git"));
+        std::fs::create_dir_all(&common).unwrap();
+        let start = |name: &str| {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            let roots = Roots {
+                common: vec![common.clone()],
+                write: vec![root.join(name), common.clone(), root.join("shared")],
+            };
+            record(&settings, &root.join(name), roots, Vec::new()).unwrap();
+        };
+        let other = |name: &str| {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            record(&settings, &root.join(name), Roots::default(), Vec::new()).unwrap();
+            load_from(&settings).unwrap()
+        };
+        start("a");
+        start("b");
+        for name in ["a", "b"] {
+            std::fs::remove_dir_all(root.join(name)).unwrap();
+        }
+        let kept = Roots {
+            common: vec![common.clone()],
+            write: vec![common.clone()],
+        };
+        assert_eq!(other("c"), kept);
+        assert_eq!(other("d"), kept);
+        std::fs::remove_dir_all(root.join("main")).unwrap();
+        assert_eq!(other("e"), Roots::default());
+    }
+
+    #[test]
+    fn a_file_added_where_none_was_is_removed_also_after_its_worktree_is_gone() {
+        let dir = TestDir::new("poimen-sandbox-roots-");
+        let root = dir.canonicalize().unwrap();
+        let settings = root.join("settings");
+        assert_eq!(remove_added(&settings).unwrap(), Vec::<PathBuf>::new());
+        let (wt, common) = (root.join("wt"), root.join("main/.git"));
+        let added = common.join("commondir");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::create_dir_all(&common).unwrap();
+        let roots = Roots {
+            common: vec![common.clone()],
+            write: vec![common.clone()],
+        };
+        record(&settings, &wt, roots, vec![added.clone()]).unwrap();
+        std::fs::remove_dir(&wt).unwrap();
+        record(&settings, &root, Roots::default(), Vec::new()).unwrap();
+        std::fs::write(&added, "x").unwrap();
+        assert_eq!(remove_added(&settings).unwrap(), vec![added.clone()]);
+        assert!(!added.exists());
+    }
 }

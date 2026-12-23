@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use poimen_core::agent_events::shared_dir_here;
 use poimen_core::sandbox_profile;
+use poimen_core::sandbox_roots;
 use poimen_core::schedules::{Schedules, is_workflow};
 use poimen_protocol::TerminalStatus;
 
@@ -266,7 +267,7 @@ impl Shared {
 
 impl Shared {
     /// Where the files of sandboxed starts go; no sandboxed process writes there.
-    pub(super) fn sandbox_dir(&self) -> PathBuf {
+    pub(crate) fn sandbox_dir(&self) -> PathBuf {
         self.state_file.with_file_name("sandbox")
     }
 
@@ -287,6 +288,9 @@ impl Shared {
             .collect();
         let dir = self.sandbox_dir();
         inner.schedules.sandboxes.restore(&dir, &running);
+        if let Err(e) = sandbox_roots::remove_added(&dir) {
+            self.log("sandbox", &format!("the records cannot be read: {e}"));
+        }
     }
 
     /// One turn of reading the denials of the sandboxed processes.

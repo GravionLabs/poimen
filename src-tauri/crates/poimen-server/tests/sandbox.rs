@@ -688,3 +688,40 @@ fn sandbox_run_in_wsl_reads_with_op_exe_and_names_it_when_it_fails() {
         out.stdout
     );
 }
+
+/// An agent works in the main checkout.
+#[test]
+fn the_git_directories_of_a_checkout_stay_in_place_and_as_they_were() {
+    if missing(&[]).is_some() {
+        return;
+    }
+    let (base, home, repo) = dirs();
+    let git = |args: &[&str]| {
+        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let git = gui_path::command("git")
+            .args(id)
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&repo)
+            .status();
+        assert!(git.unwrap().success(), "git {args:?}");
+    };
+    git(&["init", "-q", "vendor/lib"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    git(&["worktree", "add", "-q", "-b", "wt", "../wt"]);
+    let command = r#"
+        echo x > made && echo wrote
+        for dir in .git vendor vendor/lib vendor/lib/.git .git/worktrees .git/worktrees/wt; do
+            mv "$dir" moved 2>/dev/null && echo "moved $dir" && mv moved "$dir"
+        done
+        for dir in .git vendor/lib/.git; do echo ../../evil > "$dir/commondir"; done 2>/dev/null
+        true
+    "#;
+    let cli = ("op", None);
+    let out = sandbox_run(base.path(), &home, &repo, cli, "op://v/i/f", command);
+    assert_eq!(out.stdout, "wrote\n", "{}", out.stderr);
+    for dir in [".git", "vendor/lib/.git"] {
+        assert!(!repo.join(dir).join("commondir").exists(), "{dir}");
+    }
+    git(&["status", "--porcelain"]);
+}

@@ -50,7 +50,7 @@ impl Case {
             common: vec![common],
             write,
         };
-        record(&self.settings(), &self.root.join(worktree), roots).unwrap();
+        record(&self.settings(), &self.root.join(worktree), roots, Vec::new()).unwrap();
     }
 
     /// The configuration lines that leave `ran` behind for `git status`.

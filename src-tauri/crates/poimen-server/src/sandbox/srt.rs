@@ -215,11 +215,8 @@ impl SrtEngine {
             common.join("config"),
             common.join("config.worktree"),
         ];
-        // On Linux an absent path is denied with an empty file outside the sandbox, and git fails
-        // on an empty `commondir`. poimen's own git does not read it.
-        let commondir = common.join("commondir");
-        if self.os != "linux" || commondir.exists() {
-            files.push(commondir);
+        if self.absent(common).is_none() {
+            files.push(common.join("commondir"));
         }
         let worktrees = std::fs::read_dir(common.join("worktrees"));
         let mut worktrees: Vec<PathBuf> = (worktrees.into_iter().flatten().flatten())
@@ -232,11 +229,19 @@ impl SrtEngine {
         files
     }
 
-    /// The settings of `start` and the secrets they mask.
+    /// The file of `common` that is removed at the end of the sandbox instead of denied.
+    fn absent(&self, common: &Path) -> Option<PathBuf> {
+        let file = common.join("commondir");
+        (self.os == "linux" && file.symlink_metadata().is_err()).then_some(file)
+    }
+
+    /// The settings of `start` and the secrets they mask; the files to remove at its end go to
+    /// `added`.
     fn settings(
         &self,
         start: &SandboxStart<'_>,
         home: &Path,
+        added: &mut Vec<PathBuf>,
     ) -> Result<(Value, Vec<Secret>), String> {
         let worktree = self.worktree(start, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
@@ -279,6 +284,8 @@ impl SrtEngine {
             return Err(holds_home(dir));
         }
         // Not left to `srt`'s own list: `config` also names the host of the next run.
+        let unwritten = |e| format!("the sandbox record cannot be written: {e}");
+        sandbox_roots::remove_added(&self.settings_dir).map_err(unwritten)?;
         let known = sandbox_roots::load_from(&self.settings_dir)?;
         let trusted = sandbox_roots::trusted_repositories(&known, &worktree, common.as_deref());
         let mut deny_write: Vec<PathBuf> = (trusted.iter())
@@ -287,13 +294,14 @@ impl SrtEngine {
         if worktree.join(".git").is_file() {
             deny_write.push(worktree.join(".git"));
         }
+        added.extend(trusted.iter().filter_map(|dir| self.absent(dir)));
         // Before the process starts: git outside then never opens what it may write as it is.
         let roots = Roots {
             common: trusted,
             write: write.clone(),
         };
-        sandbox_roots::record(&self.settings_dir, &worktree, roots)
-            .map_err(|e| format!("the sandbox record cannot be written: {e}"))?;
+        sandbox_roots::record(&self.settings_dir, &worktree, roots, added.clone())
+            .map_err(unwritten)?;
 
         let mut deny_read: Vec<PathBuf> = SECRET_DIRS.iter().map(|d| home.join(d)).collect();
         deny_read.extend(self.op_program(start));
@@ -388,7 +396,8 @@ impl SandboxEngine for SrtEngine {
             .home
             .as_deref()
             .ok_or("the home directory is not known")?;
-        let (settings, secrets) = self.settings(start, home)?;
+        let mut added = Vec::new();
+        let (settings, secrets) = self.settings(start, home, &mut added)?;
         let file = self.settings_dir.join(format!("{}.json", start.id));
         std::fs::create_dir_all(&self.settings_dir)
             .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
@@ -434,7 +443,7 @@ impl SandboxEngine for SrtEngine {
         Ok(Wrapped {
             argv,
             env,
-            files: vec![file],
+            files: std::iter::once(file).chain(added).collect(),
             profile: start.profile,
             secrets,
             ..Wrapped::default()
