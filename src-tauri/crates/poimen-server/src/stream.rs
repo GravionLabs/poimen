@@ -133,6 +133,12 @@ pub(crate) fn line_of<T: serde::Serialize>(value: &T) -> Arc<str> {
     text.into()
 }
 
+const LEAVE_ALT_SCREEN: &[u8] = b"\x1b[?1049l";
+/// Switches off what a program that ended without cleaning up may have left on: mouse and focus
+/// reports, bracketed paste, application keys, a hidden cursor and the pen.
+const MODES_OFF: &[u8] = b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l\
+\x1b[?1004l\x1b[?2004l\x1b[?1l\x1b>\x1b[?25h\x1b[0m";
+
 impl TermStream {
     pub fn new(
         terminal_id: &str,
@@ -210,7 +216,14 @@ impl TermStream {
     /// A new process runs in the ended terminal (#1232): attaching is no longer read-only. The
     /// log goes on; the grid so far is a checkpoint that covers no host record, because the new
     /// host counts its records from 1 again.
+    ///
+    /// The old program never switched its modes off. They would send mouse and focus reports to
+    /// the new shell, which takes them as typed text, in front of the resume command too.
     pub fn revive(&self) {
+        if self.lock().emulator.alt_screen() {
+            self.feed(LEAVE_ALT_SCREEN, true, 0);
+        }
+        self.feed(MODES_OFF, true, 0);
         let mut st = self.lock();
         st.read_only = false;
         st.exited = None;
