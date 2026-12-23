@@ -8,6 +8,8 @@
   overflow: hidden;
   background: var(--h-content-background);
   color: var(--h-text-color);
+  /* For the pages that no `:host-context` reaches: the narrow view ends below 640 px. */
+  container: settings-view / inline-size;
 }
 
 /* The way back of a narrow view, above the page. */

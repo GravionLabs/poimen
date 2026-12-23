@@ -63,6 +63,13 @@
   border-radius: 6px;
 }
 
+/* A narrow view: a field and its select shrink to the form, however long the chosen value. */
+:host-context(.settings-narrow) .template-form .field,
+:host-context(.settings-narrow) .template-form hx-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* A narrow view: the two-line rows of a small window, with every text in full. */
 :host-context(.settings-narrow) .template-grid .template-row {
   grid-template-columns: minmax(0, 1fr) auto;

@@ -315,6 +315,12 @@ for (const size of [
       await expect(back, name).toBeFocused();
       // Some pages read their data after they open.
       await expect.poll(() => settingsProblems(view), name).toEqual([]);
+      if (name === "Templates") {
+        await view.getByRole("button", { name: "Add default" }).click();
+        await expect(view.locator(".template-form")).toBeVisible();
+        await expect.poll(() => settingsProblems(view), "Add default").toEqual([]);
+        await back.focus();
+      }
       await page.keyboard.press("Enter");
       await expect(search, name).toBeFocused();
     }
@@ -340,6 +346,38 @@ test("the settings view follows its own width in both directions", async ({ page
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(tree).toBeVisible();
   await expect(view.locator("h1")).toContainText("Explorer");
+  expect(errors()).toEqual([]);
+});
+
+// A wide view looks as before, also where its content is as narrow as in a narrow one (#2454).
+test("a wide settings view keeps the swatches and the tables in their rows", async ({ page }) => {
+  const errors = await openDemo(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+  await button(page, "Settings").click();
+  const view = page.locator("app-settings-view");
+  const width = () => view.evaluate((el) => el.clientWidth);
+  // Just above the width where the view turns narrow.
+  await page.setViewportSize({ width: 1280 - ((await width()) - 645), height: 800 });
+  await expect.poll(width).toBe(645);
+
+  await view.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+  const options = view.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  const wrapped = await options.evaluateAll((all) =>
+    all
+      .filter((option) => {
+        const label = option.querySelector(".label")!.getBoundingClientRect();
+        const swatches = option.querySelector(".swatches")!.getBoundingClientRect();
+        return swatches.top >= label.bottom;
+      })
+      .map((option) => option.textContent!.trim()),
+  );
+  expect(wrapped).toEqual([]);
+
+  await view.getByRole("treeitem", { name: "Agents", exact: true }).click();
+  const cell = view.locator("table.models tbody td").first();
+  await expect(cell).toHaveCSS("display", "table-cell");
   expect(errors()).toEqual([]);
 });
 

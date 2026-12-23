@@ -20,7 +20,6 @@
   gap: var(--h-space-3);
   padding: calc(var(--h-space-1) * 1.5) calc(var(--h-space-1) * 2.5);
   cursor: pointer;
-  flex-wrap: wrap;
   border-left: 2px solid transparent;
 }
 
@@ -40,8 +39,19 @@
 .swatches {
   display: flex;
   gap: calc(var(--h-space-1) * 0.5);
-  flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex: none;
+}
+
+/* A narrow view: the swatches wrap, below the name if need be. */
+@container settings-view (width < 640px) {
+  .option,
+  .swatches {
+    flex-wrap: wrap;
+  }
+
+  .swatches {
+    flex: 0 1 auto;
+  }
 }
 
 .sw {
