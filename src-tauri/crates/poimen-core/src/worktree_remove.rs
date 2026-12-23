@@ -1,9 +1,10 @@
 //! Removing a linked worktree, never forced.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::git_command::shared_worktree;
 use crate::worktree::{canonical, git, normalize};
+use crate::worktree_dir::place_of;
 
 /// Removes the worktree `path` of the repository at `root` unless it has changes or is locked.
 /// Where a sandboxed process could write, poimen does the steps of `git worktree remove` itself.
@@ -18,7 +19,37 @@ pub(crate) fn remove_worktree(root: &Path, path: &str) -> Result<(), String> {
     }
 }
 
-/// `path` is the worktree as git lists it: git writes the place without links.
+/// Where a worktree at `path` lies. Not over a link in its own place, which leads to another
+/// worktree, or over one a sandboxed process could have made; a link of the user above it is fine.
+fn worktree_place(path: &Path) -> Result<PathBuf, &'static str> {
+    let path = normalize(path);
+    let own = path.symlink_metadata();
+    if own.is_ok_and(|m| m.is_symlink()) || place_of(&path).is_err() {
+        return Err("its path leads over a link");
+    }
+    Ok(canonical(&path))
+}
+
+/// The git directories in `common` whose worktree git lists at `top`.
+fn listed_at(common: &Path, top: &Path) -> Vec<PathBuf> {
+    let dirs = std::fs::read_dir(common.join("worktrees"));
+    let dirs = dirs
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path());
+    dirs.filter(|dir| {
+        // Written by git with the worktree; relative with `worktree.useRelativePaths`.
+        let back = std::fs::read_to_string(dir.join("gitdir")).unwrap_or_default();
+        let back = dir.join(back.trim_end());
+        back.file_name() == Some(".git".as_ref())
+            && back
+                .parent()
+                .is_some_and(|at| worktree_place(at).is_ok_and(|at| at == top))
+    })
+    .collect()
+}
+
 fn remove_shared(
     root: &Path,
     path: &Path,
@@ -27,11 +58,11 @@ fn remove_shared(
     common: &Path,
 ) -> Result<(), String> {
     let not_removed = |why: &str| Err(format!("{} is not removed: {why}", path.display()));
-    let real = canonical(path);
-    if real != normalize(path) {
-        return not_removed("its path leads over a link");
-    }
-    if real != top {
+    let place = match worktree_place(path) {
+        Ok(place) => place,
+        Err(why) => return not_removed(why),
+    };
+    if place != top {
         return not_removed("it is not the top of a worktree");
     }
     let own = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
@@ -41,9 +72,8 @@ fn remove_shared(
     if git_dir.parent() != Some(&common.join("worktrees")) {
         return not_removed("it is the main worktree");
     }
-    // Written by git with the worktree; relative with `worktree.useRelativePaths`.
-    let back = std::fs::read_to_string(git_dir.join("gitdir")).unwrap_or_default();
-    if normalize(&git_dir.join(back.trim_end())) != top.join(".git") {
+    // Two at one place: a link leads from the place of one to the other.
+    if listed_at(common, top) != [git_dir] {
         return not_removed("its git directory belongs to another worktree");
     }
     if git_dir.join("locked").exists() {

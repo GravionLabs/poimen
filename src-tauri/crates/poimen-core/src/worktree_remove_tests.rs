@@ -130,6 +130,92 @@ fn a_link_in_the_place_of_a_worktree_removes_no_other_one() {
     assert!(c.root.join("away/a.txt").exists() && c.admin("wt").exists());
 }
 
+/// `later` at `<root>/<dir>/later`, moved there by git.
+fn moved(c: &Case, dir: &str) -> PathBuf {
+    let later = with_ignored(c);
+    let dir = c.root.join(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let to = dir.join("later");
+    let args = [
+        "worktree",
+        "move",
+        later.to_str().unwrap(),
+        to.to_str().unwrap(),
+    ];
+    run(&c.root.join("main"), &args);
+    to
+}
+
+#[test]
+fn a_link_of_the_user_above_a_worktree_does_not_keep_it() {
+    let c = Case::new();
+    let later = moved(&c, "real");
+    std::os::unix::fs::symlink(c.root.join("real"), c.root.join("linked")).unwrap();
+    c.remove("linked/later").unwrap();
+    assert!(!later.exists() && !c.admin("later").exists());
+    assert!(c.root.join("wt/a.txt").exists() && c.admin("wt").exists());
+}
+
+#[test]
+fn a_link_an_agent_could_have_made_above_a_worktree_keeps_it() {
+    let c = Case::new();
+    let later = moved(&c, "real");
+    // `wt` is where the agent writes.
+    std::os::unix::fs::symlink(c.root.join("real"), c.root.join("wt/linked")).unwrap();
+    for path in ["wt/linked/later", "WT/linked/later"] {
+        assert!(c.remove(path).is_err());
+        assert!(later.join(".env").exists() && c.admin("later").exists());
+    }
+}
+
+#[test]
+fn a_link_above_two_worktrees_of_one_name_removes_neither() {
+    let c = Case::new();
+    let later = moved(&c, "real");
+    // git lists `wt` at `linked/later`; the link was put in the place of that folder.
+    let linked = c.root.join("linked");
+    std::fs::create_dir(&linked).unwrap();
+    let (wt, at) = (c.root.join("wt"), linked.join("later"));
+    let args = [
+        "worktree",
+        "move",
+        wt.to_str().unwrap(),
+        at.to_str().unwrap(),
+    ];
+    run(&c.root.join("main"), &args);
+    std::fs::rename(&linked, c.root.join("away")).unwrap();
+    std::os::unix::fs::symlink(c.root.join("real"), &linked).unwrap();
+    let error = c.remove("linked/later").unwrap_err();
+    assert!(error.contains("belongs to another worktree"), "{error}");
+    assert!(later.join(".env").exists() && c.admin("later").exists());
+    assert!(c.root.join("away/later/a.txt").exists() && c.admin("wt").exists());
+}
+
+#[test]
+fn another_spelling_of_the_same_place_does_not_keep_a_worktree() {
+    let c = Case::new();
+    // Only where the file system ignores case.
+    let same = c.root.join("LATER").exists();
+    assert_eq!(c.remove("LATER").is_ok(), same);
+    assert_eq!(c.root.join("later").exists(), !same);
+    assert_eq!(c.admin("later").exists(), !same);
+}
+
+#[test]
+fn a_worktree_listed_with_a_relative_path_is_removed() {
+    let c = Case::new();
+    let back = c.admin("later").join("gitdir");
+    std::fs::write(back, "../../../../later/.git\n").unwrap();
+    std::fs::write(
+        c.root.join("later/.git"),
+        "gitdir: ../main/.git/worktrees/later\n",
+    )
+    .unwrap();
+    c.remove("later").unwrap();
+    assert!(!c.root.join("later").exists() && !c.admin("later").exists());
+    assert!(c.admin("wt").exists());
+}
+
 #[test]
 fn a_worktree_git_lists_at_another_place_is_kept() {
     let c = Case::new();

@@ -36,7 +36,9 @@ fn no_shared_link(path: &Path, roots: &Roots) -> Result<(), String> {
             continue;
         };
         links += 1;
-        if roots.writable(&at) || links > MAX_LINKS {
+        // `at` has no links; on a file system that ignores case it may be spelled otherwise.
+        let real = at.canonicalize().unwrap_or_else(|_| at.clone());
+        if roots.writable(&real) || links > MAX_LINKS {
             return Err(format!(
                 "{} is a link a sandboxed agent could have made, so poimen writes nothing there",
                 next.display()
