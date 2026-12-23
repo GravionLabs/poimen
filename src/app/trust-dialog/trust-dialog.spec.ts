@@ -23,7 +23,7 @@ const request = {
 };
 const created = { space_id: "w2", created: true };
 
-async function setup() {
+async function setup(trust: typeof request = request) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -49,7 +49,7 @@ async function setup() {
   // The first create_space answers with the request; later ones with the created space.
   bridge.invoke.mockImplementation(async (command: string, args?: { decision?: unknown }) => {
     if (command !== "create_space") return [];
-    return args?.decision ? created : { space_id: "", created: false, trust: request };
+    return args?.decision ? created : { space_id: "", created: false, trust };
   });
   await actions.create("/work/app", "app");
   await settle();
@@ -69,6 +69,26 @@ describe("TrustDialog", () => {
   });
 
   beforeEach(() => bridge.invoke.mockReset());
+
+  it("shows characters that hide or reorder a command, with a warning", async () => {
+    const { root } = await setup({
+      ...request,
+      commands: [
+        { what: "setup", command: "echo \u202egro.elpmaxe\u202c" },
+        { what: "la\u200byout", command: "pnpm\u200b install" },
+      ],
+    });
+    const items = [...root.querySelectorAll(".commands li")].map((li) => li.textContent);
+    expect(items[0]).toContain("echo \\u{202E}gro.elpmaxe\\u{202C}");
+    expect(items[1]).toContain("la\\u{200B}yout");
+    expect(items[1]).toContain("pnpm\\u{200B} install");
+    expect(root.querySelector('[data-testid="hidden-characters"]')).not.toBeNull();
+  });
+
+  it("warns of nothing for plain commands", async () => {
+    const { root } = await setup();
+    expect(root.querySelector('[data-testid="hidden-characters"]')).toBeNull();
+  });
 
   it("lists every command and creates nothing before the answer", async () => {
     const { root, createCalls } = await setup();
