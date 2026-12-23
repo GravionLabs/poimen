@@ -3,10 +3,15 @@
 Read before you touch what a sandboxed process can make poimen do: its socket and requests (`poimen-server/src/sandbox/access.rs`), git outside the sandbox, the hidden sockets.
 
 - A repository names programs in its configuration, and git outside the sandbox runs them.
-  So each start records what it may write (`sandbox_roots`, kept until the worktree is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
+  So each start records what it may write (`sandbox_roots`, kept until the repository is gone), and poimen's git (`git_command`) opens a repository there only through a git directory whose `config` the profile denied from the first start on; a repository made inside a sandbox shows no git state.
   In a sandboxed worktree poimen's git runs no hooks, also not for a commit from the Changes tab: a hook usually starts files of the worktree.
-- git takes `GIT_COMMON_DIR` for the configuration but still reads refs through a planted `commondir`, so the profile denies that file too.
-  On Linux an absent one is not denied: `srt` would put an empty file there, on which every git of the user fails.
+  In the user's checkout of the same repository only `commit` and `push` run them; any other call may bring files of a branch the agent wrote.
+- The profile denies the files of a git directory that name programs or another configuration.
+  A file git never makes there is removed at the end of the sandbox instead where denying it would leave an empty one, on which git fails.
+- `git worktree remove` starts a second git in the worktree, which reads its `config.worktree` unchecked, so such a worktree is removed by poimen itself (`worktree_remove`); no `git worktree prune`, which also forgets a worktree on a drive that is not mounted.
+- The trust in a project file covers its commands, not the files they start: teardown and cleanup command do not run where a sandboxed agent could write.
+- What poimen writes at a path an agent could have led elsewhere (a new worktree, `info/exclude`, the worker marker) goes through `worktree_dir::place_of`.
+  `git rev-parse --git-path` prints a path after following links, so it hides one.
 - A submodule has its own configuration and `.gitmodules` overrides `diff.ignoreSubmodules`, so only the flag `--ignore-submodules=dirty` keeps `status` and `diff` out; `git add` has no such flag, which is why staging uses `update-index`.
 - A sandboxed process gets a socket of its own (`sandbox/access.rs`), never the server's: its connection is the sandbox, whatever `POIMEN_TERMINAL_ID` says.
   What it starts is a `sandbox-run` the server starts, not a line typed into a shell: such a shell would stay outside once the line ended.
