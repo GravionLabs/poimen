@@ -10,6 +10,7 @@ pub mod devices;
 pub mod doctor;
 pub mod keys;
 pub mod mcp;
+pub mod open;
 pub mod remote;
 pub mod sandbox_setup;
 pub mod server_start;

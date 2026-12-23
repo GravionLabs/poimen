@@ -5,6 +5,7 @@ use poimen_protocol::{AttachMode, Placement, SplitDirection};
 mod devices;
 mod integration;
 mod layout;
+mod open;
 mod skills;
 pub use devices::DevicesCommand;
 pub use integration::Integration;
@@ -58,6 +59,10 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
   devices approvals <id|name> on|off  whether a phone may approve permission requests
   limits [--json]                     the usage of the agent accounts and whether starts are gated;
                                       exit 0 also when gated
+  open <owner/name>#<n> [--pr <n>] | <link>
+                                      opens the dialog of an item (issue <n>, its pull request) in
+                                      the app of this computer, as a poimen:// link does. Exit: 0 the
+                                      system took the link, 2 refused link, 3 no app to open it
   mcp                                 a stdio MCP server for agents: read tools, start_agent,
                                       prompt_agent, wait_agent, report_done
   integration install|uninstall|status claude|copilot|gemini|codex|opencode [--settings <path>]
@@ -80,7 +85,7 @@ pub const USAGE: &str = r#"usage: poimen [<command>]
                                       Detach with Ctrl+B d (Ctrl+B Ctrl+B sends Ctrl+B)
 
 --machine <name> before any command (or alone, for the TUI) uses the poimen-server of a machine
-of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices and sandbox stay local.
+of config.json (`machines`) over ssh instead of the local one. mcp, doctor, limits, devices, sandbox and open stay local.
 Inside a poimen terminal the server comes from POIMEN_SOCKET, else the default socket.
 Guide: https://gravionlabs.github.io/poimen/guide/console"#;
 
@@ -195,6 +200,10 @@ pub enum Command {
     },
     /// `poimen sandbox setup` (ADR 0044).
     SandboxSetup,
+    /// `poimen open`: the checked `poimen://` link for the app.
+    Open {
+        link: String,
+    },
     /// `poimen integration install|uninstall|status <kind> [--settings <path>]` (#1173).
     Integration(Integration),
     /// `poimen skills list|get|install|uninstall` (#1344, #1345): guides compiled into the binary.
@@ -250,6 +259,11 @@ pub fn parse_invocation(args: &[String]) -> Result<Invocation, String> {
             Command::SandboxSetup => {
                 return Err("`poimen sandbox setup` installs on this machine only".into());
             }
+            Command::Open { .. } => {
+                return Err(
+                    "`poimen open` shows the item on this computer; it takes no --machine".into(),
+                );
+            }
             Command::Skills(_) => {
                 return Err(
                     "`poimen skills` prints guides of this binary; it takes no --machine".into(),
@@ -283,6 +297,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "doctor" => parse_doctor(rest),
         "sandbox" => parse_sandbox(rest),
         "skills" => skills::parse(rest),
+        "open" => open::parse(rest),
         "machines" => {
             let (json, pos) = switch(rest, "--json")?;
             no_more(&pos, 0)?;
