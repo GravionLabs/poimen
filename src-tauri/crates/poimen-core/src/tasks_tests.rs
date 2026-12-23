@@ -328,7 +328,7 @@ fn an_argv_is_typed_as_a_line_with_quotes_only_where_needed() {
             .map(String::from)
             .to_vec(),
     )
-    .line();
+    .line(Shell::Posix);
     assert_eq!(line, "claude --model 'a b' 'it'\"'\"'s' ''");
 }
 

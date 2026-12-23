@@ -7,6 +7,7 @@
 use serde::Serialize;
 
 use crate::sandbox_profile::Profile;
+use crate::typed_line::Shell;
 
 pub const DEFAULT_BRANCH: &str = "{type}/{nr}-{slug}";
 pub const DEFAULT_WORKTREE_DIR: &str = ".worktrees";
@@ -44,7 +45,7 @@ impl CommandSpec {
     pub fn display(&self) -> String {
         match self {
             CommandSpec::Shell(line) => line.clone(),
-            CommandSpec::Argv(argv) => Cmd::Argv(argv.clone()).line(),
+            CommandSpec::Argv(argv) => Shell::Posix.line(argv),
         }
     }
 }
@@ -80,16 +81,12 @@ pub enum Cmd {
 }
 
 impl Cmd {
-    /// The command as one line for a shell (typed into a terminal): argv elements are quoted where
+    /// The command as one line for `shell` (typed into a terminal): argv elements are quoted where
     /// they contain more than plain word characters.
-    pub fn line(&self) -> String {
+    pub fn line(&self, shell: Shell) -> String {
         match self {
             Cmd::Shell(line) => line.clone(),
-            Cmd::Argv(argv) => argv
-                .iter()
-                .map(|a| quote_if_needed(a))
-                .collect::<Vec<_>>()
-                .join(" "),
+            Cmd::Argv(argv) => shell.line(argv),
         }
     }
 
@@ -99,18 +96,6 @@ impl Cmd {
             Cmd::Argv(argv) => argv.clone(),
             Cmd::Shell(_) => Vec::new(),
         }
-    }
-}
-
-fn quote_if_needed(value: &str) -> String {
-    let plain = !value.is_empty()
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_-./:=@%+,".contains(c));
-    if plain {
-        value.to_owned()
-    } else {
-        shell_quote(value)
     }
 }
 
@@ -388,7 +373,7 @@ impl TaskVars {
     }
 }
 
-/// Expands `template`; values are shell-quoted when `quote` is set. Unknown placeholders stay.
+/// Expands `template`; values are quoted for the local shell when `quote` is set. Unknown placeholders stay.
 pub fn expand(template: &str, vars: &TaskVars, quote: bool) -> String {
     let mut out = String::new();
     let mut rest = template;
@@ -400,7 +385,7 @@ pub fn expand(template: &str, vars: &TaskVars, quote: bool) -> String {
             return out;
         };
         match vars.value(&after[..end]) {
-            Some(v) if quote => out.push_str(&shell_quote(&v)),
+            Some(v) if quote => out.push_str(&Shell::local().quoted(&v)),
             Some(v) => out.push_str(&v),
             None => out.push_str(&rest[start..start + end + 2]),
         }

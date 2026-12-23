@@ -2,7 +2,7 @@
 //! once the lock is released, and `setupPolicy: "wait"` (#992): the root pane's command is held
 //! until the setup reported `ok` through a marker file.
 
-use poimen_core::typed_line;
+use poimen_core::typed_line::{self, Shell};
 use poimen_protocol::SpaceCreated;
 
 use crate::pty;
@@ -56,11 +56,12 @@ const SETUP_WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 /// Quotes `text` for a POSIX shell, or single-quotes it for PowerShell with `powershell`.
 fn quote(text: &str, powershell: bool) -> String {
-    if powershell {
-        format!("'{}'", text.replace('\'', "''"))
+    let shell = if powershell {
+        Shell::PowerShell
     } else {
-        typed_line::quoted(text)
-    }
+        Shell::Posix
+    };
+    shell.quoted(text)
 }
 
 /// `setup` typed so that it leaves `ok` or `fail` in `marker` when it ends.

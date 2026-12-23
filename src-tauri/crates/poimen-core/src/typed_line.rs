@@ -20,11 +20,10 @@ pub fn typed(command: &str) -> String {
     without_keys(command) + "\r"
 }
 
-/// Quotes `value` as one word for a line that is typed: without the characters that act as keys, and
-/// so that no shell ends the quotes early. fish reads `\'` and `\\` between single quotes, so a
-/// backslash goes outside them. PowerShell ends them at a typographic single quote too and does not
-/// know `'\''`, so such a character stands in double quotes; there the value becomes several words,
-/// but never a command.
+/// Quotes `value` as one word for a line that is typed into a POSIX shell or fish: without the
+/// characters that act as keys, and so that no shell ends the quotes early. fish reads `\'` and
+/// `\\` between single quotes, so a backslash goes outside them. A line that reaches PowerShell all
+/// the same gets several words, but never a command; [`Shell::quoted`] knows its quotes.
 pub fn quoted(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('\'');
@@ -41,6 +40,71 @@ pub fn quoted(value: &str) -> String {
     }
     out.push('\'');
     out
+}
+
+/// The shell a line is typed into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell {
+    /// sh, bash, zsh, fish and the like.
+    Posix,
+    PowerShell,
+}
+
+impl Shell {
+    /// The one a new terminal of this machine runs.
+    pub const fn local() -> Self {
+        if cfg!(windows) {
+            Self::PowerShell
+        } else {
+            Self::Posix
+        }
+    }
+
+    /// `value` as one word, always in quotes.
+    pub fn quoted(self, value: &str) -> String {
+        match self {
+            Self::Posix => quoted(value),
+            Self::PowerShell => {
+                let mut out = String::from("'");
+                for c in without_keys(value).chars() {
+                    // It also ends a string at a typographic single quote.
+                    if matches!(c, '\'' | '\u{2018}'..='\u{201b}') {
+                        out.push(c);
+                    }
+                    out.push(c);
+                }
+                out + "'"
+            }
+        }
+    }
+
+    /// `value` as one word, in quotes only when it needs them.
+    pub fn word(self, value: &str) -> String {
+        // PowerShell reads `,` as the array operator, a leading `@` as splatting and a bare `%`
+        // as ForEach-Object, and splits a bare `-v1.0` into `-v1` and `.0`.
+        let (others, split) = match self {
+            Self::Posix => ("_@%+=:,./-", false),
+            Self::PowerShell => (r"_+=:./\-", value.starts_with('-') && value.contains('.')),
+        };
+        let plain = |c: char| c.is_ascii_alphanumeric() || others.contains(c);
+        if !value.is_empty() && value.chars().all(plain) && !split {
+            value.to_owned()
+        } else {
+            self.quoted(value)
+        }
+    }
+
+    /// The line that runs `argv`. PowerShell takes a leading quoted word as a string, not as a
+    /// command, so there a quoted program gets the call operator `&`.
+    pub fn line<S: AsRef<str>>(self, argv: &[S]) -> String {
+        let words: Vec<String> = argv.iter().map(|a| self.word(a.as_ref())).collect();
+        let line = words.join(" ");
+        if self == Self::PowerShell && line.starts_with('\'') {
+            format!("& {line}")
+        } else {
+            line
+        }
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +127,47 @@ mod tests {
         assert_eq!(quoted("it\u{2019}s"), "'it'\"\u{2019}\"'s'");
         assert_eq!(quoted(r"a\b"), r"'a'\\'b'");
         assert_eq!(quoted("a\u{15}b"), "'ab'");
+    }
+
+    #[test]
+    fn powershell_gets_its_own_quotes() {
+        let ps = Shell::PowerShell;
+        assert_eq!(ps.word(r"C:\work"), r"C:\work");
+        assert_eq!(ps.word(r"C:\work dir"), r"'C:\work dir'");
+        assert_eq!(ps.quoted("it's \u{2019}\u{15}"), "'it''s \u{2019}\u{2019}'");
+        assert_eq!(ps.word(""), "''");
+        assert_eq!(
+            ps.line(&[r"C:\my tools\a.exe", "a,b"]),
+            r"& 'C:\my tools\a.exe' 'a,b'"
+        );
+        assert_eq!(Shell::Posix.line(&["a b", "a,b"]), "'a b' a,b");
+    }
+
+    #[test]
+    fn powershell_reads_a_quoted_value_as_one_word() {
+        let values = [
+            r"C:\work dir\",
+            "it's",
+            "\u{2018}a\u{2019} \u{201b}; echo RAN #",
+            "$(echo RAN) `echo RAN` \"",
+        ];
+        for shell in ["pwsh", "powershell"] {
+            for value in values {
+                let word = Shell::PowerShell.quoted(value);
+                // Its code points, whatever the encoding of the output is.
+                let line = format!(
+                    "function f {{ $args.Count; ($args[0].ToCharArray() | % {{ [int]$_ }}) -join ' ' }}; f {word}"
+                );
+                let run = crate::gui_path::command(shell)
+                    .args(["-NoProfile", "-Command", &line])
+                    .output();
+                let Ok(out) = run else { continue };
+                let points: Vec<String> = value.encode_utf16().map(|c| c.to_string()).collect();
+                let text = String::from_utf8_lossy(&out.stdout);
+                let lines: Vec<&str> = text.lines().map(str::trim).collect();
+                assert_eq!(lines, ["1", &points.join(" ")], "{shell} {value}: {out:?}");
+            }
+        }
     }
 
     /// Each shell that is installed runs a line with a hostile value as one command.

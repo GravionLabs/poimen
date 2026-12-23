@@ -14,7 +14,8 @@ use crate::repos::{self, EnsureError};
 use crate::sandbox_profile;
 use crate::source_roots::SourceRoot;
 use crate::task_start::space_label;
-use crate::tasks::{Cmd, TaskModes, shell_quote};
+use crate::tasks::TaskModes;
+use crate::typed_line::Shell;
 
 /// How the comment starts that partition writes when it hands an item to a person.
 const HANDOVER: &str = "Handed over to a person by the partition dispatcher:";
@@ -213,7 +214,7 @@ pub fn place(
     let how = format!(
         "poimen expects the clone in {expected}. Clone it with `gh repo clone {repo} {}`, then \
          open the link again.",
-        shell_quote(&expected)
+        Shell::local().quoted(&expected)
     );
     let missing = |why: String| Place {
         dir: expected.clone(),
@@ -276,7 +277,7 @@ pub fn start(
     Ok(Start {
         agent: harness.id.clone(),
         mode: mode.map(|m| m.name.clone()),
-        command: format!("{prefix}{}", Cmd::Argv(argv.clone()).line()),
+        command: format!("{prefix}{}", Shell::local().line(&argv)),
         argv,
     })
 }

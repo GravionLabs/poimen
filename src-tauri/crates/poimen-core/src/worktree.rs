@@ -6,6 +6,7 @@ pub use crate::pr_worktree::pr_worktree;
 use crate::snapshot::Snapshot;
 use crate::tasks::{TaskVars, expand};
 use serde::{Deserialize, Serialize};
+use crate::typed_line::Shell;
 use std::path::{Path, PathBuf};
 
 pub(crate) use crate::paths::{canonical, normalize};
@@ -551,7 +552,7 @@ pub fn cleanup(
                         note: None,
                     }),
                     Err(e) => report.left.push(Left {
-                        command: command.line(),
+                        command: command.line(Shell::local()),
                         ..left(e)
                     }),
                 }

@@ -8,6 +8,7 @@ use crate::harness::Harness;
 use crate::sandbox_profile::{self, Profile};
 use crate::task_reach;
 use crate::tasks::{Cmd, TaskModes, TaskVars, expand_mode, shell_quote};
+use crate::typed_line::Shell;
 use crate::worktree::Issue;
 use serde::Serialize;
 
@@ -66,7 +67,7 @@ pub fn plan(
     vars.repos = task_reach::repos_of(dir);
     let expanded = expand_mode(found, &modes.worktree_dir, vars, harnesses)?;
     let profile = sandbox_profile::resolve(sandbox.profile, found.sandbox, found.project_sandbox);
-    let line = expanded.command.line();
+    let line = expanded.command.line(Shell::local());
     let command = match (&expanded.command, profile) {
         (_, Profile::None) => line,
         (cmd, _) => {

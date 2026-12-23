@@ -40,36 +40,3 @@ pub fn detectors() -> Vec<Box<dyn Detector>> {
 pub fn detect_all(root: &Path) -> Vec<DetectedEntry> {
     detectors().iter().flat_map(|d| d.detect(root)).collect()
 }
-
-/// The command line to type into a shell for `argv`: elements with characters a shell treats
-/// specially are single-quoted.
-pub fn command_line(argv: &[String]) -> String {
-    argv.iter()
-        .map(|a| {
-            let plain = !a.is_empty()
-                && a.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._:/@%+=,-".contains(c));
-            if plain {
-                a.clone()
-            } else {
-                crate::tasks::shell_quote(a)
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn command_line_quotes_only_what_a_shell_would_expand() {
-        let argv = ["pnpm", "run", "build:prod"].map(String::from);
-        assert_eq!(command_line(&argv), "pnpm run build:prod");
-        let argv = ["npm", "run", "a b;rm"].map(String::from);
-        assert_eq!(command_line(&argv), "npm run 'a b;rm'");
-        let argv = ["npm", "run", "it's"].map(String::from);
-        assert_eq!(command_line(&argv), "npm run 'it'\"'\"'s'");
-    }
-}
