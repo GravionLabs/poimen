@@ -723,5 +723,7 @@ fn the_git_directories_of_a_checkout_stay_in_place_and_as_they_were() {
     for dir in [".git", "vendor/lib/.git"] {
         assert!(!repo.join(dir).join("commondir").exists(), "{dir}");
     }
+    let reported = out.stderr.contains("which a sandboxed process had added");
+    assert_eq!(reported, cfg!(target_os = "linux"), "{}", out.stderr);
     git(&["status", "--porcelain"]);
 }

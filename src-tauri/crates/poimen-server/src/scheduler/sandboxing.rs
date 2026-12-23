@@ -56,7 +56,8 @@ impl Sandboxes {
         if let Some(spec) = wrapped.denials {
             dir.clone_into(&mut self.dir);
             persist(dir, terminal_id, &spec);
-            let feed = DenialFeed::new(spec, terminal_id);
+            let mut feed = DenialFeed::new(spec, terminal_id);
+            feed.removed(&wrapped.removed);
             self.feeds.insert(terminal_id.to_owned(), feed);
         }
     }
@@ -259,6 +260,7 @@ impl Shared {
             events_dir: events_dir.clone(),
             file: denials,
             read: 0,
+            added: std::mem::take(&mut wrapped.added),
         });
         wrapped.files.extend(run.event.map(Path::to_owned));
         wrapped
@@ -288,8 +290,13 @@ impl Shared {
             .collect();
         let dir = self.sandbox_dir();
         inner.schedules.sandboxes.restore(&dir, &running);
-        if let Err(e) = sandbox_roots::remove_added(&dir) {
-            self.log("sandbox", &format!("the records cannot be read: {e}"));
+        match sandbox_roots::remove_added(&dir) {
+            Ok(files) => {
+                for file in files {
+                    self.log("sandbox", &sandbox::removed_text(&file));
+                }
+            }
+            Err(e) => self.log("sandbox", &format!("the records cannot be read: {e}")),
         }
     }
 
@@ -327,6 +334,7 @@ mod tests {
             events_dir: None,
             file: dir.join(name),
             read: 7,
+            added: Vec::new(),
         };
         for id in ["t1", "t2"] {
             std::fs::write(dir.join(id), "").unwrap();

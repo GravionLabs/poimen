@@ -168,8 +168,13 @@ fn start(args: &[String]) -> Result<u8, String> {
         events_dir: events.clone(),
         file: denials.clone(),
         read: 0,
+        added: wrapped.added.clone(),
     };
-    let follower = sandbox::follow(spec, terminal.as_deref().unwrap_or_default());
+    let follower = sandbox::follow(
+        spec,
+        terminal.as_deref().unwrap_or_default(),
+        &wrapped.removed,
+    );
     let own_socket = own_socket.unwrap_or_default();
     env.insert(ENV_SOCKET.to_owned(), own_socket.display().to_string());
     let code = wait(&wrapped.argv, &env, true).map_err(failed);

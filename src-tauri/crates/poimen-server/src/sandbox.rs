@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 pub use access::Access;
 pub(crate) use access::{Open, admit, dispatch, shows, socket_of};
-pub(crate) use denials::DenialFeed;
+pub(crate) use denials::{DenialFeed, removed_text};
 pub use denials::{DenialSpec, Follower, follow};
 pub use poimen_core::sandbox_profile::{Profile, Secret};
 pub use srt::SrtEngine;
@@ -55,6 +55,11 @@ pub struct Wrapped {
     pub env: BTreeMap<String, String>,
     /// The engine's files of this start, removed once the process ended.
     pub files: Vec<PathBuf>,
+    /// Files of the repository that are not there; when the process adds one, it is removed at the
+    /// end and reported ([`DenialSpec::added`]).
+    pub added: Vec<PathBuf>,
+    /// Those an earlier process had added, removed before this start; still to report.
+    pub removed: Vec<PathBuf>,
     /// The refused hosts of this start, read as long as the process runs.
     pub denials: Option<DenialSpec>,
     /// What the process runs under.

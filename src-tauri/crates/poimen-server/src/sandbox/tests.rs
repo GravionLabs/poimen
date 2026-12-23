@@ -164,7 +164,9 @@ fn worktree_starts_srt_with_the_settings_of_this_start() {
         ]
     );
     let added = d.root.join("repo/.git/commondir");
-    assert_eq!(wrapped.files, [PathBuf::from(&settings), added]);
+    assert_eq!(wrapped.files, [PathBuf::from(&settings)]);
+    assert_eq!(wrapped.added, [added]);
+    assert!(wrapped.removed.is_empty());
     assert_eq!(wrapped.env["RUSTC_WRAPPER"], "");
 }
 
@@ -424,12 +426,13 @@ fn a_linked_worktree_commits_to_its_repository_but_cannot_add_hooks() {
     let deny = &settings["filesystem"]["denyWrite"];
     assert!(strings(deny).contains(&d.path("repo/.git/commondir").as_str()));
 
-    // Otherwise it goes with the files of the start, and before the next one.
+    // On Linux it is removed instead, also before the next start.
     let added = repo.join(".git/commondir");
     std::fs::write(&added, "x").unwrap();
     let wrapped = d.wrap(&d.engine("linux"), Profile::Worktree, "wt").unwrap();
     assert!(!added.exists());
-    assert!(wrapped.files.contains(&added), "{:?}", wrapped.files);
+    assert_eq!(wrapped.removed, vec![added.clone()]);
+    assert_eq!(wrapped.added, [added]);
 
     // A `.git` file that names a directory which does not point back is not followed.
     std::fs::write(

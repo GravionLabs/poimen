@@ -306,6 +306,8 @@ A run id is one run: it is sent under one `root`, and each `(run, seq)` once als
 {"v":1,"seq":2,"ts":"…","run":"sandbox-…","type":"sandbox.denied","tone":"warning","text":"git.corp:443 refused by sandbox profile worktree","sandbox":{"host":"git.corp","port":443,"profile":"worktree"},"links":[{"rel":"guide","url":"https://…","title":"Sandbox guide"}]}
 ```
 
+The same run has a `progress` event with the tone `warning` for a file the process added to a repository and poimen removed.
+
 `run.command` (#1600) lets a client stop a run or answer its attention on another machine (agent-events 0.4, ADR 0005 there): the server writes `<run>.commands/<id>.json` beside the run file (the event directory's when both places hold the run) under a temporary name in the same directory, then renames it. The server sets `v`, `id`, `ts`, `run` and `issuer` (`{kind: "human", id: "poimen"}`); a command over 16384 bytes is refused.
 
 - `run` is a run id, never a path: it is looked up among the run files of the server's repositories (the rules above, with or without a subscription). Anything else is `not_found`.

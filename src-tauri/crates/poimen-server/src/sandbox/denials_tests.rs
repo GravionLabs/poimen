@@ -11,6 +11,7 @@ fn feed(dir: &TestDir) -> DenialFeed {
         events_dir: Some(dir.join("events")),
         file: dir.join("denials"),
         read: 0,
+        added: vec![dir.join("added"), dir.join("never-there")],
     };
     DenialFeed::new(spec, "t1")
 }
@@ -86,6 +87,30 @@ fn a_denied_host_is_one_event_of_a_run_with_host_port_profile_and_the_guide() {
 }
 
 #[test]
+fn a_file_the_process_added_is_removed_at_the_end_and_reported() {
+    let dir = TestDir::new("sandbox-added");
+    let feed = feed(&dir);
+    std::fs::write(dir.join("added"), "x").unwrap();
+    feed.finish();
+    assert!(!dir.join("added").exists());
+    let mut reducer = Reducer::new();
+    for line in run_file(&dir).lines() {
+        reducer.push_line(line);
+    }
+    let run = reducer.snapshot(0.0, &|_| true).unwrap();
+    assert_eq!(run.state.status, "finished");
+    let rows: Vec<_> = run.events.iter().filter(|e| e.kind == "progress").collect();
+    assert_eq!(rows.len(), 1, "only of a file that was there");
+    assert_eq!(rows[0].tone, "warning");
+    let text = rows[0].text.as_ref().unwrap();
+    let file = dir.join("added").display().to_string();
+    assert!(
+        text.starts_with("removed ") && text.contains(&file),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_half_line_waits_and_what_is_no_denial_is_passed_over() {
     let dir = TestDir::new("sandbox-denials-lines");
     let mut feed = feed(&dir);
@@ -135,7 +160,7 @@ fn a_follower_reads_what_is_left_and_finishes_the_run_when_dropped() {
     let dir = TestDir::new("sandbox-denials-follow");
     let spec = feed(&dir).spec;
     append(&dir, &line("late.test"));
-    drop(follow(spec, "t1"));
+    drop(follow(spec, "t1", &[]));
     assert_eq!(denied(&dir), ["late.test"]);
     assert!(run_file(&dir).contains("run.finished"));
 }

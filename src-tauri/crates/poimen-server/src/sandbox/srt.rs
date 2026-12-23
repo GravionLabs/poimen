@@ -229,19 +229,20 @@ impl SrtEngine {
         files
     }
 
-    /// The file of `common` that is removed at the end of the sandbox instead of denied.
+    /// The file of `common` that belongs to [`Wrapped::added`].
     fn absent(&self, common: &Path) -> Option<PathBuf> {
         let file = common.join("commondir");
         (self.os == "linux" && file.symlink_metadata().is_err()).then_some(file)
     }
 
     /// The settings of `start` and the secrets they mask; the files to remove at its end go to
-    /// `added`.
+    /// `added`, those removed before it to `removed`.
     fn settings(
         &self,
         start: &SandboxStart<'_>,
         home: &Path,
         added: &mut Vec<PathBuf>,
+        removed: &mut Vec<PathBuf>,
     ) -> Result<(Value, Vec<Secret>), String> {
         let worktree = self.worktree(start, home)?;
         let mut write = vec![worktree.clone(), PathBuf::from("/tmp")];
@@ -285,7 +286,7 @@ impl SrtEngine {
         }
         // Not left to `srt`'s own list: `config` also names the host of the next run.
         let unwritten = |e| format!("the sandbox record cannot be written: {e}");
-        sandbox_roots::remove_added(&self.settings_dir).map_err(unwritten)?;
+        *removed = sandbox_roots::remove_added(&self.settings_dir).map_err(unwritten)?;
         let known = sandbox_roots::load_from(&self.settings_dir)?;
         let trusted = sandbox_roots::trusted_repositories(&known, &worktree, common.as_deref());
         let mut deny_write: Vec<PathBuf> = (trusted.iter())
@@ -396,8 +397,8 @@ impl SandboxEngine for SrtEngine {
             .home
             .as_deref()
             .ok_or("the home directory is not known")?;
-        let mut added = Vec::new();
-        let (settings, secrets) = self.settings(start, home, &mut added)?;
+        let (mut added, mut removed) = (Vec::new(), Vec::new());
+        let (settings, secrets) = self.settings(start, home, &mut added, &mut removed)?;
         let file = self.settings_dir.join(format!("{}.json", start.id));
         std::fs::create_dir_all(&self.settings_dir)
             .and_then(|()| store::write_private(&file, settings.to_string().as_bytes()))
@@ -443,7 +444,9 @@ impl SandboxEngine for SrtEngine {
         Ok(Wrapped {
             argv,
             env,
-            files: std::iter::once(file).chain(added).collect(),
+            files: vec![file],
+            added,
+            removed,
             profile: start.profile,
             secrets,
             ..Wrapped::default()
