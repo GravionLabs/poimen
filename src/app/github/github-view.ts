@@ -138,6 +138,11 @@ export class GithubView {
     ].sort(),
   );
   protected readonly scopes = SCOPES;
+  /** The same choices for the select of a narrow view. */
+  protected readonly scopeOptions = SCOPES.map((s) => ({
+    label: s.label,
+    value: s.id,
+  }));
   protected readonly errorText = errorText;
   protected readonly checksText = checksText;
   /** Keys of the pull requests that belong to a stack (#1341). */
