@@ -50,7 +50,13 @@ impl Case {
             common: vec![common],
             write,
         };
-        record(&self.settings(), &self.root.join(worktree), roots, Vec::new()).unwrap();
+        record(
+            &self.settings(),
+            &self.root.join(worktree),
+            roots,
+            Vec::new(),
+        )
+        .unwrap();
     }
 
     /// The configuration lines that leave `ran` behind for `git status`.
@@ -133,7 +139,7 @@ fn a_fsmonitor_never_runs_also_without_a_sandbox() {
 }
 
 #[test]
-fn a_planted_commondir_does_not_choose_the_configuration() {
+fn the_configuration_is_the_one_of_the_users_repository() {
     for (at, dir) in [("main/.git", "main"), ("main/.git/worktrees/wt", "wt")] {
         let c = Case::new();
         let evil = c.planted("wt/evil");
@@ -158,7 +164,7 @@ fn a_planted_commondir_does_not_choose_the_configuration() {
 }
 
 #[test]
-fn a_rewritten_git_file_is_not_followed_to_a_directory_of_the_agent() {
+fn only_a_git_directory_of_the_user_is_opened() {
     let c = Case::new();
     let evil = c.planted("wt/evil");
     std::fs::write(
@@ -226,12 +232,51 @@ fn hooks_run_only_where_no_agent_writes() {
         .unwrap();
     c.run("wt", &["checkout", "-q", "-b", "other"]).unwrap();
     assert!(!c.ran());
-    c.run("main", &["checkout", "-q", "-b", "third"]).unwrap();
-    assert!(c.ran(), "the user's own hook in their checkout");
+    // From the user's checkout, but with the files of a branch the agent could write.
+    c.run("main", &["worktree", "add", "-q", "../new", "wt"])
+        .unwrap();
+    assert!(!c.ran());
+    std::fs::rename(&hook, hook.with_file_name("pre-commit")).unwrap();
+    let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    let commit = ["-c", "commit.gpgsign=false", "commit", "-q"];
+    let empty = ["--allow-empty", "-m", "b"];
+    c.run("main", &[&id[..], &commit, &empty].concat()).unwrap();
+    assert!(
+        c.ran(),
+        "the user's own hook on the files of their checkout"
+    );
 }
 
 #[test]
-fn a_worktree_configuration_may_only_hold_what_git_puts_there() {
+fn submodules_are_left_out_only_where_an_agent_could_write() {
+    let c = Case::new();
+    let main = c.root.join("main");
+    let own = c.root.join("own");
+    std::fs::create_dir_all(own.join("sub")).unwrap();
+    std::fs::create_dir_all(own.join(".worktrees/x")).unwrap();
+    plain(&own, &["init", "-q"]);
+    let flags = |dir: &Path, args: &[&str]| {
+        let cmd = sandbox_roots::with_dir(&c.settings(), || git(dir, args)).unwrap();
+        let args = cmd.get_args().map(|a| a.to_string_lossy().into_owned());
+        args.filter(|a| a.contains("submodules"))
+            .collect::<Vec<_>>()
+    };
+    for args in [["fetch"], ["pull"], ["push"], ["status"], ["diff"]] {
+        assert_eq!(flags(&own, &args), [""; 0], "{args:?}");
+    }
+    assert_eq!(flags(&main, &["push"]), ["--no-recurse-submodules"]);
+    assert_eq!(flags(&main, &["status"]), ["--ignore-submodules=dirty"]);
+    // An agent in a submodule, or in a clone below it, writes what git looks into from above.
+    let roots = Roots {
+        common: Vec::new(),
+        write: vec![own.join("sub")],
+    };
+    record(&c.settings(), &own.join("sub"), roots, Vec::new()).unwrap();
+    assert_eq!(flags(&own, &["status"]), ["--ignore-submodules=dirty"]);
+}
+
+#[test]
+fn the_configuration_of_a_worktree_is_checked() {
     let c = Case::new();
     plain(
         &c.root.join("main"),

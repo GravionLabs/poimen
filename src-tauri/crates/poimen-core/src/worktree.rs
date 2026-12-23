@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use crate::paths::{canonical, normalize};
 
+pub(crate) use crate::worktree_remove::remove_worktree;
 /// The issue a worktree is for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Issue {
@@ -562,22 +563,6 @@ pub fn cleanup(
     Ok(report)
 }
 
-/// `git worktree remove`, never forced. git refuses an untracked file only while its own status
-/// shows it, so a `status.showUntrackedFiles=no` of the user is overridden.
-pub(crate) fn remove_worktree(root: &Path, path: &str) -> Result<(), String> {
-    git(
-        root,
-        &[
-            "-c",
-            "status.showUntrackedFiles=normal",
-            "worktree",
-            "remove",
-            path,
-        ],
-    )
-    .map(drop)
-}
-
 /// [`remove_worktree`], then `git branch -d` when every commit of the branch is
 /// on a remote branch. Returns whether the branch was deleted and why not.
 fn remove_builtin(
@@ -674,11 +659,11 @@ pub fn cleanup_merged(
 mod cleanup_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    pub(super) fn run(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn run(dir: &Path, args: &[&str]) -> String {
         let out = crate::gui_path::command("git")
             .arg("-C")
             .arg(dir)

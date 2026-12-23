@@ -30,7 +30,13 @@ struct Place {
     pinned: Option<Pinned>,
     /// A sandboxed process may write the working tree, and so what a hook runs.
     hooks_off: bool,
+    /// A sandboxed process could write something git may look into from here.
+    shared: bool,
 }
+
+/// The calls that keep the user's hooks in a checkout no sandboxed process writes: they run on
+/// the files there. Any other may bring files of a branch such a process wrote.
+const OWN_FILES: [&str; 2] = ["commit", "push"];
 
 fn refused(what: &Path) -> String {
     format!(
@@ -99,8 +105,10 @@ fn place(dir: &Path, roots: &Roots) -> Result<Place, String> {
     if involved {
         check_worktree_config(&git_dir)?;
     }
+    let inside = |w: &PathBuf| w.starts_with(&top) || w.starts_with(&common);
     Ok(Place {
         hooks_off: roots.writable(&top),
+        shared: involved || roots.write.iter().any(inside),
         pinned: involved.then_some(Pinned {
             git_dir,
             common,
@@ -137,10 +145,8 @@ fn check_worktree_config(git_dir: &Path) -> Result<(), String> {
     }
 }
 
-/// `args` with what keeps git out of the submodules: a nested repository has a configuration of
-/// its own, and `.gitmodules` wins over the settings that would keep git out.
-fn without_submodules(args: &[&OsStr]) -> Vec<OsString> {
-    let mut out: Vec<OsString> = args.iter().map(|a| (*a).to_owned()).collect();
+/// Where the subcommand stands in `args`.
+fn subcommand(args: &[&OsStr]) -> usize {
     let mut at = 0;
     while let Some(arg) = args.get(at).and_then(|a| a.to_str()) {
         match arg {
@@ -149,6 +155,14 @@ fn without_submodules(args: &[&OsStr]) -> Vec<OsString> {
             _ => break,
         }
     }
+    at
+}
+
+/// `args` with what keeps git out of the submodules: a nested repository has a configuration of
+/// its own, and `.gitmodules` wins over the settings that would keep git out.
+fn without_submodules(args: &[&OsStr]) -> Vec<OsString> {
+    let mut out: Vec<OsString> = args.iter().map(|a| (*a).to_owned()).collect();
+    let at = subcommand(args);
     let has = |flag: &str| {
         args.iter()
             .any(|a| a.to_str().is_some_and(|a| a.starts_with(flag)))
@@ -166,18 +180,25 @@ fn without_submodules(args: &[&OsStr]) -> Vec<OsString> {
 
 fn build(dir: &Path, args: &[&OsStr], roots: &Roots) -> Result<Command, String> {
     let place = place(dir, roots)?;
+    let name = args.get(subcommand(args)).and_then(|a| a.to_str());
+    let own_files = name.is_some_and(|name| OWN_FILES.contains(&name));
     let mut cmd = crate::gui_path::command("git");
     cmd.arg("-C").arg(place.dir.as_deref().unwrap_or(dir));
-    for (key, value) in config(&place) {
+    for (key, value) in config(&place, own_files) {
         cmd.arg("-c").arg(format!("{key}={value}"));
     }
-    cmd.args(without_submodules(args));
+    if place.shared {
+        cmd.args(without_submodules(args));
+    } else {
+        cmd.args(args);
+    }
     pin(&mut cmd, &place);
     Ok(cmd)
 }
 
-fn config(place: &Place) -> impl Iterator<Item = (&'static str, &'static str)> {
-    SAFE.into_iter().chain(place.hooks_off.then_some(NO_HOOKS))
+fn config(place: &Place, own_files: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let off = place.hooks_off || (place.pinned.is_some() && !own_files);
+    SAFE.into_iter().chain(off.then_some(NO_HOOKS))
 }
 
 fn pin(cmd: &mut Command, place: &Place) {
@@ -192,6 +213,13 @@ fn pin(cmd: &mut Command, place: &Place) {
 pub fn git<S: AsRef<OsStr>>(dir: impl AsRef<Path>, args: &[S]) -> Result<Command, String> {
     let args: Vec<&OsStr> = args.iter().map(AsRef::as_ref).collect();
     build(dir.as_ref(), &args, &sandbox_roots::load()?)
+}
+
+/// The working tree, git directory and common directory of the worktree at `dir` when a sandboxed
+/// process could write its repository; an error when git is not run there.
+pub(crate) fn shared_worktree(dir: &Path) -> Result<Option<[PathBuf; 3]>, String> {
+    let place = place(dir, &sandbox_roots::load()?)?;
+    Ok(place.pinned.map(|p| [p.top, p.git_dir, p.common]))
 }
 
 /// `git <args>` that belongs to no repository (`clone`, `init`).
@@ -210,7 +238,7 @@ pub fn in_repository(cmd: &mut Command, dir: impl AsRef<Path>) -> Result<(), Str
     cmd.current_dir(place.dir.as_deref().unwrap_or(dir.as_ref()));
     let given = std::env::var("GIT_CONFIG_COUNT").ok();
     let mut n: usize = given.and_then(|n| n.parse().ok()).unwrap_or(0);
-    for (key, value) in config(&place) {
+    for (key, value) in config(&place, false) {
         cmd.env(format!("GIT_CONFIG_KEY_{n}"), key)
             .env(format!("GIT_CONFIG_VALUE_{n}"), value);
         n += 1;

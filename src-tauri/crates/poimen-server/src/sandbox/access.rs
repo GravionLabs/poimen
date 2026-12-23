@@ -12,6 +12,8 @@ use std::thread;
 
 use poimen_client::transport::{Conn, Listener};
 use poimen_core::sandbox_profile::{self, Profile};
+use poimen_core::sandbox_roots::{self, Roots};
+use poimen_core::worktree_dir::place_of;
 use poimen_core::{git, sandbox_profile::settings_of_home};
 use poimen_protocol::sandbox::{SandboxSocket, TerminalReportSandbox};
 use poimen_protocol::{
@@ -315,14 +317,25 @@ fn create_worktree(shared: &Arc<Shared>, key: &str, mut p: WorktreeCreate) -> Ap
     }
     // Not the directory it named: that one it may have changed meanwhile.
     p.repo_dir = root;
-    let made = crate::worktree_requests::worktree_create(shared, p)?;
-    let path = made["path"].as_str().map(Path::new);
-    if made["created"] == true
-        && let Some(path) = path.and_then(|p| p.canonicalize().ok())
-    {
-        change(shared, key, |access| access.worktrees.push(path));
-    }
-    Ok(made)
+    let settings = shared.sandbox_dir();
+    sandbox_roots::with_dir(&settings, || {
+        let made = crate::worktree_requests::worktree_create(shared, p)?;
+        if made["created"] == true
+            && let Some(path) = made["path"].as_str()
+        {
+            let failed = |e: String| (ErrorCode::Internal, e);
+            let path = place_of(Path::new(path)).map_err(failed)?;
+            // Its files are of a branch the caller may have written, also before an agent starts.
+            let roots = Roots {
+                write: vec![path.clone()],
+                ..Roots::default()
+            };
+            sandbox_roots::record(&settings, &path, roots, Vec::new())
+                .map_err(|e| failed(format!("the sandbox record cannot be written: {e}")))?;
+            change(shared, key, |access| access.worktrees.push(path));
+        }
+        Ok(made)
+    })
 }
 
 /// `space.create`: an empty space on a directory it may start in. A layout runs commands.

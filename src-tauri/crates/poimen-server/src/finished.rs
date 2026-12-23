@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use poimen_core::finished_worktree::{self as git, Check, Removable};
+use poimen_core::sandbox_roots;
 use poimen_protocol::{AgentStatus, Event, TerminalStatus, WorkerWorktree};
 
 use crate::{
@@ -292,9 +293,11 @@ impl Shared {
             .iter()
             .map(|r| r.id.clone())
             .collect();
-        for id in ids {
-            self.sweep_record(&id, enabled, now_ms);
-        }
+        sandbox_roots::with_dir(&self.sandbox_dir(), || {
+            for id in ids {
+                self.sweep_record(&id, enabled, now_ms);
+            }
+        });
     }
 
     /// The record `id` as it is now.

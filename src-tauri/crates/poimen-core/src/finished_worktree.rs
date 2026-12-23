@@ -13,6 +13,7 @@ use crate::worktree::{
     canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
 };
 
+use crate::worktree_dir::place_of;
 /// The file in a worktree's own git directory that says poimen created it. Removing the worktree
 /// removes it, so another worktree later made at the same path does not carry it.
 const MARKER: &str = "poimen-worker";
@@ -101,8 +102,8 @@ pub fn mark(path: &Path, id: &str) -> Result<Marked, String> {
     }
     let start = read(path, &["rev-parse", "HEAD"])??;
     let branch = head_branch(path)?;
-    std::fs::write(dir.join(MARKER), id)
-        .map_err(|e| format!("could not mark the worktree: {e}"))?;
+    let marker = place_of(&dir.join(MARKER))?;
+    std::fs::write(marker, id).map_err(|e| format!("could not mark the worktree: {e}"))?;
     Ok(Marked { branch, start })
 }
 

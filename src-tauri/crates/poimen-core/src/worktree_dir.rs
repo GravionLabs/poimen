@@ -1,12 +1,80 @@
 //! Where a new worktree goes (`tasks.worktreeDir`) and the entry in `.git/info/exclude` that
 //! keeps one inside its repository out of `git status`.
 
+use crate::sandbox_roots::{self, Roots};
 use crate::tasks::TaskVars;
 use crate::worktree::{git, git_ok, normalize};
 use crate::worktree_names::{dir_name, expand_dir};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+/// How many links one path may follow, as the system limits it.
+const MAX_LINKS: usize = 40;
+
+/// Refuses `path` when a link on the way to it, or itself, lies where a sandboxed process could
+/// make one: what poimen writes there would land elsewhere.
+fn no_shared_link(path: &Path, roots: &Roots) -> Result<(), String> {
+    if roots.is_empty() {
+        return Ok(());
+    }
+    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
+        let parts = path.components().rev();
+        parts.map(|c| c.as_os_str().to_owned()).collect()
+    };
+    let mut left = parts(path);
+    let mut at = PathBuf::new();
+    let mut links = 0;
+    while let Some(part) = left.pop() {
+        if part == ".." {
+            at.pop();
+            continue;
+        }
+        let next = at.join(&part);
+        let Ok(target) = std::fs::read_link(&next) else {
+            at = next;
+            continue;
+        };
+        links += 1;
+        if roots.writable(&at) || links > MAX_LINKS {
+            return Err(format!(
+                "{} is a link a sandboxed agent could have made, so poimen writes nothing there",
+                next.display()
+            ));
+        }
+        left.extend(parts(&target));
+    }
+    Ok(())
+}
+
+/// Where a file or directory poimen makes at `path` lies, without links; an error when a
+/// sandboxed process could have led it elsewhere.
+pub fn place_of(path: &Path) -> Result<PathBuf, String> {
+    no_shared_link(path, &sandbox_roots::load()?)?;
+    let mut rest = Vec::new();
+    for dir in path.ancestors() {
+        if let Ok(real) = dir.canonicalize() {
+            return Ok(rest.iter().rev().fold(real, |at, part| at.join(part)));
+        }
+        rest.extend(dir.file_name());
+    }
+    Ok(path.to_owned())
+}
+
+/// Runs `git worktree add` with `args`, which makes the worktree `path` of the repository at
+/// `root`.
+pub(crate) fn add_worktree(root: &Path, path: &Path, args: &[&str]) -> Result<(), String> {
+    let place = place_of(path)?;
+    git(root, &[&["worktree", "add"], args].concat())?;
+    // Nothing is removed: what is there now may be somebody else's.
+    if place_of(path)? != place {
+        return Err(format!(
+            "{} was replaced while its worktree was made; look there before you use it",
+            path.display()
+        ));
+    }
+    Ok(())
+}
 
 /// The place of a new worktree of a repository.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,15 +156,10 @@ impl Target {
             line.push(c);
         }
         line.push('/');
-        let file = PathBuf::from(git(
-            root,
-            &[
-                "rev-parse",
-                "--path-format=absolute",
-                "--git-path",
-                "info/exclude",
-            ],
-        )?);
+        // Not `--git-path info/exclude`: git follows a link there before it prints the path.
+        let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let file = Path::new(&git(root, &common)?).join("info/exclude");
+        place_of(&file)?;
         append_line(&file, &line)
             .map_err(|e| format!("{} could not be written: {e}", file.display()))
     }

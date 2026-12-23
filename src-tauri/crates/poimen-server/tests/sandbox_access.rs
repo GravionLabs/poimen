@@ -490,3 +490,31 @@ fn it_collects_the_outputs_of_its_one_run_and_decides_none() {
         json!({"run": "r1", "item": "1"}),
     ));
 }
+
+/// An agent in the main checkout writes the folder its worktrees go to.
+#[test]
+fn a_worktree_made_for_it_never_lands_behind_a_link_of_its_own() {
+    let env = Env::new();
+    let repo = env.base.join("repo");
+    git(&repo, &["branch", "release/next"]);
+    git(&repo, &["clone", "-q", "--bare", ".", "../origin.git"]);
+    git(&repo, &["remote", "add", "origin", &env.path("origin.git")]);
+    let agent = env.boxed("repo");
+    let make = |branch: &str| {
+        agent.client.worktree_create(&WorktreeCreate {
+            repo_dir: env.path("repo"),
+            branch: Some(branch.to_owned()),
+            ..Default::default()
+        })
+    };
+    let folder = repo.join(".worktrees");
+    std::os::unix::fs::symlink(env.base.join("other"), &folder).unwrap();
+    let why = make("x").unwrap_err().to_string();
+    assert!(why.contains("is a link a sandboxed agent"), "{why}");
+    assert!(!env.base.join("other/x").exists());
+    std::fs::remove_file(&folder).unwrap();
+    let made = make("x").unwrap();
+    // Known as the agent's before anything starts there.
+    let roots = poimen_core::sandbox_roots::load_from(&env.base.join("state/sandbox")).unwrap();
+    assert!(roots.write.contains(&PathBuf::from(made.path)));
+}

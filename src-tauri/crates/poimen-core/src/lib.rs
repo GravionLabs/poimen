@@ -93,8 +93,9 @@ pub mod typed_line;
 pub mod usage;
 pub mod worktree;
 pub mod worktree_copy;
-mod worktree_dir;
+pub mod worktree_dir;
 mod worktree_names;
+mod worktree_remove;
 pub mod worktree_rule;
 pub mod wsl;
 
