@@ -8,6 +8,9 @@
     "externalBin": ["binaries/poimen-server-rc", "binaries/poimen-pty-host-rc", "binaries/poimen-cli-rc", "binaries/agent-scripts-rc"]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": []
+    },
     "updater": {
       "endpoints": []
     }

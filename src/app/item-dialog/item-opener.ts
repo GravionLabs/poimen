@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { SpaceActions } from "../core/space-actions";
 import { TaskStarter, type ItemStart } from "../core/task-start";
-import { TauriBridge } from "../core/tauri";
+import { TauriBridge, type Unlisten } from "../core/tauri";
 import { toGhError, errorText } from "../task-dialog/task-picker";
 
 /** The item a link names (`Target` of `item_link.rs`). */
@@ -32,8 +32,8 @@ export type ItemView =
   /** The field for the link. */
   | { kind: "ask"; error: string | null }
   | { kind: "loading" }
-  /** `target`: what "Try again" reads; `null` when the link itself is wrong. */
-  | { kind: "failed"; message: string; target: ItemTarget | null }
+  /** `target`: what "Try again" reads. */
+  | { kind: "failed"; message: string; target: ItemTarget }
   | { kind: "ready"; preview: ItemPreview };
 
 /**
@@ -70,22 +70,39 @@ export class ItemOpener {
     }
   }
 
-  /** A link that came from outside. */
+  /**
+   * Opens the links the system hands to the app (`deep_link.rs`), first the one that started it.
+   * The event only says that a link waits; the backend gives each one once.
+   */
+  async receive(): Promise<Unlisten> {
+    const stop = await this.bridge.listen("item-link", () => void this.take());
+    void this.take();
+    return stop;
+  }
+
+  private async take(): Promise<void> {
+    const text = await this.bridge.invoke<string | null>("item_link_take").catch(() => null);
+    if (text) await this.openText(text);
+  }
+
+  /** A link that came from outside; a refused one is only a notice with the reason. */
   async openText(text: string): Promise<void> {
     if (!this.free()) return;
-    const run = this.show({ kind: "loading" });
+    let target: ItemTarget;
     try {
-      const target = await this.parse(text);
-      if (run === this.run) await this.load(target);
+      target = await this.parse(text);
     } catch (err) {
-      if (run === this.run) this._view.set({ kind: "failed", message: String(err), target: null });
+      this.spaces.fail(`Link not opened: ${String(err)}`);
+      return;
     }
+    // Asked again: a dialog can have opened meanwhile.
+    if (this.free()) await this.load(target);
   }
 
   /** Reads the item again after a failed answer of GitHub. */
   async retry(): Promise<void> {
     const view = this._view();
-    if (view?.kind === "failed" && view.target) await this.load(view.target);
+    if (view?.kind === "failed") await this.load(view.target);
   }
 
   cancel(): void {

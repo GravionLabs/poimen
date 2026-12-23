@@ -20,12 +20,13 @@ pub(crate) mod transcripts;
 
 use crate::{
     accounts, agent_grants, agent_scripts_bin, agent_session, agent_settings, bots,
-    changes_content, changes_files, changes_git, commit_message, deliver_command, deliver_start,
-    devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks, layout_file,
-    limits, notify_settings, pane_commands, paste, project, pull_request, quit, remote_files,
-    remote_source, repo_groups, schedules, scripts, server_auto_restart, server_paths,
-    settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create, space_status,
-    stream_commands, task_start, terminal_colors, terminal_resources, updater, worktree_commands,
+    changes_content, changes_files, changes_git, commit_message, deep_link, deliver_command,
+    deliver_start, devices, editor, file_ops, file_preview, file_write, files, gh_aw_cloud, hooks,
+    layout_file, limits, notify_settings, pane_commands, paste, project, pull_request, quit,
+    remote_files, remote_source, repo_groups, schedules, scripts, server_auto_restart,
+    server_paths, settings_write, setup_checks, skill_stubs, snippets, source_roots, space_create,
+    space_status, stream_commands, task_start, terminal_colors, terminal_resources, updater,
+    worktree_commands,
 };
 
 /// Builds [`handler`] and [`GROUPS`] from one list: a group per area, its commands by path.
@@ -170,6 +171,7 @@ commands! {
         github::github_pulls,
         github::github_repo,
         items::item_link_parse,
+        deep_link::item_link_take,
         items::item_preview,
         github::task_issues,
     }

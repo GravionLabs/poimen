@@ -65,7 +65,7 @@ describe("the dialog of an item link", () => {
     });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     TestBed.resetTestingModule();
     tauri.reset();
     tauri.answer("snapshot", () => ({ spaces: [], tabs: [], terminals: [] }));
@@ -84,6 +84,8 @@ describe("the dialog of an item link", () => {
     items = TestBed.inject(ItemOpener);
     fixture = TestBed.createComponent(ItemDialog);
     root = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => expect(commands()).toEqual(["item_link_take"]));
+    tauri.invoke.mockClear();
   });
 
   const commands = () => tauri.invoke.mock.calls.map(([command]) => command);
@@ -254,6 +256,53 @@ describe("the dialog of an item link", () => {
     expect(lastToast()).toBe("An item from a link is already open. Close it first.");
     expect(root.textContent).toContain("#12 Fix login");
     expect(tauri.calls("item_link_parse")).toHaveLength(1);
+  });
+
+  describe("a link of the system", () => {
+    /** The backend with `link` waiting: it gives it once. */
+    function waiting(link: string): void {
+      let pending: string | null = link;
+      tauri.answer("item_link_take", () => {
+        const text = pending;
+        pending = null;
+        return text;
+      });
+    }
+
+    it("opens the dialog when it comes while the app runs", async () => {
+      waiting(LINK);
+      tauri.emit("item-link", null);
+      await vi.waitFor(() => expect(button("Open")).toBeDefined());
+      expect(tauri.calls("item_link_parse")).toEqual([{ text: LINK }]);
+      expect(commands()).toEqual(["item_link_take", "item_link_parse", "item_preview"]);
+    });
+
+    it("opens the dialog once when it started the app", async () => {
+      fixture.destroy();
+      waiting(LINK);
+      fixture = TestBed.createComponent(ItemDialog);
+      root = fixture.nativeElement as HTMLElement;
+      await vi.waitFor(() => expect(button("Open")).toBeDefined());
+      // The event of the same link arrives late.
+      tauri.emit("item-link", null);
+      await vi.waitFor(() => expect(tauri.calls("item_link_take")).toHaveLength(2));
+      await fixture.whenStable();
+      expect(tauri.calls("item_link_parse")).toEqual([{ text: LINK }]);
+      expect(lastToast()).toBeNull();
+    });
+
+    it("is refused with the reason in a notice and nothing else", async () => {
+      tauri.answer("item_link_parse", () => {
+        // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error
+        throw "the link has no repo";
+      });
+      waiting("poimen://task");
+      tauri.emit("item-link", null);
+      await vi.waitFor(() => expect(lastToast()).toBe("Link not opened: the link has no repo"));
+      await fixture.whenStable();
+      expect(root.querySelector("dialog")).toBeNull();
+      expect(commands()).toEqual(["item_link_take", "item_link_parse"]);
+    });
   });
 
   it("drops the answer for a dialog that was cancelled", async () => {

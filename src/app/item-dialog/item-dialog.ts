@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from "@angular/core";
 import { HxButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 import { LoadingRows } from "../ui/loading/loading-rows";
@@ -52,6 +52,12 @@ import { ItemOpener } from "./item-opener";
 export class ItemDialog {
   protected readonly items = inject(ItemOpener);
   protected readonly link = signal("");
+
+  constructor() {
+    // The dialog is there from now on, so a link that waits can open it.
+    const receiving = this.items.receive().catch(() => undefined);
+    inject(DestroyRef).onDestroy(() => void receiving.then((stop) => stop?.()));
+  }
 
   protected input(event: Event): void {
     this.link.set((event.target as HTMLInputElement).value);
