@@ -34,7 +34,8 @@ A tour of the window: what each part is called, what it does and where to read m
 
 ## Top bar and status bar
 
-- The thin bar at the top has the **theme** button on the right (auto, sun or moon for system, light and dark; a click cycles them) and the **Output** button for the bottom panel.
+- At the bottom left of the window a button with the app icon opens the **command palette**, like `Cmd/Ctrl+Shift+P`; hover it for the shortcut.
+- The thin bar at the top has the buttons of your [pinned scripts](./scripts#script-buttons-in-the-toolbar), the **theme** button on the right (auto, sun or moon for system, light and dark; a click cycles them) and the **Output** button for the bottom panel.
 - The **status bar** at the bottom shows the server connection (*connected*, *reconnecting* when the app lost the server, *unreachable* when a read failed, each with the reason), the versions of the app and the server, the number of waiting agents (a click opens the next one), the usage limits, `awake` while the computer is [kept awake](./agents#keeping-agents-running), the running [runs](./runs) and, for the active tab, the pane id, the [input mode](./terminals#input-and-read-only) and the terminal size.
 
 ## The views of the activity bar

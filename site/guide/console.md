@@ -117,6 +117,17 @@ poimen open 'poimen://task?repo=GravionLabs/poimen&issue=12'
 
 The command hands the link to the system (`open` on macOS, `xdg-open` on Linux, the URL handler on Windows) and exits with 0 once that took it; an opener that still runs after 10 seconds counts as having taken it. Windows' URL handler reports no failure, so there the command first checks that `poimen://` is registered. It exits with 3 when the system cannot open the link: the command needs the installed app, which registers `poimen://` links (the AppImage does not). It needs no running server and refuses `--machine`.
 
+### `poimen skills`
+
+```sh
+poimen skills list [--json]
+poimen skills get <topic> [--reference <name>] [--full] [--json]
+poimen skills install [--agent <id>] [--dry-run] [--json]
+poimen skills uninstall [--agent <id>] [--json]
+```
+
+The guides for agents that are compiled into the binary, so their text always matches the installed version. `list` names the topics, `get poimen` prints the guide and names its references (`--full` adds them all). `install` writes a short skill per guide into the skill directory of each agent that is set up (`~/.claude/skills`, `~/.copilot/skills`, `~/.config/opencode/skills`), which tells the agent to run `poimen skills get`; `--dry-run` only lists what it would do, `uninstall` removes them. A file you changed is kept. In the app the same is **Install skills** under **Settings > General > Setup**, section *Agent skills*.
+
 ### `poimen status`
 
 ```sh

@@ -26,6 +26,19 @@ A click on a file opens a preview tab, a double click pins it. The context menu 
 - **One writer.** Only one view of a file can edit it. The others are read-only and offer *Take over*.
 - **Changed on disk.** If the file changes while you have unsaved text, for example because the agent wrote it, you choose *Reload*, *Keep mine* or *Compare*. Nothing is written before that.
 - **While the agent works** a bar says so. Nothing is locked.
+- **Find, replace, go to line.** `CmdOrCtrl+F` finds in the file, `CmdOrCtrl+Alt+F` replaces (in a file you are editing) and `CmdOrCtrl+G` goes to a line.
+
+## Copy a line or its link
+
+Right-click a line number, in the pane editor, in a preview tab or on the new side of a diff:
+
+| Entry | Copies |
+|---|---|
+| **Copy path:line** | The full path and the line, such as `/home/me/app/src/a.ts:12`, or `:12-18` for a selected range |
+| **Copy relative path:line** | The same with the path relative to the git repository |
+| **Copy remote URL** | The GitHub link to these lines at the pushed commit |
+
+**Copy remote URL** is disabled, with the reason, when the branch has no upstream, the remote is not GitHub, the file is not in a pushed commit or the lines differ from it. The last two entries need a git repository.
 
 The open files, expanded folders, tree width and scroll positions come back after a restart. File contents and unsaved text are not stored.
 
