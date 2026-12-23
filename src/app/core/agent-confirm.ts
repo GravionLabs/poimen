@@ -143,10 +143,10 @@ export class AgentConfirm {
     }
   }
 
-  /** The user's yes or no for the question on screen. */
-  async answer(approve: boolean): Promise<void> {
+  /** The user's yes or no for the question `id`; dropped when another one is on screen. */
+  async answer(id: string, approve: boolean): Promise<void> {
     const request = this.current();
-    if (!request) return;
+    if (request?.id !== id) return;
     this.error.set(null);
     try {
       await this.bridge.invoke("agent_confirm_answer", { id: request.id, approve });

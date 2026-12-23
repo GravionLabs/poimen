@@ -4,7 +4,7 @@
     label="An agent asks to write into another space"
     [alert]="true"
     [cancelDefault]="true"
-    (cancelled)="confirm.answer(false)"
+    (cancelled)="answer(request.id, false)"
   >
     <ng-container dialogHeading>
       <strong>{{ request.callerName }}</strong>
@@ -58,11 +58,11 @@
         variant="outlined"
         severity="secondary"
         class="decline"
-        (click)="confirm.answer(false)"
+        (click)="answer(request.id, false)"
       >
         Decline
       </button>
-      <button type="button" hx-button class="allow" (click)="confirm.answer(true)">
+      <button type="button" hx-button class="allow" (click)="answer(request.id, true)">
         Allow once
       </button>
     </div>

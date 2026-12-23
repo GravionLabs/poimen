@@ -89,7 +89,7 @@ describe("agent grants", () => {
   it("answers no, or yes with the narrowed spaces and limit", async () => {
     const { grants, invoke } = setup();
     grants.handle(asked as never);
-    await grants.answer(true, ["s1"], 2, false);
+    await grants.answer("grant1", true, ["s1"], 2, false);
     expect(invoke).toHaveBeenCalledWith("agent_grant_answer", {
       id: "grant1",
       approve: true,
@@ -99,7 +99,7 @@ describe("agent grants", () => {
     });
     expect(grants.current()).toBeNull();
     grants.handle(asked as never);
-    await grants.answer(false, ["s1"], 2, true);
+    await grants.answer("grant1", false, ["s1"], 2, true);
     expect(invoke).toHaveBeenLastCalledWith("agent_grant_answer", {
       id: "grant1",
       approve: false,
@@ -112,10 +112,10 @@ describe("agent grants", () => {
   it("keeps the request open and shows the reason when the server refuses a yes", async () => {
     const { grants } = setup(vi.fn().mockRejectedValue("space s9 was not asked for"));
     grants.handle(asked as never);
-    await grants.answer(true);
+    await grants.answer("grant1", true);
     expect(grants.current()?.id).toBe("grant1");
     expect(grants.error()).toBe("space s9 was not asked for");
-    await grants.answer(false);
+    await grants.answer("grant1", false);
     expect(grants.current()).toBeNull();
   });
 

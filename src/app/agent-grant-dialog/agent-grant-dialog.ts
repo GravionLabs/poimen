@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import { HxButton, HxCheckbox, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
 import { AgentGrants, durationText, type GrantRequest } from "../core/agent-grants";
+import { ShownRequest } from "../core/shown-request";
 import { DialogShell } from "../ui/dialog-shell/dialog-shell";
 
 /** What the user changed in the request on screen: spaces left out, a lower limit, no worktrees. */
@@ -26,6 +27,7 @@ interface Edit {
 })
 export class AgentGrantDialog {
   protected readonly grants = inject(AgentGrants);
+  private readonly shown = new ShownRequest(this.grants.current);
   private readonly edit = signal<Edit | null>(null);
   protected readonly duration = durationText;
 
@@ -72,10 +74,15 @@ export class AgentGrantDialog {
     this.edit.set({ ...this.editOf(request), limit: Math.min(n, request.maxAgents) });
   }
 
+  protected deny(request: GrantRequest): void {
+    if (this.shown.settled()) void this.grants.answer(request.id, false);
+  }
+
   protected allow(request: GrantRequest): void {
     const spaces = this.chosen(request);
-    if (spaces.length === 0) return;
+    if (spaces.length === 0 || !this.shown.settled()) return;
     void this.grants.answer(
+      request.id,
       true,
       spaces.length === request.spaces.length ? undefined : spaces,
       this.limit(request) === request.maxAgents ? undefined : this.limit(request),
