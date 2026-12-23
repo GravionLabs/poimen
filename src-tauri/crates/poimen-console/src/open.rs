@@ -3,8 +3,9 @@
 
 use std::ffi::OsString;
 use std::process::Stdio;
+use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use poimen_core::gui_path;
 
@@ -16,16 +17,20 @@ const OPENER_WAIT: Duration = Duration::from_secs(10);
 const HINT: &str = "poimen:// links need the installed poimen app (the AppImage does not register them): https://gravionlabs.github.io/poimen/guide/installation";
 
 /// The program that opens a link, the arguments before it and how long it is waited for.
+/// `handler_query` is a command line run first, where the status of the opener says nothing: it
+/// fails when no app is registered for the scheme.
 #[derive(Debug)]
 pub struct Opener {
     pub program: OsString,
     pub args: Vec<OsString>,
     pub wait: Duration,
+    pub handler_query: Option<Vec<OsString>>,
 }
 
 impl Opener {
     /// `open`, `xdg-open`, or on Windows the URL handler without `cmd`, which would read the `&` of
-    /// a link.
+    /// a link. That handler ends with 0 also when nothing handles the link, so Windows asks the
+    /// registry first (`HKCR` merges the classes of the user and of the machine).
     pub fn system() -> Self {
         let (program, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
             ("/usr/bin/open", &[])
@@ -38,6 +43,11 @@ impl Opener {
             program: program.into(),
             args: args.iter().map(Into::into).collect(),
             wait: OPENER_WAIT,
+            handler_query: cfg!(windows).then(|| {
+                ["reg.exe", "query", r"HKCR\poimen\shell\open\command"]
+                    .map(Into::into)
+                    .to_vec()
+            }),
         }
     }
 
@@ -45,6 +55,18 @@ impl Opener {
     pub fn open(&self, link: &str) -> Result<(), String> {
         let name = self.program.to_string_lossy();
         let failed = |reason: String| format!("could not open the link: {reason}\n{HINT}");
+        if let Some([program, args @ ..]) = self.handler_query.as_deref() {
+            let status = gui_path::command(program)
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| failed(format!("{}: {e}", program.to_string_lossy())))?;
+            if !status.success() {
+                return Err(failed("no app is registered for poimen:// links".into()));
+            }
+        }
         let mut command = gui_path::command(&self.program);
         command
             .args(&self.args)
@@ -59,15 +81,14 @@ impl Opener {
         let mut child = command
             .spawn()
             .map_err(|e| failed(format!("{name}: {e}")))?;
-        let started = Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) if status.success() => return Ok(()),
-                Ok(Some(status)) => return Err(failed(format!("{name} ended with {status}"))),
-                Ok(None) if started.elapsed() >= self.wait => return Ok(()),
-                Ok(None) => thread::sleep(Duration::from_millis(20)),
-                Err(e) => return Err(failed(format!("{name}: {e}"))),
-            }
+        // The thread also reaps an opener that ends after the wait, while this process still runs.
+        let (ended, end) = mpsc::channel();
+        thread::spawn(move || ended.send(child.wait()));
+        match end.recv_timeout(self.wait) {
+            Ok(Ok(status)) if status.success() => Ok(()),
+            Ok(Ok(status)) => Err(failed(format!("{name} ended with {status}"))),
+            Ok(Err(e)) => Err(failed(format!("{name}: {e}"))),
+            Err(_) => Ok(()),
         }
     }
 }
@@ -87,6 +108,7 @@ mod tests {
             program: "/bin/sh".into(),
             args: vec![path.into()],
             wait,
+            handler_query: None,
         }
     }
 
@@ -114,6 +136,26 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn the_opener_runs_only_when_the_handler_query_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let ran = dir.path().join("ran");
+        let script = format!(": > '{}'", ran.display());
+        let mut opener = fake(dir.path(), &script, Duration::from_secs(30));
+        let query = |script: &str| Some(["/bin/sh", "-c", script].map(OsString::from).to_vec());
+
+        opener.handler_query = query("exit 1");
+        let error = opener.open(LINK).unwrap_err();
+        assert!(error.contains("no app is registered"), "{error}");
+        assert!(error.contains("installed poimen app"), "{error}");
+        assert!(!ran.exists());
+
+        opener.handler_query = query("exit 0");
+        assert_eq!(opener.open(LINK), Ok(()));
+        assert!(ran.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn an_opener_that_keeps_running_has_taken_the_link() {
         let dir = tempfile::tempdir().unwrap();
         // It would fail only after the wait is over; it ends on its own.
@@ -128,6 +170,7 @@ mod tests {
             program: dir.path().join("no-opener").into(),
             args: Vec::new(),
             wait: OPENER_WAIT,
+            handler_query: None,
         };
         let error = opener.open(LINK).unwrap_err();
         assert!(error.contains("no-opener"), "{error}");

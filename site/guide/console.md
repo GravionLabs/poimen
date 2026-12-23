@@ -115,7 +115,7 @@ poimen open 'GravionLabs/poimen#12' --pr 34
 poimen open 'poimen://task?repo=GravionLabs/poimen&issue=12'
 ```
 
-The command hands the link to the system (`open` on macOS, `xdg-open` on Linux, the URL handler on Windows) and exits with 0 once that took it. It exits with 3 when the system cannot: the command needs the installed app, which registers `poimen://` links (the AppImage does not). It needs no running server and refuses `--machine`.
+The command hands the link to the system (`open` on macOS, `xdg-open` on Linux, the URL handler on Windows) and exits with 0 once that took it; an opener that still runs after 10 seconds counts as having taken it. Windows' URL handler reports no failure, so there the command first checks that `poimen://` is registered. It exits with 3 when the system cannot open the link: the command needs the installed app, which registers `poimen://` links (the AppImage does not). It needs no running server and refuses `--machine`.
 
 ### `poimen status`
 
