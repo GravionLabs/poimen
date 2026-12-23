@@ -3,15 +3,16 @@
 //! Existing worktrees are never modified: no checkout, reset or file change.
 
 pub use crate::pr_worktree::pr_worktree;
+use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::snapshot::Snapshot;
 use crate::tasks::{TaskVars, expand};
-use serde::{Deserialize, Serialize};
 use crate::typed_line::Shell;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub(crate) use crate::paths::{canonical, normalize};
-
 pub(crate) use crate::worktree_remove::remove_worktree;
+
 /// The issue a worktree is for.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Issue {
@@ -504,6 +505,15 @@ pub fn cleanup(
                         .push(left("the branch name has no issue number".into()));
                     continue;
                 }
+                // It runs outside the sandbox and starts git of its own there.
+                if could_write(Path::new(&path)) || could_write(&root) {
+                    report.left.push(left(
+                        "a sandboxed agent could change its files, so the cleanup command of the \
+                         task mode did not run"
+                            .into(),
+                    ));
+                    continue;
+                }
             }
         }
         let mut close_failed = None;
@@ -636,6 +646,9 @@ pub fn cleanup_merged(
     };
     let teardown = command.map(|command| {
         move |worktree: &Path| -> Result<(), String> {
+            if could_write(worktree) {
+                return Err(TEARDOWN_NOT_RUN.into());
+            }
             let result = project::run_teardown(&project::SystemRunner, &command, worktree)?;
             if result.success() {
                 Ok(())

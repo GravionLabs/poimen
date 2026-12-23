@@ -172,7 +172,7 @@ The button reads **Remove anyway** when something needs your consent:
 
 - A branch is not merged, or poimen cannot read its merge state.
 - A worktree has commits on no remote branch. Its branch then stays in the clone.
-- A repository has a `teardown` in a project file you did not trust. It does not run.
+- A repository has a `teardown` in a project file you did not trust, or a [sandboxed agent](/guide/sandbox#what-the-sandbox-does-not-cover) worked in its worktree. It does not run.
 
 Nothing is removed, and the dialog names the reason, when a worktree has uncommitted changes, is locked or is on another branch, when the task folder holds other files, or when the space has terminals both inside and outside the folder.
 

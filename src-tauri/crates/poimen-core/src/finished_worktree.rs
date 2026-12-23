@@ -9,11 +9,12 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::project;
+use crate::sandbox_roots::{TEARDOWN_NOT_RUN, could_write};
 use crate::worktree::{
     canonical, git, git_ok, is_protected, listed_path, parse_worktrees, remove_worktree,
 };
-
 use crate::worktree_dir::place_of;
+
 /// The file in a worktree's own git directory that says poimen created it. Removing the worktree
 /// removes it, so another worktree later made at the same path does not carry it.
 const MARKER: &str = "poimen-worker";
@@ -295,8 +296,9 @@ fn adds_nothing(git: &dyn Fn(&[&str]) -> Result<String, String>, base: &str, hea
 }
 
 /// The project's `teardown` for the worktree, as "Clean up merged tasks" runs it: only when the
-/// project file is trusted. A project whose task modes replace the removal with a `cleanup`
-/// command, and an untrusted teardown, keep the worktree.
+/// project file is trusted and no sandboxed agent could write the worktree. A project whose task
+/// modes replace the removal with a `cleanup` command, and a teardown that does not run, keep the
+/// worktree.
 pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), String> {
     let config = home
         .and_then(|h| std::fs::read_to_string(crate::settings::config_path(h)).ok())
@@ -312,6 +314,7 @@ pub fn teardown(home: Option<&Path>, root: &Path, path: &Path) -> Result<(), Str
         return Err("a task mode has its own cleanup command: use Clean up merged tasks".into());
     }
     match project::teardown_plan(&sources, &trusted) {
+        project::TeardownPlan::Run(_) if could_write(path) => Err(TEARDOWN_NOT_RUN.into()),
         project::TeardownPlan::Run(command) => {
             let result = project::run_teardown(&project::SystemRunner, &command, path)?;
             if result.success() {
