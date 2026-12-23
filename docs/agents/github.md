@@ -8,7 +8,7 @@ Read the topic file before you touch its topic; the topic files name the ADRs of
 - `github/views.md`: before you touch the GitHub tab, its filter, the detail panes or how Markdown bodies are rendered.
 - `github/pull-requests.md`: before you touch pull request actions, merge, checks, the failed check log or the sidebar chip.
 - `github/issues.md`: before you touch listing, editing, creating or bulk changing issues and milestones.
-- `github/task-picker.md`: before you touch the task picker or starting a task for an issue.
+- `github/task-picker.md`: before you touch the task picker, starting a task for an issue or opening an item from a link.
 - `github/azure-devops.md`: before you touch the `az` client, Azure DevOps pull requests or work items.
 
 ## Decisions

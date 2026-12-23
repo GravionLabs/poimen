@@ -1,6 +1,7 @@
 import { Injector } from "@angular/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BotDialogState } from "../bot-dialog/bot-dialog-state";
+import { ItemOpener } from "../item-dialog/item-opener";
 import { NewSpaces } from "./new-space";
 import { SettingsStore } from "./settings";
 import { SpaceActions } from "./space-actions";
@@ -16,6 +17,7 @@ describe("SpaceCommands", () => {
   const create = { askSpace: vi.fn(), askWorktree: vi.fn() };
   const settings = { setSidebarSort: vi.fn(async () => undefined) };
   const bots = { ask: vi.fn() };
+  const items = { ask: vi.fn() };
   let commands: SpaceCommands;
 
   beforeEach(() => {
@@ -26,6 +28,7 @@ describe("SpaceCommands", () => {
         { provide: NewSpaces, useValue: create },
         { provide: SettingsStore, useValue: settings },
         { provide: BotDialogState, useValue: bots },
+        { provide: ItemOpener, useValue: items },
         SpaceCommands,
       ],
     }).get(SpaceCommands);
@@ -41,6 +44,11 @@ describe("SpaceCommands", () => {
   it("opens the new bot dialog", () => {
     expect(commands.run("newBot", null)).toBe(true);
     expect(bots.ask).toHaveBeenCalled();
+  });
+
+  it("asks for the link of an item", () => {
+    expect(commands.run("openItemLink", null)).toBe(true);
+    expect(items.ask).toHaveBeenCalled();
   });
 
   it("renames, pins and moves only with an active space", () => {

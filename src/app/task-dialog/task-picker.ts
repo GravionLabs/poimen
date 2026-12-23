@@ -186,7 +186,8 @@ export class TaskPicker {
   }
 }
 
-function toGhError(reason: unknown): GhError {
+/** The error of a failed `gh` read; anything else becomes its text. */
+export function toGhError(reason: unknown): GhError {
   if (reason && typeof reason === "object" && "kind" in reason) return reason as GhError;
   return { kind: "other", message: String(reason) };
 }

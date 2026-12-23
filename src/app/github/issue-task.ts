@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { SpaceActions } from "../core/space-actions";
-import { TaskStarter } from "../core/task-start";
+import { TaskStarter, taskWorktreeOf } from "../core/task-start";
 import { TauriBridge } from "../core/tauri";
 import type { WorktreeInfo } from "./pulls";
 
@@ -36,12 +36,7 @@ export class IssueTasks {
 
   /** The task worktree of issue `nr` in the repository at `root`, if one exists. */
   worktreeOf(root: string, nr: number): WorktreeInfo | null {
-    const pattern = new RegExp(`^[^/]+/${nr}-`);
-    return (
-      (this._worktrees().get(root) ?? []).find(
-        (w) => w.branch !== null && pattern.test(w.branch),
-      ) ?? null
-    );
+    return taskWorktreeOf(this._worktrees().get(root) ?? [], nr);
   }
 
   /** The menu label of the issue: "Open space" with a task worktree, else "Start task…". */
