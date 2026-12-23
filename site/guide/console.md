@@ -101,6 +101,22 @@ The phones paired with the server of this machine, for a machine without the app
 
 These commands work on the local server only and refuse `--machine`; on a remote machine run them over ssh (`ssh -t host poimen devices pair`).
 
+### `poimen open`
+
+```sh
+poimen open <owner/name>#<n> [--pr <n>]
+poimen open <link>
+```
+
+Opens the dialog of an item in the app on this computer, without a browser: issue `<n>` of the repository and, with `--pr`, the pull request that belongs to it. `<link>` is a `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>` link (`pr` is optional). Both forms are checked the way the app checks a link; a refused one exits with 2 and the reason, and nothing is started. The app asks before it does anything, as for a link in the browser.
+
+```sh
+poimen open 'GravionLabs/poimen#12' --pr 34
+poimen open 'poimen://task?repo=GravionLabs/poimen&issue=12'
+```
+
+The command hands the link to the system (`open` on macOS, `xdg-open` on Linux, the URL handler on Windows) and exits with 0 once that took it. It exits with 3 when the system cannot: the command needs the installed app, which registers `poimen://` links (the AppImage does not). It needs no running server and refuses `--machine`.
+
 ### `poimen status`
 
 ```sh
@@ -181,7 +197,7 @@ poimen --machine <name> [<command>]
 poimen machines [--json]
 ```
 
-`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp`, `poimen doctor` and `poimen sandbox setup` stay local and refuse `--machine`.
+`--machine <name>` before any command (or alone, for the TUI) talks to the `poimen-server` of a machine from `machines` in `config.json` instead of the local one. It connects the way the app does, with `ssh -T -o BatchMode=yes <target> poimen-server stdio`, so the key must work without a prompt and the machine needs `poimen-server` (see [Remote machines](/guide/remote-machines)). The local server is not started. `poimen mcp`, `poimen doctor`, `poimen sandbox setup` and `poimen open` stay local and refuse `--machine`.
 
 `poimen machines` lists the configured machines and whether their server answers (`connected`, `offline` with ssh's error, or `incompatible` with both protocol versions). When a command cannot run, it says why in the app's words (a missing server, an older or newer server, a key or host key problem) and prints the command to try; poimen runs nothing itself.
 
@@ -232,6 +248,7 @@ Makes `srt`, the engine of the agent sandbox, available on this machine: it uses
 | 0 | Done. |
 | 1 | The request failed: no server, unknown terminal or space, a refused prompt, a doctor error. The reason is on stderr, prefixed `poimen:`. |
 | 2 | Usage error: unknown command or option, a missing argument. The usage follows. |
+| 3 | `poimen open`: the system could not open the link. |
 
 ### Scripting examples
 
