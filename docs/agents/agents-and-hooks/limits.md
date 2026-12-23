@@ -23,7 +23,8 @@ Read before you touch the pause hook, the signal, the Copilot quota, reported li
 ## Copilot quota
 
 - The endpoint `copilot_internal/user` is undocumented: an unexpected shape, an `entitlement` of 0, no `gh` or no login is an error and no window.
-- The token comes from `gh auth token` at each poll and is never stored.
+- The token of `gh auth token` is reused in memory for an hour, so an idle server does not start `gh` at every poll.
+  A revoked token is noticed by the 401; after a switch of the `gh` account the old one's quota shows until the hour is over.
   It is asked only on a machine with `~/.copilot` or a running Copilot agent.
 - Named Copilot accounts stay unmapped.
 - The monthly window uses the `sevenDay` thresholds; there is no pause (no blocking hook), and a signal only with an `interruptInput` of the user.

@@ -49,12 +49,19 @@ pub trait LimitSource: Send + Sync {
 }
 
 /// The usage endpoint with the account's credentials; for Copilot the quota of the `gh` login.
-pub(crate) struct Endpoint;
+#[derive(Default)]
+pub(crate) struct Endpoint {
+    copilot_token: copilot_quota::TokenCache,
+}
 
 impl LimitSource for Endpoint {
     fn read(&self, agent: &str, login: &Login, home: &Path) -> Result<Vec<Window>, String> {
         if agent == COPILOT_AGENT {
-            return copilot_quota::windows(&copilot_quota::System);
+            return copilot_quota::windows(
+                &copilot_quota::System,
+                &self.copilot_token,
+                Instant::now(),
+            );
         }
         usage::claude_windows(&usage::System {
             home: home.to_path_buf(),
@@ -87,7 +94,7 @@ impl Limits {
             spend: spend::Spend::load(state_file),
             providers: Mutex::default(),
             started: Instant::now(),
-            source: RwLock::new(Arc::new(Endpoint)),
+            source: RwLock::new(Arc::new(Endpoint::default())),
         }
     }
 }
